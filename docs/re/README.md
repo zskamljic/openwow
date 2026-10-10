@@ -98,6 +98,12 @@ still Ghidra defaults (`FUN_…`); importing `re/symbols/*.tsv` into it is the r
 - The hook DLL (see `docs/TESTING.md`) for packet logs, call tracing and frame capture.
 - `winedbg` / `gdb` on the Wine process for breakpoints.
 
+## Extraction scripts
+
+`re/scripts/` holds reproducible extractors that read data tables straight out of Wow.exe (`pe.py` is a small
+VA→file-offset helper). Example: `re/scripts/extract_update_fields.py --header … --doc …` regenerates the
+update-field layout. Prefer extracting from the binary over transcribing from other projects.
+
 ## Subsystem notes index
 
 Create `docs/re/<subsystem>.md` as you learn things. Suggested names: `startup.md`, `vfs.md`, `cvars.md`,

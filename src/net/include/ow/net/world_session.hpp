@@ -28,6 +28,8 @@ namespace opcode {
 inline constexpr std::uint32_t CMSG_CHAR_ENUM = 0x037;
 inline constexpr std::uint32_t SMSG_CHAR_ENUM = 0x03B;
 inline constexpr std::uint32_t CMSG_PLAYER_LOGIN = 0x03D;
+inline constexpr std::uint32_t SMSG_UPDATE_OBJECT = 0x0A9;
+inline constexpr std::uint32_t SMSG_COMPRESSED_UPDATE_OBJECT = 0x1F6;
 inline constexpr std::uint32_t CMSG_PING = 0x1DC;
 inline constexpr std::uint32_t SMSG_PONG = 0x1DD;
 inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;

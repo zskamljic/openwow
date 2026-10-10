@@ -7,6 +7,7 @@ add_library(ow_net STATIC
     src/crypto.cpp
     src/srp6.cpp
     src/tcp.cpp
+    src/update_object.cpp
     src/world_session.cpp)
 add_library(ow::net ALIAS ow_net)
 target_include_directories(ow_net PUBLIC include)

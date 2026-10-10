@@ -5,6 +5,7 @@
 //   owtool [--client DIR] mpq cat <path>          write a file's bytes to stdout
 //   owtool [--client DIR] mpq extract <path> <out>
 //   owtool pkt dump <capture.owpk> [--hex] [--opcodes Opcodes.h]
+//   owtool pkt updates <capture.owpk> [-v]     parse every (compressed) update object, report failures
 //   owtool auth [--host H] [--port P] --user U --pass P   log in (SRP6) and list realms
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
@@ -13,6 +14,8 @@
 #include "ow/core/log.hpp"
 #include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
+#include "ow/net/update_object.hpp"
+#include "ow/object/object_manager.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <cstdio>
@@ -27,6 +30,7 @@ namespace {
 int usage() {
     std::println(stderr, "usage: owtool [--client DIR] [-v] mpq (archives | ls <mask> | cat <path> | extract <path> <out>)\n"
                          "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
+                         "       owtool pkt updates <file.owpk>\n"
                          "       owtool auth [--host H] [--port P] --user U --pass P");
     return 2;
 }
@@ -76,7 +80,50 @@ void hexdump(const std::vector<std::uint8_t>& bytes) {
     }
 }
 
+int runPktUpdates(const std::string& path) {
+    auto capture = ow::net::readCapture(path);
+    if (!capture) {
+        ow::log::error("{}", capture.error());
+        return 1;
+    }
+    constexpr std::uint32_t kUpdate = 0x0A9, kCompressed = 0x1F6;
+    ow::object::ObjectManager objects;
+    std::size_t packets = 0, blocks = 0, failures = 0;
+    for (const auto& p : capture->packets) {
+        if (p.direction != ow::net::Direction::ServerToClient || (p.opcode != kUpdate && p.opcode != kCompressed))
+            continue;
+        ++packets;
+        std::vector<std::uint8_t> inflated;
+        std::span<const std::uint8_t> payload = p.payload;
+        if (p.opcode == kCompressed) {
+            auto raw = ow::net::inflateUpdateObject(p.payload);
+            if (!raw) {
+                std::println("{:>9.3f}s inflate failed: {}", p.timeMs / 1000.0, raw.error());
+                ++failures;
+                continue;
+            }
+            inflated = std::move(*raw);
+            payload = inflated;
+        }
+        auto parsed = ow::net::parseUpdateObject(payload);
+        if (!parsed) {
+            std::println("{:>9.3f}s parse failed ({} bytes): {}", p.timeMs / 1000.0, payload.size(), parsed.error());
+            ++failures;
+            continue;
+        }
+        blocks += parsed->size();
+        objects.apply(*parsed);
+    }
+    const auto& st = objects.stats();
+    std::println("{} update packets, {} blocks, {} failures", packets, blocks, failures);
+    std::println("objects: {} live, {} created, {} value updates, {} movement updates, {} destroyed, {} unknown guids",
+                 objects.size(), st.created, st.updated, st.moved, st.destroyed, st.unknownGuid);
+    std::println("active player guid {:#x}", objects.activePlayer());
+    return failures == 0 ? 0 : 1;
+}
+
 int runPkt(const std::vector<std::string>& args) {
+    if (args.size() == 2 && args[0] == "updates") return runPktUpdates(args[1]);
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");

@@ -39,8 +39,8 @@ when a component changes status.
 | Realm list | basic | docs/protocol/auth.md |
 | World socket: header crypt, SMSG_AUTH_CHALLENGE / CMSG_AUTH_SESSION, addon info | basic | docs/protocol/world.md |
 | Character enum/create/delete | wip | enum done; create/delete not yet |
-| Enter world, update object parsing (create/values/movement/out-of-range) | — | |
-| `owbot` headless client: logs in, enters world, prints events | basic | answers time sync; no object parsing yet (T-0022) |
+| Enter world, update object parsing (create/values/movement/out-of-range) | basic | docs/protocol/update-object.md; field layout extracted from Wow.exe |
+| `owbot` headless client: logs in, enters world, prints events | basic | answers time sync; tracks objects (`-q` summary) |
 | Warden (module download, RC4, check responses) | — | required eventually; until then disable it on the test server while testing |
 
 ## M3: Rendering
@@ -76,7 +76,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Object manager, units, players, gameobjects, items, containers | — | |
+| Object manager, units, players, gameobjects, items, containers | wip | headless store `ow::object` (fields plus movement) |
 | Movement (local plus remote interpolation, splines, transports) | — | |
 | Collision (terrain/WMO/M2), camera, click-to-move | — | |
 | Character models: customisation, equipment, mounts | — | |

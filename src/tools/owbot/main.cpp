@@ -1,7 +1,8 @@
 // owbot — headless client: logs in, lists characters and optionally enters the world.
 //
 //   owbot --user U --pass P [--host H] [--port 3724] [--realm NAME]
-//         [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-v]
+//         [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-q] [-v]
+//   -q  don't print every packet; just the world summary at the end
 //
 // Integration test for ow::net against a real server (tools/server.sh). While in the
 // world it answers time-sync requests and prints every received opcode.
@@ -11,7 +12,10 @@
 #include "ow/net/byte_buffer.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/net/update_object.hpp"
 #include "ow/net/world_session.hpp"
+#include "ow/object/object_manager.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -25,6 +29,7 @@ struct Args {
     std::string host = "127.0.0.1", user, pass, realm, enter, capture;
     std::uint16_t port = 3724;
     int seconds = 15;
+    bool quiet = false;
 };
 
 int usage() {
@@ -56,6 +61,7 @@ int main(int argc, char** argv) {
         else if (k == "--enter") a.enter = next();
         else if (k == "--seconds") a.seconds = std::stoi(next());
         else if (k == "--capture") a.capture = next();
+        else if (k == "-q") a.quiet = true;
         else if (k == "-v") ow::log::setLevel(ow::log::Level::Debug);
         else return usage();
     }
@@ -134,7 +140,8 @@ int main(int argc, char** argv) {
 
     const auto start = std::chrono::steady_clock::now();
     const auto deadline = start + std::chrono::seconds(a.seconds);
-    int received = 0;
+    int received = 0, updateFailures = 0;
+    ow::object::ObjectManager objects;
     while (std::chrono::steady_clock::now() < deadline) {
         auto p = world->receive();
         if (!p) {
@@ -144,7 +151,23 @@ int main(int argc, char** argv) {
         }
         ++received;
         const auto t = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        std::println("{:>8.3f}s S>C {:<40} {:>6} bytes", t, opcodeName(opNames, p->opcode), p->payload.size());
+        if (!a.quiet)
+            std::println("{:>8.3f}s S>C {:<40} {:>6} bytes", t, opcodeName(opNames, p->opcode), p->payload.size());
+        if (p->opcode == opcode::SMSG_UPDATE_OBJECT || p->opcode == opcode::SMSG_COMPRESSED_UPDATE_OBJECT) {
+            std::vector<std::uint8_t> inflated;
+            std::span<const std::uint8_t> payload = p->payload;
+            if (p->opcode == opcode::SMSG_COMPRESSED_UPDATE_OBJECT) {
+                auto raw = inflateUpdateObject(p->payload);
+                if (raw) inflated = std::move(*raw);
+                payload = inflated;
+            }
+            if (auto blocks = parseUpdateObject(payload)) {
+                objects.apply(*blocks);
+            } else {
+                ++updateFailures;
+                ow::log::error("update object at {:.3f}s: {}", t, blocks.error());
+            }
+        }
         if (p->opcode == opcode::SMSG_TIME_SYNC_REQ) {
             ByteReader r(p->payload);
             ByteWriter resp;
@@ -155,5 +178,19 @@ int main(int argc, char** argv) {
         }
     }
     std::println("received {} packets in {} s", received, a.seconds);
-    return 0;
+
+    namespace uf = ow::net::uf;
+    const auto& st = objects.stats();
+    std::println("objects: {} live ({} created, {} value updates, {} moves, {} destroyed, {} unknown); {} update parse failures",
+                 objects.size(), st.created, st.updated, st.moved, st.destroyed, st.unknownGuid, updateFailures);
+    std::array<int, 8> byType{};
+    objects.forEach([&](const ow::object::Object& o) { ++byType[std::to_underlying(o.type()) & 7]; });
+    std::println("  items {} containers {} units {} players {} gameobjects {} dynobjects {} corpses {}", byType[1],
+                 byType[2], byType[3], byType[4], byType[5], byType[6], byType[7]);
+    if (const auto* me = objects.find(objects.activePlayer())) {
+        std::println("  me: guid {:#x} level {} health {}/{} at ({:.1f}, {:.1f}, {:.1f}) money {}c", me->guid(),
+                     me->u32(uf::UNIT_FIELD_LEVEL), me->u32(uf::UNIT_FIELD_HEALTH), me->u32(uf::UNIT_FIELD_MAXHEALTH),
+                     me->position().x, me->position().y, me->position().z, me->u32(uf::PLAYER_FIELD_COINAGE));
+    }
+    return updateFailures == 0 ? 0 : 1;
 }
