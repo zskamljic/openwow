@@ -13,9 +13,11 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
     const auto formats = gpu.getSurfaceFormatsKHR(*device.surface());
     const auto modes = gpu.getSurfacePresentModesKHR(*device.surface());
 
-    // sRGB swapchain: shaders write linear colour, the hardware encodes.
+    // UNORM swapchain: like the original's D3D9 back buffer, colours are written without sRGB
+    // encoding; textures are sampled as UNORM too, so blending/lighting happens in gamma space
+    // exactly as in the original client.
     auto chosen = std::ranges::find_if(formats, [](const vk::SurfaceFormatKHR& f) {
-        return f.format == vk::Format::eB8G8R8A8Srgb && f.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear;
+        return f.format == vk::Format::eB8G8R8A8Unorm && f.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear;
     });
     const auto surfaceFormat = chosen != formats.end() ? *chosen : formats.front();
     m_format = surfaceFormat.format;

@@ -5,11 +5,13 @@
 // through the record callback.
 
 #include "ow/gx/device.hpp"
+#include "ow/gx/resources.hpp"
 #include "ow/gx/swapchain.hpp"
 
 #include <array>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,7 +23,19 @@ namespace ow::gx {
 struct RendererOptions {
     DeviceOptions device;
     bool vsync = true;
+    std::array<float, 4> clearColor{0.02f, 0.05f, 0.08f, 1.0f};
 };
+
+// What a scene gets to record into, inside an active dynamic-rendering pass with one colour
+// attachment (Renderer::colorFormat()) and a depth attachment (Renderer::kDepthFormat,
+// cleared to 1.0, standard less-or-equal depth).
+struct FrameContext {
+    const vk::raii::CommandBuffer& cmd;
+    vk::Extent2D extent;
+    std::uint32_t frameSlot; // 0..kFramesInFlight-1, for per-frame resources
+    float time;
+};
+using RecordFn = std::function<void(const FrameContext&)>;
 
 struct FrameStats {
     std::uint64_t frameIndex = 0;
@@ -33,9 +47,13 @@ public:
     static std::expected<std::unique_ptr<Renderer>, std::string> create(SDL_Window* window,
                                                                         const RendererOptions& options);
 
-    // Renders and presents one frame. `time` drives the test scene's animation.
-    // Does nothing (successfully) while the window is minimised.
-    std::expected<void, std::string> renderFrame(float time);
+    // Renders and presents one frame. Without `record`, draws the bootstrap test triangle
+    // (animated by `time`). Does nothing (successfully) while the window is minimised.
+    std::expected<void, std::string> renderFrame(float time, const RecordFn& record = {});
+
+    static constexpr vk::Format kDepthFormat = vk::Format::eD32Sfloat;
+    static constexpr std::uint32_t kFramesInFlight = 2;
+    vk::Format colorFormat() const { return m_swapchain->format(); }
 
     // Writes the next presented frame to `path` (binary PPM, RGB).
     void requestScreenshot(std::filesystem::path path) { m_screenshotPath = std::move(path); }
@@ -52,8 +70,6 @@ public:
     ~Renderer();
 
 private:
-    static constexpr std::uint32_t kFramesInFlight = 2;
-
     struct Frame {
         vk::raii::CommandPool pool{nullptr};
         vk::raii::CommandBuffer cmd{nullptr};
@@ -70,6 +86,7 @@ private:
     RendererOptions m_options;
     std::unique_ptr<Device> m_device;
     std::unique_ptr<Swapchain> m_swapchain;
+    std::unique_ptr<Image> m_depth;
     std::vector<vk::raii::Semaphore> m_renderFinished; // per swapchain image
     std::array<Frame, kFramesInFlight> m_frames;
     vk::raii::PipelineLayout m_pipelineLayout{nullptr};

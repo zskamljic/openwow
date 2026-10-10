@@ -28,6 +28,7 @@ if(OPENWOW_BUILD_HOOK)
 endif()
 
 include(Dependencies)
+include(Shaders)
 
 add_subdirectory(src)
 

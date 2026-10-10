@@ -49,7 +49,7 @@ when a component changes status.
 |---|---|---|
 | Window plus Vulkan device, swapchain, frame pacing | basic | `openwow` app: SDL3 + Vulkan 1.3 (Vulkan-Hpp RAII, VMA), test triangle, screenshot readback |
 | Shaders and material system | — | |
-| WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | — | |
+| WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | basic | `openwow --map Azeroth --pos X Y Z`; static 3x3 tiles, fixed lighting; docs/formats/adt.md |
 | Liquids (MH2O, MCLQ, WMO liquids) | — | |
 | WMO (groups, portals, batches, vertex colours, doodad sets) | — | |
 | M2 static then animated (bones, skins, texture animations) | — | |

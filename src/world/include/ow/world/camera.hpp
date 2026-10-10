@@ -1,0 +1,25 @@
+#pragma once
+
+// Free camera in WoW world coordinates (x = north, y = west, z = up).
+// Rendering is camera-relative: geometry is offset by (origin - camera position) on the
+// CPU in double precision, so the GPU only ever sees small coordinates.
+
+#include <glm/glm.hpp>
+
+namespace ow::world {
+
+struct Camera {
+    glm::dvec3 position{0.0};
+    float yaw = 0.0f;   // radians; 0 = facing +x (north), increasing toward +y (west), like WoW orientation
+    float pitch = 0.0f; // radians; positive looks up
+    float fovY = glm::radians(60.0f);
+    float nearPlane = 0.5f;
+    float farPlane = 1500.0f;
+
+    glm::vec3 forward() const;
+    glm::vec3 right() const;
+    // Projection * view with the camera at the origin (Vulkan clip space, depth 0..1, y down).
+    glm::mat4 viewProjection(float aspect) const;
+};
+
+} // namespace ow::world

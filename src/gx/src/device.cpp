@@ -146,6 +146,7 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     auto& f12 = features.get<vk::PhysicalDeviceVulkan12Features>();
     auto& f13 = features.get<vk::PhysicalDeviceVulkan13Features>();
     f10.samplerAnisotropy = has10.samplerAnisotropy;
+    f10.shaderSampledImageArrayDynamicIndexing = has10.shaderSampledImageArrayDynamicIndexing;
     f10.textureCompressionBC = has10.textureCompressionBC; // all WoW textures are BC1-3; decode on CPU otherwise
     f12.descriptorIndexing = has12.descriptorIndexing;
     f12.runtimeDescriptorArray = has12.runtimeDescriptorArray;

@@ -1,0 +1,35 @@
+# WDT / ADT terrain (3.3.5a)
+
+Implementation: `src/formats/src/adt.cpp` (parsing), `src/world/src/terrain.cpp` (rendering).
+Reference: wowdev.wiki (ADT/v18, WDT). Deviations found in the 12340 data are marked **(verified)**.
+
+## Coordinates
+WoW world coordinates: x = north, y = west, z = up. A map is 64×64 tiles of 533.33 yards. File
+`Map_<tx>_<ty>.adt` covers x ∈ [(32−ty−1)·T, (32−ty)·T] and y ∈ [(32−tx−1)·T, (32−tx)·T], so
+`tileAt(x, y) = (floor(32 − y/T), floor(32 − x/T))`. Example: Northshire (−8950, −132.5) is in `Azeroth_32_48`.
+WDT `MAIN` is indexed `[ty][tx]` (8 bytes per entry, bit 0 = tile exists). `MPHD` flag 0x4 = 8-bit ("big")
+alpha maps. Azeroth uses 4-bit maps.
+
+## MCNK (256 per tile, 16×16)
+- 0x80-byte header. Sub-chunk offsets (`ofsHeight` 0x14, `ofsNormal` 0x18, `ofsLayer` 0x1C, `ofsAlpha` 0x24,
+  `ofsShadow` 0x2C) are relative to the **MCNK chunk header** and point at the sub-chunk's own 8-byte header.
+  Sub-chunks are *not* contiguous after the header. Follow the offsets.
+- `position` (0x68) = the corner with the largest x and y. z is the base for the heights.
+- `holes` (0x3C, u16) = 4×4 low-resolution mask; quad (r, c) of the 8×8 grid is a hole if bit `(r/2)*4 + c/2` is set.
+- Vertices (MCVT, 145 floats): alternating rows of 9 outer and 8 inner vertices. Outer vertex (r, c) is at
+  `(pos.x − r·u, pos.y − c·u)` with u = T/128. Inner vertices are offset by half a unit.
+- **MCNR normals are stored (x, y, z) in world space (verified)**: correlating them with height-derived normals
+  on 32_48 gives +0.14/+0.14/+0.71 on the diagonal. wowdev.wiki says (x, z, y). 145 × 3 int8 (127 = 1.0)
+  plus 13 bytes of padding.
+- MCLY: 16 bytes per layer (`textureId`, `flags`, `offsetInMCAL`, `effectId`). Flag 0x100 = uses alpha, 0x200 =
+  compressed alpha.
+- MCAL: 4-bit maps are 2048 bytes (low nibble first, ×17). Unless MCNK flag 0x8000 is set, the last row and column
+  repeat the previous ones ("fix alpha"). 8-bit maps are 4096 bytes. Compressed maps use RLE (bit 7 = fill,
+  low 7 bits = count).
+- MCSH: 512 bytes, 64×64 bits, LSB first. Present when MCNK flag 0x1 is set.
+
+## Rendering (openwow)
+One draw per chunk. Four layers are mixed in order with the alpha maps (the same result as the original's
+multi-pass blending). Textures repeat 8 times per chunk, and the MCSH shadow darkens the sun term. Swapchain and
+textures are UNORM, so the maths happens in gamma space like D3D9. TODO: lighting from Light.dbc and LightParams,
+liquids, WDL far terrain, chunk frustum culling, back-face culling, streaming.

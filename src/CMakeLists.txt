@@ -7,6 +7,7 @@ add_subdirectory(net)
 add_subdirectory(object)
 add_subdirectory(formats)
 add_subdirectory(gx)
+add_subdirectory(world)
 add_subdirectory(app)
 
 if(OPENWOW_BUILD_TOOLS)

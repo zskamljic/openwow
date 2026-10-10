@@ -1,16 +1,24 @@
 // openwow — the client executable.
 //
-// Bootstrap stage: opens a window and runs the Vulkan frame loop with a test scene.
-//   openwow [--validate] [--novsync] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
+//   openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
+//           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N]]
+//
+// Without --map: the bootstrap test scene. With --map: renders that map's terrain around the
+// given world position (WoW coordinates: x north, y west, z up; yaw 0 = north, like the
+// server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
 //   --frames N        exit after N frames (automation)
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/camera.hpp"
+#include "ow/world/terrain.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <print>
@@ -27,6 +35,37 @@ struct SdlSession {
     ~SdlSession() { SDL_Quit(); }
 };
 
+int usage() {
+    std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm]\n"
+                         "               [--size WxH] [-v] [--client DIR]\n"
+                         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N]]");
+    return 2;
+}
+
+// Moves the free camera from the keyboard/mouse state.
+void updateCamera(ow::world::Camera& cam, float dt, SDL_Window* window) {
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    float speed = keys[SDL_SCANCODE_LSHIFT] ? 120.0f : 25.0f;
+    const glm::vec3 fwd = cam.forward(), right = cam.right();
+    glm::vec3 move(0.0f);
+    if (keys[SDL_SCANCODE_W]) move += fwd;
+    if (keys[SDL_SCANCODE_S]) move -= fwd;
+    if (keys[SDL_SCANCODE_D]) move += right;
+    if (keys[SDL_SCANCODE_A]) move -= right;
+    if (keys[SDL_SCANCODE_E]) move.z += 1.0f;
+    if (keys[SDL_SCANCODE_Q]) move.z -= 1.0f;
+    cam.position += glm::dvec3(move * speed * dt);
+
+    float mx = 0, my = 0;
+    const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
+    const bool looking = (buttons & SDL_BUTTON_RMASK) != 0;
+    SDL_SetWindowRelativeMouseMode(window, looking);
+    if (looking) {
+        cam.yaw -= mx * 0.003f;
+        cam.pitch = glm::clamp(cam.pitch - my * 0.003f, -1.5f, 1.5f);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -35,22 +74,30 @@ int main(int argc, char** argv) {
     options.device.validation = true;
 #endif
     std::optional<std::uint64_t> maxFrames;
-    std::string screenshot;
-    int width = 1280, height = 720;
+    std::string screenshot, mapName;
+    std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
+    ow::world::Camera camera;
+    int width = 1280, height = 720, radius = 1;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
+        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--validate") options.device.validation = true;
         else if (a == "--no-validate") options.device.validation = false;
         else if (a == "--novsync") options.vsync = false;
-        else if (a == "--frames" && i + 1 < argc) maxFrames = std::stoull(argv[++i]);
-        else if (a == "--screenshot" && i + 1 < argc) screenshot = argv[++i];
-        else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &width, &height);
+        else if (a == "--frames") maxFrames = std::stoull(next());
+        else if (a == "--screenshot") screenshot = next();
+        else if (a == "--size") std::sscanf(next().c_str(), "%dx%d", &width, &height);
+        else if (a == "--client") clientDir = next();
+        else if (a == "--map") mapName = next();
+        else if (a == "--pos") {
+            camera.position.x = std::stod(next());
+            camera.position.y = std::stod(next());
+            camera.position.z = std::stod(next());
+        } else if (a == "--yaw") camera.yaw = glm::radians(std::stof(next()));
+        else if (a == "--pitch") camera.pitch = glm::radians(std::stof(next()));
+        else if (a == "--radius") radius = std::stoi(next());
         else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
-        else {
-            std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] "
-                                 "[--screenshot out.ppm] [--size WxH] [-v]");
-            return 2;
-        }
+        else return usage();
     }
     if (!screenshot.empty() && !maxFrames) maxFrames = 60;
 
@@ -66,14 +113,34 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    ow::vfs::FileSystem fs;
+    if (!mapName.empty()) options.clearColor = {0.55f, 0.68f, 0.85f, 1.0f}; // matches the default fog
+
     auto renderer = ow::gx::Renderer::create(window.get(), options);
     if (!renderer) {
         ow::log::error("{}", renderer.error());
         return 1;
     }
 
+    // Declared after the renderer so it is destroyed first: its GPU resources need the device.
+    std::unique_ptr<ow::world::TerrainRenderer> terrain;
+    if (!mapName.empty()) {
+        if (clientDir.empty() || fs.mountClient(clientDir) == 0) {
+            ow::log::error("--map needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
+            return 1;
+        }
+        terrain = std::make_unique<ow::world::TerrainRenderer>((*renderer)->device(), fs, (*renderer)->colorFormat(),
+                                                               ow::gx::Renderer::kDepthFormat);
+        auto loaded = terrain->loadAround(mapName, camera.position.x, camera.position.y, radius);
+        if (!loaded) {
+            ow::log::error("{}", loaded.error());
+            return 1;
+        }
+        if (*loaded == 0) ow::log::warn("no terrain tiles around ({}, {})", camera.position.x, camera.position.y);
+    }
+
     const auto start = std::chrono::steady_clock::now();
-    auto lastReport = start;
+    auto last = start, lastReport = start;
     std::uint64_t framesSinceReport = 0;
     bool running = true;
     while (running) {
@@ -86,9 +153,15 @@ int main(int argc, char** argv) {
         }
         const auto now = std::chrono::steady_clock::now();
         const float t = std::chrono::duration<float>(now - start).count();
+        const float dt = std::chrono::duration<float>(now - last).count();
+        last = now;
+        if (terrain) updateCamera(camera, dt, window.get());
+
         if (maxFrames && !screenshot.empty() && (*renderer)->frameIndex() + 1 == *maxFrames)
             (*renderer)->requestScreenshot(screenshot);
-        if (auto r = (*renderer)->renderFrame(t); !r) {
+        ow::gx::RecordFn record;
+        if (terrain) record = [&](const ow::gx::FrameContext& frame) { terrain->draw(frame, camera); };
+        if (auto r = (*renderer)->renderFrame(t, record); !r) {
             ow::log::error("{}", r.error());
             return 1;
         }

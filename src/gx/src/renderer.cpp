@@ -105,6 +105,11 @@ void Renderer::recreateSwapchain() {
                                                                     static_cast<std::uint32_t>(h)},
                                             m_options.vsync, m_swapchain.get());
     m_swapchain = std::move(next);
+    m_depth = std::make_unique<Image>(*m_device, ImageDesc{.format = kDepthFormat,
+                                                          .width = m_swapchain->extent().width,
+                                                          .height = m_swapchain->extent().height,
+                                                          .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                                                          .aspect = vk::ImageAspectFlagBits::eDepth});
     m_renderFinished.clear();
     for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
         m_renderFinished.emplace_back(m_device->device(), vk::SemaphoreCreateInfo{});
@@ -139,7 +144,10 @@ void Renderer::createPipeline() {
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
                                                      .pDynamicStates = dynamicStates.data()};
     const auto colorFormat = m_swapchain->format();
-    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1, .pColorAttachmentFormats = &colorFormat};
+    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1,
+                                                    .pColorAttachmentFormats = &colorFormat,
+                                                    .depthAttachmentFormat = kDepthFormat};
+    const vk::PipelineDepthStencilStateCreateInfo depth{}; // test triangle: no depth test
 
     m_pipeline = vk::raii::Pipeline(dev, nullptr,
                                     vk::GraphicsPipelineCreateInfo{
@@ -151,13 +159,14 @@ void Renderer::createPipeline() {
                                         .pViewportState = &viewport,
                                         .pRasterizationState = &raster,
                                         .pMultisampleState = &multisample,
+                                        .pDepthStencilState = &depth,
                                         .pColorBlendState = &blend,
                                         .pDynamicState = &dynamic,
                                         .layout = *m_pipelineLayout,
                                     });
 }
 
-std::expected<void, std::string> Renderer::renderFrame(float time) try {
+std::expected<void, std::string> Renderer::renderFrame(float time, const RecordFn& record) try {
     // A minimised window has a 0x0 surface; no swapchain can exist then. Skip frames.
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
@@ -193,23 +202,49 @@ std::expected<void, std::string> Renderer::renderFrame(float time) try {
     using Access = vk::AccessFlagBits2;
     transition(cmd, image, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
                Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite);
+    {
+        const vk::ImageMemoryBarrier2 depthBarrier{
+            .srcStageMask = Stage::eLateFragmentTests,
+            .srcAccessMask = Access::eDepthStencilAttachmentWrite,
+            .dstStageMask = Stage::eEarlyFragmentTests | Stage::eLateFragmentTests,
+            .dstAccessMask = Access::eDepthStencilAttachmentRead | Access::eDepthStencilAttachmentWrite,
+            .oldLayout = vk::ImageLayout::eUndefined,
+            .newLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+            .image = m_depth->handle(),
+            .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1}};
+        cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &depthBarrier});
+    }
 
-    // Slowly cycling dark clear colour so a frozen frame is obvious.
-    const float pulse = 0.5f + 0.5f * std::sin(time * 0.5f);
+    auto clear = m_options.clearColor;
+    if (!record) clear[1] += 0.05f * (0.5f + 0.5f * std::sin(time * 0.5f)); // test scene: pulsing, so a frozen frame shows
     const vk::RenderingAttachmentInfo color{
         .imageView = *m_swapchain->view(imageIndex),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
-        .clearValue = vk::ClearColorValue(std::array{0.02f, 0.03f + 0.05f * pulse, 0.08f, 1.0f}),
+        .clearValue = vk::ClearColorValue(clear),
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, extent}, .layerCount = 1, .colorAttachmentCount = 1,
-                        .pColorAttachments = &color});
+    const vk::RenderingAttachmentInfo depthAttachment{
+        .imageView = m_depth->view(),
+        .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eDontCare,
+        .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{1.0f, 0}},
+    };
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                        .layerCount = 1,
+                        .colorAttachmentCount = 1,
+                        .pColorAttachments = &color,
+                        .pDepthAttachment = &depthAttachment});
     cmd.setViewport(0, vk::Viewport{0, 0, static_cast<float>(extent.width), static_cast<float>(extent.height), 0, 1});
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
-    cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
-    cmd.draw(3, 1, 0, 0);
+    if (record) {
+        record(FrameContext{cmd, extent, static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight), time});
+    } else {
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
+        cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
+        cmd.draw(3, 1, 0, 0);
+    }
     cmd.endRendering();
 
     if (readback) {
