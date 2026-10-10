@@ -17,6 +17,11 @@ enum class ReadError { NotFound, Corrupt };
 
 // Read-only virtual file system over an ordered chain of MPQ archives.
 //
+// On first use, a merged case-insensitive index of every archive's (listfile) is built
+// (~1 s for the 3.3.5a set, once). list() then never touches StormLib, and exists()/read()
+// go straight to the owning archive. Files missing from all listfiles are still found
+// through the per-archive hash tables.
+//
 // Lookups go from the highest-priority archive (mounted last) to the lowest,
 // mirroring how the original client overlays patch MPQs over base MPQs.
 // Paths are case-insensitive and accept either '/' or '\\'.
@@ -45,11 +50,21 @@ public:
 
     [[nodiscard]] std::vector<std::filesystem::path> mountedArchives() const;
 
+    // Number of unique files known from the archives' listfiles (builds the index).
+    [[nodiscard]] std::size_t indexedFileCount() const;
+
+    // Case-insensitive wildcard match supporting '*' and '?' ('/' and '\\' are equivalent).
+    static bool matchMask(std::string_view mask, std::string_view path);
+
     // Normalises a path to the MPQ convention (backslashes).
     static std::string normalize(std::string_view path);
 
 private:
+    struct Index;
+    const Index& index() const;
+
     std::vector<std::unique_ptr<Archive>> m_archives; // index 0 = lowest priority
+    std::unique_ptr<Index> m_index;                   // built lazily; reset by mount()
 };
 
 // The archive names, relative to Data/, in mount order (lowest priority first)

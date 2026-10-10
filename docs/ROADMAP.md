@@ -25,7 +25,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| MPQ VFS (archive chain) | basic | archive order needs RE verification; listing is slow (31 s on 16 MPQs) |
+| MPQ VFS (archive chain) | basic | merged listfile index (ls 0.25 s); custom patch-?.MPQ support; exact priority to confirm (T-0026) |
 | CVars plus `WTF/Config.wtf` | — | |
 | DBC loader plus 12340 schemas (all 246 DBCs) | — | |
 | BLP1/BLP2 decoding | — | |
