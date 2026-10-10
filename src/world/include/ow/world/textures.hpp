@@ -1,14 +1,18 @@
 #pragma once
 
-// BLP → GPU texture loading with a path cache. DXT textures are uploaded as BC blocks
-// (no CPU decode); palettised/BGRA ones are decoded to RGBA8 per mip level.
+// Bindless texture table for the world renderers. Every texture is loaded once (BLP → GPU;
+// DXT uploaded as BC blocks) and gets a slot in one big descriptor array, which shaders index
+// with a slot number from push constants. Set layout: binding 0 = sampler2D textures[kSlots]
+// (partially bound, update-after-bind, so new textures can be added while frames are in flight).
 
 #include "ow/gx/resources.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace ow::vfs {
 class FileSystem;
@@ -16,24 +20,43 @@ class FileSystem;
 
 namespace ow::world {
 
+enum class SamplerMode : std::uint8_t {
+    Repeat = 0,
+    ClampS = 1,  // clamp U, repeat V
+    ClampT = 2,  // repeat U, clamp V
+    Clamp = 3,   // clamp both
+};
+
 class TextureCache {
 public:
-    TextureCache(const gx::Device& device, const vfs::FileSystem& fs) : m_device(device), m_fs(fs) {}
+    static constexpr std::uint32_t kSlots = 4096;
+    static constexpr std::uint32_t kFallbackSlot = 0; // 1x1 magenta: missing or broken textures
 
-    // Returns the texture for an MPQ path, loading it on first use (uploads are recorded into
-    // `uploader`; call uploader.flush() before sampling). Missing/broken files return a
-    // shared 1x1 magenta texture so problems are visible but not fatal.
-    const gx::Image& get(std::string_view path, gx::Uploader& uploader);
+    TextureCache(const gx::Device& device, const vfs::FileSystem& fs);
+    ~TextureCache();
 
-    std::size_t size() const { return m_textures.size(); }
+    // Slot of the texture at `path` with `mode` addressing, loading it on first use. Uploads are
+    // recorded into `uploader`: flush it before the slot is sampled. Never fails: problems log a
+    // warning and return kFallbackSlot.
+    std::uint32_t slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
+
+    vk::DescriptorSetLayout layout() const { return *m_layout; }
+    vk::DescriptorSet set() const { return *m_set; }
+    std::size_t textureCount() const { return m_images.size(); }
 
 private:
-    const gx::Image& fallback(gx::Uploader& uploader);
+    std::uint32_t addSlot(const gx::Image& image, SamplerMode mode);
+    const gx::Image* load(const std::string& key, gx::Uploader& uploader);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
-    std::unordered_map<std::string, std::unique_ptr<gx::Image>> m_textures; // key: lower-case path
-    std::unique_ptr<gx::Image> m_fallback;
+    std::array<vk::raii::Sampler, 4> m_samplers{nullptr, nullptr, nullptr, nullptr};
+    vk::raii::DescriptorSetLayout m_layout{nullptr};
+    vk::raii::DescriptorPool m_pool{nullptr};
+    vk::raii::DescriptorSet m_set{nullptr};
+    std::unordered_map<std::string, std::unique_ptr<gx::Image>> m_images;     // key: lower-case path
+    std::unordered_map<std::string, std::uint32_t> m_slots;                   // key: path + '|' + mode
+    std::uint32_t m_nextSlot = 0;
 };
 
 } // namespace ow::world

@@ -3,6 +3,7 @@
 #include "ow/core/log.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/formats/decode.hpp"
+#include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
@@ -31,31 +32,84 @@ vk::Format bcFormat(const formats::BlpFile& blp) {
 
 } // namespace
 
-const gx::Image& TextureCache::fallback(gx::Uploader& uploader) {
-    if (!m_fallback) {
-        m_fallback = std::make_unique<gx::Image>(m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm});
-        static constexpr std::uint8_t magenta[4] = {255, 0, 255, 255};
-        const gx::Uploader::Region region{0, 0, 0, 4};
-        uploader.upload(*m_fallback, magenta, std::span(&region, 1));
+TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) : m_device(device), m_fs(fs) {
+    const auto& dev = device.device();
+    const bool aniso = device.physicalDevice().getFeatures().samplerAnisotropy;
+    for (std::size_t m = 0; m < m_samplers.size(); ++m) {
+        const auto u = (m & 1) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
+        const auto v = (m & 2) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
+        m_samplers[m] = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
+                                                                      .minFilter = vk::Filter::eLinear,
+                                                                      .mipmapMode = vk::SamplerMipmapMode::eLinear,
+                                                                      .addressModeU = u,
+                                                                      .addressModeV = v,
+                                                                      .addressModeW = vk::SamplerAddressMode::eRepeat,
+                                                                      .anisotropyEnable = aniso,
+                                                                      .maxAnisotropy = aniso ? 16.0f : 1.0f,
+                                                                      .maxLod = vk::LodClampNone});
     }
-    return *m_fallback;
+
+    const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, kSlots,
+                                                 vk::ShaderStageFlagBits::eFragment};
+    const vk::DescriptorBindingFlags bindingFlags =
+        vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind;
+    const vk::DescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{.bindingCount = 1, .pBindingFlags = &bindingFlags};
+    m_layout = vk::raii::DescriptorSetLayout(dev, {.pNext = &flagsInfo,
+                                                   .flags = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
+                                                   .bindingCount = 1,
+                                                   .pBindings = &binding});
+    const vk::DescriptorPoolSize size{vk::DescriptorType::eCombinedImageSampler, kSlots};
+    m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind |
+                                                     vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                            .maxSets = 1,
+                                            .poolSizeCount = 1,
+                                            .pPoolSizes = &size});
+    const vk::DescriptorSetLayout layout = *m_layout;
+    m_set = std::move(vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1,
+                                                     .pSetLayouts = &layout})[0]);
+
+    // Slot 0: 1x1 magenta fallback (uploaded synchronously so slot 0 is always valid).
+    auto fallback = std::make_unique<gx::Image>(device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm});
+    gx::Uploader uploader(device);
+    static constexpr std::uint8_t magenta[4] = {255, 0, 255, 255};
+    const gx::Uploader::Region region{0, 0, 0, 4};
+    uploader.upload(*fallback, magenta, std::span(&region, 1));
+    uploader.flush();
+    addSlot(*fallback, SamplerMode::Repeat);
+    m_images.emplace("", std::move(fallback));
 }
 
-const gx::Image& TextureCache::get(std::string_view path, gx::Uploader& uploader) {
-    auto key = lower(path);
-    if (auto it = m_textures.find(key); it != m_textures.end()) return *it->second;
+TextureCache::~TextureCache() {
+    m_device.device().waitIdle();
+    m_set = vk::raii::DescriptorSet(nullptr); // before the pool
+}
 
+std::uint32_t TextureCache::addSlot(const gx::Image& image, SamplerMode mode) {
+    const std::uint32_t slot = m_nextSlot++;
+    const vk::DescriptorImageInfo info{*m_samplers[static_cast<std::size_t>(mode)], image.view(),
+                                       vk::ImageLayout::eShaderReadOnlyOptimal};
+    m_device.device().updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *m_set,
+                                                                  .dstBinding = 0,
+                                                                  .dstArrayElement = slot,
+                                                                  .descriptorCount = 1,
+                                                                  .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                                                                  .pImageInfo = &info},
+                                           {});
+    return slot;
+}
+
+const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
+    if (auto it = m_images.find(key); it != m_images.end()) return it->second.get();
     auto bytes = m_fs.read(key);
     if (!bytes) {
-        log::warn("texture: {} not found", path);
-        return fallback(uploader);
+        log::warn("texture: {} not found", key);
+        return nullptr;
     }
     auto blp = formats::BlpFile::parse(*bytes);
     if (!blp) {
-        log::warn("texture: {}: {}", path, blp.error());
-        return fallback(uploader);
+        log::warn("texture: {}: {}", key, blp.error());
+        return nullptr;
     }
-
     const auto levels = static_cast<std::uint32_t>(blp->levelCount());
     std::vector<std::uint8_t> data;
     std::vector<gx::Uploader::Region> regions;
@@ -77,17 +131,31 @@ const gx::Image& TextureCache::get(std::string_view path, gx::Uploader& uploader
         }
     }
     if (regions.empty()) {
-        log::warn("texture: {}: no decodable mip levels", path);
-        return fallback(uploader);
+        log::warn("texture: {}: no decodable mip levels", key);
+        return nullptr;
     }
-
     auto image = std::make_unique<gx::Image>(
         m_device, gx::ImageDesc{.format = format,
                                 .width = blp->width(),
                                 .height = blp->height(),
                                 .mipLevels = static_cast<std::uint32_t>(regions.size())});
     uploader.upload(*image, data, regions);
-    return *m_textures.emplace(std::move(key), std::move(image)).first->second;
+    return m_images.emplace(key, std::move(image)).first->second.get();
+}
+
+std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
+    const auto key = lower(path);
+    const auto slotKey = key + '|' + static_cast<char>('0' + static_cast<int>(mode));
+    if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
+    const gx::Image* image = key.empty() ? nullptr : load(key, uploader);
+    if (!image || m_nextSlot >= kSlots) {
+        if (image) log::error("texture: bindless table full ({} slots)", kSlots);
+        m_slots.emplace(slotKey, kFallbackSlot);
+        return kFallbackSlot;
+    }
+    const auto s = addSlot(*image, mode);
+    m_slots.emplace(slotKey, s);
+    return s;
 }
 
 } // namespace ow::world

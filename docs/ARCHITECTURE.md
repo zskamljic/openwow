@@ -76,7 +76,10 @@ projects**. Using libraries is fine.
 
 - Vulkan 1.3 core: dynamic rendering (no render passes), synchronization2, descriptor indexing, timeline semaphores.
 - All Vulkan objects are `vk::raii::*` (RAII), and memory goes through VMA (`Device::allocator()`). Include Vulkan only via `ow/gx/vk.hpp`.
-- Shaders are GLSL in `src/gx/shaders/`, compiled with `glslc` at build time and embedded as `kName<Stage>` arrays
+- World pipelines share descriptor sets: set 0 = scene uniforms (`world::FrameUniforms`: viewProj, sun, fog),
+  set 1 = the bindless texture table (`world::TextureCache`, 4096 slots, update-after-bind). Draws pass texture
+  *slots* in push constants. Geometry is camera-relative (double-precision offsets on the CPU).
+- Shaders are GLSL in each module's `shaders/` (shared code in `src/world/shaders/scene.glsl`), compiled with `glslc` at build time and embedded as `kName<Stage>` arrays
   (`#include "shaders/<name>_<stage>.hpp"`).
 - Debug builds enable the Khronos validation layer. `openwow` exits with code 3 if any validation warning or error occurred,
   so treat validation output as a test failure.

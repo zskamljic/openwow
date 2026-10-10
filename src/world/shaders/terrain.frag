@@ -1,23 +1,17 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Up to four texture layers per chunk, blended in order with the chunk's alpha maps
 // (equivalent to the original's multi-pass blending), lit by sun + ambient, darkened by
 // the baked MCSH shadow, then fogged. Textures repeat 8 times across a chunk.
+#include "scene.glsl"
+
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec2 vUv;
 layout(location = 2) in float vDistance;
 
-layout(set = 0, binding = 0) uniform Lighting {
-    vec4 sunDirection;
-    vec4 sunColor;
-    vec4 ambientColor;
-    vec4 fogColor;
-    vec4 fogRange;
-} light;
-layout(set = 1, binding = 0) uniform sampler2D textures[64];
-layout(set = 1, binding = 1) uniform sampler2DArray alphaMaps;
+layout(set = 2, binding = 0) uniform sampler2DArray alphaMaps;
 
 layout(push_constant) uniform Push {
-    mat4 viewProj;
     vec4 offsetAndLayer;
     ivec4 textures;
 } pc;
@@ -32,10 +26,7 @@ void main() {
     if (pc.textures.z >= 0) color = mix(color, texture(textures[pc.textures.z], tileUv).rgb, a.g);
     if (pc.textures.w >= 0) color = mix(color, texture(textures[pc.textures.w], tileUv).rgb, a.b);
 
-    vec3 n = normalize(vNormal);
-    float sun = max(dot(n, light.sunDirection.xyz), 0.0) * (1.0 - 0.5 * a.a);
-    color *= light.ambientColor.rgb + light.sunColor.rgb * sun;
-
-    float fog = clamp((vDistance - light.fogRange.x) / (light.fogRange.y - light.fogRange.x), 0.0, 1.0);
-    outColor = vec4(mix(color, light.fogColor.rgb, fog), 1.0);
+    float sun = max(dot(normalize(vNormal), scene.sunDirection.xyz), 0.0) * (1.0 - 0.5 * a.a);
+    color *= scene.ambientColor.rgb + scene.sunColor.rgb * sun;
+    outColor = vec4(applyFog(color, vDistance), 1.0);
 }

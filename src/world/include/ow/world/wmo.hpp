@@ -1,0 +1,72 @@
+#pragma once
+
+// WMO rendering (buildings, caves). Original counterpart: CMapObj / CMapObjGroup.
+// Models are loaded once per path; instances come from ADT MODF entries (deduplicated by
+// uniqueId, since one WMO crossing tile borders is listed in every tile it touches).
+// Draw order: opaque + alpha-keyed batches, then alpha-blended batches.
+
+#include "ow/formats/adt.hpp"
+#include "ow/gx/renderer.hpp"
+#include "ow/gx/resources.hpp"
+#include "ow/world/camera.hpp"
+#include "ow/world/textures.hpp"
+#include "ow/world/world.hpp"
+
+#include <glm/glm.hpp>
+
+#include <memory>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::world {
+
+// Converts an ADT/WDT placement (MODF/MDDF: position (x, y=up, z), rotation in degrees) into a
+// world transform: world = rotation * modelPoint + position.
+struct Placement {
+    glm::dvec3 position{0.0};
+    glm::mat3 rotation{1.0f};
+};
+Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees);
+
+class WmoRenderer {
+public:
+    WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
+                const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat);
+    ~WmoRenderer();
+
+    void addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
+    void draw(const gx::FrameContext& frame, const Camera& camera) const;
+    std::size_t instanceCount() const { return m_instances.size(); }
+
+private:
+    struct Model;
+    struct Instance {
+        const Model* model;
+        Placement placement;
+        glm::dvec3 centre; // world-space bounding-sphere centre for distance culling
+        double radius;
+    };
+    const Model* model(const std::string& path, gx::Uploader& uploader);
+    vk::raii::Pipeline createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended);
+    void drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const;
+
+    const gx::Device& m_device;
+    const vfs::FileSystem& m_fs;
+    TextureCache& m_textures;
+    const FrameUniforms& m_uniforms;
+    vk::raii::PipelineLayout m_layout{nullptr};
+    vk::raii::Pipeline m_opaque{nullptr};
+    vk::raii::Pipeline m_blended{nullptr};
+    std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
+    std::unordered_set<std::uint32_t> m_placedIds;
+    std::vector<Instance> m_instances;
+};
+
+} // namespace ow::world

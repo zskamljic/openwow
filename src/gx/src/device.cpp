@@ -136,8 +136,12 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     const auto& has10 = supported.get<vk::PhysicalDeviceFeatures2>().features;
     const auto& has12 = supported.get<vk::PhysicalDeviceVulkan12Features>();
     const auto& has13 = supported.get<vk::PhysicalDeviceVulkan13Features>();
-    if (!has13.dynamicRendering || !has13.synchronization2)
-        return std::unexpected(std::format("{} lacks dynamicRendering/synchronization2", d->m_name));
+    if (!has13.dynamicRendering || !has13.synchronization2 || !has13.shaderDemoteToHelperInvocation)
+        return std::unexpected(std::format("{} lacks dynamicRendering/synchronization2/shaderDemoteToHelperInvocation", d->m_name));
+    // The world renderer's bindless texture table (world::TextureCache) needs these.
+    if (!has12.descriptorBindingPartiallyBound || !has12.descriptorBindingSampledImageUpdateAfterBind ||
+        !has12.runtimeDescriptorArray)
+        return std::unexpected(std::format("{} lacks descriptor indexing (partially bound / update-after-bind)", d->m_name));
 
     vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
                        vk::PhysicalDeviceVulkan13Features>
@@ -152,9 +156,11 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     f12.runtimeDescriptorArray = has12.runtimeDescriptorArray;
     f12.shaderSampledImageArrayNonUniformIndexing = has12.shaderSampledImageArrayNonUniformIndexing;
     f12.descriptorBindingPartiallyBound = has12.descriptorBindingPartiallyBound;
+    f12.descriptorBindingSampledImageUpdateAfterBind = has12.descriptorBindingSampledImageUpdateAfterBind;
     f12.timelineSemaphore = has12.timelineSemaphore;
     f13.dynamicRendering = vk::True;
     f13.synchronization2 = vk::True;
+    f13.shaderDemoteToHelperInvocation = has13.shaderDemoteToHelperInvocation; // `discard` on a Vulkan 1.3 target
     if (!has10.textureCompressionBC) log::warn("gx: GPU lacks BC texture compression; textures will need CPU decoding");
 
     d->m_device = vk::raii::Device(d->m_physicalDevice,

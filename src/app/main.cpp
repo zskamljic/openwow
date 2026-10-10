@@ -13,7 +13,7 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/camera.hpp"
-#include "ow/world/terrain.hpp"
+#include "ow/world/world.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -123,15 +123,15 @@ int main(int argc, char** argv) {
     }
 
     // Declared after the renderer so it is destroyed first: its GPU resources need the device.
-    std::unique_ptr<ow::world::TerrainRenderer> terrain;
+    std::unique_ptr<ow::world::World> world;
     if (!mapName.empty()) {
         if (clientDir.empty() || fs.mountClient(clientDir) == 0) {
             ow::log::error("--map needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
             return 1;
         }
-        terrain = std::make_unique<ow::world::TerrainRenderer>((*renderer)->device(), fs, (*renderer)->colorFormat(),
-                                                               ow::gx::Renderer::kDepthFormat);
-        auto loaded = terrain->loadAround(mapName, camera.position.x, camera.position.y, radius);
+        world = std::make_unique<ow::world::World>((*renderer)->device(), fs, (*renderer)->colorFormat(),
+                                                   ow::gx::Renderer::kDepthFormat);
+        auto loaded = world->loadAround(mapName, camera.position.x, camera.position.y, radius);
         if (!loaded) {
             ow::log::error("{}", loaded.error());
             return 1;
@@ -155,12 +155,12 @@ int main(int argc, char** argv) {
         const float t = std::chrono::duration<float>(now - start).count();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
-        if (terrain) updateCamera(camera, dt, window.get());
+        if (world) updateCamera(camera, dt, window.get());
 
         if (maxFrames && !screenshot.empty() && (*renderer)->frameIndex() + 1 == *maxFrames)
             (*renderer)->requestScreenshot(screenshot);
         ow::gx::RecordFn record;
-        if (terrain) record = [&](const ow::gx::FrameContext& frame) { terrain->draw(frame, camera); };
+        if (world) record = [&](const ow::gx::FrameContext& frame) { world->draw(frame, camera); };
         if (auto r = (*renderer)->renderFrame(t, record); !r) {
             ow::log::error("{}", r.error());
             return 1;

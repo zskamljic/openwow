@@ -1,10 +1,11 @@
-# openwow_add_shaders(<target> <shader>...)
+# openwow_add_shaders(<target> <shader>... [DEPENDS <included .glsl>...])
 # Compiles GLSL (stage from the extension: .vert/.frag/.comp) with glslc to SPIR-V words and
 # embeds each as `inline constexpr std::uint32_t k<Name><Stage>[]` in
 # <binary dir>/shaders/<name>_<stage>.hpp; include it as "shaders/<name>_<stage>.hpp".
 function(openwow_add_shaders target)
+    cmake_parse_arguments(ARG "" "" "DEPENDS" ${ARGN}) # DEPENDS: included .glsl files
     set(headers)
-    foreach(src ${ARGN})
+    foreach(src ${ARG_UNPARSED_ARGUMENTS})
         get_filename_component(name ${src} NAME_WE)
         get_filename_component(ext ${src} LAST_EXT)
         string(SUBSTRING ${ext} 1 -1 stage)
@@ -22,7 +23,7 @@ function(openwow_add_shaders target)
             COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=num -o ${inc} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
             COMMAND ${CMAKE_COMMAND} -DINPUT=${inc} -DOUTPUT=${hdr} -DNAME=k${n0}${n1}${s0}${s1}
                     -P ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake
-            DEPENDS ${src} ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake
+            DEPENDS ${src} ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake ${ARG_DEPENDS}
             COMMENT "Compiling shader ${src}")
         list(APPEND headers ${hdr})
     endforeach()
