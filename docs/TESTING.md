@@ -23,9 +23,12 @@ tools/server.sh stop
 
 - Test account: **`openwow` / `openwow`**, GM level 3. Create more with `cmd` if you need parallel sessions.
 - Do not change server config or the databases (beyond test accounts and characters) without the user's approval.
-- **Warden** is enabled (`Warden.Enabled = 1`, `ClientCheckFailAction = 0` = log only,
+- **Warden** is enabled by default (`Warden.Enabled = 1`, `ClientCheckFailAction = 0` = log only,
   `ClientResponseDelay = 600`). A client that never answers Warden may be kicked after the response delay.
-  How openwow handles this is an open decision (see the roadmap).
+  The user allows agents to **disable it while actively testing** openwow:
+  `tools/server.sh warden off`, then restart the server. **Turn it back on when you're done**
+  (`tools/server.sh warden on`, then restart). Note in your session log while it's off. openwow must
+  implement Warden eventually (roadmap M2).
 
 ## Original client under Wine
 

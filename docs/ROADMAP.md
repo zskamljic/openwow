@@ -39,7 +39,7 @@ when a component changes status.
 | Character enum/create/delete | — | |
 | Enter world, update object parsing (create/values/movement/out-of-range) | — | |
 | `owbot` headless client: logs in, enters world, prints events | — | integration test against the local server |
-| Warden handling | — | server has Warden enabled (log-only); needs a decision |
+| Warden (module download, RC4, check responses) | — | required eventually; until then disable it on the test server while testing |
 
 ## M3: Rendering
 

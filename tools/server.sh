@@ -6,6 +6,8 @@
 #   tools/server.sh cmd "<console command>"   e.g. cmd "account create foo bar"
 #   tools/server.sh log [auth|world] [N]      last N lines of the console
 #   tools/server.sh wait             block until the world server accepts connections
+#   tools/server.sh warden [on|off]  show/set Warden.Enabled (restart the server to apply).
+#                                    Off only while actively testing; turn it back on afterwards.
 set -euo pipefail
 
 AC_INSTALL=${AC_INSTALL:-$HOME/git/cpp/azerothcore-wotlk/build/install}
@@ -46,5 +48,15 @@ cmd)
 log)
     s=ow-${2:-world}; running "$s" || { echo "$s not running"; exit 1; }
     tmux capture-pane -p -S -"${3:-50}" -t "$s" | tail -n "${3:-50}" ;;
-*) sed -n '2,9p' "$0"; exit 2 ;;
+warden)
+    conf=$ETC/worldserver.conf
+    case ${2:-} in
+    on)  sed -i 's/^Warden.Enabled *= *.*/Warden.Enabled = 1/' "$conf" ;;
+    off) sed -i 's/^Warden.Enabled *= *.*/Warden.Enabled = 0/' "$conf" ;;
+    "")  ;;
+    *)   echo "usage: $0 warden [on|off]"; exit 2 ;;
+    esac
+    grep '^Warden.Enabled' "$conf"
+    [[ -n ${2:-} ]] && running ow-world && echo "restart the server to apply" || true ;;
+*) sed -n '2,11p' "$0"; exit 2 ;;
 esac
