@@ -1,0 +1,268 @@
+#include "ow/gx/renderer.hpp"
+
+#include "ow/core/log.hpp"
+
+#include "shaders/triangle_frag.hpp"
+#include "shaders/triangle_vert.hpp"
+
+#include <SDL3/SDL_video.h>
+#include <vk_mem_alloc.h>
+
+#include <chrono>
+#include <cmath>
+#include <fstream>
+
+namespace ow::gx {
+namespace {
+
+void transition(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageLayout from, vk::ImageLayout to,
+                vk::PipelineStageFlags2 srcStage, vk::AccessFlags2 srcAccess, vk::PipelineStageFlags2 dstStage,
+                vk::AccessFlags2 dstAccess) {
+    const vk::ImageMemoryBarrier2 barrier{
+        .srcStageMask = srcStage,
+        .srcAccessMask = srcAccess,
+        .dstStageMask = dstStage,
+        .dstAccessMask = dstAccess,
+        .oldLayout = from,
+        .newLayout = to,
+        .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
+        .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
+        .image = image,
+        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+    };
+    cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+}
+
+// Host-visible readback buffer owned through VMA.
+class ReadbackBuffer {
+public:
+    ReadbackBuffer(VmaAllocator allocator, vk::DeviceSize size) : m_allocator(allocator) {
+        VkBufferCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        info.size = size;
+        info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        VmaAllocationCreateInfo alloc{};
+        alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+        alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        VmaAllocationInfo result{};
+        if (vmaCreateBuffer(allocator, &info, &alloc, &m_buffer, &m_allocation, &result) != VK_SUCCESS)
+            throw std::runtime_error("readback buffer allocation failed");
+        m_mapped = result.pMappedData;
+    }
+    ~ReadbackBuffer() { vmaDestroyBuffer(m_allocator, m_buffer, m_allocation); }
+    ReadbackBuffer(const ReadbackBuffer&) = delete;
+    ReadbackBuffer& operator=(const ReadbackBuffer&) = delete;
+
+    vk::Buffer buffer() const { return m_buffer; }
+    const void* data() {
+        vmaInvalidateAllocation(m_allocator, m_allocation, 0, VK_WHOLE_SIZE);
+        return m_mapped;
+    }
+
+private:
+    VmaAllocator m_allocator;
+    VkBuffer m_buffer = VK_NULL_HANDLE;
+    VmaAllocation m_allocation = nullptr;
+    void* m_mapped = nullptr;
+};
+
+} // namespace
+
+Renderer::~Renderer() {
+    if (m_device) m_device->device().waitIdle();
+}
+
+std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Window* window,
+                                                                       const RendererOptions& options) try {
+    std::unique_ptr<Renderer> r(new Renderer());
+    r->m_window = window;
+    r->m_options = options;
+    auto device = Device::create(window, options.device);
+    if (!device) return std::unexpected(device.error());
+    r->m_device = std::move(*device);
+
+    const auto& dev = r->m_device->device();
+    for (auto& f : r->m_frames) {
+        f.pool = vk::raii::CommandPool(dev, {.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
+                                             .queueFamilyIndex = r->m_device->queueFamily()});
+        f.cmd = std::move(vk::raii::CommandBuffers(
+            dev, {.commandPool = *f.pool, .level = vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1})[0]);
+        f.imageAvailable = vk::raii::Semaphore(dev, vk::SemaphoreCreateInfo{});
+        f.inFlight = vk::raii::Fence(dev, {.flags = vk::FenceCreateFlagBits::eSignaled});
+    }
+    r->recreateSwapchain();
+    r->createPipeline();
+    return r;
+} catch (const std::exception& e) {
+    return std::unexpected(std::format("renderer: {}", e.what()));
+}
+
+void Renderer::recreateSwapchain() {
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(m_window, &w, &h);
+    m_device->device().waitIdle();
+    auto next = std::make_unique<Swapchain>(*m_device, vk::Extent2D{static_cast<std::uint32_t>(w),
+                                                                    static_cast<std::uint32_t>(h)},
+                                            m_options.vsync, m_swapchain.get());
+    m_swapchain = std::move(next);
+    m_renderFinished.clear();
+    for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
+        m_renderFinished.emplace_back(m_device->device(), vk::SemaphoreCreateInfo{});
+    m_resized = false;
+    log::debug("gx: swapchain {}x{}, {} images, present mode {}", m_swapchain->extent().width,
+               m_swapchain->extent().height, m_swapchain->imageCount(), vk::to_string(m_swapchain->presentMode()));
+}
+
+void Renderer::createPipeline() {
+    const auto& dev = m_device->device();
+    vk::raii::ShaderModule vert(dev, {.codeSize = sizeof(kTriangleVert), .pCode = kTriangleVert});
+    vk::raii::ShaderModule frag(dev, {.codeSize = sizeof(kTriangleFrag), .pCode = kTriangleFrag});
+    const std::array stages = {
+        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
+        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
+    };
+    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex, .offset = 0, .size = sizeof(float)};
+    m_pipelineLayout = vk::raii::PipelineLayout(dev, {.pushConstantRangeCount = 1, .pPushConstantRanges = &push});
+
+    const vk::PipelineVertexInputStateCreateInfo vertexInput{};
+    const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
+    const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
+    const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
+                                                          .cullMode = vk::CullModeFlagBits::eNone,
+                                                          .lineWidth = 1.0f};
+    const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
+    const vk::PipelineColorBlendAttachmentState blendAttachment{
+        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
+                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
+    const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1, .pAttachments = &blendAttachment};
+    const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
+    const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
+                                                     .pDynamicStates = dynamicStates.data()};
+    const auto colorFormat = m_swapchain->format();
+    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1, .pColorAttachmentFormats = &colorFormat};
+
+    m_pipeline = vk::raii::Pipeline(dev, nullptr,
+                                    vk::GraphicsPipelineCreateInfo{
+                                        .pNext = &rendering,
+                                        .stageCount = stages.size(),
+                                        .pStages = stages.data(),
+                                        .pVertexInputState = &vertexInput,
+                                        .pInputAssemblyState = &inputAssembly,
+                                        .pViewportState = &viewport,
+                                        .pRasterizationState = &raster,
+                                        .pMultisampleState = &multisample,
+                                        .pColorBlendState = &blend,
+                                        .pDynamicState = &dynamic,
+                                        .layout = *m_pipelineLayout,
+                                    });
+}
+
+std::expected<void, std::string> Renderer::renderFrame(float time) try {
+    if (m_resized) recreateSwapchain();
+    auto& frame = m_frames[m_frameIndex % kFramesInFlight];
+    const auto& dev = m_device->device();
+
+    if (dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX) != vk::Result::eSuccess)
+        return std::unexpected("fence wait failed");
+
+    auto [acquire, imageIndex] = m_swapchain->handle().acquireNextImage(UINT64_MAX, *frame.imageAvailable);
+    if (acquire == vk::Result::eErrorOutOfDateKHR) {
+        recreateSwapchain();
+        return {};
+    }
+    dev.resetFences(*frame.inFlight);
+
+    const auto extent = m_swapchain->extent();
+    const auto image = m_swapchain->image(imageIndex);
+    std::unique_ptr<ReadbackBuffer> readback;
+    if (m_screenshotPath)
+        readback = std::make_unique<ReadbackBuffer>(m_device->allocator(),
+                                                    static_cast<vk::DeviceSize>(extent.width) * extent.height * 4);
+
+    const auto& cmd = frame.cmd;
+    cmd.reset();
+    cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+    using Stage = vk::PipelineStageFlagBits2;
+    using Access = vk::AccessFlagBits2;
+    transition(cmd, image, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
+               Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite);
+
+    // Slowly cycling dark clear colour so a frozen frame is obvious.
+    const float pulse = 0.5f + 0.5f * std::sin(time * 0.5f);
+    const vk::RenderingAttachmentInfo color{
+        .imageView = *m_swapchain->view(imageIndex),
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+        .clearValue = vk::ClearColorValue(std::array{0.02f, 0.03f + 0.05f * pulse, 0.08f, 1.0f}),
+    };
+    cmd.beginRendering({.renderArea = {{0, 0}, extent}, .layerCount = 1, .colorAttachmentCount = 1,
+                        .pColorAttachments = &color});
+    cmd.setViewport(0, vk::Viewport{0, 0, static_cast<float>(extent.width), static_cast<float>(extent.height), 0, 1});
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
+    cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
+    cmd.draw(3, 1, 0, 0);
+    cmd.endRendering();
+
+    if (readback) {
+        transition(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
+                   Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy, Access::eTransferRead);
+        const vk::BufferImageCopy region{.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                                         .imageExtent = {extent.width, extent.height, 1}};
+        cmd.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, readback->buffer(), region);
+        transition(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
+                   Access::eTransferRead, Stage::eBottomOfPipe, {});
+    } else {
+        transition(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR,
+                   Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eBottomOfPipe, {});
+    }
+    cmd.end();
+
+    const vk::SemaphoreSubmitInfo wait{.semaphore = *frame.imageAvailable, .stageMask = Stage::eColorAttachmentOutput};
+    const vk::SemaphoreSubmitInfo signal{.semaphore = *m_renderFinished[imageIndex], .stageMask = Stage::eAllGraphics};
+    const vk::CommandBufferSubmitInfo cmdInfo{.commandBuffer = *cmd};
+    m_device->queue().submit2(vk::SubmitInfo2{.waitSemaphoreInfoCount = 1,
+                                              .pWaitSemaphoreInfos = &wait,
+                                              .commandBufferInfoCount = 1,
+                                              .pCommandBufferInfos = &cmdInfo,
+                                              .signalSemaphoreInfoCount = 1,
+                                              .pSignalSemaphoreInfos = &signal},
+                              *frame.inFlight);
+
+    const vk::SwapchainKHR swapchain = *m_swapchain->handle();
+    const vk::Semaphore renderFinished = *m_renderFinished[imageIndex];
+    const auto present = m_device->queue().presentKHR({.waitSemaphoreCount = 1,
+                                                       .pWaitSemaphores = &renderFinished,
+                                                       .swapchainCount = 1,
+                                                       .pSwapchains = &swapchain,
+                                                       .pImageIndices = &imageIndex});
+    if (present == vk::Result::eErrorOutOfDateKHR || present == vk::Result::eSuboptimalKHR) m_resized = true;
+
+    if (readback) {
+        (void)dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX);
+        const auto* src = static_cast<const std::uint8_t*>(readback->data());
+        std::ofstream out(*m_screenshotPath, std::ios::binary);
+        out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
+        const bool bgr = m_swapchain->format() == vk::Format::eB8G8R8A8Srgb ||
+                         m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
+        std::vector<std::uint8_t> row(extent.width * 3);
+        for (std::uint32_t y = 0; y < extent.height; ++y) {
+            for (std::uint32_t x = 0; x < extent.width; ++x) {
+                const auto* p = src + (static_cast<std::size_t>(y) * extent.width + x) * 4;
+                row[x * 3 + 0] = bgr ? p[2] : p[0];
+                row[x * 3 + 1] = p[1];
+                row[x * 3 + 2] = bgr ? p[0] : p[2];
+            }
+            out.write(reinterpret_cast<const char*>(row.data()), static_cast<std::streamsize>(row.size()));
+        }
+        log::info("gx: screenshot written to {}", m_screenshotPath->string());
+        m_screenshotPath.reset();
+    }
+    ++m_frameIndex;
+    return {};
+} catch (const vk::SystemError& e) {
+    return std::unexpected(std::format("vulkan: {}", e.what()));
+}
+
+} // namespace ow::gx

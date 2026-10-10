@@ -31,6 +31,33 @@ FetchContent_Declare(stormlib
     SYSTEM)
 FetchContent_MakeAvailable(stormlib)
 
+# --- SDL3: window, input, audio device (system) -----------------------------
+find_package(SDL3 REQUIRED CONFIG)
+
+# --- Vulkan: headers incl. Vulkan-Hpp RAII wrappers (loader is dlopen'ed at runtime)
+FetchContent_Declare(vulkan_headers
+    GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
+    GIT_TAG        vulkan-sdk-1.4.357.0
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+FetchContent_MakeAvailable(vulkan_headers)
+
+# --- VulkanMemoryAllocator: GPU memory sub-allocation (header-only) ---------
+FetchContent_Declare(vma
+    GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+    GIT_TAG        v3.3.0
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+FetchContent_GetProperties(vma)
+if(NOT vma_POPULATED)
+    FetchContent_Populate(vma)
+endif()
+add_library(vma INTERFACE)
+target_include_directories(vma SYSTEM INTERFACE ${vma_SOURCE_DIR}/include)
+target_link_libraries(vma INTERFACE Vulkan::Headers)
+
+find_program(GLSLC glslc REQUIRED)
+
 # --- doctest: unit tests ----------------------------------------------------
 if(OPENWOW_BUILD_TESTS)
     FetchContent_Declare(doctest

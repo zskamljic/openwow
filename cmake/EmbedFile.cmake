@@ -1,0 +1,23 @@
+# cmake -DINPUT=<file> -DOUTPUT=<header> -DNAME=<identifier> -P EmbedFile.cmake
+# Writes a header with `inline constexpr std::uint32_t NAME[] = {...};` (SPIR-V words).
+file(READ "${INPUT}" hex HEX)
+string(LENGTH "${hex}" len)
+math(EXPR words "${len} / 8")
+set(body "")
+set(i 0)
+while(i LESS words)
+    math(EXPR off "${i} * 8")
+    string(SUBSTRING "${hex}" ${off} 8 w)
+    # little-endian bytes -> u32
+    string(SUBSTRING "${w}" 0 2 b0)
+    string(SUBSTRING "${w}" 2 2 b1)
+    string(SUBSTRING "${w}" 4 2 b2)
+    string(SUBSTRING "${w}" 6 2 b3)
+    string(APPEND body "0x${b3}${b2}${b1}${b0},")
+    math(EXPR col "(${i} + 1) % 8")
+    if(col EQUAL 0)
+        string(APPEND body "\n")
+    endif()
+    math(EXPR i "${i} + 1")
+endwhile()
+file(WRITE "${OUTPUT}" "#pragma once\n// Generated from ${INPUT}\n#include <cstdint>\ninline constexpr std::uint32_t ${NAME}[] = {\n${body}\n};\n")

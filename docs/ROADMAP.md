@@ -47,7 +47,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Window plus Vulkan device, swapchain, frame pacing | — | |
+| Window plus Vulkan device, swapchain, frame pacing | basic | `openwow` app: SDL3 + Vulkan 1.3 (Vulkan-Hpp RAII, VMA), test triangle, screenshot readback |
 | Shaders and material system | — | |
 | WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | — | |
 | Liquids (MH2O, MCLQ, WMO liquids) | — | |

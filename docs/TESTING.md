@@ -31,6 +31,15 @@ tools/server.sh stop
   (`tools/server.sh warden on`, then restart). Note in your session log while it's off. openwow must
   implement Warden eventually (roadmap M2).
 
+## Native client (openwow)
+
+```sh
+build/debug/src/app/openwow                                   # window; Esc quits
+build/debug/src/app/openwow --frames 120 --screenshot out.ppm # automation: save frame 120 and exit
+magick out.ppm out.png                                        # PNG for viewing (ImageMagick is installed)
+```
+Exit code 3 = Vulkan validation issues (debug builds validate by default). RenderDoc is installed (`qrenderdoc`).
+
 ## Native headless client (owbot)
 
 ```sh

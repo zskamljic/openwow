@@ -1,0 +1,73 @@
+#include "ow/gx/swapchain.hpp"
+
+#include "ow/gx/device.hpp"
+
+#include <algorithm>
+#include <ranges>
+
+namespace ow::gx {
+
+Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const Swapchain* previous) {
+    const auto& gpu = device.physicalDevice();
+    const auto caps = gpu.getSurfaceCapabilitiesKHR(*device.surface());
+    const auto formats = gpu.getSurfaceFormatsKHR(*device.surface());
+    const auto modes = gpu.getSurfacePresentModesKHR(*device.surface());
+
+    // sRGB swapchain: shaders write linear colour, the hardware encodes.
+    auto chosen = std::ranges::find_if(formats, [](const vk::SurfaceFormatKHR& f) {
+        return f.format == vk::Format::eB8G8R8A8Srgb && f.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear;
+    });
+    const auto surfaceFormat = chosen != formats.end() ? *chosen : formats.front();
+    m_format = surfaceFormat.format;
+
+    m_presentMode = vk::PresentModeKHR::eFifo; // always available
+    if (!vsync) {
+        for (auto want : {vk::PresentModeKHR::eMailbox, vk::PresentModeKHR::eImmediate}) {
+            if (std::ranges::contains(modes, want)) {
+                m_presentMode = want;
+                break;
+            }
+        }
+    }
+
+    if (caps.currentExtent.width != UINT32_MAX) {
+        m_extent = caps.currentExtent;
+    } else {
+        m_extent.width = std::clamp(size.width, caps.minImageExtent.width, caps.maxImageExtent.width);
+        m_extent.height = std::clamp(size.height, caps.minImageExtent.height, caps.maxImageExtent.height);
+    }
+
+    std::uint32_t imageCount = std::max(caps.minImageCount + 1, 3u);
+    if (caps.maxImageCount) imageCount = std::min(imageCount, caps.maxImageCount);
+
+    m_swapchain = vk::raii::SwapchainKHR(
+        device.device(),
+        vk::SwapchainCreateInfoKHR{
+            .surface = *device.surface(),
+            .minImageCount = imageCount,
+            .imageFormat = m_format,
+            .imageColorSpace = surfaceFormat.colorSpace,
+            .imageExtent = m_extent,
+            .imageArrayLayers = 1,
+            .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc,
+            .imageSharingMode = vk::SharingMode::eExclusive,
+            .preTransform = caps.currentTransform,
+            .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
+            .presentMode = m_presentMode,
+            .clipped = vk::True,
+            .oldSwapchain = previous ? *previous->m_swapchain : vk::SwapchainKHR{},
+        });
+
+    m_images = m_swapchain.getImages();
+    for (auto image : m_images) {
+        m_views.emplace_back(device.device(),
+                             vk::ImageViewCreateInfo{
+                                 .image = image,
+                                 .viewType = vk::ImageViewType::e2D,
+                                 .format = m_format,
+                                 .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                             });
+    }
+}
+
+} // namespace ow::gx

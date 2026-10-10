@@ -5,6 +5,9 @@
 compile_commands.json
 .cache/
 
+# --- Agent task worktrees (see the contributor docs) ------------------------
+/.worktrees/
+
 # --- Local reverse-engineering caches (Ghidra projects, rea snapshots) -------
 /.re-cache/
 

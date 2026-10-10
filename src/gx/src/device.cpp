@@ -1,0 +1,178 @@
+#include "ow/gx/device.hpp"
+
+#include "ow/core/log.hpp"
+
+#include <SDL3/SDL_vulkan.h>
+#include <vk_mem_alloc.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <ranges>
+
+namespace ow::gx {
+namespace {
+
+std::atomic<std::uint32_t> g_validationIssues{0};
+
+VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity,
+                                               vk::DebugUtilsMessageTypeFlagsEXT /*types*/,
+                                               const vk::DebugUtilsMessengerCallbackDataEXT* data, void* /*user*/) {
+    const char* msg = data && data->pMessage ? data->pMessage : "(no message)";
+    if (severity >= vk::DebugUtilsMessageSeverityFlagBitsEXT::eError) {
+        ++g_validationIssues;
+        log::error("vulkan: {}", msg);
+    } else if (severity >= vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning) {
+        ++g_validationIssues;
+        log::warn("vulkan: {}", msg);
+    } else {
+        log::debug("vulkan: {}", msg);
+    }
+    return vk::False;
+}
+
+bool hasLayer(const vk::raii::Context& ctx, const char* name) {
+    return std::ranges::any_of(ctx.enumerateInstanceLayerProperties(),
+                               [&](const vk::LayerProperties& l) { return std::strcmp(l.layerName, name) == 0; });
+}
+
+bool hasExtension(const vk::raii::PhysicalDevice& gpu, const char* name) {
+    return std::ranges::any_of(gpu.enumerateDeviceExtensionProperties(), [&](const vk::ExtensionProperties& e) {
+        return std::strcmp(e.extensionName, name) == 0;
+    });
+}
+
+} // namespace
+
+void AllocatorDeleter::operator()(VmaAllocator_T* allocator) const { vmaDestroyAllocator(allocator); }
+
+std::uint32_t Device::validationIssues() const { return g_validationIssues.load(); }
+
+Device::~Device() {
+    if (*m_device) m_device.waitIdle();
+    m_allocator.reset(); // before the vk::raii::Device member is destroyed
+}
+
+std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* window, const DeviceOptions& options) try {
+    std::unique_ptr<Device> d(new Device());
+
+    // --- instance ----------------------------------------------------------------
+    Uint32 sdlExtCount = 0;
+    const char* const* sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
+    if (!sdlExts) return std::unexpected(std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
+    std::vector<const char*> extensions(sdlExts, sdlExts + sdlExtCount);
+    std::vector<const char*> layers;
+
+    bool validation = options.validation;
+    if (validation && !hasLayer(d->m_context, "VK_LAYER_KHRONOS_validation")) {
+        log::warn("gx: validation requested but VK_LAYER_KHRONOS_validation is not installed");
+        validation = false;
+    }
+    if (validation) {
+        layers.push_back("VK_LAYER_KHRONOS_validation");
+        extensions.push_back(vk::EXTDebugUtilsExtensionName);
+    }
+
+    const vk::ApplicationInfo appInfo{.pApplicationName = options.applicationName.c_str(),
+                                      .applicationVersion = 1,
+                                      .pEngineName = "openwow",
+                                      .engineVersion = 1,
+                                      .apiVersion = vk::ApiVersion13};
+    d->m_instance = vk::raii::Instance(d->m_context, vk::InstanceCreateInfo{
+                                                         .pApplicationInfo = &appInfo,
+                                                         .enabledLayerCount = static_cast<std::uint32_t>(layers.size()),
+                                                         .ppEnabledLayerNames = layers.data(),
+                                                         .enabledExtensionCount = static_cast<std::uint32_t>(extensions.size()),
+                                                         .ppEnabledExtensionNames = extensions.data(),
+                                                     });
+
+    if (validation) {
+        using Sev = vk::DebugUtilsMessageSeverityFlagBitsEXT;
+        using Type = vk::DebugUtilsMessageTypeFlagBitsEXT;
+        d->m_messenger = d->m_instance.createDebugUtilsMessengerEXT({
+            .messageSeverity = Sev::eWarning | Sev::eError,
+            .messageType = Type::eGeneral | Type::eValidation | Type::ePerformance,
+            .pfnUserCallback = debugCallback,
+        });
+    }
+
+    // --- surface -----------------------------------------------------------------
+    VkSurfaceKHR rawSurface = VK_NULL_HANDLE;
+    if (!SDL_Vulkan_CreateSurface(window, *d->m_instance, nullptr, &rawSurface))
+        return std::unexpected(std::format("SDL_Vulkan_CreateSurface: {}", SDL_GetError()));
+    d->m_surface = vk::raii::SurfaceKHR(d->m_instance, rawSurface);
+
+    // --- physical device: prefer discrete GPUs with Vulkan 1.3 + present support ---
+    const char* swapchainExt = vk::KHRSwapchainExtensionName;
+    int bestScore = -1;
+    for (auto& gpu : d->m_instance.enumeratePhysicalDevices()) {
+        const auto props = gpu.getProperties();
+        if (props.apiVersion < vk::ApiVersion13 || !hasExtension(gpu, swapchainExt)) continue;
+        const auto families = gpu.getQueueFamilyProperties();
+        for (std::uint32_t i = 0; i < families.size(); ++i) {
+            if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) continue;
+            if (!gpu.getSurfaceSupportKHR(i, *d->m_surface)) continue;
+            const int score = props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu ? 2
+                              : props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu ? 1
+                                                                                            : 0;
+            if (score > bestScore) {
+                bestScore = score;
+                d->m_physicalDevice = gpu;
+                d->m_queueFamily = i;
+                d->m_name = props.deviceName.data();
+            }
+            break;
+        }
+    }
+    if (bestScore < 0) return std::unexpected("no Vulkan 1.3 GPU with graphics+present support found");
+
+    // --- logical device -------------------------------------------------------------
+    const float priority = 1.0f;
+    const vk::DeviceQueueCreateInfo queueInfo{.queueFamilyIndex = d->m_queueFamily, .queueCount = 1,
+                                              .pQueuePriorities = &priority};
+    vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
+                       vk::PhysicalDeviceVulkan13Features>
+        features;
+    features.get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy = vk::True;
+    features.get<vk::PhysicalDeviceFeatures2>().features.textureCompressionBC = vk::True;
+    features.get<vk::PhysicalDeviceVulkan12Features>().descriptorIndexing = vk::True;
+    features.get<vk::PhysicalDeviceVulkan12Features>().runtimeDescriptorArray = vk::True;
+    features.get<vk::PhysicalDeviceVulkan12Features>().shaderSampledImageArrayNonUniformIndexing = vk::True;
+    features.get<vk::PhysicalDeviceVulkan12Features>().descriptorBindingPartiallyBound = vk::True;
+    features.get<vk::PhysicalDeviceVulkan12Features>().timelineSemaphore = vk::True;
+    features.get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering = vk::True;
+    features.get<vk::PhysicalDeviceVulkan13Features>().synchronization2 = vk::True;
+
+    d->m_device = vk::raii::Device(d->m_physicalDevice,
+                                   vk::DeviceCreateInfo{
+                                       .pNext = &features.get<vk::PhysicalDeviceFeatures2>(),
+                                       .queueCreateInfoCount = 1,
+                                       .pQueueCreateInfos = &queueInfo,
+                                       .enabledExtensionCount = 1,
+                                       .ppEnabledExtensionNames = &swapchainExt,
+                                   });
+    d->m_queue = d->m_device.getQueue(d->m_queueFamily, 0);
+
+    // --- VMA ----------------------------------------------------------------------------
+    VmaVulkanFunctions functions{};
+    functions.vkGetInstanceProcAddr = d->m_context.getDispatcher()->vkGetInstanceProcAddr;
+    functions.vkGetDeviceProcAddr = d->m_device.getDispatcher()->vkGetDeviceProcAddr;
+    VmaAllocatorCreateInfo allocInfo{};
+    allocInfo.vulkanApiVersion = vk::ApiVersion13;
+    allocInfo.physicalDevice = *d->m_physicalDevice;
+    allocInfo.device = *d->m_device;
+    allocInfo.instance = *d->m_instance;
+    allocInfo.pVulkanFunctions = &functions;
+    VmaAllocator allocator = nullptr;
+    if (vmaCreateAllocator(&allocInfo, &allocator) != VK_SUCCESS) return std::unexpected("vmaCreateAllocator failed");
+    d->m_allocator.reset(allocator);
+
+    log::info("gx: using {} (Vulkan {}.{}, validation {})", d->m_name,
+              vk::apiVersionMajor(d->m_physicalDevice.getProperties().apiVersion),
+              vk::apiVersionMinor(d->m_physicalDevice.getProperties().apiVersion), validation ? "on" : "off");
+    return d;
+} catch (const vk::SystemError& e) {
+    return std::unexpected(std::format("Vulkan: {}", e.what()));
+}
+
+} // namespace ow::gx
