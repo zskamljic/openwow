@@ -54,7 +54,7 @@ std::vector<AddonInfo> defaultAddons() {
     return out;
 }
 
-std::vector<std::uint8_t> encodeAddonInfo(const std::vector<AddonInfo>& addons) {
+std::expected<std::vector<std::uint8_t>, std::string> encodeAddonInfo(const std::vector<AddonInfo>& addons) {
     ByteWriter raw;
     raw.put(static_cast<std::uint32_t>(addons.size()));
     for (const auto& a : addons) {
@@ -66,7 +66,10 @@ std::vector<std::uint8_t> encodeAddonInfo(const std::vector<AddonInfo>& addons) 
     std::vector<std::uint8_t> out(4 + compressedSize);
     const auto rawSize = static_cast<std::uint32_t>(raw.size());
     std::memcpy(out.data(), &rawSize, 4);
-    compress2(out.data() + 4, &compressedSize, raw.data().data(), static_cast<uLong>(raw.size()), Z_DEFAULT_COMPRESSION);
+    if (const int rc = compress2(out.data() + 4, &compressedSize, raw.data().data(), static_cast<uLong>(raw.size()),
+                                 Z_DEFAULT_COMPRESSION);
+        rc != Z_OK)
+        return std::unexpected(std::format("zlib compress failed ({})", rc));
     out.resize(4 + compressedSize);
     return out;
 }
@@ -121,7 +124,9 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     auth.put(std::uint32_t{0}).put(std::uint32_t{0}).put(options.realmId); // region, battlegroup, realm
     auth.put(std::uint64_t{0});                    // DoS response
     auth.bytes(digest);
-    auth.bytes(encodeAddonInfo(options.addons));
+    auto addonInfo = encodeAddonInfo(options.addons);
+    if (!addonInfo) return std::unexpected(addonInfo.error());
+    auth.bytes(*addonInfo);
     if (auto s = session.send(opcode::CMSG_AUTH_SESSION, auth.data()); !s) return std::unexpected(s.error());
     session.m_crypt = std::make_unique<HeaderCrypt>(key);
 
@@ -145,6 +150,9 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
 }
 
 std::expected<void, std::string> WorldSession::send(std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    if (m_broken) return std::unexpected("world session is broken (desynchronised); reconnect");
+    if (payload.size() > kMaxClientPayload)
+        return std::unexpected(std::format("payload of {} bytes exceeds the client packet limit", payload.size()));
     // Client header: u16 big-endian size (opcode + payload), u32 opcode.
     std::array<std::uint8_t, 6> header{};
     const auto size = static_cast<std::uint16_t>(payload.size() + 4);
@@ -155,7 +163,10 @@ std::expected<void, std::string> WorldSession::send(std::uint32_t opcode, std::s
 
     std::vector<std::uint8_t> frame(header.begin(), header.end());
     frame.insert(frame.end(), payload.begin(), payload.end());
-    if (auto s = m_stream.sendAll(frame); !s) return std::unexpected(s.error());
+    if (auto s = m_stream.sendAll(frame); !s) {
+        m_broken = true; // a partial send also desynchronises the encrypt stream
+        return std::unexpected(s.error());
+    }
     record(Direction::ClientToServer, opcode, payload);
     return {};
 }
@@ -175,16 +186,25 @@ std::expected<WorldPacket, std::string> WorldSession::receiveRaw() {
 }
 
 std::expected<WorldPacket, std::string> WorldSession::receive() {
+    if (m_broken) return std::unexpected("world session is broken (desynchronised); reconnect");
     if (!m_crypt) return receiveRaw();
 
     // Server header: [0x80|size>>16] size>>8, size, u16 opcode. The first byte tells
     // whether the large (5-byte) form is used, so decrypt it before reading the rest.
     auto first = m_stream.recvExact(1);
-    if (!first) return std::unexpected(first.error());
+    if (!first) {
+        if (first.error() != kReceiveTimedOut) m_broken = true; // disconnects are final too
+        return std::unexpected(first.error());
+    }
+    // From here on a failure leaves the cipher mid-header: the session cannot recover.
+    auto fail = [this](const std::string& what) {
+        m_broken = true;
+        return std::unexpected(what);
+    };
     m_crypt->decryptServerHeader(*first);
     const bool large = ((*first)[0] & 0x80) != 0;
     auto rest = m_stream.recvExact(large ? 4 : 3);
-    if (!rest) return std::unexpected(rest.error());
+    if (!rest) return fail(rest.error());
     m_crypt->decryptServerHeader(*rest);
 
     std::size_t size = 0;
@@ -197,13 +217,13 @@ std::expected<WorldPacket, std::string> WorldSession::receive() {
         size = (static_cast<std::size_t>((*first)[0]) << 8) | (*rest)[0];
         op = static_cast<std::uint32_t>((*rest)[1] | ((*rest)[2] << 8));
     }
-    if (size < 2) return std::unexpected("malformed server header");
+    if (size < 2) return fail("malformed server header");
 
     WorldPacket p;
     p.opcode = op;
     if (size > 2) {
         auto body = m_stream.recvExact(size - 2);
-        if (!body) return std::unexpected(body.error());
+        if (!body) return fail(body.error());
         p.payload = std::move(*body);
     }
     record(Direction::ServerToClient, p.opcode, p.payload);

@@ -130,18 +130,31 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     const float priority = 1.0f;
     const vk::DeviceQueueCreateInfo queueInfo{.queueFamilyIndex = d->m_queueFamily, .queueCount = 1,
                                               .pQueuePriorities = &priority};
+    // Required features fail device creation with a clear message; optional ones are enabled when present.
+    const auto supported = d->m_physicalDevice.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
+                                                            vk::PhysicalDeviceVulkan13Features>();
+    const auto& has10 = supported.get<vk::PhysicalDeviceFeatures2>().features;
+    const auto& has12 = supported.get<vk::PhysicalDeviceVulkan12Features>();
+    const auto& has13 = supported.get<vk::PhysicalDeviceVulkan13Features>();
+    if (!has13.dynamicRendering || !has13.synchronization2)
+        return std::unexpected(std::format("{} lacks dynamicRendering/synchronization2", d->m_name));
+
     vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
                        vk::PhysicalDeviceVulkan13Features>
         features;
-    features.get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy = vk::True;
-    features.get<vk::PhysicalDeviceFeatures2>().features.textureCompressionBC = vk::True;
-    features.get<vk::PhysicalDeviceVulkan12Features>().descriptorIndexing = vk::True;
-    features.get<vk::PhysicalDeviceVulkan12Features>().runtimeDescriptorArray = vk::True;
-    features.get<vk::PhysicalDeviceVulkan12Features>().shaderSampledImageArrayNonUniformIndexing = vk::True;
-    features.get<vk::PhysicalDeviceVulkan12Features>().descriptorBindingPartiallyBound = vk::True;
-    features.get<vk::PhysicalDeviceVulkan12Features>().timelineSemaphore = vk::True;
-    features.get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering = vk::True;
-    features.get<vk::PhysicalDeviceVulkan13Features>().synchronization2 = vk::True;
+    auto& f10 = features.get<vk::PhysicalDeviceFeatures2>().features;
+    auto& f12 = features.get<vk::PhysicalDeviceVulkan12Features>();
+    auto& f13 = features.get<vk::PhysicalDeviceVulkan13Features>();
+    f10.samplerAnisotropy = has10.samplerAnisotropy;
+    f10.textureCompressionBC = has10.textureCompressionBC; // all WoW textures are BC1-3; decode on CPU otherwise
+    f12.descriptorIndexing = has12.descriptorIndexing;
+    f12.runtimeDescriptorArray = has12.runtimeDescriptorArray;
+    f12.shaderSampledImageArrayNonUniformIndexing = has12.shaderSampledImageArrayNonUniformIndexing;
+    f12.descriptorBindingPartiallyBound = has12.descriptorBindingPartiallyBound;
+    f12.timelineSemaphore = has12.timelineSemaphore;
+    f13.dynamicRendering = vk::True;
+    f13.synchronization2 = vk::True;
+    if (!has10.textureCompressionBC) log::warn("gx: GPU lacks BC texture compression; textures will need CPU decoding");
 
     d->m_device = vk::raii::Device(d->m_physicalDevice,
                                    vk::DeviceCreateInfo{

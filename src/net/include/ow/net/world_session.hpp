@@ -68,7 +68,10 @@ struct AddonInfo {
     std::uint32_t urlCrc = 0;
 };
 std::vector<AddonInfo> defaultAddons();
-std::vector<std::uint8_t> encodeAddonInfo(const std::vector<AddonInfo>& addons);
+std::expected<std::vector<std::uint8_t>, std::string> encodeAddonInfo(const std::vector<AddonInfo>& addons);
+
+// Largest payload a client packet can carry (u16 size field counts the 4-byte opcode).
+inline constexpr std::size_t kMaxClientPayload = 0xFFFF - 4;
 
 class WorldSession {
 public:
@@ -89,7 +92,13 @@ public:
     }
 
     std::expected<void, std::string> send(std::uint32_t opcode, std::span<const std::uint8_t> payload = {});
+
+    // Receives one packet. A timeout before the first header byte returns kReceiveTimedOut
+    // and leaves the session usable. Any failure after that point (partial header or body)
+    // desynchronises the header cipher, so the session is marked broken and every later
+    // call fails; reconnect instead.
     std::expected<WorldPacket, std::string> receive();
+    bool broken() const { return m_broken; }
 
     // Records every packet sent/received from now on to an .owpk capture.
     std::expected<void, std::string> startCapture(const std::filesystem::path& path);
@@ -106,6 +115,7 @@ private:
     TcpStream m_stream;
     std::unique_ptr<HeaderCrypt> m_crypt; // null until AUTH_SESSION has been sent
     std::optional<CaptureFileWriter> m_capture;
+    bool m_broken = false;
 };
 
 } // namespace ow::net

@@ -50,3 +50,15 @@ TEST_CASE("vfs: index lists every DBC exactly once" * doctest::skip(!ow::test::c
     CHECK(dbcs == 246);
     CHECK(fs.indexedFileCount() > 200000);
 }
+
+TEST_CASE("vfs: custom patch names") {
+    using ow::vfs::isCustomPatchName;
+    CHECK(isCustomPatchName("patch-B.MPQ", "patch-"));
+    CHECK(isCustomPatchName("patch-z.mpq", "patch-"));
+    CHECK(isCustomPatchName("patch-5.MPQ", "patch-"));
+    CHECK(isCustomPatchName("patch-enUS-T.MPQ", "patch-enus-"));
+    CHECK_FALSE(isCustomPatchName("patch-2.MPQ", "patch-"));
+    CHECK_FALSE(isCustomPatchName("patch-enUS.MPQ", "patch-"));
+    CHECK_FALSE(isCustomPatchName("patch-AB.MPQ", "patch-"));
+    CHECK_FALSE(isCustomPatchName("patch-_.MPQ", "patch-"));
+}

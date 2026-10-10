@@ -158,6 +158,13 @@ void Renderer::createPipeline() {
 }
 
 std::expected<void, std::string> Renderer::renderFrame(float time) try {
+    // A minimised window has a 0x0 surface; no swapchain can exist then. Skip frames.
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(m_window, &w, &h);
+    if (w == 0 || h == 0 || (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED)) {
+        m_resized = true;
+        return {};
+    }
     if (m_resized) recreateSwapchain();
     auto& frame = m_frames[m_frameIndex % kFramesInFlight];
     const auto& dev = m_device->device();

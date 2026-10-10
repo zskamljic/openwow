@@ -1,4 +1,4 @@
-# Shaders: GLSL -> SPIR-V (glslc) -> embedded C++ arrays in <build>/shaders/<name>_<stage>.hpp
+# Shaders: GLSL -> SPIR-V words (glslc -mfmt=num) -> embedded C++ arrays in <build>/shaders/<name>_<stage>.hpp
 set(OW_SHADERS
     shaders/triangle.vert
     shaders/triangle.frag)
@@ -7,7 +7,7 @@ foreach(src ${OW_SHADERS})
     get_filename_component(name ${src} NAME_WE)
     get_filename_component(ext ${src} LAST_EXT)
     string(SUBSTRING ${ext} 1 -1 stage)
-    set(spv ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}.${stage}.spv)
+    set(spv ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}.${stage}.inc)
     set(hdr ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}_${stage}.hpp)
     string(SUBSTRING ${stage} 0 1 first)
     string(TOUPPER ${first} first)
@@ -18,7 +18,7 @@ foreach(src ${OW_SHADERS})
     add_custom_command(
         OUTPUT ${hdr}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
-        COMMAND ${GLSLC} --target-env=vulkan1.3 -O -o ${spv} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
+        COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=num -o ${spv} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
         COMMAND ${CMAKE_COMMAND} -DINPUT=${spv} -DOUTPUT=${hdr} -DNAME=k${nfirst}${nrest}${first}${rest}
                 -P ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake
         DEPENDS ${src} ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake

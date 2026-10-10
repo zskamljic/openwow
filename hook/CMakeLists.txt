@@ -5,16 +5,11 @@
 # libstdc++exp provides std::print's terminal support on mingw.
 link_libraries(stdc++exp)
 
-include(FetchContent)
-set(FETCHCONTENT_BASE_DIR "$ENV{HOME}/.cache/openwow-deps/hook-mingw32" CACHE PATH "" FORCE)
+include(FetchShared)
+set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps" CACHE PATH "FetchContent build directory (per build dir)" FORCE)
 
 # MinHook (BSD-2-Clause): x86 inline detours.
-FetchContent_Declare(minhook
-    GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
-    GIT_TAG        v1.3.4
-    GIT_SHALLOW    TRUE
-    SYSTEM)
-FetchContent_MakeAvailable(minhook)
+openwow_fetch(minhook https://github.com/TsudaKageyu/minhook.git v1.3.4)
 
 add_executable(owlaunch launcher/main.cpp)
 target_link_options(owlaunch PRIVATE -municode)

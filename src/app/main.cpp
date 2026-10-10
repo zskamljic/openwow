@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
     bool running = true;
     while (running) {
         SDL_Event e;
+        if (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) running = false;
             else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) (*renderer)->notifyResized();

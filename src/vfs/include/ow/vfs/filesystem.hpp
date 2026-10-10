@@ -74,4 +74,9 @@ private:
 // TODO(re): verify against the client's own list (see docs/re/vfs.md).
 std::vector<std::string> clientArchiveOrder(std::string_view locale);
 
+// True for custom patch archives the client picks up via its patch-?.MPQ wildcards:
+// `<lowerPrefix><one letter or digit>.mpq` (case-insensitive), excluding the official 2/3/4.
+// `lowerPrefix` is "patch-" or "patch-<locale>-" in lower case.
+bool isCustomPatchName(std::string_view filename, std::string_view lowerPrefix);
+
 } // namespace ow::vfs

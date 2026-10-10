@@ -34,6 +34,7 @@ public:
                                                                         const RendererOptions& options);
 
     // Renders and presents one frame. `time` drives the test scene's animation.
+    // Does nothing (successfully) while the window is minimised.
     std::expected<void, std::string> renderFrame(float time);
 
     // Writes the next presented frame to `path` (binary PPM, RGB).

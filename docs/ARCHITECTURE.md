@@ -56,13 +56,17 @@ roughly speaking. Keep the graph acyclic.
 | Library | Use | Source |
 |---|---|---|
 | SDL3 | window, input, audio device, gamepad | system |
-| Vulkan (Vulkan-Headers incl. Vulkan-Hpp `vk::raii`, VMA) | renderer; the loader is loaded at runtime, nothing links libvulkan | FetchContent (pinned) |
+| Vulkan (Vulkan-Headers incl. Vulkan-Hpp `vk::raii`, VMA) | renderer; the loader is loaded at runtime, nothing links libvulkan | `openwow_fetch` (pinned) |
 | StormLib | MPQ reading | FetchContent (pinned) |
 | Lua 5.1.5 | UI scripting; WoW modifies it (taint, `bit` lib, extra string functions) | vendored in `third_party/lua51` (patched) |
 | FreeType | font rendering (the original also uses FreeType) | system |
 | zlib, bzip2 | MPQ decompression | system |
 | OpenSSL (libcrypto) | SRP6 bignums, SHA1, HMAC, RC4 | system |
 | doctest | unit tests | FetchContent |
+
+Pinned dependencies go through `openwow_fetch(name url tag)` (`cmake/FetchShared.cmake`). Sources are cloned once into
+`~/.cache/openwow-deps/src/<name>-<tag>` and shared by all worktrees, while **builds stay in each build directory**
+(sharing FetchContent build dirs made concurrent builds race).
 
 Policy: prefer small, well-maintained, permissively licensed libraries. Ask the user before adding a
 heavyweight one. No license has been chosen for openwow yet, so **don't copy code from other

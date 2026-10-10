@@ -1,5 +1,13 @@
 # Testing
 
+## Pre-landing check
+
+```sh
+tools/check.sh            # -Werror debug build plus all tests (data tests if the client exists)
+tools/check.sh --hook     # plus the mingw hook build
+tools/check.sh --format   # plus clang-format on changed C++ files (never CMake files)
+```
+
 ## Unit tests
 
 ```sh

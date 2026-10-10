@@ -91,7 +91,7 @@ std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvExact(std::
         if (r == 0) return std::unexpected("connection closed by peer");
         if (r < 0) {
             if (errno == EINTR) continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return std::unexpected("receive timed out");
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return std::unexpected(std::string(kReceiveTimedOut));
             return std::unexpected(errnoText("recv"));
         }
         got += static_cast<std::size_t>(r);
@@ -106,7 +106,7 @@ std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvSome(std::s
         if (r == 0) return std::unexpected("connection closed by peer");
         if (r < 0) {
             if (errno == EINTR) continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return std::unexpected("receive timed out");
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return std::unexpected(std::string(kReceiveTimedOut));
             return std::unexpected(errnoText("recv"));
         }
         out.resize(static_cast<std::size_t>(r));

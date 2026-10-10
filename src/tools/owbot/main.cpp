@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
     while (std::chrono::steady_clock::now() < deadline) {
         auto p = world->receive();
         if (!p) {
-            if (p.error() == "receive timed out") continue;
+            if (p.error() == ow::net::kReceiveTimedOut && !world->broken()) continue;
             ow::log::error("receive: {}", p.error());
             return 1;
         }

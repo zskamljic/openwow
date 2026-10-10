@@ -32,6 +32,13 @@ std::string lowercase(std::string_view s) {
 
 } // namespace
 
+bool isCustomPatchName(std::string_view filename, std::string_view lowerPrefix) {
+    const auto name = lowercase(filename);
+    if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq")) return false;
+    const char c = name[lowerPrefix.size()];
+    return std::isalnum(static_cast<unsigned char>(c)) && c != '2' && c != '3' && c != '4';
+}
+
 // One open MPQ. StormLib handles are not safe for concurrent use, so each
 // archive serialises its own access.
 class Archive {
@@ -133,21 +140,20 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
         if (!std::filesystem::exists(full)) continue;
         if (mount(full)) ++mounted;
     }
-    // Custom patches (patch-?.MPQ, patch-<locale>-?.MPQ; letters/digits) sit on top of the chain,
-    // in alphabetical order. The client's patch table (FUN_00405ab0) has wildcard entries for both.
+    // Custom patches matching the client's wildcard entries patch-?.MPQ / patch-<locale>-?.MPQ
+    // (any single letter or digit; case-insensitive) sit on top of the chain, alphabetically.
+    // The numbered official patches (2, 3, 4) are mounted above and skipped here.
     // TODO(re): confirm their exact priority relative to each other (T-0026).
     for (const auto& [dir, prefix] : {std::pair{clientDir / "Data", std::string("patch-")},
-                                      std::pair{clientDir / "Data" / std::string(locale), "patch-" + std::string(locale) + "-"}}) {
+                                      std::pair{clientDir / "Data" / std::string(locale),
+                                                "patch-" + lowercase(locale) + "-"}}) {
         std::vector<std::filesystem::path> custom;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            const auto name = entry.path().filename().string();
-            // exactly one character between prefix and ".MPQ", and not one of the numbered official patches
-            if (name.size() == prefix.size() + 5 && name.starts_with(prefix) && name.ends_with(".MPQ") &&
-                std::isalpha(static_cast<unsigned char>(name[prefix.size()])))
-                custom.push_back(entry.path());
+            if (!isCustomPatchName(entry.path().filename().string(), prefix)) continue;
+            custom.push_back(entry.path());
         }
-        std::ranges::sort(custom);
+        std::ranges::sort(custom, {}, [](const auto& p) { return lowercase(p.filename().string()); });
         for (const auto& path : custom) {
             if (mount(path)) ++mounted;
         }

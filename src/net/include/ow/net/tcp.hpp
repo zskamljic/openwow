@@ -5,9 +5,13 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::net {
+
+// Error text returned by the recv functions when the receive timeout expires.
+inline constexpr std::string_view kReceiveTimedOut = "receive timed out";
 
 // Blocking TCP stream with a receive timeout. Owns its socket (closed on destruction).
 class TcpStream {

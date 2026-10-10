@@ -118,8 +118,13 @@ void logBacktrace(std::uint32_t opcode) {
     log::print("packets: send {:#x} stack scan:{}", opcode, text);
 }
 
+// NetClient connection state (+0x534); NetClient::Send only transmits in state 5.
+constexpr std::uintptr_t kNetClientStateOffset = 0x534;
+constexpr int kStateAuthenticated = 5;
+
 int __fastcall send(void* self, void* /*edx*/, CDataStore* msg) {
-    if (msg && msg->size >= msg->read + 4) {
+    const int state = *reinterpret_cast<const int*>(static_cast<const std::uint8_t*>(self) + kNetClientStateOffset);
+    if (state == kStateAuthenticated && msg && msg->size >= msg->read + 4) {
         std::uint32_t opcode = 0;
         std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
         g_capture.write(0, opcode, dataAt(*msg, msg->read + 4), msg->size - msg->read - 4);
