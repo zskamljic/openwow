@@ -21,6 +21,6 @@ enum class PngError {
 std::expected<void, PngError> writePng(const Image& img, const std::filesystem::path& out);
 
 std::expected<void, PngError> writePng(std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height,
-                                      const std::filesystem::path& out);
+                                       const std::filesystem::path& out);
 
 } // namespace ow::formats

@@ -32,16 +32,22 @@ std::vector<std::uint8_t> makeBlp(BlpEncoding encoding, BlpPixelFormat format, s
         const std::size_t pixels = static_cast<std::size_t>(width) * height;
         std::size_t size = 0;
         switch (encoding) {
-            case BlpEncoding::Palette:
-                size = pixels + (alphaBits == 8 ? pixels : alphaBits == 4 ? (pixels + 1) / 2
-                                           : alphaBits == 1 ? (pixels + 7) / 8 : 0);
-                break;
-            case BlpEncoding::Bgra:
-            case BlpEncoding::BgraDup: size = pixels * 4; break;
-            case BlpEncoding::Dxt:
-                size = ((width + 3) / 4) * ((height + 3) / 4) * (format == BlpPixelFormat::Dxt1 ? 8 : 16);
-                break;
-            case BlpEncoding::Jpeg: size = 16; break;
+        case BlpEncoding::Palette:
+            size = pixels + (alphaBits == 8   ? pixels
+                             : alphaBits == 4 ? (pixels + 1) / 2
+                             : alphaBits == 1 ? (pixels + 7) / 8
+                                              : 0);
+            break;
+        case BlpEncoding::Bgra:
+        case BlpEncoding::BgraDup:
+            size = pixels * 4;
+            break;
+        case BlpEncoding::Dxt:
+            size = ((width + 3) / 4) * ((height + 3) / 4) * (format == BlpPixelFormat::Dxt1 ? 8 : 16);
+            break;
+        case BlpEncoding::Jpeg:
+            size = 16;
+            break;
         }
         level0.assign(size, 0x5A);
     }
@@ -113,8 +119,8 @@ TEST_CASE("blp: rejects files that are too small or not BLP2") {
 }
 
 TEST_CASE("blp: mip levels halve and clamp at one pixel") {
-    auto blp = BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 4,
-                                       std::vector<std::uint8_t>(8 * 8, 0xAB)));
+    auto blp = BlpFile::parse(
+        makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 4, std::vector<std::uint8_t>(8 * 8, 0xAB)));
     REQUIRE(blp.has_value());
     CHECK(blp->levelWidth(0) == 8);
     CHECK(blp->levelWidth(1) == 4);
@@ -150,8 +156,8 @@ TEST_CASE("blp: expected sizes follow the encoding") {
 }
 
 TEST_CASE("blp: missing levels are reported, not invented") {
-    const auto blp = BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 4, 4,
-                                             std::vector<std::uint8_t>(8, 0xAB)));
+    const auto blp =
+        BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 4, 4, std::vector<std::uint8_t>(8, 0xAB)));
     REQUIRE(blp.has_value());
     CHECK(blp->levelCount() == 1);
     CHECK(blp->mipData(1).error() == BlpError::MissingMip);
@@ -167,7 +173,7 @@ TEST_CASE("blp: a level whose data runs past the end is not counted") {
         bytes[at + 3] = static_cast<std::uint8_t>(v >> 24);
     };
     put32(0x14 + 4, static_cast<std::uint32_t>(bytes.size())); // offset of level 1
-    put32(0x54 + 4, 4096);                                   // size of level 1
+    put32(0x54 + 4, 4096);                                     // size of level 1
     const auto blp = BlpFile::parse(bytes);
     REQUIRE(blp.has_value());
     CHECK(blp->levelCount() == 1);
@@ -220,19 +226,18 @@ TEST_CASE("blp: 1-bit alpha is packed LSB first") {
     CHECK(img->pixel(4, 0)[3] == 0); // the second byte is all zero
 }
 
-TEST_CASE("blp: 4-bit alpha is one nibble per pixel") {
+TEST_CASE("blp: 4-bit alpha is one nibble per pixel, low nibble first") {
     std::vector<std::uint8_t> level(kIndices.begin(), kIndices.end());
-    // 16 pixels, one nibble each = 8 bytes.
+    // 16 pixels, one nibble each = 8 bytes. The bytes 0x0F, 0xF0 alternating give the
+    // alpha sequence 15, 0, 0, 15, 15, 0, 0, 15 (low nibble = even pixels).
     for (int i = 0; i < 8; ++i) level.push_back(i % 2 == 0 ? 0x0F : 0xF0);
     const auto bytes = makeBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 4, 4, 4, level, rampPalette());
     const auto blp = BlpFile::parse(bytes);
     REQUIRE(blp.has_value());
     const auto img = decodeImage(*blp);
     REQUIRE(img.has_value());
-    CHECK(img->pixel(0, 0)[3] == 15 * 17); // low nibble first
-    CHECK(img->pixel(1, 0)[3] == 255);     // high nibble
-    CHECK(img->pixel(2, 0)[3] == 255);     // low nibble of the second byte
-    CHECK(img->pixel(3, 0)[3] == 0);       // high nibble of the second byte
+    const int expected[8] = {15 * 17, 0, 0, 15 * 17, 15 * 17, 0, 0, 15 * 17};
+    for (int i = 0; i < 8; ++i) CHECK(img->pixel(static_cast<std::size_t>(i), 0)[3] == expected[i]);
 }
 
 TEST_CASE("blp: BGRA pixels are swizzled to RGBA") {
@@ -285,66 +290,104 @@ TEST_CASE("dxt: BC1 non-punch-through makes colour 3 transparent") {
     for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 3] == 0);
 }
 
-TEST_CASE("dxt: BC2 carries explicit 4-bit alpha, most-significant nibble first") {
-    // c0 = black, c1 = white (0xFFFF). Colour indices all 0, so every pixel is black;
-    // alpha bytes 0x0F, 0xF0 give the sequence 0, 15, 15, 0.
-    const std::array<std::uint8_t, 16> block = {
-        0x00, 0x00, 0xFF, 0xFF, // colour endpoints black, white
-        0x00, 0x00, 0x00, 0x00, // all pixels use colour 0 (black)
-        0x0F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    };
+TEST_CASE("dxt: BC2 alpha nibbles are low-nibble-first") {
+    // WoW block order: alpha in bytes 0..7, colour in bytes 8..15. Colour indices are all
+    // zero, so every pixel is black; alpha bytes 0x0F, 0xF0 give 15, 0, 0, 15.
+    const std::array<std::uint8_t, 8> alpha = {0x0F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
     std::array<std::uint8_t, 64> out{};
-    decodeBc2Block(block.data(), out.data());
-    CHECK(out[3] == 0);        // pixel 0: high nibble of byte 8
-    CHECK(out[4 + 3] == 255);  // pixel 1: low nibble of byte 8
-    CHECK(out[8 + 3] == 255);  // pixel 2: high nibble of byte 9
-    CHECK(out[12 + 3] == 0);   // pixel 3: low nibble of byte 9
+    decodeBc2Block(alpha.data(), colour.data(), out.data());
+    CHECK(out[3] == 255);      // pixel 0: low nibble of alpha byte 0
+    CHECK(out[4 + 3] == 0);    // pixel 1: high nibble of alpha byte 0
+    CHECK(out[8 + 3] == 0);    // pixel 2: low nibble of alpha byte 1
+    CHECK(out[12 + 3] == 255); // pixel 3: high nibble of alpha byte 1
     CHECK(out[0] == 0);        // colour is black
 }
 
-TEST_CASE("dxt: BC3 interpolates alpha from two endpoints") {
-    // a0 = 0, a1 = 255, a0 <= a1 -> 6 and 7 are the explicit 0 and 255 entries.
-    const std::array<std::uint8_t, 16> block = {
-        0x00, 0x00, 0xFF, 0xFF, // colour endpoints black/white
-        0x00, 0x00, 0x00, 0x00, // all colours = c0 (black)
-        0x00, 0xFF,             // alpha endpoints
-        0b0000'0000, 0, 0, 0, 0, 0, // alpha indices all 0 -> alpha = a0 = 0
-    };
+TEST_CASE("dxt: BC2 always uses all four colours") {
+    // Unlike BC1 there is no three-colour mode: even with c0 <= c1, colour 3 is the
+    // ordinary 1/3 blend and keeps full alpha.
+    const std::array<std::uint8_t, 8> alpha = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     std::array<std::uint8_t, 64> out{};
-    decodeBc3Block(block.data(), out.data());
+    decodeBc2Block(alpha.data(), colour.data(), out.data());
+    for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 3] == 255);
+    // Colour 3 of black->white is the 1/3 blend: (0 + 2*255) / 3 = 170.
+    for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 0] == 170);
+}
+
+TEST_CASE("dxt: BC3 interpolates alpha from two endpoints") {
+    // a0 = 0, a1 = 255, a0 <= a1 -> entries 6 and 7 are the explicit 0 and 255. All index
+    // bits zero, so every pixel takes a0 = 0.
+    const std::array<std::uint8_t, 8> alpha = {0x00, 0xFF, 0, 0, 0, 0, 0, 0};
+    const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
+    std::array<std::uint8_t, 64> out{};
+    decodeBc3Block(alpha.data(), colour.data(), out.data());
     for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 3] == 0);
 }
 
-TEST_CASE("dxt: BC3 alpha indices run most-significant first") {
-    // 48 index bits; the first pixel gets 111 (= index 7, the explicit 255 entry) and
-    // every other pixel gets 000 (index 0, the a0 endpoint). MSB-first means the 111s
-    // sit in the *last* byte, not the first.
-    const std::array<std::uint8_t, 16> block = {
-        0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, // colour: black everywhere
-        0x00, 0x80,                                       // a0 = 0, a1 = 128 (a0 <= a1)
-        0x00, 0x00, 0x00, 0x00, 0x00, 0xE0,               // pixel 0 = 111, rest 000
-    };
+TEST_CASE("dxt: BC3 alpha indices are least-significant-first") {
+    // The 48 index bits are read from the low end, so pixel 0 takes index[0..2]. Set
+    // those to 111 (index 7, the explicit 255) and leave the rest zero.
+    const std::array<std::uint8_t, 8> alpha = {0x00, 0x80, 0b0000'0111, 0, 0, 0, 0, 0};
+    const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
     std::array<std::uint8_t, 64> out{};
-    decodeBc3Block(block.data(), out.data());
-    CHECK(out[3] == 255); // index 7 is the explicit 255 entry
+    decodeBc3Block(alpha.data(), colour.data(), out.data());
+    CHECK(out[3] == 255); // index 7
     CHECK(out[4 + 3] == 0);
     CHECK(out[8 + 3] == 0);
+}
+
+TEST_CASE("dxt: BC3 alpha interpolation divides by 7 and 5") {
+    // Index bits for pixel 0 are 010 (binary 2), so they sit in bits 0..2 of the field.
+    // a0 = 255, a1 = 0 gives a0 > a1: entry 2 = (6*255 + 1*0) / 7 = 218.
+    const std::array<std::uint8_t, 8> alpha = {0xFF, 0x00, 0b0000'0010, 0, 0, 0, 0, 0};
+    const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
+    std::array<std::uint8_t, 64> out{};
+    decodeBc3Block(alpha.data(), colour.data(), out.data());
+    CHECK(out[3] == (6 * 255 + 1 * 0) / 7);
+
+    // a0 = 0, a1 = 255 gives a0 <= a1: entry 2 = (4*0 + 1*255) / 5 = 51.
+    const std::array<std::uint8_t, 8> alpha2 = {0x00, 0xFF, 0b0000'0010, 0, 0, 0, 0, 0};
+    decodeBc3Block(alpha2.data(), colour.data(), out.data());
+    CHECK(out[3] == (4 * 0 + 1 * 255) / 5);
+}
+
+TEST_CASE("dxt: BC1 expands 565 endpoints by replicating the high bits") {
+    // c0 = 0xF800 (red). Five-bit 31 expands to 255 by replicating the top three bits.
+    const std::array<std::uint8_t, 8> block = {0x00, 0xF8, 0x00, 0x00, 0, 0, 0, 0};
+    std::array<std::uint8_t, 64> out{};
+    decodeBc1Block(block.data(), out.data());
+    CHECK(out[0] == 255);
+    CHECK(out[1] == 0);
+    CHECK(out[2] == 0);
+    // 0x0810 read little-endian as 565 has b5 = 0b10000 = 16 -> 128 + (16 >> 2) = 132.
+    const std::array<std::uint8_t, 8> block2 = {0x10, 0x08, 0x00, 0x00, 0, 0, 0, 0};
+    decodeBc1Block(block2.data(), out.data());
+    CHECK(out[2] == 132);
 }
 
 TEST_CASE("dxt: a 4x4 DXT5 block round-trips through the whole block") {
     // One block per texture is the smallest thing decodeMip can be handed.
     std::vector<std::uint8_t> level(16, 0);
-    level[0] = 0x00; level[1] = 0xF8; // red
-    level[2] = 0x00; level[3] = 0x00;
-    level[8] = 0x00; level[9] = 0xFF; // a0 = 0, a1 = 255
+    // Alpha half first: a0 = 0, a1 = 255, all index bits zero.
+    level[0] = 0x00;
+    level[1] = 0xFF;
+    // Colour half second: c0 = red (0xF800), c1 = black, all indices zero -> red.
+    level[8] = 0x00;
+    level[9] = 0xF8;
+    level[10] = 0x00;
+    level[11] = 0x00;
     const auto blp = BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt5, 8, 4, 4, level));
     REQUIRE(blp.has_value());
     const auto img = decodeImage(*blp);
     REQUIRE(img.has_value());
     CHECK(img->width == 4);
     CHECK(img->height == 4);
-    // Every alpha index is 0, so every pixel takes the a0 endpoint of 0.
-    for (int i = 0; i < 16; ++i) CHECK(img->pixel(static_cast<std::size_t>(i), 0)[3] == 0);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(img->pixel(static_cast<std::size_t>(i), 0)[0] == 255);
+        CHECK(img->pixel(static_cast<std::size_t>(i), 0)[3] == 0);
+    }
 }
 
 TEST_CASE("blp: PNG output round-trips through our own reader") {
@@ -368,50 +411,95 @@ TEST_CASE("blp: PNG output round-trips through our own reader") {
     std::filesystem::remove(path);
 }
 
-TEST_CASE("blp: decodes every texture in the real client archives" *
-          doctest::skip(!ow::test::clientDir())) {
+TEST_CASE("blp: decodes shipped textures from the real client archives" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
 
-    // Walk a slice of the shipped textures: the credits screen exercises DXT3,
-    // icons exercise palettized with 8-bit alpha, and the terrain cube maps are BGRA.
+    // Named textures rather than a mask: FileSystem::list walks every archive's whole
+    // internal listfile (the known slowness in T-0010), which is far too slow for a unit
+    // test. `owtool blp scan` is the tool for sweeping all 111 072 files at once.
+    //
+    // The expected pixel format is only checked when the texture is there: installs differ
+    // in which optional UI assets they ship.
     struct Expectation {
-        const char* mask;
-        const char* what;
+        const char* path;
+        BlpEncoding encoding;
+        BlpPixelFormat format;
     };
     const Expectation expectations[] = {
-        {"Interface\\GLUES\\CREDITS\\*.blp", "credits (DXT3)"},
-        {"Interface\\WorldStateFrame\\Icons\\*.blp", "world state icons"},
-        {"Tileset\\Terrain Cube Maps\\*.blp", "terrain cube maps (BGRA)"},
+        {"Interface\\GLUES\\CREDITS\\Illidan7.blp", BlpEncoding::Dxt, BlpPixelFormat::Dxt3},
+        {"Interface\\GLUES\\Credits\\VrykDoor4.blp", BlpEncoding::Dxt, BlpPixelFormat::Dxt5},
+        {"Interface\\BUTTONS\\BuffConsolidation.blp", BlpEncoding::Dxt, BlpPixelFormat::Dxt5},
+        {"Interface\\Icons\\INV_Misc_Book_09.blp", BlpEncoding::Dxt, BlpPixelFormat::Dxt1},
+        {"Tileset\\Terrain Cube Maps\\TCM_CrystalSong.blp", BlpEncoding::Dxt, BlpPixelFormat::Dxt1},
     };
 
-    std::size_t total = 0, decoded = 0;
+    std::size_t seen = 0;
     for (const auto& e : expectations) {
-        std::size_t inGroup = 0;
-        fs.list(e.mask, [&](std::string_view name) {
-            if (inGroup++ >= 25) return; // keep the suite quick
-            auto data = fs.read(name);
-            REQUIRE(data.has_value());
-            const auto blp = BlpFile::parse(*data);
-            REQUIRE_MESSAGE(blp.has_value(), name);
-            REQUIRE_MESSAGE(blp->width() > 0, name);
-            REQUIRE_MESSAGE(blp->height() > 0, name);
+        INFO("texture: ", e.path);
+        if (!fs.exists(e.path)) continue;
+        auto data = fs.read(e.path);
+        REQUIRE(data.has_value());
 
-            const auto img = decodeImage(*blp);
-            if (!img) {
-                // JPEG is the only encoding we deliberately do not decode.
-                INFO("texture: ", name, " error: ", describe(img.error()));
-                CHECK(blp->encoding() == BlpEncoding::Jpeg);
-                return;
-            }
-            ++decoded;
-            CHECK_MESSAGE(img->pixels.size() == img->pixelCount() * 4, name);
-            CHECK_MESSAGE(img->width == blp->width(), name);
-            CHECK_MESSAGE(img->height == blp->height(), name);
-            ++total;
-        });
-        CHECK_MESSAGE(inGroup > 0, e.what, " mask matched nothing: ", e.mask);
+        const auto blp = BlpFile::parse(*data);
+        REQUIRE_MESSAGE(blp.has_value(), e.path);
+        CHECK_MESSAGE(blp->encoding() == e.encoding, e.path);
+        CHECK_MESSAGE(blp->pixelFormat() == e.format, e.path);
+        CHECK_MESSAGE(blp->width() > 0, e.path);
+        CHECK_MESSAGE(blp->height() > 0, e.path);
+        CHECK_MESSAGE(blp->levelCount() >= 1, e.path);
+
+        // Every level must decode, at the size the header implies. A full mip chain down
+        // to 1x1 is what makes this a useful check of the block edge-clipping path.
+        for (std::size_t level = 0; level < blp->levelCount(); ++level) {
+            INFO("level: ", level);
+            const auto img = decodeMip(*blp, level);
+            REQUIRE_MESSAGE(img.has_value(), e.path);
+            CHECK_MESSAGE(img->width == blp->levelWidth(level), e.path);
+            CHECK_MESSAGE(img->height == blp->levelHeight(level), e.path);
+            CHECK_MESSAGE(img->pixels.size() == img->pixelCount() * 4, e.path);
+        }
+        ++seen;
     }
-    CHECK(decoded > 0);
-    (void)total;
+    CHECK_MESSAGE(seen > 0, "none of the sample textures were present in this install");
+}
+
+TEST_CASE("blp: a shipped DXT3 texture decodes with 4-bit-quantised alpha" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const char* path = "Interface\\GLUES\\CREDITS\\Illidan7.blp";
+    if (!fs.exists(path)) return;
+
+    auto data = fs.read(path);
+    REQUIRE(data.has_value());
+    const auto blp = BlpFile::parse(*data);
+    REQUIRE(blp.has_value());
+    REQUIRE(blp->pixelFormat() == BlpPixelFormat::Dxt3);
+    const auto img = decodeImage(*blp);
+    REQUIRE(img.has_value());
+
+    // BC2 stores 4 bits of alpha per pixel, so every alpha value must be a multiple of 17
+    // (the expansion 0..15 -> 0..255). Getting the alpha half of the block wrong still
+    // yields "an alpha channel", so this quantisation invariant is what actually pins the
+    // decode down - and it is why the credits art comes out semi-transparent (136..255)
+    // rather than either fully opaque or noise.
+    std::array<bool, 256> seen{};
+    std::size_t distinct = 0;
+    for (std::size_t i = 3; i < img->pixels.size(); i += 4) {
+        const std::uint8_t a = img->pixels[i];
+        CHECK_MESSAGE(a % 17 == 0, "alpha ", a, " is not a 4-bit value");
+        if (!seen[a]) {
+            seen[a] = true;
+            ++distinct;
+        }
+    }
+    // A real texture uses several of the sixteen levels; a single repeated value would mean
+    // we are reading a constant, not a decoded alpha plane.
+    CHECK_MESSAGE(distinct > 1, "every pixel has the same alpha: ", distinct, " distinct values");
+
+    // Writing and re-reading must produce a file we can read back.
+    const auto png = std::filesystem::temp_directory_path() / "openwow_blp_client.png";
+    REQUIRE(writePng(*img, png).has_value());
+    CHECK(std::filesystem::exists(png));
+    std::filesystem::remove(png);
 }

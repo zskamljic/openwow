@@ -9,13 +9,23 @@ namespace ow::formats {
 // compressed blocks for GPU upload; these are only used by the CPU path (tools, tests,
 // software mip generation).
 //
-// Each decoder writes 16 RGBA pixels (4 bytes each, 64 bytes total) from one block.
-// The blocks are read little-endian (the client stores them that way).
+// **Block layout differs from the textbook S3TC layout.** Blizzard stores the alpha half
+// *first* and the colour half second in every 16-byte BC2/BC3 block, so a BLP block is
+//   bytes  0..7  alpha, bytes 8..15 colour        (BC2 / BC3)
+//   bytes  0..7  colour                           (BC1, no alpha half)
+// Verified pixel-for-pixel against every DXT texture in the client credits set
+// (docs/formats/blp.md).
+//
+// Each decoder writes 16 RGBA pixels (4 bytes each, 64 bytes total). Blocks are read
+// little-endian, which is how the client stores them.
 
-void decodeBc1Block(const std::uint8_t* block, std::uint8_t* out16);
-void decodeBc2Block(const std::uint8_t* block, std::uint8_t* out16);
-void decodeBc3Block(const std::uint8_t* block, std::uint8_t* out16);
-void decodeBc4Block(const std::uint8_t* block, std::uint8_t* out16); // single channel, replicated to RGB
+void decodeBc1Block(const std::uint8_t* colour8, std::uint8_t* out16);
+void decodeBc2Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std::uint8_t* out16);
+void decodeBc3Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std::uint8_t* out16);
+
+// BC4/BC5 single-channel block: 8 alpha bytes in, 16 grey RGBA pixels out.
+// Not used by BLP; kept because the terrain formats may need it later.
+void decodeBc4Block(const std::uint8_t* alpha8, std::uint8_t* out16);
 
 // Bytes one BC block occupies.
 inline constexpr std::size_t kBc1BlockBytes = 8;

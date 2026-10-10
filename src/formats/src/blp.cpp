@@ -9,8 +9,8 @@
 namespace ow::formats {
 namespace {
 
-constexpr std::size_t kPaletteOffset = kBlpHeaderSize;   // 0x94
-constexpr std::size_t kPaletteBytes = kBlpPaletteEntries * 4; // 1024
+constexpr std::size_t kPaletteOffset = kBlpHeaderSize;             // 0x94
+constexpr std::size_t kPaletteBytes = kBlpPaletteEntries * 4;      // 1024
 constexpr std::size_t kDataStart = kPaletteOffset + kPaletteBytes; // 0x494
 
 std::uint32_t readU32(const std::uint8_t* p) {
@@ -22,43 +22,68 @@ std::uint32_t readU32(const std::uint8_t* p) {
 
 std::string_view describe(BlpEncoding e) {
     switch (e) {
-        case BlpEncoding::Jpeg: return "jpeg";
-        case BlpEncoding::Palette: return "palette";
-        case BlpEncoding::Dxt: return "dxt";
-        case BlpEncoding::Bgra: return "bgra";
-        case BlpEncoding::BgraDup: return "bgra-dup";
+    case BlpEncoding::Jpeg:
+        return "jpeg";
+    case BlpEncoding::Palette:
+        return "palette";
+    case BlpEncoding::Dxt:
+        return "dxt";
+    case BlpEncoding::Bgra:
+        return "bgra";
+    case BlpEncoding::BgraDup:
+        return "bgra-dup";
     }
     return "unknown";
 }
 
 std::string_view describe(BlpPixelFormat f) {
     switch (f) {
-        case BlpPixelFormat::Dxt1: return "dxt1";
-        case BlpPixelFormat::Dxt3: return "dxt3";
-        case BlpPixelFormat::Argb8888: return "argb8888";
-        case BlpPixelFormat::Argb1555: return "argb1555";
-        case BlpPixelFormat::Argb4444: return "argb4444";
-        case BlpPixelFormat::Rgb565: return "rgb565";
-        case BlpPixelFormat::A8: return "a8";
-        case BlpPixelFormat::Dxt5: return "dxt5";
-        case BlpPixelFormat::Unspecified: return "unspecified";
-        case BlpPixelFormat::Argb2565: return "argb2565";
-        case BlpPixelFormat::Bc5: return "bc5";
+    case BlpPixelFormat::Dxt1:
+        return "dxt1";
+    case BlpPixelFormat::Dxt3:
+        return "dxt3";
+    case BlpPixelFormat::Argb8888:
+        return "argb8888";
+    case BlpPixelFormat::Argb1555:
+        return "argb1555";
+    case BlpPixelFormat::Argb4444:
+        return "argb4444";
+    case BlpPixelFormat::Rgb565:
+        return "rgb565";
+    case BlpPixelFormat::A8:
+        return "a8";
+    case BlpPixelFormat::Dxt5:
+        return "dxt5";
+    case BlpPixelFormat::Unspecified:
+        return "unspecified";
+    case BlpPixelFormat::Argb2565:
+        return "argb2565";
+    case BlpPixelFormat::Bc5:
+        return "bc5";
     }
     return "unknown";
 }
 
 std::string_view describe(BlpError e) {
     switch (e) {
-        case BlpError::TooSmall: return "file shorter than a BLP header";
-        case BlpError::BadMagic: return "not a BLP2 file";
-        case BlpError::UnsupportedVersion: return "unsupported BLP version";
-        case BlpError::UnsupportedEncoding: return "unsupported colour encoding";
-        case BlpError::UnsupportedAlpha: return "unsupported alpha bit depth";
-        case BlpError::MissingMip: return "mip level not present";
-        case BlpError::Truncated: return "mip data extends past end of file";
-        case BlpError::BadMipSize: return "mip level has an inconsistent size";
-        case BlpError::UnsupportedDxt: return "unsupported DXT pixel format";
+    case BlpError::TooSmall:
+        return "file shorter than a BLP header";
+    case BlpError::BadMagic:
+        return "not a BLP2 file";
+    case BlpError::UnsupportedVersion:
+        return "unsupported BLP version";
+    case BlpError::UnsupportedEncoding:
+        return "unsupported colour encoding";
+    case BlpError::UnsupportedAlpha:
+        return "unsupported alpha bit depth";
+    case BlpError::MissingMip:
+        return "mip level not present";
+    case BlpError::Truncated:
+        return "mip data extends past end of file";
+    case BlpError::BadMipSize:
+        return "mip level has an inconsistent size";
+    case BlpError::UnsupportedDxt:
+        return "unsupported DXT pixel format";
     }
     return "unknown error";
 }
@@ -140,33 +165,32 @@ std::size_t BlpFile::expectedLevelSize(std::size_t level) const {
     const std::size_t w = levelWidth(level);
     const std::size_t h = levelHeight(level);
     switch (m_encoding) {
-        case BlpEncoding::Palette: {
-            std::size_t size = w * h;          // one index per pixel
-            if (m_alphaBits == 8) size += w * h;    // one alpha byte per pixel
-            else if (m_alphaBits == 1) size += (w * h + 7) / 8; // one bit per pixel
-            else if (m_alphaBits == 4) size += (w * h + 1) / 2; // one nibble per pixel
-            return size;
-        }
-        case BlpEncoding::Bgra:
-        case BlpEncoding::BgraDup:
-            return w * h * 4;
-        case BlpEncoding::Dxt: {
-            const std::size_t blocks = ((w + 3) / 4) * ((h + 3) / 4);
-            return blocks * (m_pixelFormat == BlpPixelFormat::Dxt1 ? kBc1BlockBytes : kBc2345BlockBytes);
-        }
-        case BlpEncoding::Jpeg:
-            return 0; // size depends on the JPEG stream
+    case BlpEncoding::Palette: {
+        std::size_t size = w * h; // one index per pixel
+        if (m_alphaBits == 8)
+            size += w * h; // one alpha byte per pixel
+        else if (m_alphaBits == 1)
+            size += (w * h + 7) / 8; // one bit per pixel
+        else if (m_alphaBits == 4)
+            size += (w * h + 1) / 2; // one nibble per pixel
+        return size;
+    }
+    case BlpEncoding::Bgra:
+    case BlpEncoding::BgraDup:
+        return w * h * 4;
+    case BlpEncoding::Dxt: {
+        const std::size_t blocks = ((w + 3) / 4) * ((h + 3) / 4);
+        return blocks * (m_pixelFormat == BlpPixelFormat::Dxt1 ? kBc1BlockBytes : kBc2345BlockBytes);
+    }
+    case BlpEncoding::Jpeg:
+        return 0; // size depends on the JPEG stream
     }
     return 0;
 }
 
-std::size_t BlpFile::storedLevelSize(std::size_t level) const {
-    return level < kBlpMipLevels ? m_sizes[level] : 0;
-}
+std::size_t BlpFile::storedLevelSize(std::size_t level) const { return level < kBlpMipLevels ? m_sizes[level] : 0; }
 
-std::size_t BlpFile::levelOffset(std::size_t level) const {
-    return level < kBlpMipLevels ? m_offsets[level] : 0;
-}
+std::size_t BlpFile::levelOffset(std::size_t level) const { return level < kBlpMipLevels ? m_offsets[level] : 0; }
 
 std::expected<std::span<const std::uint8_t>, BlpError> BlpFile::mipData(std::size_t level) const {
     if (level >= m_levelCount) return std::unexpected(BlpError::MissingMip);

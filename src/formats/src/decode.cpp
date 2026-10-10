@@ -29,21 +29,31 @@ Palette readPaletteRgba(std::span<const std::uint8_t> raw) {
 // Alpha bits per pixel -> bytes of alpha data following the indices.
 std::size_t alphaPlaneSize(const BlpFile& blp, std::size_t pixels) {
     switch (blp.alphaBits()) {
-        case 0: return 0;
-        case 1: return (pixels + 7) / 8;
-        case 4: return (pixels + 1) / 2;
-        case 8: return pixels;
-        default: return 0;
+    case 0:
+        return 0;
+    case 1:
+        return (pixels + 7) / 8;
+    case 4:
+        return (pixels + 1) / 2;
+    case 8:
+        return pixels;
+    default:
+        return 0;
     }
 }
 
 std::uint8_t readAlpha(const std::span<const std::uint8_t>& plane, std::size_t index, std::uint8_t bits) {
     switch (bits) {
-        case 0: return 255;
-        case 1: return ((plane[index / 8] >> (index % 8)) & 1) ? 255 : 0;
-        case 4: return static_cast<std::uint8_t>((index % 2 ? plane[index / 2] >> 4 : plane[index / 2] & 0x0F) * 17);
-        case 8: return plane[index];
-        default: return 255;
+    case 0:
+        return 255;
+    case 1:
+        return ((plane[index / 8] >> (index % 8)) & 1) ? 255 : 0;
+    case 4:
+        return static_cast<std::uint8_t>((index % 2 ? plane[index / 2] >> 4 : plane[index / 2] & 0x0F) * 17);
+    case 8:
+        return plane[index];
+    default:
+        return 255;
     }
 }
 
@@ -89,29 +99,33 @@ std::expected<Image, BlpError> decodeBgra(const BlpFile& blp, std::size_t level)
 }
 
 std::expected<Image, BlpError> decodeDxt(const BlpFile& blp, std::size_t level) {
-    using BlockFn = void (*)(const std::uint8_t*, std::uint8_t*);
-    BlockFn block = nullptr;
-    switch (blp.pixelFormat()) {
-        case BlpPixelFormat::Dxt1: block = decodeBc1Block; break;
-        case BlpPixelFormat::Dxt3: block = decodeBc2Block; break;
-        case BlpPixelFormat::Dxt5: block = decodeBc3Block; break;
-        default: return std::unexpected(BlpError::UnsupportedDxt);
-    }
+    const bool isDxt1 = blp.pixelFormat() == BlpPixelFormat::Dxt1;
+    const bool isDxt3 = blp.pixelFormat() == BlpPixelFormat::Dxt3;
+    const bool isDxt5 = blp.pixelFormat() == BlpPixelFormat::Dxt5;
+    if (!isDxt1 && !isDxt3 && !isDxt5) return std::unexpected(BlpError::UnsupportedDxt);
 
     auto raw = blp.mipData(level);
     if (!raw) return std::unexpected(raw.error());
 
     const std::size_t w = blp.levelWidth(level);
     const std::size_t h = blp.levelHeight(level);
-    const std::size_t blockBytes = blp.pixelFormat() == BlpPixelFormat::Dxt1 ? kBc1BlockBytes : kBc2345BlockBytes;
-    if (raw->size() < ((w + 3) / 4) * ((h + 3) / 4) * blockBytes) return std::unexpected(BlpError::Truncated);
+    const std::size_t blockBytes = isDxt1 ? kBc1BlockBytes : kBc2345BlockBytes;
+    const std::size_t blocksWide = (w + 3) / 4;
+    if (raw->size() < blocksWide * ((h + 3) / 4) * blockBytes) return std::unexpected(BlpError::Truncated);
 
     Image img = Image::create(static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h));
     std::array<std::uint8_t, 64> pixels{};
     for (std::size_t by = 0; by * 4 < h; ++by) {
         for (std::size_t bx = 0; bx * 4 < w; ++bx) {
-            const std::uint8_t* src = raw->data() + (by * ((w + 3) / 4) + bx) * blockBytes;
-            block(src, pixels.data());
+            const std::uint8_t* block = raw->data() + (by * blocksWide + bx) * blockBytes;
+            // Blizzard puts the alpha half first; see ow/formats/dxt.hpp.
+            if (isDxt1) {
+                decodeBc1Block(block, pixels.data());
+            } else if (isDxt3) {
+                decodeBc2Block(block, block + 8, pixels.data());
+            } else {
+                decodeBc3Block(block, block + 8, pixels.data());
+            }
             // Copy the block's 4x4 pixels, clipping at the image edge.
             for (std::size_t y = 0; y < 4 && by * 4 + y < h; ++y) {
                 std::uint8_t* dst = img.pixels.data() + ((by * 4 + y) * w + bx * 4) * 4;
@@ -127,14 +141,17 @@ std::expected<Image, BlpError> decodeDxt(const BlpFile& blp, std::size_t level) 
 
 std::expected<Image, BlpError> decodeMip(const BlpFile& blp, std::size_t level) {
     switch (blp.encoding()) {
-        case BlpEncoding::Palette: {
-            const auto palette = readPaletteRgba(blp.palette());
-            return decodePalette(blp, level, palette);
-        }
-        case BlpEncoding::Bgra:
-        case BlpEncoding::BgraDup: return decodeBgra(blp, level);
-        case BlpEncoding::Dxt: return decodeDxt(blp, level);
-        case BlpEncoding::Jpeg: return std::unexpected(BlpError::UnsupportedEncoding);
+    case BlpEncoding::Palette: {
+        const auto palette = readPaletteRgba(blp.palette());
+        return decodePalette(blp, level, palette);
+    }
+    case BlpEncoding::Bgra:
+    case BlpEncoding::BgraDup:
+        return decodeBgra(blp, level);
+    case BlpEncoding::Dxt:
+        return decodeDxt(blp, level);
+    case BlpEncoding::Jpeg:
+        return std::unexpected(BlpError::UnsupportedEncoding);
     }
     return std::unexpected(BlpError::UnsupportedEncoding);
 }

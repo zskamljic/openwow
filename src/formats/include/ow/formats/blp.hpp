@@ -17,7 +17,7 @@ namespace ow::formats {
 
 // Colour encoding of the pixel data (header offset 0x08).
 enum class BlpEncoding : std::uint8_t {
-    Jpeg = 0,   // RGB data is a JPEG stream; the palette area holds a shared JPEG header. Not supported.
+    Jpeg = 0,    // RGB data is a JPEG stream; the palette area holds a shared JPEG header. Not supported.
     Palette = 1, // 8-bit indices into the 256-entry palette, followed by the alpha plane.
     Dxt = 2,     // S3TC blocks; which variant comes from PixelFormat.
     Bgra = 3,    // Uncompressed 32-bit BGRA. Used e.g. by Tileset\Terrain Cube Maps.
@@ -131,20 +131,17 @@ private:
 
 // std::formatter specialisations must be at global scope. They make std::format,
 // std::println and log::error print these enums by name instead of by number.
-template <>
-struct std::formatter<ow::formats::BlpError> : std::formatter<std::string_view> {
+template <> struct std::formatter<ow::formats::BlpError> : std::formatter<std::string_view> {
     auto format(ow::formats::BlpError e, format_context& ctx) const {
         return std::formatter<std::string_view>::format(ow::formats::describe(e), ctx);
     }
 };
-template <>
-struct std::formatter<ow::formats::BlpEncoding> : std::formatter<std::string_view> {
+template <> struct std::formatter<ow::formats::BlpEncoding> : std::formatter<std::string_view> {
     auto format(ow::formats::BlpEncoding e, format_context& ctx) const {
         return std::formatter<std::string_view>::format(ow::formats::describe(e), ctx);
     }
 };
-template <>
-struct std::formatter<ow::formats::BlpPixelFormat> : std::formatter<std::string_view> {
+template <> struct std::formatter<ow::formats::BlpPixelFormat> : std::formatter<std::string_view> {
     auto format(ow::formats::BlpPixelFormat f, format_context& ctx) const {
         return std::formatter<std::string_view>::format(ow::formats::describe(f), ctx);
     }

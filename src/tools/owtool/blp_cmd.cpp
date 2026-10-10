@@ -46,10 +46,9 @@ int runInfo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         return 1;
     }
     const auto& b = *parsed;
-    std::println("{}: {}x{}, version {}, mip flags {:#04x}", args[0], b.width(), b.height(), b.version(),
-                 b.mipFlags());
-    std::println("  encoding {}  pixel format {}  alpha bits {}  levels {}", b.encoding(),
-                 b.pixelFormat(), b.alphaBits(), b.levelCount());
+    std::println("{}: {}x{}, version {}, mip flags {:#04x}", args[0], b.width(), b.height(), b.version(), b.mipFlags());
+    std::println("  encoding {}  pixel format {}  alpha bits {}  levels {}", b.encoding(), b.pixelFormat(),
+                 b.alphaBits(), b.levelCount());
     for (std::size_t i = 0; i < b.levelCount(); ++i) {
         std::println("  level {:2}: {:4}x{:<4} offset {:#8x} stored {:8} expected {:8}{}", i, b.levelWidth(i),
                      b.levelHeight(i), b.levelOffset(i), b.storedLevelSize(i), b.expectedLevelSize(i),
@@ -64,8 +63,10 @@ int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args
     const std::string& outPath = args[1];
     std::size_t level = 0;
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--level" && i + 1 < args.size()) level = std::stoul(args[++i]);
-        else return 2;
+        if (args[i] == "--level" && i + 1 < args.size())
+            level = std::stoul(args[++i]);
+        else
+            return 2;
     }
 
     std::vector<std::uint8_t> data;
@@ -93,8 +94,10 @@ int runScan(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     const std::string& mask = args[0];
     std::size_t limit = 0;
     for (std::size_t i = 1; i < args.size(); ++i) {
-        if (args[i] == "--limit" && i + 1 < args.size()) limit = std::stoul(args[++i]);
-        else return 2;
+        if (args[i] == "--limit" && i + 1 < args.size())
+            limit = std::stoul(args[++i]);
+        else
+            return 2;
     }
 
     std::map<std::string, std::size_t> combinations;
@@ -126,8 +129,8 @@ int runScan(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         for (std::size_t i = 0; i < b.levelCount(); ++i) {
             if (b.storedLevelSize(i) != b.expectedLevelSize(i)) ++mismatchedSizes;
         }
-        tally(std::format("{} / {} / alpha {} / mip {:#04x} / {} levels", b.encoding(),
-                          b.pixelFormat(), b.alphaBits(), b.mipFlags(), b.levelCount()),
+        tally(std::format("{} / {} / alpha {} / mip {:#04x} / {} levels", b.encoding(), b.pixelFormat(), b.alphaBits(),
+                          b.mipFlags(), b.levelCount()),
               std::string(name));
         // Decode level 0 to catch anything the header scan would miss.
         auto img = fmt::decodeMip(*parsed, 0);

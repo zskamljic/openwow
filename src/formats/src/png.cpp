@@ -78,7 +78,8 @@ std::expected<void, PngError> writePng(std::span<const std::uint8_t> rgba, std::
 
     uLongf compressedSize = compressBound(static_cast<uLong>(raw.size()));
     std::vector<std::uint8_t> compressed(compressedSize);
-    if (compress2(compressed.data(), &compressedSize, raw.data(), static_cast<uLong>(raw.size()), Z_BEST_SPEED) != Z_OK) {
+    if (compress2(compressed.data(), &compressedSize, raw.data(), static_cast<uLong>(raw.size()), Z_BEST_SPEED) !=
+        Z_OK) {
         return std::unexpected(PngError::EncodeFailed);
     }
     compressed.resize(compressedSize);
