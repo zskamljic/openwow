@@ -4,6 +4,7 @@ add_subdirectory(core)
 add_subdirectory(vfs)
 add_subdirectory(net)
 add_subdirectory(object)
+add_subdirectory(formats)
 add_subdirectory(gx)
 add_subdirectory(app)
 

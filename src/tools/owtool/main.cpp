@@ -7,6 +7,9 @@
 //   owtool pkt dump <capture.owpk> [--hex] [--opcodes Opcodes.h]
 //   owtool pkt updates <capture.owpk> [-v]     parse every (compressed) update object, report failures
 //   owtool auth [--host H] [--port P] --user U --pass P   log in (SRP6) and list realms
+//   owtool blp info <mpq-path>
+//   owtool blp topng <mpq-path> <out.png> [--level N]
+//   owtool blp scan <mask> [--limit N]
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).
@@ -31,7 +34,10 @@ int usage() {
     std::println(stderr, "usage: owtool [--client DIR] [-v] mpq (archives | ls <mask> | cat <path> | extract <path> <out>)\n"
                          "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
                          "       owtool pkt updates <file.owpk>\n"
-                         "       owtool auth [--host H] [--port P] --user U --pass P");
+                         "       owtool auth [--host H] [--port P] --user U --pass P\n"
+                         "       owtool blp info <mpq-path>\n"
+                         "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
+                         "       owtool blp scan <mask> [--limit N]");
     return 2;
 }
 
@@ -189,6 +195,8 @@ int runAuth(const std::vector<std::string>& args) {
 
 } // namespace
 
+int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
+
 int main(int argc, char** argv) {
     std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
     std::vector<std::string> args;
@@ -210,5 +218,6 @@ int main(int argc, char** argv) {
     if (fs.mountClient(clientDir) == 0) return 1;
 
     if (args[0] == "mpq") return runMpq(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
     return usage();
 }
