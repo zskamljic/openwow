@@ -10,21 +10,25 @@
 //   owtool blp info <mpq-path>
 //   owtool blp topng <mpq-path> <out.png> [--level N]
 //   owtool blp scan <mask> [--limit N]
+//   owtool [--client DIR] dbc dump <name> [--csv]   dump a DBC (schema-aware)
+//   owtool [--client DIR] dbc headers              list every DBC with record/field counts
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).
 
 #include "ow/core/log.hpp"
+#include "ow/db/dbc.hpp"
 #include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/vfs/filesystem.hpp"
 
+#include <algorithm>
 #include <cstdio>
-#include <print>
 #include <cstdlib>
 #include <fstream>
+#include <print>
 #include <string>
 #include <vector>
 
@@ -37,7 +41,8 @@ int usage() {
                          "       owtool auth [--host H] [--port P] --user U --pass P\n"
                          "       owtool blp info <mpq-path>\n"
                          "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
-                         "       owtool blp scan <mask> [--limit N]");
+                         "       owtool blp scan <mask> [--limit N]\n"
+                         "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | headers)");
     return 2;
 }
 
@@ -49,9 +54,7 @@ int runMpq(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
         return 0;
     }
     if (cmd == "ls" && args.size() == 2) {
-        fs.list(args[1], [](std::string_view name) {
-            std::println("{}", name);
-        });
+        fs.list(args[1], [](std::string_view name) { std::println("{}", name); });
         return 0;
     }
     if ((cmd == "cat" && args.size() == 2) || (cmd == "extract" && args.size() == 3)) {
@@ -193,6 +196,189 @@ int runAuth(const std::vector<std::string>& args) {
     return 0;
 }
 
+std::string normalizeDbcPath(std::string_view name) {
+    std::string path(name);
+    if (!path.ends_with(".dbc") && !path.ends_with(".DBC")) {
+        path += ".dbc";
+    }
+    if (!path.contains('/') && !path.contains('\\')) {
+        path = "DBFilesClient\\" + path;
+    }
+    return path;
+}
+
+int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
+    if (args.empty()) return usage();
+    const auto& cmd = args[0];
+
+    if (cmd == "headers") {
+        std::vector<std::string> dbcFiles;
+        fs.list("DBFilesClient\\*.dbc", [&](std::string_view name) { dbcFiles.emplace_back(name); });
+        std::ranges::sort(dbcFiles);
+
+        std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", "Name", "records", "fields", "rec_size", "str_block");
+        std::println("{}", std::string(82, '-'));
+
+        for (const auto& path : dbcFiles) {
+            auto data = fs.read(path);
+            if (!data) {
+                std::println("{:<45} ERROR (read)", path);
+                continue;
+            }
+            auto dbc = ow::db::DbcFile::load(std::move(*data));
+            if (!dbc) {
+                std::string errStr;
+                switch (dbc.error()) {
+                case ow::db::DbcError::TooSmall:
+                    errStr = "TooSmall";
+                    break;
+                case ow::db::DbcError::BadMagic:
+                    errStr = "BadMagic";
+                    break;
+                case ow::db::DbcError::SizeMismatch:
+                    errStr = "SizeMismatch";
+                    break;
+                case ow::db::DbcError::BadStringOffset:
+                    errStr = "BadStringOffset";
+                    break;
+                }
+                std::println("{:<45} ERROR ({}) size={}", path, errStr, data ? data->size() : 0);
+                continue;
+            }
+            std::string shortName = path;
+            if (shortName.starts_with("DBFilesClient\\")) {
+                shortName = shortName.substr(14);
+            }
+            std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", shortName, dbc->recordCount(), dbc->fieldCount(),
+                         dbc->recordSize(), dbc->stringBlockSize());
+        }
+        return 0;
+    }
+
+    if (cmd == "info" && args.size() == 2) {
+        std::string path = normalizeDbcPath(args[1]);
+        auto data = fs.read(path);
+        if (!data) {
+            ow::log::error("cannot read {}", path);
+            return 1;
+        }
+        std::println("File: {}, size: {} bytes", path, data->size());
+        if (data->size() >= 20) {
+            uint32_t magic, recCount, fCount, rSize, strSize;
+            std::memcpy(&magic, data->data(), 4);
+            std::memcpy(&recCount, data->data() + 4, 4);
+            std::memcpy(&fCount, data->data() + 8, 4);
+            std::memcpy(&rSize, data->data() + 12, 4);
+            std::memcpy(&strSize, data->data() + 16, 4);
+            char magicStr[5] = {0};
+            std::memcpy(magicStr, &magic, 4);
+            std::println("  magic: '{}' (0x{:08x})", magicStr, magic);
+            std::println("  records: {}", recCount);
+            std::println("  fields: {}", fCount);
+            std::println("  record_size: {}", rSize);
+            std::println("  string_block_size: {}", strSize);
+            size_t expected = 20 + static_cast<size_t>(recCount) * rSize + strSize;
+            std::println("  expected total size: {}", expected);
+            std::println("  size delta: {}", static_cast<int64_t>(data->size()) - static_cast<int64_t>(expected));
+        }
+        return 0;
+    }
+
+    if (cmd == "dump" && (args.size() == 2 || (args.size() == 3 && args[2] == "--csv"))) {
+        bool csv = (args.size() == 3 && args[2] == "--csv");
+        std::string path = normalizeDbcPath(args[1]);
+        auto data = fs.read(path);
+        if (!data) {
+            ow::log::error("cannot read {}", path);
+            return 1;
+        }
+        auto dbc = ow::db::DbcFile::load(std::move(*data));
+        if (!dbc) {
+            ow::log::error("cannot parse DBC {}", path);
+            return 1;
+        }
+
+        const uint32_t recCount = dbc->recordCount();
+        const uint32_t fCount = dbc->fieldCount();
+        const uint32_t rSize = dbc->recordSize();
+
+        if (!csv) {
+            std::println("Loaded {}: {} records, {} fields, {} bytes/record, {} string block", path, recCount, fCount,
+                         rSize, dbc->stringBlockSize());
+        }
+
+        // Check if records are uniformly 4-byte fields
+        const bool uniform32 = (fCount > 0 && rSize == fCount * 4);
+
+        for (uint32_t i = 0; i < recCount; ++i) {
+            auto rec = dbc->record(i);
+            if (csv) {
+                if (uniform32) {
+                    for (uint32_t f = 0; f < fCount; ++f) {
+                        uint32_t val = rec.getUInt32(f * 4);
+                        // Check if it's a valid string in the string block (field 0 is always row ID)
+                        if (f > 0 && val > 0 && val < dbc->stringBlockSize()) {
+                            std::string_view str = rec.getString(f * 4);
+                            bool printable = !str.empty();
+                            for (char c : str) {
+                                if (static_cast<unsigned char>(c) < 32 && c != '\t') {
+                                    printable = false;
+                                    break;
+                                }
+                            }
+                            if (printable) {
+                                if (f > 0) std::print(",");
+                                std::print("\"{}\"", str);
+                                continue;
+                            }
+                        }
+                        if (f > 0) std::print(",");
+                        std::print("{}", val);
+                    }
+                    std::println("");
+                } else {
+                    // Non-uniform: print hex bytes
+                    for (size_t b = 0; b < rec.size(); ++b) {
+                        if (b > 0) std::print(",");
+                        std::print("{:02x}", rec.raw()[b]);
+                    }
+                    std::println("");
+                }
+            } else {
+                std::print("[{:>4}] ", i);
+                if (uniform32) {
+                    for (uint32_t f = 0; f < fCount; ++f) {
+                        uint32_t val = rec.getUInt32(f * 4);
+                        if (f > 0 && val > 0 && val < dbc->stringBlockSize()) {
+                            std::string_view str = rec.getString(f * 4);
+                            bool printable = !str.empty();
+                            for (char c : str) {
+                                if (static_cast<unsigned char>(c) < 32 && c != '\t') {
+                                    printable = false;
+                                    break;
+                                }
+                            }
+                            if (printable) {
+                                std::print(" \"{}\"", str);
+                                continue;
+                            }
+                        }
+                        std::print(" {}", val);
+                    }
+                } else {
+                    for (size_t b = 0; b < rec.size(); ++b) {
+                        std::print(" {:02x}", rec.raw()[b]);
+                    }
+                }
+                std::println("");
+            }
+        }
+        return 0;
+    }
+
+    return usage();
+}
+
 } // namespace
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
@@ -202,9 +388,12 @@ int main(int argc, char** argv) {
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--client" && i + 1 < argc) clientDir = argv[++i];
-        else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
-        else args.push_back(std::move(a));
+        if (a == "--client" && i + 1 < argc)
+            clientDir = argv[++i];
+        else if (a == "-v")
+            ow::log::setLevel(ow::log::Level::Debug);
+        else
+            args.push_back(std::move(a));
     }
     if (args.empty()) return usage();
     if (args[0] == "pkt") return runPkt({args.begin() + 1, args.end()});
@@ -219,5 +408,6 @@ int main(int argc, char** argv) {
 
     if (args[0] == "mpq") return runMpq(fs, {args.begin() + 1, args.end()});
     if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
     return usage();
 }

@@ -1,0 +1,254 @@
+#include "test_env.hpp"
+
+#include "ow/db/dbc.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
+#include "ow/vfs/filesystem.hpp"
+
+#include <doctest/doctest.h>
+
+#include <cstring>
+#include <vector>
+
+namespace {
+
+struct TestSchema {
+    static constexpr const char* kDbcFile = "Test.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+};
+
+// Helper to create a synthetic valid WDBC buffer in memory.
+std::vector<std::uint8_t> createSyntheticDbc() {
+    // 2 records, 3 fields (uint32 id, float value, uint32 strOff), recordSize = 12
+    // Strings: "\0TestString\0Second\0" (size = 19)
+    const char strings[] = "\0TestString\0Second\0";
+    const std::uint32_t stringBlockSize = sizeof(strings);
+
+    ow::db::DbcHeader hdr{
+        .magic = 0x43424457, // 'WDBC'
+        .recordCount = 2,
+        .fieldCount = 3,
+        .recordSize = 12,
+        .stringBlockSize = stringBlockSize,
+    };
+
+    std::vector<std::uint8_t> buf;
+    buf.resize(sizeof(hdr) + hdr.recordCount * hdr.recordSize + hdr.stringBlockSize);
+
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+
+    // Record 0: id=42, value=3.14f, strOff=1 ("TestString")
+    std::uint8_t* r0 = buf.data() + sizeof(hdr);
+    std::uint32_t id0 = 42;
+    float val0 = 3.14f;
+    std::uint32_t str0 = 1;
+    std::memcpy(r0, &id0, 4);
+    std::memcpy(r0 + 4, &val0, 4);
+    std::memcpy(r0 + 8, &str0, 4);
+
+    // Record 1: id=100, value=-1.0f, strOff=12 ("Second")
+    std::uint8_t* r1 = r0 + 12;
+    std::uint32_t id1 = 100;
+    float val1 = -1.0f;
+    std::uint32_t str1 = 12;
+    std::memcpy(r1, &id1, 4);
+    std::memcpy(r1 + 4, &val1, 4);
+    std::memcpy(r1 + 8, &str1, 4);
+
+    // String block
+    std::memcpy(buf.data() + sizeof(hdr) + 24, strings, stringBlockSize);
+
+    return buf;
+}
+
+} // namespace
+
+TEST_CASE("dbc: loads synthetic valid WDBC buffer") {
+    auto buf = createSyntheticDbc();
+    auto result = ow::db::DbcFile::load(std::move(buf));
+    REQUIRE(result.has_value());
+
+    const auto& dbc = *result;
+    CHECK(dbc.recordCount() == 2);
+    CHECK(dbc.fieldCount() == 3);
+    CHECK(dbc.recordSize() == 12);
+    CHECK(dbc.stringBlockSize() == 20);
+
+    // Record 0
+    auto rec0 = dbc.record(0);
+    CHECK(rec0.getUInt32(0) == 42);
+    CHECK(rec0.getInt32(0) == 42);
+    CHECK(rec0.getFloat(4) == doctest::Approx(3.14f));
+    CHECK(rec0.getString(8) == "TestString");
+
+    // Record 1
+    auto rec1 = dbc.record(1);
+    CHECK(rec1.getUInt32(0) == 100);
+    CHECK(rec1.getFloat(4) == doctest::Approx(-1.0f));
+    CHECK(rec1.getString(8) == "Second");
+}
+
+TEST_CASE("dbc: rejects invalid buffers") {
+    // Too small
+    std::vector<std::uint8_t> tooSmall(10, 0);
+    CHECK(ow::db::DbcFile::load(std::move(tooSmall)).error() == ow::db::DbcError::TooSmall);
+
+    // Bad magic
+    auto badMagic = createSyntheticDbc();
+    badMagic[0] = 'X';
+    CHECK(ow::db::DbcFile::load(std::move(badMagic)).error() == ow::db::DbcError::BadMagic);
+
+    // Truncated (size mismatch)
+    auto truncated = createSyntheticDbc();
+    truncated.pop_back();
+    CHECK(ow::db::DbcFile::load(std::move(truncated)).error() == ow::db::DbcError::SizeMismatch);
+
+    // Extra bytes (size mismatch)
+    auto extra = createSyntheticDbc();
+    extra.push_back(0);
+    CHECK(ow::db::DbcFile::load(std::move(extra)).error() == ow::db::DbcError::SizeMismatch);
+}
+
+TEST_CASE("dbc: RecordView bounds check on string offsets") {
+    auto buf = createSyntheticDbc();
+    auto result = ow::db::DbcFile::load(std::move(buf));
+    REQUIRE(result.has_value());
+
+    auto rec = result->record(0);
+    // Offset 0 has id=42, which is > stringBlockSize (19). getString should return empty.
+    CHECK(rec.getString(0).empty());
+}
+
+TEST_CASE("dbc: DbcStore indexed lookup") {
+    ow::db::DbcStore<TestSchema> store;
+    auto res = store.load(createSyntheticDbc());
+    REQUIRE(res.has_value());
+    CHECK(store.size() == 2);
+    CHECK(store.loaded());
+
+    // Find existing records
+    auto r42 = store.find(42);
+    REQUIRE(r42.has_value());
+    CHECK(r42->getString(8) == "TestString");
+
+    auto r100 = store.find(100);
+    REQUIRE(r100.has_value());
+    CHECK(r100->getString(8) == "Second");
+
+    // Non-existent ID
+    CHECK_FALSE(store.find(999).has_value());
+
+    // Iteration
+    std::vector<std::uint32_t> ids;
+    for (auto rec : store) {
+        ids.push_back(rec.getUInt32(0));
+    }
+    CHECK(ids.size() == 2);
+    CHECK(ids[0] == 42);
+    CHECK(ids[1] == 100);
+}
+
+TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+
+    // Map.dbc spot-check: ID 0 = "Azeroth" (Eastern Kingdoms)
+    {
+        auto data = fs.read("DBFilesClient\\Map.dbc");
+        REQUIRE(data.has_value());
+
+        ow::db::DbcStore<ow::db::schema::Map> maps;
+        auto err = maps.load(std::move(*data));
+        REQUIRE(err.has_value());
+
+        auto azeroth = maps.find(0);
+        REQUIRE(azeroth.has_value());
+        CHECK(azeroth->getString(ow::db::schema::Map::kDirectory) == "Azeroth");
+        CHECK(azeroth->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::enUS) == "Eastern Kingdoms");
+
+        // Map ID 1 = Kalimdor
+        auto kalimdor = maps.find(1);
+        REQUIRE(kalimdor.has_value());
+        CHECK(kalimdor->getString(ow::db::schema::Map::kDirectory) == "Kalimdor");
+        CHECK(kalimdor->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::enUS) == "Kalimdor");
+    }
+
+    // ChrClasses.dbc spot-check: ID 1 = Warrior
+    {
+        auto data = fs.read("DBFilesClient\\ChrClasses.dbc");
+        REQUIRE(data.has_value());
+
+        ow::db::DbcStore<ow::db::schema::ChrClasses> classes;
+        REQUIRE(classes.load(std::move(*data)).has_value());
+
+        auto warrior = classes.find(1);
+        REQUIRE(warrior.has_value());
+        CHECK(warrior->getString(ow::db::schema::ChrClasses::kFilename) == "WARRIOR");
+        CHECK(warrior->getLocString(ow::db::schema::ChrClasses::kName, ow::db::Locale::enUS) == "Warrior");
+    }
+
+    // ChrRaces.dbc spot-check: ID 1 = Human
+    {
+        auto data = fs.read("DBFilesClient\\ChrRaces.dbc");
+        REQUIRE(data.has_value());
+
+        ow::db::DbcStore<ow::db::schema::ChrRaces> races;
+        REQUIRE(races.load(std::move(*data)).has_value());
+
+        auto human = races.find(1);
+        REQUIRE(human.has_value());
+        CHECK(human->getString(ow::db::schema::ChrRaces::kClientFileString) == "Human");
+        CHECK(human->getLocString(ow::db::schema::ChrRaces::kName, ow::db::Locale::enUS) == "Human");
+    }
+
+    // AreaTable.dbc spot-check: ID 1 = Dun Morogh
+    {
+        auto data = fs.read("DBFilesClient\\AreaTable.dbc");
+        REQUIRE(data.has_value());
+
+        ow::db::DbcStore<ow::db::schema::AreaTable> areas;
+        REQUIRE(areas.load(std::move(*data)).has_value());
+
+        auto dunMorogh = areas.find(1);
+        REQUIRE(dunMorogh.has_value());
+        CHECK(dunMorogh->getLocString(ow::db::schema::AreaTable::kAreaName, ow::db::Locale::enUS) == "Dun Morogh");
+    }
+}
+
+TEST_CASE("dbc: all 246 DBCs load and match schema record sizes" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+
+    std::size_t loadedCount = 0;
+    std::size_t emptyCount = 0;
+
+    for (const auto& schemaEntry : ow::db::schema::kAllSchemas) {
+        std::string path = "DBFilesClient\\";
+        path += schemaEntry.filename;
+
+        auto data = fs.read(path);
+        REQUIRE_MESSAGE(data.has_value(), "Missing DBC file in client: ", schemaEntry.filename);
+
+        if (schemaEntry.recordSize == 0) {
+            // Deleted / empty file in 3.3.5a (CharVariations.dbc)
+            CHECK(data->empty());
+            ++emptyCount;
+            continue;
+        }
+
+        auto dbc = ow::db::DbcFile::load(std::move(*data));
+        REQUIRE_MESSAGE(dbc.has_value(), "Failed to load DBC: ", schemaEntry.filename);
+
+        // Acceptance criteria: every DBC loads with matching record size and field count!
+        CHECK_MESSAGE(dbc->fieldCount() == schemaEntry.fieldCount, "Field count mismatch in ", schemaEntry.filename);
+        CHECK_MESSAGE(dbc->recordSize() == schemaEntry.recordSize, "Record size mismatch in ", schemaEntry.filename);
+
+        ++loadedCount;
+    }
+
+    // 245 loaded valid DBCs + 1 empty (CharVariations.dbc) = 246 total!
+    CHECK(loadedCount == 245);
+    CHECK(emptyCount == 1);
+    CHECK(loadedCount + emptyCount == 246);
+}

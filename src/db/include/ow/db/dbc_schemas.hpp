@@ -1,0 +1,2915 @@
+#pragma once
+/// @file dbc_schemas.hpp
+/// Typed DBC schema descriptors for all 246 DBC files in WoW 3.3.5a (build 12340).
+///
+/// Every DBC file from build 12340 is covered with verified fieldCount and recordSize
+/// extracted directly from client data (headers).
+///
+/// Reference: https://wowdev.wiki/DBC
+
+#include <cstdint>
+#include <string_view>
+
+namespace ow::db::schema {
+
+/// Descriptor entry in the schema catalog.
+struct DbcSchemaEntry {
+    std::string_view filename;
+    std::uint32_t fieldCount;
+    std::uint32_t recordSize;
+};
+
+/// Achievement.dbc — 1817 records, 62 fields, 248 bytes/record.
+struct Achievement {
+    static constexpr const char* kDbcFile = "Achievement.dbc";
+    static constexpr const char* kDbcName = "Achievement.dbc";
+    static constexpr std::uint32_t kFieldCount = 62;
+    static constexpr std::uint32_t kRecordSize = 248;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Achievement_Category.dbc — 86 records, 20 fields, 80 bytes/record.
+struct AchievementCategory {
+    static constexpr const char* kDbcFile = "Achievement_Category.dbc";
+    static constexpr const char* kDbcName = "Achievement_Category.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Achievement_Criteria.dbc — 7655 records, 31 fields, 124 bytes/record.
+struct AchievementCriteria {
+    static constexpr const char* kDbcFile = "Achievement_Criteria.dbc";
+    static constexpr const char* kDbcName = "Achievement_Criteria.dbc";
+    static constexpr std::uint32_t kFieldCount = 31;
+    static constexpr std::uint32_t kRecordSize = 124;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AnimationData.dbc — 506 records, 8 fields, 32 bytes/record.
+struct AnimationData {
+    static constexpr const char* kDbcFile = "AnimationData.dbc";
+    static constexpr const char* kDbcName = "AnimationData.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AreaGroup.dbc — 291 records, 8 fields, 32 bytes/record.
+struct AreaGroup {
+    static constexpr const char* kDbcFile = "AreaGroup.dbc";
+    static constexpr const char* kDbcName = "AreaGroup.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AreaPOI.dbc — 738 records, 54 fields, 216 bytes/record.
+struct AreaPOI {
+    static constexpr const char* kDbcFile = "AreaPOI.dbc";
+    static constexpr const char* kDbcName = "AreaPOI.dbc";
+    static constexpr std::uint32_t kFieldCount = 54;
+    static constexpr std::uint32_t kRecordSize = 216;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AreaTable.dbc — 2307 records, 36 fields, 144 bytes/record.
+struct AreaTable {
+    static constexpr const char* kDbcFile = "AreaTable.dbc";
+    static constexpr const char* kDbcName = "AreaTable.dbc";
+    static constexpr std::uint32_t kFieldCount = 36;
+    static constexpr std::uint32_t kRecordSize = 144;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kContinentId = 4;
+    static constexpr std::uint32_t kParentAreaId = 8;
+    static constexpr std::uint32_t kAreaBit = 12;
+    static constexpr std::uint32_t kFlags = 16;
+    static constexpr std::uint32_t kSoundProviderPref = 20;
+    static constexpr std::uint32_t kSoundProviderPrefUnderwater = 24;
+    static constexpr std::uint32_t kAmbienceId = 28;
+    static constexpr std::uint32_t kZoneMusic = 32;
+    static constexpr std::uint32_t kIntroSound = 36;
+    static constexpr std::uint32_t kExplorationLevel = 40;
+    static constexpr std::uint32_t kAreaName = 44; // locstring (68 bytes)
+    static constexpr std::uint32_t kFactionGroupMask = 112;
+    static constexpr std::uint32_t kLiquidTypeId0 = 116;
+    static constexpr std::uint32_t kLiquidTypeId1 = 120;
+    static constexpr std::uint32_t kLiquidTypeId2 = 124;
+    static constexpr std::uint32_t kLiquidTypeId3 = 128;
+    static constexpr std::uint32_t kMinElevation = 132;      // float
+    static constexpr std::uint32_t kAmbientMultiplier = 136; // float
+    static constexpr std::uint32_t kLightId = 140;
+};
+
+/// AreaTrigger.dbc — 1220 records, 10 fields, 40 bytes/record.
+struct AreaTrigger {
+    static constexpr const char* kDbcFile = "AreaTrigger.dbc";
+    static constexpr const char* kDbcName = "AreaTrigger.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AttackAnimKits.dbc — 26 records, 5 fields, 20 bytes/record.
+struct AttackAnimKits {
+    static constexpr const char* kDbcFile = "AttackAnimKits.dbc";
+    static constexpr const char* kDbcName = "AttackAnimKits.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AttackAnimTypes.dbc — 7 records, 2 fields, 8 bytes/record.
+struct AttackAnimTypes {
+    static constexpr const char* kDbcFile = "AttackAnimTypes.dbc";
+    static constexpr const char* kDbcName = "AttackAnimTypes.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// AuctionHouse.dbc — 7 records, 21 fields, 84 bytes/record.
+struct AuctionHouse {
+    static constexpr const char* kDbcFile = "AuctionHouse.dbc";
+    static constexpr const char* kDbcName = "AuctionHouse.dbc";
+    static constexpr std::uint32_t kFieldCount = 21;
+    static constexpr std::uint32_t kRecordSize = 84;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// BankBagSlotPrices.dbc — 12 records, 2 fields, 8 bytes/record.
+struct BankBagSlotPrices {
+    static constexpr const char* kDbcFile = "BankBagSlotPrices.dbc";
+    static constexpr const char* kDbcName = "BankBagSlotPrices.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// BannedAddOns.dbc — 102 records, 11 fields, 44 bytes/record.
+struct BannedAddOns {
+    static constexpr const char* kDbcFile = "BannedAddOns.dbc";
+    static constexpr const char* kDbcName = "BannedAddOns.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// BarberShopStyle.dbc — 491 records, 40 fields, 160 bytes/record.
+struct BarberShopStyle {
+    static constexpr const char* kDbcFile = "BarberShopStyle.dbc";
+    static constexpr const char* kDbcName = "BarberShopStyle.dbc";
+    static constexpr std::uint32_t kFieldCount = 40;
+    static constexpr std::uint32_t kRecordSize = 160;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// BattlemasterList.dbc — 13 records, 32 fields, 128 bytes/record.
+struct BattlemasterList {
+    static constexpr const char* kDbcFile = "BattlemasterList.dbc";
+    static constexpr const char* kDbcName = "BattlemasterList.dbc";
+    static constexpr std::uint32_t kFieldCount = 32;
+    static constexpr std::uint32_t kRecordSize = 128;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CameraShakes.dbc — 78 records, 8 fields, 32 bytes/record.
+struct CameraShakes {
+    static constexpr const char* kDbcFile = "CameraShakes.dbc";
+    static constexpr const char* kDbcName = "CameraShakes.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Cfg_Categories.dbc — 37 records, 21 fields, 84 bytes/record.
+struct CfgCategories {
+    static constexpr const char* kDbcFile = "Cfg_Categories.dbc";
+    static constexpr const char* kDbcName = "Cfg_Categories.dbc";
+    static constexpr std::uint32_t kFieldCount = 21;
+    static constexpr std::uint32_t kRecordSize = 84;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Cfg_Configs.dbc — 13 records, 4 fields, 16 bytes/record.
+struct CfgConfigs {
+    static constexpr const char* kDbcFile = "Cfg_Configs.dbc";
+    static constexpr const char* kDbcName = "Cfg_Configs.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CharBaseInfo.dbc — 62 records, 2 fields, 2 bytes/record.
+struct CharBaseInfo {
+    static constexpr const char* kDbcFile = "CharBaseInfo.dbc";
+    static constexpr const char* kDbcName = "CharBaseInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 2;
+
+    // 1-byte fields (non-32-bit DBC)
+    static constexpr std::uint32_t kRaceId = 0;  // uint8
+    static constexpr std::uint32_t kClassId = 1; // uint8
+};
+
+/// CharHairGeosets.dbc — 339 records, 6 fields, 24 bytes/record.
+struct CharHairGeosets {
+    static constexpr const char* kDbcFile = "CharHairGeosets.dbc";
+    static constexpr const char* kDbcName = "CharHairGeosets.dbc";
+    static constexpr std::uint32_t kFieldCount = 6;
+    static constexpr std::uint32_t kRecordSize = 24;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CharHairTextures.dbc — 89 records, 8 fields, 32 bytes/record.
+struct CharHairTextures {
+    static constexpr const char* kDbcFile = "CharHairTextures.dbc";
+    static constexpr const char* kDbcName = "CharHairTextures.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CharSections.dbc — 8958 records, 10 fields, 40 bytes/record.
+struct CharSections {
+    static constexpr const char* kDbcFile = "CharSections.dbc";
+    static constexpr const char* kDbcName = "CharSections.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CharStartOutfit.dbc — 126 records, 77 fields, 296 bytes/record.
+struct CharStartOutfit {
+    static constexpr const char* kDbcFile = "CharStartOutfit.dbc";
+    static constexpr const char* kDbcName = "CharStartOutfit.dbc";
+    static constexpr std::uint32_t kFieldCount = 77;
+    static constexpr std::uint32_t kRecordSize = 296;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CharTitles.dbc — 142 records, 37 fields, 148 bytes/record.
+struct CharTitles {
+    static constexpr const char* kDbcFile = "CharTitles.dbc";
+    static constexpr const char* kDbcName = "CharTitles.dbc";
+    static constexpr std::uint32_t kFieldCount = 37;
+    static constexpr std::uint32_t kRecordSize = 148;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CharVariations.dbc — empty (0 bytes) in 3.3.5a (superseded by CharSections.dbc).
+struct CharVariations {
+    static constexpr const char* kDbcFile = "CharVariations.dbc";
+    static constexpr const char* kDbcName = "CharVariations.dbc";
+    static constexpr std::uint32_t kFieldCount = 0;
+    static constexpr std::uint32_t kRecordSize = 0;
+};
+
+/// CharacterFacialHairStyles.dbc — 222 records, 8 fields, 32 bytes/record.
+struct CharacterFacialHairStyles {
+    static constexpr const char* kDbcFile = "CharacterFacialHairStyles.dbc";
+    static constexpr const char* kDbcName = "CharacterFacialHairStyles.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ChatChannels.dbc — 6 records, 37 fields, 148 bytes/record.
+struct ChatChannels {
+    static constexpr const char* kDbcFile = "ChatChannels.dbc";
+    static constexpr const char* kDbcName = "ChatChannels.dbc";
+    static constexpr std::uint32_t kFieldCount = 37;
+    static constexpr std::uint32_t kRecordSize = 148;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ChatProfanity.dbc — 5222 records, 3 fields, 12 bytes/record.
+struct ChatProfanity {
+    static constexpr const char* kDbcFile = "ChatProfanity.dbc";
+    static constexpr const char* kDbcName = "ChatProfanity.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ChrClasses.dbc — 10 records, 60 fields, 240 bytes/record.
+struct ChrClasses {
+    static constexpr const char* kDbcFile = "ChrClasses.dbc";
+    static constexpr const char* kDbcName = "ChrClasses.dbc";
+    static constexpr std::uint32_t kFieldCount = 60;
+    static constexpr std::uint32_t kRecordSize = 240;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kDamageBonusStat = 4;
+    static constexpr std::uint32_t kPowerType = 8;
+    static constexpr std::uint32_t kPetNameToken = 12; // string
+    static constexpr std::uint32_t kName = 16;         // locstring (68 bytes)
+    static constexpr std::uint32_t kNameFemale = 84;   // locstring (68 bytes)
+    static constexpr std::uint32_t kNameMale = 152;    // locstring (68 bytes)
+    static constexpr std::uint32_t kFilename = 220;    // string
+    static constexpr std::uint32_t kSpellClassSet = 224;
+    static constexpr std::uint32_t kFlags = 228;
+    static constexpr std::uint32_t kCameraId = 232;
+    static constexpr std::uint32_t kRequiredExpansion = 236;
+};
+
+/// ChrRaces.dbc — 21 records, 69 fields, 276 bytes/record.
+struct ChrRaces {
+    static constexpr const char* kDbcFile = "ChrRaces.dbc";
+    static constexpr const char* kDbcName = "ChrRaces.dbc";
+    static constexpr std::uint32_t kFieldCount = 69;
+    static constexpr std::uint32_t kRecordSize = 276;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4;
+    static constexpr std::uint32_t kFactionId = 8;
+    static constexpr std::uint32_t kExplorationSound = 12;
+    static constexpr std::uint32_t kMaleDisplayId = 16;
+    static constexpr std::uint32_t kFemaleDisplayId = 20;
+    static constexpr std::uint32_t kClientPrefix = 24; // string
+    static constexpr std::uint32_t kBaseLanguage = 28;
+    static constexpr std::uint32_t kCreatureType = 32;
+    static constexpr std::uint32_t kResSicknessSpellId = 36;
+    static constexpr std::uint32_t kSplashSoundId = 40;
+    static constexpr std::uint32_t kClientFileString = 44; // string
+    static constexpr std::uint32_t kCinematicSequenceId = 48;
+    static constexpr std::uint32_t kAlliance = 52;
+    static constexpr std::uint32_t kName = 56;                      // locstring (68 bytes)
+    static constexpr std::uint32_t kNameFemale = 124;               // locstring (68 bytes)
+    static constexpr std::uint32_t kNameMale = 192;                 // locstring (68 bytes)
+    static constexpr std::uint32_t kFacialHairCustomization0 = 260; // string
+    static constexpr std::uint32_t kFacialHairCustomization1 = 264; // string
+    static constexpr std::uint32_t kHairCustomization = 268;        // string
+    static constexpr std::uint32_t kRequiredExpansion = 272;
+};
+
+/// CinematicCamera.dbc — 14 records, 7 fields, 28 bytes/record.
+struct CinematicCamera {
+    static constexpr const char* kDbcFile = "CinematicCamera.dbc";
+    static constexpr const char* kDbcName = "CinematicCamera.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CinematicSequences.dbc — 14 records, 10 fields, 40 bytes/record.
+struct CinematicSequences {
+    static constexpr const char* kDbcFile = "CinematicSequences.dbc";
+    static constexpr const char* kDbcName = "CinematicSequences.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureDisplayInfo.dbc — 24262 records, 16 fields, 64 bytes/record.
+struct CreatureDisplayInfo {
+    static constexpr const char* kDbcFile = "CreatureDisplayInfo.dbc";
+    static constexpr const char* kDbcName = "CreatureDisplayInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 16;
+    static constexpr std::uint32_t kRecordSize = 64;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kModelId = 4;
+    static constexpr std::uint32_t kSoundId = 8;
+    static constexpr std::uint32_t kExtendedDisplayId = 12;
+    static constexpr std::uint32_t kCreatureModelScale = 16; // float
+    static constexpr std::uint32_t kCreatureModelAlpha = 20;
+    static constexpr std::uint32_t kTextureVariation0 = 24;   // string
+    static constexpr std::uint32_t kTextureVariation1 = 28;   // string
+    static constexpr std::uint32_t kTextureVariation2 = 32;   // string
+    static constexpr std::uint32_t kPortraitTextureName = 36; // string
+    static constexpr std::uint32_t kBloodLevelId = 40;
+    static constexpr std::uint32_t kBloodId = 44;
+    static constexpr std::uint32_t kNpcSoundId = 48;
+    static constexpr std::uint32_t kParticleColorId = 52;
+    static constexpr std::uint32_t kCreatureGeosetData = 56;
+    static constexpr std::uint32_t kObjectEffectPackageId = 60;
+};
+
+/// CreatureDisplayInfoExtra.dbc — 15475 records, 21 fields, 84 bytes/record.
+struct CreatureDisplayInfoExtra {
+    static constexpr const char* kDbcFile = "CreatureDisplayInfoExtra.dbc";
+    static constexpr const char* kDbcName = "CreatureDisplayInfoExtra.dbc";
+    static constexpr std::uint32_t kFieldCount = 21;
+    static constexpr std::uint32_t kRecordSize = 84;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureFamily.dbc — 40 records, 28 fields, 112 bytes/record.
+struct CreatureFamily {
+    static constexpr const char* kDbcFile = "CreatureFamily.dbc";
+    static constexpr const char* kDbcName = "CreatureFamily.dbc";
+    static constexpr std::uint32_t kFieldCount = 28;
+    static constexpr std::uint32_t kRecordSize = 112;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureModelData.dbc — 1331 records, 28 fields, 112 bytes/record.
+struct CreatureModelData {
+    static constexpr const char* kDbcFile = "CreatureModelData.dbc";
+    static constexpr const char* kDbcName = "CreatureModelData.dbc";
+    static constexpr std::uint32_t kFieldCount = 28;
+    static constexpr std::uint32_t kRecordSize = 112;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureMovementInfo.dbc — 254 records, 2 fields, 8 bytes/record.
+struct CreatureMovementInfo {
+    static constexpr const char* kDbcFile = "CreatureMovementInfo.dbc";
+    static constexpr const char* kDbcName = "CreatureMovementInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureSoundData.dbc — 1306 records, 38 fields, 152 bytes/record.
+struct CreatureSoundData {
+    static constexpr const char* kDbcFile = "CreatureSoundData.dbc";
+    static constexpr const char* kDbcName = "CreatureSoundData.dbc";
+    static constexpr std::uint32_t kFieldCount = 38;
+    static constexpr std::uint32_t kRecordSize = 152;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureSpellData.dbc — 802 records, 9 fields, 36 bytes/record.
+struct CreatureSpellData {
+    static constexpr const char* kDbcFile = "CreatureSpellData.dbc";
+    static constexpr const char* kDbcName = "CreatureSpellData.dbc";
+    static constexpr std::uint32_t kFieldCount = 9;
+    static constexpr std::uint32_t kRecordSize = 36;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CreatureType.dbc — 13 records, 19 fields, 76 bytes/record.
+struct CreatureType {
+    static constexpr const char* kDbcFile = "CreatureType.dbc";
+    static constexpr const char* kDbcName = "CreatureType.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CurrencyCategory.dbc — 8 records, 19 fields, 76 bytes/record.
+struct CurrencyCategory {
+    static constexpr const char* kDbcFile = "CurrencyCategory.dbc";
+    static constexpr const char* kDbcName = "CurrencyCategory.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// CurrencyTypes.dbc — 26 records, 4 fields, 16 bytes/record.
+struct CurrencyTypes {
+    static constexpr const char* kDbcFile = "CurrencyTypes.dbc";
+    static constexpr const char* kDbcName = "CurrencyTypes.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DanceMoves.dbc — 24 records, 24 fields, 96 bytes/record.
+struct DanceMoves {
+    static constexpr const char* kDbcFile = "DanceMoves.dbc";
+    static constexpr const char* kDbcName = "DanceMoves.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DeathThudLookups.dbc — 45 records, 5 fields, 20 bytes/record.
+struct DeathThudLookups {
+    static constexpr const char* kDbcFile = "DeathThudLookups.dbc";
+    static constexpr const char* kDbcName = "DeathThudLookups.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DeclinedWord.dbc — 29426 records, 2 fields, 8 bytes/record.
+struct DeclinedWord {
+    static constexpr const char* kDbcFile = "DeclinedWord.dbc";
+    static constexpr const char* kDbcName = "DeclinedWord.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DeclinedWordCases.dbc — 141956 records, 4 fields, 16 bytes/record.
+struct DeclinedWordCases {
+    static constexpr const char* kDbcFile = "DeclinedWordCases.dbc";
+    static constexpr const char* kDbcName = "DeclinedWordCases.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DestructibleModelData.dbc — 41 records, 19 fields, 76 bytes/record.
+struct DestructibleModelData {
+    static constexpr const char* kDbcFile = "DestructibleModelData.dbc";
+    static constexpr const char* kDbcName = "DestructibleModelData.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DungeonEncounter.dbc — 612 records, 23 fields, 92 bytes/record.
+struct DungeonEncounter {
+    static constexpr const char* kDbcFile = "DungeonEncounter.dbc";
+    static constexpr const char* kDbcName = "DungeonEncounter.dbc";
+    static constexpr std::uint32_t kFieldCount = 23;
+    static constexpr std::uint32_t kRecordSize = 92;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DungeonMap.dbc — 55 records, 8 fields, 32 bytes/record.
+struct DungeonMap {
+    static constexpr const char* kDbcFile = "DungeonMap.dbc";
+    static constexpr const char* kDbcName = "DungeonMap.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DungeonMapChunk.dbc — 622 records, 5 fields, 20 bytes/record.
+struct DungeonMapChunk {
+    static constexpr const char* kDbcFile = "DungeonMapChunk.dbc";
+    static constexpr const char* kDbcName = "DungeonMapChunk.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DurabilityCosts.dbc — 300 records, 30 fields, 120 bytes/record.
+struct DurabilityCosts {
+    static constexpr const char* kDbcFile = "DurabilityCosts.dbc";
+    static constexpr const char* kDbcName = "DurabilityCosts.dbc";
+    static constexpr std::uint32_t kFieldCount = 30;
+    static constexpr std::uint32_t kRecordSize = 120;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// DurabilityQuality.dbc — 16 records, 2 fields, 8 bytes/record.
+struct DurabilityQuality {
+    static constexpr const char* kDbcFile = "DurabilityQuality.dbc";
+    static constexpr const char* kDbcName = "DurabilityQuality.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Emotes.dbc — 175 records, 7 fields, 28 bytes/record.
+struct Emotes {
+    static constexpr const char* kDbcFile = "Emotes.dbc";
+    static constexpr const char* kDbcName = "Emotes.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// EmotesText.dbc — 252 records, 19 fields, 76 bytes/record.
+struct EmotesText {
+    static constexpr const char* kDbcFile = "EmotesText.dbc";
+    static constexpr const char* kDbcName = "EmotesText.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// EmotesTextData.dbc — 1327 records, 18 fields, 72 bytes/record.
+struct EmotesTextData {
+    static constexpr const char* kDbcFile = "EmotesTextData.dbc";
+    static constexpr const char* kDbcName = "EmotesTextData.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// EmotesTextSound.dbc — 542 records, 5 fields, 20 bytes/record.
+struct EmotesTextSound {
+    static constexpr const char* kDbcFile = "EmotesTextSound.dbc";
+    static constexpr const char* kDbcName = "EmotesTextSound.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// EnvironmentalDamage.dbc — 6 records, 3 fields, 12 bytes/record.
+struct EnvironmentalDamage {
+    static constexpr const char* kDbcFile = "EnvironmentalDamage.dbc";
+    static constexpr const char* kDbcName = "EnvironmentalDamage.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Exhaustion.dbc — 6 records, 23 fields, 92 bytes/record.
+struct Exhaustion {
+    static constexpr const char* kDbcFile = "Exhaustion.dbc";
+    static constexpr const char* kDbcName = "Exhaustion.dbc";
+    static constexpr std::uint32_t kFieldCount = 23;
+    static constexpr std::uint32_t kRecordSize = 92;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Faction.dbc — 401 records, 57 fields, 228 bytes/record.
+struct Faction {
+    static constexpr const char* kDbcFile = "Faction.dbc";
+    static constexpr const char* kDbcName = "Faction.dbc";
+    static constexpr std::uint32_t kFieldCount = 57;
+    static constexpr std::uint32_t kRecordSize = 228;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// FactionGroup.dbc — 4 records, 20 fields, 80 bytes/record.
+struct FactionGroup {
+    static constexpr const char* kDbcFile = "FactionGroup.dbc";
+    static constexpr const char* kDbcName = "FactionGroup.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// FactionTemplate.dbc — 841 records, 14 fields, 56 bytes/record.
+struct FactionTemplate {
+    static constexpr const char* kDbcFile = "FactionTemplate.dbc";
+    static constexpr const char* kDbcName = "FactionTemplate.dbc";
+    static constexpr std::uint32_t kFieldCount = 14;
+    static constexpr std::uint32_t kRecordSize = 56;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// FileData.dbc — 10 records, 3 fields, 12 bytes/record.
+struct FileData {
+    static constexpr const char* kDbcFile = "FileData.dbc";
+    static constexpr const char* kDbcName = "FileData.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// FootprintTextures.dbc — 6 records, 2 fields, 8 bytes/record.
+struct FootprintTextures {
+    static constexpr const char* kDbcFile = "FootprintTextures.dbc";
+    static constexpr const char* kDbcName = "FootprintTextures.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// FootstepTerrainLookup.dbc — 217 records, 5 fields, 20 bytes/record.
+struct FootstepTerrainLookup {
+    static constexpr const char* kDbcFile = "FootstepTerrainLookup.dbc";
+    static constexpr const char* kDbcName = "FootstepTerrainLookup.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GMSurveyAnswers.dbc — 45 records, 20 fields, 80 bytes/record.
+struct GmSurveyAnswers {
+    static constexpr const char* kDbcFile = "GMSurveyAnswers.dbc";
+    static constexpr const char* kDbcName = "GMSurveyAnswers.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GMSurveyCurrentSurvey.dbc — 9 records, 2 fields, 8 bytes/record.
+struct GmSurveyCurrentSurvey {
+    static constexpr const char* kDbcFile = "GMSurveyCurrentSurvey.dbc";
+    static constexpr const char* kDbcName = "GMSurveyCurrentSurvey.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GMSurveyQuestions.dbc — 13 records, 18 fields, 72 bytes/record.
+struct GmSurveyQuestions {
+    static constexpr const char* kDbcFile = "GMSurveyQuestions.dbc";
+    static constexpr const char* kDbcName = "GMSurveyQuestions.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GMSurveySurveys.dbc — 2 records, 11 fields, 44 bytes/record.
+struct GmSurveySurveys {
+    static constexpr const char* kDbcFile = "GMSurveySurveys.dbc";
+    static constexpr const char* kDbcName = "GMSurveySurveys.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GMTicketCategory.dbc — 38 records, 18 fields, 72 bytes/record.
+struct GmTicketCategory {
+    static constexpr const char* kDbcFile = "GMTicketCategory.dbc";
+    static constexpr const char* kDbcName = "GMTicketCategory.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GameObjectArtKit.dbc — 17 records, 8 fields, 32 bytes/record.
+struct GameObjectArtKit {
+    static constexpr const char* kDbcFile = "GameObjectArtKit.dbc";
+    static constexpr const char* kDbcName = "GameObjectArtKit.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GameObjectDisplayInfo.dbc — 3790 records, 19 fields, 76 bytes/record.
+struct GameObjectDisplayInfo {
+    static constexpr const char* kDbcFile = "GameObjectDisplayInfo.dbc";
+    static constexpr const char* kDbcName = "GameObjectDisplayInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GameTables.dbc — 87 records, 3 fields, 12 bytes/record.
+struct GameTables {
+    static constexpr const char* kDbcFile = "GameTables.dbc";
+    static constexpr const char* kDbcName = "GameTables.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GameTips.dbc — 142 records, 18 fields, 72 bytes/record.
+struct GameTips {
+    static constexpr const char* kDbcFile = "GameTips.dbc";
+    static constexpr const char* kDbcName = "GameTips.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GemProperties.dbc — 626 records, 5 fields, 20 bytes/record.
+struct GemProperties {
+    static constexpr const char* kDbcFile = "GemProperties.dbc";
+    static constexpr const char* kDbcName = "GemProperties.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GlyphProperties.dbc — 362 records, 4 fields, 16 bytes/record.
+struct GlyphProperties {
+    static constexpr const char* kDbcFile = "GlyphProperties.dbc";
+    static constexpr const char* kDbcName = "GlyphProperties.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GlyphSlot.dbc — 10 records, 3 fields, 12 bytes/record.
+struct GlyphSlot {
+    static constexpr const char* kDbcFile = "GlyphSlot.dbc";
+    static constexpr const char* kDbcName = "GlyphSlot.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GroundEffectDoodad.dbc — 580 records, 3 fields, 12 bytes/record.
+struct GroundEffectDoodad {
+    static constexpr const char* kDbcFile = "GroundEffectDoodad.dbc";
+    static constexpr const char* kDbcName = "GroundEffectDoodad.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// GroundEffectTexture.dbc — 24981 records, 11 fields, 44 bytes/record.
+struct GroundEffectTexture {
+    static constexpr const char* kDbcFile = "GroundEffectTexture.dbc";
+    static constexpr const char* kDbcName = "GroundEffectTexture.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// HelmetGeosetVisData.dbc — 21 records, 8 fields, 32 bytes/record.
+struct HelmetGeosetVisData {
+    static constexpr const char* kDbcFile = "HelmetGeosetVisData.dbc";
+    static constexpr const char* kDbcName = "HelmetGeosetVisData.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// HolidayDescriptions.dbc — 28 records, 18 fields, 72 bytes/record.
+struct HolidayDescriptions {
+    static constexpr const char* kDbcFile = "HolidayDescriptions.dbc";
+    static constexpr const char* kDbcName = "HolidayDescriptions.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// HolidayNames.dbc — 26 records, 18 fields, 72 bytes/record.
+struct HolidayNames {
+    static constexpr const char* kDbcFile = "HolidayNames.dbc";
+    static constexpr const char* kDbcName = "HolidayNames.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Holidays.dbc — 26 records, 55 fields, 220 bytes/record.
+struct Holidays {
+    static constexpr const char* kDbcFile = "Holidays.dbc";
+    static constexpr const char* kDbcName = "Holidays.dbc";
+    static constexpr std::uint32_t kFieldCount = 55;
+    static constexpr std::uint32_t kRecordSize = 220;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Item.dbc — 46096 records, 8 fields, 32 bytes/record.
+struct Item {
+    static constexpr const char* kDbcFile = "Item.dbc";
+    static constexpr const char* kDbcName = "Item.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemBagFamily.dbc — 16 records, 18 fields, 72 bytes/record.
+struct ItemBagFamily {
+    static constexpr const char* kDbcFile = "ItemBagFamily.dbc";
+    static constexpr const char* kDbcName = "ItemBagFamily.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemClass.dbc — 17 records, 20 fields, 80 bytes/record.
+struct ItemClass {
+    static constexpr const char* kDbcFile = "ItemClass.dbc";
+    static constexpr const char* kDbcName = "ItemClass.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemCondExtCosts.dbc — 1163 records, 4 fields, 16 bytes/record.
+struct ItemCondExtCosts {
+    static constexpr const char* kDbcFile = "ItemCondExtCosts.dbc";
+    static constexpr const char* kDbcName = "ItemCondExtCosts.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemDisplayInfo.dbc — 57986 records, 25 fields, 100 bytes/record.
+struct ItemDisplayInfo {
+    static constexpr const char* kDbcFile = "ItemDisplayInfo.dbc";
+    static constexpr const char* kDbcName = "ItemDisplayInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 25;
+    static constexpr std::uint32_t kRecordSize = 100;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kModelName0 = 4;      // string
+    static constexpr std::uint32_t kModelName1 = 8;      // string
+    static constexpr std::uint32_t kModelTexture0 = 12;  // string
+    static constexpr std::uint32_t kModelTexture1 = 16;  // string
+    static constexpr std::uint32_t kInventoryIcon0 = 20; // string
+    static constexpr std::uint32_t kInventoryIcon1 = 24; // string
+    static constexpr std::uint32_t kGeosetGroup0 = 28;
+    static constexpr std::uint32_t kGeosetGroup1 = 32;
+    static constexpr std::uint32_t kGeosetGroup2 = 36;
+    static constexpr std::uint32_t kFlags = 40;
+    static constexpr std::uint32_t kSpellVisualId = 44;
+    static constexpr std::uint32_t kGroupSoundIndex = 48;
+    static constexpr std::uint32_t kHelmetGeosetVis0 = 52;
+    static constexpr std::uint32_t kHelmetGeosetVis1 = 56;
+    static constexpr std::uint32_t kTexture0 = 60; // string
+    static constexpr std::uint32_t kTexture1 = 64; // string
+    static constexpr std::uint32_t kTexture2 = 68; // string
+    static constexpr std::uint32_t kTexture3 = 72; // string
+    static constexpr std::uint32_t kTexture4 = 76; // string
+    static constexpr std::uint32_t kTexture5 = 80; // string
+    static constexpr std::uint32_t kTexture6 = 84; // string
+    static constexpr std::uint32_t kTexture7 = 88; // string
+    static constexpr std::uint32_t kItemVisualId = 92;
+    static constexpr std::uint32_t kParticleColorId = 96;
+};
+
+/// ItemExtendedCost.dbc — 972 records, 16 fields, 64 bytes/record.
+struct ItemExtendedCost {
+    static constexpr const char* kDbcFile = "ItemExtendedCost.dbc";
+    static constexpr const char* kDbcName = "ItemExtendedCost.dbc";
+    static constexpr std::uint32_t kFieldCount = 16;
+    static constexpr std::uint32_t kRecordSize = 64;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemGroupSounds.dbc — 24 records, 5 fields, 20 bytes/record.
+struct ItemGroupSounds {
+    static constexpr const char* kDbcFile = "ItemGroupSounds.dbc";
+    static constexpr const char* kDbcName = "ItemGroupSounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemLimitCategory.dbc — 83 records, 20 fields, 80 bytes/record.
+struct ItemLimitCategory {
+    static constexpr const char* kDbcFile = "ItemLimitCategory.dbc";
+    static constexpr const char* kDbcName = "ItemLimitCategory.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemPetFood.dbc — 8 records, 18 fields, 72 bytes/record.
+struct ItemPetFood {
+    static constexpr const char* kDbcFile = "ItemPetFood.dbc";
+    static constexpr const char* kDbcName = "ItemPetFood.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemPurchaseGroup.dbc — 1 records, 26 fields, 104 bytes/record.
+struct ItemPurchaseGroup {
+    static constexpr const char* kDbcFile = "ItemPurchaseGroup.dbc";
+    static constexpr const char* kDbcName = "ItemPurchaseGroup.dbc";
+    static constexpr std::uint32_t kFieldCount = 26;
+    static constexpr std::uint32_t kRecordSize = 104;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemRandomProperties.dbc — 2012 records, 24 fields, 96 bytes/record.
+struct ItemRandomProperties {
+    static constexpr const char* kDbcFile = "ItemRandomProperties.dbc";
+    static constexpr const char* kDbcName = "ItemRandomProperties.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemRandomSuffix.dbc — 95 records, 29 fields, 116 bytes/record.
+struct ItemRandomSuffix {
+    static constexpr const char* kDbcFile = "ItemRandomSuffix.dbc";
+    static constexpr const char* kDbcName = "ItemRandomSuffix.dbc";
+    static constexpr std::uint32_t kFieldCount = 29;
+    static constexpr std::uint32_t kRecordSize = 116;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemSet.dbc — 509 records, 53 fields, 212 bytes/record.
+struct ItemSet {
+    static constexpr const char* kDbcFile = "ItemSet.dbc";
+    static constexpr const char* kDbcName = "ItemSet.dbc";
+    static constexpr std::uint32_t kFieldCount = 53;
+    static constexpr std::uint32_t kRecordSize = 212;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemSubClass.dbc — 119 records, 44 fields, 176 bytes/record.
+struct ItemSubClass {
+    static constexpr const char* kDbcFile = "ItemSubClass.dbc";
+    static constexpr const char* kDbcName = "ItemSubClass.dbc";
+    static constexpr std::uint32_t kFieldCount = 44;
+    static constexpr std::uint32_t kRecordSize = 176;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemSubClassMask.dbc — 4 records, 19 fields, 76 bytes/record.
+struct ItemSubClassMask {
+    static constexpr const char* kDbcFile = "ItemSubClassMask.dbc";
+    static constexpr const char* kDbcName = "ItemSubClassMask.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemVisualEffects.dbc — 93 records, 2 fields, 8 bytes/record.
+struct ItemVisualEffects {
+    static constexpr const char* kDbcFile = "ItemVisualEffects.dbc";
+    static constexpr const char* kDbcName = "ItemVisualEffects.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ItemVisuals.dbc — 80 records, 6 fields, 24 bytes/record.
+struct ItemVisuals {
+    static constexpr const char* kDbcFile = "ItemVisuals.dbc";
+    static constexpr const char* kDbcName = "ItemVisuals.dbc";
+    static constexpr std::uint32_t kFieldCount = 6;
+    static constexpr std::uint32_t kRecordSize = 24;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LFGDungeonExpansion.dbc — 29 records, 8 fields, 32 bytes/record.
+struct LfgDungeonExpansion {
+    static constexpr const char* kDbcFile = "LFGDungeonExpansion.dbc";
+    static constexpr const char* kDbcName = "LFGDungeonExpansion.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LFGDungeonGroup.dbc — 10 records, 21 fields, 84 bytes/record.
+struct LfgDungeonGroup {
+    static constexpr const char* kDbcFile = "LFGDungeonGroup.dbc";
+    static constexpr const char* kDbcName = "LFGDungeonGroup.dbc";
+    static constexpr std::uint32_t kFieldCount = 21;
+    static constexpr std::uint32_t kRecordSize = 84;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LFGDungeons.dbc — 195 records, 49 fields, 196 bytes/record.
+struct LfgDungeons {
+    static constexpr const char* kDbcFile = "LFGDungeons.dbc";
+    static constexpr const char* kDbcName = "LFGDungeons.dbc";
+    static constexpr std::uint32_t kFieldCount = 49;
+    static constexpr std::uint32_t kRecordSize = 196;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LanguageWords.dbc — 1663 records, 3 fields, 12 bytes/record.
+struct LanguageWords {
+    static constexpr const char* kDbcFile = "LanguageWords.dbc";
+    static constexpr const char* kDbcName = "LanguageWords.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Languages.dbc — 17 records, 18 fields, 72 bytes/record.
+struct Languages {
+    static constexpr const char* kDbcFile = "Languages.dbc";
+    static constexpr const char* kDbcName = "Languages.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Light.dbc — 715 records, 15 fields, 60 bytes/record.
+struct Light {
+    static constexpr const char* kDbcFile = "Light.dbc";
+    static constexpr const char* kDbcName = "Light.dbc";
+    static constexpr std::uint32_t kFieldCount = 15;
+    static constexpr std::uint32_t kRecordSize = 60;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kContinentId = 4;
+    static constexpr std::uint32_t kX = 8;             // float
+    static constexpr std::uint32_t kY = 12;            // float
+    static constexpr std::uint32_t kZ = 16;            // float
+    static constexpr std::uint32_t kFalloffStart = 20; // float
+    static constexpr std::uint32_t kFalloffEnd = 24;   // float
+    static constexpr std::uint32_t kParamStandard0 = 28;
+    static constexpr std::uint32_t kParamStandard1 = 32;
+    static constexpr std::uint32_t kParamStandard2 = 36;
+    static constexpr std::uint32_t kParamStandard3 = 40;
+    static constexpr std::uint32_t kParamStandard4 = 44;
+    static constexpr std::uint32_t kParamStandard5 = 48;
+    static constexpr std::uint32_t kParamStandard6 = 52;
+    static constexpr std::uint32_t kParamStandard7 = 56;
+};
+
+/// LightFloatBand.dbc — 5100 records, 34 fields, 136 bytes/record.
+struct LightFloatBand {
+    static constexpr const char* kDbcFile = "LightFloatBand.dbc";
+    static constexpr const char* kDbcName = "LightFloatBand.dbc";
+    static constexpr std::uint32_t kFieldCount = 34;
+    static constexpr std::uint32_t kRecordSize = 136;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LightIntBand.dbc — 15300 records, 34 fields, 136 bytes/record.
+struct LightIntBand {
+    static constexpr const char* kDbcFile = "LightIntBand.dbc";
+    static constexpr const char* kDbcName = "LightIntBand.dbc";
+    static constexpr std::uint32_t kFieldCount = 34;
+    static constexpr std::uint32_t kRecordSize = 136;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LightParams.dbc — 850 records, 9 fields, 36 bytes/record.
+struct LightParams {
+    static constexpr const char* kDbcFile = "LightParams.dbc";
+    static constexpr const char* kDbcName = "LightParams.dbc";
+    static constexpr std::uint32_t kFieldCount = 9;
+    static constexpr std::uint32_t kRecordSize = 36;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kHighlightSky = 4;
+    static constexpr std::uint32_t kLightSkyboxId = 8;
+    static constexpr std::uint32_t kCloudTypeId = 12;
+    static constexpr std::uint32_t kGlow = 16;              // float
+    static constexpr std::uint32_t kWaterShallowAlpha = 20; // float
+    static constexpr std::uint32_t kWaterDeepAlpha = 24;    // float
+    static constexpr std::uint32_t kOceanShallowAlpha = 28; // float
+    static constexpr std::uint32_t kOceanDeepAlpha = 32;    // float
+};
+
+/// LightSkybox.dbc — 124 records, 3 fields, 12 bytes/record.
+struct LightSkybox {
+    static constexpr const char* kDbcFile = "LightSkybox.dbc";
+    static constexpr const char* kDbcName = "LightSkybox.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LiquidMaterial.dbc — 3 records, 3 fields, 12 bytes/record.
+struct LiquidMaterial {
+    static constexpr const char* kDbcFile = "LiquidMaterial.dbc";
+    static constexpr const char* kDbcName = "LiquidMaterial.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LiquidType.dbc — 26 records, 45 fields, 180 bytes/record.
+struct LiquidType {
+    static constexpr const char* kDbcFile = "LiquidType.dbc";
+    static constexpr const char* kDbcName = "LiquidType.dbc";
+    static constexpr std::uint32_t kFieldCount = 45;
+    static constexpr std::uint32_t kRecordSize = 180;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LoadingScreenTaxiSplines.dbc — 27 records, 19 fields, 76 bytes/record.
+struct LoadingScreenTaxiSplines {
+    static constexpr const char* kDbcFile = "LoadingScreenTaxiSplines.dbc";
+    static constexpr const char* kDbcName = "LoadingScreenTaxiSplines.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LoadingScreens.dbc — 91 records, 4 fields, 16 bytes/record.
+struct LoadingScreens {
+    static constexpr const char* kDbcFile = "LoadingScreens.dbc";
+    static constexpr const char* kDbcName = "LoadingScreens.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Lock.dbc — 388 records, 33 fields, 132 bytes/record.
+struct Lock {
+    static constexpr const char* kDbcFile = "Lock.dbc";
+    static constexpr const char* kDbcName = "Lock.dbc";
+    static constexpr std::uint32_t kFieldCount = 33;
+    static constexpr std::uint32_t kRecordSize = 132;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// LockType.dbc — 21 records, 53 fields, 212 bytes/record.
+struct LockType {
+    static constexpr const char* kDbcFile = "LockType.dbc";
+    static constexpr const char* kDbcName = "LockType.dbc";
+    static constexpr std::uint32_t kFieldCount = 53;
+    static constexpr std::uint32_t kRecordSize = 212;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// MailTemplate.dbc — 207 records, 35 fields, 140 bytes/record.
+struct MailTemplate {
+    static constexpr const char* kDbcFile = "MailTemplate.dbc";
+    static constexpr const char* kDbcName = "MailTemplate.dbc";
+    static constexpr std::uint32_t kFieldCount = 35;
+    static constexpr std::uint32_t kRecordSize = 140;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Map.dbc — 135 records, 66 fields, 264 bytes/record.
+struct Map {
+    static constexpr const char* kDbcFile = "Map.dbc";
+    static constexpr const char* kDbcName = "Map.dbc";
+    static constexpr std::uint32_t kFieldCount = 66;
+    static constexpr std::uint32_t kRecordSize = 264;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kDirectory = 4; // string
+    static constexpr std::uint32_t kInstanceType = 8;
+    static constexpr std::uint32_t kFlags = 12;
+    static constexpr std::uint32_t kPvp = 16;
+    static constexpr std::uint32_t kMapName = 20; // locstring (17 uint32s = 68 bytes)
+    static constexpr std::uint32_t kAreaTableId = 88;
+    static constexpr std::uint32_t kMapDescription0 = 92;  // locstring
+    static constexpr std::uint32_t kMapDescription1 = 160; // locstring
+    static constexpr std::uint32_t kLoadingScreenId = 228;
+    static constexpr std::uint32_t kMinimapIconScale = 232; // float
+    static constexpr std::uint32_t kCorpseMapId = 236;
+    static constexpr std::uint32_t kCorpseEntranceX = 240; // float
+    static constexpr std::uint32_t kCorpseEntranceY = 244; // float
+    static constexpr std::uint32_t kTimeOfDayOverride = 248;
+    static constexpr std::uint32_t kExpansionId = 252;
+    static constexpr std::uint32_t kRaidOffset = 256;
+    static constexpr std::uint32_t kMaxPlayers = 260;
+};
+
+/// MapDifficulty.dbc — 187 records, 23 fields, 92 bytes/record.
+struct MapDifficulty {
+    static constexpr const char* kDbcFile = "MapDifficulty.dbc";
+    static constexpr const char* kDbcName = "MapDifficulty.dbc";
+    static constexpr std::uint32_t kFieldCount = 23;
+    static constexpr std::uint32_t kRecordSize = 92;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Material.dbc — 8 records, 5 fields, 20 bytes/record.
+struct Material {
+    static constexpr const char* kDbcFile = "Material.dbc";
+    static constexpr const char* kDbcName = "Material.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Movie.dbc — 4 records, 3 fields, 12 bytes/record.
+struct Movie {
+    static constexpr const char* kDbcFile = "Movie.dbc";
+    static constexpr const char* kDbcName = "Movie.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// MovieFileData.dbc — 8 records, 2 fields, 8 bytes/record.
+struct MovieFileData {
+    static constexpr const char* kDbcFile = "MovieFileData.dbc";
+    static constexpr const char* kDbcName = "MovieFileData.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// MovieVariation.dbc — 10 records, 3 fields, 12 bytes/record.
+struct MovieVariation {
+    static constexpr const char* kDbcFile = "MovieVariation.dbc";
+    static constexpr const char* kDbcName = "MovieVariation.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// NPCSounds.dbc — 301 records, 5 fields, 20 bytes/record.
+struct NpcSounds {
+    static constexpr const char* kDbcFile = "NPCSounds.dbc";
+    static constexpr const char* kDbcName = "NPCSounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// NameGen.dbc — 6232 records, 4 fields, 16 bytes/record.
+struct NameGen {
+    static constexpr const char* kDbcFile = "NameGen.dbc";
+    static constexpr const char* kDbcName = "NameGen.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4; // string
+    static constexpr std::uint32_t kRace = 8;
+    static constexpr std::uint32_t kSex = 12;
+};
+
+/// NamesProfanity.dbc — 8267 records, 3 fields, 12 bytes/record.
+struct NamesProfanity {
+    static constexpr const char* kDbcFile = "NamesProfanity.dbc";
+    static constexpr const char* kDbcName = "NamesProfanity.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// NamesReserved.dbc — 16330 records, 3 fields, 12 bytes/record.
+struct NamesReserved {
+    static constexpr const char* kDbcFile = "NamesReserved.dbc";
+    static constexpr const char* kDbcName = "NamesReserved.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ObjectEffect.dbc — 145 records, 12 fields, 48 bytes/record.
+struct ObjectEffect {
+    static constexpr const char* kDbcFile = "ObjectEffect.dbc";
+    static constexpr const char* kDbcName = "ObjectEffect.dbc";
+    static constexpr std::uint32_t kFieldCount = 12;
+    static constexpr std::uint32_t kRecordSize = 48;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ObjectEffectGroup.dbc — 104 records, 2 fields, 8 bytes/record.
+struct ObjectEffectGroup {
+    static constexpr const char* kDbcFile = "ObjectEffectGroup.dbc";
+    static constexpr const char* kDbcName = "ObjectEffectGroup.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ObjectEffectModifier.dbc — 11 records, 8 fields, 32 bytes/record.
+struct ObjectEffectModifier {
+    static constexpr const char* kDbcFile = "ObjectEffectModifier.dbc";
+    static constexpr const char* kDbcName = "ObjectEffectModifier.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ObjectEffectPackage.dbc — 29 records, 2 fields, 8 bytes/record.
+struct ObjectEffectPackage {
+    static constexpr const char* kDbcFile = "ObjectEffectPackage.dbc";
+    static constexpr const char* kDbcName = "ObjectEffectPackage.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ObjectEffectPackageElem.dbc — 151 records, 4 fields, 16 bytes/record.
+struct ObjectEffectPackageElem {
+    static constexpr const char* kDbcFile = "ObjectEffectPackageElem.dbc";
+    static constexpr const char* kDbcName = "ObjectEffectPackageElem.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// OverrideSpellData.dbc — 8 records, 12 fields, 48 bytes/record.
+struct OverrideSpellData {
+    static constexpr const char* kDbcFile = "OverrideSpellData.dbc";
+    static constexpr const char* kDbcName = "OverrideSpellData.dbc";
+    static constexpr std::uint32_t kFieldCount = 12;
+    static constexpr std::uint32_t kRecordSize = 48;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Package.dbc — 1 records, 20 fields, 80 bytes/record.
+struct Package {
+    static constexpr const char* kDbcFile = "Package.dbc";
+    static constexpr const char* kDbcName = "Package.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// PageTextMaterial.dbc — 7 records, 2 fields, 8 bytes/record.
+struct PageTextMaterial {
+    static constexpr const char* kDbcFile = "PageTextMaterial.dbc";
+    static constexpr const char* kDbcName = "PageTextMaterial.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// PaperDollItemFrame.dbc — 36 records, 3 fields, 12 bytes/record.
+struct PaperDollItemFrame {
+    static constexpr const char* kDbcFile = "PaperDollItemFrame.dbc";
+    static constexpr const char* kDbcName = "PaperDollItemFrame.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ParticleColor.dbc — 106 records, 10 fields, 40 bytes/record.
+struct ParticleColor {
+    static constexpr const char* kDbcFile = "ParticleColor.dbc";
+    static constexpr const char* kDbcName = "ParticleColor.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// PetPersonality.dbc — 2 records, 24 fields, 96 bytes/record.
+struct PetPersonality {
+    static constexpr const char* kDbcFile = "PetPersonality.dbc";
+    static constexpr const char* kDbcName = "PetPersonality.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// PetitionType.dbc — 2 records, 3 fields, 12 bytes/record.
+struct PetitionType {
+    static constexpr const char* kDbcFile = "PetitionType.dbc";
+    static constexpr const char* kDbcName = "PetitionType.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// PowerDisplay.dbc — 7 records, 6 fields, 15 bytes/record.
+struct PowerDisplay {
+    static constexpr const char* kDbcFile = "PowerDisplay.dbc";
+    static constexpr const char* kDbcName = "PowerDisplay.dbc";
+    static constexpr std::uint32_t kFieldCount = 6;
+    static constexpr std::uint32_t kRecordSize = 15;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// PvpDifficulty.dbc — 108 records, 6 fields, 24 bytes/record.
+struct PvpDifficulty {
+    static constexpr const char* kDbcFile = "PvpDifficulty.dbc";
+    static constexpr const char* kDbcName = "PvpDifficulty.dbc";
+    static constexpr std::uint32_t kFieldCount = 6;
+    static constexpr std::uint32_t kRecordSize = 24;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// QuestFactionReward.dbc — 2 records, 11 fields, 44 bytes/record.
+struct QuestFactionReward {
+    static constexpr const char* kDbcFile = "QuestFactionReward.dbc";
+    static constexpr const char* kDbcName = "QuestFactionReward.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// QuestInfo.dbc — 11 records, 18 fields, 72 bytes/record.
+struct QuestInfo {
+    static constexpr const char* kDbcFile = "QuestInfo.dbc";
+    static constexpr const char* kDbcName = "QuestInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// QuestSort.dbc — 41 records, 18 fields, 72 bytes/record.
+struct QuestSort {
+    static constexpr const char* kDbcFile = "QuestSort.dbc";
+    static constexpr const char* kDbcName = "QuestSort.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// QuestXP.dbc — 100 records, 11 fields, 44 bytes/record.
+struct QuestXP {
+    static constexpr const char* kDbcFile = "QuestXP.dbc";
+    static constexpr const char* kDbcName = "QuestXP.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// RandPropPoints.dbc — 300 records, 16 fields, 64 bytes/record.
+struct RandPropPoints {
+    static constexpr const char* kDbcFile = "RandPropPoints.dbc";
+    static constexpr const char* kDbcName = "RandPropPoints.dbc";
+    static constexpr std::uint32_t kFieldCount = 16;
+    static constexpr std::uint32_t kRecordSize = 64;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Resistances.dbc — 7 records, 20 fields, 80 bytes/record.
+struct Resistances {
+    static constexpr const char* kDbcFile = "Resistances.dbc";
+    static constexpr const char* kDbcName = "Resistances.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ScalingStatDistribution.dbc — 57 records, 22 fields, 88 bytes/record.
+struct ScalingStatDistribution {
+    static constexpr const char* kDbcFile = "ScalingStatDistribution.dbc";
+    static constexpr const char* kDbcName = "ScalingStatDistribution.dbc";
+    static constexpr std::uint32_t kFieldCount = 22;
+    static constexpr std::uint32_t kRecordSize = 88;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ScalingStatValues.dbc — 80 records, 24 fields, 96 bytes/record.
+struct ScalingStatValues {
+    static constexpr const char* kDbcFile = "ScalingStatValues.dbc";
+    static constexpr const char* kDbcName = "ScalingStatValues.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ScreenEffect.dbc — 40 records, 10 fields, 40 bytes/record.
+struct ScreenEffect {
+    static constexpr const char* kDbcFile = "ScreenEffect.dbc";
+    static constexpr const char* kDbcName = "ScreenEffect.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ServerMessages.dbc — 9 records, 18 fields, 72 bytes/record.
+struct ServerMessages {
+    static constexpr const char* kDbcFile = "ServerMessages.dbc";
+    static constexpr const char* kDbcName = "ServerMessages.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SheatheSoundLookups.dbc — 33 records, 7 fields, 28 bytes/record.
+struct SheatheSoundLookups {
+    static constexpr const char* kDbcFile = "SheatheSoundLookups.dbc";
+    static constexpr const char* kDbcName = "SheatheSoundLookups.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SkillCostsData.dbc — 1500 records, 5 fields, 20 bytes/record.
+struct SkillCostsData {
+    static constexpr const char* kDbcFile = "SkillCostsData.dbc";
+    static constexpr const char* kDbcName = "SkillCostsData.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SkillLine.dbc — 150 records, 56 fields, 224 bytes/record.
+struct SkillLine {
+    static constexpr const char* kDbcFile = "SkillLine.dbc";
+    static constexpr const char* kDbcName = "SkillLine.dbc";
+    static constexpr std::uint32_t kFieldCount = 56;
+    static constexpr std::uint32_t kRecordSize = 224;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SkillLineAbility.dbc — 10219 records, 14 fields, 56 bytes/record.
+struct SkillLineAbility {
+    static constexpr const char* kDbcFile = "SkillLineAbility.dbc";
+    static constexpr const char* kDbcName = "SkillLineAbility.dbc";
+    static constexpr std::uint32_t kFieldCount = 14;
+    static constexpr std::uint32_t kRecordSize = 56;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SkillLineCategory.dbc — 8 records, 19 fields, 76 bytes/record.
+struct SkillLineCategory {
+    static constexpr const char* kDbcFile = "SkillLineCategory.dbc";
+    static constexpr const char* kDbcName = "SkillLineCategory.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SkillRaceClassInfo.dbc — 241 records, 8 fields, 32 bytes/record.
+struct SkillRaceClassInfo {
+    static constexpr const char* kDbcFile = "SkillRaceClassInfo.dbc";
+    static constexpr const char* kDbcName = "SkillRaceClassInfo.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SkillTiers.dbc — 26 records, 33 fields, 132 bytes/record.
+struct SkillTiers {
+    static constexpr const char* kDbcFile = "SkillTiers.dbc";
+    static constexpr const char* kDbcName = "SkillTiers.dbc";
+    static constexpr std::uint32_t kFieldCount = 33;
+    static constexpr std::uint32_t kRecordSize = 132;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundAmbience.dbc — 206 records, 3 fields, 12 bytes/record.
+struct SoundAmbience {
+    static constexpr const char* kDbcFile = "SoundAmbience.dbc";
+    static constexpr const char* kDbcName = "SoundAmbience.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundEmitters.dbc — 632 records, 10 fields, 40 bytes/record.
+struct SoundEmitters {
+    static constexpr const char* kDbcFile = "SoundEmitters.dbc";
+    static constexpr const char* kDbcName = "SoundEmitters.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundEntries.dbc — 12941 records, 30 fields, 120 bytes/record.
+struct SoundEntries {
+    static constexpr const char* kDbcFile = "SoundEntries.dbc";
+    static constexpr const char* kDbcName = "SoundEntries.dbc";
+    static constexpr std::uint32_t kFieldCount = 30;
+    static constexpr std::uint32_t kRecordSize = 120;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundEntriesAdvanced.dbc — 1641 records, 24 fields, 96 bytes/record.
+struct SoundEntriesAdvanced {
+    static constexpr const char* kDbcFile = "SoundEntriesAdvanced.dbc";
+    static constexpr const char* kDbcName = "SoundEntriesAdvanced.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundFilter.dbc — 20 records, 2 fields, 8 bytes/record.
+struct SoundFilter {
+    static constexpr const char* kDbcFile = "SoundFilter.dbc";
+    static constexpr const char* kDbcName = "SoundFilter.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundFilterElem.dbc — 51 records, 13 fields, 52 bytes/record.
+struct SoundFilterElem {
+    static constexpr const char* kDbcFile = "SoundFilterElem.dbc";
+    static constexpr const char* kDbcName = "SoundFilterElem.dbc";
+    static constexpr std::uint32_t kFieldCount = 13;
+    static constexpr std::uint32_t kRecordSize = 52;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundProviderPreferences.dbc — 32 records, 24 fields, 96 bytes/record.
+struct SoundProviderPreferences {
+    static constexpr const char* kDbcFile = "SoundProviderPreferences.dbc";
+    static constexpr const char* kDbcName = "SoundProviderPreferences.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundSamplePreferences.dbc — 2 records, 17 fields, 68 bytes/record.
+struct SoundSamplePreferences {
+    static constexpr const char* kDbcFile = "SoundSamplePreferences.dbc";
+    static constexpr const char* kDbcName = "SoundSamplePreferences.dbc";
+    static constexpr std::uint32_t kFieldCount = 17;
+    static constexpr std::uint32_t kRecordSize = 68;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SoundWaterType.dbc — 12 records, 4 fields, 16 bytes/record.
+struct SoundWaterType {
+    static constexpr const char* kDbcFile = "SoundWaterType.dbc";
+    static constexpr const char* kDbcName = "SoundWaterType.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpamMessages.dbc — 133 records, 2 fields, 8 bytes/record.
+struct SpamMessages {
+    static constexpr const char* kDbcFile = "SpamMessages.dbc";
+    static constexpr const char* kDbcName = "SpamMessages.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Spell.dbc — 49839 records, 234 fields, 936 bytes/record.
+struct Spell {
+    static constexpr const char* kDbcFile = "Spell.dbc";
+    static constexpr const char* kDbcName = "Spell.dbc";
+    static constexpr std::uint32_t kFieldCount = 234;
+    static constexpr std::uint32_t kRecordSize = 936;
+
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kCategory = 4;
+    static constexpr std::uint32_t kDispelType = 8;
+    static constexpr std::uint32_t kMechanic = 12;
+    static constexpr std::uint32_t kAttributes = 16;
+    static constexpr std::uint32_t kAttributesEx = 20;
+    static constexpr std::uint32_t kAttributesEx2 = 24;
+    static constexpr std::uint32_t kAttributesEx3 = 28;
+    static constexpr std::uint32_t kAttributesEx4 = 32;
+    static constexpr std::uint32_t kAttributesEx5 = 36;
+    static constexpr std::uint32_t kAttributesEx6 = 40;
+    static constexpr std::uint32_t kAttributesEx7 = 44;
+    static constexpr std::uint32_t kStancesNot = 48;
+    static constexpr std::uint32_t kStances = 52;
+    static constexpr std::uint32_t kTargets = 56;
+    static constexpr std::uint32_t kTargetCreatureType = 60;
+    static constexpr std::uint32_t kRequiresSpellFocus = 64;
+    static constexpr std::uint32_t kFacingCasterFlags = 68;
+    static constexpr std::uint32_t kCasterAuraState = 72;
+    static constexpr std::uint32_t kTargetAuraState = 76;
+    static constexpr std::uint32_t kCastingTimeIndex = 80;
+    static constexpr std::uint32_t kDurationIndex = 84;
+    static constexpr std::uint32_t kPowerType = 88;
+    static constexpr std::uint32_t kManaCost = 92;
+    static constexpr std::uint32_t kRangeIndex = 104;
+    static constexpr std::uint32_t kSpeed = 108; // float
+    static constexpr std::uint32_t kSpellVisual0 = 128;
+    static constexpr std::uint32_t kSpellVisual1 = 132;
+    static constexpr std::uint32_t kSpellIconId = 136;
+    static constexpr std::uint32_t kActiveIconId = 140;
+    static constexpr std::uint32_t kSpellName = 536;   // locstring
+    static constexpr std::uint32_t kRank = 604;        // locstring
+    static constexpr std::uint32_t kDescription = 672; // locstring
+    static constexpr std::uint32_t kToolTip = 740;     // locstring
+};
+
+/// SpellCastTimes.dbc — 70 records, 4 fields, 16 bytes/record.
+struct SpellCastTimes {
+    static constexpr const char* kDbcFile = "SpellCastTimes.dbc";
+    static constexpr const char* kDbcName = "SpellCastTimes.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellCategory.dbc — 262 records, 2 fields, 8 bytes/record.
+struct SpellCategory {
+    static constexpr const char* kDbcFile = "SpellCategory.dbc";
+    static constexpr const char* kDbcName = "SpellCategory.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellChainEffects.dbc — 935 records, 48 fields, 177 bytes/record.
+struct SpellChainEffects {
+    static constexpr const char* kDbcFile = "SpellChainEffects.dbc";
+    static constexpr const char* kDbcName = "SpellChainEffects.dbc";
+    static constexpr std::uint32_t kFieldCount = 48;
+    static constexpr std::uint32_t kRecordSize = 177;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellDescriptionVariables.dbc — 30 records, 2 fields, 8 bytes/record.
+struct SpellDescriptionVariables {
+    static constexpr const char* kDbcFile = "SpellDescriptionVariables.dbc";
+    static constexpr const char* kDbcName = "SpellDescriptionVariables.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellDifficulty.dbc — 581 records, 5 fields, 20 bytes/record.
+struct SpellDifficulty {
+    static constexpr const char* kDbcFile = "SpellDifficulty.dbc";
+    static constexpr const char* kDbcName = "SpellDifficulty.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellDispelType.dbc — 12 records, 21 fields, 84 bytes/record.
+struct SpellDispelType {
+    static constexpr const char* kDbcFile = "SpellDispelType.dbc";
+    static constexpr const char* kDbcName = "SpellDispelType.dbc";
+    static constexpr std::uint32_t kFieldCount = 21;
+    static constexpr std::uint32_t kRecordSize = 84;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellDuration.dbc — 130 records, 4 fields, 16 bytes/record.
+struct SpellDuration {
+    static constexpr const char* kDbcFile = "SpellDuration.dbc";
+    static constexpr const char* kDbcName = "SpellDuration.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellEffectCameraShakes.dbc — 30 records, 4 fields, 16 bytes/record.
+struct SpellEffectCameraShakes {
+    static constexpr const char* kDbcFile = "SpellEffectCameraShakes.dbc";
+    static constexpr const char* kDbcName = "SpellEffectCameraShakes.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellFocusObject.dbc — 379 records, 18 fields, 72 bytes/record.
+struct SpellFocusObject {
+    static constexpr const char* kDbcFile = "SpellFocusObject.dbc";
+    static constexpr const char* kDbcName = "SpellFocusObject.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellIcon.dbc — 3226 records, 2 fields, 8 bytes/record.
+struct SpellIcon {
+    static constexpr const char* kDbcFile = "SpellIcon.dbc";
+    static constexpr const char* kDbcName = "SpellIcon.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellItemEnchantment.dbc — 2656 records, 38 fields, 152 bytes/record.
+struct SpellItemEnchantment {
+    static constexpr const char* kDbcFile = "SpellItemEnchantment.dbc";
+    static constexpr const char* kDbcName = "SpellItemEnchantment.dbc";
+    static constexpr std::uint32_t kFieldCount = 38;
+    static constexpr std::uint32_t kRecordSize = 152;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellItemEnchantmentCondition.dbc — 49 records, 31 fields, 64 bytes/record.
+struct SpellItemEnchantmentCondition {
+    static constexpr const char* kDbcFile = "SpellItemEnchantmentCondition.dbc";
+    static constexpr const char* kDbcName = "SpellItemEnchantmentCondition.dbc";
+    static constexpr std::uint32_t kFieldCount = 31;
+    static constexpr std::uint32_t kRecordSize = 64;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellMechanic.dbc — 31 records, 18 fields, 72 bytes/record.
+struct SpellMechanic {
+    static constexpr const char* kDbcFile = "SpellMechanic.dbc";
+    static constexpr const char* kDbcName = "SpellMechanic.dbc";
+    static constexpr std::uint32_t kFieldCount = 18;
+    static constexpr std::uint32_t kRecordSize = 72;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellMissile.dbc — 105 records, 15 fields, 60 bytes/record.
+struct SpellMissile {
+    static constexpr const char* kDbcFile = "SpellMissile.dbc";
+    static constexpr const char* kDbcName = "SpellMissile.dbc";
+    static constexpr std::uint32_t kFieldCount = 15;
+    static constexpr std::uint32_t kRecordSize = 60;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellMissileMotion.dbc — 204 records, 5 fields, 20 bytes/record.
+struct SpellMissileMotion {
+    static constexpr const char* kDbcFile = "SpellMissileMotion.dbc";
+    static constexpr const char* kDbcName = "SpellMissileMotion.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellRadius.dbc — 58 records, 4 fields, 16 bytes/record.
+struct SpellRadius {
+    static constexpr const char* kDbcFile = "SpellRadius.dbc";
+    static constexpr const char* kDbcName = "SpellRadius.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellRange.dbc — 64 records, 40 fields, 160 bytes/record.
+struct SpellRange {
+    static constexpr const char* kDbcFile = "SpellRange.dbc";
+    static constexpr const char* kDbcName = "SpellRange.dbc";
+    static constexpr std::uint32_t kFieldCount = 40;
+    static constexpr std::uint32_t kRecordSize = 160;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellRuneCost.dbc — 475 records, 5 fields, 20 bytes/record.
+struct SpellRuneCost {
+    static constexpr const char* kDbcFile = "SpellRuneCost.dbc";
+    static constexpr const char* kDbcName = "SpellRuneCost.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellShapeshiftForm.dbc — 32 records, 35 fields, 140 bytes/record.
+struct SpellShapeshiftForm {
+    static constexpr const char* kDbcFile = "SpellShapeshiftForm.dbc";
+    static constexpr const char* kDbcName = "SpellShapeshiftForm.dbc";
+    static constexpr std::uint32_t kFieldCount = 35;
+    static constexpr std::uint32_t kRecordSize = 140;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellVisual.dbc — 9406 records, 32 fields, 128 bytes/record.
+struct SpellVisual {
+    static constexpr const char* kDbcFile = "SpellVisual.dbc";
+    static constexpr const char* kDbcName = "SpellVisual.dbc";
+    static constexpr std::uint32_t kFieldCount = 32;
+    static constexpr std::uint32_t kRecordSize = 128;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellVisualEffectName.dbc — 3965 records, 7 fields, 28 bytes/record.
+struct SpellVisualEffectName {
+    static constexpr const char* kDbcFile = "SpellVisualEffectName.dbc";
+    static constexpr const char* kDbcName = "SpellVisualEffectName.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellVisualKit.dbc — 8663 records, 38 fields, 152 bytes/record.
+struct SpellVisualKit {
+    static constexpr const char* kDbcFile = "SpellVisualKit.dbc";
+    static constexpr const char* kDbcName = "SpellVisualKit.dbc";
+    static constexpr std::uint32_t kFieldCount = 38;
+    static constexpr std::uint32_t kRecordSize = 152;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellVisualKitAreaModel.dbc — 15 records, 3 fields, 12 bytes/record.
+struct SpellVisualKitAreaModel {
+    static constexpr const char* kDbcFile = "SpellVisualKitAreaModel.dbc";
+    static constexpr const char* kDbcName = "SpellVisualKitAreaModel.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellVisualKitModelAttach.dbc — 591 records, 10 fields, 40 bytes/record.
+struct SpellVisualKitModelAttach {
+    static constexpr const char* kDbcFile = "SpellVisualKitModelAttach.dbc";
+    static constexpr const char* kDbcName = "SpellVisualKitModelAttach.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SpellVisualPrecastTransitions.dbc — 3 records, 3 fields, 12 bytes/record.
+struct SpellVisualPrecastTransitions {
+    static constexpr const char* kDbcFile = "SpellVisualPrecastTransitions.dbc";
+    static constexpr const char* kDbcName = "SpellVisualPrecastTransitions.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// StableSlotPrices.dbc — 4 records, 2 fields, 8 bytes/record.
+struct StableSlotPrices {
+    static constexpr const char* kDbcFile = "StableSlotPrices.dbc";
+    static constexpr const char* kDbcName = "StableSlotPrices.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Startup_Strings.dbc — 9 records, 19 fields, 76 bytes/record.
+struct StartupStrings {
+    static constexpr const char* kDbcFile = "Startup_Strings.dbc";
+    static constexpr const char* kDbcName = "Startup_Strings.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Stationery.dbc — 7 records, 4 fields, 16 bytes/record.
+struct Stationery {
+    static constexpr const char* kDbcFile = "Stationery.dbc";
+    static constexpr const char* kDbcName = "Stationery.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// StringLookups.dbc — 9 records, 2 fields, 8 bytes/record.
+struct StringLookups {
+    static constexpr const char* kDbcFile = "StringLookups.dbc";
+    static constexpr const char* kDbcName = "StringLookups.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// SummonProperties.dbc — 200 records, 6 fields, 24 bytes/record.
+struct SummonProperties {
+    static constexpr const char* kDbcFile = "SummonProperties.dbc";
+    static constexpr const char* kDbcName = "SummonProperties.dbc";
+    static constexpr std::uint32_t kFieldCount = 6;
+    static constexpr std::uint32_t kRecordSize = 24;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Talent.dbc — 892 records, 23 fields, 92 bytes/record.
+struct Talent {
+    static constexpr const char* kDbcFile = "Talent.dbc";
+    static constexpr const char* kDbcName = "Talent.dbc";
+    static constexpr std::uint32_t kFieldCount = 23;
+    static constexpr std::uint32_t kRecordSize = 92;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TalentTab.dbc — 33 records, 24 fields, 96 bytes/record.
+struct TalentTab {
+    static constexpr const char* kDbcFile = "TalentTab.dbc";
+    static constexpr const char* kDbcName = "TalentTab.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TaxiNodes.dbc — 364 records, 24 fields, 96 bytes/record.
+struct TaxiNodes {
+    static constexpr const char* kDbcFile = "TaxiNodes.dbc";
+    static constexpr const char* kDbcName = "TaxiNodes.dbc";
+    static constexpr std::uint32_t kFieldCount = 24;
+    static constexpr std::uint32_t kRecordSize = 96;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TaxiPath.dbc — 915 records, 4 fields, 16 bytes/record.
+struct TaxiPath {
+    static constexpr const char* kDbcFile = "TaxiPath.dbc";
+    static constexpr const char* kDbcName = "TaxiPath.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TaxiPathNode.dbc — 22586 records, 11 fields, 44 bytes/record.
+struct TaxiPathNode {
+    static constexpr const char* kDbcFile = "TaxiPathNode.dbc";
+    static constexpr const char* kDbcName = "TaxiPathNode.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TeamContributionPoints.dbc — 1400 records, 2 fields, 8 bytes/record.
+struct TeamContributionPoints {
+    static constexpr const char* kDbcFile = "TeamContributionPoints.dbc";
+    static constexpr const char* kDbcName = "TeamContributionPoints.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TerrainType.dbc — 12 records, 6 fields, 24 bytes/record.
+struct TerrainType {
+    static constexpr const char* kDbcFile = "TerrainType.dbc";
+    static constexpr const char* kDbcName = "TerrainType.dbc";
+    static constexpr std::uint32_t kFieldCount = 6;
+    static constexpr std::uint32_t kRecordSize = 24;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TerrainTypeSounds.dbc — 10 records, 1 fields, 4 bytes/record.
+struct TerrainTypeSounds {
+    static constexpr const char* kDbcFile = "TerrainTypeSounds.dbc";
+    static constexpr const char* kDbcName = "TerrainTypeSounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TotemCategory.dbc — 32 records, 20 fields, 80 bytes/record.
+struct TotemCategory {
+    static constexpr const char* kDbcFile = "TotemCategory.dbc";
+    static constexpr const char* kDbcName = "TotemCategory.dbc";
+    static constexpr std::uint32_t kFieldCount = 20;
+    static constexpr std::uint32_t kRecordSize = 80;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TransportAnimation.dbc — 5262 records, 7 fields, 28 bytes/record.
+struct TransportAnimation {
+    static constexpr const char* kDbcFile = "TransportAnimation.dbc";
+    static constexpr const char* kDbcName = "TransportAnimation.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TransportPhysics.dbc — 3 records, 11 fields, 44 bytes/record.
+struct TransportPhysics {
+    static constexpr const char* kDbcFile = "TransportPhysics.dbc";
+    static constexpr const char* kDbcName = "TransportPhysics.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// TransportRotation.dbc — 227 records, 7 fields, 28 bytes/record.
+struct TransportRotation {
+    static constexpr const char* kDbcFile = "TransportRotation.dbc";
+    static constexpr const char* kDbcName = "TransportRotation.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// UISoundLookups.dbc — 129 records, 3 fields, 12 bytes/record.
+struct UiSoundLookups {
+    static constexpr const char* kDbcFile = "UISoundLookups.dbc";
+    static constexpr const char* kDbcName = "UISoundLookups.dbc";
+    static constexpr std::uint32_t kFieldCount = 3;
+    static constexpr std::uint32_t kRecordSize = 12;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// UnitBlood.dbc — 4 records, 10 fields, 40 bytes/record.
+struct UnitBlood {
+    static constexpr const char* kDbcFile = "UnitBlood.dbc";
+    static constexpr const char* kDbcName = "UnitBlood.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// UnitBloodLevels.dbc — 4 records, 4 fields, 16 bytes/record.
+struct UnitBloodLevels {
+    static constexpr const char* kDbcFile = "UnitBloodLevels.dbc";
+    static constexpr const char* kDbcName = "UnitBloodLevels.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Vehicle.dbc — 412 records, 40 fields, 160 bytes/record.
+struct Vehicle {
+    static constexpr const char* kDbcFile = "Vehicle.dbc";
+    static constexpr const char* kDbcName = "Vehicle.dbc";
+    static constexpr std::uint32_t kFieldCount = 40;
+    static constexpr std::uint32_t kRecordSize = 160;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// VehicleSeat.dbc — 720 records, 58 fields, 232 bytes/record.
+struct VehicleSeat {
+    static constexpr const char* kDbcFile = "VehicleSeat.dbc";
+    static constexpr const char* kDbcName = "VehicleSeat.dbc";
+    static constexpr std::uint32_t kFieldCount = 58;
+    static constexpr std::uint32_t kRecordSize = 232;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// VehicleUIIndSeat.dbc — 19 records, 5 fields, 20 bytes/record.
+struct VehicleUIIndSeat {
+    static constexpr const char* kDbcFile = "VehicleUIIndSeat.dbc";
+    static constexpr const char* kDbcName = "VehicleUIIndSeat.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// VehicleUIIndicator.dbc — 9 records, 2 fields, 8 bytes/record.
+struct VehicleUIIndicator {
+    static constexpr const char* kDbcFile = "VehicleUIIndicator.dbc";
+    static constexpr const char* kDbcName = "VehicleUIIndicator.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// VideoHardware.dbc — 194 records, 23 fields, 92 bytes/record.
+struct VideoHardware {
+    static constexpr const char* kDbcFile = "VideoHardware.dbc";
+    static constexpr const char* kDbcName = "VideoHardware.dbc";
+    static constexpr std::uint32_t kFieldCount = 23;
+    static constexpr std::uint32_t kRecordSize = 92;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// VocalUISounds.dbc — 641 records, 7 fields, 28 bytes/record.
+struct VocalUISounds {
+    static constexpr const char* kDbcFile = "VocalUISounds.dbc";
+    static constexpr const char* kDbcName = "VocalUISounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 7;
+    static constexpr std::uint32_t kRecordSize = 28;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WMOAreaTable.dbc — 22550 records, 28 fields, 112 bytes/record.
+struct WmoAreaTable {
+    static constexpr const char* kDbcFile = "WMOAreaTable.dbc";
+    static constexpr const char* kDbcName = "WMOAreaTable.dbc";
+    static constexpr std::uint32_t kFieldCount = 28;
+    static constexpr std::uint32_t kRecordSize = 112;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WeaponImpactSounds.dbc — 30 records, 23 fields, 92 bytes/record.
+struct WeaponImpactSounds {
+    static constexpr const char* kDbcFile = "WeaponImpactSounds.dbc";
+    static constexpr const char* kDbcName = "WeaponImpactSounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 23;
+    static constexpr std::uint32_t kRecordSize = 92;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WeaponSwingSounds2.dbc — 6 records, 4 fields, 16 bytes/record.
+struct WeaponSwingSounds2 {
+    static constexpr const char* kDbcFile = "WeaponSwingSounds2.dbc";
+    static constexpr const char* kDbcName = "WeaponSwingSounds2.dbc";
+    static constexpr std::uint32_t kFieldCount = 4;
+    static constexpr std::uint32_t kRecordSize = 16;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Weather.dbc — 32 records, 8 fields, 32 bytes/record.
+struct Weather {
+    static constexpr const char* kDbcFile = "Weather.dbc";
+    static constexpr const char* kDbcName = "Weather.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldChunkSounds.dbc — 0 records, 9 fields, 36 bytes/record.
+struct WorldChunkSounds {
+    static constexpr const char* kDbcFile = "WorldChunkSounds.dbc";
+    static constexpr const char* kDbcName = "WorldChunkSounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 9;
+    static constexpr std::uint32_t kRecordSize = 36;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldMapArea.dbc — 108 records, 11 fields, 44 bytes/record.
+struct WorldMapArea {
+    static constexpr const char* kDbcFile = "WorldMapArea.dbc";
+    static constexpr const char* kDbcName = "WorldMapArea.dbc";
+    static constexpr std::uint32_t kFieldCount = 11;
+    static constexpr std::uint32_t kRecordSize = 44;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldMapContinent.dbc — 4 records, 14 fields, 56 bytes/record.
+struct WorldMapContinent {
+    static constexpr const char* kDbcFile = "WorldMapContinent.dbc";
+    static constexpr const char* kDbcName = "WorldMapContinent.dbc";
+    static constexpr std::uint32_t kFieldCount = 14;
+    static constexpr std::uint32_t kRecordSize = 56;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldMapOverlay.dbc — 988 records, 17 fields, 68 bytes/record.
+struct WorldMapOverlay {
+    static constexpr const char* kDbcFile = "WorldMapOverlay.dbc";
+    static constexpr const char* kDbcName = "WorldMapOverlay.dbc";
+    static constexpr std::uint32_t kFieldCount = 17;
+    static constexpr std::uint32_t kRecordSize = 68;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldMapTransforms.dbc — 9 records, 10 fields, 40 bytes/record.
+struct WorldMapTransforms {
+    static constexpr const char* kDbcFile = "WorldMapTransforms.dbc";
+    static constexpr const char* kDbcName = "WorldMapTransforms.dbc";
+    static constexpr std::uint32_t kFieldCount = 10;
+    static constexpr std::uint32_t kRecordSize = 40;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldSafeLocs.dbc — 685 records, 22 fields, 88 bytes/record.
+struct WorldSafeLocs {
+    static constexpr const char* kDbcFile = "WorldSafeLocs.dbc";
+    static constexpr const char* kDbcName = "WorldSafeLocs.dbc";
+    static constexpr std::uint32_t kFieldCount = 22;
+    static constexpr std::uint32_t kRecordSize = 88;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldStateUI.dbc — 153 records, 63 fields, 252 bytes/record.
+struct WorldStateUI {
+    static constexpr const char* kDbcFile = "WorldStateUI.dbc";
+    static constexpr const char* kDbcName = "WorldStateUI.dbc";
+    static constexpr std::uint32_t kFieldCount = 63;
+    static constexpr std::uint32_t kRecordSize = 252;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WorldStateZoneSounds.dbc — 42 records, 8 fields, 32 bytes/record.
+struct WorldStateZoneSounds {
+    static constexpr const char* kDbcFile = "WorldStateZoneSounds.dbc";
+    static constexpr const char* kDbcName = "WorldStateZoneSounds.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// WowError_Strings.dbc — 13 records, 19 fields, 76 bytes/record.
+struct WowErrorStrings {
+    static constexpr const char* kDbcFile = "WowError_Strings.dbc";
+    static constexpr const char* kDbcName = "WowError_Strings.dbc";
+    static constexpr std::uint32_t kFieldCount = 19;
+    static constexpr std::uint32_t kRecordSize = 76;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ZoneIntroMusicTable.dbc — 168 records, 5 fields, 20 bytes/record.
+struct ZoneIntroMusicTable {
+    static constexpr const char* kDbcFile = "ZoneIntroMusicTable.dbc";
+    static constexpr const char* kDbcName = "ZoneIntroMusicTable.dbc";
+    static constexpr std::uint32_t kFieldCount = 5;
+    static constexpr std::uint32_t kRecordSize = 20;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// ZoneMusic.dbc — 369 records, 8 fields, 32 bytes/record.
+struct ZoneMusic {
+    static constexpr const char* kDbcFile = "ZoneMusic.dbc";
+    static constexpr const char* kDbcName = "ZoneMusic.dbc";
+    static constexpr std::uint32_t kFieldCount = 8;
+    static constexpr std::uint32_t kRecordSize = 32;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtBarberShopCostBase.dbc — 100 records, 1 fields, 4 bytes/record.
+struct GtBarberShopCostBase {
+    static constexpr const char* kDbcFile = "gtBarberShopCostBase.dbc";
+    static constexpr const char* kDbcName = "gtBarberShopCostBase.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtChanceToMeleeCrit.dbc — 1100 records, 1 fields, 4 bytes/record.
+struct GtChanceToMeleeCrit {
+    static constexpr const char* kDbcFile = "gtChanceToMeleeCrit.dbc";
+    static constexpr const char* kDbcName = "gtChanceToMeleeCrit.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtChanceToMeleeCritBase.dbc — 11 records, 1 fields, 4 bytes/record.
+struct GtChanceToMeleeCritBase {
+    static constexpr const char* kDbcFile = "gtChanceToMeleeCritBase.dbc";
+    static constexpr const char* kDbcName = "gtChanceToMeleeCritBase.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtChanceToSpellCrit.dbc — 1100 records, 1 fields, 4 bytes/record.
+struct GtChanceToSpellCrit {
+    static constexpr const char* kDbcFile = "gtChanceToSpellCrit.dbc";
+    static constexpr const char* kDbcName = "gtChanceToSpellCrit.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtChanceToSpellCritBase.dbc — 11 records, 1 fields, 4 bytes/record.
+struct GtChanceToSpellCritBase {
+    static constexpr const char* kDbcFile = "gtChanceToSpellCritBase.dbc";
+    static constexpr const char* kDbcName = "gtChanceToSpellCritBase.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtCombatRatings.dbc — 3200 records, 1 fields, 4 bytes/record.
+struct GtCombatRatings {
+    static constexpr const char* kDbcFile = "gtCombatRatings.dbc";
+    static constexpr const char* kDbcName = "gtCombatRatings.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtNPCManaCostScaler.dbc — 100 records, 1 fields, 4 bytes/record.
+struct GtNPCManaCostScaler {
+    static constexpr const char* kDbcFile = "gtNPCManaCostScaler.dbc";
+    static constexpr const char* kDbcName = "gtNPCManaCostScaler.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtOCTClassCombatRatingScalar.dbc — 352 records, 2 fields, 8 bytes/record.
+struct GtOCTClassCombatRatingScalar {
+    static constexpr const char* kDbcFile = "gtOCTClassCombatRatingScalar.dbc";
+    static constexpr const char* kDbcName = "gtOCTClassCombatRatingScalar.dbc";
+    static constexpr std::uint32_t kFieldCount = 2;
+    static constexpr std::uint32_t kRecordSize = 8;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtOCTRegenHP.dbc — 1100 records, 1 fields, 4 bytes/record.
+struct GtOCTRegenHP {
+    static constexpr const char* kDbcFile = "gtOCTRegenHP.dbc";
+    static constexpr const char* kDbcName = "gtOCTRegenHP.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtOCTRegenMP.dbc — 1100 records, 1 fields, 4 bytes/record.
+struct GtOCTRegenMP {
+    static constexpr const char* kDbcFile = "gtOCTRegenMP.dbc";
+    static constexpr const char* kDbcName = "gtOCTRegenMP.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtRegenHPPerSpt.dbc — 1100 records, 1 fields, 4 bytes/record.
+struct GtRegenHPPerSpt {
+    static constexpr const char* kDbcFile = "gtRegenHPPerSpt.dbc";
+    static constexpr const char* kDbcName = "gtRegenHPPerSpt.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// gtRegenMPPerSpt.dbc — 1100 records, 1 fields, 4 bytes/record.
+struct GtRegenMPPerSpt {
+    static constexpr const char* kDbcFile = "gtRegenMPPerSpt.dbc";
+    static constexpr const char* kDbcName = "gtRegenMPPerSpt.dbc";
+    static constexpr std::uint32_t kFieldCount = 1;
+    static constexpr std::uint32_t kRecordSize = 4;
+
+    static constexpr std::uint32_t kId = 0;
+};
+
+/// Catalog of all 246 DBC schemas in 3.3.5a build 12340.
+inline constexpr DbcSchemaEntry kAllSchemas[246] = {
+    {Achievement::kDbcFile, Achievement::kFieldCount, Achievement::kRecordSize},
+    {AchievementCategory::kDbcFile, AchievementCategory::kFieldCount, AchievementCategory::kRecordSize},
+    {AchievementCriteria::kDbcFile, AchievementCriteria::kFieldCount, AchievementCriteria::kRecordSize},
+    {AnimationData::kDbcFile, AnimationData::kFieldCount, AnimationData::kRecordSize},
+    {AreaGroup::kDbcFile, AreaGroup::kFieldCount, AreaGroup::kRecordSize},
+    {AreaPOI::kDbcFile, AreaPOI::kFieldCount, AreaPOI::kRecordSize},
+    {AreaTable::kDbcFile, AreaTable::kFieldCount, AreaTable::kRecordSize},
+    {AreaTrigger::kDbcFile, AreaTrigger::kFieldCount, AreaTrigger::kRecordSize},
+    {AttackAnimKits::kDbcFile, AttackAnimKits::kFieldCount, AttackAnimKits::kRecordSize},
+    {AttackAnimTypes::kDbcFile, AttackAnimTypes::kFieldCount, AttackAnimTypes::kRecordSize},
+    {AuctionHouse::kDbcFile, AuctionHouse::kFieldCount, AuctionHouse::kRecordSize},
+    {BankBagSlotPrices::kDbcFile, BankBagSlotPrices::kFieldCount, BankBagSlotPrices::kRecordSize},
+    {BannedAddOns::kDbcFile, BannedAddOns::kFieldCount, BannedAddOns::kRecordSize},
+    {BarberShopStyle::kDbcFile, BarberShopStyle::kFieldCount, BarberShopStyle::kRecordSize},
+    {BattlemasterList::kDbcFile, BattlemasterList::kFieldCount, BattlemasterList::kRecordSize},
+    {CameraShakes::kDbcFile, CameraShakes::kFieldCount, CameraShakes::kRecordSize},
+    {CfgCategories::kDbcFile, CfgCategories::kFieldCount, CfgCategories::kRecordSize},
+    {CfgConfigs::kDbcFile, CfgConfigs::kFieldCount, CfgConfigs::kRecordSize},
+    {CharBaseInfo::kDbcFile, CharBaseInfo::kFieldCount, CharBaseInfo::kRecordSize},
+    {CharHairGeosets::kDbcFile, CharHairGeosets::kFieldCount, CharHairGeosets::kRecordSize},
+    {CharHairTextures::kDbcFile, CharHairTextures::kFieldCount, CharHairTextures::kRecordSize},
+    {CharSections::kDbcFile, CharSections::kFieldCount, CharSections::kRecordSize},
+    {CharStartOutfit::kDbcFile, CharStartOutfit::kFieldCount, CharStartOutfit::kRecordSize},
+    {CharTitles::kDbcFile, CharTitles::kFieldCount, CharTitles::kRecordSize},
+    {CharVariations::kDbcFile, CharVariations::kFieldCount, CharVariations::kRecordSize},
+    {CharacterFacialHairStyles::kDbcFile, CharacterFacialHairStyles::kFieldCount,
+     CharacterFacialHairStyles::kRecordSize},
+    {ChatChannels::kDbcFile, ChatChannels::kFieldCount, ChatChannels::kRecordSize},
+    {ChatProfanity::kDbcFile, ChatProfanity::kFieldCount, ChatProfanity::kRecordSize},
+    {ChrClasses::kDbcFile, ChrClasses::kFieldCount, ChrClasses::kRecordSize},
+    {ChrRaces::kDbcFile, ChrRaces::kFieldCount, ChrRaces::kRecordSize},
+    {CinematicCamera::kDbcFile, CinematicCamera::kFieldCount, CinematicCamera::kRecordSize},
+    {CinematicSequences::kDbcFile, CinematicSequences::kFieldCount, CinematicSequences::kRecordSize},
+    {CreatureDisplayInfo::kDbcFile, CreatureDisplayInfo::kFieldCount, CreatureDisplayInfo::kRecordSize},
+    {CreatureDisplayInfoExtra::kDbcFile, CreatureDisplayInfoExtra::kFieldCount, CreatureDisplayInfoExtra::kRecordSize},
+    {CreatureFamily::kDbcFile, CreatureFamily::kFieldCount, CreatureFamily::kRecordSize},
+    {CreatureModelData::kDbcFile, CreatureModelData::kFieldCount, CreatureModelData::kRecordSize},
+    {CreatureMovementInfo::kDbcFile, CreatureMovementInfo::kFieldCount, CreatureMovementInfo::kRecordSize},
+    {CreatureSoundData::kDbcFile, CreatureSoundData::kFieldCount, CreatureSoundData::kRecordSize},
+    {CreatureSpellData::kDbcFile, CreatureSpellData::kFieldCount, CreatureSpellData::kRecordSize},
+    {CreatureType::kDbcFile, CreatureType::kFieldCount, CreatureType::kRecordSize},
+    {CurrencyCategory::kDbcFile, CurrencyCategory::kFieldCount, CurrencyCategory::kRecordSize},
+    {CurrencyTypes::kDbcFile, CurrencyTypes::kFieldCount, CurrencyTypes::kRecordSize},
+    {DanceMoves::kDbcFile, DanceMoves::kFieldCount, DanceMoves::kRecordSize},
+    {DeathThudLookups::kDbcFile, DeathThudLookups::kFieldCount, DeathThudLookups::kRecordSize},
+    {DeclinedWord::kDbcFile, DeclinedWord::kFieldCount, DeclinedWord::kRecordSize},
+    {DeclinedWordCases::kDbcFile, DeclinedWordCases::kFieldCount, DeclinedWordCases::kRecordSize},
+    {DestructibleModelData::kDbcFile, DestructibleModelData::kFieldCount, DestructibleModelData::kRecordSize},
+    {DungeonEncounter::kDbcFile, DungeonEncounter::kFieldCount, DungeonEncounter::kRecordSize},
+    {DungeonMap::kDbcFile, DungeonMap::kFieldCount, DungeonMap::kRecordSize},
+    {DungeonMapChunk::kDbcFile, DungeonMapChunk::kFieldCount, DungeonMapChunk::kRecordSize},
+    {DurabilityCosts::kDbcFile, DurabilityCosts::kFieldCount, DurabilityCosts::kRecordSize},
+    {DurabilityQuality::kDbcFile, DurabilityQuality::kFieldCount, DurabilityQuality::kRecordSize},
+    {Emotes::kDbcFile, Emotes::kFieldCount, Emotes::kRecordSize},
+    {EmotesText::kDbcFile, EmotesText::kFieldCount, EmotesText::kRecordSize},
+    {EmotesTextData::kDbcFile, EmotesTextData::kFieldCount, EmotesTextData::kRecordSize},
+    {EmotesTextSound::kDbcFile, EmotesTextSound::kFieldCount, EmotesTextSound::kRecordSize},
+    {EnvironmentalDamage::kDbcFile, EnvironmentalDamage::kFieldCount, EnvironmentalDamage::kRecordSize},
+    {Exhaustion::kDbcFile, Exhaustion::kFieldCount, Exhaustion::kRecordSize},
+    {Faction::kDbcFile, Faction::kFieldCount, Faction::kRecordSize},
+    {FactionGroup::kDbcFile, FactionGroup::kFieldCount, FactionGroup::kRecordSize},
+    {FactionTemplate::kDbcFile, FactionTemplate::kFieldCount, FactionTemplate::kRecordSize},
+    {FileData::kDbcFile, FileData::kFieldCount, FileData::kRecordSize},
+    {FootprintTextures::kDbcFile, FootprintTextures::kFieldCount, FootprintTextures::kRecordSize},
+    {FootstepTerrainLookup::kDbcFile, FootstepTerrainLookup::kFieldCount, FootstepTerrainLookup::kRecordSize},
+    {GmSurveyAnswers::kDbcFile, GmSurveyAnswers::kFieldCount, GmSurveyAnswers::kRecordSize},
+    {GmSurveyCurrentSurvey::kDbcFile, GmSurveyCurrentSurvey::kFieldCount, GmSurveyCurrentSurvey::kRecordSize},
+    {GmSurveyQuestions::kDbcFile, GmSurveyQuestions::kFieldCount, GmSurveyQuestions::kRecordSize},
+    {GmSurveySurveys::kDbcFile, GmSurveySurveys::kFieldCount, GmSurveySurveys::kRecordSize},
+    {GmTicketCategory::kDbcFile, GmTicketCategory::kFieldCount, GmTicketCategory::kRecordSize},
+    {GameObjectArtKit::kDbcFile, GameObjectArtKit::kFieldCount, GameObjectArtKit::kRecordSize},
+    {GameObjectDisplayInfo::kDbcFile, GameObjectDisplayInfo::kFieldCount, GameObjectDisplayInfo::kRecordSize},
+    {GameTables::kDbcFile, GameTables::kFieldCount, GameTables::kRecordSize},
+    {GameTips::kDbcFile, GameTips::kFieldCount, GameTips::kRecordSize},
+    {GemProperties::kDbcFile, GemProperties::kFieldCount, GemProperties::kRecordSize},
+    {GlyphProperties::kDbcFile, GlyphProperties::kFieldCount, GlyphProperties::kRecordSize},
+    {GlyphSlot::kDbcFile, GlyphSlot::kFieldCount, GlyphSlot::kRecordSize},
+    {GroundEffectDoodad::kDbcFile, GroundEffectDoodad::kFieldCount, GroundEffectDoodad::kRecordSize},
+    {GroundEffectTexture::kDbcFile, GroundEffectTexture::kFieldCount, GroundEffectTexture::kRecordSize},
+    {HelmetGeosetVisData::kDbcFile, HelmetGeosetVisData::kFieldCount, HelmetGeosetVisData::kRecordSize},
+    {HolidayDescriptions::kDbcFile, HolidayDescriptions::kFieldCount, HolidayDescriptions::kRecordSize},
+    {HolidayNames::kDbcFile, HolidayNames::kFieldCount, HolidayNames::kRecordSize},
+    {Holidays::kDbcFile, Holidays::kFieldCount, Holidays::kRecordSize},
+    {Item::kDbcFile, Item::kFieldCount, Item::kRecordSize},
+    {ItemBagFamily::kDbcFile, ItemBagFamily::kFieldCount, ItemBagFamily::kRecordSize},
+    {ItemClass::kDbcFile, ItemClass::kFieldCount, ItemClass::kRecordSize},
+    {ItemCondExtCosts::kDbcFile, ItemCondExtCosts::kFieldCount, ItemCondExtCosts::kRecordSize},
+    {ItemDisplayInfo::kDbcFile, ItemDisplayInfo::kFieldCount, ItemDisplayInfo::kRecordSize},
+    {ItemExtendedCost::kDbcFile, ItemExtendedCost::kFieldCount, ItemExtendedCost::kRecordSize},
+    {ItemGroupSounds::kDbcFile, ItemGroupSounds::kFieldCount, ItemGroupSounds::kRecordSize},
+    {ItemLimitCategory::kDbcFile, ItemLimitCategory::kFieldCount, ItemLimitCategory::kRecordSize},
+    {ItemPetFood::kDbcFile, ItemPetFood::kFieldCount, ItemPetFood::kRecordSize},
+    {ItemPurchaseGroup::kDbcFile, ItemPurchaseGroup::kFieldCount, ItemPurchaseGroup::kRecordSize},
+    {ItemRandomProperties::kDbcFile, ItemRandomProperties::kFieldCount, ItemRandomProperties::kRecordSize},
+    {ItemRandomSuffix::kDbcFile, ItemRandomSuffix::kFieldCount, ItemRandomSuffix::kRecordSize},
+    {ItemSet::kDbcFile, ItemSet::kFieldCount, ItemSet::kRecordSize},
+    {ItemSubClass::kDbcFile, ItemSubClass::kFieldCount, ItemSubClass::kRecordSize},
+    {ItemSubClassMask::kDbcFile, ItemSubClassMask::kFieldCount, ItemSubClassMask::kRecordSize},
+    {ItemVisualEffects::kDbcFile, ItemVisualEffects::kFieldCount, ItemVisualEffects::kRecordSize},
+    {ItemVisuals::kDbcFile, ItemVisuals::kFieldCount, ItemVisuals::kRecordSize},
+    {LfgDungeonExpansion::kDbcFile, LfgDungeonExpansion::kFieldCount, LfgDungeonExpansion::kRecordSize},
+    {LfgDungeonGroup::kDbcFile, LfgDungeonGroup::kFieldCount, LfgDungeonGroup::kRecordSize},
+    {LfgDungeons::kDbcFile, LfgDungeons::kFieldCount, LfgDungeons::kRecordSize},
+    {LanguageWords::kDbcFile, LanguageWords::kFieldCount, LanguageWords::kRecordSize},
+    {Languages::kDbcFile, Languages::kFieldCount, Languages::kRecordSize},
+    {Light::kDbcFile, Light::kFieldCount, Light::kRecordSize},
+    {LightFloatBand::kDbcFile, LightFloatBand::kFieldCount, LightFloatBand::kRecordSize},
+    {LightIntBand::kDbcFile, LightIntBand::kFieldCount, LightIntBand::kRecordSize},
+    {LightParams::kDbcFile, LightParams::kFieldCount, LightParams::kRecordSize},
+    {LightSkybox::kDbcFile, LightSkybox::kFieldCount, LightSkybox::kRecordSize},
+    {LiquidMaterial::kDbcFile, LiquidMaterial::kFieldCount, LiquidMaterial::kRecordSize},
+    {LiquidType::kDbcFile, LiquidType::kFieldCount, LiquidType::kRecordSize},
+    {LoadingScreenTaxiSplines::kDbcFile, LoadingScreenTaxiSplines::kFieldCount, LoadingScreenTaxiSplines::kRecordSize},
+    {LoadingScreens::kDbcFile, LoadingScreens::kFieldCount, LoadingScreens::kRecordSize},
+    {Lock::kDbcFile, Lock::kFieldCount, Lock::kRecordSize},
+    {LockType::kDbcFile, LockType::kFieldCount, LockType::kRecordSize},
+    {MailTemplate::kDbcFile, MailTemplate::kFieldCount, MailTemplate::kRecordSize},
+    {Map::kDbcFile, Map::kFieldCount, Map::kRecordSize},
+    {MapDifficulty::kDbcFile, MapDifficulty::kFieldCount, MapDifficulty::kRecordSize},
+    {Material::kDbcFile, Material::kFieldCount, Material::kRecordSize},
+    {Movie::kDbcFile, Movie::kFieldCount, Movie::kRecordSize},
+    {MovieFileData::kDbcFile, MovieFileData::kFieldCount, MovieFileData::kRecordSize},
+    {MovieVariation::kDbcFile, MovieVariation::kFieldCount, MovieVariation::kRecordSize},
+    {NpcSounds::kDbcFile, NpcSounds::kFieldCount, NpcSounds::kRecordSize},
+    {NameGen::kDbcFile, NameGen::kFieldCount, NameGen::kRecordSize},
+    {NamesProfanity::kDbcFile, NamesProfanity::kFieldCount, NamesProfanity::kRecordSize},
+    {NamesReserved::kDbcFile, NamesReserved::kFieldCount, NamesReserved::kRecordSize},
+    {ObjectEffect::kDbcFile, ObjectEffect::kFieldCount, ObjectEffect::kRecordSize},
+    {ObjectEffectGroup::kDbcFile, ObjectEffectGroup::kFieldCount, ObjectEffectGroup::kRecordSize},
+    {ObjectEffectModifier::kDbcFile, ObjectEffectModifier::kFieldCount, ObjectEffectModifier::kRecordSize},
+    {ObjectEffectPackage::kDbcFile, ObjectEffectPackage::kFieldCount, ObjectEffectPackage::kRecordSize},
+    {ObjectEffectPackageElem::kDbcFile, ObjectEffectPackageElem::kFieldCount, ObjectEffectPackageElem::kRecordSize},
+    {OverrideSpellData::kDbcFile, OverrideSpellData::kFieldCount, OverrideSpellData::kRecordSize},
+    {Package::kDbcFile, Package::kFieldCount, Package::kRecordSize},
+    {PageTextMaterial::kDbcFile, PageTextMaterial::kFieldCount, PageTextMaterial::kRecordSize},
+    {PaperDollItemFrame::kDbcFile, PaperDollItemFrame::kFieldCount, PaperDollItemFrame::kRecordSize},
+    {ParticleColor::kDbcFile, ParticleColor::kFieldCount, ParticleColor::kRecordSize},
+    {PetPersonality::kDbcFile, PetPersonality::kFieldCount, PetPersonality::kRecordSize},
+    {PetitionType::kDbcFile, PetitionType::kFieldCount, PetitionType::kRecordSize},
+    {PowerDisplay::kDbcFile, PowerDisplay::kFieldCount, PowerDisplay::kRecordSize},
+    {PvpDifficulty::kDbcFile, PvpDifficulty::kFieldCount, PvpDifficulty::kRecordSize},
+    {QuestFactionReward::kDbcFile, QuestFactionReward::kFieldCount, QuestFactionReward::kRecordSize},
+    {QuestInfo::kDbcFile, QuestInfo::kFieldCount, QuestInfo::kRecordSize},
+    {QuestSort::kDbcFile, QuestSort::kFieldCount, QuestSort::kRecordSize},
+    {QuestXP::kDbcFile, QuestXP::kFieldCount, QuestXP::kRecordSize},
+    {RandPropPoints::kDbcFile, RandPropPoints::kFieldCount, RandPropPoints::kRecordSize},
+    {Resistances::kDbcFile, Resistances::kFieldCount, Resistances::kRecordSize},
+    {ScalingStatDistribution::kDbcFile, ScalingStatDistribution::kFieldCount, ScalingStatDistribution::kRecordSize},
+    {ScalingStatValues::kDbcFile, ScalingStatValues::kFieldCount, ScalingStatValues::kRecordSize},
+    {ScreenEffect::kDbcFile, ScreenEffect::kFieldCount, ScreenEffect::kRecordSize},
+    {ServerMessages::kDbcFile, ServerMessages::kFieldCount, ServerMessages::kRecordSize},
+    {SheatheSoundLookups::kDbcFile, SheatheSoundLookups::kFieldCount, SheatheSoundLookups::kRecordSize},
+    {SkillCostsData::kDbcFile, SkillCostsData::kFieldCount, SkillCostsData::kRecordSize},
+    {SkillLine::kDbcFile, SkillLine::kFieldCount, SkillLine::kRecordSize},
+    {SkillLineAbility::kDbcFile, SkillLineAbility::kFieldCount, SkillLineAbility::kRecordSize},
+    {SkillLineCategory::kDbcFile, SkillLineCategory::kFieldCount, SkillLineCategory::kRecordSize},
+    {SkillRaceClassInfo::kDbcFile, SkillRaceClassInfo::kFieldCount, SkillRaceClassInfo::kRecordSize},
+    {SkillTiers::kDbcFile, SkillTiers::kFieldCount, SkillTiers::kRecordSize},
+    {SoundAmbience::kDbcFile, SoundAmbience::kFieldCount, SoundAmbience::kRecordSize},
+    {SoundEmitters::kDbcFile, SoundEmitters::kFieldCount, SoundEmitters::kRecordSize},
+    {SoundEntries::kDbcFile, SoundEntries::kFieldCount, SoundEntries::kRecordSize},
+    {SoundEntriesAdvanced::kDbcFile, SoundEntriesAdvanced::kFieldCount, SoundEntriesAdvanced::kRecordSize},
+    {SoundFilter::kDbcFile, SoundFilter::kFieldCount, SoundFilter::kRecordSize},
+    {SoundFilterElem::kDbcFile, SoundFilterElem::kFieldCount, SoundFilterElem::kRecordSize},
+    {SoundProviderPreferences::kDbcFile, SoundProviderPreferences::kFieldCount, SoundProviderPreferences::kRecordSize},
+    {SoundSamplePreferences::kDbcFile, SoundSamplePreferences::kFieldCount, SoundSamplePreferences::kRecordSize},
+    {SoundWaterType::kDbcFile, SoundWaterType::kFieldCount, SoundWaterType::kRecordSize},
+    {SpamMessages::kDbcFile, SpamMessages::kFieldCount, SpamMessages::kRecordSize},
+    {Spell::kDbcFile, Spell::kFieldCount, Spell::kRecordSize},
+    {SpellCastTimes::kDbcFile, SpellCastTimes::kFieldCount, SpellCastTimes::kRecordSize},
+    {SpellCategory::kDbcFile, SpellCategory::kFieldCount, SpellCategory::kRecordSize},
+    {SpellChainEffects::kDbcFile, SpellChainEffects::kFieldCount, SpellChainEffects::kRecordSize},
+    {SpellDescriptionVariables::kDbcFile, SpellDescriptionVariables::kFieldCount,
+     SpellDescriptionVariables::kRecordSize},
+    {SpellDifficulty::kDbcFile, SpellDifficulty::kFieldCount, SpellDifficulty::kRecordSize},
+    {SpellDispelType::kDbcFile, SpellDispelType::kFieldCount, SpellDispelType::kRecordSize},
+    {SpellDuration::kDbcFile, SpellDuration::kFieldCount, SpellDuration::kRecordSize},
+    {SpellEffectCameraShakes::kDbcFile, SpellEffectCameraShakes::kFieldCount, SpellEffectCameraShakes::kRecordSize},
+    {SpellFocusObject::kDbcFile, SpellFocusObject::kFieldCount, SpellFocusObject::kRecordSize},
+    {SpellIcon::kDbcFile, SpellIcon::kFieldCount, SpellIcon::kRecordSize},
+    {SpellItemEnchantment::kDbcFile, SpellItemEnchantment::kFieldCount, SpellItemEnchantment::kRecordSize},
+    {SpellItemEnchantmentCondition::kDbcFile, SpellItemEnchantmentCondition::kFieldCount,
+     SpellItemEnchantmentCondition::kRecordSize},
+    {SpellMechanic::kDbcFile, SpellMechanic::kFieldCount, SpellMechanic::kRecordSize},
+    {SpellMissile::kDbcFile, SpellMissile::kFieldCount, SpellMissile::kRecordSize},
+    {SpellMissileMotion::kDbcFile, SpellMissileMotion::kFieldCount, SpellMissileMotion::kRecordSize},
+    {SpellRadius::kDbcFile, SpellRadius::kFieldCount, SpellRadius::kRecordSize},
+    {SpellRange::kDbcFile, SpellRange::kFieldCount, SpellRange::kRecordSize},
+    {SpellRuneCost::kDbcFile, SpellRuneCost::kFieldCount, SpellRuneCost::kRecordSize},
+    {SpellShapeshiftForm::kDbcFile, SpellShapeshiftForm::kFieldCount, SpellShapeshiftForm::kRecordSize},
+    {SpellVisual::kDbcFile, SpellVisual::kFieldCount, SpellVisual::kRecordSize},
+    {SpellVisualEffectName::kDbcFile, SpellVisualEffectName::kFieldCount, SpellVisualEffectName::kRecordSize},
+    {SpellVisualKit::kDbcFile, SpellVisualKit::kFieldCount, SpellVisualKit::kRecordSize},
+    {SpellVisualKitAreaModel::kDbcFile, SpellVisualKitAreaModel::kFieldCount, SpellVisualKitAreaModel::kRecordSize},
+    {SpellVisualKitModelAttach::kDbcFile, SpellVisualKitModelAttach::kFieldCount,
+     SpellVisualKitModelAttach::kRecordSize},
+    {SpellVisualPrecastTransitions::kDbcFile, SpellVisualPrecastTransitions::kFieldCount,
+     SpellVisualPrecastTransitions::kRecordSize},
+    {StableSlotPrices::kDbcFile, StableSlotPrices::kFieldCount, StableSlotPrices::kRecordSize},
+    {StartupStrings::kDbcFile, StartupStrings::kFieldCount, StartupStrings::kRecordSize},
+    {Stationery::kDbcFile, Stationery::kFieldCount, Stationery::kRecordSize},
+    {StringLookups::kDbcFile, StringLookups::kFieldCount, StringLookups::kRecordSize},
+    {SummonProperties::kDbcFile, SummonProperties::kFieldCount, SummonProperties::kRecordSize},
+    {Talent::kDbcFile, Talent::kFieldCount, Talent::kRecordSize},
+    {TalentTab::kDbcFile, TalentTab::kFieldCount, TalentTab::kRecordSize},
+    {TaxiNodes::kDbcFile, TaxiNodes::kFieldCount, TaxiNodes::kRecordSize},
+    {TaxiPath::kDbcFile, TaxiPath::kFieldCount, TaxiPath::kRecordSize},
+    {TaxiPathNode::kDbcFile, TaxiPathNode::kFieldCount, TaxiPathNode::kRecordSize},
+    {TeamContributionPoints::kDbcFile, TeamContributionPoints::kFieldCount, TeamContributionPoints::kRecordSize},
+    {TerrainType::kDbcFile, TerrainType::kFieldCount, TerrainType::kRecordSize},
+    {TerrainTypeSounds::kDbcFile, TerrainTypeSounds::kFieldCount, TerrainTypeSounds::kRecordSize},
+    {TotemCategory::kDbcFile, TotemCategory::kFieldCount, TotemCategory::kRecordSize},
+    {TransportAnimation::kDbcFile, TransportAnimation::kFieldCount, TransportAnimation::kRecordSize},
+    {TransportPhysics::kDbcFile, TransportPhysics::kFieldCount, TransportPhysics::kRecordSize},
+    {TransportRotation::kDbcFile, TransportRotation::kFieldCount, TransportRotation::kRecordSize},
+    {UiSoundLookups::kDbcFile, UiSoundLookups::kFieldCount, UiSoundLookups::kRecordSize},
+    {UnitBlood::kDbcFile, UnitBlood::kFieldCount, UnitBlood::kRecordSize},
+    {UnitBloodLevels::kDbcFile, UnitBloodLevels::kFieldCount, UnitBloodLevels::kRecordSize},
+    {Vehicle::kDbcFile, Vehicle::kFieldCount, Vehicle::kRecordSize},
+    {VehicleSeat::kDbcFile, VehicleSeat::kFieldCount, VehicleSeat::kRecordSize},
+    {VehicleUIIndSeat::kDbcFile, VehicleUIIndSeat::kFieldCount, VehicleUIIndSeat::kRecordSize},
+    {VehicleUIIndicator::kDbcFile, VehicleUIIndicator::kFieldCount, VehicleUIIndicator::kRecordSize},
+    {VideoHardware::kDbcFile, VideoHardware::kFieldCount, VideoHardware::kRecordSize},
+    {VocalUISounds::kDbcFile, VocalUISounds::kFieldCount, VocalUISounds::kRecordSize},
+    {WmoAreaTable::kDbcFile, WmoAreaTable::kFieldCount, WmoAreaTable::kRecordSize},
+    {WeaponImpactSounds::kDbcFile, WeaponImpactSounds::kFieldCount, WeaponImpactSounds::kRecordSize},
+    {WeaponSwingSounds2::kDbcFile, WeaponSwingSounds2::kFieldCount, WeaponSwingSounds2::kRecordSize},
+    {Weather::kDbcFile, Weather::kFieldCount, Weather::kRecordSize},
+    {WorldChunkSounds::kDbcFile, WorldChunkSounds::kFieldCount, WorldChunkSounds::kRecordSize},
+    {WorldMapArea::kDbcFile, WorldMapArea::kFieldCount, WorldMapArea::kRecordSize},
+    {WorldMapContinent::kDbcFile, WorldMapContinent::kFieldCount, WorldMapContinent::kRecordSize},
+    {WorldMapOverlay::kDbcFile, WorldMapOverlay::kFieldCount, WorldMapOverlay::kRecordSize},
+    {WorldMapTransforms::kDbcFile, WorldMapTransforms::kFieldCount, WorldMapTransforms::kRecordSize},
+    {WorldSafeLocs::kDbcFile, WorldSafeLocs::kFieldCount, WorldSafeLocs::kRecordSize},
+    {WorldStateUI::kDbcFile, WorldStateUI::kFieldCount, WorldStateUI::kRecordSize},
+    {WorldStateZoneSounds::kDbcFile, WorldStateZoneSounds::kFieldCount, WorldStateZoneSounds::kRecordSize},
+    {WowErrorStrings::kDbcFile, WowErrorStrings::kFieldCount, WowErrorStrings::kRecordSize},
+    {ZoneIntroMusicTable::kDbcFile, ZoneIntroMusicTable::kFieldCount, ZoneIntroMusicTable::kRecordSize},
+    {ZoneMusic::kDbcFile, ZoneMusic::kFieldCount, ZoneMusic::kRecordSize},
+    {GtBarberShopCostBase::kDbcFile, GtBarberShopCostBase::kFieldCount, GtBarberShopCostBase::kRecordSize},
+    {GtChanceToMeleeCrit::kDbcFile, GtChanceToMeleeCrit::kFieldCount, GtChanceToMeleeCrit::kRecordSize},
+    {GtChanceToMeleeCritBase::kDbcFile, GtChanceToMeleeCritBase::kFieldCount, GtChanceToMeleeCritBase::kRecordSize},
+    {GtChanceToSpellCrit::kDbcFile, GtChanceToSpellCrit::kFieldCount, GtChanceToSpellCrit::kRecordSize},
+    {GtChanceToSpellCritBase::kDbcFile, GtChanceToSpellCritBase::kFieldCount, GtChanceToSpellCritBase::kRecordSize},
+    {GtCombatRatings::kDbcFile, GtCombatRatings::kFieldCount, GtCombatRatings::kRecordSize},
+    {GtNPCManaCostScaler::kDbcFile, GtNPCManaCostScaler::kFieldCount, GtNPCManaCostScaler::kRecordSize},
+    {GtOCTClassCombatRatingScalar::kDbcFile, GtOCTClassCombatRatingScalar::kFieldCount,
+     GtOCTClassCombatRatingScalar::kRecordSize},
+    {GtOCTRegenHP::kDbcFile, GtOCTRegenHP::kFieldCount, GtOCTRegenHP::kRecordSize},
+    {GtOCTRegenMP::kDbcFile, GtOCTRegenMP::kFieldCount, GtOCTRegenMP::kRecordSize},
+    {GtRegenHPPerSpt::kDbcFile, GtRegenHPPerSpt::kFieldCount, GtRegenHPPerSpt::kRecordSize},
+    {GtRegenMPPerSpt::kDbcFile, GtRegenMPPerSpt::kFieldCount, GtRegenMPPerSpt::kRecordSize},
+};
+
+/// Look up schema metadata by filename (e.g. "Map.dbc" or "DBFilesClient\\Map.dbc").
+inline const DbcSchemaEntry* findSchema(std::string_view filename) {
+    if (filename.starts_with("DBFilesClient\\") || filename.starts_with("DBFilesClient/")) {
+        filename = filename.substr(14);
+    }
+    for (const auto& entry : kAllSchemas) {
+        if (entry.filename == filename) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace ow::db::schema

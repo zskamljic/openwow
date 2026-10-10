@@ -2,6 +2,7 @@
 # with public headers under <module>/include/ow/<module>/.
 add_subdirectory(core)
 add_subdirectory(vfs)
+add_subdirectory(db)
 add_subdirectory(net)
 add_subdirectory(object)
 add_subdirectory(formats)
