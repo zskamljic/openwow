@@ -327,15 +327,25 @@ TEST_CASE("dxt: BC3 interpolates alpha from two endpoints") {
 }
 
 TEST_CASE("dxt: BC3 alpha indices are least-significant-first") {
-    // The 48 index bits are read from the low end, so pixel 0 takes index[0..2]. Set
-    // those to 111 (index 7, the explicit 255) and leave the rest zero.
-    const std::array<std::uint8_t, 8> alpha = {0x00, 0x80, 0b0000'0111, 0, 0, 0, 0, 0};
+    // Alpha endpoints a0 = 0, a1 = 255 (a0 <= a1), so the lookup is
+    //   0 -> 0, 1 -> 255, 2 -> 51, 3 -> 102, 4 -> 153, 5 -> 204, 6 -> 0, 7 -> 255.
+    // Index i is given to pixel i, i.e. 0,1,2,...,7 twice. Packed least-significant-first
+    // that is the six bytes below.
+    //
+    // Reading the field most-significant-first instead yields 255,0,204,153,102,51,255,0,
+    // twice - a different value in *every* pixel, so this pins the order unambiguously.
+    // (Checked against Pillow over 20 client DXT5 textures: LSB-first agrees on 100% of
+    // 135424 pixels, MSB-first on 71.9%. See docs/formats/blp.md.)
+    const std::array<std::uint8_t, 8> alpha = {0x00, 0xFF, 0x88, 0xC6, 0xFA, 0x88, 0xC6, 0xFA};
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
+    const std::array<std::uint8_t, 16> expected = {0, 255, 51, 102, 153, 204, 0, 255,
+                                                   0, 255, 51, 102, 153, 204, 0, 255};
     std::array<std::uint8_t, 64> out{};
     decodeBc3Block(alpha.data(), colour.data(), out.data());
-    CHECK(out[3] == 255); // index 7
-    CHECK(out[4 + 3] == 0);
-    CHECK(out[8 + 3] == 0);
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        CHECK(out[i * 4 + 3] == expected[i]);
+    }
 }
 
 TEST_CASE("dxt: BC3 alpha interpolation divides by 7 and 5") {

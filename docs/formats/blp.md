@@ -89,11 +89,13 @@ independent BLP decoder over the client credits textures (see "Verifying a decod
    are colour - the reverse of the standard D3D block layout. BC1 blocks are 8 bytes and are all
    colour. Swapping the halves still yields plausible-looking colours, because they are the alpha
    bytes reinterpreted, but the image is noise.
-2. **Index bit order is not uniform.** The BC1/2/3 *colour* indices (colour half bytes 4-7) are
-   least-significant-first: pixel 0 takes the lowest two bits. The BC2 alpha nibbles and the
-   BC3/BC4/BC5 alpha indices are **also** least-significant-first, with the BC2 nibble pair read
-   low nibble first. Several published descriptions claim the alpha is most-significant-first;
-   that is wrong for these files, and the mistake is silent because the image still decodes.
+2. **Every index field is least-significant-first**, including alpha. The BC1/2/3 *colour* indices
+   (colour half bytes 4-7) put pixel 0 in the lowest two bits; the BC2 alpha nibbles are read
+   low-nibble-first; the BC3/BC4/BC5 alpha indices are read from the low end of the 48-bit field.
+   Several published descriptions (and an earlier draft of AGENTS.md) claim the alpha is
+   most-significant-first. That is wrong for these files, and the mistake is silent because the
+   image still decodes — it just has scrambled alpha. Measured against Pillow over 20 DXT5
+   textures (135 424 pixels): **LSB-first matches 100% of pixels, MSB-first only 71.9%**.
 3. **BC2/BC3 always use the four-colour ramp.** The "colour 3 is transparent black" three-colour
    mode is BC1-only, selected when `c0 <= c1`. Because BC2/BC3 store alpha separately it does not
    apply to them even when the endpoints compare that way.
@@ -131,6 +133,19 @@ intentional difference (565 expansion). Every DXT texture in `Interface\GLUES\CR
 
 Note that `owtool` re-mounts all 16 archives on every invocation (about 5 s in a release build), so
 use `blp scan <mask>` for anything that touches many files, or extract in bulk first.
+
+### How this decoder got wrong twice, and what caught it
+
+The first implementation used textbook S3TC (colour half first) and produced noise. Fixing it with a
+hand-written Python reference decoder then pushed the alpha index order the *wrong* way, because that
+reference was written from the same misremembering. Two rules came out of it:
+
+- **Never use a reference you wrote yourself to settle a format question.** Use a second real
+  implementation. Pillow's `PIL.BlpImagePlugin` is the one that finally settled it.
+- **A wrong bit order still decodes**, so "it looks like an image" proves nothing. Compare pixels
+  against the reference and let the numbers decide.
+- Pillow is authoritative for *alpha* and for block layout, but not for *colour*: it truncates the
+  5/6-bit expansion where the spec and the hardware replicate the high bits. Keep the two separate.
 
 ## GPU path
 
