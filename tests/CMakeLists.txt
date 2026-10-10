@@ -3,6 +3,7 @@
 add_executable(ow_tests
     main.cpp
     vfs_test.cpp
+    adt_test.cpp
     blp_test.cpp
     capture_test.cpp
     dbc_test.cpp

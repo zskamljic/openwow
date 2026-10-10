@@ -1,4 +1,5 @@
 add_library(ow_formats STATIC
+    src/adt.cpp
     src/blp.cpp
     src/decode.cpp
     src/dxt.cpp

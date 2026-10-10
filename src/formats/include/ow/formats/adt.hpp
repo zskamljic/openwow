@@ -1,0 +1,75 @@
+#pragma once
+
+// WDT (map tile table) and ADT (terrain tile) parsing for 3.3.5a. docs/formats/adt.md.
+//
+// Coordinates are WoW world coordinates as stored: x = north, y = west, z = up. A map is
+// 64x64 tiles of 533.33 yards; tile (tx, ty) from "Map_tx_ty.adt" spans
+// x in [(32-ty-1)*T, (32-ty)*T], y in [(32-tx-1)*T, (32-tx)*T].
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ow::formats {
+
+inline constexpr float kTileSize = 1600.0f / 3.0f;   // 533.333 yards
+inline constexpr float kChunkSize = kTileSize / 16.0f; // 33.333 yards
+inline constexpr float kUnitSize = kChunkSize / 8.0f;  // 4.1667 yards between outer vertices
+inline constexpr int kChunkVertices = 9 * 9 + 8 * 8;  // 145: 9 outer rows of 9 + 8 inner rows of 8
+
+struct WdtFile {
+    std::uint32_t flags = 0;               // MPHD flags
+    std::array<std::uint32_t, 64 * 64> tiles{}; // MAIN flags, indexed [ty * 64 + tx]; bit 0 = ADT exists
+    std::string globalWmo;                 // MWMO: set for WMO-only maps (instances)
+
+    bool hasTile(int tx, int ty) const { return (tiles[static_cast<std::size_t>(ty * 64 + tx)] & 1) != 0; }
+    // MPHD flag 0x4: alpha maps are 8-bit (4096 bytes per layer) instead of 4-bit.
+    bool bigAlpha() const { return (flags & 0x4) != 0; }
+};
+
+struct AdtLayer {
+    std::uint32_t textureId = 0; // index into AdtFile::textures
+    std::uint32_t flags = 0;     // 0x100 uses alpha map, 0x200 compressed alpha, 0x40 animated …
+    std::uint32_t alphaOffset = 0;
+    std::uint32_t effectId = 0;
+};
+
+struct AdtChunk {
+    std::uint32_t flags = 0; // 0x1 has MCSH, 0x8000 "do not fix alpha map" …
+    std::uint32_t indexX = 0, indexY = 0;
+    std::uint32_t areaId = 0;
+    std::uint16_t holes = 0;           // 4x4 low-resolution hole mask
+    std::array<float, 3> position{};   // corner with the highest x and y; z is the height base
+    std::array<float, kChunkVertices> heights{};               // relative to position[2]
+    // World-space (x, y, z); 127 = 1.0. Verified against height-derived normals on 32_48
+    // (wowdev.wiki documents x, z, y; the 12340 data disagrees).
+    std::array<std::array<std::int8_t, 3>, kChunkVertices> normals{};
+    std::vector<AdtLayer> layers;                              // up to 4
+    // One 64x64 alpha map per layer (layer 0 is implicitly opaque and gets all 255s).
+    std::vector<std::array<std::uint8_t, 64 * 64>> alpha;
+    std::optional<std::array<std::uint8_t, 64 * 64>> shadow;  // 0 or 255 per texel
+
+    // World position of vertex `i` (0..144) in the 9/8 alternating layout.
+    std::array<float, 3> vertexPosition(int i) const;
+};
+
+struct AdtFile {
+    std::vector<std::string> textures; // MTEX
+    std::vector<AdtChunk> chunks;      // 256, ordered by MCIN (row-major by indexY, indexX)
+};
+
+std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes);
+std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha);
+
+// MPQ path of a map's WDT / ADT tile.
+std::string wdtPath(std::string_view mapDirectory);
+std::string adtPath(std::string_view mapDirectory, int tx, int ty);
+
+// Tile containing world position (x, y).
+std::pair<int, int> tileAt(float x, float y);
+
+} // namespace ow::formats
