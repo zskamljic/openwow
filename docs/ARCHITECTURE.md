@@ -1,0 +1,78 @@
+# Architecture
+
+## Strategy: hybrid
+
+The original client is our **specification**. We use it in two ways:
+
+1. **Native client (the product).** A fresh C++23 engine, built subsystem by subsystem. Each subsystem
+   is designed from what we learn about the original (reverse engineering, plus public documentation),
+   and is then checked against the original.
+2. **Hook track (instrumentation and in-place verification).** `hook/` builds a 32-bit Windows DLL and
+   a launcher with mingw. The launcher starts the original `Wow.exe` under Wine and injects the DLL.
+   Nothing is written into the client directory. The DLL can:
+   - trace: log packets (before encryption), Lua API calls, CVar reads, file opens and selected functions;
+   - capture: dump D3D9 frames for visual comparison, and dump in-memory structures;
+   - replace: detour a *pure-logic* original function (formulas, parsers, lookups) to a build of our
+     code, so we can check it inside the real game. The replacement code is our cross-compiled module
+     code behind a thin adapter. Our modules must not depend on the original's memory layouts.
+
+   Rendering, the object model and other layout-heavy subsystems are **not** swapped in-process.
+   Doing so would tie the new code to 32-bit MSVC layouts and D3D9.
+
+## Process model and threading (target)
+
+- Main thread: OS events (SDL3), input, game simulation tick, UI (Lua is single-threaded, like the original).
+- Render thread: records Vulkan command buffers from a per-frame immutable snapshot.
+- Loader pool: async file I/O plus decode (MPQ → BLP/M2/WMO/ADT parse → GPU upload staging).
+- Network thread: socket I/O, header crypto; delivers decoded packets to the main thread through a queue.
+- Audio: SDL3 audio stream fed by our mixer.
+
+## Module map
+
+| Module | Path | Purpose | Original counterpart |
+|---|---|---|---|
+| core | `src/core` | logging, asserts, memory, time, threading, CVars, config (`WTF/Config.wtf`) | Storm (S*), `CVar`, `OsTime` |
+| vfs | `src/vfs` | MPQ chain, path normalisation | `SFile*` (Storm) |
+| db | `src/db` | DBC/DB2 loading, typed record schemas for 12340 | `WowClientDB<T>` |
+| formats | `src/formats` | BLP, M2/skin/anim, WMO, ADT/WDT/WDL, ZMP, LIT … parsers | `CMap`, `CM2Model`, … |
+| net | `src/net` | auth (SRP6 / grunt), realm list, world socket, packet buffers | `ClientConnection`, `NetClient`, `CDataStore` |
+| gx | `src/gx` | rendering abstraction plus Vulkan backend, shaders | `CGxDevice` |
+| world | `src/world` | map streaming, terrain, liquids, sky/lighting, culling | `CWorld`, `CMap`, `CMapArea`, `CMapChunk` |
+| model | `src/model` | M2 animation, particles, ribbons, attachments | `CM2Model`, `CM2Shared` |
+| object | `src/object` | object manager, update fields, units/players/gameobjects | `ClntObjMgr`, `CGObject_C`, `CGUnit_C`, … |
+| ui | `src/ui` | widget engine (frames, textures, fontstrings …), FrameXML/GlueXML loader, layout | `CSimpleFrame`, `CLayoutFrame`, `CSimpleTop` |
+| script | `src/script` | Lua 5.1 (WoW-patched) VM, Lua API bindings, events, taint/secure | `FrameScript_*` |
+| audio | `src/audio` | sound kits, music, ambience, 3D positional mixing | `SI3` (FMOD wrapper) |
+| game | `src/game` | spells, movement, camera, input bindings, combat log, chat … | `CGGameUI`, `CGPlayer_C`, `Spell_C`, … |
+| app | `src/app` | the `openwow` executable: glue screens → world | `ClientServices`, `CGlueMgr` |
+| tools | `src/tools` | `owtool` and other developer tools | |
+
+Each module is a static library `ow_<module>`, alias `ow::<module>`, with public headers in
+`src/<module>/include/ow/<module>/`. A module may only depend on modules above it in this table,
+roughly speaking. Keep the graph acyclic.
+
+## Dependencies
+
+| Library | Use | Source |
+|---|---|---|
+| SDL3 | window, input, audio device, gamepad | system |
+| Vulkan (Headers + volk + VMA) | renderer | FetchContent (pinned) |
+| StormLib | MPQ reading | FetchContent (pinned) |
+| Lua 5.1.5 | UI scripting; WoW modifies it (taint, `bit` lib, extra string functions) | vendored in `third_party/lua51` (patched) |
+| FreeType | font rendering (the original also uses FreeType) | system |
+| zlib, bzip2 | MPQ decompression | system |
+| OpenSSL (libcrypto) | SRP6 bignums, SHA1, HMAC, RC4 | system |
+| doctest | unit tests | FetchContent |
+
+Policy: prefer small, well-maintained, permissively licensed libraries. Ask the user before adding a
+heavyweight one. No license has been chosen for openwow yet, so **don't copy code from other
+projects**. Using libraries is fine.
+
+## Performance principles
+
+- Never block the main thread on I/O; stream everything.
+- Batch draws: the original is draw-call-bound under D3D9, so we bin by pipeline/material and use instancing
+  for doodads and M2s, plus bindless or descriptor-indexed textures.
+- Avoid per-frame heap allocations; use frame arenas and pooled objects.
+- Measure with the same scenes in the original (Dalaran, Orgrimmar, Wintergrasp) and keep a perf log in
+  `docs/perf.md`.

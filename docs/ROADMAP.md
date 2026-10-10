@@ -1,0 +1,94 @@
+# Roadmap
+
+Status per component: `—` not started · `wip` in progress · `basic` works for common cases ·
+`parity` matches the original (verified) · `n/a`.
+
+Milestones are ordered by dependency. Within a milestone, items can be worked on in parallel.
+The live, fine-grained task list is kept by the agents. This file is the durable overview, so update it
+when a component changes status.
+
+## M0: Infrastructure
+
+| Component | Status | Notes |
+|---|---|---|
+| Repo, CMake, presets, doctest | basic | C++23, GCC 16 / Clang |
+| AzerothCore test-server scripts | basic | `tools/server.sh`; account `openwow`/`openwow` (GM 3) |
+| Run original client under Wine without writing to it | basic | `tools/run-original.sh` overlay dir |
+| Hook launcher plus DLL (mingw, injection, logging) | — | |
+| Hook: packet logger (pre-crypto, both directions) | — | |
+| Hook: frame capture (screenshots on GNOME Wayland don't work otherwise) | — | |
+| Ghidra symbol import/export scripts | — | `re/ghidra/` |
+
+## M1: Data foundations
+
+| Component | Status | Notes |
+|---|---|---|
+| MPQ VFS (archive chain) | basic | archive order needs RE verification; listing is slow (31 s on 16 MPQs) |
+| CVars plus `WTF/Config.wtf` | — | |
+| DBC loader plus 12340 schemas (all 246 DBCs) | — | |
+| BLP1/BLP2 decoding | — | |
+| Locale/string handling (GlobalStrings, `.lua` locale) | — | |
+
+## M2: Network (headless first)
+
+| Component | Status | Notes |
+|---|---|---|
+| Auth: logon challenge/proof (SRP6), reconnect | — | |
+| Realm list | — | |
+| World socket: header crypt, SMSG_AUTH_CHALLENGE / CMSG_AUTH_SESSION, addon info | — | |
+| Character enum/create/delete | — | |
+| Enter world, update object parsing (create/values/movement/out-of-range) | — | |
+| `owbot` headless client: logs in, enters world, prints events | — | integration test against the local server |
+| Warden handling | — | server has Warden enabled (log-only); needs a decision |
+
+## M3: Rendering
+
+| Component | Status | Notes |
+|---|---|---|
+| Window plus Vulkan device, swapchain, frame pacing | — | |
+| Shaders and material system | — | |
+| WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | — | |
+| Liquids (MH2O, MCLQ, WMO liquids) | — | |
+| WMO (groups, portals, batches, vertex colours, doodad sets) | — | |
+| M2 static then animated (bones, skins, texture animations) | — | |
+| Particles, ribbons | — | |
+| Sky, light, fog (Light*.dbc, LightParams, skyboxes) | — | |
+| Weather, ground effects (detail doodads), shadows, projected textures | — | |
+| WDL far terrain, minimap | — | |
+
+## M4: UI engine
+
+| Component | Status | Notes |
+|---|---|---|
+| Lua 5.1 (WoW-patched) | — | |
+| FrameXML/GlueXML loader, templates, inheritance, virtual frames | — | |
+| Widget types (Frame, Button, Texture, FontString, EditBox, ScrollFrame, Slider, StatusBar, Model …) | — | |
+| Layout engine (anchors, scale, strata/levels), input routing | — | |
+| Fonts (FreeType, outlines, shadows) | — | |
+| Glue screens: login, realm list, character select/create | — | |
+| Lua API: glue | — | |
+| Lua API: in-game (~2000 functions) and events | — | track coverage in `docs/re/lua-api.md` |
+| Addon loading, SavedVariables, taint/secure templates | — | |
+
+## M5: World and gameplay
+
+| Component | Status | Notes |
+|---|---|---|
+| Object manager, units, players, gameobjects, items, containers | — | |
+| Movement (local plus remote interpolation, splines, transports) | — | |
+| Collision (terrain/WMO/M2), camera, click-to-move | — | |
+| Character models: customisation, equipment, mounts | — | |
+| Spells: casting, auras, cooldowns, visuals (SpellVisualKit) | — | |
+| Combat, combat log, threat display | — | |
+| Chat, channels, social, guild, groups/raids | — | |
+| Quests, gossip, vendors, trainers, mail, auction house, bank | — | |
+| LFG, battlegrounds, arenas, calendar, achievements | — | |
+| Vehicles, phasing, cinematics/movies | — | |
+
+## M6: Audio and polish
+
+| Component | Status | Notes |
+|---|---|---|
+| Sound kits, music, ambience, zone music, 3D sound | — | |
+| Options, keybindings, macros | — | |
+| Performance parity measurements | — | `docs/perf.md` |

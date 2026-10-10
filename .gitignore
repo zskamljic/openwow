@@ -1,0 +1,54 @@
+# --- Build output -----------------------------------------------------------
+/build/
+/build-*/
+/out/
+compile_commands.json
+.cache/
+
+# --- Local reverse-engineering caches (Ghidra projects, rea snapshots) -------
+/.re-cache/
+
+# --- Never commit game assets or binaries -----------------------------------
+*.MPQ
+*.mpq
+*.exe
+*.dll
+*.dbc
+*.blp
+*.m2
+*.wmo
+*.adt
+*.wdt
+*.wdl
+*.skin
+*.anim
+/extracted/
+/captures/
+
+# --- AI agent instructions & coordination (kept local, never committed) -----
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+/.agentwork/
+.claude/
+.opencode/
+opencode.json
+opencode.jsonc
+.agent/
+.agents/
+.gemini/
+.antigravity/
+.cursor/
+.cursorrules
+.windsurfrules
+.github/copilot-instructions.md
+.codex/
+.aider*
+
+# --- Editors / OS -----------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

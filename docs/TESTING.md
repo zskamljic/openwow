@@ -1,0 +1,52 @@
+# Testing
+
+## Unit tests
+
+```sh
+cmake --build --preset debug && ctest --preset debug
+OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal ctest --preset debug   # plus data-backed tests
+```
+
+Data-backed tests use `ow::test::clientDir()` (`tests/test_env.hpp`) and skip when the variable is unset.
+
+## Local server (AzerothCore)
+
+Installed at `~/git/cpp/azerothcore-wotlk/build/install`, with MariaDB running as a system service.
+It includes the playerbots module (about 100 bot accounts), which adds roughly 45 s to world startup.
+
+```sh
+tools/server.sh start && tools/server.sh wait     # auth :3724, world :8085, realm "AzerothCore"
+tools/server.sh cmd "account create NAME PASS"    # run a console command
+tools/server.sh log world 50                      # last 50 console lines
+tools/server.sh stop
+```
+
+- Test account: **`openwow` / `openwow`**, GM level 3. Create more with `cmd` if you need parallel sessions.
+- Do not change server config or the databases (beyond test accounts and characters) without the user's approval.
+- **Warden** is enabled (`Warden.Enabled = 1`, `ClientCheckFailAction = 0` = log only,
+  `ClientResponseDelay = 600`). A client that never answers Warden may be kicked after the response delay.
+  How openwow handles this is an open decision (see the roadmap).
+
+## Original client under Wine
+
+```sh
+tools/run-original.sh                 # runs from .re-cache/client-run (overlay; install stays untouched)
+tools/run-original.sh --hook build/hook/hook/dll/openwow_hook.dll   # once the hook exists
+```
+
+The overlay symlinks everything from the read-only install, except `WTF Cache Logs Errors Screenshots
+Interface`, which are real copies. WTF settings: realmlist `localhost`, account name pre-filled.
+
+**Screenshots:** the desktop is GNOME on Wayland, so `grim`, `import` and `xdotool` cannot capture other
+windows. Until the hook can dump frames, use the in-game screenshot key (written to
+`.re-cache/client-run/Screenshots/`). Or run the game inside `gamescope --backend headless`
+(untested).
+
+## Comparing against the original
+
+- **Packets:** the hook packet logger (planned) writes both directions to `captures/` (gitignored).
+  The native client should produce byte-identical client packets for the same actions.
+- **Visuals:** capture the same camera position in both clients and diff the images. Record known
+  differences in the relevant `docs/re/*.md`.
+- **Logic:** for pure functions, the hook can call the original and our implementation with the same
+  inputs and log mismatches.

@@ -1,0 +1,8 @@
+# One directory per engine module; each builds a static library `ow_<module>`
+# with public headers under <module>/include/ow/<module>/.
+add_subdirectory(core)
+add_subdirectory(vfs)
+
+if(OPENWOW_BUILD_TOOLS)
+    add_subdirectory(tools/owtool)
+endif()
