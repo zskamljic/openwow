@@ -2,6 +2,7 @@ address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x00AC3F08	GlueScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	glue Lua API registration table; exact start/end not determined yet
 0x00AC8570	GameScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	in-game Lua API registration table (one of several); exact bounds TBD
+0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2

@@ -57,17 +57,18 @@ tools/run-original.sh                 # runs from .re-cache/client-run (overlay;
 tools/run-original.sh --hook          # inject this checkout's hook DLL (build preset `hook` first)
 ```
 
-The overlay symlinks everything from the read-only install, except `WTF Cache Logs Errors Screenshots
-Interface`, which are real copies. WTF settings: realmlist `localhost`, account name pre-filled.
+The overlay symlinks everything from the read-only install, except `WTF Cache Logs Errors Screenshots`, which
+are real copies, and `Interface`, which starts empty (vanilla UI, no third-party addons). WTF settings: realmlist `localhost`, account name pre-filled.
+
+**Seeing it:** `tools/orig-capture.sh out.png` saves the next frame (hook `capture` group).
 
 **Driving it without a GUI:** with `--hook`, `tools/orig-lua.sh '<lua>'` runs Lua inside the original client
-(e.g. `DefaultServerLogin("openwow", "openwow")`, then `SelectCharacter(1); EnterWorld()`). See docs/re/hook.md.
+(e.g. `DefaultServerLogin("openwow", "openwow")`, then `CharSelectEnterWorldButton:Click()`). Verify with a capture
+or `mariadb -uacore -pacore -N -e "select online from acore_characters.characters where name='Owbot'"`. See docs/re/hook.md.
 World packets are captured to `captures/*.owpk`; read them with `owtool pkt dump`.
 
 **Screenshots:** the desktop is GNOME on Wayland, so `grim`, `import` and `xdotool` cannot capture other
-windows. Until the hook can dump frames, use the in-game screenshot key (written to
-`.re-cache/client-run/Screenshots/`). Or run the game inside `gamescope --backend headless`
-(untested).
+windows. Use the hook (`tools/orig-capture.sh`).
 
 ## Comparing against the original
 

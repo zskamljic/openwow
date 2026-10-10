@@ -34,6 +34,9 @@ Enumerating its callers gives the full opcode → handler map (T-0005).
 
 ## Observed login sequence (capture 2026-10-10, AzerothCore, Warden on)
 
+(Captures taken before the idle-logout fix in docs/re/hook.md end with the client sending `CMSG_LOGOUT_REQUEST`
+~0.4 s after `SMSG_LOGIN_VERIFY_WORLD`. That is an artefact of automation, not normal behaviour.)
+
 `CMSG_AUTH_SESSION` → Warden exchange (`SMSG/CMSG_WARDEN_DATA` ×3) → `SMSG_AUTH_RESPONSE` → `SMSG_ADDON_INFO`
 → `SMSG_CLIENTCACHE_VERSION`, `SMSG_TUTORIAL_FLAGS` → `CMSG_READY_FOR_ACCOUNT_DATA_TIMES`, `CMSG_CHAR_ENUM`,
 `CMSG_REALM_SPLIT` → `SMSG_ACCOUNT_DATA_TIMES`, `SMSG_REALM_SPLIT`, `SMSG_CHAR_ENUM`.

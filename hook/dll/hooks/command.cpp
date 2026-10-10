@@ -11,7 +11,9 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -26,6 +28,16 @@ const auto kFrameScriptExecute = reinterpret_cast<FrameScriptExecuteFn>(0x008192
 // lua_State* of the FrameScript VM (null until the UI is initialised).
 auto* const kLuaState = reinterpret_cast<void* const*>(0x00D3F78C);
 
+// Idle logout: the game logs out with IDLE_MESSAGE when OsGetAsyncTimeMs() minus the last
+// input-event time exceeds 30 minutes (FUN_0052AF40). Input handlers (FUN_004943C0 …)
+// store the event time at 0x00B499A4. Automation never produces input, so the first
+// frame in the world would already be "idle" (the clock counts from boot). We refresh
+// it on every poll unless OW_ALLOW_IDLE=1.
+using OsGetAsyncTimeMsFn = std::uint32_t(__cdecl*)();
+const auto kOsGetAsyncTimeMs = reinterpret_cast<OsGetAsyncTimeMsFn>(0x0086AE20);
+auto* const kLastInputTime = reinterpret_cast<volatile std::uint32_t*>(0x00B499A4);
+bool s_preventIdle = true;
+
 constexpr const char* kCommandFile = "ow-cmd.lua";
 constexpr DWORD kPollIntervalMs = 200;
 
@@ -35,6 +47,7 @@ DWORD s_mainThread = 0;
 DWORD s_lastPoll = 0;
 
 void pollCommands() {
+    if (s_preventIdle) *kLastInputTime = kOsGetAsyncTimeMs();
     if (*kLuaState == nullptr) return;
     std::string code;
     {
@@ -63,6 +76,7 @@ BOOL WINAPI peekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) 
 // `mainThreadId` is the game's main thread (still suspended while hooks are installed).
 bool installCommandHooks(DWORD mainThreadId) {
     s_mainThread = mainThreadId;
+    if (const char* env = std::getenv("OW_ALLOW_IDLE"); env && *env == '1') s_preventIdle = false;
     std::remove(kCommandFile); // never run a stale command from a previous session
     LoadLibraryW(L"user32.dll"); // imported by Wow.exe anyway; make sure it is mapped before hooking
     return hooks::attachApi("user32!PeekMessageA", L"user32", "PeekMessageA", &peekMessageA, &s_peekMessageA);

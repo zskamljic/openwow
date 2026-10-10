@@ -4,6 +4,8 @@
 # WoW writes WTF/, Cache/, Logs/, Errors/ and Screenshots/ into its own directory,
 # so we run it from an overlay directory: every top-level item of the install is
 # symlinked, except those writable directories, which are real local copies.
+# Interface/ starts EMPTY (no third-party addons) so the reference client is vanilla;
+# pass --user-addons on first creation of the overlay to copy the install's Interface/.
 #
 #   tools/run-original.sh [--hook [DLL]] [-- extra Wow.exe args]
 #     --hook without a path uses build/hook/hook/openwow_hook.dll of this checkout.
@@ -20,12 +22,14 @@ RUN=${OW_RUN_DIR:-$REPO/.re-cache/client-run}
 WRITABLE=(WTF Cache Logs Errors Screenshots Interface)
 
 hook=""
+userAddons=0
 args=()
 while (($#)); do
     case $1 in
     --hook)
         if [[ ${2:-} == *.dll ]]; then hook=$(realpath "$2"); shift 2
         else hook=$CHECKOUT/build/hook/hook/openwow_hook.dll; shift; fi ;;
+    --user-addons) userAddons=1; shift ;;
     --) shift; args+=("$@"); break ;;
     *) args+=("$1"); shift ;;
     esac
@@ -35,7 +39,9 @@ mkdir -p "$RUN"
 for item in "$SRC"/* "$SRC"/.rsrc; do
     name=$(basename "$item")
     [[ -e $RUN/$name || -L $RUN/$name ]] && continue
-    if printf '%s\n' "${WRITABLE[@]}" | grep -qx "$name"; then
+    if [[ $name == Interface && $userAddons == 0 ]]; then
+        mkdir -p "$RUN/Interface/AddOns"   # vanilla UI
+    elif printf '%s\n' "${WRITABLE[@]}" | grep -qx "$name"; then
         cp -r "$item" "$RUN/$name"     # first run: seed with the user's settings
     else
         ln -s "$item" "$RUN/$name"

@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <string>
 
 namespace owhook {
 namespace {
@@ -79,29 +80,65 @@ private:
 CaptureWriter g_capture;
 
 // NetClient::Send(CDataStore* msg)
-using SendFn = void(__fastcall*)(void* self, void* edx, CDataStore* msg); // == __thiscall(self, msg)
+// Return values are passed through as int even where the decompiler says void: whatever the
+// original leaves in EAX may be consumed by callers (ProcessMessage tail-calls the opcode
+// handler, so it returns the handler's result). Dropping it broke world login (2026-10-10).
+using SendFn = int(__fastcall*)(void* self, void* edx, CDataStore* msg); // == __thiscall(self, msg)
 SendFn s_send = nullptr;
 
-void __fastcall send(void* self, void* /*edx*/, CDataStore* msg) {
+// Opcodes whose sender we want to identify: logs a return-address backtrace when sent.
+// Comma-separated hex list in $OW_TRACE_OPCODES (e.g. "4B" for CMSG_LOGOUT_REQUEST).
+bool traced(std::uint32_t opcode) {
+    const char* env = std::getenv("OW_TRACE_OPCODES");
+    if (!env) return false;
+    for (const char* p = env; *p;) {
+        char* end = nullptr;
+        const auto v = std::strtoul(p, &end, 16);
+        if (end == p) break;
+        if (v == opcode) return true;
+        p = *end ? end + 1 : end;
+    }
+    return false;
+}
+
+// Wow.exe is built without frame pointers, so scan the stack for values that point into
+// its .text section: a heuristic list of likely return addresses (innermost first).
+void logBacktrace(std::uint32_t opcode) {
+    constexpr std::uintptr_t kTextBegin = 0x00401000, kTextEnd = 0x009DE3B3;
+    const auto* sp = static_cast<const std::uintptr_t*>(__builtin_frame_address(0));
+    std::string text;
+    int found = 0;
+    for (int i = 0; i < 2048 && found < 24; ++i) {
+        const auto v = sp[i];
+        if (v >= kTextBegin && v < kTextEnd) {
+            text += std::format(" {:#010x}", v);
+            ++found;
+        }
+    }
+    log::print("packets: send {:#x} stack scan:{}", opcode, text);
+}
+
+int __fastcall send(void* self, void* /*edx*/, CDataStore* msg) {
     if (msg && msg->size >= msg->read + 4) {
         std::uint32_t opcode = 0;
         std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
         g_capture.write(0, opcode, dataAt(*msg, msg->read + 4), msg->size - msg->read - 4);
+        if (traced(opcode)) logBacktrace(opcode);
     }
-    s_send(self, nullptr, msg);
+    return s_send(self, nullptr, msg);
 }
 
 // NetClient::ProcessMessage(u32 unknown, CDataStore* msg, int unknown2)
-using ProcessMessageFn = void(__fastcall*)(void* self, void* edx, std::uint32_t a, CDataStore* msg, int b);
+using ProcessMessageFn = int(__fastcall*)(void* self, void* edx, std::uint32_t a, CDataStore* msg, int b);
 ProcessMessageFn s_processMessage = nullptr;
 
-void __fastcall processMessage(void* self, void* /*edx*/, std::uint32_t a, CDataStore* msg, int b) {
+int __fastcall processMessage(void* self, void* /*edx*/, std::uint32_t a, CDataStore* msg, int b) {
     if (msg && msg->size >= msg->read + 2) {
         std::uint16_t opcode = 0;
         std::memcpy(&opcode, dataAt(*msg, msg->read), 2);
         g_capture.write(1, opcode, dataAt(*msg, msg->read + 2), msg->size - msg->read - 2);
     }
-    s_processMessage(self, nullptr, a, msg, b);
+    return s_processMessage(self, nullptr, a, msg, b);
 }
 
 } // namespace

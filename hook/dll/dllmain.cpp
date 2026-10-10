@@ -9,21 +9,42 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 
 namespace owhook {
 bool installFileIoHooks();
 bool installPacketHooks();
+bool installCaptureHooks();
 bool installCommandHooks(DWORD mainThreadId);
 } // namespace owhook
 
 namespace {
 
-// Hook groups installed at startup. Each returns false on failure.
-using InstallFn = bool (*)();
-constexpr InstallFn kInstallers[] = {
-    owhook::installFileIoHooks,
-    owhook::installPacketHooks,
+// Hook groups installed at startup. Each returns false on failure. A group can be
+// skipped with OW_HOOK_DISABLE=name[,name...] (e.g. to bisect a misbehaving hook).
+struct Installer {
+    const char* name;
+    bool (*install)();
 };
+constexpr Installer kInstallers[] = {
+    {"file_io", owhook::installFileIoHooks},
+    {"packets", owhook::installPacketHooks},
+    {"capture", owhook::installCaptureHooks},
+};
+
+bool disabled(const char* name) {
+    const char* env = std::getenv("OW_HOOK_DISABLE");
+    if (!env) return false;
+    std::string_view list(env), want(name);
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        if (list.substr(0, comma) == want) return true;
+        if (comma == std::string_view::npos) break;
+        list.remove_prefix(comma + 1);
+    }
+    return false;
+}
 
 } // namespace
 
@@ -36,10 +57,14 @@ extern "C" __declspec(dllexport) DWORD WINAPI OwHookInit(void* param) {
     log::print("openwow hook loaded");
     if (!verifyHostModule()) return 2;
     if (!hooks::initialize()) return 3;
-    for (auto install : kInstallers) {
-        if (!install()) return 4;
+    for (const auto& installer : kInstallers) {
+        if (disabled(installer.name)) {
+            log::print("hook group {} disabled by OW_HOOK_DISABLE", installer.name);
+            continue;
+        }
+        if (!installer.install()) return 4;
     }
-    if (!installCommandHooks(mainThreadId)) return 4;
+    if (!disabled("command") && !installCommandHooks(mainThreadId)) return 4;
     if (!hooks::enableAll()) return 5;
     log::print("init complete, resuming game");
     return 0;

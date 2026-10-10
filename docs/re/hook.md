@@ -58,7 +58,8 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 |---|---|---|
 | file_io | `kernel32!CreateFileA` | logs every file the client opens (MPQs, WTF, Cache, logs) |
 | packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md) |
-| command | `user32!PeekMessageA` (main thread only) | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh` |
+| command | `user32!PeekMessageA` (main thread only) | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`. Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
+| capture | `IDirect3DDevice9::Present` (vtable slot 17 of a throwaway device; DXVK 1.10.3 in the prefix) | on `ow-capture.req`, writes the back buffer as PPM. Use `tools/orig-capture.sh out.png` |
 
 ## Driving the original client without a GUI
 
@@ -66,11 +67,31 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 tools/server.sh start && tools/server.sh wait
 tools/run-original.sh --hook &              # wait ~15 s for the login screen
 tools/orig-lua.sh 'DefaultServerLogin("openwow", "openwow")'
-tools/orig-lua.sh 'SelectCharacter(1); EnterWorld()'   # character "Owbot" exists on this account
+tools/orig-lua.sh 'CharSelectEnterWorldButton:Click()' # character "Owbot" exists on this account
+tools/orig-capture.sh /tmp/world.png                  # look at it
 owtool pkt dump captures/<latest>.owpk
 ```
 
-Lua errors from commands show up in the game's own error UI, not in the hook log. There is no result
+Lua errors from commands show up in the game's own error UI, not in the hook log (capture a frame to see them).
+Glue and game have different Lua APIs (e.g. `StopCinematic` exists only in game).
+
+### Pitfall: idle logout (found 2026-10-10)
+Without real input, the client logged out ~0.15 s after every world login (it sent `CMSG_LOGOUT_REQUEST` itself).
+Cause: `CGGameUI_UpdateTimers` (`0x0052AF40`) logs out with `IDLE_MESSAGE` when
+`OsGetAsyncTimeMs()` (`0x0086AE20`, counts from OS boot) minus `g_lastInputEventTime` (`0x00B499A4`, set only by
+input events) exceeds 30 minutes, which is immediately true when nothing has ever been typed. The command hook
+now refreshes `g_lastInputEventTime` on every poll. It was found by logging a stack scan for an outgoing opcode:
+`OW_TRACE_OPCODES=4B` (hex list) makes the packets hook log likely return addresses when that opcode is sent.
+
+## Environment switches
+
+| Variable | Effect |
+|---|---|
+| `OW_HOOK_DISABLE=a,b` | skip hook groups (`file_io`, `packets`, `capture`, `command`) |
+| `OW_TRACE_OPCODES=4B,…` | log a stack scan whenever these client opcodes are sent |
+| `OW_ALLOW_IDLE=1` | let the client idle-logout normally |
+| `OW_CAPTURE_DIR` | where `.owpk` captures go (run-original.sh sets `<repo>/captures`) |
+| `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) | There is no result
 channel back yet (idea: register an `OwPrint` C function that writes to the hook log).
 
 ## Observations

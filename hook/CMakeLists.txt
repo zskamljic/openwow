@@ -27,7 +27,8 @@ add_library(openwow_hook SHARED
     dll/module_check.cpp
     dll/hooks/file_io.cpp
     dll/hooks/packets.cpp
-    dll/hooks/command.cpp)
+    dll/hooks/command.cpp
+    dll/hooks/capture.cpp)
 set_target_properties(openwow_hook PROPERTIES PREFIX "")
 target_include_directories(openwow_hook PRIVATE dll)
 target_link_libraries(openwow_hook PRIVATE minhook)
