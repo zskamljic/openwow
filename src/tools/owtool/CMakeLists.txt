@@ -1,3 +1,3 @@
 add_executable(owtool main.cpp)
-target_link_libraries(owtool PRIVATE ow::core ow::vfs)
+target_link_libraries(owtool PRIVATE ow::core ow::vfs ow::net)
 openwow_target_warnings(owtool)

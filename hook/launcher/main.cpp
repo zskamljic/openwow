@@ -109,10 +109,12 @@ int wmain(int argc, wchar_t** argv) {
         return fail("LoadLibraryW in target failed", 106);
     VirtualFreeEx(process.get(), remotePath, 0, MEM_RELEASE);
 
-    // 2) OwHookInit(nullptr) in the target; returns 0 on success.
+    // 2) OwHookInit(mainThreadId) in the target; returns 0 on success.
     auto* remoteInit = reinterpret_cast<LPTHREAD_START_ROUTINE>(static_cast<std::uintptr_t>(remoteModule) + initOffset);
     DWORD initResult = 1;
-    if (!callRemote(process.get(), remoteInit, nullptr, initResult)) return fail("OwHookInit did not complete", 107);
+    auto* mainThreadId = reinterpret_cast<void*>(static_cast<std::uintptr_t>(pi.dwThreadId));
+    if (!callRemote(process.get(), remoteInit, mainThreadId, initResult))
+        return fail("OwHookInit did not complete", 107);
     if (initResult != 0) {
         std::println(stderr, "owlaunch: OwHookInit failed with code {} (see openwow-hook.log)", initResult);
         TerminateProcess(process.get(), 1);

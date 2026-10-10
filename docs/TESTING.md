@@ -21,7 +21,8 @@ tools/server.sh log world 50                      # last 50 console lines
 tools/server.sh stop
 ```
 
-- Test account: **`openwow` / `openwow`**, GM level 3. Create more with `cmd` if you need parallel sessions.
+- Test account: **`openwow` / `openwow`**, GM level 3, with one character, **Owbot** (created 2026-10-10 through the
+  original client). Create more accounts with `cmd` if you need parallel sessions.
 - Do not change server config or the databases (beyond test accounts and characters) without the user's approval.
 - **Warden** is enabled by default (`Warden.Enabled = 1`, `ClientCheckFailAction = 0` = log only,
   `ClientResponseDelay = 600`). A client that never answers Warden may be kicked after the response delay.
@@ -40,6 +41,10 @@ tools/run-original.sh --hook          # inject this checkout's hook DLL (build p
 The overlay symlinks everything from the read-only install, except `WTF Cache Logs Errors Screenshots
 Interface`, which are real copies. WTF settings: realmlist `localhost`, account name pre-filled.
 
+**Driving it without a GUI:** with `--hook`, `tools/orig-lua.sh '<lua>'` runs Lua inside the original client
+(e.g. `DefaultServerLogin("openwow", "openwow")`, then `SelectCharacter(1); EnterWorld()`). See docs/re/hook.md.
+World packets are captured to `captures/*.owpk`; read them with `owtool pkt dump`.
+
 **Screenshots:** the desktop is GNOME on Wayland, so `grim`, `import` and `xdotool` cannot capture other
 windows. Until the hook can dump frames, use the in-game screenshot key (written to
 `.re-cache/client-run/Screenshots/`). Or run the game inside `gamescope --backend headless`
@@ -47,7 +52,7 @@ windows. Until the hook can dump frames, use the in-game screenshot key (written
 
 ## Comparing against the original
 
-- **Packets:** the hook packet logger (planned) writes both directions to `captures/` (gitignored).
+- **Packets:** the hook packet logger writes both directions to `captures/` (gitignored).
   The native client should produce byte-identical client packets for the same actions.
 - **Visuals:** capture the same camera position in both clients and diff the images. Record known
   differences in the relevant `docs/re/*.md`.

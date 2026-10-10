@@ -2,7 +2,8 @@
 # and are skipped when it is unset, so the suite always runs on a bare checkout.
 add_executable(ow_tests
     main.cpp
-    vfs_test.cpp)
-target_link_libraries(ow_tests PRIVATE ow::core ow::vfs doctest::doctest)
+    vfs_test.cpp
+    capture_test.cpp)
+target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::net doctest::doctest)
 openwow_target_warnings(ow_tests)
 add_test(NAME ow_tests COMMAND ow_tests)

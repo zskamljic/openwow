@@ -1,1 +1,10 @@
 address	name	status	signature	reimpl	notes
+0x0047B380	CDataStore::GetUInt16	named	CDataStore* __thiscall(CDataStore* this, uint16_t* out)		reads u16 at buffer[read-base], read += 2; bounds check via 0x0047B290. Layout evidence for re/types/datastore.h
+0x004DC260	GlueScript_DefaultServerLogin	named	int __cdecl(lua_State* L)		glue Lua table entry @ 0x00AC3F10 ("DefaultServerLogin")
+0x004DD490	GlueScript_RunScript	named	int __cdecl(lua_State* L)		glue Lua table entry @ 0x00AC4168; calls FrameScript_Execute(code, code, 0)
+0x00510B30	Script_RunScript	named	int __cdecl(lua_State* L)		game Lua table entry @ 0x00AC8578; calls FrameScript_Execute
+0x00631FE0	NetClient::ProcessMessage	named	void __thiscall(NetClient* this, uint32_t a, CDataStore* msg, int b)		reads u16 opcode then dispatches handler table this+0x53C[opcode] (opcode < 0x51F) with context this+0x19B8[opcode]; ret 0xC. Hooked by hook/dll/hooks/packets.cpp
+0x00632460	NetClient::HandleData	guess	int __thiscall(NetClient* this, uint32_t a, uint8_t* data, uint32_t size)		wraps decrypted packet bytes in a stack CDataStore (vtable 0x009E0E24, alloc=-1) and calls ProcessMessage when state(+0x534)==5
+0x00632B50	NetClient::Send	named	void __thiscall(NetClient* this, CDataStore* msg)		sends [read,size) when state(+0x534)==5; counters 0x00C5D628/0x00C5D62C; ret 4. Hooked by packets.cpp
+0x006B0B50	ClientServices::SendPacket	named	void __cdecl(CDataStore* msg)		NetClient::Send on global connection 0x00C79CF4; fatal error if null
+0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel

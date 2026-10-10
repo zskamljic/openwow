@@ -1,1 +1,10 @@
 address	name	status	type	notes
+0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
+0x00AC3F08	GlueScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	glue Lua API registration table; exact start/end not determined yet
+0x00AC8570	GameScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	in-game Lua API registration table (one of several); exact bounds TBD
+0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
+0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
+0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2
+0x00C5D638	g_netMessagesProcessed	guess	uint32_t	incremented in NetClient::ProcessMessage
+0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
+0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init

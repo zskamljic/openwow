@@ -64,7 +64,9 @@ Class-style names use `::` (Ghidra accepts them as namespaces).
 ## Tools
 
 ### rea (MCP / CLI)
-Registered for Claude Code, opencode and antigravity. CLI examples:
+Registered for Claude Code, opencode and antigravity. **Each CLI call re-analyses the exe (~4 min).** Prefer
+`tools/ghidra.sh q` for quick lookups. Use rea through MCP, where one session keeps its analysis, for deeper work.
+CLI examples:
 
 ```sh
 export GHIDRA_INSTALL_DIR=/opt/ghidra
@@ -79,11 +81,18 @@ Each new rea session re-imports and re-analyses the binary (**about 4 minutes** 
 questions in one session. rea annotations are not persisted between sessions, so **write findings to
 the TSV files**.
 
-### Ghidra (persistent project)
-`/opt/ghidra` (12.1.2). Keep projects in `.re-cache/ghidra/` (gitignored). Scripts in `re/ghidra/`
-import the symbol DB into a project and export new names from it (planned task). Ghidra projects lock:
-only one process may write a given project at a time. If you need your own copy, make one per agent
-(`.re-cache/ghidra/<agent>/`).
+### Ghidra (persistent project), the fast path
+The analysed project lives at `/home/zan/git/cpp/openwow-ghidra/openwow` (outside the repo, because Ghidra rejects
+paths containing dot-directories such as `.re-cache`). Create it once with `tools/ghidra.sh init` (~5 min).
+Query it read-only. Several agents may query at the same time, and each call takes ~6 s, so batch your commands:
+
+```sh
+tools/ghidra.sh q "strings NetClient" "xrefs 0x00a26cf4" "func 0x00632b50" "decompile 0x00632b50" \
+                  "disasm 0x00631fe0 20" "dwords 0x00ac4160 6" "callers 0x00819210" "rtti CGUnit"
+```
+
+Commands are documented at the top of `re/ghidra/Query.java`. Add new ones there. Names in the project are
+still Ghidra defaults (`FUN_…`); importing `re/symbols/*.tsv` into it is the rest of T-0004.
 
 ### Dynamic analysis
 - The hook DLL (see `docs/TESTING.md`) for packet logs, call tracing and frame capture.

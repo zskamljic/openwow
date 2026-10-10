@@ -8,8 +8,12 @@
 
 #include <windows.h>
 
+#include <cstdint>
+
 namespace owhook {
 bool installFileIoHooks();
+bool installPacketHooks();
+bool installCommandHooks(DWORD mainThreadId);
 } // namespace owhook
 
 namespace {
@@ -18,12 +22,15 @@ namespace {
 using InstallFn = bool (*)();
 constexpr InstallFn kInstallers[] = {
     owhook::installFileIoHooks,
+    owhook::installPacketHooks,
 };
 
 } // namespace
 
-// Returns 0 on success; any other value makes owlaunch abort the game.
-extern "C" __declspec(dllexport) DWORD WINAPI OwHookInit(void* /*unused*/) {
+// `param` carries the game's main thread id (still suspended). Returns 0 on success;
+// any other value makes owlaunch abort the game.
+extern "C" __declspec(dllexport) DWORD WINAPI OwHookInit(void* param) {
+    const auto mainThreadId = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(param));
     using namespace owhook;
     if (!log::open()) return 1;
     log::print("openwow hook loaded");
@@ -32,6 +39,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI OwHookInit(void* /*unused*/) {
     for (auto install : kInstallers) {
         if (!install()) return 4;
     }
+    if (!installCommandHooks(mainThreadId)) return 4;
     if (!hooks::enableAll()) return 5;
     log::print("init complete, resuming game");
     return 0;

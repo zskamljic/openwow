@@ -2,6 +2,7 @@
 # with public headers under <module>/include/ow/<module>/.
 add_subdirectory(core)
 add_subdirectory(vfs)
+add_subdirectory(net)
 
 if(OPENWOW_BUILD_TOOLS)
     add_subdirectory(tools/owtool)

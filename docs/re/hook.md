@@ -17,7 +17,7 @@ so nothing has to be copied next to Wow.exe. `std::print` needs `libstdc++exp` o
 1. Map the DLL locally with `DONT_RESOLVE_DLL_REFERENCES` to find the offset of the `OwHookInit` export.
 2. `CreateProcessW(Wow.exe, CREATE_SUSPENDED)` with the launcher's working directory (the overlay).
 3. Remote thread #1: `LoadLibraryW(dllPath)`. Its exit code is the remote module base (32-bit).
-4. Remote thread #2: `OwHookInit()` at base + offset. It runs **outside the loader lock**, before the game's
+4. Remote thread #2: `OwHookInit(mainThreadId)` at base + offset. It runs **outside the loader lock**, before the game's
    main thread executes. A return value of 0 means success. Anything else terminates the game (launcher exit code 108).
 5. Resume the main thread and wait. The launcher's exit code is the game's.
 
@@ -32,19 +32,23 @@ This works under Wine 11.18. The export is undecorated thanks to `-Wl,--kill-at`
 | `hooks.cpp` | named detour registry over MinHook: `hooks::attach(name, address, detour, &original)`, `hooks::attachApi(...)` |
 | `log.cpp` | thread-safe log with ms timestamps and thread ids; `$OW_HOOK_LOG` or `./openwow-hook.log` |
 | `hooks/*.cpp` | one file per hook group, each exposing `bool installXxxHooks()`, listed in `kInstallers` in `dllmain.cpp` |
+| `game_types.hpp` | layouts of original types the hook reads (mirror of `re/types/*.h`) |
 
 ### Writing a detour for a game function
 
-The game uses MSVC conventions. For `__thiscall` member functions, write the detour as `__fastcall` with a
-dummy `edx` parameter, and call the original through a `__thiscall` pointer:
+The game uses MSVC conventions. For `__thiscall` member functions, use `__fastcall` with a dummy `edx`
+parameter both for the detour and for the pointer to the original. The stack layout and callee cleanup are
+identical to `__thiscall`, and GCC doesn't reliably apply `__thiscall` to free-function pointer types:
 
 ```cpp
-using Fn = int(__thiscall*)(void* self, int arg);
+using Fn = int(__fastcall*)(void* self, void* edx, int arg);   // == __thiscall(self, arg)
 Fn s_original = nullptr;
-int __fastcall detour(void* self, void* /*edx*/, int arg) { return s_original(self, arg); }
+int __fastcall detour(void* self, void* edx, int arg) { return s_original(self, edx, arg); }
 // in installXxxHooks():
-hooks::attach("CFoo::Bar", 0x00412340, reinterpret_cast<Fn>(&detour), &s_original);
+hooks::attach("CFoo::Bar", 0x00412340, &detour, &s_original);
 ```
+
+Get the argument count right (check the `RET n` / the caller's pushes). A wrong count corrupts the stack.
 
 Every address you hook must also be in `re/symbols/functions.tsv`.
 
@@ -53,6 +57,21 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 | Group | Hooks | Purpose |
 |---|---|---|
 | file_io | `kernel32!CreateFileA` | logs every file the client opens (MPQs, WTF, Cache, logs) |
+| packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md) |
+| command | `user32!PeekMessageA` (main thread only) | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh` |
+
+## Driving the original client without a GUI
+
+```sh
+tools/server.sh start && tools/server.sh wait
+tools/run-original.sh --hook &              # wait ~15 s for the login screen
+tools/orig-lua.sh 'DefaultServerLogin("openwow", "openwow")'
+tools/orig-lua.sh 'SelectCharacter(1); EnterWorld()'   # character "Owbot" exists on this account
+owtool pkt dump captures/<latest>.owpk
+```
+
+Lua errors from commands show up in the game's own error UI, not in the hook log. There is no result
+channel back yet (idea: register an `OwPrint` C function that writes to the hook log).
 
 ## Observations
 

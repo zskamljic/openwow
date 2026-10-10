@@ -15,8 +15,10 @@ when a component changes status.
 | AzerothCore test-server scripts | basic | `tools/server.sh`; account `openwow`/`openwow` (GM 3) |
 | Run original client under Wine without writing to it | basic | `tools/run-original.sh` overlay dir |
 | Hook launcher plus DLL (mingw, injection, logging) | basic | `docs/re/hook.md`; first detour: CreateFileA |
-| Hook: packet logger (pre-crypto, both directions) | — | |
+| Hook: packet logger (pre-crypto, both directions) | basic | `captures/*.owpk`, `owtool pkt dump`; misses AUTH_CHALLENGE |
+| Hook: Lua command channel (drive the original without a GUI) | basic | `tools/orig-lua.sh` |
 | Hook: frame capture (screenshots on GNOME Wayland don't work otherwise) | — | |
+| Persistent Ghidra project plus query tool | basic | `tools/ghidra.sh q …` (~6 s per batch) |
 | Ghidra symbol import/export scripts | — | `re/ghidra/` |
 
 ## M1: Data foundations

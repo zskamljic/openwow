@@ -45,6 +45,7 @@ for d in "${WRITABLE[@]}"; do mkdir -p "$RUN/$d"; done
 
 export WINEPREFIX=${WINEPREFIX:-$HOME/.wine}
 export WINEDEBUG=${WINEDEBUG:--all}
+export OW_CAPTURE_DIR=${OW_CAPTURE_DIR:-$REPO/captures}   # hook packet captures (.owpk)
 cd "$RUN"
 if [[ -n $hook ]]; then
     launcher=$CHECKOUT/build/hook/hook/owlaunch.exe

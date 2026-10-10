@@ -8,10 +8,12 @@ namespace owhook {
 // Registry of named detours (MinHook underneath). Addresses are absolute
 // virtual addresses in Wow.exe (image base 0x400000, never relocated).
 //
-// Usage:
-//   using Fn = int(__thiscall*)(void* self, int x);
+// MSVC __thiscall member functions are hooked with __fastcall functions taking a dummy
+// EDX parameter: the stack layout and callee cleanup are identical, and GCC does not
+// reliably apply __thiscall to free-function pointer types.
+//   using Fn = int(__fastcall*)(void* self, void* edx, int x);   // == __thiscall(self, x)
 //   static Fn s_original;
-//   static int __fastcall detour(void* self, void* /*edx*/, int x) { ... s_original(self, x) ... }
+//   static int __fastcall detour(void* self, void* edx, int x) { ... s_original(self, edx, x) ... }
 //   hooks::attach("CFoo::Bar", 0x00412340, &detour, &s_original);
 namespace hooks {
 
