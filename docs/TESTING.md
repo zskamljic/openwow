@@ -31,6 +31,16 @@ tools/server.sh stop
   (`tools/server.sh warden on`, then restart). Note in your session log while it's off. openwow must
   implement Warden eventually (roadmap M2).
 
+## Native headless client (owbot)
+
+```sh
+build/debug/src/tools/owbot/owbot --user openwow --pass openwow                      # list characters
+build/debug/src/tools/owbot/owbot --user openwow --pass openwow --enter Owbot --seconds 20 --capture captures/owbot.owpk
+build/debug/src/tools/owtool/owtool auth --user openwow --pass openwow               # logon server only
+```
+
+Compare `captures/owbot.owpk` with a capture from the original client (`owtool pkt dump`).
+
 ## Original client under Wine
 
 ```sh

@@ -1,0 +1,213 @@
+#include "ow/net/world_session.hpp"
+
+#include "ow/core/log.hpp"
+#include "ow/net/byte_buffer.hpp"
+
+#include <zlib.h>
+
+#include <charconv>
+
+namespace ow::net {
+namespace {
+
+// RC4 key seeds for the header crypt. Both are in Wow.exe .rdata next to the
+// WowConnection.cpp strings: 0x009E8A9C (server→client), 0x009E8AAC (client→server).
+constexpr std::array<std::uint8_t, 16> kServerToClientSeed = {0xCC, 0x98, 0xAE, 0x04, 0xE8, 0x97, 0xEA, 0xCA,
+                                                              0x12, 0xDD, 0xC0, 0x93, 0x42, 0x91, 0x53, 0x57};
+constexpr std::array<std::uint8_t, 16> kClientToServerSeed = {0xC2, 0xB3, 0x72, 0x3C, 0xC6, 0xAE, 0xD9, 0xB5,
+                                                              0x34, 0x3C, 0x53, 0xEE, 0x2F, 0x43, 0x67, 0xCE};
+constexpr std::size_t kRc4Drop = 1024;
+
+std::span<const std::uint8_t> bytesOf(std::string_view s) {
+    return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
+}
+
+std::expected<std::pair<std::string, std::uint16_t>, std::string> splitAddress(const std::string& address) {
+    const auto colon = address.rfind(':');
+    if (colon == std::string::npos) return std::unexpected(std::format("bad realm address '{}'", address));
+    std::uint16_t port = 0;
+    const auto* begin = address.data() + colon + 1;
+    if (std::from_chars(begin, address.data() + address.size(), port).ec != std::errc{})
+        return std::unexpected(std::format("bad port in '{}'", address));
+    return std::pair{address.substr(0, colon), port};
+}
+
+} // namespace
+
+HeaderCrypt::HeaderCrypt(const SessionKey& key)
+    : m_encrypt(hmacSha1(kClientToServerSeed, key)), m_decrypt(hmacSha1(kServerToClientSeed, key)) {
+    m_encrypt.discard(kRc4Drop);
+    m_decrypt.discard(kRc4Drop);
+}
+
+std::vector<AddonInfo> defaultAddons() {
+    std::vector<AddonInfo> out;
+    for (const char* name :
+         {"Blizzard_AchievementUI", "Blizzard_ArenaUI", "Blizzard_AuctionUI", "Blizzard_BarbershopUI",
+          "Blizzard_BattlefieldMinimap", "Blizzard_BindingUI", "Blizzard_Calendar", "Blizzard_CombatLog",
+          "Blizzard_CombatText", "Blizzard_DebugTools", "Blizzard_GMChatUI", "Blizzard_GMSurveyUI",
+          "Blizzard_GlyphUI", "Blizzard_GuildBankUI", "Blizzard_InspectUI", "Blizzard_ItemSocketingUI",
+          "Blizzard_MacroUI", "Blizzard_RaidUI", "Blizzard_TalentUI", "Blizzard_TimeManager", "Blizzard_TokenUI",
+          "Blizzard_TradeSkillUI", "Blizzard_TrainerUI"}) {
+        out.push_back({name});
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> encodeAddonInfo(const std::vector<AddonInfo>& addons) {
+    ByteWriter raw;
+    raw.put(static_cast<std::uint32_t>(addons.size()));
+    for (const auto& a : addons) {
+        raw.cstring(a.name).put(static_cast<std::uint8_t>(a.enabled)).put(a.keyCrc).put(a.urlCrc);
+    }
+    raw.put(std::uint32_t{0x4B44953B}); // timestamp the original client sends (2010-01-06)
+
+    uLongf compressedSize = compressBound(static_cast<uLong>(raw.size()));
+    std::vector<std::uint8_t> out(4 + compressedSize);
+    const auto rawSize = static_cast<std::uint32_t>(raw.size());
+    std::memcpy(out.data(), &rawSize, 4);
+    compress2(out.data() + 4, &compressedSize, raw.data().data(), static_cast<uLong>(raw.size()), Z_DEFAULT_COMPRESSION);
+    out.resize(4 + compressedSize);
+    return out;
+}
+
+WorldSession::WorldSession(TcpStream stream) : m_stream(std::move(stream)) {}
+WorldSession::WorldSession(WorldSession&&) noexcept = default;
+WorldSession& WorldSession::operator=(WorldSession&&) noexcept = default;
+WorldSession::~WorldSession() = default;
+
+std::expected<void, std::string> WorldSession::startCapture(const std::filesystem::path& path) {
+    auto writer = CaptureFileWriter::create(path);
+    if (!writer) return std::unexpected(writer.error());
+    m_capture.emplace(std::move(*writer));
+    return {};
+}
+
+void WorldSession::record(Direction dir, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    if (m_capture) m_capture->append(dir, opcode, payload);
+}
+
+std::expected<WorldSession, std::string> WorldSession::connect(const std::string& address, const std::string& account,
+                                                               const SessionKey& key, const Options& options) {
+    auto hostPort = splitAddress(address);
+    if (!hostPort) return std::unexpected(hostPort.error());
+    auto stream = TcpStream::connect(hostPort->first, hostPort->second, options.timeout);
+    if (!stream) return std::unexpected(stream.error());
+    WorldSession session(std::move(*stream));
+    if (!options.capturePath.empty()) {
+        if (auto c = session.startCapture(options.capturePath); !c) log::warn("world: capture disabled: {}", c.error());
+    }
+
+    // SMSG_AUTH_CHALLENGE: u32 1, u8 serverSeed[4], u8 seeds[32]
+    auto challenge = session.receiveRaw();
+    if (!challenge) return std::unexpected(challenge.error());
+    if (challenge->opcode != opcode::SMSG_AUTH_CHALLENGE)
+        return std::unexpected(std::format("expected SMSG_AUTH_CHALLENGE, got {:#x}", challenge->opcode));
+    ByteReader cr(challenge->payload);
+    cr.skip(4);
+    auto serverSeed = cr.bytes(4);
+    if (!serverSeed) return std::unexpected("malformed SMSG_AUTH_CHALLENGE");
+
+    // CMSG_AUTH_SESSION
+    std::array<std::uint8_t, 4> clientSeed{};
+    randomBytes(clientSeed);
+    const std::array<std::uint8_t, 4> zero{};
+    const auto digest = sha1({bytesOf(account), zero, clientSeed, *serverSeed, key});
+
+    ByteWriter auth;
+    auth.put(options.build).put(std::uint32_t{0}); // build, login server id
+    auth.cstring(account);
+    auth.put(std::uint32_t{0}).bytes(clientSeed);  // login server type, client seed
+    auth.put(std::uint32_t{0}).put(std::uint32_t{0}).put(options.realmId); // region, battlegroup, realm
+    auth.put(std::uint64_t{0});                    // DoS response
+    auth.bytes(digest);
+    auth.bytes(encodeAddonInfo(options.addons));
+    if (auto s = session.send(opcode::CMSG_AUTH_SESSION, auth.data()); !s) return std::unexpected(s.error());
+    session.m_crypt = std::make_unique<HeaderCrypt>(key);
+
+    // Wait for SMSG_AUTH_RESPONSE; Warden data may arrive first.
+    for (;;) {
+        auto packet = session.receive();
+        if (!packet) return std::unexpected(packet.error());
+        if (packet->opcode != opcode::SMSG_AUTH_RESPONSE) {
+            log::debug("world: pre-auth packet {:#x} ({} bytes)", packet->opcode, packet->payload.size());
+            continue;
+        }
+        ByteReader r(packet->payload);
+        const auto code = r.getOr<std::uint8_t>(0xFF);
+        if (code == kAuthOk) return session;
+        if (code == kAuthWaitQueue) {
+            log::info("world: in login queue, position {}", r.getOr<std::uint32_t>(0));
+            continue;
+        }
+        return std::unexpected(std::format("world server rejected the session (code {:#x})", code));
+    }
+}
+
+std::expected<void, std::string> WorldSession::send(std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    // Client header: u16 big-endian size (opcode + payload), u32 opcode.
+    std::array<std::uint8_t, 6> header{};
+    const auto size = static_cast<std::uint16_t>(payload.size() + 4);
+    header[0] = static_cast<std::uint8_t>(size >> 8);
+    header[1] = static_cast<std::uint8_t>(size);
+    std::memcpy(header.data() + 2, &opcode, 4);
+    if (m_crypt) m_crypt->encryptClientHeader(header);
+
+    std::vector<std::uint8_t> frame(header.begin(), header.end());
+    frame.insert(frame.end(), payload.begin(), payload.end());
+    if (auto s = m_stream.sendAll(frame); !s) return std::unexpected(s.error());
+    record(Direction::ClientToServer, opcode, payload);
+    return {};
+}
+
+std::expected<WorldPacket, std::string> WorldSession::receiveRaw() {
+    auto header = m_stream.recvExact(4);
+    if (!header) return std::unexpected(header.error());
+    const std::size_t size = (static_cast<std::size_t>((*header)[0]) << 8) | (*header)[1];
+    WorldPacket p;
+    p.opcode = static_cast<std::uint32_t>((*header)[2] | ((*header)[3] << 8));
+    if (size < 2) return std::unexpected("malformed server header");
+    auto body = m_stream.recvExact(size - 2);
+    if (!body) return std::unexpected(body.error());
+    p.payload = std::move(*body);
+    record(Direction::ServerToClient, p.opcode, p.payload);
+    return p;
+}
+
+std::expected<WorldPacket, std::string> WorldSession::receive() {
+    if (!m_crypt) return receiveRaw();
+
+    // Server header: [0x80|size>>16] size>>8, size, u16 opcode. The first byte tells
+    // whether the large (5-byte) form is used, so decrypt it before reading the rest.
+    auto first = m_stream.recvExact(1);
+    if (!first) return std::unexpected(first.error());
+    m_crypt->decryptServerHeader(*first);
+    const bool large = ((*first)[0] & 0x80) != 0;
+    auto rest = m_stream.recvExact(large ? 4 : 3);
+    if (!rest) return std::unexpected(rest.error());
+    m_crypt->decryptServerHeader(*rest);
+
+    std::size_t size = 0;
+    std::uint32_t op = 0;
+    if (large) {
+        size = (static_cast<std::size_t>((*first)[0] & 0x7F) << 16) | (static_cast<std::size_t>((*rest)[0]) << 8) |
+               (*rest)[1];
+        op = static_cast<std::uint32_t>((*rest)[2] | ((*rest)[3] << 8));
+    } else {
+        size = (static_cast<std::size_t>((*first)[0]) << 8) | (*rest)[0];
+        op = static_cast<std::uint32_t>((*rest)[1] | ((*rest)[2] << 8));
+    }
+    if (size < 2) return std::unexpected("malformed server header");
+
+    WorldPacket p;
+    p.opcode = op;
+    if (size > 2) {
+        auto body = m_stream.recvExact(size - 2);
+        if (!body) return std::unexpected(body.error());
+        p.payload = std::move(*body);
+    }
+    record(Direction::ServerToClient, p.opcode, p.payload);
+    return p;
+}
+
+} // namespace ow::net

@@ -3,10 +3,12 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_library(ow_net STATIC
     src/auth_client.cpp
     src/capture.cpp
+    src/char_enum.cpp
     src/crypto.cpp
     src/srp6.cpp
-    src/tcp.cpp)
+    src/tcp.cpp
+    src/world_session.cpp)
 add_library(ow::net ALIAS ow_net)
 target_include_directories(ow_net PUBLIC include)
-target_link_libraries(ow_net PUBLIC ow::core PRIVATE OpenSSL::Crypto)
+target_link_libraries(ow_net PUBLIC ow::core PRIVATE OpenSSL::Crypto ZLIB::ZLIB)
 openwow_target_warnings(ow_net)

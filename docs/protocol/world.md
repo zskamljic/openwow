@@ -1,0 +1,76 @@
+# World protocol (3.3.5a / 12340): connection layer
+
+Implementation: `src/net/src/world_session.cpp`, `src/net/src/char_enum.cpp`. Try it with `owbot`
+(`owbot --user openwow --pass openwow --enter Owbot --seconds 10 --capture x.owpk`).
+References: the original client's own traffic (hook captures), AzerothCore `WorldSocket.cpp` / `AuthCrypt.cpp`
+(read, not copied), and the RC4 key seeds found in Wow.exe.
+
+## Framing
+
+| Direction | Header | Notes |
+|---|---|---|
+| client → server | `u16 size (big-endian)`, `u32 opcode (LE)` | `size` = 4 + payload length |
+| server → client | `u16 size (BE)`, `u16 opcode (LE)` | `size` = 2 + payload length |
+| server → client, large | `u8 0x80 \| size>>16`, `u16 size (BE)`, `u16 opcode` | used when size > 0x7FFF |
+
+From `CMSG_AUTH_SESSION` onwards (the first encrypted packet is the server's reply to it), **only the
+headers are encrypted**: the 6-byte client header and the 4/5-byte server header. To read a server header,
+decrypt the first byte, check the `0x80` flag, then read and decrypt the remaining 3 or 4 bytes.
+
+## Header encryption
+
+RC4 with the first 1024 keystream bytes dropped, one stream per direction:
+
+```
+clientToServerKey = HMAC-SHA1(C2 B3 72 3C C6 AE D9 B5 34 3C 53 EE 2F 43 67 CE, K)   // Wow.exe 0x009E8AAC
+serverToClientKey = HMAC-SHA1(CC 98 AE 04 E8 97 EA CA 12 DD C0 93 42 91 53 57, K)   // Wow.exe 0x009E8A9C
+```
+
+`K` is the 40-byte SRP6 session key from the logon server (docs/protocol/auth.md).
+
+## Handshake
+
+1. `SMSG_AUTH_CHALLENGE` (unencrypted): `u32 1, u8 serverSeed[4], u8 seeds[32]`.
+2. `CMSG_AUTH_SESSION` (unencrypted), 279 bytes from the original client with no user addons:
+
+| Type | Field | Original client |
+|---|---|---|
+| u32 | build | 12340 |
+| u32 | login server id | 0 |
+| cstring | account | upper-case |
+| u32 | login server type | 0 |
+| u8[4] | client seed | random |
+| u32 | region id | 0 |
+| u32 | battlegroup id | 0 |
+| u32 | realm id | from the realm list |
+| u64 | DoS response | 0 |
+| u8[20] | digest | `SHA1(account \| u32 0 \| clientSeed \| serverSeed \| K)` |
+| u32 + zlib | addon info | decompressed size, then zlib data (below) |
+
+   Addon info (decompressed): `u32 count`, per addon `cstring name, u8 enabled, u32 keyCrc (0x4C1C776D for
+   Blizzard-signed), u32 urlCrc (0)`, then a trailing `u32 0x4B44953B` (a timestamp, 2010-01-06). The original
+   client lists the 23 `Blizzard_*` load-on-demand addons.
+3. The server may send `SMSG_WARDEN_DATA` before `SMSG_AUTH_RESPONSE` (the original client answers it;
+   `owbot` ignores it).
+4. `SMSG_AUTH_RESPONSE`: `u8 code` (`0x0C` = OK; `0x1B` = queued, followed by `u32 position`), then billing info and expansion.
+
+## Character list
+
+`CMSG_CHAR_ENUM` (empty) → `SMSG_CHAR_ENUM`: `u8 count`, per character:
+`u64 guid, cstring name, u8 race, class, gender, skin, face, hairStyle, hairColor, facialHair, level,
+u32 zone, u32 map, f32 x, y, z, u32 guildId, u32 flags, u32 customizeFlags, u8 firstLogin,
+u32 petDisplayId, u32 petLevel, u32 petFamily`, then 23 × `{u32 displayId, u8 inventoryType, u32 enchantAura}`.
+
+## Entering the world
+
+`CMSG_PLAYER_LOGIN { u64 guid }`. Observed reply sequence: `SMSG_SET_PROFICIENCY`…, `MSG_SET_DUNGEON_DIFFICULTY`,
+`SMSG_LOGIN_VERIFY_WORLD`, `SMSG_ACCOUNT_DATA_TIMES`, `SMSG_FEATURE_SYSTEM_STATUS`, `SMSG_MOTD`, …,
+`SMSG_UPDATE_OBJECT` / `SMSG_COMPRESSED_UPDATE_OBJECT`, `SMSG_TIME_SYNC_REQ`. Answer `SMSG_TIME_SYNC_REQ { u32 counter }` with
+`CMSG_TIME_SYNC_RESP { u32 counter, u32 clientTicksMs }`.
+
+## Open questions
+
+- The exact client-side meaning of the u64 "DoS response" and of the realm/region/battlegroup ids (RE the
+  client's AUTH_SESSION builder; see docs/re/network.md).
+- Warden (T-0023).
+- Ping (`CMSG_PING { u32 seq, u32 latency }`) cadence of the original client.

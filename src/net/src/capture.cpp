@@ -1,6 +1,8 @@
 #include "ow/net/capture.hpp"
 
 #include <bit>
+#include <chrono>
+#include <ctime>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -41,7 +43,7 @@ private:
 };
 
 template <typename T>
-void append(std::vector<std::uint8_t>& out, T value) {
+void put(std::vector<std::uint8_t>& out, T value) {
     const auto* p = reinterpret_cast<const std::uint8_t*>(&value);
     out.insert(out.end(), p, p + sizeof(T));
 }
@@ -86,20 +88,59 @@ std::expected<Capture, std::string> readCapture(const std::filesystem::path& pat
 
 std::vector<std::uint8_t> serializeCapture(const Capture& capture) {
     std::vector<std::uint8_t> out;
-    append(out, kCaptureMagic);
-    append(out, kCaptureVersion);
-    append(out, std::uint16_t{0});
-    append(out, capture.build);
-    append(out, capture.startUnixTime);
+    put(out, kCaptureMagic);
+    put(out, kCaptureVersion);
+    put(out, std::uint16_t{0});
+    put(out, capture.build);
+    put(out, capture.startUnixTime);
     for (const auto& p : capture.packets) {
-        append(out, std::to_underlying(p.direction));
+        put(out, std::to_underlying(p.direction));
         out.insert(out.end(), 3, 0);
-        append(out, p.timeMs);
-        append(out, p.opcode);
-        append(out, static_cast<std::uint32_t>(p.payload.size()));
+        put(out, p.timeMs);
+        put(out, p.opcode);
+        put(out, static_cast<std::uint32_t>(p.payload.size()));
         out.insert(out.end(), p.payload.begin(), p.payload.end());
     }
     return out;
+}
+
+struct CaptureFileWriter::Impl {
+    std::ofstream out;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+};
+
+CaptureFileWriter::CaptureFileWriter(std::unique_ptr<Impl> impl) : m_impl(std::move(impl)) {}
+CaptureFileWriter::CaptureFileWriter(CaptureFileWriter&&) noexcept = default;
+CaptureFileWriter& CaptureFileWriter::operator=(CaptureFileWriter&&) noexcept = default;
+CaptureFileWriter::~CaptureFileWriter() = default;
+
+std::expected<CaptureFileWriter, std::string> CaptureFileWriter::create(const std::filesystem::path& path,
+                                                                        std::uint32_t build) {
+    auto impl = std::make_unique<Impl>();
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());
+    impl->out.open(path, std::ios::binary | std::ios::trunc);
+    if (!impl->out) return std::unexpected(std::format("cannot create {}", path.string()));
+    Capture header;
+    header.build = build;
+    header.startUnixTime = static_cast<std::uint32_t>(std::time(nullptr));
+    const auto bytes = serializeCapture(header);
+    impl->out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    impl->out.flush();
+    return CaptureFileWriter(std::move(impl));
+}
+
+void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    std::vector<std::uint8_t> record;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                          m_impl->start);
+    put(record, std::to_underlying(direction));
+    record.insert(record.end(), 3, 0);
+    put(record, static_cast<std::uint32_t>(ms.count()));
+    put(record, opcode);
+    put(record, static_cast<std::uint32_t>(payload.size()));
+    record.insert(record.end(), payload.begin(), payload.end());
+    m_impl->out.write(reinterpret_cast<const char*>(record.data()), static_cast<std::streamsize>(record.size()));
+    m_impl->out.flush();
 }
 
 std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::path& header) {

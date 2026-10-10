@@ -1,0 +1,159 @@
+// owbot — headless client: logs in, lists characters and optionally enters the world.
+//
+//   owbot --user U --pass P [--host H] [--port 3724] [--realm NAME]
+//         [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-v]
+//
+// Integration test for ow::net against a real server (tools/server.sh). While in the
+// world it answers time-sync requests and prints every received opcode.
+
+#include "ow/core/log.hpp"
+#include "ow/net/auth_client.hpp"
+#include "ow/net/byte_buffer.hpp"
+#include "ow/net/capture.hpp"
+#include "ow/net/char_enum.hpp"
+#include "ow/net/world_session.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <print>
+#include <string>
+
+namespace {
+
+struct Args {
+    std::string host = "127.0.0.1", user, pass, realm, enter, capture;
+    std::uint16_t port = 3724;
+    int seconds = 15;
+};
+
+int usage() {
+    std::println(stderr, "usage: owbot --user U --pass P [--host H] [--port P] [--realm NAME] [--enter CHAR] "
+                         "[--seconds N] [--capture FILE.owpk] [-v]");
+    return 2;
+}
+
+std::string opcodeName(const ow::net::OpcodeNames* names, std::uint32_t op) {
+    if (names) {
+        if (auto it = names->find(op); it != names->end()) return it->second;
+    }
+    return std::format("0x{:03X}", op);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    using namespace ow::net;
+    Args a;
+    for (int i = 1; i < argc; ++i) {
+        const std::string k = argv[i];
+        auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
+        if (k == "--host") a.host = next();
+        else if (k == "--port") a.port = static_cast<std::uint16_t>(std::stoi(next()));
+        else if (k == "--user") a.user = next();
+        else if (k == "--pass") a.pass = next();
+        else if (k == "--realm") a.realm = next();
+        else if (k == "--enter") a.enter = next();
+        else if (k == "--seconds") a.seconds = std::stoi(next());
+        else if (k == "--capture") a.capture = next();
+        else if (k == "-v") ow::log::setLevel(ow::log::Level::Debug);
+        else return usage();
+    }
+    if (a.user.empty()) return usage();
+
+    const char* home = std::getenv("HOME");
+    auto names = loadOpcodeNames(std::string(home ? home : "") +
+                                 "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h");
+    const OpcodeNames* opNames = names ? &*names : nullptr;
+
+    auto auth = AuthClient::login(a.host, a.port, a.user, a.pass);
+    if (!auth) {
+        ow::log::error("auth: {}", auth.error().message);
+        return 1;
+    }
+    auto realms = auth->requestRealmList();
+    if (!realms || realms->empty()) {
+        ow::log::error("realm list: {}", realms ? "no realms" : realms.error().message);
+        return 1;
+    }
+    const Realm* realm = &realms->front();
+    for (const auto& r : *realms) {
+        if (r.name == a.realm) realm = &r;
+    }
+    std::println("auth ok, connecting to realm '{}' at {}", realm->name, realm->address);
+
+    WorldSession::Options options;
+    options.realmId = realm->id;
+    options.timeout = std::chrono::seconds(5);
+    options.capturePath = a.capture;
+    auto world = WorldSession::connect(realm->address, auth->username(), auth->sessionKey(), options);
+    if (!world) {
+        ow::log::error("world: {}", world.error());
+        return 1;
+    }
+    std::println("world session authenticated");
+
+    if (auto s = world->send(opcode::CMSG_CHAR_ENUM); !s) {
+        ow::log::error("send: {}", s.error());
+        return 1;
+    }
+    std::vector<CharacterInfo> characters;
+    for (;;) {
+        auto p = world->receive();
+        if (!p) {
+            ow::log::error("receive: {}", p.error());
+            return 1;
+        }
+        if (p->opcode != opcode::SMSG_CHAR_ENUM) continue;
+        auto parsed = parseCharEnum(p->payload);
+        if (!parsed) {
+            ow::log::error("{}", parsed.error());
+            return 1;
+        }
+        characters = std::move(*parsed);
+        break;
+    }
+    std::println("{} character(s):", characters.size());
+    for (const auto& c : characters) {
+        std::println("  {:<12} guid={:#x} level {} race {} class {} map {} zone {} ({:.1f}, {:.1f}, {:.1f})", c.name,
+                     c.guid, c.level, c.race, c.cls, c.map, c.zone, c.x, c.y, c.z);
+    }
+    if (a.enter.empty()) return 0;
+
+    const auto it = std::ranges::find(characters, a.enter, &CharacterInfo::name);
+    if (it == characters.end()) {
+        ow::log::error("no character named {}", a.enter);
+        return 1;
+    }
+    ByteWriter login;
+    login.put(it->guid);
+    if (auto s = world->send(opcode::CMSG_PLAYER_LOGIN, login.data()); !s) {
+        ow::log::error("send: {}", s.error());
+        return 1;
+    }
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto deadline = start + std::chrono::seconds(a.seconds);
+    int received = 0;
+    while (std::chrono::steady_clock::now() < deadline) {
+        auto p = world->receive();
+        if (!p) {
+            if (p.error() == "receive timed out") continue;
+            ow::log::error("receive: {}", p.error());
+            return 1;
+        }
+        ++received;
+        const auto t = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        std::println("{:>8.3f}s S>C {:<40} {:>6} bytes", t, opcodeName(opNames, p->opcode), p->payload.size());
+        if (p->opcode == opcode::SMSG_TIME_SYNC_REQ) {
+            ByteReader r(p->payload);
+            ByteWriter resp;
+            resp.put(r.getOr<std::uint32_t>(0));
+            resp.put(static_cast<std::uint32_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count()));
+            (void)world->send(opcode::CMSG_TIME_SYNC_RESP, resp.data());
+        }
+    }
+    std::println("received {} packets in {} s", received, a.seconds);
+    return 0;
+}

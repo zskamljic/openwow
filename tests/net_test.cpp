@@ -85,3 +85,21 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     REQUIRE(wrong.has_value());
     CHECK(wrong->K != proof->K);
 }
+
+TEST_CASE("net: RC4 known answer (Key/Plaintext)") {
+    const std::string_view key = "Key", plain = "Plaintext";
+    std::vector<std::uint8_t> data(plain.begin(), plain.end());
+    Rc4 rc4({reinterpret_cast<const std::uint8_t*>(key.data()), key.size()});
+    rc4.apply(data);
+    const std::vector<std::uint8_t> expected = {0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3};
+    CHECK(data == expected);
+}
+
+TEST_CASE("net: HMAC-SHA1 known answer (RFC 2202 case 2)") {
+    const std::string_view key = "Jefe", data = "what do ya want for nothing?";
+    const auto mac = hmacSha1({reinterpret_cast<const std::uint8_t*>(key.data()), key.size()},
+                              {reinterpret_cast<const std::uint8_t*>(data.data()), data.size()});
+    const Sha1Digest expected = {0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
+                                 0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79};
+    CHECK(mac == expected);
+}

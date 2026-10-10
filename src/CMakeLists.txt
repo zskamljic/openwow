@@ -6,4 +6,5 @@ add_subdirectory(net)
 
 if(OPENWOW_BUILD_TOOLS)
     add_subdirectory(tools/owtool)
+    add_subdirectory(tools/owbot)
 endif()
