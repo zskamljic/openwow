@@ -390,6 +390,39 @@ TEST_CASE("dxt: a 4x4 DXT5 block round-trips through the whole block") {
     }
 }
 
+TEST_CASE("blp: small mip levels with an undersized record still decode" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    // World map tiles record a 16-byte size for their last levels, which is one DXT block
+    // rather than the four or two the dimensions imply.
+    const char* path = "Interface\\WORLDMAP\\Westfall\\TheDustPlains2.blp";
+    if (!fs.exists(path)) return;
+
+    auto data = fs.read(path);
+    REQUIRE(data.has_value());
+    const auto blp = BlpFile::parse(*data);
+    REQUIRE(blp.has_value());
+    REQUIRE(blp->encoding() == BlpEncoding::Dxt);
+
+    bool sawUndersized = false;
+    for (std::size_t level = 0; level < blp->levelCount(); ++level) {
+        INFO("level: ", level);
+        if (blp->storedLevelSize(level) < blp->expectedLevelSize(level)) {
+            sawUndersized = true;
+            CHECK(blp->storedLevelSize(level) >= kBc1BlockBytes);
+            INFO("stored ", blp->storedLevelSize(level), " expected ", blp->expectedLevelSize(level));
+        }
+        // mipData() must still hand back the full, computable size for that level.
+        const auto raw = blp->mipData(level);
+        REQUIRE_MESSAGE(raw.has_value(), level);
+        CHECK(raw->size() >= blp->expectedLevelSize(level));
+        const auto img = decodeMip(*blp, level);
+        REQUIRE_MESSAGE(img.has_value(), level);
+        CHECK(img->width == blp->levelWidth(level));
+    }
+    CHECK(sawUndersized);
+}
+
 TEST_CASE("blp: PNG output round-trips through our own reader") {
     Image img = Image::create(4, 4);
     img.fill(10, 20, 30, 255);

@@ -15,17 +15,19 @@ namespace ow::vfs {
 namespace {
 
 // RAII owners for StormLib handles (HANDLE is void*).
-struct ArchiveCloser { void operator()(void* h) const { SFileCloseArchive(h); } };
-struct FileCloser    { void operator()(void* h) const { SFileCloseFile(h); } };
-struct FindCloser    { void operator()(void* h) const { SFileFindClose(h); } };
+struct ArchiveCloser {
+    void operator()(void* h) const { SFileCloseArchive(h); }
+};
+struct FileCloser {
+    void operator()(void* h) const { SFileCloseFile(h); }
+};
 
 using ArchiveHandle = std::unique_ptr<void, ArchiveCloser>;
-using FileHandle    = std::unique_ptr<void, FileCloser>;
-using FindHandle    = std::unique_ptr<void, FindCloser>;
+using FileHandle = std::unique_ptr<void, FileCloser>;
 
 std::string lowercase(std::string_view s) {
-    return s | std::views::transform([](unsigned char c) { return static_cast<char>(std::tolower(c)); })
-             | std::ranges::to<std::string>();
+    return s | std::views::transform([](unsigned char c) { return static_cast<char>(std::tolower(c)); }) |
+           std::ranges::to<std::string>();
 }
 
 } // namespace
@@ -60,21 +62,11 @@ public:
         std::vector<std::uint8_t> data(size);
         DWORD read = 0;
         if (size != 0 && (!SFileReadFile(file.get(), data.data(), size, &read, nullptr) || read != size)) {
-            log::warn("vfs: short read of {} from {} ({} of {} bytes, error {})", path, m_path.string(), read,
-                      size, SErrGetLastError());
+            log::warn("vfs: short read of {} from {} ({} of {} bytes, error {})", path, m_path.string(), read, size,
+                      SErrGetLastError());
             return std::unexpected(ReadError::Corrupt);
         }
         return data;
-    }
-
-    void list(const std::string& mask, const std::function<void(std::string_view)>& fn) const {
-        std::lock_guard lock(m_mutex);
-        SFILE_FIND_DATA found{};
-        FindHandle find(SFileFindFirstFile(m_handle.get(), mask.c_str(), &found, nullptr));
-        if (!find) return;
-        do {
-            fn(found.cFileName);
-        } while (SFileFindNextFile(find.get(), &found));
     }
 
     // Names from the archive's internal "(listfile)" (may be incomplete or absent).
@@ -226,15 +218,18 @@ std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::read(std::string
     return std::unexpected(ReadError::NotFound);
 }
 
-void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn) const {
+void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn,
+                      std::size_t limit) const {
+    std::size_t reported = 0;
     for (const auto& [key, entry] : index().entries) {
-        if (matchMask(mask, key)) fn(entry.name);
+        if (!matchMask(mask, key)) continue;
+        fn(entry.name);
+        if (limit != 0 && ++reported >= limit) break;
     }
 }
 
 std::vector<std::filesystem::path> FileSystem::mountedArchives() const {
-    return m_archives | std::views::transform([](const auto& a) { return a->path(); })
-                      | std::ranges::to<std::vector>();
+    return m_archives | std::views::transform([](const auto& a) { return a->path(); }) | std::ranges::to<std::vector>();
 }
 
 std::vector<std::string> clientArchiveOrder(std::string_view locale) {

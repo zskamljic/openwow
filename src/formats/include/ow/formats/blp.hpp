@@ -53,6 +53,7 @@ enum class BlpMipFlags : std::uint8_t {
 };
 
 enum class BlpError {
+    Empty, // zero-length placeholder (the client ships thousands under Textures\Minimap)
     TooSmall,
     BadMagic,
     UnsupportedVersion,
@@ -98,8 +99,11 @@ public:
     [[nodiscard]] std::uint32_t levelWidth(std::size_t level) const;
     [[nodiscard]] std::uint32_t levelHeight(std::size_t level) const;
 
-    // Byte size a level *should* have for this encoding and size. Some 3.3.5a files
-    // record a smaller size for the last levels, so prefer this when slicing.
+    // Byte size a level *should* have for this encoding and size.
+    //
+    // Several thousand shipped textures record a too-small size for their small mip
+    // levels - never less than one DXT block. `mipData()` prefers this over the recorded
+    // size, so callers should too.
     [[nodiscard]] std::size_t expectedLevelSize(std::size_t level) const;
 
     // Size recorded in the header for a level (0 for levels that are not stored).

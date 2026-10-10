@@ -46,7 +46,9 @@ public:
 
     // Calls `fn` once per unique file name matching `mask` (wildcards * and ?)
     // across all archives' internal listfiles. Order is unspecified.
-    void list(std::string_view mask, const std::function<void(std::string_view)>& fn) const;
+    //
+    // Stops early once `limit` names have been reported (0 means no limit).
+    void list(std::string_view mask, const std::function<void(std::string_view)>& fn, std::size_t limit = 0) const;
 
     [[nodiscard]] std::vector<std::filesystem::path> mountedArchives() const;
 

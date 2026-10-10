@@ -14,6 +14,7 @@
 #include "ow/vfs/filesystem.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <format>
 #include <map>
 #include <print>
@@ -104,38 +105,56 @@ int runScan(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     std::map<std::string, std::size_t> failures;
     std::map<std::string, std::string> examples;
     std::map<std::size_t, std::size_t> levelCounts;
-    std::size_t seen = 0, mismatchedSizes = 0;
+    std::size_t seen = 0, mismatchedSizes = 0, shown = 0;
 
     const auto tally = [&](const std::string& key, const std::string& path) {
         ++combinations[key];
         examples.try_emplace(key, path);
     };
 
-    fs.list(mask, [&](std::string_view name) {
-        if (limit != 0 && seen >= limit) return;
-        ++seen;
-        auto data = fs.read(name);
-        if (!data) {
-            ++failures["read failed"];
-            return;
-        }
-        auto parsed = fmt::BlpFile::parse(*data);
-        if (!parsed) {
-            ++failures[std::string(fmt::describe(parsed.error()))];
-            return;
-        }
-        const auto& b = *parsed;
-        ++levelCounts[b.levelCount()];
-        for (std::size_t i = 0; i < b.levelCount(); ++i) {
-            if (b.storedLevelSize(i) != b.expectedLevelSize(i)) ++mismatchedSizes;
-        }
-        tally(std::format("{} / {} / alpha {} / mip {:#04x} / {} levels", b.encoding(), b.pixelFormat(), b.alphaBits(),
-                          b.mipFlags(), b.levelCount()),
-              std::string(name));
-        // Decode level 0 to catch anything the header scan would miss.
-        auto img = fmt::decodeMip(*parsed, 0);
-        if (!img) ++failures[std::format("level 0: {}", img.error())];
-    });
+    fs.list(
+        mask,
+        [&](std::string_view name) {
+            auto data = fs.read(name);
+            if (!data) {
+                ++failures["read failed"];
+                return true;
+            }
+            ++seen;
+            auto parsed = fmt::BlpFile::parse(*data);
+            if (!parsed) {
+                if (shown < 5) {
+                    const std::string magic = data->size() >= 4 ? std::format("{:02x}{:02x}{:02x}{:02x}", (*data)[0],
+                                                                              (*data)[1], (*data)[2], (*data)[3])
+                                                                : std::string("<none>");
+                    std::println("  rejected: {} ({} bytes, first bytes {})", name, data->size(), magic);
+                    ++shown;
+                }
+                ++failures[std::string(fmt::describe(parsed.error()))];
+                return true;
+            }
+            const auto& b = *parsed;
+            ++levelCounts[b.levelCount()];
+            for (std::size_t i = 0; i < b.levelCount(); ++i) {
+                if (b.storedLevelSize(i) != b.expectedLevelSize(i)) {
+                    ++mismatchedSizes;
+                    if (shown < 5) {
+                        std::println("  size differs: {} level {} stored {} expected {} ({}x{}, {} levels)", name, i,
+                                     b.storedLevelSize(i), b.expectedLevelSize(i), b.width(), b.height(),
+                                     b.levelCount());
+                        ++shown;
+                    }
+                }
+            }
+            tally(std::format("{} / {} / alpha {} / mip {:#04x} / {} levels", b.encoding(), b.pixelFormat(),
+                              b.alphaBits(), b.mipFlags(), b.levelCount()),
+                  std::string(name));
+            // Decode level 0 to catch anything the header scan alone would miss.
+            auto img = fmt::decodeMip(*parsed, 0);
+            if (!img) ++failures[std::format("level 0: {}", img.error())];
+            return true;
+        },
+        limit);
 
     std::println("scanned {} files matching {}", seen, mask);
     std::println("\nheader combinations:");

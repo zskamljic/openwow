@@ -66,6 +66,8 @@ std::string_view describe(BlpPixelFormat f) {
 
 std::string_view describe(BlpError e) {
     switch (e) {
+    case BlpError::Empty:
+        return "file is empty";
     case BlpError::TooSmall:
         return "file shorter than a BLP header";
     case BlpError::BadMagic:
@@ -89,6 +91,9 @@ std::string_view describe(BlpError e) {
 }
 
 std::expected<BlpFile, BlpError> BlpFile::parse(std::span<const std::uint8_t> bytes) {
+    // The client ships thousands of zero-length minimap tile placeholders under
+    // Textures\Minimap; they are listed in the listfiles but have no data.
+    if (bytes.empty()) return std::unexpected(BlpError::Empty);
     if (bytes.size() < kDataStart) return std::unexpected(BlpError::TooSmall);
     if (std::memcmp(bytes.data(), "BLP2", 4) != 0) return std::unexpected(BlpError::BadMagic);
 

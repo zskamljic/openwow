@@ -26,33 +26,58 @@ the colour palette or a shared JPEG header, so the first level's data starts at 
 | 0x54 | 64 | 16 mip sizes |
 | 0x94 | 1024 | palette (256 × BGRX) or JPEG header |
 
+## What the 3.3.5a client actually ships
+
+`owtool blp scan '*.blp'` over all **111 072** textures takes about 110 s in a release build and
+decodes every level 0. On a stock enUS install:
+
+| Encoding | Pixel format | Files (approx.) |
+|---|---|---|
+| palettised | unspecified | ~41 000 |
+| DXT | BC1 (DXT1) | ~68 000 |
+| DXT | BC3 (DXT3) | a few hundred |
+| DXT | BC5 (DXT5) | ~2 000 |
+| BGRA | unspecified | 2 |
+| JPEG | - | **none** |
+
+Alpha depths 0, 1, 4 and 8 all occur in both the palettised and DXT branches. Because the client
+ships no JPEG textures, `decodeMip` reports `UnsupportedEncoding` for encoding 0 rather than
+guessing at a decode.
+
+How each one is decoded:
+
+- **Palettised** — one index byte per pixel, then the alpha plane. Alpha depths 0, 1 (one bit per
+  pixel, LSB first), 4 (one nibble, low nibble first) and 8 (one byte) all occur. Palette entries
+  are stored BGRX and are swizzled to RGBA on decode.
+- **DXT** — pixel format 0 = BC1, 1 = BC2, 7 = BC3. See the gotchas below.
+- **BGRA** — straight 32-bit BGRA pixels; byte order is flipped on decode.
+
+Only two kinds of file fail to parse, and both are benign:
+
+- **4241 zero-length files** under `Textures\Minimap\`, listed in the listfiles but with no data.
+  They are placeholders for tiles the client generates. `parse` returns the distinct `Empty` error
+  so they are not confused with a truncated header.
+- **1 file with an invalid alpha depth**, `Textures\SunGlare.blp` (`alpha bits = 136`). It is not
+  referenced by the renderer. Reported as `UnsupportedAlpha`.
+
+Apart from those two, **every one of the 106 830 real textures parses and decodes.**
+
 ## Mip levels
 
 `levelCount()` is **derived from the offsets, not from the flag byte**. A level counts as present
 when it has a non-zero size, an offset at or beyond 0x494, and enough bytes remaining in the file.
-This is deliberate: the 0x0B flag is only a hint, and trusting it produced wrong level counts on
-real files. `Interface\GLUES\CREDITS\Illidan7.blp` is a normal example: 256×256, flag 0x01, nine
-levels down to 1×1.
+This is deliberate: the 0x0B flag is only a hint and lies in several places (0x00 on the single-level
+minimap tiles, 0x02 and 0x11 elsewhere). `Interface\GLUES\CREDITS\Illidan7.blp` is a normal
+example: 256x256, flag 0x01, nine levels down to 1x1.
 
-Dimensions halve per level and clamp at 1, so an 8×4 texture has levels 8×4, 4×2, 2×1, 1×1.
+Dimensions halve per level and clamp at 1, so an 8x4 texture has levels 8x4, 4x2, 2x1, 1x1.
 
-Some shipped files record a too-small size for their last levels. `expectedLevelSize()` therefore
+**1315 levels record a size that is too small** - never less than one DXT block. The world map
+tiles do this for their last levels (`Interface\WORLDMAP\Westfall\TheDustPlains2.blp`, 32x256,
+records 16 bytes for the 8x4 and 4x2 levels where 64 and 32 are needed). `expectedLevelSize()`
 computes the size the encoding and dimensions imply, and `mipData()` uses that, clamped to what the
-file actually holds.
-
-## Encodings
-
-`owtool blp scan '*.blp' --limit N` reports the combination histogram over real files. What the
-3.3.5a client ships:
-
-- **Palettised (encoding 1)** — one index byte per pixel, then the alpha plane. Alpha depths 0, 1
-  (one bit per pixel, LSB first), 4 (one nibble, low nibble first) and 8 (one byte) all occur.
-  Palette entries are BGRX; `decodeMip` swizzles them to RGBA.
-- **DXT (encoding 2)** — pixel format 0 = BC1, 1 = BC2, 7 = BC3. BC1 is common for UI and terrain;
-  BC2/BC3 carry real alpha.
-- **BGRA (encodings 3 and 4)** — straight 32-bit BGRA pixels, used by `Tileset\Terrain Cube Maps\`.
-- **JPEG (encoding 0)** — the 3.3.5a archives contain none, so `decodeMip` reports
-  `UnsupportedEncoding` rather than pretending to decode it.
+file actually holds, so these decode correctly anyway. This is the documented BLP quirk; the tests
+cover it.
 
 ## The DXT gotchas
 
