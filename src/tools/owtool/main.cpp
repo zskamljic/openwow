@@ -5,11 +5,13 @@
 //   owtool [--client DIR] mpq cat <path>          write a file's bytes to stdout
 //   owtool [--client DIR] mpq extract <path> <out>
 //   owtool pkt dump <capture.owpk> [--hex] [--opcodes Opcodes.h]
+//   owtool auth [--host H] [--port P] --user U --pass P   log in (SRP6) and list realms
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).
 
 #include "ow/core/log.hpp"
+#include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/vfs/filesystem.hpp"
 
@@ -24,7 +26,8 @@ namespace {
 
 int usage() {
     std::println(stderr, "usage: owtool [--client DIR] [-v] mpq (archives | ls <mask> | cat <path> | extract <path> <out>)\n"
-                         "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]");
+                         "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
+                         "       owtool auth [--host H] [--port P] --user U --pass P");
     return 2;
 }
 
@@ -107,6 +110,36 @@ int runPkt(const std::vector<std::string>& args) {
     return 0;
 }
 
+int runAuth(const std::vector<std::string>& args) {
+    std::string host = "127.0.0.1", user, pass;
+    std::uint16_t port = 3724;
+    for (std::size_t i = 0; i + 1 < args.size(); i += 2) {
+        if (args[i] == "--host") host = args[i + 1];
+        else if (args[i] == "--port") port = static_cast<std::uint16_t>(std::stoi(args[i + 1]));
+        else if (args[i] == "--user") user = args[i + 1];
+        else if (args[i] == "--pass") pass = args[i + 1];
+        else return usage();
+    }
+    if (user.empty() || args.size() % 2 != 0) return usage();
+
+    auto client = ow::net::AuthClient::login(host, port, user, pass);
+    if (!client) {
+        ow::log::error("{}", client.error().message);
+        return 1;
+    }
+    std::println("logged in as {}", client->username());
+    auto realms = client->requestRealmList();
+    if (!realms) {
+        ow::log::error("{}", realms.error().message);
+        return 1;
+    }
+    for (const auto& r : *realms) {
+        std::println("realm {:>3} {:<24} {:<22} type={} flags={:#04x} locked={} pop={:.2f} chars={} tz={}", r.id, r.name,
+                     r.address, r.type, r.flags, r.locked, r.population, r.characters, r.timezone);
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -120,6 +153,7 @@ int main(int argc, char** argv) {
     }
     if (args.empty()) return usage();
     if (args[0] == "pkt") return runPkt({args.begin() + 1, args.end()});
+    if (args[0] == "auth") return runAuth({args.begin() + 1, args.end()});
     if (clientDir.empty()) {
         ow::log::error("no client directory: pass --client or set OPENWOW_CLIENT_DIR");
         return 2;

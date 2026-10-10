@@ -1,0 +1,38 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ow::net {
+
+// Blocking TCP stream with a receive timeout. Owns its socket (closed on destruction).
+class TcpStream {
+public:
+    static std::expected<TcpStream, std::string> connect(const std::string& host, std::uint16_t port,
+                                                         std::chrono::milliseconds timeout = std::chrono::seconds(10));
+
+    TcpStream(TcpStream&& other) noexcept;
+    TcpStream& operator=(TcpStream&& other) noexcept;
+    TcpStream(const TcpStream&) = delete;
+    TcpStream& operator=(const TcpStream&) = delete;
+    ~TcpStream();
+
+    std::expected<void, std::string> sendAll(std::span<const std::uint8_t> data);
+    // Reads exactly `n` bytes, or fails on timeout/disconnect.
+    std::expected<std::vector<std::uint8_t>, std::string> recvExact(std::size_t n);
+    // Reads at least one byte (up to `max`), or fails on timeout/disconnect.
+    std::expected<std::vector<std::uint8_t>, std::string> recvSome(std::size_t max);
+
+    bool isOpen() const { return m_fd >= 0; }
+    void close();
+
+private:
+    explicit TcpStream(int fd) : m_fd(fd) {}
+    int m_fd = -1;
+};
+
+} // namespace ow::net

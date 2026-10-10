@@ -35,8 +35,8 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Auth: logon challenge/proof (SRP6), reconnect | — | |
-| Realm list | — | |
+| Auth: logon challenge/proof (SRP6), reconnect | basic | `owtool auth`; works against AzerothCore; no reconnect, PIN or version hash yet |
+| Realm list | basic | docs/protocol/auth.md |
 | World socket: header crypt, SMSG_AUTH_CHALLENGE / CMSG_AUTH_SESSION, addon info | — | |
 | Character enum/create/delete | — | |
 | Enter world, update object parsing (create/values/movement/out-of-range) | — | |
