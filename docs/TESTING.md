@@ -34,7 +34,7 @@ tools/server.sh stop
 
 ```sh
 tools/run-original.sh                 # runs from .re-cache/client-run (overlay; install stays untouched)
-tools/run-original.sh --hook build/hook/hook/dll/openwow_hook.dll   # once the hook exists
+tools/run-original.sh --hook          # inject this checkout's hook DLL (build preset `hook` first)
 ```
 
 The overlay symlinks everything from the read-only install, except `WTF Cache Logs Errors Screenshots

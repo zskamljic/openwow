@@ -9,3 +9,13 @@ TODO: find the archive list and the `patch-?.MPQ` wildcard handling in Wow.exe, 
 - Are `Data/patch-[A-Z0-9].MPQ` custom patches loaded, and in what order relative to `patch-3.MPQ`?
 - Are `base-enUS.MPQ` and `backup-enUS.MPQ` loaded at all?
 - How are MPQ "delete marker" files handled?
+
+## Evidence
+
+- **Open order (hook log, 2026-10-10):** patch-enUS, patch, patch-enUS-2, patch-enUS-3, patch-2, patch-3,
+  expansion, lichking, common, common-2, locale-enUS, speech-enUS, expansion-locale-enUS,
+  lichking-locale-enUS, expansion-speech-enUS, lichking-speech-enUS (see docs/re/hook.md). This is the
+  order of `CreateFileA` calls. It doesn't necessarily match lookup priority, but the patches being opened
+  first suggests the list is ordered by priority. No `patch-?.MPQ` probes appear through `CreateFileA`
+  (a wildcard search would go through `FindFirstFile`, which isn't hooked yet).
+  `base-enUS.MPQ` and `backup-enUS.MPQ` are **not** opened.

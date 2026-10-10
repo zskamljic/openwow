@@ -14,7 +14,7 @@ when a component changes status.
 | Repo, CMake, presets, doctest | basic | C++23, GCC 16 / Clang |
 | AzerothCore test-server scripts | basic | `tools/server.sh`; account `openwow`/`openwow` (GM 3) |
 | Run original client under Wine without writing to it | basic | `tools/run-original.sh` overlay dir |
-| Hook launcher plus DLL (mingw, injection, logging) | — | |
+| Hook launcher plus DLL (mingw, injection, logging) | basic | `docs/re/hook.md`; first detour: CreateFileA |
 | Hook: packet logger (pre-crypto, both directions) | — | |
 | Hook: frame capture (screenshots on GNOME Wayland don't work otherwise) | — | |
 | Ghidra symbol import/export scripts | — | `re/ghidra/` |

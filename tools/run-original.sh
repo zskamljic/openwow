@@ -5,13 +5,16 @@
 # so we run it from an overlay directory: every top-level item of the install is
 # symlinked, except those writable directories, which are real local copies.
 #
-#   tools/run-original.sh [--hook DLL] [-- extra Wow.exe args]
+#   tools/run-original.sh [--hook [DLL]] [-- extra Wow.exe args]
+#     --hook without a path uses build/hook/hook/openwow_hook.dll of this checkout.
+#     The hook log goes to $RUN/openwow-hook.log.
 #   OW_RUN_DIR      overlay location (default: <repo>/.re-cache/client-run)
 #   WINEPREFIX      wine prefix (default: ~/.wine, which is known to work)
 #   OPENWOW_CLIENT_DIR  original install (default: /mnt/big_media/Downloads/WarmaneLocal)
 set -euo pipefail
 
-REPO=/home/zan/git/cpp/openwow
+REPO=/home/zan/git/cpp/openwow                      # main checkout: owns the shared overlay
+CHECKOUT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)   # this checkout/worktree: provides the launcher
 SRC=${OPENWOW_CLIENT_DIR:-/mnt/big_media/Downloads/WarmaneLocal}
 RUN=${OW_RUN_DIR:-$REPO/.re-cache/client-run}
 WRITABLE=(WTF Cache Logs Errors Screenshots Interface)
@@ -20,7 +23,9 @@ hook=""
 args=()
 while (($#)); do
     case $1 in
-    --hook) hook=$(realpath "$2"); shift 2 ;;
+    --hook)
+        if [[ ${2:-} == *.dll ]]; then hook=$(realpath "$2"); shift 2
+        else hook=$CHECKOUT/build/hook/hook/openwow_hook.dll; shift; fi ;;
     --) shift; args+=("$@"); break ;;
     *) args+=("$1"); shift ;;
     esac
@@ -42,7 +47,7 @@ export WINEPREFIX=${WINEPREFIX:-$HOME/.wine}
 export WINEDEBUG=${WINEDEBUG:--all}
 cd "$RUN"
 if [[ -n $hook ]]; then
-    launcher=$REPO/build/hook/hook/launcher/owlaunch.exe
+    launcher=$CHECKOUT/build/hook/hook/owlaunch.exe
     [[ -f $launcher ]] || { echo "build the hook preset first (cmake --build --preset hook)"; exit 1; }
     exec wine "$launcher" Wow.exe "$hook" "${args[@]}"
 fi
