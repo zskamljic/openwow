@@ -1,59 +1,13 @@
 #include "ow/formats/adt.hpp"
 
+#include "chunks.hpp"
+
 #include <cmath>
 #include <cstring>
 #include <format>
 
 namespace ow::formats {
 namespace {
-
-// IFF-style chunk: u32 magic (stored byte-reversed, e.g. "REVM" for MVER), u32 size, data.
-constexpr std::uint32_t fourcc(const char (&s)[5]) {
-    return (std::uint32_t(s[0]) << 24) | (std::uint32_t(s[1]) << 16) | (std::uint32_t(s[2]) << 8) | std::uint32_t(s[3]);
-}
-
-struct Chunk {
-    std::uint32_t magic;
-    std::span<const std::uint8_t> data;
-    std::size_t offset; // of the 8-byte header within the parent
-};
-
-template <typename T>
-T read(std::span<const std::uint8_t> d, std::size_t off) {
-    T v{};
-    if (off + sizeof(T) <= d.size()) std::memcpy(&v, d.data() + off, sizeof(T));
-    return v;
-}
-
-std::optional<Chunk> chunkAt(std::span<const std::uint8_t> d, std::size_t off) {
-    if (off + 8 > d.size()) return std::nullopt;
-    const auto magic = read<std::uint32_t>(d, off);
-    auto size = static_cast<std::size_t>(read<std::uint32_t>(d, off + 4));
-    if (off + 8 + size > d.size()) size = d.size() - off - 8; // tolerate a short final chunk
-    return Chunk{magic, d.subspan(off + 8, size), off};
-}
-
-std::vector<Chunk> topLevelChunks(std::span<const std::uint8_t> d) {
-    std::vector<Chunk> out;
-    for (std::size_t off = 0; off + 8 <= d.size();) {
-        auto c = chunkAt(d, off);
-        out.push_back(*c);
-        off += 8 + c->data.size();
-    }
-    return out;
-}
-
-std::vector<std::string> splitStrings(std::span<const std::uint8_t> d) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    for (std::size_t i = 0; i < d.size(); ++i) {
-        if (d[i] == 0) {
-            if (i > start) out.emplace_back(reinterpret_cast<const char*>(d.data() + start), i - start);
-            start = i + 1;
-        }
-    }
-    return out;
-}
 
 // Decodes one layer's alpha map into 64x64 8-bit values.
 void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool bigAlpha, bool fixAlpha,
@@ -118,8 +72,12 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
 
 std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha) {
     AdtFile adt;
+    std::span<const std::uint8_t> mwmo, mwid, modf;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MTEX")) {
+        if (c.magic == fourcc("MWMO")) mwmo = c.data;
+        else if (c.magic == fourcc("MWID")) mwid = c.data;
+        else if (c.magic == fourcc("MODF")) modf = c.data;
+        else if (c.magic == fourcc("MTEX")) {
             adt.textures = splitStrings(c.data);
         } else if (c.magic == fourcc("MCNK")) {
             const auto d = c.data; // 0x80-byte header, sub-chunks addressed by offsets from the MCNK header start
@@ -178,6 +136,20 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         }
     }
     if (adt.chunks.size() != 256) return std::unexpected(std::format("ADT has {} MCNK chunks, expected 256", adt.chunks.size()));
+    for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
+        AdtWmoPlacement p;
+        const auto nameId = read<std::uint32_t>(modf, o);
+        if (nameId * 4 + 4 > mwid.size()) return std::unexpected("MODF references a missing MWID entry");
+        p.model = stringAt(mwmo, read<std::uint32_t>(mwid, nameId * 4));
+        p.uniqueId = read<std::uint32_t>(modf, o + 4);
+        for (std::size_t k = 0; k < 3; ++k) p.position[k] = read<float>(modf, o + 8 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = read<float>(modf, o + 20 + k * 4);
+        for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = read<float>(modf, o + 32 + k * 4);
+        p.flags = read<std::uint16_t>(modf, o + 56);
+        p.doodadSet = read<std::uint16_t>(modf, o + 58);
+        p.nameSet = read<std::uint16_t>(modf, o + 60);
+        adt.wmos.push_back(std::move(p));
+    }
     return adt;
 }
 

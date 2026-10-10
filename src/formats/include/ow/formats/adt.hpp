@@ -57,8 +57,22 @@ struct AdtChunk {
     std::array<float, 3> vertexPosition(int i) const;
 };
 
+// MODF entry: a WMO placed in the tile. Position/rotation are in "placement" space
+// (x, y = up, z); use wmoPlacementToWorld() / placementRotation in the world module.
+struct AdtWmoPlacement {
+    std::string model;                // MWMO path via MWID
+    std::uint32_t uniqueId = 0;       // the same WMO crossing tile borders appears in each tile
+    std::array<float, 3> position{};
+    std::array<float, 3> rotation{};  // degrees
+    std::array<float, 6> bounds{};
+    std::uint16_t flags = 0;
+    std::uint16_t doodadSet = 0;
+    std::uint16_t nameSet = 0;
+};
+
 struct AdtFile {
     std::vector<std::string> textures; // MTEX
+    std::vector<AdtWmoPlacement> wmos; // MODF
     std::vector<AdtChunk> chunks;      // 256, ordered by MCIN (row-major by indexY, indexX)
 };
 

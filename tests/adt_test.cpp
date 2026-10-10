@@ -1,10 +1,12 @@
 #include "test_env.hpp"
 
 #include "ow/formats/adt.hpp"
+#include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace ow::formats;
@@ -76,4 +78,30 @@ TEST_CASE("adt: every Azeroth tile parses" * doctest::skip(!ow::test::clientDir(
             ++tiles;
         }
     CHECK(tiles > 600);
+}
+
+TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
+    REQUIRE(adt.has_value());
+    const auto it = std::ranges::find_if(adt->wmos, [](const AdtWmoPlacement& p) { return p.model.contains("NSABBEY"); });
+    REQUIRE(it != adt->wmos.end());
+    CHECK(it->uniqueId == 10286);
+
+    auto root = parseWmoRoot(*fs.read(it->model));
+    REQUIRE_MESSAGE(root.has_value(), (root ? "" : root.error()));
+    CHECK(root->groupCount > 0);
+    CHECK(root->groups.size() == root->groupCount);
+    CHECK_FALSE(root->materials.empty());
+    for (const auto& m : root->materials) CHECK_FALSE(m.texture1.empty());
+
+    for (std::uint32_t i = 0; i < root->groupCount; ++i) {
+        auto bytes = fs.read(wmoGroupPath(it->model, i));
+        REQUIRE_MESSAGE(bytes.has_value(), wmoGroupPath(it->model, i));
+        auto group = parseWmoGroup(*bytes);
+        REQUIRE_MESSAGE(group.has_value(), wmoGroupPath(it->model, i), ": ", (group ? "" : group.error()));
+        CHECK(group->batches.size() == std::size_t(group->transBatchCount) + group->intBatchCount + group->extBatchCount);
+        for (const auto& b : group->batches) CHECK(b.material < root->materials.size());
+    }
 }
