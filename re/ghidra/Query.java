@@ -11,6 +11,8 @@
 //   symbol <name>            addresses of symbols with exactly this name
 //   rtti <substring>         RTTI type-descriptor names (".?AV...") containing substring
 //   dwords <addr> [count]    32-bit values at addr (default 8), with symbol/string at each value
+//   grepfn <start> <end> <text>  decompile every function in [start, end) and print those whose C contains text
+//   imm <hex> [limit]        instructions with this scalar operand (e.g. a FourCC like 4d435348), default limit 50
 // @category openwow
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
@@ -135,6 +137,41 @@ public class Query extends GhidraScript {
                     } catch (Exception ignored) {
                     }
                     out.println(a + "  " + String.format("%08x", v) + "  " + note);
+                }
+                break;
+            }
+            case "grepfn": {
+                Address start = addr(c[1]), end = addr(c[2]);
+                String needle = String.join(" ", java.util.Arrays.copyOfRange(c, 3, c.length));
+                if (decomp == null) {
+                    decomp = new DecompInterface();
+                    decomp.openProgram(currentProgram);
+                }
+                for (Function f : currentProgram.getFunctionManager().getFunctions(start, true)) {
+                    if (f.getEntryPoint().compareTo(end) >= 0 || monitor.isCancelled()) break;
+                    DecompileResults r = decomp.decompileFunction(f, 60, monitor);
+                    if (!r.decompileCompleted()) continue;
+                    String code = r.getDecompiledFunction().getC();
+                    if (code.contains(needle)) {
+                        out.println("== " + f.getEntryPoint() + " " + f.getName());
+                        for (String line : code.split("\n")) if (line.contains(needle)) out.println("   " + line.trim());
+                    }
+                }
+                break;
+            }
+            case "imm": {
+                long want = Long.parseUnsignedLong(c[1].startsWith("0x") ? c[1].substring(2) : c[1], 16);
+                int limit = c.length > 2 ? Integer.parseInt(c[2]) : 50, found = 0;
+                for (Instruction ins : currentProgram.getListing().getInstructions(true)) {
+                    if (found >= limit || monitor.isCancelled()) break;
+                    for (int op = 0; op < ins.getNumOperands(); op++) {
+                        for (Object o : ins.getOpObjects(op)) {
+                            if (o instanceof ghidra.program.model.scalar.Scalar sc && (sc.getUnsignedValue() & 0xffffffffL) == want) {
+                                out.println(describe(ins.getAddress()) + "  " + ins);
+                                found++;
+                            }
+                        }
+                    }
                 }
                 break;
             }

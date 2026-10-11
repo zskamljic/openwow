@@ -2492,6 +2492,12 @@ address	name	status	signature	reimpl	notes
 0x0074FC20	Script_CombatLogAdvanceEntry	named	void __cdecl(void* L)		Lua registration entry "CombatLogAdvanceEntry"; table 0x00adb8e0
 0x0074FF70	Script_CombatLogAddFilter	named	void __cdecl(void* L)		Lua registration entry "CombatLogAddFilter"; table 0x00adb8e0
 0x00751120	Script_CombatLogClearEntries	named	void __cdecl(void* L)		Lua registration entry "CombatLogClearEntries"; table 0x00adb8e0
+0x007B7930	CMapChunk_BuildShadowTexels	named	void __cdecl(uint16_t* out, int size, const uint8_t* mcsh)		MCSH bits LSB-first (masks 0x00A4000C, shifts 0x00A4002C) -> u16 texels via table 0x00AEE214 {0x0000, 0xFFFF}: set bit = shadow
+0x007B8B80	CMapChunk_BuildBaseAlphaTexels	named	void __thiscall(void* this, uint32_t* out, uint32_t size)	ow::world::TerrainRenderer (terrain.frag)	base-layer weight = 255 - a1 - a2 - a3; shadowed texels *= 0xB2/256. Proves weighted-sum layer blending and the shadow factor 0.695
+0x007B8E20	CMapChunk_BuildAlphaTexture	guess	void __thiscall(void* this, int size, uint32_t* layer, uint8_t* mcsh, int format, int doNotFixAlpha)		dispatches 4-bit/8-bit/compressed alpha plus shadow builders (0x007B75B0..0x007B8C70)
+0x007B9890	CMapChunk_CreateLayerAlpha	guess	void __thiscall(void* this, void* layerRef)		reads MCLY flags 0x100 / MCAL offset, MCSH if MCNK flag 0x1 and a render setting bit 0x40 at 0x00CD774C
+0x007B9950	CMapChunk_CreateShadowTexture	guess	void __fastcall(void* this)		MCSH (if MCNK flag 0x1) -> CMapChunk_BuildShadowTexels
+0x007C3A10	CMapChunk_ParseSubchunks	named	void __thiscall(CMapChunk* this, int fixSizes)	ow::formats::parseAdt	walks MCNK sub-chunks sequentially from header+0x80 (not via the header offsets); stores MCVT +0x11C, MCCV +0x120, MCNR +0x124 (size forced to 0x1C0), MCSH +0x128, MCLY +0x12C, MCAL +0x130, MCRF +0x134, MCLQ +0x138, MCSE +0x13C
 0x007DAB80	Script_VoiceEnumerateOutputDevices	named	void __cdecl(void* L)		Lua registration entry "VoiceEnumerateOutputDevices"; table 0x00af29c0
 0x007DAC40	Script_VoiceEnumerateCaptureDevices	named	void __cdecl(void* L)		Lua registration entry "VoiceEnumerateCaptureDevices"; table 0x00af29c0
 0x007DACF0	Script_VoiceSelectOutputDevice	named	void __cdecl(void* L)		Lua registration entry "VoiceSelectOutputDevice"; table 0x00af29c0

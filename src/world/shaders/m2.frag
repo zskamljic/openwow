@@ -23,10 +23,10 @@ void main() {
 
     vec3 color = tex.rgb;
     if ((flags & 0x1) == 0) { // lit
+        // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
-        // two-sided foliage: light the back face like the front
-        float direct = abs(dot(n, scene.sunDirection.xyz));
-        color *= scene.ambientColor.rgb + scene.directColor.rgb * direct;
+        if (!gl_FrontFacing && (flags & 0x4) != 0) n = -n;
+        color *= sceneLight(n);
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
     outColor = vec4(color, blendMode >= 2 ? tex.a : 1.0);

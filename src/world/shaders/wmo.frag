@@ -1,8 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 // WMO batches. Approximation of the original's fixed-function lighting (TODO: verify against
-// captures): interior groups (flag 0x2000) use their baked vertex colours (MOCV), exterior
-// groups the sun + ambient like terrain; unlit materials (flag 0x1) show the texture as is.
+// captures): groups with baked vertex colours (MOCV, not exterior-lit) use them, others the
+// zone light like terrain; unlit materials (flag 0x1) show the texture as is.
 // Blend mode 1 = alpha key (alpha test), 2+ = alpha blended (separate pipeline).
 #include "scene.glsl"
 
@@ -27,11 +27,11 @@ void main() {
 
     vec3 color = tex.rgb;
     if ((materialFlags & 0x1) == 0) { // lit
-        if ((groupFlags & 0x2000) != 0) {
-            color *= vColor.rgb * 2.0;                       // interior: baked lighting
-        } else {
-            color *= sceneLight(normalize(vNormal));
-        }
+        // Baked lighting only where the group has vertex colours (MOGP 0x4) and is not marked
+        // exterior-lit (0x40). Groups like Stormwind's (interior | exterior-lit, no MOCV) use
+        // the zone light; treating them as baked doubled their brightness.
+        bool baked = (groupFlags & 0x4) != 0 && (groupFlags & 0x40) == 0;
+        color *= baked ? vColor.rgb * 2.0 : sceneLight(normalize(vNormal));
     }
     outColor = vec4(applyFog(color, vDistance), blendMode >= 2 ? tex.a : 1.0);
 }

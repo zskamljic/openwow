@@ -29,7 +29,8 @@ alpha maps. Azeroth uses 4-bit maps.
 - MCSH: 512 bytes, 64×64 bits, LSB first. Present when MCNK flag 0x1 is set.
 
 ## Rendering (openwow)
-One draw per chunk. Four layers are mixed in order with the alpha maps (the same result as the original's
-multi-pass blending). Textures repeat 8 times per chunk, and the MCSH shadow darkens the sun term. Swapchain and
+One draw per chunk. Layers combine as a weighted sum (base = 1 − Σ alphas), as the original does (0x007B8B80).
+Textures repeat 8 times per chunk, and MCSH-shadowed texels are scaled by 0xB2/256 (set bit = shadow, verified in
+the client). Swapchain and
 textures are UNORM, so the maths happens in gamma space like D3D9. TODO: lighting from Light.dbc and LightParams,
 liquids, WDL far terrain, chunk frustum culling, back-face culling, streaming.

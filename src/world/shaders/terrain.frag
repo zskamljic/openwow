@@ -19,16 +19,20 @@ layout(push_constant) uniform Push {
 layout(location = 0) out vec4 outColor;
 
 void main() {
+    // Layer blending as the original computes it (0x007B8B80): a weighted sum where the base
+    // layer gets what the other layers leave, 1 - (a1 + a2 + a3).
     vec2 tileUv = vUv * 8.0;
     vec4 a = texture(alphaMaps, vec3(vUv, pc.offsetAndLayer.w));
-    vec3 color = texture(textures[pc.textures.x], tileUv).rgb;
-    if (pc.textures.y >= 0) color = mix(color, texture(textures[pc.textures.y], tileUv).rgb, a.r);
-    if (pc.textures.z >= 0) color = mix(color, texture(textures[pc.textures.z], tileUv).rgb, a.g);
-    if (pc.textures.w >= 0) color = mix(color, texture(textures[pc.textures.w], tileUv).rgb, a.b);
+    vec3 color = vec3(0.0);
+    float baseWeight = 1.0;
+    if (pc.textures.y >= 0) { color += texture(textures[pc.textures.y], tileUv).rgb * a.r; baseWeight -= a.r; }
+    if (pc.textures.z >= 0) { color += texture(textures[pc.textures.z], tileUv).rgb * a.g; baseWeight -= a.g; }
+    if (pc.textures.w >= 0) { color += texture(textures[pc.textures.w], tileUv).rgb * a.b; baseWeight -= a.b; }
+    color += texture(textures[pc.textures.x], tileUv).rgb * max(baseWeight, 0.0);
 
-    // MCSH shadow removes the direct term (the original darkens shadowed texels to ambient).
-    vec3 n = normalize(vNormal);
-    float direct = max(dot(n, scene.sunDirection.xyz), 0.0) * (1.0 - a.a);
-    color *= scene.ambientColor.rgb + scene.directColor.rgb * direct;
+    // Lighting is clamped to 1 like D3D9 fixed-function vertex lighting; MCSH-shadowed texels
+    // are scaled by 0xB2/256 (0x007B8B80).
+    color *= sceneLight(normalize(vNormal));
+    color *= mix(1.0, 178.0 / 256.0, a.a);
     outColor = vec4(applyFog(color, vDistance), 1.0);
 }

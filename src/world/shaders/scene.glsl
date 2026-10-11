@@ -20,7 +20,8 @@ vec3 applyFog(vec3 color, float distance) {
     return mix(color, scene.fogColor.rgb, f);
 }
 
-// Diffuse lighting with the zone light: ambient + direct * max(n.l, 0).
+// Diffuse lighting with the zone light: ambient + direct * max(n.l, 0), clamped to 1 per channel
+// like the original's D3D9 fixed-function lighting (no overbright).
 vec3 sceneLight(vec3 n) {
-    return scene.ambientColor.rgb + scene.directColor.rgb * max(dot(n, scene.sunDirection.xyz), 0.0);
+    return min(scene.ambientColor.rgb + scene.directColor.rgb * max(dot(n, scene.sunDirection.xyz), 0.0), vec3(1.0));
 }

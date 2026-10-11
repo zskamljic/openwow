@@ -1,6 +1,8 @@
 address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
+0x00A4000C	g_bitMasks8	named	uint32_t[8]	1 << i; used to unpack LSB-first bit arrays (MCSH)
+0x00A4002C	g_bitShifts8	named	uint32_t[8]	i; companion of g_bitMasks8
 0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
 0x00A50878	vtable_std_bad_exception	named	void*[]	vftable for .?AVbad_exception@std@@, COL 0x00aaf084; 2 virtual functions
 0x00A58CBC	vtable_std_bad_alloc	named	void*[]	vftable for .?AVbad_alloc@std@@, COL 0x00aaf0d0; 11 virtual functions
@@ -438,6 +440,7 @@ address	name	status	type	notes
 0x00AEE074	typeid_CDetailDoodadInstAdd	named	class TypeDescriptor	RTTI type descriptor .?AVCDetailDoodadInstAdd@@
 0x00AEE110	typeid_?AV?$TSExplicitList@VCStreamingEntry@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCStreamingEntry@@$0?CCCCCCCD@@@ (not demangled)
 0x00AEE150	typeid_CStreamingEntry	named	class TypeDescriptor	RTTI type descriptor .?AVCStreamingEntry@@
+0x00AEE214	g_shadowTexelValues	named	uint16_t[2]	{0x0000, 0xFFFF}: MCSH bit -> shadow texel
 0x00AEEC94	typeid_CMapChunkBufBlock	named	class TypeDescriptor	RTTI type descriptor .?AVCMapChunkBufBlock@@
 0x00AEECC4	typeid_?AV?$TSExplicitList@VCMapDoodadDef@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCMapDoodadDef@@$0?CCCCCCCD@@@ (not demangled)
 0x00AEED00	typeid_?AV?$TSExplicitList@VCMapObjDef@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCMapObjDef@@$0?CCCCCCCD@@@ (not demangled)
