@@ -9,6 +9,7 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
+#include "ow/world/m2.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
@@ -41,8 +42,11 @@ public:
                 const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat);
     ~WmoRenderer();
 
-    void addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
-    void draw(const gx::FrameContext& frame, const Camera& camera) const;
+    // Places the WMOs and returns the doodads of their active doodad sets (set 0 plus the
+    // placement's set), already in world space, for the M2 renderer.
+    std::vector<DoodadInstance> addPlacements(std::span<const formats::AdtWmoPlacement> placements,
+                                              gx::Uploader& uploader);
+    void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
     std::size_t instanceCount() const { return m_instances.size(); }
 
 private:

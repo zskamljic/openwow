@@ -2,6 +2,8 @@ find_package(glm CONFIG REQUIRED)
 
 add_library(ow_world STATIC
     src/camera.cpp
+    src/m2.cpp
+    src/pipelines.cpp
     src/terrain.cpp
     src/textures.cpp
     src/wmo.cpp
@@ -15,4 +17,6 @@ openwow_add_shaders(ow_world
     shaders/terrain.frag
     shaders/wmo.vert
     shaders/wmo.frag
+    shaders/m2.vert
+    shaders/m2.frag
     DEPENDS shaders/scene.glsl)

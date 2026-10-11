@@ -25,6 +25,7 @@ namespace ow::world {
 
 class TerrainRenderer;
 class WmoRenderer;
+class M2Renderer;
 
 struct SceneLighting {
     glm::vec3 sunDirection = glm::normalize(glm::vec3(-0.3f, 0.4f, 0.85f)); // towards the sun
@@ -83,6 +84,7 @@ private:
     FrameUniforms m_uniforms;
     std::unique_ptr<TerrainRenderer> m_terrain;
     std::unique_ptr<WmoRenderer> m_wmos;
+    std::unique_ptr<M2Renderer> m_m2s;
 };
 
 } // namespace ow::world

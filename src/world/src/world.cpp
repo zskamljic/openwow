@@ -4,6 +4,7 @@
 #include "ow/formats/adt.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/m2.hpp"
 #include "ow/world/terrain.hpp"
 #include "ow/world/wmo.hpp"
 
@@ -55,10 +56,12 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
     : m_device(device), m_fs(fs), m_textures(device, fs), m_uniforms(device) {
     m_terrain = std::make_unique<TerrainRenderer>(device, m_textures, m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
+    m_m2s = std::make_unique<M2Renderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
 }
 
 World::~World() {
     m_device.device().waitIdle();
+    m_m2s.reset();
     m_wmos.reset();
     m_terrain.reset();
 }
@@ -84,13 +87,16 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
                 continue;
             }
             if (auto r = m_terrain->addTile(*adt, tx, ty, uploader); !r) return std::unexpected(r.error());
-            m_wmos->addPlacements(adt->wmos, uploader);
+            const auto wmoDoodads = m_wmos->addPlacements(adt->wmos, uploader);
+            m_m2s->addInstances(wmoDoodads, uploader);
+            m_m2s->addPlacements(adt->doodads, uploader);
             ++loaded;
         }
     }
     uploader.flush();
-    log::info("world: loaded {} tiles of {} around ({:.1f}, {:.1f}): {} WMO instances, {} textures", loaded, mapDirectory,
-              x, y, m_wmos->instanceCount(), m_textures.textureCount());
+    log::info("world: loaded {} tiles of {} around ({:.1f}, {:.1f}): {} WMOs, {} doodads ({} models), {} textures",
+              loaded, mapDirectory, x, y, m_wmos->instanceCount(), m_m2s->instanceCount(), m_m2s->modelCount(),
+              m_textures.textureCount());
     return loaded;
 }
 
@@ -101,7 +107,10 @@ void World::draw(const gx::FrameContext& frame, const Camera& camera) {
                                        glm::vec4(lighting.sunColor, 0), glm::vec4(lighting.ambientColor, 0),
                                        glm::vec4(lighting.fogColor, 0), glm::vec4(lighting.fogStart, lighting.fogEnd, 0, 0)});
     m_terrain->draw(frame, camera);
-    m_wmos->draw(frame, camera);
+    m_wmos->draw(frame, camera, false);
+    m_m2s->draw(frame, camera, false);
+    m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
+    m_m2s->draw(frame, camera, true);
 }
 
 } // namespace ow::world

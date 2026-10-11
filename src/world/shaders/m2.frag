@@ -1,0 +1,33 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Static M2 doodads: one texture layer, sun + ambient lighting (approximation of the
+// original's M2 lighting; TODO: verify against captures), alpha key for blend mode 1.
+#include "scene.glsl"
+
+layout(location = 0) in vec3 vNormal;
+layout(location = 1) in vec2 vUv;
+layout(location = 2) in float vDistance;
+
+layout(push_constant) uniform Push {
+    mat4 model;
+    ivec4 params;
+} pc;
+
+layout(location = 0) out vec4 outColor;
+
+void main() {
+    vec4 tex = texture(textures[pc.params.x], vUv);
+    int blendMode = pc.params.y;
+    int flags = pc.params.z;
+    if (blendMode == 1 && tex.a < 0.878) discard; // alpha key: reference 224/255
+
+    vec3 color = tex.rgb;
+    if ((flags & 0x1) == 0) { // lit
+        vec3 n = normalize(vNormal);
+        // two-sided foliage: light the back face like the front
+        float sun = abs(dot(n, scene.sunDirection.xyz));
+        color *= scene.ambientColor.rgb + scene.sunColor.rgb * sun;
+    }
+    if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
+    outColor = vec4(color, blendMode >= 2 ? tex.a : 1.0);
+}

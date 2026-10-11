@@ -1,0 +1,34 @@
+#pragma once
+
+// Shared graphics-pipeline construction for the world's mesh renderers (WMO, M2, ...):
+// dynamic rendering, dynamic viewport/scissor, depth test, and one of the blend setups
+// the original client's materials need.
+
+#include "ow/gx/vk.hpp"
+
+#include <cstdint>
+#include <span>
+
+namespace ow::world {
+
+enum class BlendKind : std::uint8_t {
+    Opaque,   // depth write on, no blending (alpha keying happens in the shader)
+    Alpha,    // src*a + dst*(1-a), depth write off
+    Additive, // src*a + dst, depth write off
+};
+
+struct MeshPipelineDesc {
+    std::span<const std::uint32_t> vertexShader;
+    std::span<const std::uint32_t> fragmentShader;
+    std::span<const vk::VertexInputBindingDescription> bindings;
+    std::span<const vk::VertexInputAttributeDescription> attributes;
+    vk::PipelineLayout layout;
+    vk::Format colorFormat = vk::Format::eUndefined;
+    vk::Format depthFormat = vk::Format::eUndefined;
+    BlendKind blend = BlendKind::Opaque;
+    vk::CullModeFlags cullMode = vk::CullModeFlagBits::eNone;
+};
+
+vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& device, const MeshPipelineDesc& desc);
+
+} // namespace ow::world

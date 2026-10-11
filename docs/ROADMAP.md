@@ -52,7 +52,7 @@ when a component changes status.
 | WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | basic | `openwow --map Azeroth --pos X Y Z`; static 3x3 tiles, fixed lighting; docs/formats/adt.md |
 | Liquids (MH2O, MCLQ, WMO liquids) | — | |
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes; no doodads/portals yet; docs/formats/wmo.md |
-| M2 static then animated (bones, skins, texture animations) | — | |
+| M2 static then animated (bones, skins, texture animations) | wip | static doodads (MDDF plus WMO doodad sets) in bind pose; no animation; docs/formats/m2.md |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | — | |
 | Weather, ground effects (detail doodads), shadows, projected textures | — | |

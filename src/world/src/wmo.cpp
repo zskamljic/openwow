@@ -1,14 +1,17 @@
 #include "ow/world/wmo.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/pipelines.hpp"
 
 #include "shaders/wmo_frag.hpp"
 #include "shaders/wmo_vert.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -67,6 +70,13 @@ struct WmoRenderer::Model {
     };
     std::vector<Group> groups;
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f};
+    struct Doodad {
+        std::string path; // M2 path
+        glm::vec3 position;
+        glm::quat rotation;
+        float scale;
+    };
+    std::vector<std::vector<Doodad>> doodadSets; // MODS order; set 0 is always placed
 };
 
 WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -87,66 +97,21 @@ WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, Te
 WmoRenderer::~WmoRenderer() { m_device.device().waitIdle(); }
 
 vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended) {
-    const auto& dev = m_device.device();
-    vk::raii::ShaderModule vert(dev, {.codeSize = sizeof(kWmoVert), .pCode = kWmoVert});
-    vk::raii::ShaderModule frag(dev, {.codeSize = sizeof(kWmoFrag), .pCode = kWmoFrag});
-    const std::array stages = {
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
-    };
-    const vk::VertexInputBindingDescription binding{0, sizeof(Vertex), vk::VertexInputRate::eVertex};
+    const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
     const std::array attributes = {
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{3, 0, vk::Format::eB8G8R8A8Unorm, offsetof(Vertex, color)},
     };
-    const vk::PipelineVertexInputStateCreateInfo vertexInput{
-        .vertexBindingDescriptionCount = 1,
-        .pVertexBindingDescriptions = &binding,
-        .vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size()),
-        .pVertexAttributeDescriptions = attributes.data()};
-    const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
-    const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
-    const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
-                                                          .cullMode = vk::CullModeFlagBits::eNone, // TODO: per material
-                                                          .lineWidth = 1.0f};
-    const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const vk::PipelineDepthStencilStateCreateInfo depth{.depthTestEnable = vk::True,
-                                                         .depthWriteEnable = blended ? vk::False : vk::True,
-                                                         .depthCompareOp = vk::CompareOp::eLessOrEqual};
-    vk::PipelineColorBlendAttachmentState blendAttachment{
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
-    if (blended) {
-        blendAttachment.blendEnable = vk::True;
-        blendAttachment.srcColorBlendFactor = vk::BlendFactor::eSrcAlpha;
-        blendAttachment.dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha;
-        blendAttachment.colorBlendOp = vk::BlendOp::eAdd;
-        blendAttachment.srcAlphaBlendFactor = vk::BlendFactor::eOne;
-        blendAttachment.dstAlphaBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha;
-        blendAttachment.alphaBlendOp = vk::BlendOp::eAdd;
-    }
-    const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1, .pAttachments = &blendAttachment};
-    const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
-    const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
-                                                     .pDynamicStates = dynamicStates.data()};
-    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1,
-                                                    .pColorAttachmentFormats = &colorFormat,
-                                                    .depthAttachmentFormat = depthFormat};
-    return vk::raii::Pipeline(dev, nullptr,
-                              vk::GraphicsPipelineCreateInfo{.pNext = &rendering,
-                                                             .stageCount = stages.size(),
-                                                             .pStages = stages.data(),
-                                                             .pVertexInputState = &vertexInput,
-                                                             .pInputAssemblyState = &inputAssembly,
-                                                             .pViewportState = &viewport,
-                                                             .pRasterizationState = &raster,
-                                                             .pMultisampleState = &multisample,
-                                                             .pDepthStencilState = &depth,
-                                                             .pColorBlendState = &blend,
-                                                             .pDynamicState = &dynamic,
-                                                             .layout = *m_layout});
+    return createMeshPipeline(m_device.device(), {.vertexShader = kWmoVert,
+                                                  .fragmentShader = kWmoFrag,
+                                                  .bindings = bindings,
+                                                  .attributes = attributes,
+                                                  .layout = *m_layout,
+                                                  .colorFormat = colorFormat,
+                                                  .depthFormat = depthFormat,
+                                                  .blend = blended ? BlendKind::Alpha : BlendKind::Opaque});
 }
 
 const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Uploader& uploader) {
@@ -213,22 +178,46 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
             uploader.upload(g.indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
         model->groups.push_back(std::move(g));
     }
+    for (const auto& set : root->doodadSets) {
+        auto& out = model->doodadSets.emplace_back();
+        for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
+            const auto& d = root->doodads[i];
+            if (d.nameOffset >= root->doodadNames.size()) continue;
+            const std::string name(root->doodadNames.data() + d.nameOffset);
+            out.push_back({formats::m2Path(name), glm::vec3(d.position[0], d.position[1], d.position[2]),
+                           glm::quat(d.rotation[3], d.rotation[0], d.rotation[1], d.rotation[2]), d.scale});
+        }
+    }
     if (model->groups.empty()) return nullptr;
     slot = std::move(model);
     return slot.get();
 }
 
-void WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader) {
+std::vector<DoodadInstance> WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
+                                                        gx::Uploader& uploader) {
+    std::vector<DoodadInstance> doodads;
     for (const auto& p : placements) {
         if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
         const Model* m = model(p.model, uploader);
         if (!m) continue;
         Instance inst{m, placementToWorld(p.position, p.rotation), {}, 0.0};
+        // Doodad set 0 is the WMO's global set and always shown; the MODF picks one more.
+        for (std::size_t set = 0; set < m->doodadSets.size(); ++set) {
+            if (set != 0 && set != p.doodadSet) continue;
+            for (const auto& d : m->doodadSets[set]) {
+                DoodadInstance di;
+                di.model = d.path;
+                di.position = inst.placement.position + glm::dvec3(inst.placement.rotation * d.position);
+                di.rotationScale = inst.placement.rotation * glm::mat3_cast(d.rotation) * d.scale;
+                doodads.push_back(std::move(di));
+            }
+        }
         const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
         inst.centre = inst.placement.position + glm::dvec3(inst.placement.rotation * centre);
         inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5;
         m_instances.push_back(inst);
     }
+    return doodads;
 }
 
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {
@@ -261,9 +250,8 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
     }
 }
 
-void WmoRenderer::draw(const gx::FrameContext& frame, const Camera& camera) const {
-    drawPass(frame, camera, false);
-    drawPass(frame, camera, true);
+void WmoRenderer::draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const {
+    drawPass(frame, camera, transparent);
 }
 
 } // namespace ow::world
