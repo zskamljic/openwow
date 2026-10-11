@@ -29,8 +29,22 @@ opcode and calls `handlers[opcode](context[opcode], opcode, a, msg)`. If no hand
 on another path (TODO: find it, together with CMSG_AUTH_SESSION construction).
 
 ### Handler registration
-TODO: the function that fills `+0x53C`/`+0x19B8` (likely `NetClient::SetMessageHandler(opcode, fn, ctx)`).
-Enumerating its callers gives the full opcode → handler map (T-0005).
+DONE (T-0005): the setter is **`NetClient::SetMessageHandler` @ `0x00631FA0`**
+
+```asm
+MOV EAX,[EBP+8]        ; opcode
+MOV EDX,[EBP+0xC]      ; handler
+MOV [ECX+EAX*4+0x53C],EDX
+MOV EDX,[EBP+0x10]     ; context
+MOV [ECX+EAX*4+0x19B8],EDX
+RET 0xC
+```
+
+Registration sites are `push context; push handler; push opcode; call 0x00631FA0`. Many go through
+the wrapper `FUN_006B0B80(opcode, handler, context)`, which checks the connection is live first.
+`re/scripts/extract_opcodes.py` decodes both and produces **599 registrations** in
+`docs/protocol/opcodes.md`. 53 of the 55 server-to-client opcodes in a real capture are covered;
+the two exceptions (`SMSG_ACCOUNT_DATA_TIMES`, `SMSG_WARDEN_DATA`) are handled off this path.
 
 ## Observed login sequence (capture 2026-10-10, AzerothCore, Warden on)
 
