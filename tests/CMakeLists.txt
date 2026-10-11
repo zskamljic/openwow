@@ -6,10 +6,11 @@ add_executable(ow_tests
     adt_test.cpp
     blp_test.cpp
     capture_test.cpp
+    lighting_test.cpp
     dbc_test.cpp
     net_test.cpp
     update_object_test.cpp
     world_session_test.cpp)
-target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::formats doctest::doctest)
+target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::formats ow::world doctest::doctest)
 openwow_target_warnings(ow_tests)
 add_test(NAME ow_tests COMMAND ow_tests)

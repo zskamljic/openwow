@@ -25,8 +25,8 @@ void main() {
     if ((flags & 0x1) == 0) { // lit
         vec3 n = normalize(vNormal);
         // two-sided foliage: light the back face like the front
-        float sun = abs(dot(n, scene.sunDirection.xyz));
-        color *= scene.ambientColor.rgb + scene.sunColor.rgb * sun;
+        float direct = abs(dot(n, scene.sunDirection.xyz));
+        color *= scene.ambientColor.rgb + scene.directColor.rgb * direct;
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
     outColor = vec4(color, blendMode >= 2 ? tex.a : 1.0);

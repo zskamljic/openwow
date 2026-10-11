@@ -4,7 +4,9 @@
 #include "ow/formats/adt.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/lighting.hpp"
 #include "ow/world/m2.hpp"
+#include "ow/world/sky.hpp"
 #include "ow/world/terrain.hpp"
 #include "ow/world/wmo.hpp"
 
@@ -54,6 +56,9 @@ void FrameUniforms::update(std::uint32_t frameSlot, const SceneUniformData& data
 
 World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat)
     : m_device(device), m_fs(fs), m_textures(device, fs), m_uniforms(device) {
+    if (auto lights = LightSystem::load(fs)) m_lights = std::make_unique<LightSystem>(std::move(*lights));
+    else log::warn("world: {}; using fallback lighting", lights.error());
+    m_sky = std::make_unique<SkyRenderer>(device, m_uniforms, colorFormat, depthFormat);
     m_terrain = std::make_unique<TerrainRenderer>(device, m_textures, m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
     m_m2s = std::make_unique<M2Renderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
@@ -64,6 +69,7 @@ World::~World() {
     m_m2s.reset();
     m_wmos.reset();
     m_terrain.reset();
+    m_sky.reset();
 }
 
 std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDirectory, double x, double y, int radius) {
@@ -72,6 +78,7 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     auto wdt = formats::parseWdt(*wdtBytes);
     if (!wdt) return std::unexpected(wdt.error());
 
+    if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
     gx::Uploader uploader(m_device);
     const auto [cx, cy] = formats::tileAt(static_cast<float>(x), static_cast<float>(y));
     std::size_t loaded = 0;
@@ -101,11 +108,29 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
 }
 
 void World::draw(const gx::FrameContext& frame, const Camera& camera) {
+    LightState light;
+    if (m_lights) {
+        light = m_lights->evaluate(m_mapId, camera.position, timeOfDay);
+    } else { // fallback: neutral daylight
+        light.colors.fill(glm::vec3(0.6f));
+        light.sunDirection = approximateSunDirection(timeOfDay);
+    }
     const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
-    m_uniforms.update(frame.frameSlot,
-                      SceneUniformData{camera.viewProjection(aspect), glm::vec4(glm::normalize(lighting.sunDirection), 0),
-                                       glm::vec4(lighting.sunColor, 0), glm::vec4(lighting.ambientColor, 0),
-                                       glm::vec4(lighting.fogColor, 0), glm::vec4(lighting.fogStart, lighting.fogEnd, 0, 0)});
+    SceneUniformData u{};
+    u.viewProj = camera.viewProjection(aspect);
+    u.invViewProj = glm::inverse(u.viewProj);
+    u.sunDirection = glm::vec4(light.sunDirection, 0);
+    u.directColor = glm::vec4(light.color(LightColor::Direct), 0);
+    u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);
+    u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);
+    u.fogRange = glm::vec4(light.fogStart, light.fogEnd, 0, 0);
+    for (int i = 0; i < 5; ++i)
+        u.sky[i] = glm::vec4(light.colors[static_cast<std::size_t>(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
+    u.sunColor = glm::vec4(light.color(LightColor::Sun), 0);
+    u.sunHaloColor = glm::vec4(light.color(LightColor::SunHalo), 0);
+    m_uniforms.update(frame.frameSlot, u);
+
+    m_sky->draw(frame);
     m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
     m_m2s->draw(frame, camera, false);

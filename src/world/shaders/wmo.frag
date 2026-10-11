@@ -30,8 +30,7 @@ void main() {
         if ((groupFlags & 0x2000) != 0) {
             color *= vColor.rgb * 2.0;                       // interior: baked lighting
         } else {
-            float sun = max(dot(normalize(vNormal), scene.sunDirection.xyz), 0.0);
-            color *= scene.ambientColor.rgb + scene.sunColor.rgb * sun;
+            color *= sceneLight(normalize(vNormal));
         }
     }
     outColor = vec4(applyFog(color, vDistance), blendMode >= 2 ? tex.a : 1.0);

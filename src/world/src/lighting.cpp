@@ -1,0 +1,191 @@
+#include "ow/world/lighting.hpp"
+
+#include "ow/core/log.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
+#include "ow/vfs/filesystem.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <numbers>
+#include <optional>
+
+namespace ow::world {
+namespace {
+
+constexpr double kMapHalf = 32.0 * 1600.0 / 3.0; // 17066.67: centre of the 64x64 tile grid
+constexpr double kUnitsPerYard = 36.0;           // Light.dbc and LightFloatBand distances
+constexpr std::uint32_t kDayHalfMinutes = 2880;
+
+// Band record: ID, key count, 16 times, 16 values (u32 colour 0xRRGGBB or float).
+constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
+
+glm::vec3 unpackColor(std::uint32_t c) {
+    return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f;
+}
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+template <typename Schema>
+std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
+    auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
+    if (!bytes) return std::nullopt;
+    db::DbcStore<Schema> store;
+    if (!store.load(std::move(*bytes))) return std::nullopt;
+    return store;
+}
+
+// Keyframe interpolation over a circular day. Returns {index a, index b, t}.
+struct Lerp {
+    std::size_t a = 0, b = 0;
+    float t = 0;
+};
+Lerp keyframes(const std::vector<std::uint32_t>& times, std::uint32_t now) {
+    const std::size_t n = times.size();
+    if (n <= 1) return {};
+    std::size_t next = 0;
+    while (next < n && times[next] <= now) ++next;
+    const std::size_t a = (next + n - 1) % n;
+    const std::size_t b = next % n;
+    const std::uint32_t ta = times[a], tb = times[b];
+    const std::uint32_t span = (tb + kDayHalfMinutes - ta) % kDayHalfMinutes;
+    const std::uint32_t into = (now + kDayHalfMinutes - ta) % kDayHalfMinutes;
+    return {a, b, span == 0 ? 0.0f : static_cast<float>(into) / static_cast<float>(span)};
+}
+
+} // namespace
+
+glm::vec3 approximateSunDirection(float t) {
+    const float angle = (t - 0.25f) * 2.0f * std::numbers::pi_v<float>; // 0 at 06:00, pi/2 at noon
+    const float elevation = std::sin(angle) * glm::radians(60.0f);
+    // East is -y (y points west), south is -x; the sun arcs east -> south -> west.
+    const glm::vec3 horizontal = glm::normalize(glm::vec3(-std::sin(angle) * 0.5f, -std::cos(angle), 0.0f));
+    return glm::normalize(glm::vec3(horizontal * std::cos(elevation)) + glm::vec3(0, 0, std::sin(elevation)));
+}
+
+std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem& fs) {
+    auto lights = loadStore<db::schema::Light>(fs);
+    auto params = loadStore<db::schema::LightParams>(fs);
+    auto ints = loadStore<db::schema::LightIntBand>(fs);
+    auto floats = loadStore<db::schema::LightFloatBand>(fs);
+    auto maps = loadStore<db::schema::Map>(fs);
+    if (!lights || !params || !ints || !floats || !maps) return std::unexpected("cannot load the Light*/Map DBCs");
+
+    LightSystem sys;
+    for (auto row : *maps) sys.m_mapIds[lower(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
+
+    using L = db::schema::Light;
+    for (auto row : *lights) {
+        Light l;
+        l.id = row.getUInt32(L::kId);
+        // Placement space (x, y = up, z) in 1/36 yards, like ADT placements.
+        const double px = row.getFloat(L::kX) / kUnitsPerYard, py = row.getFloat(L::kY) / kUnitsPerYard,
+                     pz = row.getFloat(L::kZ) / kUnitsPerYard;
+        l.position = {kMapHalf - pz, kMapHalf - px, py};
+        l.inner = row.getFloat(L::kFalloffStart) / kUnitsPerYard;
+        l.outer = row.getFloat(L::kFalloffEnd) / kUnitsPerYard;
+        l.params = row.getUInt32(L::kParamStandard0); // clear weather, above water
+        sys.m_lights[row.getUInt32(L::kContinentId)].push_back(l);
+    }
+
+    for (auto row : *params) {
+        const std::uint32_t id = row.getUInt32(0);
+        Params p;
+        for (std::size_t b = 0; b < kLightColorCount; ++b) {
+            auto rec = ints->find(id * kLightColorCount - (kLightColorCount - 1) + static_cast<std::uint32_t>(b));
+            if (!rec) continue;
+            const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
+            for (std::uint32_t k = 0; k < n; ++k) {
+                p.colors[b].times.push_back(rec->getUInt32(kBandTimesOffset + k * 4));
+                p.colors[b].colors.push_back(unpackColor(rec->getUInt32(kBandValuesOffset + k * 4)));
+            }
+        }
+        for (std::size_t b = 0; b < kLightFloatCount; ++b) {
+            auto rec = floats->find(id * kLightFloatCount - (kLightFloatCount - 1) + static_cast<std::uint32_t>(b));
+            if (!rec) continue;
+            const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
+            for (std::uint32_t k = 0; k < n; ++k) {
+                p.floats[b].times.push_back(rec->getUInt32(kBandTimesOffset + k * 4));
+                p.floats[b].values.push_back(rec->getFloat(kBandValuesOffset + k * 4));
+            }
+        }
+        sys.m_params.emplace(id, std::move(p));
+    }
+    log::debug("lighting: {} lights, {} parameter sets", lights->size(), sys.m_params.size());
+    return sys;
+}
+
+std::optional<std::uint32_t> LightSystem::mapId(std::string_view directory) const {
+    auto it = m_mapIds.find(lower(directory));
+    if (it == m_mapIds.end()) return std::nullopt;
+    return it->second;
+}
+
+LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now) const {
+    LightState s;
+    auto it = m_params.find(paramsId);
+    if (it == m_params.end()) return s;
+    const auto& p = it->second;
+    for (std::size_t b = 0; b < kLightColorCount; ++b) {
+        const auto& band = p.colors[b];
+        if (band.colors.empty()) continue;
+        const auto l = keyframes(band.times, now);
+        s.colors[b] = glm::mix(band.colors[l.a], band.colors[l.b], l.t);
+    }
+    auto value = [&](LightFloat f, float fallback) {
+        const auto& band = p.floats[static_cast<std::size_t>(f)];
+        if (band.values.empty()) return fallback;
+        const auto l = keyframes(band.times, now);
+        return std::lerp(band.values[l.a], band.values[l.b], l.t);
+    };
+    s.fogEnd = value(LightFloat::FogEnd, 18000.0f) / static_cast<float>(kUnitsPerYard);
+    s.fogStart = s.fogEnd * value(LightFloat::FogStartScalar, 0.25f);
+    s.cloudDensity = value(LightFloat::CloudDensity, 1.0f);
+    return s;
+}
+
+LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const {
+    const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
+                     kDayHalfMinutes;
+    auto it = m_lights.find(mapId);
+    std::uint32_t defaultParams = 12; // Azeroth's default, if a map has none
+    // Weighted local lights: full weight inside the inner radius, fading to 0 at the outer one.
+    std::vector<std::pair<std::uint32_t, float>> weighted;
+    float total = 0;
+    if (it != m_lights.end()) {
+        for (const auto& l : it->second) {
+            if (l.outer <= 0.0) {
+                defaultParams = l.params;
+                continue;
+            }
+            const double d = glm::length(position - l.position);
+            if (d >= l.outer) continue;
+            float w = d <= l.inner ? 1.0f : static_cast<float>((l.outer - d) / (l.outer - l.inner));
+            w = std::min(w, 1.0f - total);
+            if (w <= 0) continue;
+            weighted.emplace_back(l.params, w);
+            total += w;
+        }
+    }
+    if (total < 1.0f) weighted.emplace_back(defaultParams, 1.0f - total);
+
+    LightState out;
+    out.colors.fill(glm::vec3(0));
+    out.fogEnd = out.fogStart = out.cloudDensity = 0;
+    for (const auto& [params, w] : weighted) {
+        const auto s = evaluateParams(params, now);
+        for (std::size_t b = 0; b < kLightColorCount; ++b) out.colors[b] += s.colors[b] * w;
+        out.fogEnd += s.fogEnd * w;
+        out.fogStart += s.fogStart * w;
+        out.cloudDensity += s.cloudDensity * w;
+    }
+    out.sunDirection = approximateSunDirection(timeOfDay);
+    return out;
+}
+
+} // namespace ow::world

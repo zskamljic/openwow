@@ -24,26 +24,23 @@ class FileSystem;
 namespace ow::world {
 
 class TerrainRenderer;
+class LightSystem;
+class SkyRenderer;
 class WmoRenderer;
 class M2Renderer;
 
-struct SceneLighting {
-    glm::vec3 sunDirection = glm::normalize(glm::vec3(-0.3f, 0.4f, 0.85f)); // towards the sun
-    glm::vec3 sunColor{0.75f, 0.72f, 0.65f};
-    glm::vec3 ambientColor{0.45f, 0.45f, 0.50f};
-    glm::vec3 fogColor{0.55f, 0.68f, 0.85f};
-    float fogStart = 300.0f;
-    float fogEnd = 900.0f;
-};
-
-// Matches the `Scene` uniform block in the world shaders (std140).
+// Matches the `Scene` uniform block in src/world/shaders/scene.glsl (std140).
 struct SceneUniformData {
     glm::mat4 viewProj;
-    glm::vec4 sunDirection;
-    glm::vec4 sunColor;
-    glm::vec4 ambientColor;
-    glm::vec4 fogColor;
-    glm::vec4 fogRange; // x start, y end
+    glm::mat4 invViewProj;    // for the sky pass (camera-relative, so no translation)
+    glm::vec4 sunDirection;   // towards the sun
+    glm::vec4 directColor;    // LightIntBand 0
+    glm::vec4 ambientColor;   // LightIntBand 1
+    glm::vec4 fogColor;       // LightIntBand 7
+    glm::vec4 fogRange;       // x start, y end (yards)
+    glm::vec4 sky[5];         // top, middle, band1, band2, smog (LightIntBand 2..6)
+    glm::vec4 sunColor;       // LightIntBand 9
+    glm::vec4 sunHaloColor;   // LightIntBand 10
 };
 
 class FrameUniforms {
@@ -75,13 +72,17 @@ public:
 
     void draw(const gx::FrameContext& frame, const Camera& camera);
 
-    SceneLighting lighting;
+    // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
+    float timeOfDay = 0.5f;
 
 private:
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
     TextureCache m_textures;
     FrameUniforms m_uniforms;
+    std::unique_ptr<LightSystem> m_lights;
+    std::uint32_t m_mapId = 0;
+    std::unique_ptr<SkyRenderer> m_sky;
     std::unique_ptr<TerrainRenderer> m_terrain;
     std::unique_ptr<WmoRenderer> m_wmos;
     std::unique_ptr<M2Renderer> m_m2s;

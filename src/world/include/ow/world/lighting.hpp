@@ -1,0 +1,108 @@
+#pragma once
+
+// The client's zone lighting: Light.dbc picks parameter sets by position (with falloff
+// between an inner and outer radius, the map's default light filling the rest), and
+// LightIntBand / LightFloatBand give every colour and distance as keyframes over the day.
+// docs/re/lighting.md.
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::world {
+
+// LightIntBand slots (18 per parameter set). Meanings from the data and wowdev.wiki;
+// see docs/re/lighting.md for which are confirmed.
+enum class LightColor : std::uint8_t {
+    Direct = 0,       // global directional (sun/moon) light
+    Ambient = 1,
+    SkyTop = 2,
+    SkyMiddle = 3,
+    SkyBand1 = 4,
+    SkyBand2 = 5,
+    SkySmog = 6,      // horizon haze
+    Fog = 7,
+    Shadow = 8,
+    Sun = 9,
+    SunHalo = 10,
+    CloudEmissive = 11,
+    CloudLayer1Ambient = 12,
+    CloudLayer2Ambient = 13,
+    OceanClose = 14,
+    OceanFar = 15,
+    RiverClose = 16,
+    RiverFar = 17,
+};
+inline constexpr std::size_t kLightColorCount = 18;
+
+// LightFloatBand slots (6 per parameter set).
+enum class LightFloat : std::uint8_t {
+    FogEnd = 0,        // stored in yards * 36
+    FogStartScalar = 1, // fog start = end * scalar
+    CloudDensity = 2,
+    FogDensity = 3,     // unconfirmed
+    Unknown4 = 4,
+    Unknown5 = 5,
+};
+inline constexpr std::size_t kLightFloatCount = 6;
+
+struct LightState {
+    std::array<glm::vec3, kLightColorCount> colors{};
+    float fogEnd = 500.0f;   // yards
+    float fogStart = 125.0f; // yards
+    float cloudDensity = 1.0f;
+    glm::vec3 sunDirection{0, 0, 1}; // towards the sun
+
+    glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
+};
+
+class LightSystem {
+public:
+    static std::expected<LightSystem, std::string> load(const vfs::FileSystem& fs);
+
+    // Map ID for a map directory name (Map.dbc), e.g. "Azeroth" -> 0.
+    std::optional<std::uint32_t> mapId(std::string_view directory) const;
+
+    // Light at a world position on `mapId` at `timeOfDay` in [0, 1) (0 = midnight).
+    LightState evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const;
+
+private:
+    struct Band {
+        std::vector<std::uint32_t> times; // half-minutes, 0..2879
+        std::vector<glm::vec3> colors;
+        std::vector<float> values;
+    };
+    struct Params {
+        std::array<Band, kLightColorCount> colors;
+        std::array<Band, kLightFloatCount> floats;
+    };
+    struct Light {
+        std::uint32_t id;
+        glm::dvec3 position; // world coordinates
+        double inner, outer; // yards
+        std::uint32_t params;
+    };
+
+    LightState evaluateParams(std::uint32_t paramsId, std::uint32_t halfMinutes) const;
+
+    std::unordered_map<std::uint32_t, std::vector<Light>> m_lights; // per map; default light (radius 0) included
+    std::unordered_map<std::uint32_t, Params> m_params;
+    std::unordered_map<std::string, std::uint32_t> m_mapIds; // lower-case directory -> id
+};
+
+// Sun direction for a time of day. TODO(re): the original's sun path (T-0039); this is an
+// approximation: rises in the east at 06:00, highest (~60°) at noon towards the south, sets west.
+glm::vec3 approximateSunDirection(float timeOfDay);
+
+} // namespace ow::world

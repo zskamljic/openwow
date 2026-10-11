@@ -24,8 +24,8 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
                                                           .lineWidth = 1.0f};
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
     const bool opaque = d.blend == BlendKind::Opaque;
-    const vk::PipelineDepthStencilStateCreateInfo depth{.depthTestEnable = vk::True,
-                                                         .depthWriteEnable = opaque ? vk::True : vk::False,
+    const vk::PipelineDepthStencilStateCreateInfo depth{.depthTestEnable = d.depthTest ? vk::True : vk::False,
+                                                         .depthWriteEnable = (opaque && d.depthTest) ? vk::True : vk::False,
                                                          .depthCompareOp = vk::CompareOp::eLessOrEqual};
     vk::PipelineColorBlendAttachmentState blendAttachment{
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |

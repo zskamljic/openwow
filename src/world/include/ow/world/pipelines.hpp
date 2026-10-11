@@ -27,6 +27,7 @@ struct MeshPipelineDesc {
     vk::Format depthFormat = vk::Format::eUndefined;
     BlendKind blend = BlendKind::Opaque;
     vk::CullModeFlags cullMode = vk::CullModeFlagBits::eNone;
+    bool depthTest = true; // false: no depth test and no depth write (sky)
 };
 
 vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& device, const MeshPipelineDesc& desc);

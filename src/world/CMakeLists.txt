@@ -2,15 +2,17 @@ find_package(glm CONFIG REQUIRED)
 
 add_library(ow_world STATIC
     src/camera.cpp
+    src/lighting.cpp
     src/m2.cpp
     src/pipelines.cpp
+    src/sky.cpp
     src/terrain.cpp
     src/textures.cpp
     src/wmo.cpp
     src/world.cpp)
 add_library(ow::world ALIAS ow_world)
 target_include_directories(ow_world PUBLIC include)
-target_link_libraries(ow_world PUBLIC ow::core ow::gx ow::formats ow::vfs glm::glm)
+target_link_libraries(ow_world PUBLIC ow::core ow::gx ow::formats ow::vfs ow::db glm::glm)
 openwow_target_warnings(ow_world)
 openwow_add_shaders(ow_world
     shaders/terrain.vert
@@ -19,4 +21,6 @@ openwow_add_shaders(ow_world
     shaders/wmo.frag
     shaders/m2.vert
     shaders/m2.frag
+    shaders/sky.vert
+    shaders/sky.frag
     DEPENDS shaders/scene.glsl)

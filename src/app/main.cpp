@@ -1,7 +1,7 @@
 // openwow — the client executable.
 //
 //   openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
-//           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N]]
+//           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]]
 //
 // Without --map: the bootstrap test scene. With --map: renders that map's terrain around the
 // given world position (WoW coordinates: x north, y west, z up; yaw 0 = north, like the
@@ -38,7 +38,7 @@ struct SdlSession {
 int usage() {
     std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm]\n"
                          "               [--size WxH] [-v] [--client DIR]\n"
-                         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N]]");
+                         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]]");
     return 2;
 }
 
@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
     std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
     ow::world::Camera camera;
     int width = 1280, height = 720, radius = 1;
+    float timeOfDay = 0.5f;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -96,6 +97,11 @@ int main(int argc, char** argv) {
         } else if (a == "--yaw") camera.yaw = glm::radians(std::stof(next()));
         else if (a == "--pitch") camera.pitch = glm::radians(std::stof(next()));
         else if (a == "--radius") radius = std::stoi(next());
+        else if (a == "--time") { // HH:MM
+            int hh = 12, mm = 0;
+            std::sscanf(next().c_str(), "%d:%d", &hh, &mm);
+            timeOfDay = static_cast<float>(hh * 60 + mm) / 1440.0f;
+        }
         else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
         else return usage();
     }
@@ -114,7 +120,6 @@ int main(int argc, char** argv) {
     }
 
     ow::vfs::FileSystem fs;
-    if (!mapName.empty()) options.clearColor = {0.55f, 0.68f, 0.85f, 1.0f}; // matches the default fog
 
     auto renderer = ow::gx::Renderer::create(window.get(), options);
     if (!renderer) {
@@ -131,6 +136,7 @@ int main(int argc, char** argv) {
         }
         world = std::make_unique<ow::world::World>((*renderer)->device(), fs, (*renderer)->colorFormat(),
                                                    ow::gx::Renderer::kDepthFormat);
+        world->timeOfDay = timeOfDay;
         auto loaded = world->loadAround(mapName, camera.position.x, camera.position.y, radius);
         if (!loaded) {
             ow::log::error("{}", loaded.error());

@@ -54,7 +54,7 @@ when a component changes status.
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes; no doodads/portals yet; docs/formats/wmo.md |
 | M2 static then animated (bones, skins, texture animations) | wip | static doodads (MDDF plus WMO doodad sets) in bind pose; no animation; docs/formats/m2.md |
 | Particles, ribbons | — | |
-| Sky, light, fog (Light*.dbc, LightParams, skyboxes) | — | |
+| Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
 | Weather, ground effects (detail doodads), shadows, projected textures | — | |
 | WDL far terrain, minimap | — | |
 

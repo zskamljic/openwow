@@ -26,7 +26,9 @@ void main() {
     if (pc.textures.z >= 0) color = mix(color, texture(textures[pc.textures.z], tileUv).rgb, a.g);
     if (pc.textures.w >= 0) color = mix(color, texture(textures[pc.textures.w], tileUv).rgb, a.b);
 
-    float sun = max(dot(normalize(vNormal), scene.sunDirection.xyz), 0.0) * (1.0 - 0.5 * a.a);
-    color *= scene.ambientColor.rgb + scene.sunColor.rgb * sun;
+    // MCSH shadow removes the direct term (the original darkens shadowed texels to ambient).
+    vec3 n = normalize(vNormal);
+    float direct = max(dot(n, scene.sunDirection.xyz), 0.0) * (1.0 - a.a);
+    color *= scene.ambientColor.rgb + scene.directColor.rgb * direct;
     outColor = vec4(applyFog(color, vDistance), 1.0);
 }
