@@ -2494,6 +2494,12 @@ address	name	status	signature	reimpl	notes
 0x0074FC20	Script_CombatLogAdvanceEntry	named	void __cdecl(void* L)		Lua registration entry "CombatLogAdvanceEntry"; table 0x00adb8e0
 0x0074FF70	Script_CombatLogAddFilter	named	void __cdecl(void* L)		Lua registration entry "CombatLogAddFilter"; table 0x00adb8e0
 0x00751120	Script_CombatLogClearEntries	named	void __cdecl(void* L)		Lua registration entry "CombatLogClearEntries"; table 0x00adb8e0
+0x00793D20	CMapObj_UpdateGroupLiquids	named	void __cdecl()		per visible group: resolves LiquidType (unknown → 1, "WMO: Liquid type [%d] not found"), interior water → 17 unless LiquidType flag 0x200, builds CMeshGeomFactory_Liquid + CClientEnvironment_Liquid; docs/re/liquids.md#wmo-liquids-mliq
+0x0079B870	Liquid_GetDepthTable	named	uint8_t* __cdecl(int liquidType)		depth lookup table (0x00ADFBB4[LiquidType int 0]) for LiquidMaterial vertex format 0/2, else null
+0x007A7920	CMapObjGroup_BuildLiquidIndices	understood	void __cdecl(CMapObjGroup* g, void* lod, uint16_t** out, int base)	ow::world::LiquidRenderer::addWmoLiquid	triangle strips over MLIQ cells with (t&0xF)!=0xF and !(t&0x80)
+0x007A7B00	CMapObjGroup_WriteLiquidVertex	understood	void __cdecl(...)	ow::world::LiquidRenderer::addWmoLiquid	water uv = (pos - corner) * 0.24 (0x00A3FAB4) through a matrix; magma uv = s16 / 256; depth = table[data0]
+0x007A7CC0	CMapObjGroup_BuildLiquidVertices	understood	int __thiscall(...)	ow::world::LiquidRenderer::addWmoLiquid	walks MLIQ vertices row by row, x/y step 4.1666665
+0x007A7F60	CMapObjGroup_BuildClippedLiquid	named	int __thiscall(...)		MLIQ cells with flag 0x80: clipped against overlapping groups' portals, emitted as fans
 0x007B1B50	CDetailDoodad_BuildVertices	named	void __fastcall(void* batch)		DetailDoodad.cpp: rotates each instance about z, scales, writes plane normal + colour per vertex; fixed-function path pre-multiplies colour by 0.7+0.3*shadowAlpha
 0x007B2760	CDetailDoodad_Initialize	named	void __cdecl()		loads GroundEffectDoodad models, pool WDETAILDOODADINST, shaders Shaders\\{Vertex,Pixel}\\DetailDoodad
 0x007B3050	CDetailDoodad_LoadModel	named	int __fastcall(void* doodad)		path = "World\\NoDXT\\Detail\\" + GroundEffectDoodad name (string 0x00AEE060)
@@ -2505,8 +2511,21 @@ address	name	status	signature	reimpl	notes
 0x007B9950	CMapChunk_CreateShadowTexture	guess	void __fastcall(void* this)		MCSH (if MCNK flag 0x1) -> CMapChunk_BuildShadowTexels
 0x007C3A10	CMapChunk_ParseSubchunks	named	void __thiscall(CMapChunk* this, int fixSizes)	ow::formats::parseAdt	walks MCNK sub-chunks sequentially from header+0x80 (not via the header offsets); stores MCVT +0x11C, MCCV +0x120, MCNR +0x124 (size forced to 0x1C0), MCSH +0x128, MCLY +0x12C, MCAL +0x130, MCRF +0x134, MCLQ +0x138, MCSE +0x13C
 0x007C5690	CMapChunk_CreateLiquids	understood	void __fastcall(CMapChunk* chunk)	ow::formats::parseAdt (MH2O)	builds CChunkLiquid (pool WCHUNKLIQUID, 0x444 bytes) from MCLQ (flags 0x4..0x20) or MH2O instances; docs/re/liquids.md
+0x007C8BF0	CMapObjGroup_CountClippedLiquidCells	understood	void __fastcall(CMapObjGroup* g)		caches the number of 0x80 MLIQ cells at g+0x148
+0x007C8C60	CMapObjGroup_InitLiquidPositions	understood	void __fastcall(CMapObjGroup* g)	ow::world::LiquidRenderer::addWmoLiquid	vertex (x,y) = corner + (x,y)*4.1666665, z = height; tracks min/max height at +0x13C/+0x140
+0x007C8D80	CMapObjGroup_LiquidTypeFromCells	understood	int __fastcall(CMapObjGroup* g)	ow::formats::wmoLiquidType	first MLIQ cell with nibble != 0xF → nibble + 1, else 0
 0x007D3390	CMapChunk_CreateDetailDoodads	understood	void __fastcall(CMapChunk* chunk)	ow::world::generateDetailDoodads	ground clutter generator; docs/re/detail-doodads.md
 0x007D3FE0	CMapChunk_RenderDetail	named	void __fastcall(CMapChunk* chunk)		creates detail doodads lazily when chunk distance (+0x88) < groundEffectDist (0x00ADEEB8)
+0x007D43F0	CMeshGeomFactory_Liquid_Build	named	void __thiscall(CMeshGeomFactory_Liquid* f, void* lod, int* vb, int* ib, void* out)		"Water in chunk ... has no materialId" when MLIQ material >= MOMT count; calls 0x7A7CC0, 0x7A7920, 0x7A7F60
+0x007D4920	CMeshGeomFactory_Liquid_ctor	named	void* __cdecl(void* mem)		RTTI CMeshGeomFactory_Liquid, vtable 0x00A404D4
+0x007D49B0	CMeshGeomFactory_Liquid_Create	named	void* __cdecl(void* mapObj, CMapObjGroup* group)		factory +8 = map object, +0xC = group
+0x007D5120	CClientEnvironment_Liquid_Create	named	void* __cdecl(int exterior)		RTTI CClientEnvironment_Liquid, vtable 0x00A404E8
+0x007D7310	CMapObjGroup_MapLiquidType	understood	uint32_t __thiscall(CMapObjGroup* g, uint32_t id)	ow::formats::wmoLiquidType	ids 1..20 by (id-1)&3: 13 (14 if group flag 0x80000), 14, 19, 20; others unchanged
+0x007D7C30	CMapObjGroup_ReadOptionalChunks	understood	void __thiscall(CMapObjGroup* g, uint8_t* chunk)	ow::formats::parseWmoGroup	flag-gated chunks in order: 0x200 MOLR, 0x800 MODR, 0x1 MOBN/MOBR, 0x400 (3 chunks), 0x4 MOCV, 0x1000 MLIQ (hdr 0x1E), 0x20000 MORI/MORB, 0x2000000 MOTV2?, 0x1000000 MOCV2
+0x007D7F50	CMapObjGroup_ReadChunks	understood	void __thiscall(CMapObjGroup* g, uint8_t* chunk)	ow::formats::parseWmoGroup	fixed order MOPY, MOVI, MOVT, MONR, MOTV, MOBA, then 0x7D7C30
+0x007D80C0	CMapObj_Read	named	int __thiscall(CMapObj* m, const char* path)		async root read, ".\\MapObjRead.cpp"; missing file → world\\wmo\\Dungeon\\test\\missingwmo.wmo
+0x007D82E0	CMapObjGroup_OnRead	understood	void __fastcall(CMapObjGroup* g)	ow::formats::parseWmoGroup	copies the MOGP header; liquid type (+0x144) from MOGP+0x34 and MOHD flag 0x4 via 0x7D7310
+0x007D85E0	CMapObj_ReadGroup	named	void __thiscall(CMapObj* m, int index, int sync)		opens Name_%03d.wmo; sync → 0x7D82E0 directly, else async with callback 0x7D8570
 0x007DAB80	Script_VoiceEnumerateOutputDevices	named	void __cdecl(void* L)		Lua registration entry "VoiceEnumerateOutputDevices"; table 0x00af29c0
 0x007DAC40	Script_VoiceEnumerateCaptureDevices	named	void __cdecl(void* L)		Lua registration entry "VoiceEnumerateCaptureDevices"; table 0x00af29c0
 0x007DACF0	Script_VoiceSelectOutputDevice	named	void __cdecl(void* L)		Lua registration entry "VoiceSelectOutputDevice"; table 0x00af29c0

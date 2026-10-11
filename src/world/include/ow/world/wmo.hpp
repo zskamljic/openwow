@@ -6,6 +6,7 @@
 // Draw order: opaque + alpha-keyed batches, then alpha-blended batches.
 
 #include "ow/formats/adt.hpp"
+#include "ow/formats/wmo.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
@@ -36,16 +37,27 @@ struct Placement {
 };
 Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees);
 
+// A WMO group's liquid at one placement, for the LiquidRenderer.
+struct PlacedWmoLiquid {
+    const formats::WmoLiquid* liquid; // owned by the WmoRenderer's model
+    std::uint32_t type;               // LiquidType id
+    Placement placement;
+};
+
 class WmoRenderer {
 public:
+    struct Placed {
+        std::vector<DoodadInstance> doodads; // active doodad sets, in world space
+        std::vector<PlacedWmoLiquid> liquids;
+    };
+
     WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                 const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat);
     ~WmoRenderer();
 
-    // Places the WMOs and returns the doodads of their active doodad sets (set 0 plus the
-    // placement's set), already in world space, for the M2 renderer.
-    std::vector<DoodadInstance> addPlacements(std::span<const formats::AdtWmoPlacement> placements,
-                                              gx::Uploader& uploader);
+    // Places the WMOs and returns, for the newly placed ones, the doodads of their active doodad
+    // sets (set 0 plus the placement's set) for the M2 renderer and their group liquids.
+    Placed addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
     std::size_t instanceCount() const { return m_instances.size(); }
 

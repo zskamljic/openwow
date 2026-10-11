@@ -1,14 +1,16 @@
 #pragma once
 
-// ADT liquids (MH2O): rivers, lakes, ocean, magma and slime surfaces. Original counterpart:
-// CChunkLiquid plus Liquid::CMaterialWater / CMaterialMagma (docs/re/liquids.md).
+// Liquids: rivers, lakes, ocean, magma and slime surfaces from ADT tiles (MH2O) and WMO groups
+// (MLIQ). Original counterpart: CChunkLiquid / CMapObjGroup liquids plus Liquid::CMaterialWater /
+// CMaterialMagma (docs/re/liquids.md).
 //
-// Per tile: one vertex buffer with every liquid instance's surface (positions relative to the
-// tile origin) and one draw per liquid type. Water is coloured by the zone light's river/ocean
+// Per ADT tile or placed WMO group: one mesh with positions relative to its origin and one draw
+// per liquid type. Water is coloured by the zone light's river/ocean
 // close/far colours and LightParams' shallow/deep alpha, blended by the per-vertex depth;
 // magma and slime are their texture only. Textures are LiquidType's animated "%d" sequence.
 
 #include "ow/formats/adt.hpp"
+#include "ow/formats/wmo.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
@@ -21,6 +23,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -55,18 +58,25 @@ public:
     ~LiquidRenderer();
 
     void addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader);
+    // A WMO group's MLIQ, placed with world = rotation * modelPoint + position. `type` is the
+    // resolved LiquidType id (formats::wmoLiquidType).
+    void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
+                      const glm::mat3& rotation, gx::Uploader& uploader);
     // `timeMs` drives the texture animation; `light` gives the water colours.
     void draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light, std::uint64_t timeMs) const;
 
-    std::size_t tileCount() const { return m_tiles.size(); }
+    std::size_t meshCount() const { return m_meshes.size(); }
 
 private:
     struct Animation {
         std::vector<std::uint32_t> frames; // texture slots
         std::uint32_t periodMs = 1250;
     };
-    struct Tile;
+    struct Vertex;
+    struct Mesh;
     const Animation& animation(std::uint32_t typeId, gx::Uploader& uploader);
+    void addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices, std::span<const std::uint32_t> indices,
+                 gx::Uploader& uploader);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
@@ -76,7 +86,7 @@ private:
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
     std::unordered_map<std::uint32_t, Animation> m_animations; // by LiquidType id
-    std::vector<std::unique_ptr<Tile>> m_tiles;
+    std::vector<std::unique_ptr<Mesh>> m_meshes;
 };
 
 } // namespace ow::world

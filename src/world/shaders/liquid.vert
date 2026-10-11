@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// ADT liquids: positions are tile-relative; the push constant adds (tile origin - camera).
+// Liquids: positions are relative to the mesh origin (ADT tile or WMO placement); the push constant adds (tile origin - camera).
 #include "scene.glsl"
 
 layout(location = 0) in vec3 inPos;
@@ -9,7 +9,7 @@ layout(location = 2) in float inDepth; // MH2O depth byte
 
 layout(push_constant) uniform Push {
     vec4 offset;
-    ivec4 params; // x: texture slot, y: 1 = water/ocean colouring
+    ivec4 params; // x: texture slot, y: 1 = water/ocean colouring, z: 1 = WMO water
     vec4 close;   // rgb close colour, a shallow alpha
     vec4 far;     // rgb far colour, a deep alpha
 } pc;

@@ -2,8 +2,14 @@ address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
+0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
+0x00A3FDC0	g_wmoLiquidCellSize	understood	float	4.1666665 (one ADT unit), MLIQ grid step (0x7A7CC0, 0x7A7F60)
+0x00A3FDC8	g_wmoLiquidFlowUvScale	understood	float	1/256: magma/slime s16 uv scale (0x7A7B00)
 0x00A4000C	g_bitMasks8	named	uint32_t[8]	1 << i; used to unpack LSB-first bit arrays (MCSH)
 0x00A4002C	g_bitShifts8	named	uint32_t[8]	i; companion of g_bitMasks8
+0x00A403A0	g_wmoLiquidCellSize2	understood	float	4.1666665, used by 0x7C8C60
+0x00A404D4	CMeshGeomFactory_Liquid_vftable	named	void*[]	build 0x7D43F0
+0x00A404E8	CClientEnvironment_Liquid_vftable	named	void*[]	
 0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
 0x00A50878	vtable_std_bad_exception	named	void*[]	vftable for .?AVbad_exception@std@@, COL 0x00aaf084; 2 virtual functions
 0x00A58CBC	vtable_std_bad_alloc	named	void*[]	vftable for .?AVbad_alloc@std@@, COL 0x00aaf0d0; 11 virtual functions
@@ -434,6 +440,7 @@ address	name	status	type	notes
 0x00ADF790	typeid_CWFrustum	named	class TypeDescriptor	RTTI type descriptor .?AVCWFrustum@@
 0x00ADFB64	typeid_Water0Ripple	named	class TypeDescriptor	RTTI type descriptor .?AVWater0Ripple@@
 0x00ADFB80	typeid_?AULiquidChunkAndDistance@?A0x7a765e31@@	named	TypeDescriptor	RTTI type descriptor .?AULiquidChunkAndDistance@?A0x7a765e31@@ (not demangled)
+0x00ADFBB4	g_liquidDepthTables	named	uint8_t*[]	indexed by LiquidType int 0; see 0x79B870
 0x00ADFCA0	typeid_CMapRenderChunk	named	class TypeDescriptor	RTTI type descriptor .?AVCMapRenderChunk@@
 0x00ADFCC0	typeid_CDestructibleProxy	named	class TypeDescriptor	RTTI type descriptor .?AVCDestructibleProxy@@
 0x00ADFCE4	typeid_CMapChunkBuf	named	class TypeDescriptor	RTTI type descriptor .?AVCMapChunkBuf@@

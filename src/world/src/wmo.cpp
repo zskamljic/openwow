@@ -77,6 +77,11 @@ struct WmoRenderer::Model {
         float scale;
     };
     std::vector<std::vector<Doodad>> doodadSets; // MODS order; set 0 is always placed
+    struct Liquid {
+        formats::WmoLiquid liquid;
+        std::uint32_t type;
+    };
+    std::vector<Liquid> liquids;
 };
 
 WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -158,6 +163,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
             model->boundsMin = glm::min(model->boundsMin, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
             model->boundsMax = glm::max(model->boundsMax, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
         }
+        if (group->liquid) model->liquids.push_back({*group->liquid, formats::wmoLiquidType(root->flags, *group)});
         Model::Group g;
         g.flags = group->flags;
         for (const auto& b : group->batches) {
@@ -193,9 +199,10 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     return slot.get();
 }
 
-std::vector<DoodadInstance> WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
-                                                        gx::Uploader& uploader) {
-    std::vector<DoodadInstance> doodads;
+WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
+                                               gx::Uploader& uploader) {
+    Placed placed;
+    auto& doodads = placed.doodads;
     for (const auto& p : placements) {
         if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
         const Model* m = model(p.model, uploader);
@@ -212,12 +219,13 @@ std::vector<DoodadInstance> WmoRenderer::addPlacements(std::span<const formats::
                 doodads.push_back(std::move(di));
             }
         }
+        for (const auto& l : m->liquids) placed.liquids.push_back({&l.liquid, l.type, inst.placement});
         const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
         inst.centre = inst.placement.position + glm::dvec3(inst.placement.rotation * centre);
         inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5;
         m_instances.push_back(inst);
     }
-    return doodads;
+    return placed;
 }
 
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {

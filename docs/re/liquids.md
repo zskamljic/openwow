@@ -1,8 +1,8 @@
 # Liquids (rivers, lakes, ocean, magma, slime)
 
-Reimplemented in `src/formats/src/adt.cpp` (MH2O parsing) and `src/world/src/liquid.cpp`
-(`LiquidRenderer`, with the shaders `liquid.vert` and `liquid.frag`). WMO liquids (MLIQ, e.g. the
-Stormwind canals) are not done yet.
+Reimplemented in `src/formats/src/adt.cpp` (MH2O parsing), `src/formats/src/wmo.cpp` (MLIQ parsing and
+type resolution) and `src/world/src/liquid.cpp` (`LiquidRenderer`, with the shaders `liquid.vert` and
+`liquid.frag`).
 
 ## Loading (`CMapChunk` liquid setup, 0x7C5690)
 
@@ -68,5 +68,47 @@ Compared side by side with the original at Crystal Lake (-9400, -180) at 07:18
 see-through gaps match. Still to reverse-engineer:
 - the depth → colour/alpha mapping and the procedural `tex1` (CChunkGeomFactory);
 - the texture matrix base;
-- magma's and slime's own materials (CMaterialMagma);
-- WMO MLIQ.
+- magma's and slime's own materials (CMaterialMagma).
+
+## WMO liquids (MLIQ)
+
+Stormwind's canals, Ironforge's lava and most dungeon water are WMO group liquids. File layout:
+docs/formats/wmo.md#mliq.
+
+**Reading** (`CMapObjGroup`, called once a group file has loaded):
+- 0x7D82E0 copies the MOGP header. The liquid type id goes to group +0x144: with MOHD flag 0x4 it is
+  `groupLiquid` itself, otherwise `groupLiquid + 1` (15 → 0). Both paths go through 0x7D7310.
+- 0x7D7310 maps the basic ids 1..20 by `(id - 1) & 3`: 0 → 13 WMO Water (14 WMO Ocean when group flag 0x80000
+  is set), 1 → 14 WMO Ocean, 2 → 19 WMO Magma, 3 → 20 WMO Slime. Other ids are kept.
+- 0x7D7C30 walks the optional chunks by group flag; MLIQ is flag 0x1000. If the type is still 0, 0x7C8D80 takes
+  the first cell whose nibble is not 0xF and uses `nibble + 1` (then 0x7D7310 again).
+- 0x7C8C60 builds positions: vertex (x, y) = `corner + (x, y) · 4.1666665` (0x00A403A0), z = height.
+
+**Geometry** (`CMeshGeomFactory_Liquid`, vtable 0xA404D4, build 0x7D43F0):
+- 0x7A7CC0 writes the vertices, 0x7A7B00 one vertex. Water UVs are `(position - corner) · 0.24` (0x00A3FAB4,
+  i.e. one repeat per 4.17 yards, before the material's texture matrix); magma/slime (LiquidMaterial vertex
+  format 1) use `s16 / 256` (0x00A3FDC8). The depth value is `table[data[0]]`, a table chosen by LiquidType
+  int 0 (0x79B870, 0xADFBB4); for magma it is 0.
+- 0x7A7920 emits triangle strips for cells with `(t & 0xF) != 0xF` and **not** `t & 0x80`.
+- 0x7A7F60 handles the 0x80 cells: each is clipped against the portals of the groups that overlap it and drawn
+  as a fan.
+
+**Render setup** (0x793D20, per frame for visible groups): an unknown type falls back to 1 ("WMO: Liquid type [%d]
+not found, defaulting to water!"). In a group that is neither exterior (0x8) nor 0x40, water types become
+17 ("WMO Water - Interior") unless LiquidType flag 0x200 is set; interior liquids take their colour from the
+group's light instead of the zone's.
+
+**openwow:** `formats::wmoLiquidType` is 0x82E0 + 0x7310 + 0x8D80. `LiquidRenderer::addWmoLiquid` builds one
+mesh per placed group with the WMO's transform. Approximations:
+- 0x80 cells are drawn whole, not portal-clipped.
+- WMO water is drawn opaque in the far (deep) colour with faint ripples (`liquid.frag`, `params.z`), since the
+  depth table isn't RE'd; `data[0]` still goes into the vertex. In the Stormwind canals it is 86 on every wet
+  vertex.
+- Interior water keeps type 13 and the zone's river colours (no switch to 17, no group light).
+- Water UVs are 0.12 per yard, half the client's 0.24 base: the client's own scale looked too fine without its
+  texture matrix (still to be RE'd, T-0047).
+
+Compared with the original in the Stormwind canals (-8740, 740, eye at 109.7, facing south, 08:20;
+`.re-cache/screenshots/compare-stormwind-canal.png`): the canal outlines, docks and opacity match, and so do the
+ripple density and contrast. Ours is a little greener and brighter, like the rest of the scene at that time of
+day (T-0042).

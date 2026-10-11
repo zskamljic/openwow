@@ -18,18 +18,13 @@ namespace ow::world {
 namespace {
 
 constexpr std::uint32_t kMaxFrames = 64;
-constexpr float kCellsPerRepeat = 4.0f; // TODO(T-0035): RE the client's texture matrix base
-
-struct Vertex {
-    float pos[3]; // tile-relative
-    float uv[2];
-    float depth;  // MH2O depth byte (0..255)
-};
-static_assert(sizeof(Vertex) == 24);
+constexpr float kCellsPerRepeat = 4.0f; // TODO(T-0047): RE the client's ADT texture matrix base
+constexpr float kAdtUvPerYard = 1.0f / (formats::kUnitSize * kCellsPerRepeat);
+constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0047): the client base is 0.24 (0x7A7B00), before its texture matrix
 
 struct PushConstants {
-    glm::vec4 offset;  // xyz: tile origin - camera
-    glm::ivec4 params; // x: texture slot, y: lit/coloured (water, ocean) or plain (magma, slime)
+    glm::vec4 offset;  // xyz: mesh origin - camera
+    glm::ivec4 params; // x: texture slot, y: lit/coloured (water, ocean) or plain (magma, slime), z: WMO
     glm::vec4 close;   // rgb: close colour, a: shallow alpha
     glm::vec4 far;     // rgb: far colour, a: deep alpha
 };
@@ -70,12 +65,33 @@ const LiquidTypes::Type& LiquidTypes::find(std::uint32_t id) const {
     return it != types.end() ? it->second : kDefaultWater;
 }
 
-struct LiquidRenderer::Tile {
+struct LiquidRenderer::Vertex {
+    float pos[3]; // relative to the mesh origin
+    float uv[2];
+    float depth;  // MH2O depth byte / MLIQ data byte 0 (0..255)
+};
+
+namespace {
+
+// Water texture coordinates from a position in yards: `perYard` repeats per yard, then LiquidType's
+// texture rotation and scale.
+glm::vec2 waterUv(glm::vec2 yards, const LiquidTypes::Type& type, float perYard) {
+    const glm::vec2 uv = yards * perYard;
+    const float angle = glm::radians(type.textureRotation);
+    const float scale = type.textureScale != 0.0f ? type.textureScale : 1.0f;
+    return glm::vec2(std::cos(angle) * uv.x - std::sin(angle) * uv.y, std::sin(angle) * uv.x + std::cos(angle) * uv.y) /
+           scale;
+}
+
+} // namespace
+
+struct LiquidRenderer::Mesh {
     struct Draw {
         std::uint32_t type = 0;
         std::uint32_t firstIndex = 0, indexCount = 0;
     };
     glm::dvec3 origin{0.0};
+    bool wmo = false; // drawn as WMO water (see liquid.frag)
     gx::Buffer vertices, indices;
     std::vector<Draw> draws;
 };
@@ -134,8 +150,8 @@ const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId,
 
 void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader) {
     if (adt.liquids.empty()) return;
-    auto tile = std::make_unique<Tile>();
-    tile->origin = {(32.0 - ty) * formats::kTileSize, (32.0 - tx) * formats::kTileSize, 0.0};
+    auto mesh = std::make_unique<Mesh>();
+    mesh->origin = {(32.0 - ty) * formats::kTileSize, (32.0 - tx) * formats::kTileSize, 0.0};
 
     // Group by type so each tile needs one draw per liquid type.
     std::map<std::uint32_t, std::vector<const formats::AdtLiquid*>> byType;
@@ -146,9 +162,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
     for (const auto& [typeId, liquids] : byType) {
         animation(typeId, uploader);
         const auto& type = m_types.find(typeId);
-        const float angle = glm::radians(type.textureRotation);
-        const float scale = type.textureScale != 0.0f ? type.textureScale : 1.0f;
-        Tile::Draw draw{typeId, static_cast<std::uint32_t>(indices.size()), 0};
+        Mesh::Draw draw{typeId, static_cast<std::uint32_t>(indices.size()), 0};
         for (const auto* l : liquids) {
             if (l->chunk >= adt.chunks.size()) continue;
             const auto& chunk = adt.chunks[l->chunk];
@@ -162,18 +176,14 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                     const double wy = chunk.position[1] - (l->x + c) * formats::kUnitSize;
                     const float h = i < l->heights.size() ? l->heights[i] : l->minHeight;
                     Vertex v{};
-                    v.pos[0] = static_cast<float>(wx - tile->origin.x);
-                    v.pos[1] = static_cast<float>(wy - tile->origin.y);
+                    v.pos[0] = static_cast<float>(wx - mesh->origin.x);
+                    v.pos[1] = static_cast<float>(wy - mesh->origin.y);
                     v.pos[2] = h;
                     // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per
                     // tile). One repeat per kCellsPerRepeat cells matches the original's ripple size by eye.
-                    glm::vec2 uv(-v.pos[1] / (formats::kUnitSize * kCellsPerRepeat),
-                                 -v.pos[0] / (formats::kUnitSize * kCellsPerRepeat));
-                    if (i < l->uvs.size()) // magma/slime carry their own flow coordinates
-                        uv = glm::vec2(l->uvs[i][0], l->uvs[i][1]) / 256.0f;
-                    else
-                        uv = glm::vec2(std::cos(angle) * uv.x - std::sin(angle) * uv.y,
-                                       std::sin(angle) * uv.x + std::cos(angle) * uv.y) / scale;
+                    glm::vec2 uv = i < l->uvs.size() // magma/slime carry their own flow coordinates
+                                       ? glm::vec2(l->uvs[i][0], l->uvs[i][1]) / 256.0f
+                                       : waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
                     v.uv[0] = uv.x;
                     v.uv[1] = uv.y;
                     v.depth = i < l->depths.size() ? static_cast<float>(l->depths[i]) : 0.0f;
@@ -190,34 +200,82 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
             }
         }
         draw.indexCount = static_cast<std::uint32_t>(indices.size()) - draw.firstIndex;
-        if (draw.indexCount > 0) tile->draws.push_back(draw);
+        if (draw.indexCount > 0) mesh->draws.push_back(draw);
+    }
+    addMesh(std::move(mesh), vertices, indices, uploader);
+}
+
+// orig: CMapObjGroup liquid geometry @ 0x7A7CC0 (vertices) and 0x7A7920 (cells); see
+// docs/re/liquids.md#wmo-liquids-mliq. Cells flagged 0x80 are clipped against portals there
+// (0x7A7F60); we draw them whole.
+void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t typeId, const glm::dvec3& position,
+                                  const glm::mat3& rotation, gx::Uploader& uploader) {
+    if (liquid.tiles.empty()) return;
+    animation(typeId, uploader);
+    const auto& type = m_types.find(typeId);
+    const bool flowUvs = type.kind == LiquidTypes::Kind::Magma || type.kind == LiquidTypes::Kind::Slime;
+    auto mesh = std::make_unique<Mesh>();
+    mesh->origin = position;
+    mesh->wmo = true;
+
+    std::vector<Vertex> vertices;
+    vertices.reserve(liquid.heights.size());
+    for (std::uint32_t y = 0; y < liquid.yVerts; ++y) {
+        for (std::uint32_t x = 0; x < liquid.xVerts; ++x) {
+            const std::size_t i = std::size_t{y} * liquid.xVerts + x;
+            // The grid runs along +x and +y of the model from `corner`.
+            const glm::vec2 offset(static_cast<float>(x) * formats::kUnitSize, static_cast<float>(y) * formats::kUnitSize);
+            const glm::vec3 model(liquid.corner[0] + offset.x, liquid.corner[1] + offset.y, liquid.heights[i]);
+            const glm::vec3 p = rotation * model;
+            const glm::vec2 uv = flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : waterUv(offset, type, kWmoUvPerYard);
+            vertices.push_back({{p.x, p.y, p.z}, {uv.x, uv.y}, static_cast<float>(liquid.data[i][0])});
+        }
+    }
+    std::vector<std::uint32_t> indices;
+    for (std::uint32_t y = 0; y < liquid.yTiles; ++y) {
+        for (std::uint32_t x = 0; x < liquid.xTiles; ++x) {
+            if (!liquid.hasTile(x, y)) continue;
+            const auto i0 = y * liquid.xVerts + x;
+            const auto i1 = i0 + 1, i2 = i0 + liquid.xVerts, i3 = i2 + 1;
+            indices.insert(indices.end(), {i0, i2, i1, i1, i2, i3});
+        }
     }
     if (indices.empty()) return;
+    const auto& first = vertices[indices.front()].pos;
+    log::debug("liquid: WMO liquid type {}, {} cells, first at ({:.0f}, {:.0f}, {:.1f})", typeId, indices.size() / 6,
+               position.x + first[0], position.y + first[1], position.z + first[2]);
+    mesh->draws.push_back({typeId, 0, static_cast<std::uint32_t>(indices.size())});
+    addMesh(std::move(mesh), vertices, indices, uploader);
+}
 
-    const auto vbytes = std::as_bytes(std::span(vertices));
-    const auto ibytes = std::as_bytes(std::span(indices));
-    tile->vertices = gx::Buffer(m_device, vbytes.size(),
+void LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices,
+                             std::span<const std::uint32_t> indices, gx::Uploader& uploader) {
+    static_assert(sizeof(Vertex) == 24);
+    if (indices.empty()) return;
+    const auto vbytes = std::as_bytes(vertices);
+    const auto ibytes = std::as_bytes(indices);
+    mesh->vertices = gx::Buffer(m_device, vbytes.size(),
                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    tile->indices = gx::Buffer(m_device, ibytes.size(),
+    mesh->indices = gx::Buffer(m_device, ibytes.size(),
                                vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    uploader.upload(tile->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
-    uploader.upload(tile->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
-    m_tiles.push_back(std::move(tile));
+    uploader.upload(mesh->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
+    uploader.upload(mesh->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+    m_meshes.push_back(std::move(mesh));
 }
 
 void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light,
                           std::uint64_t timeMs) const {
-    if (m_tiles.empty()) return;
+    if (m_meshes.empty()) return;
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {m_uniforms.set(frame.frameSlot), m_textures.set()},
                            {});
     PushConstants pc{};
-    for (const auto& tile : m_tiles) {
-        pc.offset = glm::vec4(glm::vec3(tile->origin - camera.position), 0.0f);
-        cmd.bindVertexBuffers(0, {tile->vertices.handle()}, {0});
-        cmd.bindIndexBuffer(tile->indices.handle(), 0, vk::IndexType::eUint32);
-        for (const auto& d : tile->draws) {
+    for (const auto& mesh : m_meshes) {
+        pc.offset = glm::vec4(glm::vec3(mesh->origin - camera.position), 0.0f);
+        cmd.bindVertexBuffers(0, {mesh->vertices.handle()}, {0});
+        cmd.bindIndexBuffer(mesh->indices.handle(), 0, vk::IndexType::eUint32);
+        for (const auto& d : mesh->draws) {
             const auto& type = m_types.find(d.type);
             const auto& anim = m_animations.at(d.type);
             // orig: Liquid::CMaterialSettings frame pick @ 0x8A1D60
@@ -227,7 +285,7 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
                 anim.frames.size() - 1);
             const bool ocean = type.kind == LiquidTypes::Kind::Ocean;
             const bool coloured = type.kind == LiquidTypes::Kind::Water || ocean;
-            pc.params = glm::ivec4(static_cast<int>(anim.frames[frameIndex]), coloured ? 1 : 0, 0, 0);
+            pc.params = glm::ivec4(static_cast<int>(anim.frames[frameIndex]), coloured ? 1 : 0, mesh->wmo ? 1 : 0, 0);
             pc.close = glm::vec4(light.color(ocean ? LightColor::OceanClose : LightColor::RiverClose),
                                  light.waterAlpha[ocean ? 2 : 0]);
             pc.far = glm::vec4(light.color(ocean ? LightColor::OceanFar : LightColor::RiverFar),

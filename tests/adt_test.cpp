@@ -182,3 +182,68 @@ TEST_CASE("m2: Elwynn doodads from tile 32_48 parse with their skins" * doctest:
         }
     }
 }
+
+TEST_CASE("wmo: liquid type resolution") {
+    WmoGroup g;
+    g.groupLiquid = 5; // MOHD flag 0x4: already a LiquidType id (Slow Water) -> WMO Water
+    CHECK(wmoLiquidType(0x4, g) == 13);
+    g.flags = 0x80000; // water in a group flagged as ocean
+    CHECK(wmoLiquidType(0x4, g) == 14);
+    g.flags = 0;
+    g.groupLiquid = 2; // old files: kind + 1, so 2 means kind 2 (magma) -> id 3 -> WMO Magma
+    CHECK(wmoLiquidType(0, g) == 19);
+    g.groupLiquid = 3; // slime
+    CHECK(wmoLiquidType(0, g) == 20);
+    g.groupLiquid = 41; // ids past the basic 20 are used as they are
+    CHECK(wmoLiquidType(0x4, g) == 41);
+    g.groupLiquid = 15; // old files: no type; the first cell with liquid decides
+    CHECK(wmoLiquidType(0, g) == 0);
+    g.liquid.emplace();
+    g.liquid->tiles = {0x0F, 0x41};
+    CHECK(wmoLiquidType(0, g) == 14); // kind 1 (ocean)
+}
+
+TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto load = [&](const std::string& path, std::uint32_t index) {
+        auto root = parseWmoRoot(*fs.read(path));
+        REQUIRE(root.has_value());
+        auto bytes = fs.read(wmoGroupPath(path, index));
+        REQUIRE(bytes.has_value());
+        auto group = parseWmoGroup(*bytes);
+        REQUIRE_MESSAGE(group.has_value(), (group ? "" : group.error()));
+        REQUIRE(group->liquid.has_value());
+        return std::pair{root->flags, std::move(*group)};
+    };
+
+    const auto [swFlags, canal] = load("World\\wmo\\Azeroth\\Buildings\\Stormwind\\Stormwind.wmo", 281);
+    const auto& l = *canal.liquid;
+    CHECK(canal.groupLiquid == 5);
+    CHECK(wmoLiquidType(swFlags, canal) == 13);
+    CHECK(l.xTiles == 52);
+    CHECK(l.yTiles == 46);
+    CHECK(l.xVerts == 53);
+    CHECK(l.corner[0] == doctest::Approx(-287.5f).epsilon(0.001));
+    CHECK(l.corner[2] == doctest::Approx(-6.5f).epsilon(0.01));
+    CHECK(l.heights.size() == 53u * 47u);
+    CHECK(l.tiles.size() == 52u * 46u);
+    std::size_t wet = 0;
+    float minHeight = 1e9f, maxHeight = -1e9f;
+    for (std::uint32_t y = 0; y < l.yTiles; ++y) {
+        for (std::uint32_t x = 0; x < l.xTiles; ++x) {
+            if (!l.hasTile(x, y)) continue;
+            ++wet;
+            const float h = l.heights[y * l.xVerts + x]; // a corner of a cell with water
+            minHeight = std::min(minHeight, h);
+            maxHeight = std::max(maxHeight, h);
+        }
+    }
+    CHECK(wet == 707);
+    CHECK(maxHeight - minHeight < 0.5f); // a flat canal surface
+    CHECK(minHeight == doctest::Approx(-6.5f).epsilon(0.05));
+
+    const auto [ifFlags, lava] = load("World\\wmo\\KhazModan\\Cities\\Ironforge\\ironforge.wmo", 8);
+    CHECK(lava.groupLiquid == 3);
+    CHECK(wmoLiquidType(ifFlags, lava) == 19); // WMO Magma
+}

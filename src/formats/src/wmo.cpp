@@ -2,9 +2,77 @@
 
 #include "chunks.hpp"
 
+#include <cstring>
 #include <format>
 
 namespace ow::formats {
+namespace {
+
+// orig: MLIQ is read in CMapObjGroup's optional-chunk reader @ 0x7D7C30 (flag 0x1000)
+std::expected<WmoLiquid, std::string> parseMliq(std::span<const std::uint8_t> s) {
+    constexpr std::size_t kHeader = 0x1E;
+    constexpr std::uint32_t kMaxSide = 1024;
+    if (s.size() < kHeader) return std::unexpected("truncated MLIQ header");
+    WmoLiquid l;
+    l.xVerts = read<std::uint32_t>(s, 0);
+    l.yVerts = read<std::uint32_t>(s, 4);
+    l.xTiles = read<std::uint32_t>(s, 8);
+    l.yTiles = read<std::uint32_t>(s, 12);
+    for (std::size_t k = 0; k < 3; ++k) l.corner[k] = read<float>(s, 16 + k * 4);
+    l.material = read<std::uint16_t>(s, 28);
+    if (l.xVerts > kMaxSide || l.yVerts > kMaxSide || l.xTiles > kMaxSide || l.yTiles > kMaxSide)
+        return std::unexpected("MLIQ grid too large");
+    if (l.xTiles + 1 != l.xVerts || l.yTiles + 1 != l.yVerts)
+        return std::unexpected(std::format("MLIQ grid mismatch ({}x{} vertices for {}x{} tiles)", l.xVerts, l.yVerts,
+                                           l.xTiles, l.yTiles));
+    const std::size_t vertexCount = std::size_t{l.xVerts} * l.yVerts;
+    const std::size_t tileCount = std::size_t{l.xTiles} * l.yTiles;
+    if (s.size() < kHeader + vertexCount * 8 + tileCount) return std::unexpected("truncated MLIQ data");
+    l.data.resize(vertexCount);
+    l.heights.resize(vertexCount);
+    for (std::size_t i = 0; i < vertexCount; ++i) {
+        const std::size_t o = kHeader + i * 8;
+        std::memcpy(l.data[i].data(), s.data() + o, 4);
+        l.heights[i] = read<float>(s, o + 4);
+    }
+    const auto tiles = s.subspan(kHeader + vertexCount * 8, tileCount);
+    l.tiles.assign(tiles.begin(), tiles.end());
+    return l;
+}
+
+} // namespace
+
+std::array<float, 2> WmoLiquid::uv(std::size_t i) const {
+    std::int16_t u, v;
+    std::memcpy(&u, data[i].data(), 2);
+    std::memcpy(&v, data[i].data() + 2, 2);
+    return {u / 256.0f, v / 256.0f}; // orig: 0x7A7B00 scales by 1/256 (0x00A3FDC8)
+}
+
+std::uint32_t wmoLiquidType(std::uint16_t rootFlags, const WmoGroup& group) {
+    std::uint32_t id = group.groupLiquid;
+    if ((rootFlags & 0x4) == 0) id = id == 15 ? 0 : id + 1; // old files store kind + 1 (15 = none)
+    // With no type in the header, the first cell that has liquid decides (its kind + 1).
+    if (id == 0 && group.liquid) {
+        for (const auto t : group.liquid->tiles) {
+            if ((t & 0x0F) != 0x0F) {
+                id = (t & 0x0F) + 1u;
+                break;
+            }
+        }
+    }
+    // The basic ids 1..20 (water, ocean, magma, slime and their slow/fast/WMO variants) become the
+    // WMO liquid types; group flag 0x80000 turns water into WMO ocean.
+    if (id != 0 && id < 21) {
+        switch ((id - 1) & 3) {
+        case 0: return (group.flags & 0x80000) ? 14 : 13; // WMO Water / WMO Ocean
+        case 1: return 14;                               // WMO Ocean
+        case 2: return 19;                               // WMO Magma
+        case 3: return 20;                               // WMO Slime
+        }
+    }
+    return id;
+}
 
 std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> bytes) {
     WmoRoot root;
@@ -89,6 +157,7 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
     g.transBatchCount = read<std::uint16_t>(d, 40);
     g.intBatchCount = read<std::uint16_t>(d, 42);
     g.extBatchCount = read<std::uint16_t>(d, 44);
+    g.groupLiquid = read<std::uint32_t>(d, 52);
 
     bool firstColors = true;
     for (const auto& c : topLevelChunks(d.subspan(kHeader))) {
@@ -109,6 +178,10 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             g.colors.resize(s.size() / 4);
             std::memcpy(g.colors.data(), s.data(), g.colors.size() * 4);
             firstColors = false;
+        } else if (c.magic == fourcc("MLIQ")) {
+            auto liquid = parseMliq(s);
+            if (!liquid) return std::unexpected(liquid.error());
+            g.liquid = std::move(*liquid);
         } else if (c.magic == fourcc("MOBA")) {
             for (std::size_t o = 0; o + 24 <= s.size(); o += 24) {
                 WmoBatch b;

@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// ADT liquids. Water/ocean: the zone light's close/far colour and LightParams' shallow/deep alpha,
+// ADT and WMO liquids. Water/ocean: the zone light's close/far colour and LightParams' shallow/deep alpha,
 // blended by depth, lit like the vsLiquidWater program (ambient + direct * n.l, flat normal), with
 // the animated ripple texture added on top. Magma/slime: the texture alone, opaque.
 // TODO(T-0035): the depth -> blend scale is tuned by eye; the client's (CChunkGeomFactory) isn't RE'd.
@@ -22,6 +22,7 @@ layout(location = 0) out vec4 outColor;
 const float kDeepAt = 32.0;    // depth byte where the far colour / deep alpha is reached
 const float kRippleGain = 1.6; // ripple texture alpha -> highlight/opacity
 const float kVeil = 0.55;      // opacity between ripples, relative to LightParams' water alpha
+const float kWmoRipple = 0.45; // ripple highlight strength on WMO water
 
 void main() {
     vec4 tex = texture(textures[pc.params.x], vUv);
@@ -40,5 +41,11 @@ void main() {
     vec3 highlight = mix(scene.sunColor.rgb, vec3(1.0), 0.5) * 0.8; // pale, like the original's specular
     vec3 color = mix(base, highlight, ripple);
     float alpha = mix(water.a * kVeil, 1.0, ripple);
+    if (pc.params.z != 0) {
+        // WMO water (canals, fountains): the original draws it opaque with faint ripples. Its depth
+        // comes through a per-type table we haven't reverse-engineered, so use the far colour.
+        color = mix(pc.far.rgb * sceneLight(vec3(0.0, 0.0, 1.0)), highlight, ripple * kWmoRipple);
+        alpha = pc.far.a;
+    }
     outColor = vec4(applyFog(color, vDistance), alpha);
 }

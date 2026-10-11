@@ -50,7 +50,7 @@ when a component changes status.
 | Window plus Vulkan device, swapchain, frame pacing | basic | `openwow` app: SDL3 + Vulkan 1.3 (Vulkan-Hpp RAII, VMA), test triangle, screenshot readback |
 | Shaders and material system | — | |
 | WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | basic | `openwow --map Azeroth --pos X Y Z`; static 3x3 tiles, fixed lighting; docs/formats/adt.md |
-| Liquids (MH2O, MCLQ, WMO liquids) | basic | ADT MH2O water/ocean/magma/slime with animated textures and zone-light colours; colour model approximated (docs/re/liquids.md); no MCLQ, no WMO MLIQ yet |
+| Liquids (MH2O, MCLQ, WMO liquids) | basic | ADT MH2O and WMO MLIQ water/ocean/magma/slime with animated textures and zone-light colours; colour model approximated, MLIQ portal clipping skipped (docs/re/liquids.md); no MCLQ |
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes; no doodads/portals yet; docs/formats/wmo.md |
 | M2 static then animated (bones, skins, texture animations) | wip | static doodads (MDDF plus WMO doodad sets) in bind pose; no animation; docs/formats/m2.md |
 | Particles, ribbons | — | |

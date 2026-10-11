@@ -107,11 +107,15 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
                 continue;
             }
             if (auto r = m_terrain->addTile(*adt, tx, ty, uploader); !r) return std::unexpected(r.error());
-            const auto wmoDoodads = m_wmos->addPlacements(adt->wmos, uploader);
-            m_m2s->addInstances(wmoDoodads, uploader);
+            const auto wmos = m_wmos->addPlacements(adt->wmos, uploader);
+            m_m2s->addInstances(wmos.doodads, uploader);
             m_m2s->addPlacements(adt->doodads, uploader);
             if (m_details) m_details->addTile(*adt, tx, ty, uploader);
-            if (m_liquids) m_liquids->addTile(*adt, tx, ty, uploader);
+            if (m_liquids) {
+                m_liquids->addTile(*adt, tx, ty, uploader);
+                for (const auto& l : wmos.liquids)
+                    m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, uploader);
+            }
             ++loaded;
         }
     }
