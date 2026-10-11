@@ -22,6 +22,13 @@ class PE:
                 return roff + rel if rel < rsize else None  # None: zero-initialised (bss)
         return None
 
+    def va(self, offset):
+        """Inverse of offset(): file offset -> virtual address, or None."""
+        for _, start, _vsize, roff, rsize in self.sections:
+            if roff <= offset < roff + rsize:
+                return start + (offset - roff)
+        return None
+
     def u32(self, va):
         off = self.offset(va)
         return 0 if off is None else struct.unpack_from("<I", self.data, off)[0]

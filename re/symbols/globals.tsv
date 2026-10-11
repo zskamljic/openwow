@@ -1,7 +1,580 @@
 address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
+0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
+0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
+0x00A50878	vtable_std_bad_exception	named	void*[]	vftable for .?AVbad_exception@std@@, COL 0x00aaf084; 2 virtual functions
+0x00A58CBC	vtable_std_bad_alloc	named	void*[]	vftable for .?AVbad_alloc@std@@, COL 0x00aaf0d0; 11 virtual functions
+0x00A58CC8	vtable_std_logic_error	named	void*[]	vftable for .?AVlogic_error@std@@, COL 0x00aaf11c; 8 virtual functions
+0x00A58CD4	vtable_std_length_error	named	void*[]	vftable for .?AVlength_error@std@@, COL 0x00aaf168; derives std::length_error[2]; 5 virtual functions
+0x00A58CE0	vtable_std_out_of_range	named	void*[]	vftable for .?AVout_of_range@std@@, COL 0x00aaf1b8; derives std::out_of_range[2]; 2 virtual functions
+0x00AB6488	typeid_DYNAMICELEMENTVERT	named	struct TypeDescriptor	RTTI type descriptor .?AUDYNAMICELEMENTVERT@@
+0x00AB64B0	typeid_?AUPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@	named	TypeDescriptor	RTTI type descriptor .?AUPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@ (not demangled)
+0x00AB64F8	typeid_?AULOADINGSCREENTAXIPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@	named	TypeDescriptor	RTTI type descriptor .?AULOADINGSCREENTAXIPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@ (not demangled)
+0x00AB6558	typeid_NTempest_C3Vector	named	class TypeDescriptor	RTTI type descriptor .?AVC3Vector@NTempest@@
+0x00AB6614	typeid_type_info	named	class TypeDescriptor	RTTI type descriptor .?AVtype_info@@; vtable 0x009e30e0 with 1 virtual functions
+0x00AB7A4C	typeid_std_bad_alloc	named	class TypeDescriptor	RTTI type descriptor .?AVbad_alloc@std@@; vtable 0x00a58cbc with 11 virtual functions
+0x00AB7A68	typeid_std_exception	named	class TypeDescriptor	RTTI type descriptor .?AVexception@std@@; vtable 0x00a50748 with 2 virtual functions
+0x00AB7A84	typeid_std_length_error	named	class TypeDescriptor	RTTI type descriptor .?AVlength_error@std@@; vtable 0x00a58cd4 with 5 virtual functions; derives std::length_error[2]
+0x00AB7AA4	typeid_std_logic_error	named	class TypeDescriptor	RTTI type descriptor .?AVlogic_error@std@@; vtable 0x00a58cc8 with 8 virtual functions
+0x00AB7B54	typeid_std_out_of_range	named	class TypeDescriptor	RTTI type descriptor .?AVout_of_range@std@@; vtable 0x00a58ce0 with 2 virtual functions; derives std::out_of_range[2]
+0x00AB9490	typeid_CHARACTER_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AUCHARACTER_INFO@@
+0x00AB94B0	typeid_RealmConnection_REALMCONNECTIONNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUREALMCONNECTIONNODE@RealmConnection@@
+0x00AB9690	typeid_REALM_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AUREALM_INFO@@
+0x00AC0CC0	typeid_CStatus_STATUSENTRY	named	struct TypeDescriptor	RTTI type descriptor .?AUSTATUSENTRY@CStatus@@
+0x00AC0CF8	typeid_?AV?$TSExplicitList@UPrefetchNode@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UPrefetchNode@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC0D34	typeid_?AV?$TSExplicitList@UUncachableNode@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUncachableNode@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC0D74	typeid_PrefetchNode	named	struct TypeDescriptor	RTTI type descriptor .?AUPrefetchNode@@
+0x00AC0D90	typeid_UncachableNode	named	struct TypeDescriptor	RTTI type descriptor .?AUUncachableNode@@
+0x00AC0E1C	typeid_EvtThread	named	struct TypeDescriptor	RTTI type descriptor .?AUEvtThread@@
+0x00AC0E34	typeid_EvtHandler	named	struct TypeDescriptor	RTTI type descriptor .?AUEvtHandler@@
+0x00AC0E50	typeid_EvtMessage	named	struct TypeDescriptor	RTTI type descriptor .?AUEvtMessage@@
+0x00AC0E6C	typeid_EvtKeyDown	named	struct TypeDescriptor	RTTI type descriptor .?AUEvtKeyDown@@
+0x00AC0E88	typeid_EventReg	named	struct TypeDescriptor	RTTI type descriptor .?AUEventReg@@
+0x00AC0EA0	typeid_EventReg_EVENTCALLBACKREG	named	struct TypeDescriptor	RTTI type descriptor .?AUEVENTCALLBACKREG@EventReg@@
+0x00AC0EC8	typeid_EventReg_EVENTDISPATCHREG	named	struct TypeDescriptor	RTTI type descriptor .?AUEVENTDISPATCHREG@EventReg@@
+0x00AC0F20	typeid_CSimpleBatchedMesh	named	struct TypeDescriptor	RTTI type descriptor .?AUCSimpleBatchedMesh@@
+0x00AC0F44	typeid_CSimpleTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleTexture@@
+0x00AC0F64	typeid_CSimpleEmbeddedTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleEmbeddedTexture@@
+0x00AC0F8C	typeid_RENDERCALLBACKNODE	named	struct TypeDescriptor	RTTI type descriptor .?AURENDERCALLBACKNODE@@
+0x00AC0FB4	typeid_CSimpleAnimGroup	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleAnimGroup@@
+0x00AC0FD4	typeid_CFramePoint	named	class TypeDescriptor	RTTI type descriptor .?AVCFramePoint@@
+0x00AC0FF0	typeid_CLayoutFrame_FRAMENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUFRAMENODE@CLayoutFrame@@
+0x00AC1268	typeid_?AV?$TSExplicitList@UFRAMEATTR@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFRAMEATTR@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC12A0	typeid_SIMPLEFRAMENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUSIMPLEFRAMENODE@@
+0x00AC12C0	typeid_FRAMEATTR	named	struct TypeDescriptor	RTTI type descriptor .?AUFRAMEATTR@@
+0x00AC1314	typeid_CSimpleFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleFrame@@
+0x00AC1334	typeid_?AV?$TSExplicitList@USIMPLEFONT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USIMPLEFONT@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC1370	typeid_SIMPLEFONT	named	struct TypeDescriptor	RTTI type descriptor .?AUSIMPLEFONT@@
+0x00AC141C	typeid_CSimpleControlPoint	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleControlPoint@@
+0x00AC1440	typeid_CSimpleAnim	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleAnim@@
+0x00AC145C	typeid_SIMPLEANIMNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUSIMPLEANIMNODE@@
+0x00AC17F8	typeid_CSimpleFontString	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleFontString@@
+0x00AC3394	typeid_?AV?$TSExplicitList@VCTexture@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCTexture@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC33CC	typeid_CTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCTexture@@
+0x00AC33E4	typeid_CGxTexCache	named	class TypeDescriptor	RTTI type descriptor .?AVCGxTexCache@@
+0x00AC3400	typeid_CMipBitsCache	named	class TypeDescriptor	RTTI type descriptor .?AVCMipBitsCache@@
+0x00AC341C	typeid_CAsyncObject	named	class TypeDescriptor	RTTI type descriptor .?AVCAsyncObject@@
+0x00AC3498	typeid_CAsyncThread	named	class TypeDescriptor	RTTI type descriptor .?AVCAsyncThread@@
+0x00AC34B4	typeid_CAsyncQueue	named	class TypeDescriptor	RTTI type descriptor .?AVCAsyncQueue@@
+0x00AC34D0	typeid_?AV?$TSExplicitList@VCHashEntry@CModelBlob@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCHashEntry@CModelBlob@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3514	typeid_CModelBlob_CHashEntry	named	class TypeDescriptor	RTTI type descriptor .?AVCHashEntry@CModelBlob@@
+0x00AC3548	typeid_?AV?$TSExplicitList@UKEYVALUE@ProfileInternal@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UKEYVALUE@ProfileInternal@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3590	typeid_?AV?$TSExplicitList@USECTION@ProfileInternal@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USECTION@ProfileInternal@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC35D8	typeid_ProfileInternal_STRINGBLOCK	named	struct TypeDescriptor	RTTI type descriptor .?AUSTRINGBLOCK@ProfileInternal@@
+0x00AC3604	typeid_ProfileInternal_KEYVALUE	named	struct TypeDescriptor	RTTI type descriptor .?AUKEYVALUE@ProfileInternal@@
+0x00AC362C	typeid_ProfileInternal_SECTION	named	struct TypeDescriptor	RTTI type descriptor .?AUSECTION@ProfileInternal@@
+0x00AC3654	typeid_?AV?$TSExplicitList@UFONTHASHOBJ@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFONTHASHOBJ@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3690	typeid_FONTHASHOBJ	named	struct TypeDescriptor	RTTI type descriptor .?AUFONTHASHOBJ@@
+0x00AC36D0	typeid_?AV?$TSExplicitList@VCTextureBlobTexture@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCTextureBlobTexture@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3714	typeid_CTextureBlob	named	class TypeDescriptor	RTTI type descriptor .?AVCTextureBlob@@
+0x00AC3730	typeid_CTextureBlobTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCTextureBlobTexture@@
+0x00AC388C	typeid_?AV?$TSExplicitList@UTIMESTAMPSTRUCT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTIMESTAMPSTRUCT@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC38CC	typeid_TIMESTAMPSTRUCT	named	struct TypeDescriptor	RTTI type descriptor .?AUTIMESTAMPSTRUCT@@
+0x00AC38EC	typeid_GAMETIMECBSTRUCT	named	struct TypeDescriptor	RTTI type descriptor .?AUGAMETIMECBSTRUCT@@
+0x00AC3930	typeid_?AV?$TSExplicitList@UVSOUND_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UVSOUND_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC396C	typeid_SuppressorSound	named	class TypeDescriptor	RTTI type descriptor .?AVSuppressorSound@@
+0x00AC398C	typeid_VSOUND_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUVSOUND_LOOKUP@@
+0x00AC39F0	typeid_?AV?$TSExplicitList@USOUNDKITLOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USOUNDKITLOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3A30	typeid_?AV?$TSExplicitList@UZONESOUNDOVERRIDELOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UZONESOUNDOVERRIDELOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3A78	typeid_SOUNDKITLOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUSOUNDKITLOOKUP@@
+0x00AC3A98	typeid_ZONESOUNDOVERRIDELOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUZONESOUNDOVERRIDELOOKUP@@
+0x00AC3AC0	typeid_?AV?$TSExplicitList@UDSP_CHAIN_HEAD_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDSP_CHAIN_HEAD_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3B04	typeid_SI2DspNode	named	class TypeDescriptor	RTTI type descriptor .?AVSI2DspNode@@
+0x00AC3B20	typeid_DSP_CHAIN_HEAD_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUDSP_CHAIN_HEAD_LOOKUP@@
+0x00AC3B44	typeid_TEXTEMOTELOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUTEXTEMOTELOOKUP@@
+0x00AC3B94	typeid_?AV?$TSExplicitList@UFOOTSTEPSNDCACHE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFOOTSTEPSNDCACHE@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3BD4	typeid_FOOTSTEPSNDCACHE	named	struct TypeDescriptor	RTTI type descriptor .?AUFOOTSTEPSNDCACHE@@
+0x00AC3C14	typeid_IMPACTSOUNDARRAY	named	struct TypeDescriptor	RTTI type descriptor .?AUIMPACTSOUNDARRAY@@
+0x00AC3C54	typeid_LiquidQueryResult	named	struct TypeDescriptor	RTTI type descriptor .?AULiquidQueryResult@@
+0x00AC3C88	typeid_CObjectHeap	named	class TypeDescriptor	RTTI type descriptor .?AVCObjectHeap@@
+0x00AC3CA4	typeid_CObjectHeapList	named	class TypeDescriptor	RTTI type descriptor .?AVCObjectHeapList@@
+0x00AC3D24	typeid_?AV?$TSExplicitList@VCGObject_C@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCGObject_C@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC3D60	typeid_CGObject_C	named	class TypeDescriptor	RTTI type descriptor .?AVCGObject_C@@
+0x00AC3D7C	typeid_CMirrorHandler	named	struct TypeDescriptor	RTTI type descriptor .?AUCMirrorHandler@@
+0x00AC3DDC	typeid_ConsoleString	named	struct TypeDescriptor	RTTI type descriptor .?AUConsoleString@@
 0x00AC3F08	GlueScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	glue Lua API registration table; exact start/end not determined yet
+0x00AC4328	typeid_DictionaryRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUDictionaryRecord@@
+0x00AC43F4	typeid_CharacterSelectionDisplay	named	struct TypeDescriptor	RTTI type descriptor .?AUCharacterSelectionDisplay@@
+0x00AC463C	typeid_CSimpleModelFFX	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleModelFFX@@
+0x00AC472C	typeid_CComponentRequest	named	class TypeDescriptor	RTTI type descriptor .?AVCComponentRequest@@
+0x00AC474C	typeid_CComponentMipBits	named	class TypeDescriptor	RTTI type descriptor .?AVCComponentMipBits@@
+0x00AC476C	typeid_?AV?$TSExplicitList@VCACHEENTRY@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCACHEENTRY@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC47A8	typeid_CACHEENTRY	named	class TypeDescriptor	RTTI type descriptor .?AVCACHEENTRY@@
+0x00AC7A10	typeid_CModelRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUCModelRecord@@
+0x00AC7D54	typeid_ChatChannel	named	struct TypeDescriptor	RTTI type descriptor .?AUChatChannel@@
+0x00AC7D70	typeid_ChatColorInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUChatColorInfo@@
+0x00AC7D8C	typeid_RaidInstanceInfo	named	struct TypeDescriptor	RTTI type descriptor .?AURaidInstanceInfo@@
+0x00AC7DAC	typeid_PENDINGUSERLIST	named	struct TypeDescriptor	RTTI type descriptor .?AUPENDINGUSERLIST@@
+0x00AC7DCC	typeid_regex_t	named	struct TypeDescriptor	RTTI type descriptor .?AUregex_t@@
+0x00AC7DE4	typeid_?AV?$TSExplicitList@UCHATTHROTTLE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCHATTHROTTLE@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC7E40	typeid_?AV?$TSExplicitList@UWORDLIST@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UWORDLIST@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC7E78	typeid_?AV?$TSExplicitList@UPROFANITYCHECK@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UPROFANITYCHECK@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC7EB8	typeid_?AV?$TSExplicitList@USPAMCHECK@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USPAMCHECK@@$0?CCCCCCCD@@@ (not demangled)
+0x00AC7EF0	typeid_CHATTHROTTLE	named	struct TypeDescriptor	RTTI type descriptor .?AUCHATTHROTTLE@@
+0x00AC7F0C	typeid_THROTTLEDCHAT	named	struct TypeDescriptor	RTTI type descriptor .?AUTHROTTLEDCHAT@@
+0x00AC7F28	typeid_PENDINGCHAT	named	struct TypeDescriptor	RTTI type descriptor .?AUPENDINGCHAT@@
+0x00AC7F44	typeid_PENDINGTEXTEMOTE	named	struct TypeDescriptor	RTTI type descriptor .?AUPENDINGTEXTEMOTE@@
+0x00AC7F64	typeid_PROFANITYCHECK	named	struct TypeDescriptor	RTTI type descriptor .?AUPROFANITYCHECK@@
+0x00AC7F84	typeid_SPAMCHECK	named	struct TypeDescriptor	RTTI type descriptor .?AUSPAMCHECK@@
+0x00AC7F9C	typeid_WORDLIST	named	struct TypeDescriptor	RTTI type descriptor .?AUWORDLIST@@
 0x00AC8570	GameScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	in-game Lua API registration table (one of several); exact bounds TBD
+0x00ACC3FC	typeid_CGWorldFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGWorldFrame@@
+0x00ACC418	typeid_CGMinimapFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGMinimapFrame@@
+0x00ACC438	typeid_CGQuestPOIFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGQuestPOIFrame@@
+0x00ACC458	typeid_CGCharacterModelBase	named	class TypeDescriptor	RTTI type descriptor .?AVCGCharacterModelBase@@
+0x00ACC47C	typeid_CGDressUpModelFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGDressUpModelFrame@@
+0x00ACC4A0	typeid_CGTabardModelFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGTabardModelFrame@@
+0x00ACC4C4	typeid_CGTooltip	named	class TypeDescriptor	RTTI type descriptor .?AVCGTooltip@@
+0x00ACC4DC	typeid_NearestUnitData	named	struct TypeDescriptor	RTTI type descriptor .?AUNearestUnitData@@
+0x00ACC4FC	typeid_TaintStackFrame	named	struct TypeDescriptor	RTTI type descriptor .?AUTaintStackFrame@@
+0x00ACC51C	typeid_?AV?$TSExplicitList@USAVEDVARIABLE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USAVEDVARIABLE@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACC558	typeid_?AV?$TSExplicitList@UTaintEvent@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTaintEvent@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACC5A0	typeid_?AV?$TSExplicitList@UTHREATMAP@CGGameUI@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTHREATMAP@CGGameUI@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACC5E4	typeid_CGCooldown	named	class TypeDescriptor	RTTI type descriptor .?AVCGCooldown@@
+0x00ACC604	typeid_CapturePointUIManagerNode	named	struct TypeDescriptor	RTTI type descriptor .?AUCapturePointUIManagerNode@@
+0x00ACC62C	typeid_TaintEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUTaintEvent@@
+0x00ACC648	typeid_SAVEDVARIABLE	named	struct TypeDescriptor	RTTI type descriptor .?AUSAVEDVARIABLE@@
+0x00ACC664	typeid_CGAutoCompleteName_AUTOCOMPLETE_NAMENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUAUTOCOMPLETE_NAMENODE@CGAutoCompleteName@@
+0x00ACC69C	typeid_CGGameUI_THREATMAP	named	struct TypeDescriptor	RTTI type descriptor .?AUTHREATMAP@CGGameUI@@
+0x00ACC7EC	typeid_?AV?$TSExplicitList@UUSEABLESTYLE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUSEABLESTYLE@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACC828	typeid_STYLEREC	named	struct TypeDescriptor	RTTI type descriptor .?AUSTYLEREC@@
+0x00ACC840	typeid_USEABLESTYLE	named	struct TypeDescriptor	RTTI type descriptor .?AUUSEABLESTYLE@@
+0x00ACCE6C	typeid_SpellUsableInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUSpellUsableInfo@@
+0x00ACCE8C	typeid_?AV?$TSExplicitList@USPELLSBYNAME@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USPELLSBYNAME@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACCEC8	typeid_SPELLBYNAME	named	struct TypeDescriptor	RTTI type descriptor .?AUSPELLBYNAME@@
+0x00ACCEE4	typeid_SPELLSBYNAME	named	struct TypeDescriptor	RTTI type descriptor .?AUSPELLSBYNAME@@
+0x00ACD06C	typeid_CSimpleModel	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleModel@@
+0x00ACD088	typeid_WorldMapContinentInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUWorldMapContinentInfo@@
+0x00ACD0AC	typeid_WorldMapLandmarkInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUWorldMapLandmarkInfo@@
+0x00ACD0E0	typeid_CGWorldStateInfo_WorldStateUIData	named	struct TypeDescriptor	RTTI type descriptor .?AUWorldStateUIData@CGWorldStateInfo@@
+0x00ACD110	typeid_?AV?$TSExplicitList@UWORLDSTATE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UWORLDSTATE@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACD14C	typeid_WORLDSTATE	named	struct TypeDescriptor	RTTI type descriptor .?AUWORLDSTATE@@
+0x00ACD398	typeid_NTempest_C2iVector	named	class TypeDescriptor	RTTI type descriptor .?AVC2iVector@NTempest@@
+0x00ACD3BC	typeid_CGxMonitorMode	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxMonitorMode@@
+0x00ACD3DC	typeid_NTempest_C3iVector	named	class TypeDescriptor	RTTI type descriptor .?AVC3iVector@NTempest@@
+0x00ACD400	typeid_CGxFormat	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxFormat@@
+0x00ACDC7C	typeid_LFG_ROLE_CHECK_MEMBER_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AULFG_ROLE_CHECK_MEMBER_INFO@@
+0x00ACDCA8	typeid_CGLookingForGroup_LFGEntryInfo	named	struct TypeDescriptor	RTTI type descriptor .?AULFGEntryInfo@CGLookingForGroup@@
+0x00ACDCD8	typeid_?AV?$TSExplicitList@ULFGListParty@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@ULFGListParty@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACDD14	typeid_?AV?$TSExplicitList@ULFGListPlayer@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@ULFGListPlayer@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACDD70	typeid_LFGListParty	named	struct TypeDescriptor	RTTI type descriptor .?AULFGListParty@@
+0x00ACDD8C	typeid_LFGListPlayer	named	struct TypeDescriptor	RTTI type descriptor .?AULFGListPlayer@@
+0x00ACDFF4	typeid_?AV?$TSExplicitList@UKEYCOMMAND@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UKEYCOMMAND@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE030	typeid_?AV?$TSExplicitList@UKEYBINDING@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UKEYBINDING@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE070	typeid_?AV?$TSExplicitList@UOVERRIDEKEYBINDING@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOVERRIDEKEYBINDING@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE0B4	typeid_?AV?$TSExplicitList@UMODIFIEDCLICK@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMODIFIEDCLICK@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE0F0	typeid_?AV?$TSExplicitList@UCLICKFRAME@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCLICKFRAME@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE12C	typeid_KEYCOMMAND	named	struct TypeDescriptor	RTTI type descriptor .?AUKEYCOMMAND@@
+0x00ACE148	typeid_KEYBINDING	named	struct TypeDescriptor	RTTI type descriptor .?AUKEYBINDING@@
+0x00ACE164	typeid_MODIFIEDCLICK	named	struct TypeDescriptor	RTTI type descriptor .?AUMODIFIEDCLICK@@
+0x00ACE180	typeid_OVERRIDEKEYBINDINGENTRY	named	struct TypeDescriptor	RTTI type descriptor .?AUOVERRIDEKEYBINDINGENTRY@@
+0x00ACE1A8	typeid_CLICKFRAME	named	struct TypeDescriptor	RTTI type descriptor .?AUCLICKFRAME@@
+0x00ACE1C4	typeid_OVERRIDEKEYBINDING	named	struct TypeDescriptor	RTTI type descriptor .?AUOVERRIDEKEYBINDING@@
+0x00ACE2AC	typeid_MacroCommand	named	struct TypeDescriptor	RTTI type descriptor .?AUMacroCommand@@
+0x00ACE2C8	typeid_?AV?$TSExplicitList@UMACRONODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMACRONODE@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE354	typeid_MACRONODE	named	struct TypeDescriptor	RTTI type descriptor .?AUMACRONODE@@
+0x00ACE540	typeid_CGCommentator_MapInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUMapInfo@CGCommentator@@
+0x00ACE564	typeid_CGCommentator_QueueNode	named	struct TypeDescriptor	RTTI type descriptor .?AUQueueNode@CGCommentator@@
+0x00ACE58C	typeid_CGCommentator_InstanceInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUInstanceInfo@CGCommentator@@
+0x00ACE5B8	typeid_CGChatBubbleFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGChatBubbleFrame@@
+0x00ACE83C	typeid_?AV?$TSExplicitList@UKNOWNDANCES@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UKNOWNDANCES@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACE878	typeid_KNOWNDANCES	named	struct TypeDescriptor	RTTI type descriptor .?AUKNOWNDANCES@@
+0x00ACEB30	typeid_SpellVariables	named	struct TypeDescriptor	RTTI type descriptor .?AUSpellVariables@@
+0x00ACEC68	typeid_POIINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUPOIINFO@@
+0x00ACEC80	typeid_POIDIRECTIONDATA	named	struct TypeDescriptor	RTTI type descriptor .?AUPOIDIRECTIONDATA@@
+0x00ACECA0	typeid_OBJINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJINFO@@
+0x00ACECC4	typeid_NTempest_C2Vector	named	class TypeDescriptor	RTTI type descriptor .?AVC2Vector@NTempest@@
+0x00ACF1F4	typeid_CGQuestLog_QUESTPOI	named	struct TypeDescriptor	RTTI type descriptor .?AUQUESTPOI@CGQuestLog@@
+0x00ACF218	typeid_CGQuestPOIFrame_QuestPOIRenderData	named	struct TypeDescriptor	RTTI type descriptor .?AUQuestPOIRenderData@CGQuestPOIFrame@@
+0x00ACF2C8	typeid_TaxiWaypoint	named	class TypeDescriptor	RTTI type descriptor .?AVTaxiWaypoint@@
+0x00ACF2E4	typeid_TaxiPathCost	named	class TypeDescriptor	RTTI type descriptor .?AVTaxiPathCost@@
+0x00ACF300	typeid_TAXILINE	named	struct TypeDescriptor	RTTI type descriptor .?AUTAXILINE@@
+0x00ACF324	typeid_RouteLines	named	class TypeDescriptor	RTTI type descriptor .?AVRouteLines@@
+0x00ACF340	typeid_?AV?$TSExplicitList@UTAXIPATHNODESCLIENT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTAXIPATHNODESCLIENT@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACF3A0	typeid_TAXIROUTELINE	named	struct TypeDescriptor	RTTI type descriptor .?AUTAXIROUTELINE@@
+0x00ACF3BC	typeid_TAXIPATHNODESCLIENT	named	struct TypeDescriptor	RTTI type descriptor .?AUTAXIPATHNODESCLIENT@@
+0x00ACF5D8	typeid_NTempest_CImVector	named	class TypeDescriptor	RTTI type descriptor .?AVCImVector@NTempest@@
+0x00ACF728	typeid_AuctionItemInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUAuctionItemInfo@@
+0x00ACF9B8	typeid_GuildBankItem	named	struct TypeDescriptor	RTTI type descriptor .?AUGuildBankItem@@
+0x00ACFC0C	typeid_EQUIPMENT_SET_NODE	named	struct TypeDescriptor	RTTI type descriptor .?AUEQUIPMENT_SET_NODE@@
+0x00ACFDF8	typeid_?AV?$TSExplicitList@UACHIEVEMENT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UACHIEVEMENT@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACFE38	typeid_?AV?$TSExplicitList@UACHIEVEMENTCRITERIALIST@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UACHIEVEMENTCRITERIALIST@@$0?CCCCCCCD@@@ (not demangled)
+0x00ACFE80	typeid_CLIENT_ACHIEVEMENT_CRITERIA	named	struct TypeDescriptor	RTTI type descriptor .?AUCLIENT_ACHIEVEMENT_CRITERIA@@
+0x00ACFEAC	typeid_CLIENT_ACHIEVEMENTS	named	struct TypeDescriptor	RTTI type descriptor .?AUCLIENT_ACHIEVEMENTS@@
+0x00ACFED0	typeid_SPECIFIC_CRITERIA	named	struct TypeDescriptor	RTTI type descriptor .?AUSPECIFIC_CRITERIA@@
+0x00ACFEF0	typeid_COMPLETED_QUESTS	named	struct TypeDescriptor	RTTI type descriptor .?AUCOMPLETED_QUESTS@@
+0x00ACFF10	typeid_ACHIEVEMENT	named	struct TypeDescriptor	RTTI type descriptor .?AUACHIEVEMENT@@
+0x00ACFF2C	typeid_ACHIEVEMENTCRITERIALIST	named	struct TypeDescriptor	RTTI type descriptor .?AUACHIEVEMENTCRITERIALIST@@
+0x00AD043C	typeid_?AV?$TSExplicitList@UEVENTDATEHASH@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UEVENTDATEHASH@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD0478	typeid_?AV?$TSExplicitList@UDYNAMICHOLIDAYHASH@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDYNAMICHOLIDAYHASH@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD04BC	typeid_CALENDARHOLIDAYNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUCALENDARHOLIDAYNODE@@
+0x00AD04E0	typeid_CALENDARRAIDRESETNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUCALENDARRAIDRESETNODE@@
+0x00AD0504	typeid_PENDINGINVITENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUPENDINGINVITENODE@@
+0x00AD0524	typeid_EVENTDATEHASH	named	struct TypeDescriptor	RTTI type descriptor .?AUEVENTDATEHASH@@
+0x00AD0540	typeid_DYNAMICHOLIDAYHASH	named	struct TypeDescriptor	RTTI type descriptor .?AUDYNAMICHOLIDAYHASH@@
+0x00AD0698	typeid_TalentGroupTab_C	named	struct TypeDescriptor	RTTI type descriptor .?AUTalentGroupTab_C@@
+0x00AD06D8	typeid_?AV?$TSExplicitList@UTalentGroupItem_C@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTalentGroupItem_C@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD0718	typeid_?AV?$TSExplicitList@UTalentGroupTierItem_C@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTalentGroupTierItem_C@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD075C	typeid_TalentGroupItem_C	named	struct TypeDescriptor	RTTI type descriptor .?AUTalentGroupItem_C@@
+0x00AD077C	typeid_TalentGroupTierItem_C	named	struct TypeDescriptor	RTTI type descriptor .?AUTalentGroupTierItem_C@@
+0x00AD0AA0	typeid_PetitionSignerInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUPetitionSignerInfo@@
+0x00AD0B80	typeid_PlayerForcedReaction	named	struct TypeDescriptor	RTTI type descriptor .?AUPlayerForcedReaction@@
+0x00AD0BC0	typeid_?AV?$TSExplicitList@UFACTION@CGReputationInfo@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFACTION@CGReputationInfo@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD0C08	typeid_CGReputationInfo_FACTION	named	struct TypeDescriptor	RTTI type descriptor .?AUFACTION@CGReputationInfo@@
+0x00AD0D38	typeid_PetAction	named	class TypeDescriptor	RTTI type descriptor .?AVPetAction@@
+0x00AD123C	typeid_CGQuestLog_QUESTPOIBLOB	named	struct TypeDescriptor	RTTI type descriptor .?AUQUESTPOIBLOB@CGQuestLog@@
+0x00AD1458	typeid_ENCOUNTER_UNIT	named	struct TypeDescriptor	RTTI type descriptor .?AUENCOUNTER_UNIT@@
+0x00AD1478	typeid_ENCOUNTER_TIMER	named	struct TypeDescriptor	RTTI type descriptor .?AUENCOUNTER_TIMER@@
+0x00AD1498	typeid_ENCOUNTER_OBJECTIVE	named	struct TypeDescriptor	RTTI type descriptor .?AUENCOUNTER_OBJECTIVE@@
+0x00AD15E4	typeid_MacroSubstring	named	class TypeDescriptor	RTTI type descriptor .?AVMacroSubstring@@
+0x00AD1604	typeid_MacroCondition	named	struct TypeDescriptor	RTTI type descriptor .?AUMacroCondition@@
+0x00AD1624	typeid_?AV?$TSExplicitList@UMacroConditions@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMacroConditions@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD1664	typeid_MacroConditions	named	struct TypeDescriptor	RTTI type descriptor .?AUMacroConditions@@
+0x00AD1718	typeid_?AV?$TSExplicitList@U_BANNEDADDON@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@U_BANNEDADDON@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD1754	typeid__BANNEDADDONLOADNODE	named	struct TypeDescriptor	RTTI type descriptor .?AU_BANNEDADDONLOADNODE@@
+0x00AD1778	typeid__BANNEDADDON	named	struct TypeDescriptor	RTTI type descriptor .?AU_BANNEDADDON@@
+0x00AD17FC	typeid_?AV?$TSExplicitList@UMETADATA@UIADDON@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMETADATA@UIADDON@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD183C	typeid_?AV?$TSExplicitList@UADDONSTATE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UADDONSTATE@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD1878	typeid_?AV?$TSExplicitList@UUIADDON@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUIADDON@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD18B0	typeid_UIADDON_METADATA	named	struct TypeDescriptor	RTTI type descriptor .?AUMETADATA@UIADDON@@
+0x00AD18D0	typeid_ADDONSTATE	named	struct TypeDescriptor	RTTI type descriptor .?AUADDONSTATE@@
+0x00AD18EC	typeid_ADDONSTATELIST	named	struct TypeDescriptor	RTTI type descriptor .?AUADDONSTATELIST@@
+0x00AD190C	typeid_UIADDON	named	struct TypeDescriptor	RTTI type descriptor .?AUUIADDON@@
+0x00AD1AE8	typeid_?AV?$TSExplicitList@UMOUSELOOKBINDING@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMOUSELOOKBINDING@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD1B28	typeid_MOUSELOOKBINDING	named	struct TypeDescriptor	RTTI type descriptor .?AUMOUSELOOKBINDING@@
+0x00AD211C	typeid_NTempest_CFacet	named	struct TypeDescriptor	RTTI type descriptor .?AUCFacet@NTempest@@
+0x00AD215C	typeid_CameraShake	named	struct TypeDescriptor	RTTI type descriptor .?AUCameraShake@@
+0x00AD2740	typeid_UniqueSignal	named	struct TypeDescriptor	RTTI type descriptor .?AUUniqueSignal@@
+0x00AD27CC	typeid_NTempest_CRect	named	class TypeDescriptor	RTTI type descriptor .?AVCRect@NTempest@@
+0x00AD27EC	typeid_BFSNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUBFSNODE@@
+0x00AD2918	typeid_?AV?$TSExplicitList@UPLAYERPORTRAIT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UPLAYERPORTRAIT@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD2958	typeid_?AV?$TSExplicitList@UUNITPORTRAIT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUNITPORTRAIT@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD2994	typeid_?AV?$TSExplicitList@UITEMPORTRAIT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UITEMPORTRAIT@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD29DC	typeid_DIRTYFACE	named	struct TypeDescriptor	RTTI type descriptor .?AUDIRTYFACE@@
+0x00AD29F4	typeid_PLAYERPORTRAIT	named	struct TypeDescriptor	RTTI type descriptor .?AUPLAYERPORTRAIT@@
+0x00AD2A14	typeid_UNITPORTRAIT	named	struct TypeDescriptor	RTTI type descriptor .?AUUNITPORTRAIT@@
+0x00AD2A30	typeid_ITEMPORTRAIT	named	struct TypeDescriptor	RTTI type descriptor .?AUITEMPORTRAIT@@
+0x00AD2E4C	typeid_FrameStackInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUFrameStackInfo@@
+0x00AD2ED8	typeid_NetClient_HELDMESSAGE	named	struct TypeDescriptor	RTTI type descriptor .?AUHELDMESSAGE@NetClient@@
+0x00AD2EFC	typeid_NETCLIENTNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUNETCLIENTNODE@@
+0x00AD2F6C	typeid_NETEVENTQUEUENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUNETEVENTQUEUENODE@@
+0x00AD5148	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD51B0	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5218	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5280	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD52F0	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5358	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD53C0	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5428	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5490	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD54F0	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5550	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD55B8	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5620	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5688	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD56F0	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5758	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD57C0	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5828	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5890	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD58F8	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5960	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD59C8	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5A30	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5A98	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5B08	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5B78	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5BE8	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5C50	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5CB8	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5D20	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD5D84	typeid_DBCACHECALLBACK	named	struct TypeDescriptor	RTTI type descriptor .?AUDBCACHECALLBACK@@
+0x00AD5DA8	typeid_?AUREVERSEENTRY@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@ (not demangled)
+0x00AD5DF0	typeid_?AUREVERSEENTRY@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5E38	typeid_?AUREVERSEENTRY@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5E88	typeid_?AUREVERSEENTRY@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5ED0	typeid_?AUREVERSEENTRY@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5F14	typeid_?AUREVERSEENTRY@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5F58	typeid_?AUREVERSEENTRY@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5FA0	typeid_?AUREVERSEENTRY@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD5FE8	typeid_?AUREVERSEENTRY@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6030	typeid_?AUREVERSEENTRY@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6078	typeid_?AUREVERSEENTRY@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD60C0	typeid_?AUREVERSEENTRY@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@ (not demangled)
+0x00AD6110	typeid_?AUREVERSEENTRY@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@ (not demangled)
+0x00AD6160	typeid_?AUREVERSEENTRY@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD61A8	typeid_?AUREVERSEENTRY@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUREVERSEENTRY@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD61F0	typeid_?AUDBCACHEHASH@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6238	typeid_?AUDBCACHEHASH@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6280	typeid_?AUDBCACHEHASH@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VItemName_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD62C8	typeid_?AUDBCACHEHASH@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VItemStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD630C	typeid_?AUDBCACHEHASH@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VNPCText@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6350	typeid_?AUDBCACHEHASH@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VNameCache@@_KVCHashKeyGUID@@@@ (not demangled)
+0x00AD6398	typeid_?AUDBCACHEHASH@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VGuildStats_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD63E0	typeid_?AUDBCACHEHASH@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VQuestCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6428	typeid_?AUDBCACHEHASH@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VPageTextCache_C@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6470	typeid_?AUDBCACHEHASH@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VPetNameCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD64B8	typeid_?AUDBCACHEHASH@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VCGPetition@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD6500	typeid_?AUDBCACHEHASH@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VItemTextCache_C@@_KVCHashKeyGUID@@@@ (not demangled)
+0x00AD6548	typeid_?AUDBCACHEHASH@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VWardenCachedModule@@VCWardenKey@@V2@@@ (not demangled)
+0x00AD6598	typeid_?AUDBCACHEHASH@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VArenaTeamCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD65E0	typeid_?AUDBCACHEHASH@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@	named	TypeDescriptor	RTTI type descriptor .?AUDBCACHEHASH@?$DBCache@VDanceCache@@HVHASHKEY_INT@@@@ (not demangled)
+0x00AD8B2C	typeid_GxDrawListEntry	named	struct TypeDescriptor	RTTI type descriptor .?AUGxDrawListEntry@@
+0x00AD8BC8	typeid_CGxPushedRenderState	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxPushedRenderState@@
+0x00AD8C0C	typeid_CGxAppRenderState	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxAppRenderState@@
+0x00AD8C2C	typeid_CGxStateBom	named	class TypeDescriptor	RTTI type descriptor .?AVCGxStateBom@@
+0x00AD8C48	typeid_?AV?$TSExplicitList@VCGxShader@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCGxShader@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD8CA0	typeid_CGxShader	named	class TypeDescriptor	RTTI type descriptor .?AVCGxShader@@
+0x00AD8CB8	typeid_CGxBuf	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxBuf@@
+0x00AD8CD0	typeid_CGxPool	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxPool@@
+0x00AD8D68	typeid_CGxDeviceD3d_GxVertexDecl	named	struct TypeDescriptor	RTTI type descriptor .?AUGxVertexDecl@CGxDeviceD3d@@
+0x00AD8EC4	typeid_CGxDeviceD3d9Ex_GxVertexDecl	named	struct TypeDescriptor	RTTI type descriptor .?AUGxVertexDecl@CGxDeviceD3d9Ex@@
+0x00AD9398	typeid_Grunt_CdKey_Info	named	struct TypeDescriptor	RTTI type descriptor .?AUInfo@CdKey@Grunt@@
+0x00AD98D4	typeid_?AV?$TSExplicitList@UCLightList@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCLightList@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD9910	typeid_CGxuLightLink	named	class TypeDescriptor	RTTI type descriptor .?AVCGxuLightLink@@
+0x00AD992C	typeid_CLightList	named	struct TypeDescriptor	RTTI type descriptor .?AUCLightList@@
+0x00AD9948	typeid_CGxuLight	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxuLight@@
+0x00AD9980	typeid_?AV?$TSExplicitList@UBATCHEDRENDERFONTDESC@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UBATCHEDRENDERFONTDESC@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD9A34	typeid_CGxFont	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxFont@@
+0x00AD9A4C	typeid_CGxString	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxString@@
+0x00AD9A64	typeid_BATCHEDRENDERFONTDESC	named	struct TypeDescriptor	RTTI type descriptor .?AUBATCHEDRENDERFONTDESC@@
+0x00AD9A88	typeid_CGxStringBatch	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxStringBatch@@
+0x00AD9AD0	typeid_TEXTURECACHEROW	named	struct TypeDescriptor	RTTI type descriptor .?AUTEXTURECACHEROW@@
+0x00AD9AF0	typeid_?AV?$TSExplicitList@UCHARCODEDESC@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCHARCODEDESC@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD9B2C	typeid_?AV?$TSExplicitList@UKERNNODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UKERNNODE@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD9B64	typeid_CHARCODEDESC	named	struct TypeDescriptor	RTTI type descriptor .?AUCHARCODEDESC@@
+0x00AD9B80	typeid_KERNNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUKERNNODE@@
+0x00AD9B98	typeid_VERT	named	struct TypeDescriptor	RTTI type descriptor .?AUVERT@@
+0x00AD9BAC	typeid_TEXTLINETEXTURE	named	struct TypeDescriptor	RTTI type descriptor .?AUTEXTLINETEXTURE@@
+0x00AD9BD8	typeid_GXUFONTHYPERLINKINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUGXUFONTHYPERLINKINFO@@
+0x00AD9BFC	typeid_GXUEMBEDDEDTEXTUREINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUGXUEMBEDDEDTEXTUREINFO@@
+0x00AD9C24	typeid_GRADIENTINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUGRADIENTINFO@@
+0x00AD9C40	typeid_?AV?$TSExplicitList@UFACEDATA@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFACEDATA@@$0?CCCCCCCD@@@ (not demangled)
+0x00AD9C78	typeid_FACEDATA	named	struct TypeDescriptor	RTTI type descriptor .?AUFACEDATA@@
+0x00ADA1E8	typeid_InitialSpellStruct	named	struct TypeDescriptor	RTTI type descriptor .?AUInitialSpellStruct@@
+0x00ADA20C	typeid_GUILDUPDATETIMESTAMP	named	struct TypeDescriptor	RTTI type descriptor .?AUGUILDUPDATETIMESTAMP@@
+0x00ADA230	typeid_ITEMSWAP	named	struct TypeDescriptor	RTTI type descriptor .?AUITEMSWAP@@
+0x00ADA248	typeid_?AV?$TSExplicitList@UTRADESKILLLINE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTRADESKILLLINE@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA288	typeid_?AV?$TSExplicitList@UPROFICIENCYSPELL@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UPROFICIENCYSPELL@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA2E4	typeid_PlayerPendingItemExpiration	named	struct TypeDescriptor	RTTI type descriptor .?AUPlayerPendingItemExpiration@@
+0x00ADA310	typeid_TRADESKILLLINE	named	struct TypeDescriptor	RTTI type descriptor .?AUTRADESKILLLINE@@
+0x00ADA330	typeid_PROFICIENCYSPELL	named	struct TypeDescriptor	RTTI type descriptor .?AUPROFICIENCYSPELL@@
+0x00ADA350	typeid_CPlayerMoveEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUCPlayerMoveEvent@@
+0x00ADA398	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA3F0	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_REF_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_REF_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA438	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_GROUP_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_GROUP_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA480	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_REF_LIST_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_REF_LIST_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA4D0	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_DEF_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_DEF_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA518	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_GROUP_DEF_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_GROUP_DEF_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA568	typeid_?AV?$TSExplicitList@UOBJ_EFFECT_PACKAGE_DEF_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UOBJ_EFFECT_PACKAGE_DEF_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA5B4	typeid_CObjectEffectRef	named	class TypeDescriptor	RTTI type descriptor .?AVCObjectEffectRef@@
+0x00ADA5D4	typeid_CObjectEffectDefRef	named	class TypeDescriptor	RTTI type descriptor .?AVCObjectEffectDefRef@@
+0x00ADA5F8	typeid_CObjectEffectGroupDefRef	named	class TypeDescriptor	RTTI type descriptor .?AVCObjectEffectGroupDefRef@@
+0x00ADA620	typeid_OBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_GROUP_DEF_REF_LIST_LOOKUP@@
+0x00ADA654	typeid_OBJ_EFFECT_REF_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_REF_LOOKUP@@
+0x00ADA678	typeid_OBJ_EFFECT_REF_LIST_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_REF_LIST_LOOKUP@@
+0x00ADA6A4	typeid_OBJ_EFFECT_DEF_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_DEF_LOOKUP@@
+0x00ADA6C8	typeid_CObjectEffect	named	class TypeDescriptor	RTTI type descriptor .?AVCObjectEffect@@
+0x00ADA6E4	typeid_OBJ_EFFECT_GROUP_DEF_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_GROUP_DEF_LOOKUP@@
+0x00ADA710	typeid_OBJ_EFFECT_GROUP_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_GROUP_LOOKUP@@
+0x00ADA738	typeid_OBJ_EFFECT_PACKAGE_DEF_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJ_EFFECT_PACKAGE_DEF_LOOKUP@@
+0x00ADA794	typeid_PendingLootRoll	named	struct TypeDescriptor	RTTI type descriptor .?AUPendingLootRoll@@
+0x00ADA844	typeid_SpellCastTargetPoint	named	struct TypeDescriptor	RTTI type descriptor .?AUSpellCastTargetPoint@@
+0x00ADA888	typeid_?AV?$TSExplicitList@UINVENTORYART@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UINVENTORYART@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA8C4	typeid_?AV?$TSExplicitList@UITEMBYNAME@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UITEMBYNAME@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADA900	typeid_INVENTORYART	named	struct TypeDescriptor	RTTI type descriptor .?AUINVENTORYART@@
+0x00ADA91C	typeid_ITEMBYNAME	named	struct TypeDescriptor	RTTI type descriptor .?AUITEMBYNAME@@
+0x00ADA9AC	typeid_ShipPath_Leg	named	struct TypeDescriptor	RTTI type descriptor .?AULeg@ShipPath@@
+0x00ADA9C8	typeid_ShipPath_TimeEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUTimeEvent@ShipPath@@
+0x00ADA9EC	typeid_ShipPath_Segment	named	struct TypeDescriptor	RTTI type descriptor .?AUSegment@ShipPath@@
+0x00ADAB48	typeid_CGNamePlateFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGNamePlateFrame@@
+0x00ADAB68	typeid_DelayedSpellVisualKit	named	struct TypeDescriptor	RTTI type descriptor .?AUDelayedSpellVisualKit@@
+0x00ADAB8C	typeid_AuraData	named	struct TypeDescriptor	RTTI type descriptor .?AUAuraData@@
+0x00ADABA4	typeid_SortedAuraInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUSortedAuraInfo@@
+0x00ADABC4	typeid_?AV?$TSExplicitList@UUnitThreat@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUnitThreat@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADAC1C	typeid_UnitThreat	named	struct TypeDescriptor	RTTI type descriptor .?AUUnitThreat@@
+0x00ADB610	typeid_DEATTHUDSOUNDINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUDEATTHUDSOUNDINFO@@
+0x00ADB71C	typeid_VehiclePassengerRescueTransition	named	struct TypeDescriptor	RTTI type descriptor .?AUVehiclePassengerRescueTransition@@
+0x00ADB98C	typeid_CombatLogEntry	named	struct TypeDescriptor	RTTI type descriptor .?AUCombatLogEntry@@
+0x00ADB9AC	typeid_InvalidatedName	named	struct TypeDescriptor	RTTI type descriptor .?AUInvalidatedName@@
+0x00ADB9CC	typeid_PendingCombatLogData	named	struct TypeDescriptor	RTTI type descriptor .?AUPendingCombatLogData@@
+0x00ADB9F0	typeid_CombatLogFilter	named	struct TypeDescriptor	RTTI type descriptor .?AUCombatLogFilter@@
+0x00ADBA10	typeid_SimpleScriptFunction	named	struct TypeDescriptor	RTTI type descriptor .?AUSimpleScriptFunction@@
+0x00ADBBE0	typeid_CONSOLELINE	named	struct TypeDescriptor	RTTI type descriptor .?AUCONSOLELINE@@
+0x00ADBBFC	typeid_CONSOLECOMMAND	named	struct TypeDescriptor	RTTI type descriptor .?AUCONSOLECOMMAND@@
+0x00ADBC1C	typeid_?AV?$TSExplicitList@UCVar@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCVar@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADBC50	typeid_CVar	named	struct TypeDescriptor	RTTI type descriptor .?AUCVar@@
+0x00ADBD4C	typeid_?AV?$TSExplicitList@UCONSOLECOMMAND@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCONSOLECOMMAND@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADE868	typeid_HANDLER	named	struct TypeDescriptor	RTTI type descriptor .?AUHANDLER@@
+0x00ADE888	typeid_CMDDEF	named	struct TypeDescriptor	RTTI type descriptor .?AUCMDDEF@@
+0x00ADE8D4	typeid__SOURCE	named	struct TypeDescriptor	RTTI type descriptor .?AU_SOURCE@@
+0x00ADE8EC	typeid_RECTF	named	struct TypeDescriptor	RTTI type descriptor .?AURECTF@@
+0x00ADE900	typeid__FOUNDPARAM	named	struct TypeDescriptor	RTTI type descriptor .?AU_FOUNDPARAM@@
+0x00ADE91C	typeid_?AV?$TSExplicitList@URGN@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@URGN@@$0?CCCCCCCD@@@ (not demangled)
+0x00ADE950	typeid_RGN	named	struct TypeDescriptor	RTTI type descriptor .?AURGN@@
+0x00ADEE18	typeid_WNDREC	named	struct TypeDescriptor	RTTI type descriptor .?AUWNDREC@@
+0x00ADF1D8	typeid_SWModelFadeout	named	struct TypeDescriptor	RTTI type descriptor .?AUSWModelFadeout@@
+0x00ADF204	typeid_Mists_Mist	named	struct TypeDescriptor	RTTI type descriptor .?AUMist@Mists@@
+0x00ADF230	typeid_?AU?$Packet@UDrop@Rain@@$0BIAA@$02@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UDrop@Rain@@$0BIAA@$02@@ (not demangled)
+0x00ADF260	typeid_?AU?$Packet@UPatter@Rain@@$0BIAA@$02@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UPatter@Rain@@$0BIAA@$02@@ (not demangled)
+0x00ADF290	typeid_?AU?$Packet@UFlake@Snow@@$0BIAA@$00@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UFlake@Snow@@$0BIAA@$00@@ (not demangled)
+0x00ADF2C0	typeid_?AU?$Packet@UGrain@Sand@@$0BIAA@$00@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UGrain@Sand@@$0BIAA@$00@@ (not demangled)
+0x00ADF2F0	typeid_PosDelta	named	struct TypeDescriptor	RTTI type descriptor .?AUPosDelta@@
+0x00ADF6E0	typeid_CGxVertexPCT0T1	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPCT0T1@@
+0x00ADF700	typeid_CBarrier_SContact	named	struct TypeDescriptor	RTTI type descriptor .?AUSContact@CBarrier@@
+0x00ADF738	typeid_CPortalView	named	class TypeDescriptor	RTTI type descriptor .?AVCPortalView@@
+0x00ADF774	typeid_CGxVertexPC	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPC@@
+0x00ADF790	typeid_CWFrustum	named	class TypeDescriptor	RTTI type descriptor .?AVCWFrustum@@
+0x00ADFB64	typeid_Water0Ripple	named	class TypeDescriptor	RTTI type descriptor .?AVWater0Ripple@@
+0x00ADFB80	typeid_?AULiquidChunkAndDistance@?A0x7a765e31@@	named	TypeDescriptor	RTTI type descriptor .?AULiquidChunkAndDistance@?A0x7a765e31@@ (not demangled)
+0x00ADFCA0	typeid_CMapRenderChunk	named	class TypeDescriptor	RTTI type descriptor .?AVCMapRenderChunk@@
+0x00ADFCC0	typeid_CDestructibleProxy	named	class TypeDescriptor	RTTI type descriptor .?AVCDestructibleProxy@@
+0x00ADFCE4	typeid_CMapChunkBuf	named	class TypeDescriptor	RTTI type descriptor .?AVCMapChunkBuf@@
+0x00ADFD30	typeid_CGxVertexPT0T1	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPT0T1@@
+0x00ADFD50	typeid_CMapFootprintTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCMapFootprintTexture@@
+0x00ADFD78	typeid_FogQ	named	class TypeDescriptor	RTTI type descriptor .?AVFogQ@@
+0x00AEE010	typeid_?AV?$TSExplicitList@VCMapObj@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCMapObj@@$0?CCCCCCCD@@@ (not demangled)
+0x00AEE048	typeid_CMapObj	named	class TypeDescriptor	RTTI type descriptor .?AVCMapObj@@
+0x00AEE074	typeid_CDetailDoodadInstAdd	named	class TypeDescriptor	RTTI type descriptor .?AVCDetailDoodadInstAdd@@
+0x00AEE110	typeid_?AV?$TSExplicitList@VCStreamingEntry@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCStreamingEntry@@$0?CCCCCCCD@@@ (not demangled)
+0x00AEE150	typeid_CStreamingEntry	named	class TypeDescriptor	RTTI type descriptor .?AVCStreamingEntry@@
+0x00AEEC94	typeid_CMapChunkBufBlock	named	class TypeDescriptor	RTTI type descriptor .?AVCMapChunkBufBlock@@
+0x00AEECC4	typeid_?AV?$TSExplicitList@VCMapDoodadDef@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCMapDoodadDef@@$0?CCCCCCCD@@@ (not demangled)
+0x00AEED00	typeid_?AV?$TSExplicitList@VCMapObjDef@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCMapObjDef@@$0?CCCCCCCD@@@ (not demangled)
+0x00AEED3C	typeid_CMapDoodadDef	named	class TypeDescriptor	RTTI type descriptor .?AVCMapDoodadDef@@
+0x00AEED58	typeid_CMapObjDef	named	class TypeDescriptor	RTTI type descriptor .?AVCMapObjDef@@
+0x00AEEDFC	typeid_CMapAreaTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCMapAreaTexture@@
+0x00AEEE1C	typeid_SI2SoundHandle	named	class TypeDescriptor	RTTI type descriptor .?AVSI2SoundHandle@@
+0x00AEEEB4	typeid_VBBList_Block	named	struct TypeDescriptor	RTTI type descriptor .?AUBlock@VBBList@@
+0x00AEEED0	typeid_CMapObjGroup_VertArray	named	struct TypeDescriptor	RTTI type descriptor .?AUVertArray@CMapObjGroup@@
+0x00AEEF1C	typeid_CWorldOccluder	named	class TypeDescriptor	RTTI type descriptor .?AVCWorldOccluder@@
+0x00AEEF3C	typeid_CWorldAntiOccluder	named	class TypeDescriptor	RTTI type descriptor .?AVCWorldAntiOccluder@@
+0x00AEF2D8	typeid_NTempest_C4Plane	named	class TypeDescriptor	RTTI type descriptor .?AVC4Plane@NTempest@@
+0x00AEF2F8	typeid_CClipVolume	named	class TypeDescriptor	RTTI type descriptor .?AVCClipVolume@@
+0x00AF1558	typeid_Liquid_CMeshGeomFactory	named	class TypeDescriptor	RTTI type descriptor .?AVCMeshGeomFactory@Liquid@@
+0x00AF1580	typeid_Liquid_CChunkGeomFactory	named	class TypeDescriptor	RTTI type descriptor .?AVCChunkGeomFactory@Liquid@@
+0x00AF15A8	typeid_Liquid_CClientEnvironment	named	class TypeDescriptor	RTTI type descriptor .?AVCClientEnvironment@Liquid@@
+0x00AF15D0	typeid_SGroupPtr	named	struct TypeDescriptor	RTTI type descriptor .?AUSGroupPtr@@
+0x00AF15E8	typeid_FVBBList_Block	named	struct TypeDescriptor	RTTI type descriptor .?AUBlock@FVBBList@@
+0x00AF1698	typeid_Liquid_CWaveManager	named	class TypeDescriptor	RTTI type descriptor .?AVCWaveManager@Liquid@@
+0x00AF2A50	typeid_ComSatCallback	named	struct TypeDescriptor	RTTI type descriptor .?AUComSatCallback@@
+0x00AF2A70	typeid_ComSatEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUComSatEvent@@
+0x00AF2A8C	typeid_?AV?$TSExplicitList@UTALKINGPLAYER@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTALKINGPLAYER@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF2AC8	typeid_?AV?$TSExplicitList@UMUTEDPLAYER@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMUTEDPLAYER@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF2B04	typeid_TALKINGPLAYER	named	struct TypeDescriptor	RTTI type descriptor .?AUTALKINGPLAYER@@
+0x00AF2B20	typeid_MUTEDPLAYER	named	struct TypeDescriptor	RTTI type descriptor .?AUMUTEDPLAYER@@
+0x00AF2B3C	typeid_?AV?$TSExplicitList@UDECLINEDWORD@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDECLINEDWORD@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF2B78	typeid_DECLINEDWORD	named	struct TypeDescriptor	RTTI type descriptor .?AUDECLINEDWORD@@
+0x00AF4650	typeid_SWING	named	struct TypeDescriptor	RTTI type descriptor .?AUSWING@@
+0x00AF4664	typeid_WTOBJECT	named	class TypeDescriptor	RTTI type descriptor .?AVWTOBJECT@@
+0x00AF4680	typeid_PLAYERNAMEDESC	named	class TypeDescriptor	RTTI type descriptor .?AVPLAYERNAMEDESC@@
+0x00AF48D4	typeid_WORLDTEXTSTRING	named	struct TypeDescriptor	RTTI type descriptor .?AUWORLDTEXTSTRING@@
+0x00AF48F4	typeid_SWorldTextIcon	named	struct TypeDescriptor	RTTI type descriptor .?AUSWorldTextIcon@@
+0x00AF4A4C	typeid_LightRef	named	struct TypeDescriptor	RTTI type descriptor .?AULightRef@@
+0x00AF4D1C	typeid_LightRec	named	class TypeDescriptor	RTTI type descriptor .?AVLightRec@@
+0x00AF4D34	typeid_AreaLightOverride	named	struct TypeDescriptor	RTTI type descriptor .?AUAreaLightOverride@@
+0x00AF4D54	typeid_?AV?$TSExplicitList@UDNOverrideSky@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDNOverrideSky@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF4D90	typeid_LightQE	named	class TypeDescriptor	RTTI type descriptor .?AVLightQE@@
+0x00AF4DF8	typeid_DNOverrideSky	named	struct TypeDescriptor	RTTI type descriptor .?AUDNOverrideSky@@
+0x00AF4F24	typeid_?AV?$TSExplicitList@UMINIMAPMD5NAME@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMINIMAPMD5NAME@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF4F68	typeid_MINIMAPMD5NAME	named	struct TypeDescriptor	RTTI type descriptor .?AUMINIMAPMD5NAME@@
+0x00AF50B8	typeid_BlizzardObject	named	struct TypeDescriptor	RTTI type descriptor .?AUBlizzardObject@@
+0x00AF50D8	typeid_Shard	named	struct TypeDescriptor	RTTI type descriptor .?AUShard@@
+0x00AF50EC	typeid_LightningObject_Bolt	named	struct TypeDescriptor	RTTI type descriptor .?AUBolt@LightningObject@@
+0x00AF5180	typeid_LightningObject	named	struct TypeDescriptor	RTTI type descriptor .?AULightningObject@@
+0x00AF51A0	typeid_MountTransitionObject	named	struct TypeDescriptor	RTTI type descriptor .?AUMountTransitionObject@@
+0x00AF5280	typeid_?AV?$TSExplicitList@UITEMCOOLDOWNHASHNODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UITEMCOOLDOWNHASHNODE@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF52C8	typeid_?AV?$TSExplicitList@UDESTLOCSPELLCASTINDEXHASHNODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDESTLOCSPELLCASTINDEXHASHNODE@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF5314	typeid_PeriodicClientTrigger	named	struct TypeDescriptor	RTTI type descriptor .?AUPeriodicClientTrigger@@
+0x00AF5338	typeid_SPELLHISTORY	named	struct TypeDescriptor	RTTI type descriptor .?AUSPELLHISTORY@@
+0x00AF5354	typeid_PendingSpellCast	named	struct TypeDescriptor	RTTI type descriptor .?AUPendingSpellCast@@
+0x00AF5374	typeid_ITEMCOOLDOWNHASHNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUITEMCOOLDOWNHASHNODE@@
+0x00AF5398	typeid_DESTLOCSPELLCASTINDEXHASHNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUDESTLOCSPELLCASTINDEXHASHNODE@@
+0x00AF53C8	typeid_SKILLLINEREC	named	struct TypeDescriptor	RTTI type descriptor .?AUSKILLLINEREC@@
+0x00AF53E4	typeid_SkillLineLinkInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUSkillLineLinkInfo@@
+0x00AF5404	typeid_?AV?$TSExplicitList@URACECLASSINFO@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@URACECLASSINFO@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF5440	typeid_?AV?$TSExplicitList@USKILLCOSTSINFO@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USKILLCOSTSINFO@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF5480	typeid_?AV?$TSExplicitList@USKILLLINEREC@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USKILLLINEREC@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF54BC	typeid_RACECLASSINFO	named	struct TypeDescriptor	RTTI type descriptor .?AURACECLASSINFO@@
+0x00AF54D8	typeid_SKILLCOSTSINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUSKILLCOSTSINFO@@
+0x00AF54F8	typeid_CSimpleCheckbox	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleCheckbox@@
+0x00AF5518	typeid_CSimpleEditBox	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleEditBox@@
+0x00AF5538	typeid_CSimpleMessageFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMessageFrame@@
+0x00AF555C	typeid_CSimpleMessageScrollFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMessageScrollFrame@@
+0x00AF5584	typeid_CSimpleScrollFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleScrollFrame@@
+0x00AF55A8	typeid_CSimpleSlider	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleSlider@@
+0x00AF55C4	typeid_CSimpleHTML	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleHTML@@
+0x00AF55E0	typeid_CSimpleStatusBar	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleStatusBar@@
+0x00AF5600	typeid_CSimpleColorSelect	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleColorSelect@@
+0x00AF5624	typeid_CSimpleMovieFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMovieFrame@@
+0x00AF5644	typeid_?AV?$TSExplicitList@UHashedNode@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UHashedNode@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF5680	typeid_?AV?$TSExplicitList@UFrameFactoryNode@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFrameFactoryNode@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF56C0	typeid_CSimpleButton	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleButton@@
+0x00AF56DC	typeid_HashedNode	named	struct TypeDescriptor	RTTI type descriptor .?AUHashedNode@@
+0x00AF56F8	typeid_FrameFactoryNode	named	struct TypeDescriptor	RTTI type descriptor .?AUFrameFactoryNode@@
+0x00AF5734	typeid_XMLNode	named	class TypeDescriptor	RTTI type descriptor .?AVXMLNode@@
+0x00AF574C	typeid_CXMLAttribute	named	class TypeDescriptor	RTTI type descriptor .?AVCXMLAttribute@@
+0x00AF57A8	typeid_?AV?$TSExplicitList@UFrameScript_EventObject@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFrameScript_EventObject@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF57FC	typeid_EVENTLISTENERNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUEVENTLISTENERNODE@@
+0x00AF581C	typeid_FrameScript_EventObject	named	struct TypeDescriptor	RTTI type descriptor .?AUFrameScript_EventObject@@
+0x00AF58E8	typeid_M2Element	named	struct TypeDescriptor	RTTI type descriptor .?AUM2Element@@
+0x00AF5950	typeid_CRibbonMat	named	struct TypeDescriptor	RTTI type descriptor .?AUCRibbonMat@@
+0x00AF596C	typeid_M2ModelCallback	named	struct TypeDescriptor	RTTI type descriptor .?AUM2ModelCallback@@
+0x00AF598C	typeid_CM2SequenceLoad	named	struct TypeDescriptor	RTTI type descriptor .?AUCM2SequenceLoad@@
+0x00AF59AC	typeid_CM2SequencePlayBack	named	struct TypeDescriptor	RTTI type descriptor .?AUCM2SequencePlayBack@@
+0x00B1C0D4	typeid_CHATMESSAGE	named	struct TypeDescriptor	RTTI type descriptor .?AUCHATMESSAGE@@
+0x00B1C0F0	typeid_?AV?$TSExplicitList@ULCDHANDLE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@ULCDHANDLE@@$0?CCCCCCCD@@@ (not demangled)
+0x00B1C128	typeid_LCDHANDLE	named	struct TypeDescriptor	RTTI type descriptor .?AULCDHANDLE@@
+0x00B1C140	typeid_POIIcon	named	struct TypeDescriptor	RTTI type descriptor .?AUPOIIcon@@
+0x00B1C158	typeid_MAPDATA	named	struct TypeDescriptor	RTTI type descriptor .?AUMAPDATA@@
+0x00B1C170	typeid_?AV?$TSExplicitList@UBITMAPBYICON@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UBITMAPBYICON@@$0?CCCCCCCD@@@ (not demangled)
+0x00B1C1AC	typeid_BITMAPBYICON	named	struct TypeDescriptor	RTTI type descriptor .?AUBITMAPBYICON@@
+0x00B1D3D4	typeid_OsIMECandidate	named	struct TypeDescriptor	RTTI type descriptor .?AUOsIMECandidate@@
+0x00B1D438	typeid_?AV?$TSExplicitList@UNETSELSOCKPTR@OsNet@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UNETSELSOCKPTR@OsNet@@$0?CCCCCCCD@@@ (not demangled)
+0x00B1D47C	typeid_OsNet_OUTPUT	named	struct TypeDescriptor	RTTI type descriptor .?AUOUTPUT@OsNet@@
+0x00B1D4E8	typeid_W32Joystick	named	struct TypeDescriptor	RTTI type descriptor .?AUW32Joystick@@
+0x00B1D570	typeid_?AV?$TSExplicitList@VCShaderEffect@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCShaderEffect@@$0?CCCCCCCD@@@ (not demangled)
+0x00B1D5AC	typeid_CShaderEffect	named	class TypeDescriptor	RTTI type descriptor .?AVCShaderEffect@@
+0x00B1D620	typeid_Chunk_Data	named	struct TypeDescriptor	RTTI type descriptor .?AUData@Chunk@@
+0x00B1D63C	typeid_?AV?$TSExplicitList@UCacheData@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCacheData@@$0?CCCCCCCD@@@ (not demangled)
+0x00B1D674	typeid_CacheData	named	struct TypeDescriptor	RTTI type descriptor .?AUCacheData@@
+0x00B1D6D4	typeid_SEDriverInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUSEDriverInfo@@
+0x00B1D6F0	typeid_SEChannelGroup	named	struct TypeDescriptor	RTTI type descriptor .?AUSEChannelGroup@@
+0x00B1D710	typeid_?AV?$TSExplicitList@USOUND_INTERNAL_LOOKUP@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@USOUND_INTERNAL_LOOKUP@@$0?CCCCCCCD@@@ (not demangled)
+0x00B1D754	typeid_SESoundInternal	named	class TypeDescriptor	RTTI type descriptor .?AVSESoundInternal@@
+0x00B1D774	typeid_SOUND_INTERNAL_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUSOUND_INTERNAL_LOOKUP@@
+0x00B1D9A4	typeid_std_bad_exception	named	class TypeDescriptor	RTTI type descriptor .?AVbad_exception@std@@; vtable 0x00a50878 with 2 virtual functions
+0x00B23F78	typeid_Liquid_CMaterialSettings	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialSettings@Liquid@@
+0x00B23FA0	typeid_Liquid_CInstance	named	class TypeDescriptor	RTTI type descriptor .?AVCInstance@Liquid@@
+0x00B24008	typeid_Liquid_CMaterialProcWater	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialProcWater@Liquid@@
+0x00B24030	typeid_Liquid_CMaterialProcWaterFFP	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialProcWaterFFP@Liquid@@
+0x00B2405C	typeid_Liquid_CMaterialWater	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialWater@Liquid@@
+0x00B24080	typeid_Liquid_CMaterialWaterNoSpec	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialWaterNoSpec@Liquid@@
+0x00B240AC	typeid_Liquid_CMaterialWaterFFP	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialWaterFFP@Liquid@@
+0x00B240D4	typeid_Liquid_CMaterialMagma	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialMagma@Liquid@@
+0x00B240F8	typeid_Liquid_CMaterialMagmaFFP	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialMagmaFFP@Liquid@@
+0x00B24B98	typeid_BattlenetLogin_GameAccount	named	struct TypeDescriptor	RTTI type descriptor .?AUGameAccount@BattlenetLogin@@
+0x00B24BC4	typeid_BattlenetLogin_PatchInstruction	named	struct TypeDescriptor	RTTI type descriptor .?AUPatchInstruction@BattlenetLogin@@
+0x00B24BF4	typeid_BattlenetLogin_BN_REALM	named	struct TypeDescriptor	RTTI type descriptor .?AUBN_REALM@BattlenetLogin@@
+0x00B24C1C	typeid_BattlenetLogin_BN_EVENT	named	struct TypeDescriptor	RTTI type descriptor .?AUBN_EVENT@BattlenetLogin@@
+0x00B24E20	typeid_Grunt_Pending_Data	named	struct TypeDescriptor	RTTI type descriptor .?AUData@Pending@Grunt@@
+0x00B2CA9C	typeid_CLCDBASE_NODE	named	struct TypeDescriptor	RTTI type descriptor .?AUCLCDBASE_NODE@@
+0x00B2CAB8	typeid_CLCDConnection_CB_EVENT_NODE	named	struct TypeDescriptor	RTTI type descriptor .?AUCB_EVENT_NODE@CLCDConnection@@
+0x00B2CAF0	typeid_MOVIECAPTION	named	struct TypeDescriptor	RTTI type descriptor .?AUMOVIECAPTION@@
+0x00B2CBF0	typeid_CSimpleEditBox_EditHistory	named	struct TypeDescriptor	RTTI type descriptor .?AUEditHistory@CSimpleEditBox@@
+0x00B2CC20	typeid_CSimpleMessageFrameLine	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMessageFrameLine@@
+0x00B2CC48	typeid_MessageData	named	struct TypeDescriptor	RTTI type descriptor .?AUMessageData@@
+0x00B2CC68	typeid_CSimpleMessageScrollFrameLine	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMessageScrollFrameLine@@
+0x00B2CC94	typeid_CSimpleMessageScrollFrameDisplayNode	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMessageScrollFrameDisplayNode@@
+0x00B2CCC8	typeid_CSimpleHyperlinkButton	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleHyperlinkButton@@
+0x00B2CCFC	typeid_CONTENTNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUCONTENTNODE@@
+0x00B2D5F4	typeid_CParticle2	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle2@@
+0x00B2D610	typeid_CParticle2_Model	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle2_Model@@
+0x00B2D630	typeid_CSortableParticleRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUCSortableParticleRecord@@
+0x00B2D65C	typeid_CGxVertexPCT0	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPCT0@@
+0x00B2D6DC	typeid_CParticle	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle@@
+0x00B2DA50	typeid_CGSimpleHealthBar	named	class TypeDescriptor	RTTI type descriptor .?AVCGSimpleHealthBar@@
+0x00B2EB84	typeid_LightningJoint	named	struct TypeDescriptor	RTTI type descriptor .?AULightningJoint@@
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
