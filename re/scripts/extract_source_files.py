@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+r"""Map source files to the functions that assert against them, from Wow.exe (12340).
+
+The client compiles with asserts enabled, so every `ASSERT`/`VERIFY` carries the source file it
+came from. Two forms appear:
+
+  * absolute - `d:\buildserver\wow\1\work\wow-code\branches\wow-patch-3_3_5_a-bnet\wow\source\...`
+    These are rare (31 of them) but they name Blizzard's actual build root and the layout under
+    it, which is worth recording.
+  * relative - `.\NetClient.cpp`, the form used for the game's own modules.
+
+`FUN_0076E540(len, "./File.cpp", line, 0)` and its siblings are the assert macros; the call passes
+the string in a `push imm32`. This script finds every push of a `.cpp`/`.h` string and attributes
+the *nearest enclosing function* to that file, which is what gives the subsystem grouping.
+
+    python3 re/scripts/extract_source_files.py --doc docs/re/source-files.md
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import os
+import re
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pe import PE  # noqa: E402
+
+DEFAULT_EXE = "/mnt/big_media/Downloads/WarmaneLocal/Wow.exe"
+BUILD_ROOT = "wow-patch-3_3_5_a-bnet"
+
+# A source path: either Blizzard's build-server absolute path or a `.\File.cpp` style relative one.
+ABS_PATH = re.compile(rb"[dD]:\\buildserver\\wow\\1\\work\\wow-code\\branches\\" + BUILD_ROOT.encode() +
+                      rb"\\[^\x00]{4,200}\x00")
+REL_PATH = re.compile(rb"\.{1,2}\\[A-Za-z0-9_\\/.()-]{2,150}\.(?:cpp|c|h|mm|hpp)\x00")
+
+
+class SourceFiles:
+    def __init__(self, path: str):
+        self.pe = PE(path)
+        self.strings: dict[int, tuple[str, str]] = {}  # va -> (kind, text)
+        self.owners: dict[str, set[int]] = collections.defaultdict(set)  # file -> functions
+        self.funcs: dict[int, str] = {}  # function va -> file
+
+    def collect_strings(self) -> None:
+        for pat, kind in ((ABS_PATH, "abs"), (REL_PATH, "rel")):
+            for m in pat.finditer(self.pe.data):
+                va = self.pe.va(m.start())
+                if va is None:
+                    continue
+                raw = m.group(0)[:-1].decode("latin1")
+                self.strings[va] = (kind, raw)
+
+    def _function_starts(self) -> list[int]:
+        """Heuristic list of function entry points: a `push ebp; mov ebp,esp` prologue."""
+        out = []
+        data = self.pe.data
+        for name, start, _vsize, roff, rsize in self.pe.sections:
+            if name != ".text":
+                continue
+            for off in range(roff, roff + rsize - 3):
+                if data[off] == 0x55 and data[off + 1] == 0x8B and data[off + 2] == 0xEC:
+                    va = start + (off - roff)
+                    if va not in self.funcs:
+                        out.append(va)
+        out.sort()
+        return out
+
+    def map_functions(self) -> None:
+        if not self.strings:
+            return
+        entries = self._function_starts()
+        if not entries:
+            return
+        data = self.pe.data
+        name, start, _vsize, roff, rsize = self.pe.sections[0]
+        # For each pushed path string, find the function that contains the push.
+        for va, (kind, text) in self.strings.items():
+            needle = struct.pack("<I", va)
+            pos = 0
+            while True:
+                i = data.find(needle, pos)
+                if i < 0:
+                    break
+                pos = i + 4
+                ref = self.pe.va(i)
+                if ref is None:
+                    continue
+                if data[i - 1] != 0x68:  # must be a push imm32
+                    continue
+                # bisect for the enclosing function
+                fn = self._enclosing(entries, ref)
+                if fn is None:
+                    continue
+                key = self._normalise(kind, text)
+                self.owners[key].add(fn)
+                self.funcs[fn] = key
+
+    @staticmethod
+    def _enclosing(entries: list[int], va: int) -> int | None:
+        import bisect
+        i = bisect.bisect_right(entries, va) - 1
+        if i < 0:
+            return None
+        return entries[i]
+
+    @staticmethod
+    def _normalise(kind: str, raw: str) -> str:
+        if kind == "abs":
+            return raw.split(BUILD_ROOT + "\\", 1)[-1].replace("\\", "/")
+        return raw.replace("\\", "/")
+
+    def summary(self) -> str:
+        abs_n = sum(1 for k, _ in self.strings.values() if k == "abs")
+        return (f"{len(self.strings)} source-path strings ({abs_n} absolute), "
+                f"{len(self.owners)} files, {len(self.funcs)} functions attributed")
+
+
+def write_doc(path: str, sf: SourceFiles) -> None:
+    by_module: dict[str, list[str]] = collections.defaultdict(list)
+    for f in sorted(sf.owners):
+        module = f.split("/")[0] if "/" in f else "(root)"
+        by_module[module].append(f)
+
+    lines = [
+        "# Source file layout (from assert strings)", "",
+        "Generated by `re/scripts/extract_source_files.py` from `Wow.exe` (12340). " + sf.summary() + ".",
+        "",
+        "## What this tells us", "",
+        "The client ships with asserts enabled, so every assertion carries the file it came from.",
+        "Two forms appear in the binary:", "",
+        "- **Absolute build-server paths.** Rare, but they name Blizzard's own build root and the",
+        "  directory layout under it. This is why the tree is laid out as `engine/` + `wow/source/`",
+        "  in our own docs:",
+        "",
+        "```",
+        "d:\\buildserver\\wow\\1\\work\\wow-code\\branches\\wow-patch-3_3_5_a-bnet\\",
+        "  engine\\source\\...     <- BlizzardCore, Storm (SFile), the IO unit framework",
+        "  wow\\source\\...         <- the game itself (Object/, DB/, WowServices/, ...)",
+        "```", "",
+        "- **Relative paths** (`./NetClient.cpp`), used for the game's own modules. These are what",
+        "  give the subsystem grouping below.", "",
+        "## Files, by top-level module", "",
+    ]
+    for module in sorted(by_module):
+        files = by_module[module]
+        total = sum(len(sf.owners[f]) for f in files)
+        lines.append(f"### `{module}/` ({len(files)} files, {total} functions)")
+        lines.append("| file | functions asserting here |")
+        lines.append("|---|---|")
+        for f in sorted(files):
+            lines.append(f"| `{f}` | {len(sf.owners[f])} |")
+        lines.append("")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--exe", default=os.environ.get("OPENWOW_EXE", DEFAULT_EXE))
+    ap.add_argument("--doc", help="write the file listing here")
+    ap.add_argument("--list", action="store_true")
+    args = ap.parse_args()
+    sf = SourceFiles(args.exe)
+    sf.collect_strings()
+    sf.map_functions()
+    print(sf.summary(), file=sys.stderr)
+    if args.doc:
+        write_doc(args.doc, sf)
+        print(f"wrote {args.doc}", file=sys.stderr)
+    if args.list:
+        for f in sorted(sf.owners):
+            print(f"{len(sf.owners[f]):4d}  {f}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
