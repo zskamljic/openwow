@@ -91,8 +91,22 @@ tools/ghidra.sh q "strings NetClient" "xrefs 0x00a26cf4" "func 0x00632b50" "deco
                   "disasm 0x00631fe0 20" "dwords 0x00ac4160 6" "callers 0x00819210" "rtti CGUnit"
 ```
 
-Commands are documented at the top of `re/ghidra/Query.java`. Add new ones there. Names in the project are
-still Ghidra defaults (`FUN_…`); importing `re/symbols/*.tsv` into it is the rest of T-0004.
+Commands are documented at the top of `re/ghidra/Query.java`. Add new ones there.
+
+### Pushing the symbol DB into the project
+
+The TSVs in git are the record; the Ghidra project is a derived cache. After adding or renaming
+rows, apply them so queries resolve our names instead of `FUN_…`:
+
+```sh
+tools/ghidra.sh import        # renames, plate comments, and re/types/*.h data types
+tools/ghidra.sh check         # round trip: export to a scratch dir and diff. Must say OK for both TSVs.
+```
+
+`import` opens the project read-write and **takes the project lock exclusively**, so queries from
+another agent fail or block while it runs (it takes well under a minute). `check` and `export` are
+read-only and safe alongside queries. Design notes and the two fields that make the round trip
+lossless are in `re/ghidra/README.md`.
 
 ### Dynamic analysis
 - The hook DLL (see `docs/TESTING.md`) for packet logs, call tracing and frame capture.
