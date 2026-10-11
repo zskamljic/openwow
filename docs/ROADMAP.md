@@ -19,7 +19,7 @@ when a component changes status.
 | Hook: Lua command channel (drive the original without a GUI) | basic | `tools/orig-lua.sh` |
 | Hook: frame capture (screenshots on GNOME Wayland don't work otherwise) | basic | `tools/orig-capture.sh`; idle-logout prevention for automated sessions |
 | Persistent Ghidra project plus query tool | basic | `tools/ghidra.sh q …` (~6 s per batch) |
-| Ghidra symbol import/export scripts | basic | `tools/ghidra.sh import|export|check`; lossless round trip verified, `re/types/*.h` parsed too |
+| Ghidra symbol import/export scripts | — | `re/ghidra/` |
 
 ## M1: Data foundations
 
@@ -55,7 +55,8 @@ when a component changes status.
 | M2 static then animated (bones, skins, texture animations) | wip | static doodads (MDDF plus WMO doodad sets) in bind pose; no animation; docs/formats/m2.md |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
-| Weather, ground effects (detail doodads), shadows, projected textures | — | |
+| Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |
+| Weather, shadows, projected textures | — | |
 | WDL far terrain, minimap | — | |
 
 ## M4: UI engine

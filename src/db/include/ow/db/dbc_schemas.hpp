@@ -852,6 +852,8 @@ struct GroundEffectDoodad {
     static constexpr std::uint32_t kRecordSize = 12;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kModel = 4; // string: file under World\NoDXT\Detail\ (".mdl" = .m2)
+    static constexpr std::uint32_t kFlags = 8; // 0x2: ignore terrain vertex colours (verified: 0x7D3390)
 };
 
 /// GroundEffectTexture.dbc — 24981 records, 11 fields, 44 bytes/record.
@@ -862,6 +864,10 @@ struct GroundEffectTexture {
     static constexpr std::uint32_t kRecordSize = 44;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kDoodad0 = 4;  // 4 x GroundEffectDoodad id (0 = none)
+    static constexpr std::uint32_t kWeight0 = 20; // 4 x weight (slots in a 16-entry pick table)
+    static constexpr std::uint32_t kDensity = 36; // doodads per sampled cell; 0 means 8
+    static constexpr std::uint32_t kSound = 40;
 };
 
 /// HelmetGeosetVisData.dbc — 21 records, 8 fields, 32 bytes/record.

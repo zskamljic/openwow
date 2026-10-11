@@ -4,6 +4,7 @@
 #include "ow/formats/adt.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/detail.hpp"
 #include "ow/world/lighting.hpp"
 #include "ow/world/m2.hpp"
 #include "ow/world/sky.hpp"
@@ -54,7 +55,8 @@ void FrameUniforms::update(std::uint32_t frameSlot, const SceneUniformData& data
 
 // --- World ----------------------------------------------------------------------------
 
-World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat)
+World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat,
+             const core::RandomTable& randomTable)
     : m_device(device), m_fs(fs), m_textures(device, fs), m_uniforms(device) {
     if (auto lights = LightSystem::load(fs)) m_lights = std::make_unique<LightSystem>(std::move(*lights));
     else log::warn("world: {}; using fallback lighting", lights.error());
@@ -62,10 +64,15 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
     m_terrain = std::make_unique<TerrainRenderer>(device, m_textures, m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
     m_m2s = std::make_unique<M2Renderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
+    if (auto effects = GroundEffects::load(fs))
+        m_details = std::make_unique<DetailDoodadRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
+                                                           std::move(*effects), randomTable);
+    else log::warn("world: ground effect DBCs missing; no ground clutter");
 }
 
 World::~World() {
     m_device.device().waitIdle();
+    m_details.reset();
     m_m2s.reset();
     m_wmos.reset();
     m_terrain.reset();
@@ -97,6 +104,7 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
             const auto wmoDoodads = m_wmos->addPlacements(adt->wmos, uploader);
             m_m2s->addInstances(wmoDoodads, uploader);
             m_m2s->addPlacements(adt->doodads, uploader);
+            if (m_details) m_details->addTile(*adt, tx, ty, uploader);
             ++loaded;
         }
     }
@@ -105,6 +113,12 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
               loaded, mapDirectory, x, y, m_wmos->instanceCount(), m_m2s->instanceCount(), m_m2s->modelCount(),
               m_textures.textureCount());
     return loaded;
+}
+
+void World::setGroundEffects(std::uint32_t density, float distance) {
+    if (!m_details) return;
+    m_details->setDensity(density);
+    m_details->setDistance(distance);
 }
 
 void World::draw(const gx::FrameContext& frame, const Camera& camera) {
@@ -134,6 +148,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& camera) {
     m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
     m_m2s->draw(frame, camera, false);
+    if (m_details) m_details->draw(frame, camera);
     m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
     m_m2s->draw(frame, camera, true);
 }

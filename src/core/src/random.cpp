@@ -1,0 +1,81 @@
+#include "ow/core/random.hpp"
+
+#include "ow/core/log.hpp"
+
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <span>
+#include <vector>
+
+namespace ow::core {
+namespace {
+
+constexpr std::uint32_t kBuildTimestamp = 0x4C2452FE; // 3.3.5a (12340) PE header TimeDateStamp
+constexpr std::uint32_t kTableVa = 0x009F1700;
+
+template <typename T>
+std::optional<T> readAt(std::span<const char> bytes, std::size_t offset) {
+    if (offset + sizeof(T) > bytes.size()) return std::nullopt;
+    T value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(T));
+    return value;
+}
+
+// File offset of a virtual address in a PE32 image.
+std::optional<std::size_t> fileOffset(std::span<const char> pe, std::uint32_t va) {
+    const auto peOffset = readAt<std::uint32_t>(pe, 0x3C);
+    if (!peOffset) return std::nullopt;
+    const auto sectionCount = readAt<std::uint16_t>(pe, *peOffset + 6);
+    const auto optionalSize = readAt<std::uint16_t>(pe, *peOffset + 20);
+    const auto imageBase = readAt<std::uint32_t>(pe, *peOffset + 52);
+    if (!sectionCount || !optionalSize || !imageBase || va < *imageBase) return std::nullopt;
+    const std::uint32_t rva = va - *imageBase;
+    for (std::size_t i = 0; i < *sectionCount; ++i) {
+        const std::size_t s = *peOffset + 24 + *optionalSize + i * 40;
+        const auto virtualAddress = readAt<std::uint32_t>(pe, s + 12);
+        const auto rawSize = readAt<std::uint32_t>(pe, s + 16);
+        const auto rawOffset = readAt<std::uint32_t>(pe, s + 20);
+        if (!virtualAddress || !rawSize || !rawOffset) return std::nullopt;
+        if (rva >= *virtualAddress && rva - *virtualAddress < *rawSize) return *rawOffset + (rva - *virtualAddress);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+std::optional<RandomTable> loadRandomTable(const std::filesystem::path& exe) {
+    std::ifstream in(exe, std::ios::binary);
+    if (!in) return std::nullopt;
+    const std::vector<char> bytes{std::istreambuf_iterator<char>(in), {}};
+    const std::span<const char> pe(bytes);
+    const auto peOffset = readAt<std::uint32_t>(pe, 0x3C);
+    if (!peOffset || readAt<std::uint32_t>(pe, *peOffset) != 0x00004550u ||
+        readAt<std::uint32_t>(pe, *peOffset + 8) != kBuildTimestamp) {
+        log::warn("random: {} is not the 3.3.5a (12340) client", exe.string());
+        return std::nullopt;
+    }
+    const auto offset = fileOffset(pe, kTableVa);
+    if (!offset || *offset + sizeof(RandomTable) > bytes.size()) return std::nullopt;
+    RandomTable table;
+    std::memcpy(table.data(), bytes.data() + *offset, sizeof table);
+    return table;
+}
+
+const RandomTable& fallbackRandomTable() {
+    static const RandomTable table = [] {
+        RandomTable t;
+        std::uint64_t x = 0x9E3779B97F4A7C15ull; // splitmix64
+        for (auto& v : t) {
+            x += 0x9E3779B97F4A7C15ull;
+            std::uint64_t z = x;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+            v = static_cast<std::uint32_t>(z ^ (z >> 31));
+        }
+        return t;
+    }();
+    return table;
+}
+
+} // namespace ow::core

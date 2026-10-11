@@ -1,6 +1,7 @@
 address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
+0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x00A4000C	g_bitMasks8	named	uint32_t[8]	1 << i; used to unpack LSB-first bit arrays (MCSH)
 0x00A4002C	g_bitShifts8	named	uint32_t[8]	i; companion of g_bitMasks8
 0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
@@ -415,6 +416,7 @@ address	name	status	type	notes
 0x00ADE91C	typeid_?AV?$TSExplicitList@URGN@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@URGN@@$0?CCCCCCCD@@@ (not demangled)
 0x00ADE950	typeid_RGN	named	struct TypeDescriptor	RTTI type descriptor .?AURGN@@
 0x00ADEE18	typeid_WNDREC	named	struct TypeDescriptor	RTTI type descriptor .?AUWNDREC@@
+0x00ADEEB8	g_groundEffectDist	understood	float	groundEffectDist CVar (default "70.0", setter 0x00780730 also stores the square in 0x00CD7674)
 0x00ADF1D8	typeid_SWModelFadeout	named	struct TypeDescriptor	RTTI type descriptor .?AUSWModelFadeout@@
 0x00ADF204	typeid_Mists_Mist	named	struct TypeDescriptor	RTTI type descriptor .?AUMist@Mists@@
 0x00ADF230	typeid_?AU?$Packet@UDrop@Rain@@$0BIAA@$02@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UDrop@Rain@@$0BIAA@$02@@ (not demangled)
@@ -584,4 +586,6 @@ address	name	status	type	notes
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2
 0x00C5D638	g_netMessagesProcessed	guess	uint32_t	incremented in NetClient::ProcessMessage
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
+0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
+0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
 0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init

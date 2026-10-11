@@ -5,6 +5,7 @@
 // world pipeline: set 0 = scene uniforms (FrameUniforms), set 1 = bindless textures
 // (TextureCache), set 2+ = renderer-specific.
 
+#include "ow/core/random.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
@@ -28,6 +29,7 @@ class LightSystem;
 class SkyRenderer;
 class WmoRenderer;
 class M2Renderer;
+class DetailDoodadRenderer;
 
 // Matches the `Scene` uniform block in src/world/shaders/scene.glsl (std140).
 struct SceneUniformData {
@@ -64,13 +66,18 @@ private:
 
 class World {
 public:
-    World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat);
+    // `randomTable` drives ground clutter placement (core::loadRandomTable, or the fallback).
+    World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat,
+          const core::RandomTable& randomTable = core::fallbackRandomTable());
     ~World();
 
     // Loads terrain and WMOs of the (2r+1)^2 tiles of `mapDirectory` around world (x, y).
     std::expected<std::size_t, std::string> loadAround(std::string_view mapDirectory, double x, double y, int radius);
 
     void draw(const gx::FrameContext& frame, const Camera& camera);
+
+    // Ground clutter: the groundEffectDensity (0 = off, else 16..256) and groundEffectDist CVars.
+    void setGroundEffects(std::uint32_t density, float distance);
 
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
     float timeOfDay = 0.5f;
@@ -86,6 +93,7 @@ private:
     std::unique_ptr<TerrainRenderer> m_terrain;
     std::unique_ptr<WmoRenderer> m_wmos;
     std::unique_ptr<M2Renderer> m_m2s;
+    std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
 };
 
 } // namespace ow::world

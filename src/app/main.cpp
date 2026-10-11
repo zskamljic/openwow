@@ -17,8 +17,10 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <print>
@@ -38,7 +40,8 @@ struct SdlSession {
 int usage() {
     std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm]\n"
                          "               [--size WxH] [-v] [--client DIR]\n"
-                         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]]");
+                         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
+                         "                [--ground-density 0|16..256] [--ground-dist YARDS]]");
     return 2;
 }
 
@@ -79,6 +82,8 @@ int main(int argc, char** argv) {
     ow::world::Camera camera;
     int width = 1280, height = 720, radius = 1;
     float timeOfDay = 0.5f;
+    std::uint32_t groundDensity = 16; // the client's CVar defaults
+    float groundDistance = 70.0f;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -102,6 +107,8 @@ int main(int argc, char** argv) {
             std::sscanf(next().c_str(), "%d:%d", &hh, &mm);
             timeOfDay = static_cast<float>(hh * 60 + mm) / 1440.0f;
         }
+        else if (a == "--ground-density") groundDensity = static_cast<std::uint32_t>(std::stoul(next()));
+        else if (a == "--ground-dist") groundDistance = std::stof(next());
         else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
         else return usage();
     }
@@ -134,9 +141,14 @@ int main(int argc, char** argv) {
             ow::log::error("--map needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
             return 1;
         }
+        // The clutter generator's random table comes from the player's own Wow.exe; never shipped.
+        const auto randomTable = ow::core::loadRandomTable(std::filesystem::path(clientDir) / "Wow.exe");
+        if (!randomTable) ow::log::warn("Wow.exe not usable: ground clutter won't match the original's placement");
         world = std::make_unique<ow::world::World>((*renderer)->device(), fs, (*renderer)->colorFormat(),
-                                                   ow::gx::Renderer::kDepthFormat);
+                                                   ow::gx::Renderer::kDepthFormat,
+                                                   randomTable ? *randomTable : ow::core::fallbackRandomTable());
         world->timeOfDay = timeOfDay;
+        world->setGroundEffects(groundDensity == 0 ? 0 : std::clamp(groundDensity, 16u, 256u), groundDistance);
         auto loaded = world->loadAround(mapName, camera.position.x, camera.position.y, radius);
         if (!loaded) {
             ow::log::error("{}", loaded.error());

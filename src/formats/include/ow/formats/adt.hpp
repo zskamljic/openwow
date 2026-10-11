@@ -43,6 +43,10 @@ struct AdtChunk {
     std::uint32_t indexX = 0, indexY = 0;
     std::uint32_t areaId = 0;
     std::uint16_t holes = 0;           // 4x4 low-resolution hole mask
+    // Per 8x8 cell (row y, column x): bits 2x..2x+1 of lowQualityLayer[y] are the dominant layer,
+    // which picks the ground effect (detail doodads); bit x of noEffect[y] suppresses them.
+    std::array<std::uint16_t, 8> lowQualityLayer{};
+    std::array<std::uint8_t, 8> noEffect{};
     std::array<float, 3> position{};   // corner with the highest x and y; z is the height base
     std::array<float, kChunkVertices> heights{};               // relative to position[2]
     // World-space (x, y, z); 127 = 1.0. Verified against height-derived normals on 32_48
@@ -52,6 +56,8 @@ struct AdtChunk {
     // One 64x64 alpha map per layer (layer 0 is implicitly opaque and gets all 255s).
     std::vector<std::array<std::uint8_t, 64 * 64>> alpha;
     std::optional<std::array<std::uint8_t, 64 * 64>> shadow;  // 0 or 255 per texel
+    // MCCV: per-vertex BGRA, 0x7F = 1.0 (absent when the chunk has no MCCV).
+    std::optional<std::array<std::array<std::uint8_t, 4>, kChunkVertices>> vertexColors;
 
     // World position of vertex `i` (0..144) in the 9/8 alternating layout.
     std::array<float, 3> vertexPosition(int i) const;

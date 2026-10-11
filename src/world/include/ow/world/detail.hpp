@@ -1,0 +1,139 @@
+#pragma once
+
+// Detail doodads ("ground clutter"): the grass, flowers and pebbles the client scatters over
+// terrain near the camera. They aren't stored in the ADT; the client generates them per chunk
+// from the dominant texture layer of each 8x8 cell (MCLY effectId -> GroundEffectTexture ->
+// GroundEffectDoodad) with its own seeded random generator, so the placement is deterministic.
+// See docs/re/detail-doodads.md. Original counterpart: CMapChunk::CreateDetailDoodads
+// (0x7D3390) and DetailDoodad.cpp (CDetailDoodadInst, 0x7B1B50 / 0x7B31E0).
+
+#include "ow/core/random.hpp"
+#include "ow/formats/adt.hpp"
+#include "ow/gx/renderer.hpp"
+#include "ow/gx/resources.hpp"
+#include "ow/world/camera.hpp"
+#include "ow/world/textures.hpp"
+#include "ow/world/world.hpp"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <bitset>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::world {
+
+// GroundEffectTexture + GroundEffectDoodad, indexed by id.
+struct GroundEffects {
+    struct Effect {
+        std::array<std::uint32_t, 4> doodads{}; // GroundEffectDoodad ids, 0 = none
+        std::array<std::uint32_t, 4> weights{};
+        std::uint32_t density = 8;              // doodads per sampled cell
+    };
+    struct Doodad {
+        std::string model; // full path, e.g. World\NoDXT\Detail\ElwGra03.m2
+        std::uint32_t flags = 0;
+    };
+    std::unordered_map<std::uint32_t, Effect> effects;
+    std::unordered_map<std::uint32_t, Doodad> doodads;
+
+    static std::optional<GroundEffects> load(const vfs::FileSystem& fs);
+};
+
+// What the generator needs from an ADT chunk (a compact copy, kept for every loaded chunk).
+struct DetailChunk {
+    glm::dvec3 origin{0.0};    // MCNK position: the corner with the highest x and y; z = height base
+    std::uint32_t globalX = 0; // tile x * 16 + chunk x (seeds the generator)
+    std::uint32_t globalY = 0;
+    std::array<float, formats::kChunkVertices> heights{};
+    std::uint16_t holes = 0;
+    std::array<std::uint16_t, 8> lowQualityLayer{};
+    std::array<std::uint8_t, 8> noEffect{};
+    std::array<std::uint32_t, 4> layerEffects{}; // MCLY effectId per layer
+    std::uint32_t layerCount = 0;
+    std::optional<std::array<std::array<std::uint8_t, 4>, formats::kChunkVertices>> vertexColors; // BGRA
+    std::optional<std::bitset<64 * 64>> shadow; // bit y*64+x set = in shadow
+
+    static DetailChunk from(const formats::AdtChunk& chunk, int tileX, int tileY);
+};
+
+struct DetailPlacement {
+    std::uint32_t doodadId = 0;
+    glm::vec3 position{0.0f}; // relative to DetailChunk::origin
+    float rotation = 0.0f;    // radians about z
+    float scale = 1.0f;
+    glm::vec3 normal{0.0f, 0.0f, 1.0f}; // of the terrain triangle; lights the doodad
+    std::array<std::uint8_t, 4> color{255, 255, 255, 255}; // RGB from MCCV; A = 0 in shadow, 255 lit
+};
+
+// The client's generator, bit for bit given the original random table. `density` is the
+// groundEffectDensity CVar (number of cells sampled; the client clamps it to 16..256).
+void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effects, std::uint32_t density,
+                           const core::RandomTable& table, std::vector<DetailPlacement>& out);
+
+class DetailDoodadRenderer {
+public:
+    DetailDoodadRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
+                         const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat,
+                         GroundEffects effects, const core::RandomTable& table);
+    ~DetailDoodadRenderer();
+
+    // Keeps the chunks' generator inputs and loads every detail model their layers can produce.
+    void addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader);
+    void draw(const gx::FrameContext& frame, const Camera& camera);
+
+    // groundEffectDensity (16..256, client default 16) and groundEffectDist (yards, default 70).
+    void setDensity(std::uint32_t density);
+    void setDistance(float distance) { m_distance = distance; }
+
+    std::size_t chunkCount() const { return m_chunks.size(); }
+    std::size_t modelCount() const { return m_models.size(); }
+
+private:
+    struct Model;
+    struct Chunk {
+        DetailChunk source;
+        glm::dvec3 centre{0.0};
+        std::vector<DetailPlacement> placements;
+        std::vector<std::uint32_t> buckets; // model bucket per placement
+        bool generated = false;
+    };
+    const Model* model(std::uint32_t doodadId, gx::Uploader& uploader);
+
+    const gx::Device& m_device;
+    const vfs::FileSystem& m_fs;
+    TextureCache& m_textures;
+    const FrameUniforms& m_uniforms;
+    GroundEffects m_effects;
+    core::RandomTable m_table;
+    std::uint32_t m_density = 16;
+    float m_distance = 70.0f;
+
+    vk::raii::PipelineLayout m_layout{nullptr};
+    vk::raii::Pipeline m_pipeline{nullptr};
+    std::unordered_map<std::uint32_t, std::unique_ptr<Model>> m_models; // by doodad id; nullptr = failed
+    std::vector<Chunk> m_chunks;
+
+    // Per-instance vertex data (binding 1); mirrors the inputs of detail.vert.
+    struct InstanceData {
+        glm::vec3 position; // camera-relative
+        float rotation;
+        glm::vec3 normal;
+        float scale;
+        std::array<std::uint8_t, 4> color; // RGBA, A = lit (255) or shadowed (0)
+    };
+    std::vector<std::vector<InstanceData>> m_buckets; // per model, reused every frame
+    std::vector<const Model*> m_bucketModels;
+    std::array<gx::Buffer, gx::Renderer::kFramesInFlight> m_instanceBuffers;
+};
+
+} // namespace ow::world

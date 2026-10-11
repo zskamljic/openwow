@@ -98,6 +98,11 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
             const auto ofsShadow = read<std::uint32_t>(d, 0x2C);
             chunk.areaId = read<std::uint32_t>(d, 0x34);
             chunk.holes = read<std::uint16_t>(d, 0x3C);
+            for (std::size_t y = 0; y < 8; ++y) {
+                chunk.lowQualityLayer[y] = read<std::uint16_t>(d, 0x40 + y * 2);
+                chunk.noEffect[y] = read<std::uint8_t>(d, 0x50 + y);
+            }
+            const auto ofsVertexColor = read<std::uint32_t>(d, 0x74);
             chunk.position = {read<float>(d, 0x68), read<float>(d, 0x6C), read<float>(d, 0x70)};
 
             if (auto mcvt = chunkAt(whole, ofsHeight); mcvt && mcvt->magic == fourcc("MCVT")) {
@@ -111,6 +116,12 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
                     for (int k = 0; k < 3; ++k)
                         chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
                             read<std::int8_t>(mcnr->data, static_cast<std::size_t>(i * 3 + k));
+            }
+            if (auto mccv = chunkAt(whole, ofsVertexColor);
+                ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4) {
+                auto& colors = chunk.vertexColors.emplace();
+                for (std::size_t i = 0; i < colors.size(); ++i)
+                    for (std::size_t k = 0; k < 4; ++k) colors[i][k] = mccv->data[i * 4 + k];
             }
             if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
                 for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {

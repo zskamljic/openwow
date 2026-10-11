@@ -1,5 +1,6 @@
 add_library(ow_core STATIC
-    src/log.cpp)
+    src/log.cpp
+    src/random.cpp)
 add_library(ow::core ALIAS ow_core)
 target_include_directories(ow_core PUBLIC include)
 openwow_target_warnings(ow_core)

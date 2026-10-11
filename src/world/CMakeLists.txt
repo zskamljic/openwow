@@ -2,6 +2,7 @@ find_package(glm CONFIG REQUIRED)
 
 add_library(ow_world STATIC
     src/camera.cpp
+    src/detail.cpp
     src/lighting.cpp
     src/m2.cpp
     src/pipelines.cpp
@@ -23,4 +24,6 @@ openwow_add_shaders(ow_world
     shaders/m2.frag
     shaders/sky.vert
     shaders/sky.frag
+    shaders/detail.vert
+    shaders/detail.frag
     DEPENDS shaders/scene.glsl)

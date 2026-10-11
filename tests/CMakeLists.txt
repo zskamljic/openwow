@@ -7,6 +7,7 @@ add_executable(ow_tests
     blp_test.cpp
     capture_test.cpp
     lighting_test.cpp
+    detail_test.cpp
     dbc_test.cpp
     net_test.cpp
     update_object_test.cpp

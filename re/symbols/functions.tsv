@@ -1,4 +1,5 @@
 address	name	status	signature	reimpl	notes
+0x00464580	CRandom_Next	understood	uint32_t __cdecl(CRandom* r)	ow::core::LaggedRandom::next	lagged additive generator over the u32 table 0x009F1700; four byte cursors (lags 47/53/59/61) packed in r+4; docs/re/detail-doodads.md
 0x0047B380	CDataStore::GetUInt16	named	CDataStore* __thiscall(CDataStore* this, uint16_t* out)		reads u16 at buffer[read-base], read += 2; bounds check via 0x0047B290. Layout evidence for re/types/datastore.h
 0x0048BC70	Script_GetFieldSize	named	void __cdecl(void* L)		Lua registration entry "GetFieldSize"; table 0x00ac1118
 0x0048BDE0	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1028
@@ -282,6 +283,7 @@ address	name	status	signature	reimpl	notes
 0x004A8290	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1ab8
 0x004A8340	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8
 0x004A83A0	Script_GetParent	named	void __cdecl(void* L)		Lua registration entry "GetParent"; table 0x00ac1ab8
+0x004C1510	CRandom_Seed	understood	void __thiscall(CRandom* r, uint32_t seed)	ow::core::LaggedRandom::reseed	cursors from seed%61/%59/%53 and (seed/47*17+seed); acc = seed
 0x004DBE10	Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00
 0x004DBE60	Script_GetBuildInfo	named	void __cdecl(void* L)		Lua registration entry "GetBuildInfo"; table 0x00ac3e00
 0x004DBEC0	Script_SetSavedAccountName	named	void __cdecl(void* L)		Lua registration entry "SetSavedAccountName"; table 0x00ac3e00
@@ -2492,12 +2494,18 @@ address	name	status	signature	reimpl	notes
 0x0074FC20	Script_CombatLogAdvanceEntry	named	void __cdecl(void* L)		Lua registration entry "CombatLogAdvanceEntry"; table 0x00adb8e0
 0x0074FF70	Script_CombatLogAddFilter	named	void __cdecl(void* L)		Lua registration entry "CombatLogAddFilter"; table 0x00adb8e0
 0x00751120	Script_CombatLogClearEntries	named	void __cdecl(void* L)		Lua registration entry "CombatLogClearEntries"; table 0x00adb8e0
+0x007B1B50	CDetailDoodad_BuildVertices	named	void __fastcall(void* batch)		DetailDoodad.cpp: rotates each instance about z, scales, writes plane normal + colour per vertex; fixed-function path pre-multiplies colour by 0.7+0.3*shadowAlpha
+0x007B2760	CDetailDoodad_Initialize	named	void __cdecl()		loads GroundEffectDoodad models, pool WDETAILDOODADINST, shaders Shaders\\{Vertex,Pixel}\\DetailDoodad
+0x007B3050	CDetailDoodad_LoadModel	named	int __fastcall(void* doodad)		path = "World\\NoDXT\\Detail\\" + GroundEffectDoodad name (string 0x00AEE060)
+0x007B31E0	CDetailDoodad_AddInstance	named	void __thiscall(void* chunkDoodads, int doodadId, float* pos, float rot, float scale, float* normal, uint16_t tri, uint32_t* color)		groups instances by texture into up to 4 batches per chunk
 0x007B7930	CMapChunk_BuildShadowTexels	named	void __cdecl(uint16_t* out, int size, const uint8_t* mcsh)		MCSH bits LSB-first (masks 0x00A4000C, shifts 0x00A4002C) -> u16 texels via table 0x00AEE214 {0x0000, 0xFFFF}: set bit = shadow
 0x007B8B80	CMapChunk_BuildBaseAlphaTexels	named	void __thiscall(void* this, uint32_t* out, uint32_t size)	ow::world::TerrainRenderer (terrain.frag)	base-layer weight = 255 - a1 - a2 - a3; shadowed texels *= 0xB2/256. Proves weighted-sum layer blending and the shadow factor 0.695
 0x007B8E20	CMapChunk_BuildAlphaTexture	guess	void __thiscall(void* this, int size, uint32_t* layer, uint8_t* mcsh, int format, int doNotFixAlpha)		dispatches 4-bit/8-bit/compressed alpha plus shadow builders (0x007B75B0..0x007B8C70)
 0x007B9890	CMapChunk_CreateLayerAlpha	guess	void __thiscall(void* this, void* layerRef)		reads MCLY flags 0x100 / MCAL offset, MCSH if MCNK flag 0x1 and a render setting bit 0x40 at 0x00CD774C
 0x007B9950	CMapChunk_CreateShadowTexture	guess	void __fastcall(void* this)		MCSH (if MCNK flag 0x1) -> CMapChunk_BuildShadowTexels
 0x007C3A10	CMapChunk_ParseSubchunks	named	void __thiscall(CMapChunk* this, int fixSizes)	ow::formats::parseAdt	walks MCNK sub-chunks sequentially from header+0x80 (not via the header offsets); stores MCVT +0x11C, MCCV +0x120, MCNR +0x124 (size forced to 0x1C0), MCSH +0x128, MCLY +0x12C, MCAL +0x130, MCRF +0x134, MCLQ +0x138, MCSE +0x13C
+0x007D3390	CMapChunk_CreateDetailDoodads	understood	void __fastcall(CMapChunk* chunk)	ow::world::generateDetailDoodads	ground clutter generator; docs/re/detail-doodads.md
+0x007D3FE0	CMapChunk_RenderDetail	named	void __fastcall(CMapChunk* chunk)		creates detail doodads lazily when chunk distance (+0x88) < groundEffectDist (0x00ADEEB8)
 0x007DAB80	Script_VoiceEnumerateOutputDevices	named	void __cdecl(void* L)		Lua registration entry "VoiceEnumerateOutputDevices"; table 0x00af29c0
 0x007DAC40	Script_VoiceEnumerateCaptureDevices	named	void __cdecl(void* L)		Lua registration entry "VoiceEnumerateCaptureDevices"; table 0x00af29c0
 0x007DACF0	Script_VoiceSelectOutputDevice	named	void __cdecl(void* L)		Lua registration entry "VoiceSelectOutputDevice"; table 0x00af29c0
