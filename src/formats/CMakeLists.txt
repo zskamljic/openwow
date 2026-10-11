@@ -4,6 +4,7 @@ add_library(ow_formats STATIC
     src/decode.cpp
     src/dxt.cpp
     src/image.cpp
+    src/m2.cpp
     src/png.cpp
     src/wmo.cpp)
 add_library(ow::formats ALIAS ow_formats)

@@ -1,6 +1,7 @@
 #include "test_env.hpp"
 
 #include "ow/formats/adt.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
 
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 using namespace ow::formats;
 
@@ -103,5 +105,35 @@ TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test:
         REQUIRE_MESSAGE(group.has_value(), wmoGroupPath(it->model, i), ": ", (group ? "" : group.error()));
         CHECK(group->batches.size() == std::size_t(group->transBatchCount) + group->intBatchCount + group->extBatchCount);
         for (const auto& b : group->batches) CHECK(b.material < root->materials.size());
+    }
+}
+
+TEST_CASE("m2: Elwynn doodads from tile 32_48 parse with their skins" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
+    REQUIRE(adt.has_value());
+    CHECK(adt->doodads.size() == 785);
+    CHECK(adt->doodads.front().scale == doctest::Approx(1.0f));
+
+    std::set<std::string> models;
+    for (const auto& d : adt->doodads) models.insert(m2Path(d.model));
+    CHECK(models.size() == 75);
+    for (const auto& path : models) {
+        auto bytes = fs.read(path);
+        REQUIRE_MESSAGE(bytes.has_value(), path);
+        auto model = parseM2(*bytes);
+        REQUIRE_MESSAGE(model.has_value(), path, ": ", (model ? "" : model.error()));
+        REQUIRE(model->skinCount >= 1);
+        auto skinBytes = fs.read(m2SkinPath(path, 0));
+        REQUIRE_MESSAGE(skinBytes.has_value(), m2SkinPath(path, 0));
+        auto skin = parseM2Skin(*skinBytes);
+        REQUIRE_MESSAGE(skin.has_value(), m2SkinPath(path, 0), ": ", (skin ? "" : skin.error()));
+        for (auto v : skin->vertices) CHECK(v < model->vertices.size());
+        for (const auto& b : skin->batches) {
+            CHECK(b.skinSectionIndex < skin->sections.size());
+            CHECK(b.materialIndex < model->materials.size());
+            CHECK(b.textureComboIndex < model->textureLookup.size());
+        }
     }
 }

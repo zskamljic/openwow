@@ -70,9 +70,20 @@ struct AdtWmoPlacement {
     std::uint16_t nameSet = 0;
 };
 
+// MDDF entry: an M2 doodad placed in the tile (same placement space as MODF).
+struct AdtDoodadPlacement {
+    std::string model;               // MMDX path via MMID (may end in .mdx; see m2Path())
+    std::uint32_t uniqueId = 0;
+    std::array<float, 3> position{};
+    std::array<float, 3> rotation{}; // degrees
+    float scale = 1.0f;              // stored as u16 / 1024
+    std::uint16_t flags = 0;
+};
+
 struct AdtFile {
     std::vector<std::string> textures; // MTEX
     std::vector<AdtWmoPlacement> wmos; // MODF
+    std::vector<AdtDoodadPlacement> doodads; // MDDF
     std::vector<AdtChunk> chunks;      // 256, ordered by MCIN (row-major by indexY, indexX)
 };
 

@@ -72,9 +72,12 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
 
 std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha) {
     AdtFile adt;
-    std::span<const std::uint8_t> mwmo, mwid, modf;
+    std::span<const std::uint8_t> mwmo, mwid, modf, mmdx, mmid, mddf;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MWMO")) mwmo = c.data;
+        if (c.magic == fourcc("MMDX")) mmdx = c.data;
+        else if (c.magic == fourcc("MMID")) mmid = c.data;
+        else if (c.magic == fourcc("MDDF")) mddf = c.data;
+        else if (c.magic == fourcc("MWMO")) mwmo = c.data;
         else if (c.magic == fourcc("MWID")) mwid = c.data;
         else if (c.magic == fourcc("MODF")) modf = c.data;
         else if (c.magic == fourcc("MTEX")) {
@@ -149,6 +152,18 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         p.doodadSet = read<std::uint16_t>(modf, o + 58);
         p.nameSet = read<std::uint16_t>(modf, o + 60);
         adt.wmos.push_back(std::move(p));
+    }
+    for (std::size_t o = 0; o + 36 <= mddf.size(); o += 36) {
+        AdtDoodadPlacement p;
+        const auto nameId = read<std::uint32_t>(mddf, o);
+        if (nameId * 4 + 4 > mmid.size()) return std::unexpected("MDDF references a missing MMID entry");
+        p.model = stringAt(mmdx, read<std::uint32_t>(mmid, nameId * 4));
+        p.uniqueId = read<std::uint32_t>(mddf, o + 4);
+        for (std::size_t k = 0; k < 3; ++k) p.position[k] = read<float>(mddf, o + 8 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = read<float>(mddf, o + 20 + k * 4);
+        p.scale = static_cast<float>(read<std::uint16_t>(mddf, o + 32)) / 1024.0f;
+        p.flags = read<std::uint16_t>(mddf, o + 34);
+        adt.doodads.push_back(std::move(p));
     }
     return adt;
 }
