@@ -62,6 +62,8 @@ struct LightState {
     float fogEnd = 500.0f;   // yards
     float fogStart = 125.0f; // yards
     float cloudDensity = 1.0f;
+    // LightParams: river shallow/deep and ocean shallow/deep surface opacity.
+    std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
     glm::vec3 sunDirection{0, 0, 1}; // towards the sun
 
     glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
@@ -86,6 +88,7 @@ private:
     struct Params {
         std::array<Band, kLightColorCount> colors;
         std::array<Band, kLightFloatCount> floats;
+        std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
     };
     struct Light {
         std::uint32_t id;

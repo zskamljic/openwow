@@ -75,6 +75,17 @@ are real copies, and `Interface`, which starts empty (vanilla UI, no third-party
 or `mariadb -uacore -pacore -N -e "select online from acore_characters.characters where name='Owbot'"`. See docs/re/hook.md.
 World packets are captured to `captures/*.owpk`; read them with `owtool pkt dump`.
 
+**Automation pitfalls (2026-10-11):**
+- **Warden:** with Warden on, the hooked client can hang on the server's Warden module request
+  (a 480-byte `SMSG_WARDEN_DATA` that is never answered), and the loading bar stops at 50%.
+  Disable Warden for the session (rules above).
+- **Slow login:** entering the world can take about 5 minutes under Wine. The client loads locally
+  before it sends `CMSG_PLAYER_LOGIN`. Wait on `characters.online = 1`, not on a fixed sleep.
+- **Teleports:** `.go xyz` into an area the client hasn't streamed yet can drop the character
+  through the world, which kills it. Run `.gm fly on` first.
+- **Reviving:** use `RepopMe()`, then `.revive` from chat, then `StaticPopup1Button1:Click()`.
+- **Position:** `.gps` prints it into the chat, which you can read from a capture.
+
 **Screenshots:** the desktop is GNOME on Wayland, so `grim`, `import` and `xdotool` cannot capture other
 windows. Use the hook (`tools/orig-capture.sh`).
 

@@ -1244,6 +1244,15 @@ struct LiquidType {
     static constexpr std::uint32_t kRecordSize = 180;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4;          // string
+    static constexpr std::uint32_t kFlags = 8;
+    static constexpr std::uint32_t kKind = 12;         // 0 water, 1 ocean, 2 magma, 3 slime
+    static constexpr std::uint32_t kSoundId = 16;
+    static constexpr std::uint32_t kSpellId = 20;
+    static constexpr std::uint32_t kMaterialId = 56;   // LiquidMaterial.dbc
+    static constexpr std::uint32_t kTexture0 = 60;     // 6 x string, "%d" = animation frame (1-based)
+    static constexpr std::uint32_t kFloat0 = 92;       // 18 x float; 0 texture scale, 1 texture rotation
+    static constexpr std::uint32_t kInt0 = 164;        // 4 x int; 1 = animation period (ms)
 };
 
 /// LoadingScreenTaxiSplines.dbc — 27 records, 19 fields, 76 bytes/record.

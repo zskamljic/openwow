@@ -6,6 +6,7 @@
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/detail.hpp"
 #include "ow/world/lighting.hpp"
+#include "ow/world/liquid.hpp"
 #include "ow/world/m2.hpp"
 #include "ow/world/sky.hpp"
 #include "ow/world/terrain.hpp"
@@ -68,10 +69,15 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
         m_details = std::make_unique<DetailDoodadRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
                                                            std::move(*effects), randomTable);
     else log::warn("world: ground effect DBCs missing; no ground clutter");
+    if (auto types = LiquidTypes::load(fs))
+        m_liquids = std::make_unique<LiquidRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
+                                                     std::move(*types));
+    else log::warn("world: LiquidType.dbc missing; no liquids");
 }
 
 World::~World() {
     m_device.device().waitIdle();
+    m_liquids.reset();
     m_details.reset();
     m_m2s.reset();
     m_wmos.reset();
@@ -105,6 +111,7 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
             m_m2s->addInstances(wmoDoodads, uploader);
             m_m2s->addPlacements(adt->doodads, uploader);
             if (m_details) m_details->addTile(*adt, tx, ty, uploader);
+            if (m_liquids) m_liquids->addTile(*adt, tx, ty, uploader);
             ++loaded;
         }
     }
@@ -149,6 +156,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& camera) {
     m_wmos->draw(frame, camera, false);
     m_m2s->draw(frame, camera, false);
     if (m_details) m_details->draw(frame, camera);
+    if (m_liquids) m_liquids->draw(frame, camera, light, static_cast<std::uint64_t>(frame.time * 1000.0));
     m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
     m_m2s->draw(frame, camera, true);
 }

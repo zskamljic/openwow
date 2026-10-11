@@ -64,6 +64,51 @@ TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::tes
     }
 }
 
+TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto bytes = fs.read(adtPath("Azeroth", 32, 49));
+    REQUIRE(bytes.has_value());
+    auto adt = parseAdt(*bytes, false);
+    REQUIRE(adt.has_value());
+    // 73 instances, all "Slow Water" (LiquidType 5) with heights + depths (format 0).
+    CHECK(adt->liquids.size() == 73);
+    bool lake = false;
+    for (const auto& l : adt->liquids) {
+        CHECK(l.type == 5);
+        CHECK(l.vertexFormat == 0);
+        const std::size_t n = std::size_t{l.width + 1u} * (l.height + 1u);
+        CHECK(l.heights.size() == n);
+        CHECK(l.depths.size() == n);
+        CHECK(l.x + l.width <= 8);
+        CHECK(l.y + l.height <= 8);
+        CHECK(l.cells != 0);
+        // Only vertices of cells that have liquid carry real heights (the others are 0), and
+        // maxHeight can be a few hundredths below the true maximum.
+        for (int r = 0; r <= l.height; ++r) {
+            for (int c = 0; c <= l.width; ++c) {
+                bool used = false;
+                for (int dr = -1; dr <= 0; ++dr)
+                    for (int dc = -1; dc <= 0; ++dc) {
+                        const int cr = r + dr, cc = c + dc;
+                        if (cr >= 0 && cc >= 0 && cr < l.height && cc < l.width && l.hasCell(l.x + cc, l.y + cr))
+                            used = true;
+                    }
+                if (!used) continue;
+                const float h = l.heights[static_cast<std::size_t>(r * (l.width + 1) + c)];
+                CHECK(h >= l.minHeight - 0.1f);
+                CHECK(h <= l.maxHeight + 0.1f);
+            }
+        }
+        // Crystal Lake's surface sits at z 57.6 around (-9417, -150).
+        const auto& c = adt->chunks[l.chunk];
+        if (std::abs(c.position[0] - -9400.0f) < 34.0f && std::abs(c.position[1] - -133.3f) < 34.0f &&
+            std::abs(l.minHeight - 57.6f) < 0.1f)
+            lake = true;
+    }
+    CHECK(lake);
+}
+
 TEST_CASE("adt: every Azeroth tile parses" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);

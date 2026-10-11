@@ -10,6 +10,9 @@ address	name	status	type	notes
 0x00A58CC8	vtable_std_logic_error	named	void*[]	vftable for .?AVlogic_error@std@@, COL 0x00aaf11c; 8 virtual functions
 0x00A58CD4	vtable_std_length_error	named	void*[]	vftable for .?AVlength_error@std@@, COL 0x00aaf168; derives std::length_error[2]; 5 virtual functions
 0x00A58CE0	vtable_std_out_of_range	named	void*[]	vftable for .?AVout_of_range@std@@, COL 0x00aaf1b8; derives std::out_of_range[2]; 2 virtual functions
+0x00A594A8	Liquid_CMclqVertices_vftable	named	void*[]	MCLQ vertex accessors (8-byte vertices; depth = byte 0)
+0x00A594B8	Liquid_CMh2oVertices_vftable	named	void*[]	MH2O vertex accessors: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0
+0x00A59544	Liquid_CMaterialWater_vftable	named	void*[]	CMaterialWater vtable (ctor 0x008A3F70)
 0x00AB6488	typeid_DYNAMICELEMENTVERT	named	struct TypeDescriptor	RTTI type descriptor .?AUDYNAMICELEMENTVERT@@
 0x00AB64B0	typeid_?AUPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@	named	TypeDescriptor	RTTI type descriptor .?AUPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@ (not demangled)
 0x00AB64F8	typeid_?AULOADINGSCREENTAXIPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@	named	TypeDescriptor	RTTI type descriptor .?AULOADINGSCREENTAXIPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@ (not demangled)
@@ -588,4 +591,5 @@ address	name	status	type	notes
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
+0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
 0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init

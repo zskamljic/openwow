@@ -30,6 +30,7 @@ class SkyRenderer;
 class WmoRenderer;
 class M2Renderer;
 class DetailDoodadRenderer;
+class LiquidRenderer;
 
 // Matches the `Scene` uniform block in src/world/shaders/scene.glsl (std140).
 struct SceneUniformData {
@@ -94,6 +95,7 @@ private:
     std::unique_ptr<WmoRenderer> m_wmos;
     std::unique_ptr<M2Renderer> m_m2s;
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
+    std::unique_ptr<LiquidRenderer> m_liquids;        // null when LiquidType.dbc is missing
 };
 
 } // namespace ow::world

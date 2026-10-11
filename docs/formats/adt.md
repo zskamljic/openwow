@@ -33,4 +33,10 @@ One draw per chunk. Layers combine as a weighted sum (base = 1 − Σ alphas), a
 Textures repeat 8 times per chunk, and MCSH-shadowed texels are scaled by 0xB2/256 (set bit = shadow, verified in
 the client). Swapchain and
 textures are UNORM, so the maths happens in gamma space like D3D9. TODO: lighting from Light.dbc and LightParams,
-liquids, WDL far terrain, chunk frustum culling, back-face culling, streaming.
+WDL far terrain, chunk frustum culling, back-face culling, streaming.
+
+## MH2O (liquids)
+Top-level chunk: 256 headers `{u32 ofsInstances, u32 layerCount, u32 ofsAttributes}` (MCNK order), then
+24-byte instances `{u16 type, u16 vertexFormat, f32 min, f32 max, u8 x, y, w, h, u32 ofsMask, u32 ofsVertices}`.
+All offsets are relative to the MH2O data. Vertex formats, the exists mask and the quirks: docs/re/liquids.md.
+

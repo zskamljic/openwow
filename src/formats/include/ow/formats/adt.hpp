@@ -86,11 +86,30 @@ struct AdtDoodadPlacement {
     std::uint16_t flags = 0;
 };
 
+// One MH2O liquid instance (a rectangle of cells within a chunk). orig: read in CMapChunk's
+// liquid setup @ 0x7C5690 (docs/re/liquids.md).
+struct AdtLiquid {
+    std::uint32_t chunk = 0;        // index into AdtFile::chunks
+    std::uint16_t type = 0;         // LiquidType.dbc id
+    std::uint16_t vertexFormat = 0; // 0 height+depth, 1 height+uv, 2 depth only
+    float minHeight = 0.0f, maxHeight = 0.0f;
+    std::uint8_t x = 0, y = 0, width = 8, height = 8; // cells, within the chunk's 8x8
+    std::uint64_t cells = ~0ull; // bit (row * 8 + column) set = cell has liquid (chunk cell coordinates)
+    // (width + 1) * (height + 1) vertices, row-major from (x, y). Empty heights = flat at minHeight;
+    // empty depths = 0 (format 1). Format 2 without data gets depth 255 like the client.
+    std::vector<float> heights;
+    std::vector<std::uint8_t> depths;
+    std::vector<std::array<std::uint16_t, 2>> uvs;
+
+    bool hasCell(int column, int row) const { return (cells >> (row * 8 + column)) & 1; }
+};
+
 struct AdtFile {
     std::vector<std::string> textures; // MTEX
     std::vector<AdtWmoPlacement> wmos; // MODF
     std::vector<AdtDoodadPlacement> doodads; // MDDF
     std::vector<AdtChunk> chunks;      // 256, ordered by MCIN (row-major by indexY, indexX)
+    std::vector<AdtLiquid> liquids;    // MH2O
 };
 
 std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes);

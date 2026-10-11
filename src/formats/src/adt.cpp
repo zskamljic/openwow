@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <utility>
 
 namespace ow::formats {
 namespace {
@@ -70,9 +71,85 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
     return wdt;
 }
 
+namespace {
+
+// MH2O: 256 chunk headers {ofsInstances, layerCount, ofsAttributes}, then instance records and
+// their data, all addressed from the start of the chunk's data.
+std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std::uint8_t> d) {
+    std::vector<AdtLiquid> out;
+    if (d.size() < 256 * 12) return std::unexpected("truncated MH2O header");
+    for (std::uint32_t c = 0; c < 256; ++c) {
+        const auto ofsInstances = read<std::uint32_t>(d, c * 12);
+        const auto layers = read<std::uint32_t>(d, c * 12 + 4);
+        if (layers == 0) continue;
+        if (layers > 16 || ofsInstances + std::size_t{layers} * 24 > d.size())
+            return std::unexpected(std::format("MH2O chunk {}: bad instance table", c));
+        for (std::uint32_t l = 0; l < layers; ++l) {
+            const std::size_t o = ofsInstances + l * 24;
+            AdtLiquid liquid;
+            liquid.chunk = c;
+            liquid.type = read<std::uint16_t>(d, o);
+            liquid.vertexFormat = read<std::uint16_t>(d, o + 2);
+            liquid.minHeight = read<float>(d, o + 4);
+            liquid.maxHeight = read<float>(d, o + 8);
+            liquid.x = read<std::uint8_t>(d, o + 12);
+            liquid.y = read<std::uint8_t>(d, o + 13);
+            liquid.width = read<std::uint8_t>(d, o + 14);
+            liquid.height = read<std::uint8_t>(d, o + 15);
+            const auto ofsMask = read<std::uint32_t>(d, o + 16);
+            const auto ofsVertices = read<std::uint32_t>(d, o + 20);
+            if (liquid.x + liquid.width > 8 || liquid.y + liquid.height > 8 || liquid.vertexFormat > 2)
+                return std::unexpected(std::format("MH2O chunk {}: bad instance", c));
+
+            // The exists mask covers width * height cells, LSB first; no mask = all cells.
+            const std::size_t cellCount = std::size_t{liquid.width} * liquid.height;
+            liquid.cells = 0;
+            if (ofsMask != 0 && ofsMask + (cellCount + 7) / 8 > d.size())
+                return std::unexpected(std::format("MH2O chunk {}: truncated mask", c));
+            for (std::size_t i = 0; i < cellCount; ++i) {
+                const bool present = ofsMask == 0 || ((d[ofsMask + i / 8] >> (i % 8)) & 1);
+                const std::size_t col = liquid.x + i % liquid.width, row = liquid.y + i / liquid.width;
+                if (present) liquid.cells |= 1ull << (row * 8 + col);
+            }
+
+            // orig: the MH2O vertex accessors @ 0x8A3130 (height), 0x8A3160 (depth), 0x8A31B0 (uv):
+            // format 0 = height + depth, 1 = height + uv, 2 = depth only (no data: 255, i.e. deep);
+            // 3.3.5 has no format 3.
+            const std::size_t n = std::size_t{liquid.width + 1u} * (liquid.height + 1u);
+            const bool hasHeight = liquid.vertexFormat < 2;
+            const bool hasUv = liquid.vertexFormat == 1;
+            const bool hasDepth = liquid.vertexFormat == 0 || liquid.vertexFormat == 2;
+            if (ofsVertices != 0) {
+                const std::size_t size = n * ((hasHeight ? 4 : 0) + (hasUv ? 4 : 0) + (hasDepth ? 1 : 0));
+                if (ofsVertices + size > d.size()) return std::unexpected(std::format("MH2O chunk {}: truncated vertices", c));
+                std::size_t p = ofsVertices;
+                if (hasHeight) {
+                    liquid.heights.resize(n);
+                    for (auto& h : liquid.heights) h = read<float>(d, std::exchange(p, p + 4));
+                }
+                if (hasUv) {
+                    liquid.uvs.resize(n);
+                    for (auto& uv : liquid.uvs) {
+                        uv = {read<std::uint16_t>(d, p), read<std::uint16_t>(d, p + 2)};
+                        p += 4;
+                    }
+                }
+                if (hasDepth) liquid.depths.assign(d.begin() + static_cast<std::ptrdiff_t>(p),
+                                                   d.begin() + static_cast<std::ptrdiff_t>(p + n));
+            } else if (liquid.vertexFormat == 2) {
+                liquid.depths.assign(n, 255);
+            }
+            out.push_back(std::move(liquid));
+        }
+    }
+    return out;
+}
+
+} // namespace
+
 std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha) {
     AdtFile adt;
-    std::span<const std::uint8_t> mwmo, mwid, modf, mmdx, mmid, mddf;
+    std::span<const std::uint8_t> mwmo, mwid, modf, mmdx, mmid, mddf, mh2o;
     for (const auto& c : topLevelChunks(bytes)) {
         if (c.magic == fourcc("MMDX")) mmdx = c.data;
         else if (c.magic == fourcc("MMID")) mmid = c.data;
@@ -80,6 +157,7 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         else if (c.magic == fourcc("MWMO")) mwmo = c.data;
         else if (c.magic == fourcc("MWID")) mwid = c.data;
         else if (c.magic == fourcc("MODF")) modf = c.data;
+        else if (c.magic == fourcc("MH2O")) mh2o = c.data;
         else if (c.magic == fourcc("MTEX")) {
             adt.textures = splitStrings(c.data);
         } else if (c.magic == fourcc("MCNK")) {
@@ -150,6 +228,11 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         }
     }
     if (adt.chunks.size() != 256) return std::unexpected(std::format("ADT has {} MCNK chunks, expected 256", adt.chunks.size()));
+    if (!mh2o.empty()) {
+        auto liquids = parseMh2o(mh2o);
+        if (!liquids) return std::unexpected(liquids.error());
+        adt.liquids = std::move(*liquids);
+    }
     for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
         AdtWmoPlacement p;
         const auto nameId = read<std::uint32_t>(modf, o);

@@ -114,6 +114,9 @@ std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem&
                 p.floats[b].values.push_back(rec->getFloat(kBandValuesOffset + k * 4));
             }
         }
+        using P = db::schema::LightParams;
+        p.waterAlpha = {row.getFloat(P::kWaterShallowAlpha), row.getFloat(P::kWaterDeepAlpha),
+                        row.getFloat(P::kOceanShallowAlpha), row.getFloat(P::kOceanDeepAlpha)};
         sys.m_params.emplace(id, std::move(p));
     }
     log::debug("lighting: {} lights, {} parameter sets", lights->size(), sys.m_params.size());
@@ -146,6 +149,7 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now
     s.fogEnd = value(LightFloat::FogEnd, 18000.0f) / static_cast<float>(kUnitsPerYard);
     s.fogStart = s.fogEnd * value(LightFloat::FogStartScalar, 0.25f);
     s.cloudDensity = value(LightFloat::CloudDensity, 1.0f);
+    s.waterAlpha = p.waterAlpha;
     return s;
 }
 
@@ -177,12 +181,14 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
     LightState out;
     out.colors.fill(glm::vec3(0));
     out.fogEnd = out.fogStart = out.cloudDensity = 0;
+    out.waterAlpha.fill(0.0f);
     for (const auto& [params, w] : weighted) {
         const auto s = evaluateParams(params, now);
         for (std::size_t b = 0; b < kLightColorCount; ++b) out.colors[b] += s.colors[b] * w;
         out.fogEnd += s.fogEnd * w;
         out.fogStart += s.fogStart * w;
         out.cloudDensity += s.cloudDensity * w;
+        for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) out.waterAlpha[k] += s.waterAlpha[k] * w;
     }
     out.sunDirection = approximateSunDirection(timeOfDay);
     return out;
