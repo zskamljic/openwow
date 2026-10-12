@@ -23,10 +23,13 @@ Installed at `~/git/cpp/azerothcore-wotlk/build/install`, with MariaDB running a
 It includes the playerbots module (about 100 bot accounts), which adds roughly 45 s to world startup.
 
 ```sh
-tools/server.sh start && tools/server.sh wait     # auth :3724, world :8085, realm "AzerothCore"
+tools/server.sh testing on                        # Warden off + playerbots off while you test
+tools/server.sh start && tools/server.sh wait     # auth :3724, world :8085, realm "Paradise"
+tools/server.sh status                            # also shows Warden/bots state, worldserver RSS, free memory
 tools/server.sh cmd "account create NAME PASS"    # run a console command
 tools/server.sh log world 50                      # last 50 console lines
 tools/server.sh stop
+tools/server.sh testing off                       # Warden and playerbots back on
 ```
 
 - Test account: **`openwow` / `openwow`**, GM level 3, with one character, **Owbot** (created 2026-10-10 through the
@@ -38,6 +41,14 @@ tools/server.sh stop
   `tools/server.sh warden off`, then restart the server. **Turn it back on when you're done**
   (`tools/server.sh warden on`, then restart). Note in your session log while it's off. openwow must
   implement Warden eventually (roadmap M2).
+- **Playerbots:** the server runs mod-playerbots with 500 random bots. With them the worldserver takes **~7.5 GB**
+  (1.5 GB without); on 2026-10-12 it was OOM-killed in the middle of a test while other agents were building.
+  The user allows **turning bots off while testing** (`tools/server.sh bots off`, or `testing on` for both
+  toggles), and back on afterwards. `start` refuses to start with bots on when less than 12 GB is available
+  (`OW_SERVER_MIN_GB`, `OW_FORCE=1` to override).
+- **The server is shared** by every agent. Before you stop or restart it, or flip a toggle, check
+  `tools/server.sh status` and the "In flight" table in `.agentwork/HANDOFF.md`; while you test, note
+  "server in use" there. If the world server dies, look at `journalctl -k | grep -i oom` before anything else.
 
 ## Native client (openwow)
 

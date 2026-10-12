@@ -8,17 +8,41 @@
 #   tools/server.sh wait             block until the world server accepts connections
 #   tools/server.sh warden [on|off]  show/set Warden.Enabled (restart the server to apply).
 #                                    Off only while actively testing; turn it back on afterwards.
+#   tools/server.sh bots [on|off]    show/set AiPlayerbot.Enabled (restart to apply). With 500 bots the
+#                                    worldserver takes ~7.5 GB and was OOM-killed mid-test; turn bots off
+#                                    while testing (the user allows it) and back on afterwards.
+#   tools/server.sh testing on|off   both at once: on = Warden off + bots off, off = both back on.
+# `start` refuses to start with bots on when less than OW_SERVER_MIN_GB (default 12) GB of memory is
+# available, and with bots off below 4 GB; set OW_FORCE=1 to start anyway.
 set -euo pipefail
 
 AC_INSTALL=${AC_INSTALL:-$HOME/git/cpp/azerothcore-wotlk/build/install}
 BIN=$AC_INSTALL/bin
 ETC=$AC_INSTALL/etc
 
+WORLD_CONF=$ETC/worldserver.conf
+BOTS_CONF=$ETC/modules/playerbots.conf
+
 running() { tmux has-session -t "$1" 2>/dev/null; }
+available_gb() { awk '/^MemAvailable:/ { printf "%d", $2 / 1048576 }' /proc/meminfo; }
+bots_enabled() { [[ -f $BOTS_CONF ]] && grep -q '^AiPlayerbot.Enabled *= *1' "$BOTS_CONF"; }
+set_conf() { # file key value
+    grep -q "^$2 *=" "$1" || { echo "$2 not found in $1"; exit 1; }
+    sed -i "s/^$2 *= *.*/$2 = $3/" "$1"
+}
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 case ${1:-status} in
 start)
+    if ! running ow-world; then
+        need=4; bots_enabled && need=${OW_SERVER_MIN_GB:-12}
+        have=$(available_gb)
+        if (( have < need )) && [[ ${OW_FORCE:-0} != 1 ]]; then
+            echo "only ${have} GB of memory available, the worldserver needs ~${need} GB$(bots_enabled && echo ' with playerbots on')."
+            bots_enabled && echo "turn bots off for testing: '$0 bots off' (or '$0 testing on'), or set OW_FORCE=1."
+            exit 1
+        fi
+    fi
     running ow-auth  || tmux new-session -d -s ow-auth  -c "$BIN" "./authserver -c $ETC/authserver.conf"
     running ow-world || tmux new-session -d -s ow-world -c "$BIN" "./worldserver -c $ETC/worldserver.conf"
     echo "started (tmux sessions ow-auth, ow-world); use '$0 wait' to wait for readiness" ;;
@@ -39,7 +63,12 @@ stop)
 status)
     for s in ow-auth ow-world; do running $s && echo "$s: running" || echo "$s: stopped"; done
     port_open 3724 && echo "auth port 3724 open" || true
-    port_open 8085 && echo "world port 8085 open" || true ;;
+    port_open 8085 && echo "world port 8085 open" || true
+    grep '^Warden.Enabled' "$WORLD_CONF" || true
+    [[ -f $BOTS_CONF ]] && grep '^AiPlayerbot.Enabled' "$BOTS_CONF" || true
+    rss=$(ps -C worldserver -o rss= 2>/dev/null | awk '{ s += $1 } END { if (s) printf "%.1f", s / 1048576 }' || true)
+    if [[ -n $rss ]]; then echo "worldserver RSS ${rss} GB"; fi
+    echo "memory available $(available_gb) GB" ;;
 cmd)
     running ow-world || { echo "worldserver not running"; exit 1; }
     tmux send-keys -t ow-world "${2:?command}" Enter
@@ -49,14 +78,28 @@ log)
     s=ow-${2:-world}; running "$s" || { echo "$s not running"; exit 1; }
     tmux capture-pane -p -S -"${3:-50}" -t "$s" | tail -n "${3:-50}" ;;
 warden)
-    conf=$ETC/worldserver.conf
     case ${2:-} in
-    on)  sed -i 's/^Warden.Enabled *= *.*/Warden.Enabled = 1/' "$conf" ;;
-    off) sed -i 's/^Warden.Enabled *= *.*/Warden.Enabled = 0/' "$conf" ;;
+    on)  set_conf "$WORLD_CONF" Warden.Enabled 1 ;;
+    off) set_conf "$WORLD_CONF" Warden.Enabled 0 ;;
     "")  ;;
     *)   echo "usage: $0 warden [on|off]"; exit 2 ;;
     esac
-    grep '^Warden.Enabled' "$conf"
+    grep '^Warden.Enabled' "$WORLD_CONF"
     [[ -n ${2:-} ]] && running ow-world && echo "restart the server to apply" || true ;;
-*) sed -n '2,11p' "$0"; exit 2 ;;
+bots)
+    case ${2:-} in
+    on)  set_conf "$BOTS_CONF" AiPlayerbot.Enabled 1 ;;
+    off) set_conf "$BOTS_CONF" AiPlayerbot.Enabled 0 ;;
+    "")  ;;
+    *)   echo "usage: $0 bots [on|off]"; exit 2 ;;
+    esac
+    grep '^AiPlayerbot.Enabled' "$BOTS_CONF"
+    [[ -n ${2:-} ]] && running ow-world && echo "restart the server to apply" || true ;;
+testing)
+    case ${2:-} in
+    on)  "$0" warden off; "$0" bots off ;;
+    off) "$0" warden on; "$0" bots on ;;
+    *)   echo "usage: $0 testing on|off"; exit 2 ;;
+    esac ;;
+*) sed -n '2,17p' "$0"; exit 2 ;;
 esac
