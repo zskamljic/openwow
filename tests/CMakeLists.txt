@@ -7,6 +7,7 @@ add_executable(ow_tests
     blp_test.cpp
     capture_test.cpp
     lua_test.cpp
+    lua_str_test.cpp
     cvar_test.cpp
     lighting_test.cpp
     detail_test.cpp

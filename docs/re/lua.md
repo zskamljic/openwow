@@ -10,7 +10,8 @@ them. Everything here is evidence from the binary; no behaviour was taken from a
 because `cmake/Dependencies.cmake` puts anything we patch in `third_party/`. Our additions are in
 `src/ow_*.c` next to the untouched sources, so re-vendoring upstream is a clean overwrite.
 
-Implemented so far: the `bit` library. Not yet: the string helpers and the taint-tracking surface.
+Implemented so far: the `bit` library, and `strsplit` and `strtrim`. Not yet: `strjoin`,
+`strreplace`, `strconcat`, `strlenutf8`, and the taint-tracking surface.
 
 ## The `bit` library
 
@@ -63,7 +64,10 @@ Three things that are easy to get wrong, all pinned by tests in `tests/lua_test.
 2. `bit.arshift(-1, 1)` is **-1**, while `bit.rshift(-1, 1)` is **2147483647**.
 3. `bit.band()` is **0xFFFFFFFF**, the identity, not an error.
 
-## String helpers — located, not yet implemented
+## String helpers
+
+`strsplit` and `strtrim` are implemented in `third_party/lua51/src/ow_strlib.c` and tested in
+`tests/lua_str_test.cpp`. The rest are decoded or located as follows.
 
 Registration table at `0x00A443A8`, following `strtrim` and `getglobal`:
 
@@ -76,7 +80,7 @@ Registration table at `0x00A443A8`, following `strtrim` and `getglobal`:
 | `strconcat` | `Script_strconcat` | 0x00816D80 |
 | `strlenutf8` | `Script_strlenutf8` | 0x00817C70 |
 
-### `strsplit(delim, str, maxsplits)` — fully decoded, not yet implemented
+### `strsplit(delim, str, maxsplits)` — implemented
 
 **The delimiter is a set of characters, not a substring.** The outer loop walks `str`; the inner
 loop walks `delim` and splits when any delimiter character matches the current string character.
@@ -116,7 +120,44 @@ luaL_error(L, "strsplit(): Stack overflow");
 The `lua_rawgeti` guards are a decompilation artefact of the success test rather than a real
 bounds check; the behaviour that matters is the final remainder push and the error string.
 
-### `strjoin(sep, ...)` — partially decoded
+### `strjoin(sep, ...)` — not implemented, and the reason is worth recording
+
+Two helper calls in it were unidentified at first and turned out to matter:
+
+- `FUN_0084DAB0(L, n)` is **`lua_checkstack`**, not `lua_rawgeti`. It returns 1 if there is room
+  for `n` more slots. This is what raises `"strsplit(): Stack overflow"` - the original refuses to
+  grow the stack without limit rather than risking the interpreter.
+- `FUN_0084EF90(L, i)` is **`lua_remove`**, not `lua_settop`: it rotates element `i` to the top and
+  pops, and `L->top` moves by `-(i-1)` slots.
+
+With that established, `strjoin` interleaves separators on the stack in place rather than using
+`luaL_Buffer`:
+
+```c
+sep = luaL_checklstring(L, 1, &seplen);
+n = lua_gettop(L);
+nargs = n - 1;
+if (seplen == 0) { lua_remove(L, n); return 1; }
+if (nargs != 0) {
+    if (lua_checkstack(L, nargs * 2)) {
+        for (i = 3; i <= n - 2; i += 2) {
+            lua_pushlstring(L, sep, seplen);
+            lua_remove(L, i);
+        }
+        lua_remove(L, nargs * 2 - 1);
+        return 1;
+    }
+    luaL_error(L, "strjoin(): Stack overflow");
+}
+lua_pushstring(L, "");     /* DAT_009E14FF */
+return n;
+```
+
+**This is not yet implemented**, and the reason is not that it is hard: tracing the stack
+manipulation by hand across every `lua_remove` interleaving did not produce a result I was
+confident in (the final `lua_remove(L, nargs*2 - 1)` did not obviously leave the joined string on
+top for small `nargs`). Re-deriving it with a Lua stack dump, or comparing against a real session
+through the hook, is the way to settle it. Guessing would be worse than leaving it undone.
 
 ```c
 sep = luaL_checklstring(L, 1, &seplen);
