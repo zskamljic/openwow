@@ -37,6 +37,8 @@ struct TerrainRenderer::Tile {
     struct ChunkDraw {
         std::uint32_t firstIndex = 0, indexCount = 0;
         glm::ivec4 textures{-1};
+        glm::vec3 centre{0.0f}; // bounding sphere, tile-relative
+        float radius = 0.0f;
     };
     std::vector<ChunkDraw> chunks;
 };
@@ -131,6 +133,10 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
                                                                    .layout = *m_layout});
 }
 
+void TerrainRenderer::removeTile(int tx, int ty) {
+    std::erase_if(m_tiles, [&](const std::unique_ptr<Tile>& t) { return t->tx == tx && t->ty == ty; });
+}
+
 std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile& adt, int tx, int ty,
                                                            gx::Uploader& uploader) {
     if (m_tiles.size() >= kMaxTiles) return std::unexpected(std::format("terrain: more than {} tiles", kMaxTiles));
@@ -167,6 +173,14 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
             vertices.push_back(v);
         }
         Tile::ChunkDraw draw;
+        glm::vec3 lo(1e9f), hi(-1e9f);
+        for (auto i = base; i < vertices.size(); ++i) {
+            const glm::vec3 p(vertices[i].pos[0], vertices[i].pos[1], vertices[i].pos[2]);
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+        draw.centre = (lo + hi) * 0.5f;
+        draw.radius = glm::length(hi - lo) * 0.5f;
         draw.firstIndex = static_cast<std::uint32_t>(indices.size());
         for (std::uint32_t r = 0; r < 8; ++r) {
             for (std::uint32_t q = 0; q < 8; ++q) {
@@ -242,7 +256,7 @@ void TerrainRenderer::draw(const gx::FrameContext& frame, const Camera& camera) 
         cmd.bindIndexBuffer(tile->indices.handle(), 0, vk::IndexType::eUint32);
         for (std::size_t ci = 0; ci < tile->chunks.size(); ++ci) {
             const auto& c = tile->chunks[ci];
-            if (c.indexCount == 0) continue;
+            if (c.indexCount == 0 || !camera.frustum.intersectsSphere(glm::vec3(rel) + c.centre, c.radius)) continue;
             pc.offsetAndLayer = glm::vec4(glm::vec3(rel), static_cast<float>(ci));
             pc.textures = c.textures;
             cmd.pushConstants<PushConstants>(*m_layout,

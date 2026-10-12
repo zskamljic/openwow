@@ -4,6 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+#include <vector>
+
 TEST_CASE("vfs: path normalisation uses backslashes") {
     CHECK(ow::vfs::FileSystem::normalize("DBFilesClient/Spell.dbc") == "DBFilesClient\\Spell.dbc");
 }
@@ -61,4 +64,20 @@ TEST_CASE("vfs: custom patch names") {
     CHECK_FALSE(isCustomPatchName("patch-enUS.MPQ", "patch-"));
     CHECK_FALSE(isCustomPatchName("patch-AB.MPQ", "patch-"));
     CHECK_FALSE(isCustomPatchName("patch-_.MPQ", "patch-"));
+}
+
+TEST_CASE("vfs: prefetched bytes are handed to the next read") {
+    ow::vfs::FileSystem fs; // nothing mounted: only the cache can answer
+    CHECK_FALSE(fs.read("World\\Fake.m2").has_value());
+    fs.keep("world/FAKE.m2", {1, 2, 3});
+    const auto bytes = fs.read("World\\Fake.m2"); // case and separators don't matter
+    REQUIRE(bytes.has_value());
+    CHECK(*bytes == std::vector<std::uint8_t>{1, 2, 3});
+    CHECK_FALSE(fs.read("World\\Fake.m2").has_value()); // taken, not copied
+
+    // The cache is bounded: old entries go first.
+    const std::vector<std::uint8_t> big(ow::vfs::FileSystem::kPrefetchBudget / 4, 7);
+    for (int i = 0; i < 5; ++i) fs.keep("big" + std::to_string(i), big);
+    CHECK_FALSE(fs.read("big0").has_value());
+    CHECK(fs.read("big4").has_value());
 }

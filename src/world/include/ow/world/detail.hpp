@@ -89,6 +89,7 @@ public:
 
     // Keeps the chunks' generator inputs and loads every detail model their layers can produce.
     void addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader);
+    void removeTile(int tileX, int tileY);
     void draw(const gx::FrameContext& frame, const Camera& camera);
 
     // groundEffectDensity (16..256, client default 16) and groundEffectDist (yards, default 70).
@@ -101,6 +102,7 @@ public:
 private:
     struct Model;
     struct Chunk {
+        int tileX = 0, tileY = 0;
         DetailChunk source;
         glm::dvec3 centre{0.0};
         std::vector<DetailPlacement> placements;

@@ -15,6 +15,14 @@ glm::vec3 Camera::right() const {
     return {std::sin(yaw), -std::cos(yaw), 0.0f};
 }
 
+Frustum Frustum::fromViewProjection(const glm::mat4& m) {
+    const auto row = [&](int i) { return glm::vec4(m[0][i], m[1][i], m[2][i], m[3][i]); };
+    Frustum f;
+    f.planes = {row(3) + row(0), row(3) - row(0), row(3) + row(1), row(3) - row(1), row(2), row(3) - row(2)};
+    for (auto& p : f.planes) p /= glm::length(glm::vec3(p));
+    return f;
+}
+
 glm::mat4 Camera::viewProjection(float aspect) const {
     const glm::mat4 view = glm::lookAtRH(glm::vec3(0.0f), forward(), glm::vec3(0.0f, 0.0f, 1.0f));
     glm::mat4 proj = glm::perspectiveRH_ZO(fovY, aspect, nearPlane, farPlane);

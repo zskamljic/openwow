@@ -56,7 +56,15 @@ tools/server.sh testing off                       # Warden and playerbots back o
 build/debug/src/app/openwow                                   # window; Esc quits
 build/debug/src/app/openwow --frames 120 --screenshot out.ppm # automation: save frame 120 and exit
 magick out.ppm out.png                                        # PNG for viewing (ImageMagick is installed)
+build/release/src/app/openwow --map Azeroth --pos X Y Z --novsync --no-validate --stats --frames 600
+                                                              # frame time avg/p50/p99/max at exit
+build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --fly 400 --stats --frames 3000
+                                                              # fly west at 400 yd/s: logs each streamed tile
 ```
+Tiles stream around the camera: everything within `--radius N` tile sizes (default 1 = 533 yards) is loaded
+before the first frame, later tiles are parsed on a loader thread and added one per frame, and tiles more
+than 200 yards beyond that are dropped. Screenshots stay deterministic as long as the camera doesn't move.
+
 Exit code 3 = Vulkan validation issues (debug builds validate by default). RenderDoc is installed (`qrenderdoc`).
 
 ## Native headless client (owbot)

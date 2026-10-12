@@ -2,6 +2,8 @@
 
 #include "ow/core/log.hpp"
 #include "ow/formats/adt.hpp"
+#include "ow/formats/m2.hpp"
+#include "ow/formats/wmo.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/detail.hpp"
@@ -12,7 +14,16 @@
 #include "ow/world/terrain.hpp"
 #include "ow/world/wmo.hpp"
 
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
+#include <mutex>
+#include <set>
+#include <stop_token>
+#include <thread>
+#include <unordered_set>
 
 namespace ow::world {
 
@@ -76,6 +87,7 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
 }
 
 World::~World() {
+    m_streamer.reset();
     m_device.device().waitIdle();
     m_liquids.reset();
     m_details.reset();
@@ -85,45 +97,252 @@ World::~World() {
     m_sky.reset();
 }
 
-std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDirectory, double x, double y, int radius) {
+// --- Tile streaming ---------------------------------------------------------------------
+
+// Reads and parses ADT files on a worker thread; World::update() integrates the results.
+struct World::Streamer {
+    struct Result {
+        int tx = 0, ty = 0;
+        std::expected<formats::AdtFile, std::string> adt = std::unexpected(std::string());
+    };
+
+    Streamer(const vfs::FileSystem& fs, std::string mapDirectory, bool bigAlpha)
+        : m_fs(fs), m_mapDirectory(std::move(mapDirectory)), m_bigAlpha(bigAlpha),
+          m_thread([this](std::stop_token stop) { run(stop); }) {}
+
+    void request(int tx, int ty) {
+        {
+            std::scoped_lock lock(m_mutex);
+            m_requests.push_back({tx, ty});
+        }
+        m_wake.notify_one();
+    }
+    std::optional<Result> poll() {
+        std::scoped_lock lock(m_mutex);
+        if (m_done.empty()) return std::nullopt;
+        Result r = std::move(m_done.front());
+        m_done.pop_front();
+        return r;
+    }
+
+    // Parsing only touches the (thread-safe) file system and plain data, never the GPU.
+    static Result load(const vfs::FileSystem& fs, std::string_view mapDirectory, bool bigAlpha, int tx, int ty) {
+        Result r{tx, ty};
+        const auto path = formats::adtPath(mapDirectory, tx, ty);
+        auto bytes = fs.read(path);
+        if (!bytes) r.adt = std::unexpected(std::format("{} not found", path));
+        else if (auto adt = formats::parseAdt(*bytes, bigAlpha)) r.adt = std::move(*adt);
+        else r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
+        return r;
+    }
+
+    void run(std::stop_token stop) {
+        while (true) {
+            std::pair<int, int> next;
+            {
+                std::unique_lock lock(m_mutex);
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) return;
+                next = m_requests.front();
+                m_requests.pop_front();
+            }
+            auto result = load(m_fs, m_mapDirectory, m_bigAlpha, next.first, next.second);
+            if (result.adt) prefetchModels(*result.adt, stop);
+            std::scoped_lock lock(m_mutex);
+            m_done.push_back(std::move(result));
+        }
+    }
+
+    std::set<int> pending; // tile keys requested and not yet integrated (main thread only)
+
+private:
+    // Reads every model, WMO group and texture the tile needs into the file system's prefetch
+    // cache, so the main thread only parses and uploads them. Each path once per streamer.
+    void prefetchModels(const formats::AdtFile& adt, std::stop_token stop) {
+        const auto once = [&](const std::string& path) { return !path.empty() && m_seen.insert(lowercase(path)).second; };
+        const auto m2 = [&](const std::string& modelPath) {
+            const auto path = formats::m2Path(modelPath);
+            if (!once(path)) return;
+            auto bytes = m_fs.read(path);
+            if (!bytes) return;
+            if (auto model = formats::parseM2(*bytes))
+                for (const auto& t : model->textures)
+                    if (once(t.filename)) m_fs.prefetch(t.filename);
+            m_fs.keep(path, std::move(*bytes));
+            m_fs.prefetch(formats::m2SkinPath(path, 0));
+        };
+        for (const auto& t : adt.textures)
+            if (once(t)) m_fs.prefetch(t);
+        for (const auto& p : adt.wmos) {
+            if (stop.stop_requested() || !once(p.model)) continue;
+            auto bytes = m_fs.read(p.model);
+            if (!bytes) continue;
+            auto root = formats::parseWmoRoot(*bytes);
+            m_fs.keep(p.model, std::move(*bytes));
+            if (!root) continue;
+            for (std::uint32_t g = 0; g < root->groupCount; ++g) m_fs.prefetch(formats::wmoGroupPath(p.model, g));
+            for (const auto& m : root->materials)
+                if (once(m.texture1)) m_fs.prefetch(m.texture1);
+            for (const auto& d : root->doodads)
+                if (d.nameOffset < root->doodadNames.size()) m2(std::string(root->doodadNames.data() + d.nameOffset));
+        }
+        for (const auto& p : adt.doodads) {
+            if (stop.stop_requested()) return;
+            m2(p.model);
+        }
+    }
+    static std::string lowercase(std::string_view s) {
+        std::string out(s);
+        for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return out;
+    }
+
+    std::unordered_set<std::string> m_seen; // worker thread only
+    const vfs::FileSystem& m_fs;
+    const std::string m_mapDirectory;
+    const bool m_bigAlpha;
+    std::mutex m_mutex;
+    std::condition_variable_any m_wake;
+    std::deque<std::pair<int, int>> m_requests;
+    std::deque<Result> m_done;
+    std::jthread m_thread; // last: started after everything it uses, stopped and joined first
+};
+
+bool World::wanted(int tx, int ty, const glm::dvec3& p, double distance) const {
+    if (tx < 0 || ty < 0 || tx >= 64 || ty >= 64 || !m_wdt || !m_wdt->hasTile(tx, ty)) return false;
+    // Tile (tx, ty) covers x in [(31 - ty) T, (32 - ty) T] and y in [(31 - tx) T, (32 - tx) T].
+    const double t = formats::kTileSize;
+    const double dx = std::max({(31.0 - ty) * t - p.x, 0.0, p.x - (32.0 - ty) * t});
+    const double dy = std::max({(31.0 - tx) * t - p.y, 0.0, p.y - (32.0 - tx) * t});
+    return dx * dx + dy * dy <= distance * distance;
+}
+
+std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDirectory, double x, double y) {
     auto wdtBytes = m_fs.read(formats::wdtPath(mapDirectory));
     if (!wdtBytes) return std::unexpected(std::format("{} not found", formats::wdtPath(mapDirectory)));
     auto wdt = formats::parseWdt(*wdtBytes);
     if (!wdt) return std::unexpected(wdt.error());
 
+    m_device.device().waitIdle();
+    m_streamer.reset();
+    for (auto it = m_tiles.begin(); it != m_tiles.end();) removeTile((it++)->first);
+    m_mapDirectory = mapDirectory;
+    m_wdt = std::make_unique<formats::WdtFile>(std::move(*wdt));
     if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
-    gx::Uploader uploader(m_device);
+    m_streamer = std::make_unique<Streamer>(m_fs, m_mapDirectory, m_wdt->bigAlpha());
+
+    // Everything in range now, so the first frame (and every screenshot) is complete.
+    const glm::dvec3 position(x, y, 0.0);
     const auto [cx, cy] = formats::tileAt(static_cast<float>(x), static_cast<float>(y));
-    std::size_t loaded = 0;
-    for (int ty = cy - radius; ty <= cy + radius; ++ty) {
-        for (int tx = cx - radius; tx <= cx + radius; ++tx) {
-            if (tx < 0 || ty < 0 || tx >= 64 || ty >= 64 || !wdt->hasTile(tx, ty)) continue;
-            const auto path = formats::adtPath(mapDirectory, tx, ty);
-            auto bytes = m_fs.read(path);
-            if (!bytes) continue;
-            auto adt = formats::parseAdt(*bytes, wdt->bigAlpha());
-            if (!adt) {
-                log::warn("world: {}: {}", path, adt.error());
+    const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
+    for (int ty = cy - reach; ty <= cy + reach; ++ty) {
+        for (int tx = cx - reach; tx <= cx + reach; ++tx) {
+            if (!wanted(tx, ty, position, m_streamDistance)) continue;
+            auto r = Streamer::load(m_fs, m_mapDirectory, m_wdt->bigAlpha(), tx, ty);
+            if (!r.adt) {
+                log::warn("world: {}", r.adt.error());
                 continue;
             }
-            if (auto r = m_terrain->addTile(*adt, tx, ty, uploader); !r) return std::unexpected(r.error());
-            const auto wmos = m_wmos->addPlacements(adt->wmos, uploader);
-            m_m2s->addInstances(wmos.doodads, uploader);
-            m_m2s->addPlacements(adt->doodads, uploader);
-            if (m_details) m_details->addTile(*adt, tx, ty, uploader);
-            if (m_liquids) {
-                m_liquids->addTile(*adt, tx, ty, uploader);
-                for (const auto& l : wmos.liquids)
-                    m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, uploader);
-            }
-            ++loaded;
+            addTile(tx, ty, *r.adt);
         }
     }
-    uploader.flush();
     log::info("world: loaded {} tiles of {} around ({:.1f}, {:.1f}): {} WMOs, {} doodads ({} models), {} textures",
-              loaded, mapDirectory, x, y, m_wmos->instanceCount(), m_m2s->instanceCount(), m_m2s->modelCount(),
+              m_tiles.size(), mapDirectory, x, y, m_wmos->instanceCount(), m_m2s->instanceCount(), m_m2s->modelCount(),
               m_textures.textureCount());
-    return loaded;
+    return m_tiles.size();
+}
+
+void World::update(const glm::dvec3& position) {
+    if (!m_streamer) return;
+    // Drop tiles well out of range (the margin keeps a tile on a boundary from flickering in and out).
+    constexpr double kUnloadMargin = 200.0;
+    std::vector<int> drop;
+    for (const auto& [key, tile] : m_tiles)
+        if (!wanted(key % 64, key / 64, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
+    if (!drop.empty()) {
+        m_device.device().waitIdle(); // their GPU buffers may still be in use by frames in flight
+        for (const int key : drop) removeTile(key);
+    }
+
+    // Request what's missing, nearest first.
+    const auto [cx, cy] = formats::tileAt(static_cast<float>(position.x), static_cast<float>(position.y));
+    const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
+    std::vector<std::pair<int, int>> missing;
+    for (int ty = cy - reach; ty <= cy + reach; ++ty)
+        for (int tx = cx - reach; tx <= cx + reach; ++tx)
+            if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending.contains(tileKey(tx, ty)) &&
+                wanted(tx, ty, position, m_streamDistance))
+                missing.emplace_back(tx, ty);
+    std::ranges::sort(missing, {}, [&](const auto& t) { return std::abs(t.first - cx) + std::abs(t.second - cy); });
+    for (const auto& [tx, ty] : missing) {
+        m_streamer->pending.insert(tileKey(tx, ty));
+        m_streamer->request(tx, ty);
+    }
+
+    // Integrate at most one parsed tile per frame; it uploads its GPU data synchronously.
+    if (auto r = m_streamer->poll()) {
+        const int key = tileKey(r->tx, r->ty);
+        m_streamer->pending.erase(key);
+        if (!r->adt) log::warn("world: {}", r->adt.error());
+        else if (!m_tiles.contains(key) && wanted(r->tx, r->ty, position, m_streamDistance + kUnloadMargin)) {
+            const auto t0 = std::chrono::steady_clock::now();
+            addTile(r->tx, r->ty, *r->adt);
+            log::debug("world: streamed in tile {}_{} in {:.1f} ms ({} tiles)", r->tx, r->ty,
+                       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
+                       m_tiles.size());
+        }
+    }
+}
+
+void World::addTile(int tx, int ty, formats::AdtFile& adt) {
+    gx::Uploader uploader(m_device);
+    if (auto r = m_terrain->addTile(adt, tx, ty, uploader); !r) {
+        log::warn("world: tile {}_{}: {}", tx, ty, r.error());
+        return;
+    }
+    TileState tile;
+    for (const auto& p : adt.wmos)
+        if (std::ranges::find(tile.wmoIds, p.uniqueId) == tile.wmoIds.end()) tile.wmoIds.push_back(p.uniqueId);
+    for (const auto& p : adt.doodads)
+        if (std::ranges::find(tile.m2Ids, p.uniqueId) == tile.m2Ids.end()) tile.m2Ids.push_back(p.uniqueId);
+    for (const auto id : tile.wmoIds) ++m_wmoRefs[id];
+    for (const auto id : tile.m2Ids) ++m_m2Refs[id];
+
+    // The renderers skip placements that are already there (listed by a neighbouring tile).
+    const auto wmos = m_wmos->addPlacements(adt.wmos, uploader);
+    m_m2s->addInstances(wmos.doodads, uploader);
+    m_m2s->addPlacements(adt.doodads, uploader);
+    if (m_details) m_details->addTile(adt, tx, ty, uploader);
+    if (m_liquids) {
+        m_liquids->addTile(adt, tx, ty, uploader);
+        for (const auto& l : wmos.liquids)
+            m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId, uploader);
+    }
+    uploader.flush();
+    m_tiles.emplace(tileKey(tx, ty), std::move(tile));
+}
+
+// The caller makes sure the GPU is no longer using the tile's resources.
+void World::removeTile(int key) {
+    const auto it = m_tiles.find(key);
+    if (it == m_tiles.end()) return;
+    const int tx = key % 64, ty = key / 64;
+    m_terrain->removeTile(tx, ty);
+    if (m_details) m_details->removeTile(tx, ty);
+    if (m_liquids) m_liquids->removeTile(tx, ty);
+    // A placement goes when the last tile listing it does.
+    for (const auto id : it->second.wmoIds) {
+        if (--m_wmoRefs[id] > 0) continue;
+        m_wmoRefs.erase(id);
+        m_wmos->remove(id);
+        m_m2s->remove(wmoDoodadOwner(id));
+        if (m_liquids) m_liquids->removeWmo(id);
+    }
+    for (const auto id : it->second.m2Ids) {
+        if (--m_m2Refs[id] > 0) continue;
+        m_m2Refs.erase(id);
+        m_m2s->remove(id);
+    }
+    m_tiles.erase(it);
 }
 
 void World::setGroundEffects(std::uint32_t density, float distance) {
@@ -132,7 +351,8 @@ void World::setGroundEffects(std::uint32_t density, float distance) {
     m_details->setDistance(distance);
 }
 
-void World::draw(const gx::FrameContext& frame, const Camera& camera) {
+void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
+    Camera camera = viewCamera;
     LightState light;
     if (m_lights) {
         light = m_lights->evaluate(m_mapId, camera.position, timeOfDay);
@@ -143,6 +363,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& camera) {
     const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
     SceneUniformData u{};
     u.viewProj = camera.viewProjection(aspect);
+    camera.frustum = Frustum::fromViewProjection(u.viewProj);
     u.invViewProj = glm::inverse(u.viewProj);
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.directColor = glm::vec4(light.color(LightColor::Direct), 0);

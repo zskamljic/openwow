@@ -217,6 +217,11 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     return slot.get();
 }
 
+void WmoRenderer::remove(std::uint32_t uniqueId) {
+    std::erase_if(m_instances, [&](const Instance& i) { return i.uniqueId == uniqueId; });
+    m_placedIds.erase(uniqueId);
+}
+
 WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
                                                gx::Uploader& uploader) {
     Placed placed;
@@ -225,7 +230,7 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
         if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
         const Model* m = model(p.model, uploader);
         if (!m) continue;
-        Instance inst{m, placementToWorld(p.position, p.rotation), {}, 0.0};
+        Instance inst{m, placementToWorld(p.position, p.rotation), {}, 0.0, p.uniqueId};
         // Doodad set 0 is the WMO's global set and always shown; the MODF picks one more.
         for (std::size_t set = 0; set < m->doodadSets.size(); ++set) {
             if (set != 0 && set != p.doodadSet) continue;
@@ -234,10 +239,11 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
                 di.model = d.path;
                 di.position = inst.placement.position + glm::dvec3(inst.placement.rotation * d.position);
                 di.rotationScale = inst.placement.rotation * glm::mat3_cast(d.rotation) * d.scale;
+                di.owner = wmoDoodadOwner(p.uniqueId);
                 doodads.push_back(std::move(di));
             }
         }
-        for (const auto& l : m->liquids) placed.liquids.push_back({&l.liquid, l.type, inst.placement});
+        for (const auto& l : m->liquids) placed.liquids.push_back({&l.liquid, l.type, inst.placement, p.uniqueId});
         const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
         inst.centre = inst.placement.position + glm::dvec3(inst.placement.rotation * centre);
         inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5;
@@ -289,10 +295,17 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
     PushConstants pc{};
     for (const auto& inst : m_instances) {
         if (glm::length(inst.centre - camera.position) - inst.radius > camera.farPlane) continue;
+        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
+            continue;
         const glm::vec3 offset(inst.placement.position - camera.position);
         pc.model = glm::mat4(inst.placement.rotation);
         pc.model[3] = glm::vec4(offset, 1.0f);
         for (const auto& g : inst.model->groups) {
+            const auto& gb = g.collision.bounds;
+            const glm::vec3 lo(gb[0], gb[1], gb[2]), hi(gb[3], gb[4], gb[5]);
+            if (!camera.frustum.intersectsSphere(offset + inst.placement.rotation * ((lo + hi) * 0.5f),
+                                                 glm::length(hi - lo) * 0.5f))
+                continue;
             bool bound = false;
             for (const auto& b : g.batches) {
                 if ((b.blendMode >= 2) != blended || b.indexCount == 0) continue;

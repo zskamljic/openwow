@@ -60,8 +60,12 @@ public:
     void addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader);
     // A WMO group's MLIQ, placed with world = rotation * modelPoint + position. `type` is the
     // resolved LiquidType id (formats::wmoLiquidType).
+    // `owner` identifies the WMO placement (its uniqueId) for removeOwner().
     void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
-                      const glm::mat3& rotation, gx::Uploader& uploader);
+                      const glm::mat3& rotation, std::uint32_t owner, gx::Uploader& uploader);
+    // Free GPU resources: the caller makes sure no frame in flight still uses them.
+    void removeTile(int tx, int ty);
+    void removeWmo(std::uint32_t owner);
     // `timeMs` drives the texture animation; `light` gives the water colours. `outdoor` = false
     // draws only WMO liquids (camera inside a WMO with no view outside).
     void draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light, std::uint64_t timeMs,

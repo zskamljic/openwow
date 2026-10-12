@@ -6,6 +6,7 @@
 // (TextureCache), set 2+ = renderer-specific.
 
 #include "ow/core/random.hpp"
+#include "ow/formats/adt.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
@@ -14,8 +15,10 @@
 #include <glm/glm.hpp>
 
 #include <expected>
+#include <map>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ow::vfs {
@@ -72,8 +75,18 @@ public:
           const core::RandomTable& randomTable = core::fallbackRandomTable());
     ~World();
 
-    // Loads terrain and WMOs of the (2r+1)^2 tiles of `mapDirectory` around world (x, y).
-    std::expected<std::size_t, std::string> loadAround(std::string_view mapDirectory, double x, double y, int radius);
+    // Opens `mapDirectory` and loads every tile within the stream distance of world (x, y) before
+    // returning (so the first frame is complete). Returns the number of tiles loaded.
+    std::expected<std::size_t, std::string> loadAround(std::string_view mapDirectory, double x, double y);
+
+    // Streams tiles around `position`: tiles within the stream distance are parsed on a worker
+    // thread and added (at most one per call), tiles beyond it plus a margin are dropped. Call once
+    // per frame before draw().
+    void update(const glm::dvec3& position);
+
+    // Tiles whose nearest point lies within this many yards of the camera are kept loaded.
+    void setStreamDistance(double yards) { m_streamDistance = yards; }
+    std::size_t tileCount() const { return m_tiles.size(); }
 
     void draw(const gx::FrameContext& frame, const Camera& camera);
 
@@ -84,6 +97,15 @@ public:
     float timeOfDay = 0.5f;
 
 private:
+    struct Streamer;
+    struct TileState {
+        std::vector<std::uint32_t> wmoIds, m2Ids; // placements this tile lists (MODF / MDDF uniqueIds)
+    };
+    static int tileKey(int tx, int ty) { return ty * 64 + tx; }
+    bool wanted(int tx, int ty, const glm::dvec3& position, double distance) const;
+    void addTile(int tx, int ty, formats::AdtFile& adt);
+    void removeTile(int key);
+
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
     TextureCache m_textures;
@@ -97,6 +119,14 @@ private:
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;        // null when LiquidType.dbc is missing
     bool m_outdoor = true;                            // last frame's indoor culling state (for logging)
+
+    // Streaming state.
+    std::string m_mapDirectory;
+    std::unique_ptr<formats::WdtFile> m_wdt;
+    double m_streamDistance = formats::kTileSize;
+    std::map<int, TileState> m_tiles;                         // loaded, by tileKey
+    std::unordered_map<std::uint32_t, int> m_wmoRefs, m_m2Refs; // tiles listing each placement
+    std::unique_ptr<Streamer> m_streamer;                     // declared last: its thread stops first
 };
 
 } // namespace ow::world

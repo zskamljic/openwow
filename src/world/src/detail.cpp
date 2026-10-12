@@ -322,10 +322,16 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
     return slot.get();
 }
 
+void DetailDoodadRenderer::removeTile(int tileX, int tileY) {
+    std::erase_if(m_chunks, [&](const Chunk& c) { return c.tileX == tileX && c.tileY == tileY; });
+}
+
 void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader) {
     std::unordered_set<std::uint32_t> seenEffects;
     for (const auto& c : adt.chunks) {
         Chunk chunk;
+        chunk.tileX = tileX;
+        chunk.tileY = tileY;
         chunk.source = DetailChunk::from(c, tileX, tileY);
         chunk.centre = chunk.source.origin -
                        glm::dvec3(formats::kChunkSize * 0.5, formats::kChunkSize * 0.5, 0.0);

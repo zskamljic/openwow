@@ -6,7 +6,21 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
+
 namespace ow::world {
+
+// View frustum in camera-relative space. A default-constructed frustum accepts everything.
+struct Frustum {
+    std::array<glm::vec4, 6> planes{}; // xyz = inward normal, w = distance; left, right, bottom, top, near, far
+
+    static Frustum fromViewProjection(const glm::mat4& viewProj); // Vulkan clip space (depth 0..1)
+    bool intersectsSphere(const glm::vec3& centre, float radius) const {
+        for (const auto& p : planes)
+            if (glm::dot(glm::vec3(p), centre) + p.w < -radius) return false;
+        return true;
+    }
+};
 
 struct Camera {
     glm::dvec3 position{0.0};
@@ -15,6 +29,7 @@ struct Camera {
     float fovY = glm::radians(60.0f);
     float nearPlane = 0.5f;
     float farPlane = 1500.0f;
+    Frustum frustum; // set by World::draw each frame for the current aspect ratio
 
     glm::vec3 forward() const;
     glm::vec3 right() const;

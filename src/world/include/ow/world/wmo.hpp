@@ -42,6 +42,7 @@ struct PlacedWmoLiquid {
     const formats::WmoLiquid* liquid; // owned by the WmoRenderer's model
     std::uint32_t type;               // LiquidType id
     Placement placement;
+    std::uint32_t uniqueId;           // the WMO placement's
 };
 
 class WmoRenderer {
@@ -58,6 +59,9 @@ public:
     // Places the WMOs and returns, for the newly placed ones, the doodads of their active doodad
     // sets (set 0 plus the placement's set) for the M2 renderer and their group liquids.
     Placed addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
+    // Removes the placement with this MODF uniqueId (its doodads and liquids live in the M2 and
+    // liquid renderers). Models stay cached.
+    void remove(std::uint32_t uniqueId);
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
 
     // Where a world-space point (the camera) is: inside an interior WMO group, and whether that
@@ -77,6 +81,7 @@ private:
         Placement placement;
         glm::dvec3 centre; // world-space bounding-sphere centre for distance culling
         double radius;
+        std::uint32_t uniqueId;
     };
     const Model* model(const std::string& path, gx::Uploader& uploader);
     vk::raii::Pipeline createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended);

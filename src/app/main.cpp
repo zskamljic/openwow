@@ -25,6 +25,7 @@
 #include <optional>
 #include <print>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -38,7 +39,7 @@ struct SdlSession {
 };
 
 int usage() {
-    std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm]\n"
+    std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--stats] [--fly SPEED]\n"
                          "               [--size WxH] [-v] [--client DIR]\n"
                          "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
                          "                [--ground-density 0|16..256] [--ground-dist YARDS]]");
@@ -84,6 +85,8 @@ int main(int argc, char** argv) {
     float timeOfDay = 0.5f;
     std::uint32_t groundDensity = 16; // the client's CVar defaults
     float groundDistance = 70.0f;
+    bool stats = false;
+    float flySpeed = 0.0f; // --fly: yards per second along the view direction (automated streaming tests)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -109,6 +112,8 @@ int main(int argc, char** argv) {
         }
         else if (a == "--ground-density") groundDensity = static_cast<std::uint32_t>(std::stoul(next()));
         else if (a == "--ground-dist") groundDistance = std::stof(next());
+        else if (a == "--stats") stats = true;
+        else if (a == "--fly") flySpeed = std::stof(next());
         else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
         else return usage();
     }
@@ -149,7 +154,8 @@ int main(int argc, char** argv) {
                                                    randomTable ? *randomTable : ow::core::fallbackRandomTable());
         world->timeOfDay = timeOfDay;
         world->setGroundEffects(groundDensity == 0 ? 0 : std::clamp(groundDensity, 16u, 256u), groundDistance);
-        auto loaded = world->loadAround(mapName, camera.position.x, camera.position.y, radius);
+        world->setStreamDistance(radius * ow::formats::kTileSize);
+        auto loaded = world->loadAround(mapName, camera.position.x, camera.position.y);
         if (!loaded) {
             ow::log::error("{}", loaded.error());
             return 1;
@@ -160,6 +166,7 @@ int main(int argc, char** argv) {
     const auto start = std::chrono::steady_clock::now();
     auto last = start, lastReport = start;
     std::uint64_t framesSinceReport = 0;
+    std::vector<float> frameTimes; // ms, for --stats
     bool running = true;
     while (running) {
         SDL_Event e;
@@ -173,7 +180,12 @@ int main(int argc, char** argv) {
         const float t = std::chrono::duration<float>(now - start).count();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
-        if (world) updateCamera(camera, dt, window.get());
+        if (stats && (*renderer)->frameIndex() >= 10) frameTimes.push_back(dt * 1000.0f); // skip warm-up
+        if (world) {
+            updateCamera(camera, dt, window.get());
+            if (flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * flySpeed * dt);
+            world->update(camera.position);
+        }
 
         if (maxFrames && !screenshot.empty() && (*renderer)->frameIndex() + 1 == *maxFrames)
             (*renderer)->requestScreenshot(screenshot);
@@ -191,6 +203,15 @@ int main(int argc, char** argv) {
             framesSinceReport = 0;
         }
         if (maxFrames && (*renderer)->frameIndex() >= *maxFrames) running = false;
+    }
+    if (stats && !frameTimes.empty()) {
+        std::vector<float> sorted = frameTimes;
+        std::ranges::sort(sorted);
+        double sum = 0.0;
+        for (const float f : sorted) sum += f;
+        const auto pct = [&](double p) { return sorted[std::min(sorted.size() - 1, static_cast<std::size_t>(p * sorted.size()))]; };
+        ow::log::info("frame time over {} frames: avg {:.2f} ms, p50 {:.2f}, p99 {:.2f}, max {:.2f}", sorted.size(),
+                      sum / static_cast<double>(sorted.size()), pct(0.5), pct(0.99), sorted.back());
     }
     const auto issues = (*renderer)->device().validationIssues();
     ow::log::info("exiting after {} frames, {} validation issue(s)", (*renderer)->frameIndex(), issues);

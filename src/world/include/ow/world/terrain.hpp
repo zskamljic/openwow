@@ -28,6 +28,8 @@ public:
     ~TerrainRenderer();
 
     std::expected<void, std::string> addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader);
+    // Frees the tile's GPU resources: the caller makes sure no frame in flight still uses them.
+    void removeTile(int tx, int ty);
     void draw(const gx::FrameContext& frame, const Camera& camera) const;
     std::size_t tileCount() const { return m_tiles.size(); }
 

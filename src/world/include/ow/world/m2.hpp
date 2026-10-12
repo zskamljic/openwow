@@ -31,7 +31,11 @@ struct DoodadInstance {
     std::string model;
     glm::dvec3 position{0.0};
     glm::mat3 rotationScale{1.0f};
+    std::uint64_t owner = 0; // M2Renderer::remove() key; see wmoDoodadOwner()
 };
+
+// Owner key of the doodads placed by a WMO (MODF uniqueId); ADT doodads use their MDDF uniqueId.
+constexpr std::uint64_t wmoDoodadOwner(std::uint32_t wmoUniqueId) { return (std::uint64_t{1} << 32) | wmoUniqueId; }
 
 class M2Renderer {
 public:
@@ -41,6 +45,8 @@ public:
 
     void addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader);
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);
+    // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). Models stay cached.
+    void remove(std::uint64_t owner);
     // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive).
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent, bool outdoor = true) const;
@@ -57,6 +63,7 @@ private:
         glm::dvec3 centre;
         double radius;
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
+        std::uint64_t owner;
     };
     const Model* model(const std::string& path, gx::Uploader& uploader);
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);

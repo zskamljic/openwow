@@ -173,7 +173,7 @@ const M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     const Model* m = model(d.model, uploader);
     if (!m) return;
-    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor};
+    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner};
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
@@ -185,8 +185,13 @@ void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> plac
     for (const auto& p : placements) {
         if (!m_placedIds.insert(p.uniqueId).second) continue;
         const auto placement = placementToWorld(p.position, p.rotation);
-        add({p.model, placement.position, placement.rotation * p.scale}, true, uploader);
+        add({p.model, placement.position, placement.rotation * p.scale, p.uniqueId}, true, uploader);
     }
+}
+
+void M2Renderer::remove(std::uint64_t owner) {
+    std::erase_if(m_instances, [&](const Instance& i) { return i.owner == owner; });
+    if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
 }
 
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
@@ -204,6 +209,8 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
     for (const auto& inst : m_instances) {
         if (inst.outdoor && !outdoor) continue;
         if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) continue;
+        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
+            continue;
         pc.model = glm::mat4(inst.rotationScale);
         pc.model[3] = glm::vec4(glm::vec3(inst.position - camera.position), 1.0f);
         bool bound = false;

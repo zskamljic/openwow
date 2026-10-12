@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <deque>
 #include <mutex>
 #include <ranges>
 #include <unordered_map>
@@ -110,7 +111,14 @@ struct FileSystem::Index {
     mutable std::unordered_map<std::string, Entry> entries; // key: lower-case, backslashes
 };
 
-FileSystem::FileSystem() : m_index(std::make_unique<Index>()) {}
+struct FileSystem::Prefetch {
+    std::mutex mutex;
+    std::unordered_map<std::string, std::vector<std::uint8_t>> files; // key: lower-case, backslashes
+    std::deque<std::string> order;                                     // insertion order, for eviction
+    std::size_t bytes = 0;
+};
+
+FileSystem::FileSystem() : m_index(std::make_unique<Index>()), m_prefetch(std::make_unique<Prefetch>()) {}
 FileSystem::~FileSystem() = default;
 FileSystem::FileSystem(FileSystem&&) noexcept = default;
 FileSystem& FileSystem::operator=(FileSystem&&) noexcept = default;
@@ -214,6 +222,46 @@ bool FileSystem::exists(std::string_view path) const {
 
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::read(std::string_view path) const {
     const auto name = normalize(path);
+    {
+        std::scoped_lock lock(m_prefetch->mutex);
+        if (auto it = m_prefetch->files.find(lowercase(name)); it != m_prefetch->files.end()) {
+            auto data = std::move(it->second);
+            m_prefetch->bytes -= data.size();
+            m_prefetch->files.erase(it); // its `order` entry is skipped when it comes up
+            return data;
+        }
+    }
+    return readArchives(name);
+}
+
+void FileSystem::prefetch(std::string_view path) const {
+    const auto name = normalize(path);
+    {
+        std::scoped_lock lock(m_prefetch->mutex);
+        if (m_prefetch->files.contains(lowercase(name))) return;
+    }
+    if (auto data = readArchives(name)) keep(name, std::move(*data));
+}
+
+void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) const {
+    if (bytes.size() > kPrefetchBudget / 4) return;
+    auto key = lowercase(normalize(path));
+    std::scoped_lock lock(m_prefetch->mutex);
+    if (m_prefetch->files.contains(key)) return;
+    auto& p = *m_prefetch;
+    while (p.bytes + bytes.size() > kPrefetchBudget && !p.order.empty()) {
+        if (auto it = p.files.find(p.order.front()); it != p.files.end()) {
+            p.bytes -= it->second.size();
+            p.files.erase(it);
+        }
+        p.order.pop_front();
+    }
+    p.bytes += bytes.size();
+    p.order.push_back(key);
+    p.files.try_emplace(std::move(key), std::move(bytes));
+}
+
+std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(const std::string& name) const {
     const auto& entries = index().entries;
     if (auto it = entries.find(lowercase(name)); it != entries.end()) {
         if (auto data = m_archives[it->second.archive]->read(name)) return data;

@@ -44,6 +44,14 @@ public:
     [[nodiscard]] bool exists(std::string_view path) const;
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, ReadError> read(std::string_view path) const;
 
+    // Reads (and decompresses) `path` now, typically on a loader thread, and keeps the bytes until
+    // the next read() of the same path takes them. The cache is bounded (kPrefetchBudget, oldest
+    // dropped first), so prefetching a file nobody reads only costs the work. Thread-safe.
+    void prefetch(std::string_view path) const;
+    // Same, for bytes the caller already read (e.g. to parse them on the loader thread).
+    void keep(std::string_view path, std::vector<std::uint8_t> bytes) const;
+    static constexpr std::size_t kPrefetchBudget = 256u << 20;
+
     // Calls `fn` once per unique file name matching `mask` (wildcards * and ?)
     // across all archives' internal listfiles. Order is unspecified.
     //
@@ -63,10 +71,13 @@ public:
 
 private:
     struct Index;
+    struct Prefetch;
     const Index& index() const;
+    std::expected<std::vector<std::uint8_t>, ReadError> readArchives(const std::string& name) const;
 
     std::vector<std::unique_ptr<Archive>> m_archives; // index 0 = lowest priority
     std::unique_ptr<Index> m_index;                   // built lazily; reset by mount()
+    std::unique_ptr<Prefetch> m_prefetch;
 };
 
 // The archive names, relative to Data/, in mount order (lowest priority first)

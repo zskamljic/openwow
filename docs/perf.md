@@ -6,3 +6,10 @@ resolution, settings, and for both clients avg/p1/p99 frame time and CPU/GPU tim
 | Date | Commit | Scene | Original (avg / p99 ms) | openwow (avg / p99 ms) | Notes |
 |---|---|---|---|---|---|
 | 2026-10-11 | T-0034 | Northshire (-8990,-100,95) yaw -40, 9 tiles: terrain, 27 WMOs, 13 564 doodads | not yet measured | 620 fps uncapped (1.6 ms avg), 1920×1080, RTX 2070, release | one draw per batch per instance, distance culling only |
+| 2026-10-12 | T-0036 before culling | Northshire (-8990,-100,95) yaw -40, 9 tiles | not yet measured | 1.76 / p99 2.82 | release, 1920×1080, RTX 2070, `--novsync --stats --frames 600` |
+| 2026-10-12 | T-0036 before culling | Stormwind canal (-8740,740,109.7) yaw 180 | not yet measured | 2.28 / p99 3.15 | same |
+| 2026-10-12 | T-0036 before culling | Ironforge forge (-4890,-1000,519.6) yaw 315 | not yet measured | 2.42 / p99 6.22 | same |
+| 2026-10-12 | T-0036 | Northshire, same camera | not yet measured | 0.80 / p99 1.70 | frustum culling per terrain chunk, WMO instance + group, M2 instance |
+| 2026-10-12 | T-0036 | Stormwind canal, same camera | not yet measured | 0.72 / p99 1.14 | same |
+| 2026-10-12 | T-0036 | Ironforge forge, same camera | not yet measured | 0.43 / p99 0.89 | same |
+| 2026-10-12 | T-0036 | streaming: `--pos -8950 -132 200 --yaw 0 --fly 200`, 1280×720 | not yet measured | 1.18 / p99 1.91, max 24.5 | worst tile add 23 ms (new WMOs + Crystal Lake liquid textures) after worker prefetch; 88 ms before |

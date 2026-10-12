@@ -92,6 +92,7 @@ struct LiquidRenderer::Mesh {
     };
     glm::dvec3 origin{0.0};
     bool wmo = false; // drawn as WMO water (see liquid.frag)
+    std::uint32_t owner = 0; // tile (ty * 64 + tx) for ADT meshes, WMO uniqueId for WMO meshes
     gx::Buffer vertices, indices;
     std::vector<Draw> draws;
 };
@@ -152,6 +153,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
     if (adt.liquids.empty()) return;
     auto mesh = std::make_unique<Mesh>();
     mesh->origin = {(32.0 - ty) * formats::kTileSize, (32.0 - tx) * formats::kTileSize, 0.0};
+    mesh->owner = static_cast<std::uint32_t>(ty * 64 + tx);
 
     // Group by type so each tile needs one draw per liquid type.
     std::map<std::uint32_t, std::vector<const formats::AdtLiquid*>> byType;
@@ -208,8 +210,17 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
 // orig: CMapObjGroup liquid geometry @ 0x7A7CC0 (vertices) and 0x7A7920 (cells); see
 // docs/re/liquids.md#wmo-liquids-mliq. Cells flagged 0x80 are clipped against portals there
 // (0x7A7F60); we draw them whole.
+void LiquidRenderer::removeTile(int tx, int ty) {
+    const auto owner = static_cast<std::uint32_t>(ty * 64 + tx);
+    std::erase_if(m_meshes, [&](const std::unique_ptr<Mesh>& m) { return !m->wmo && m->owner == owner; });
+}
+
+void LiquidRenderer::removeWmo(std::uint32_t owner) {
+    std::erase_if(m_meshes, [&](const std::unique_ptr<Mesh>& m) { return m->wmo && m->owner == owner; });
+}
+
 void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t typeId, const glm::dvec3& position,
-                                  const glm::mat3& rotation, gx::Uploader& uploader) {
+                                  const glm::mat3& rotation, std::uint32_t owner, gx::Uploader& uploader) {
     if (liquid.tiles.empty()) return;
     animation(typeId, uploader);
     const auto& type = m_types.find(typeId);
@@ -217,6 +228,7 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
     auto mesh = std::make_unique<Mesh>();
     mesh->origin = position;
     mesh->wmo = true;
+    mesh->owner = owner;
 
     std::vector<Vertex> vertices;
     vertices.reserve(liquid.heights.size());
