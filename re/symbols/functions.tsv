@@ -2494,6 +2494,21 @@ address	name	status	signature	reimpl	notes
 0x0074FC20	Script_CombatLogAdvanceEntry	named	void __cdecl(void* L)		Lua registration entry "CombatLogAdvanceEntry"; table 0x00adb8e0
 0x0074FF70	Script_CombatLogAddFilter	named	void __cdecl(void* L)		Lua registration entry "CombatLogAddFilter"; table 0x00adb8e0
 0x00751120	Script_CombatLogClearEntries	named	void __cdecl(void* L)		Lua registration entry "CombatLogClearEntries"; table 0x00adb8e0
+0x00766320	ConsoleVar_ValidateConfigPath	understood	void __cdecl(void*)		walks a WTF path, checks each level; source .\ConsoleVar.cpp
+0x00766400	ConsoleVar_ParseConfigFile	understood	int __cdecl(SFile* f)		reads whole file, skips UTF-8 BOM EF BB BF, splits on CRLF (DAT_009f15f0), applies lines starting 'SET ' (DAT_00a3854c); .\ConsoleVar.cpp:0x11e
+0x00766530	ConsoleVar_LoadConfig	understood	int __cdecl(char* name)		tries name, then 'WTF\\%s'; .\ConsoleVar.cpp
+0x00766640	ConsoleVar_WriteCVarLine	understood	bool __cdecl(char* name, char* value, SFile* f)		sprintf(buf, "SET %s \"%s\"\n", name, value) at 0x00a38570, then SFileWriteFile
+0x00767030	ConsoleVar_WalkForSave	understood	int __cdecl(uint group, uint exclude, bool cb(char*,char*,void*), void* ctx)		the config walker: requires flag bit0 set, bit31 clear, (flags&0x30)==group and (exclude&flags)==0; docs/re/cvars.md
+0x007670E0	ConsoleVar_SaveGroup	understood	void __cdecl(SFile* f, uint group, uint exclude)		ConsoleVar_WalkForSave(group, exclude, ConsoleVar_WriteCVarLine, f)
+0x00767100	ConsoleVar_SaveConfig	understood	int __cdecl(void)		no-op unless dirty (DAT_00ca19f8); writes WTF\\<DAT_00ca19f4> with group 0
+0x007671A0	ConsoleVar_WalkForCallback	understood	void __cdecl(void*, void*, uint group, uint exclude)		ConsoleVar_WalkForSave with ConsoleVar_WriteCVarLine replaced by FUN_007666b0
+0x00767220	Script_Command_cvarlist	named	void __cdecl(void* L)		console command cvarlist
+0x00767840	Script_Command_cvar_reset	named	void __cdecl(void* L)		console command cvar_reset: set a CVar to its startup value
+0x007678F0	Script_Command_cvar_default	named	void __cdecl(void* L)		console command cvar_default: set a CVar to its coded default value
+0x00767FC0	ConsoleVar_Register	understood	CVar* __cdecl(char* name, char* desc, uint flags, void* storage, cb callback, uint type, char a7, uint a8, char a9)		the CVar registration function. flags arg supplies bits 4-5 only (save group); bit0 always set, bit31 from a7==0, bit7 from a9. struct: +0x00 hash, +0x14 name, +0x18 type, +0x1c flags, +0x28 value, +0x40/+0x58 reset+default, +0x68 callback. docs/re/cvars.md
+0x007681F0	Script_Command_cvar	named	void __cdecl(void* L)		console command 'cvar': set the value of a CVar; registered at DAT_00a385e0
+0x00768340	ConsoleVar_SetConfigFile	understood	void __cdecl(char* name)		DAT_00ca19f4 = name, DAT_00ca19f9 = 1, registers the cvar console commands and loads
+0x0076ED20	ConsoleVar_StrCopyBounded	understood	int __cdecl(char* dst, char* src, int maxlen)		strlcpy-style bounded copy; 0x7fffffff means unbounded
 0x00793D20	CMapObj_UpdateGroupLiquids	named	void __cdecl()		per visible group: resolves LiquidType (unknown → 1, "WMO: Liquid type [%d] not found"), interior water → 17 unless LiquidType flag 0x200, builds CMeshGeomFactory_Liquid + CClientEnvironment_Liquid; docs/re/liquids.md#wmo-liquids-mliq
 0x0079B870	Liquid_GetDepthTable	named	uint8_t* __cdecl(int liquidType)		depth lookup table (0x00ADFBB4[LiquidType int 0]) for LiquidMaterial vertex format 0/2, else null
 0x007A7920	CMapObjGroup_BuildLiquidIndices	understood	void __cdecl(CMapObjGroup* g, void* lod, uint16_t** out, int base)	ow::world::LiquidRenderer::addWmoLiquid	triangle strips over MLIQ cells with (t&0xF)!=0xF and !(t&0x80)

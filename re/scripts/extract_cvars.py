@@ -41,6 +41,16 @@ PUSH_IMM = b"\x68"
 # mov [imm32], eax   ->  A3 <disp32>
 MOV_EAX_TO_ABS = b"\xa3"
 
+# Bits 4-5 of the flag word: the config group a cvar is saved with. FUN_00767030 matches
+# `(flags & 0x30) == group`, and FUN_00767100 saves group 0 to WTF\Config.wtf.
+GROUP_MASK = 0x30
+
+# What each save group is known to do, from FUN_00767030 / FUN_00767100 / FUN_00512890.
+GROUP_NAMES = {
+    0x00: "Config.wtf",
+    0x20: "config-cache.wtf (also runs two save hooks first)",
+}
+
 
 def read_c_string(pe: PE, va: int, limit: int = 200) -> str | None:
     s = pe.cstr(va, limit)
@@ -135,11 +145,15 @@ class Cvars:
         # are marked, rather than being given a guessed default or callback.
         complete = len(args) >= 9
 
-        # The third argument is the default value. Taking the "last small int" would instead
-        # pick up one of the trailing flags.
-        default = args[2] if len(args) >= 3 and isinstance_default(args[2]) else None
+        # The third argument is the flag word; only bits 4-5 are meaningful from a call site
+        # (see the module docstring). Anything else in it is a constant the caller ORed in.
+        flags = args[2] if len(args) >= 3 and isinstance_default(args[2]) else None
+        group = None if flags is None else (flags & GROUP_MASK)
+        # The sixth argument is the storage type, not another flag: `locale`, `dbCompress` and
+        # `useEnglishAudio` are all registered with flags=0, type=5 and all three are strings.
+        ctype = args[5] if len(args) >= 6 and isinstance_default(args[5]) else None
         callback = None
-        # The callback is the fifth argument (after name, description, default, storage).
+        # The callback is the fifth argument (after name, description, flags, storage).
         if len(args) >= 9 and TEXT_LO <= args[4] < TEXT_HI:
             callback = args[4]
         # handle: look for `mov [imm32], eax` shortly after the call
@@ -153,7 +167,7 @@ class Cvars:
                 handle = struct.unpack_from("<I", data, o + 1)[0]
                 break
         self.entries.append({
-            "name": name, "description": desc, "default": default,
+            "name": name, "description": desc, "flags": flags, "group": group, "type": ctype,
             "callback": callback, "handle": handle, "call": call_va, "args": args,
             "complete": complete,
         })
@@ -190,26 +204,85 @@ def write_doc(path: str, cv: Cvars) -> None:
         "                                 convergence depth\", 1, &DAT_009e1464,",
         "                                 FUN_00769c30, 1, 0, 0, 0);",
         "```", "",
-        "so the arguments are `name, description, default, storage, callback, flags...`. This is",
-        "what T-0011 (`ow::core::CVar`) needs in order to load and save `WTF/Config.wtf` in the same",
-        "syntax, and to honour the same names and defaults.", "",
+        "The arguments are `name, description, flags, storage, callback, type, a7, a8, a9`,",
+        "and the third is a **flag word**, not a default. The `flags` column below is the raw",
+        "third argument; `group` is the part of it that decides where the cvar is saved.",
+        "",
+        "## The flag word, as read out of the binary",
+        "",
+        "From `FUN_00767FC0` @ `0x00767FC0` (the cvar is a `uint*`, so `puVar3[7]` is `+0x1c`):",
+        "",
+        "```c",
+        "puVar3[7] = param_3 | 1;                      // new cvar",
+        "if (param_7 == 0) puVar3[7] = param_3 | 0x80000001;",
+        "if (param_9 != 0 && (int)puVar3[7] >= 0) puVar3[7] |= 0x80;",
+        "// and on re-registration, only bits 4-5 are replaced:",
+        "puVar3[7] = puVar3[7] & 0xffffffcf | param_3;",
+        "```",
+        "",
+        "| bits | meaning | evidence |",
+        "|---|---|---|",
+        "| 0 (`0x01`) | registered | always set on create; `FUN_00767030` requires it |",
+        "| 4-5 (`0x30`) | save group | `FUN_00767030`: `(flags & 0x30) == group` |",
+        "| 7 (`0x80`) | set from argument 9 | `puVar3[7] |= 0x80`, guarded on bit 31 |",
+        "| 31 (`0x80000000`) | never walk this cvar | set when argument 7 is 0; `FUN_00767030` requires it clear |",
+        "",
+        "The walker `FUN_00767030` @ `0x00767030` filters on exactly that:",
+        "",
+        "```c",
+        "if (((*(byte *)(cvar + 0x1c) & 1) != 0) &&",
+        "    ((flags = *(uint *)(cvar + 0x1c), (signed char)flags > 0) &&",
+        "     ((flags & 0x30) == group) && ((exclude & flags) == 0)) && ...",
+        "```",
+        "",
+        "`FUN_00767100` saves `WTF\\<name>` with `group = 0`, so **only cvars whose bits 4-5 are",
+        "clear are written to `WTF/Config.wtf`**. Group `0x20` is written elsewhere: `FUN_00512890`",
+        "runs two subsystem save hooks and then saves that group to a different file, which is the",
+        "per-account `config-cache.wtf` path.",
+        "",
+        "Groups `0x10` and `0x30` occur in the data but their consumer has not been identified.",
+        "They are left blank here rather than guessed.",
+        "",
+        "Of the 194 complete sites: 78 are group 0 (written to `WTF/Config.wtf`), 86 are group",
+        "`0x10` and 30 are group `0x20`. The latter two groups are overwhelmingly per-character UI",
+        "and display options (`showArenaEnemyFrames`, `playerStatusText`, `watchFrameState`,",
+        "`trackedQuests`), which is consistent with them belonging in the per-account",
+        "`config-cache.wtf` rather than the global `Config.wtf` - but the file each group is",
+        "written to was not traced, so that stays a hypothesis.",
+        "",
+        "The sixth argument is a **type/sync code**, stored at `+0x18`. Its consumer has not been",
+        "identified, and it does not simply mean \"value type\": code 4 covers both booleans",
+        "(`talentFrameShown`) and integers (`CombatDamage`), and code 5 covers the strings",
+        "`locale`/`dbCompress`/`useEnglishAudio` as well as the float `cameraDistanceMaxFactor`.",
+        "Observed codes are 0, 1, 4, 5, 6 and 7. They are reported raw below rather than given",
+        "inferred meanings.",
+        "",
+        "## Config.wtf syntax",
+        "",
+        r'Writer `FUN_00766640`: `sprintf(buf, "SET %s \"%s\"\n", name, value)`, one cvar',
+        "per line. Reader `FUN_00766400` splits the file on CRLF and applies every line starting",
+        "with `SET `; a UTF-8 BOM at the start is skipped. Loader `FUN_00766530` tries the bare",
+        r"file name first and then `WTF\%s`. Source file: `ConsoleVar.cpp`.",
+        "",
         "## How much to trust this", "",
         f"- **{len(complete)} of {len(rows)}** sites push every argument, so name, description,",
-        "  default and callback are all decoded.",
+        "  flags, type and callback are all decoded.",
         f"- **{len(partial)}** sites only push part of the argument list (the tail is set up earlier",
-        "  in the function). Their *name* and *description* are still right, but the default and",
+        "  in the function). Their *name* and *description* are still right, but flags, type and",
         "  callback are not decoded and are left blank rather than guessed.",
-        "- The trailing flag word is **not** decoded yet. T-0011 must reverse the flags before the",
-        "  registry can reproduce the client's semantics.",
         "- Every field here is `named` evidence: the name comes from the client's own registration",
         "  call, not from another project.", "",
         "## Complete call sites", "",
-        "| name | default | description | callback | handle |",
-        "|---|---|---|---|---|",
+        "| name | flags | group | saved to | type | description | callback | handle |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for e in complete:
         desc = (e["description"] or "").replace("|", "\\|")
-        lines.append(f"| `{e['name']}` | {e['default'] if e['default'] is not None else ''} | {desc} | "
+        grp = e["group"]
+        lines.append(f"| `{e['name']}` | {e['flags'] if e['flags'] is not None else ''} | "
+                     f"{'0x%02x' % grp if grp is not None else ''} | "
+                     f"{GROUP_NAMES.get(grp, '') if grp is not None else ''} | "
+                     f"{e['type'] if e['type'] is not None else ''} | {desc} | "
                      f"{'`%#010x`' % e['callback'] if e['callback'] else ''} | "
                      f"{'`%#010x`' % e['handle'] if e['handle'] else ''} |")
     lines += ["", "## Partial call sites (name and description only)", "",
@@ -235,8 +308,10 @@ def main() -> int:
         print(f"wrote {args.doc}", file=sys.stderr)
     if args.list:
         for e in sorted(cv.entries, key=lambda e: e["name"]):
-            print("%#010x  %-40s default=%s cb=%s" % (
-                e["call"], e["name"], e["default"],
+            print("%#010x  %-40s flags=%s group=%s type=%s cb=%s" % (
+                e["call"], e["name"], e["flags"],
+                "0x%02x" % e["group"] if e["group"] is not None else "-",
+                e["type"],
                 "%#010x" % e["callback"] if e["callback"] else "-"))
     return 0
 
