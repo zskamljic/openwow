@@ -279,6 +279,7 @@ address	name	status	signature	reimpl	notes
 0x004A7B00	Script_GetAnimations	named	void __cdecl(void* L)		Lua registration entry "GetAnimations"; table 0x00ac1ab8
 0x004A7BF0	Script_CreateControlPoint	named	void __cdecl(void* L)		Lua registration entry "CreateControlPoint"; table 0x00ac1a74
 0x004A7E00	Script_CreateAnimation	named	void __cdecl(void* L)		Lua registration entry "CreateAnimation"; table 0x00ac1ab8
+0x004A81B0	Client_GetTimeManager	guess	void* __cdecl(void)		returns the time-manager singleton; *(float*)(obj+0x2E4) is time of day in hours, which is what Script_GetTimeVisible returns. Confirmed at 0x009739B0
 0x004A8240	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1ab8
 0x004A8290	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1ab8
 0x004A8340	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8
@@ -2201,6 +2202,7 @@ address	name	status	signature	reimpl	notes
 0x005FC920	Script_PitchDownStart	named	void __cdecl(void* L)		Lua registration entry "PitchDownStart"; also registered as "VehicleAimDownStart"; table 0x00ad1938
 0x005FCC10	Script_MouselookStart	named	void __cdecl(void* L)		Lua registration entry "MouselookStart"; table 0x00ad1938
 0x005FD550	Script_SetMouselookOverrideBinding	named	void __cdecl(void* L)		Lua registration entry "SetMouselookOverrideBinding"; table 0x00ad1938
+0x005FE800	Math_Sincosf	understood	void __cdecl(float x, float* sinOut, float* cosOut)		x87 sincos; called as sincosf(x, &sin, &cos). Args confirmed in disasm at 0x007EF080-0x007EF103 (the last PUSH before the call is overwritten by FSTP [ESP] with the angle)
 0x005FF080	Script_MoveViewInStart	named	void __cdecl(void* L)		Lua registration entry "MoveViewInStart"; table 0x00ad2060
 0x005FF0A0	Script_MoveViewInStop	named	void __cdecl(void* L)		Lua registration entry "MoveViewInStop"; table 0x00ad2060
 0x005FF0D0	Script_MoveViewOutStart	named	void __cdecl(void* L)		Lua registration entry "MoveViewOutStart"; table 0x00ad2060
@@ -2576,6 +2578,9 @@ address	name	status	signature	reimpl	notes
 0x007DC910	Script_VoiceIsDisabledByClient	named	void __cdecl(void* L)		Lua registration entry "VoiceIsDisabledByClient"; table 0x00af29c0
 0x007DEEF0	Script_GetVoiceSessionMemberInfoBySessionID	named	void __cdecl(void* L)		Lua registration entry "GetVoiceSessionMemberInfoBySessionID"; table 0x00af29c0
 0x007DF0B0	Script_UnitIsTalking	named	void __cdecl(void* L)		Lua registration entry "UnitIsTalking"; table 0x00af29c0
+0x007ED3B0	LightBand_Interpolate	understood	float __thiscall(float key)		binary search over a sorted key/value table: clamps the key to [0,1] then walks keys at ptr+0x0C/+0x10/... counting intervals. This is the LightIntBand/LightFloatBand keyframe evaluator (16 keys, 16 values per band). docs/re/lighting.md
+0x007EECC0	Sky_UpdateSunMoonPosition	understood	void __cdecl(void)		per-frame sun/moon update. Computes angle = 0.32f * LightBand_Interpolate(), then shape(s)=1-(6-4s)*s*s with the sign taken from cos(angle), for three angles (a, a-0.5, a'), normalises to length 12 and stores g_sunPosition = g_sunAnchor + n. Constants 0.00A1E8D4=0.32, 0x009E8CF8=6, 0x009E8D2C=4, 0x00A1047C=12, 0x009E2EC4=0.5. Component order NOT yet settled (see docs/re/lighting.md); docs/re/lighting.md
+0x007F2790	Sky_Init	named	void __cdecl(void* renderer)		sky/sun/moon init; sole caller is FUN_007BFCE0. Loads Textures\sunCenter.blp (0x00A41B90) and Textures\moon.blp, sets the sun/moon size globals. Not the per-frame update - that is Sky_UpdateSunMoonPosition
 0x007FDCD0	Script_SpellIsTargeting	named	void __cdecl(void* L)		Lua registration entry "SpellIsTargeting"; table 0x00af51c8
 0x007FDD10	Script_SpellCanTargetItem	named	void __cdecl(void* L)		Lua registration entry "SpellCanTargetItem"; table 0x00af51c8
 0x007FDD60	Script_SpellCanTargetGlyph	named	void __cdecl(void* L)		Lua registration entry "SpellCanTargetGlyph"; table 0x00af51c8

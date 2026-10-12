@@ -42,9 +42,42 @@ Local lights get full weight inside their inner radius and fade linearly to 0 at
 capped so they sum to ≤ 1, and the default light takes the remainder. Keyframes interpolate linearly around a
 circular day. Shading: `tex × min(ambient + direct × max(n·l, 0), 1)`. Shadowed terrain × 0.695.
 
+## Sun and moon direction
+
+The per-frame sun/moon update is **`Sky_UpdateSunMoonPosition` (`FUN_007EECC0`)**. It runs every frame
+(it is the reader of the `sunCenter.blp` / `moon.blp` globals) and does this:
+
+```
+angle = 0.32f * LightBand_Interpolate()          // 0x00A1E8D4 = 0.32
+shape(s) = 1 - (6.0f - 4.0f*s) * s * s           // 0x009E8CF8 = 6.0, 0x009E8D2C = 4.0
+h(t) = shape(sin(t)), negated when cos(t) < 0    // the sign test is TEST byte [cos],BL / JZ / FCHS
+
+dir = (h1, h2*T, h3)                             // component order not yet settled
+g_sunPosition = g_sunAnchor + dir * (12.0f / |dir|)   // 0x00A1047C = 12.0
+```
+
+**The angle is not read from the clock.** `LightBand_Interpolate` (`FUN_007ED3B0`) is the
+LightIntBand/LightFloatBand keyframe evaluator: it clamps its input to [0,1] and binary-searches a
+sorted key table (16 keys, 16 values per band — exactly the LightIntBand record shape). So the sun's
+position is driven by a **light-band component**, i.e. the client's sun direction is a function of the
+very colours in LightIntBand. That is the single most useful thing learned here: any change to the
+sun's apparent path has to be driven by band data, not by a clock, and openwow's
+`approximateSunDirection(t)` — a pure function of time — is structurally the wrong shape.
+
+Three angles are evaluated, at `a`, `a - 0.5` and a second `a'` (the moon's), each producing an `h`,
+and the three are combined into one normalised vector.
+
+**Left to do (one disassembly range):** read `0x007EF080`–`0x007EF170` and settle which `h` is which
+component and what `T` (the value at `[EBP-0x4]`) is. The Ghidra decompilation of this region is
+**wrong** — it reuses four stack slots (`[EBP-0x14]`, `[-0x10]`, `[-0xC]`, `[-0x8]`) across the sun and
+moon halves, so the named locals in the decompilation do not correspond one-to-one with the real
+values. The disassembly does, and shows `sincosf` writing sin to `[EBP-0x14]` and cos to `[EBP-0x10]`
+for the first call and to `[EBP-0x14]`/`[EBP-0x8]` for the second. Do not trust the decompiler here.
+
 ## Not yet verified (T-0039)
-- **Sun direction**: `approximateSunDirection()` is a guess (rises east at 06:00, about 60° at noon, sets west).
-  The original's sun path (and whether direct light is dimmed at night) still has to be reverse-engineered.
+- **Sun direction**: `approximateSunDirection()` is still a guess, but it is no longer a blind one — see
+  [Sun and moon direction](#sun-and-moon-direction) below for the function, the constants and the one
+  step that is left.
 - How the original combines overlapping lights (ordering, caps).
 - The sky dome's band elevations (`sky.frag` stops), clouds, the LightSkybox M2 skyboxes, stars, and the moon.
 - Exact first-person camera matching (the original's first-person camera looked straight down; `MoveViewUpStart`
