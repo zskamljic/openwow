@@ -1,0 +1,191 @@
+#pragma once
+
+// The client's console-variable system: the registry behind WTF/Config.wtf and the per-account
+// config-cache.wtf, and the source of the names, defaults and flags in docs/re/cvars.md.
+//
+// orig: ConsoleVar_Register @ 0x00767FC0, ConsoleVar_WalkForSave @ 0x00767030,
+//       ConsoleVar_SaveConfig @ 0x00767100, ConsoleVar_ParseConfigFile @ 0x00766400,
+//       ConsoleVar_WriteCVarLine @ 0x00766640 (see docs/re/cvars.md).
+//
+// The file syntax is exactly `SET <name> "<value>"`, one per line:
+//
+//     orig: FUN_0076f070(buf, 0x104, "SET %s \"%s\"\n", name, value)  @ 0x00766640
+//
+// The original keeps every value as a string and converts on read, so we do too: it keeps one
+// canonical spelling for the file and avoids a float/int round trip that would change the text.
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <span>
+#include <utility>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ow::core {
+
+// Bits of the original's flag word (cvar + 0x1C).
+//
+// A new cvar is registered as `flags = arg3 | 1`; re-registering one only replaces bits 4-5,
+// `flags = flags & 0xffffffcf | arg3`, so those are the only bits a call site can meaningfully
+// supply. Bit 31 comes from the 7th argument being 0, bit 7 from the 9th being non-zero.
+inline constexpr std::uint32_t kCVarRegistered = 1u << 0;
+inline constexpr std::uint32_t kCVarNoSave = 1u << 31;
+inline constexpr std::uint32_t kCVarHidden = 1u << 7;
+inline constexpr std::uint32_t kCVarGroupMask = 0x30;
+inline constexpr int kCVarGroupShift = 4;
+
+// Bit 1 (0x02) is tested on the change path in ConsoleVar_ApplyValue @ 0x007668C0:
+//
+//     if (*(byte *)(cvar + 0x1c) & 2) { FUN_0047cf80(value); DAT_00ca19f8 = 1; return 1; }
+//
+// so a cvar with this bit has its changes written through to its storage variable and marks the
+// config file dirty (DAT_00ca19f8). Where the bit is first set was not traced, so we do not set
+// it ourselves and mark the file dirty on any change instead: writing more often than the
+// original is harmless, writing less often would lose settings.
+
+// The save group written to WTF/Config.wtf. The other two groups observed in the binary are
+// per-character and per-account settings; docs/re/cvars.md records which.
+inline constexpr std::uint32_t kCVarGroupConfig = 0x00;
+
+// Our value types. This is *not* the original's sixth argument: that code is a storage/sync class
+// (code 4 covers both booleans and integers), and its consumer was not identified. See
+// docs/re/cvars.md before assuming a correspondence.
+enum class CVarType {
+    String,
+    Bool,
+    Int,
+    Float,
+};
+
+[[nodiscard]] std::string_view toString(CVarType type) noexcept;
+
+class CVar;
+
+// Returning false rejects the change and leaves the old value in place, which is what the
+// original does: the callback's return value is passed on as the "rejected" flag
+// (orig: ConsoleVar_Register, `(*param_5)(cvar, value, value, param_8)`).
+using CVarCallback = std::function<bool(CVar& var, std::string_view value, void* userData)>;
+
+// One registered variable. Values live as a string; the typed accessors parse on demand.
+class CVar {
+public:
+    CVar(std::string name, std::string description, CVarType type, std::uint32_t flags)
+        : m_name(std::move(name)),
+          m_description(std::move(description)),
+          m_type(type),
+          m_flags(flags | kCVarRegistered) {}
+
+    [[nodiscard]] std::string_view name() const noexcept { return m_name; }
+    [[nodiscard]] std::string_view description() const noexcept { return m_description; }
+    [[nodiscard]] std::string_view value() const noexcept { return m_value; }
+    [[nodiscard]] CVarType type() const noexcept { return m_type; }
+    [[nodiscard]] std::uint32_t flags() const noexcept { return m_flags; }
+    [[nodiscard]] bool registered() const noexcept { return (m_flags & kCVarRegistered) != 0; }
+    [[nodiscard]] bool noSave() const noexcept { return (m_flags & kCVarNoSave) != 0; }
+    [[nodiscard]] bool hidden() const noexcept { return (m_flags & kCVarHidden) != 0; }
+    [[nodiscard]] std::uint32_t saveGroup() const noexcept {
+        return (m_flags & kCVarGroupMask) >> kCVarGroupShift;
+    }
+
+    // The original's filter in ConsoleVar_WalkForSave, expressed once:
+    // registered, bit 31 clear, and the save group must match the file being written.
+    [[nodiscard]] bool belongsInGroup(std::uint32_t group, std::uint32_t exclude = 0) const noexcept {
+        return registered() && !noSave() && saveGroup() == group && (exclude & m_flags) == 0;
+    }
+
+    [[nodiscard]] bool getBool() const noexcept;
+    [[nodiscard]] std::int32_t getInt() const noexcept;
+    [[nodiscard]] float getFloat() const noexcept;
+
+    // Original spelling: the Lua API and the client's own cvars use 0/1 for booleans.
+    void setRaw(std::string_view v) { m_value.assign(v); }
+
+    void setCallback(CVarCallback callback, void* userData) {
+        m_callback = std::move(callback);
+        m_userData = userData;
+    }
+    // Runs the change callback. False means the caller must not apply the value.
+    [[nodiscard]] bool acceptChange(std::string_view value) const {
+        return !m_callback || m_callback(const_cast<CVar&>(*this), value, m_userData);
+    }
+    // Re-registration replaces only the save group, orig: `flags & 0xffffffcf | arg3`.
+    void reRegister(std::uint32_t flags) noexcept {
+        m_flags = (m_flags & ~kCVarGroupMask) | (flags & kCVarGroupMask);
+    }
+
+private:
+    std::string m_name;
+    std::string m_description;
+    std::string m_value;
+    CVarType m_type;
+    std::uint32_t m_flags;
+    CVarCallback m_callback;
+    void* m_userData = nullptr;
+};
+
+class CVarRegistry {
+public:
+    // Registers a variable. Re-registering an existing name keeps the current value and only
+    // replaces bits 4-5, matching `flags & 0xffffffcf | arg3`.
+    CVar& add(std::string name, std::string description, CVarType type, std::uint32_t flags = 0,
+              CVarCallback callback = {}, void* userData = nullptr);
+
+    [[nodiscard]] CVar* find(std::string_view name);
+    [[nodiscard]] const CVar* find(std::string_view name) const;
+    [[nodiscard]] std::size_t size() const noexcept { return m_order.size(); }
+    [[nodiscard]] bool contains(std::string_view name) const { return find(name) != nullptr; }
+
+    // Typed setters. Each formats the value the way the client writes it, then goes through
+    // set(), so callbacks and the dirty flag behave the same for every type.
+    bool setBool(std::string_view name, bool value);
+    bool setInt(std::string_view name, std::int32_t value);
+    bool setFloat(std::string_view name, float value);
+    bool setString(std::string_view name, std::string_view value);
+
+    // The single path every setter uses. Returns false when the name is unknown or a callback
+    // rejected the change.
+    bool set(std::string_view name, std::string_view value);
+
+    [[nodiscard]] std::expected<bool, std::string> getBool(std::string_view name) const;
+    [[nodiscard]] std::expected<std::int32_t, std::string> getInt(std::string_view name) const;
+    [[nodiscard]] std::expected<float, std::string> getFloat(std::string_view name) const;
+    [[nodiscard]] std::expected<std::string, std::string> getString(std::string_view name) const;
+
+    // Mirrors ConsoleVar_WalkForSave: visits the registered, saveable cvars of one group in
+    // registration order.
+    void forEachInGroup(std::uint32_t group, std::uint32_t exclude,
+                        const std::function<void(CVar&)>& fn);
+
+    // Dirty flag, DAT_00ca19f8. The original only rewrites the file when it is set.
+    [[nodiscard]] bool dirty() const noexcept { return m_dirty; }
+    void clearDirty() noexcept { m_dirty = false; }
+
+    // Writes `SET <name> "<value>"` lines for every cvar of `group`.
+    std::expected<void, std::string> saveGroupFile(const std::filesystem::path& path,
+                                                   std::uint32_t group = kCVarGroupConfig) const;
+
+    // Writes WTF/Config.wtf (group 0) and clears the dirty flag.
+    std::expected<void, std::string> saveConfigFile(const std::filesystem::path& path);
+
+    // Applies every `SET ` line in the file. A UTF-8 BOM is skipped and both CRLF and bare LF
+    // end a line, because the original writes LF and other tools rewrite the file with CRLF.
+    // Returns the number of cvars applied; unknown names are reported and skipped, matching the
+    // client ignoring lines for cvars it does not know.
+    std::expected<std::size_t, std::string> loadConfigFile(const std::filesystem::path& path);
+
+    // Parses one WTF line, `SET name "value"`. Exposed for tests and for callers with their own
+    // file source.
+    static std::expected<std::pair<std::string, std::string>, std::string> parseLine(
+        std::string_view line);
+
+private:
+    std::map<std::string, CVar, std::less<>> m_vars;   // by name, for lookup
+    std::vector<CVar*> m_order;                        // registration order, for writing
+    bool m_dirty = false;
+};
+
+} // namespace ow::core

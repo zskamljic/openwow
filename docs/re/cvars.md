@@ -33,6 +33,7 @@ puVar3[7] = puVar3[7] & 0xffffffcf | param_3;
 |---|---|---|
 | 0 (`0x01`) | registered | always set on create; `FUN_00767030` requires it |
 | 4-5 (`0x30`) | save group | `FUN_00767030`: `(flags & 0x30) == group` |
+| 1 (`0x02`) | changes are written through to the storage variable and mark the file dirty | `FUN_007668c0`: `if (*(byte *)(cvar + 0x1c) & 2) { ...; DAT_00ca19f8 = 1; }` |
 | 7 (`0x80`) | set from argument 9 | `puVar3[7] |= 0x80`, guarded on bit 31 |
 | 31 (`0x80000000`) | never walk this cvar | set when argument 7 is 0; `FUN_00767030` requires it clear |
 
@@ -49,29 +50,35 @@ clear are written to `WTF/Config.wtf`**. Group `0x20` is written elsewhere: `FUN
 runs two subsystem save hooks and then saves that group to a different file, which is the
 per-account `config-cache.wtf` path.
 
-Groups `0x10` and `0x30` occur in the data but their consumer has not been identified.
-They are left blank here rather than guessed.
+Bit 1 is not set by any registration call site - `ConsoleVar_Register` only ever ORs in
+bit 0, bit 4-5, bit 7 and bit 31 - so something sets it later, and that was not traced.
+It is recorded here because it is the flag that decides whether a change marks the config
+file dirty, which is what `ConsoleVar_SaveConfig` gates on.
 
-Of the 194 complete sites: 78 are group 0 (written to `WTF/Config.wtf`), 86 are group
-`0x10` and 30 are group `0x20`. The latter two groups are overwhelmingly per-character UI
-and display options (`showArenaEnemyFrames`, `playerStatusText`, `watchFrameState`,
-`trackedQuests`), which is consistent with them belonging in the per-account
-`config-cache.wtf` rather than the global `Config.wtf` - but the file each group is
-written to was not traced, so that stays a hypothesis.
+## Which file each group lands in - checked against real WTF files
 
-The sixth argument is a **type/sync code**, stored at `+0x18`. Its consumer has not been
-identified, and it does not simply mean "value type": code 4 covers both booleans
-(`talentFrameShown`) and integers (`CombatDamage`), and code 5 covers the strings
-`locale`/`dbCompress`/`useEnglishAudio` as well as the float `cameraDistanceMaxFactor`.
-Observed codes are 0, 1, 4, 5, 6 and 7. They are reported raw below rather than given
-inferred meanings.
+Every `WTF` directory in the reference install was read and the cvars in each file were
+looked up in the table below. Nothing of one group ever appears in a file belonging to
+another group:
 
-## Config.wtf syntax
+| file | group | cvars found |
+|---|---|---|
+| `WTF/Config.wtf` | 0x00 | all |
+| `WTF/Account/<account>/config-cache.wtf` | 0x10 | all |
+| `WTF/Account/<account>/<realm>/<character>/config-cache.wtf` | 0x20 | all |
 
-Writer `FUN_00766640`: `sprintf(buf, "SET %s \"%s\"\n", name, value)`, one cvar
-per line. Reader `FUN_00766400` splits the file on CRLF and applies every line starting
-with `SET `; a UTF-8 BOM at the start is skipped. Loader `FUN_00766530` tries the bare
-file name first and then `WTF\%s`. Source file: `ConsoleVar.cpp`.
+That is the three tiers of cvar scope the client has - client-wide, per account, per
+character - and it matches the kind of setting in each: `hwDetect` and `gxRefresh` in
+`Config.wtf`, `chatStyle` and `conversationMode` per account, `minimapZoom`,
+`trackedQuests` and `questLogCollapseFilter` per character.
+
+Of the 194 complete sites: 78 are group 0, 86 are group 0x10 and 30 are group 0x20.
+
+The cvars that appear in these files but are listed under *partial call sites* further
+down - `locale`, `Gamma`, `autoLootDefault`, `cameraSavedDistance` and the rest - come
+from call sites where the flags argument could not be decoded. Each one appears in the
+file its kind of setting belongs to, which is consistent with the decoding above, but
+that is corroboration, not proof: they are left blank rather than filled in.
 
 ## How much to trust this
 
@@ -87,200 +94,200 @@ file name first and then `WTF\%s`. Source file: `ConsoleVar.cpp`.
 
 | name | flags | group | saved to | type | description | callback | handle |
 |---|---|---|---|---|---|---|---|
-| `ChatAmbienceVolume` | 0 | 0x00 | Config.wtf | 7 | Ambience Volume (0.0 to 1.0) |  |  |
-| `ChatMusicVolume` | 0 | 0x00 | Config.wtf | 7 | music volume (0.0 to 1.0) |  |  |
-| `ChatSoundVolume` | 0 | 0x00 | Config.wtf | 7 | sound volume (0.0 to 1.0) |  |  |
-| `CinematicJoystick` | 0 | 0x00 | Config.wtf | 5 | enable cinematic joystick control |  |  |
-| `CombatDamage` | 16 | 0x10 |  | 4 | Display damage numbers over hostile creatures when damaged |  |  |
-| `EnableMicrophone` | 0 | 0x00 | Config.wtf | 5 | Enables the microphone so you can speak. | `0x007dc770` |  |
-| `EnableVoiceChat` | 0 | 0x00 | Config.wtf | 5 | Enables the voice chat feature. | `0x007dfea0` |  |
-| `FootstepSounds` | 0 | 0x00 | Config.wtf | 5 |  |  | `0x00ca12d0` |
-| `InboundChatVolume` | 0 | 0x00 | Config.wtf | 5 | The volume of all other chat you hear (0.0 - 1.0) | `0x007dcec0` |  |
-| `Joystick` | 0 | 0x00 | Config.wtf | 5 | enable joystick control | `0x005f9c80` |  |
-| `M2FasterDebug` | 0 | 0x00 | Config.wtf | 1 | programmer control of scene optimization mode | `0x00402210` | `0x00b2f018` |
-| `M2UseZFill` | 0 | 0x00 | Config.wtf | 1 | z-fill transparent objects |  |  |
-| `ObjectSelectionCircle` | 0 | 0x00 | Config.wtf | 0 |  |  | `0x00ca12c8` |
-| `OutboundChatVolume` | 0 | 0x00 | Config.wtf | 5 | The software amplification factor (0.0 - 2.0) | `0x008a1420` |  |
-| `PushToTalkButton` | 0 | 0x00 | Config.wtf | 5 | String representation of the Push-To-Talk button. | `0x007dd040` |  |
-| `ShowAllSpellRanks` | 16 | 0x10 |  | 4 | show either all spell ranks, or only the highest rank |  |  |
-| `Sound_AmbienceVolume` | 0 | 0x00 | Config.wtf | 7 | Ambience Volume (0.0 to 1.0) | `0x004d0ef0` |  |
-| `Sound_ChaosMode` | 0 | 0x00 | Config.wtf | 7 | Testing to break sound engine | `0x004d0f20` |  |
-| `Sound_DSPBufferSize` | 0 | 0x00 | Config.wtf | 7 | sound buffer size, default 0 |  |  |
-| `Sound_EnableAllSound` | 0 | 0x00 | Config.wtf | 7 |  | `0x004d13e0` |  |
-| `Sound_EnableAmbience` | 0 | 0x00 | Config.wtf | 7 | Enable Ambience | `0x004d1530` |  |
-| `Sound_EnableArmorFoleySoundForOthers` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_EnableArmorFoleySoundForSelf` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_EnableEmoteSounds` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_EnableErrorSpeech` | 0 | 0x00 | Config.wtf | 7 | error speech |  |  |
-| `Sound_EnableHardware` | 0 | 0x00 | Config.wtf | 7 | Enables Hardware |  |  |
-| `Sound_EnableMixMode2` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_EnableMode2` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_EnableMusic` | 0 | 0x00 | Config.wtf | 7 | Enables music | `0x004d1590` |  |
-| `Sound_EnablePetSounds` | 0 | 0x00 | Config.wtf | 7 | Enables pet sounds |  |  |
-| `Sound_EnableReverb` | 0 | 0x00 | Config.wtf | 7 |  | `0x004d0bc0` |  |
-| `Sound_EnableSFX` | 0 | 0x00 | Config.wtf | 7 |  | `0x004d14e0` |  |
-| `Sound_EnableSoftwareHRTF` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_EnableSoundWhenGameIsInBG` | 0 | 0x00 | Config.wtf | 7 | Enable Sound When Game Is In Background |  |  |
-| `Sound_ListenerAtCharacter` | 0 | 0x00 | Config.wtf | 7 | lock listener at character |  |  |
-| `Sound_MasterVolume` | 0 | 0x00 | Config.wtf | 7 | master volume (0.0 to 1.0) | `0x004d0e60` |  |
-| `Sound_MaxCacheSizeInBytes` | 0 | 0x00 | Config.wtf | 7 | Max cache size in bytes |  |  |
-| `Sound_MaxCacheableSizeInBytes` | 0 | 0x00 | Config.wtf | 7 | Max sound size that will be cached, larger files will be streamed instead |  |  |
-| `Sound_MusicVolume` | 0 | 0x00 | Config.wtf | 7 | music volume (0.0 to 1.0) | `0x004d0eb0` |  |
-| `Sound_NumChannels` | 0 | 0x00 | Config.wtf | 7 | number of sound channels |  |  |
-| `Sound_OutputDriverIndex` | 0 | 0x00 | Config.wtf | 7 |  | `0x004d0dd0` |  |
-| `Sound_OutputDriverName` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_OutputQuality` | 0 | 0x00 | Config.wtf | 7 | sound quality, default 1 (medium) |  |  |
-| `Sound_SFXVolume` | 0 | 0x00 | Config.wtf | 7 | sound volume (0.0 to 1.0) | `0x004d0e80` |  |
-| `Sound_VoiceChatInputDriverIndex` | 0 | 0x00 | Config.wtf | 7 |  | `0x004d0cb0` |  |
-| `Sound_VoiceChatInputDriverName` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_VoiceChatOutputDriverIndex` | 0 | 0x00 | Config.wtf | 7 |  | `0x004d0d40` |  |
-| `Sound_VoiceChatOutputDriverName` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `Sound_ZoneMusicNoDelay` | 0 | 0x00 | Config.wtf | 7 |  |  |  |
-| `StartTalkingDelay` | 0 | 0x00 | Config.wtf | 5 |  |  |  |
-| `StartTalkingTime` | 0 | 0x00 | Config.wtf | 5 |  |  |  |
-| `StopTalkingDelay` | 0 | 0x00 | Config.wtf | 5 |  |  |  |
-| `StopTalkingTime` | 0 | 0x00 | Config.wtf | 5 |  |  |  |
-| `UberTooltips` | 16 | 0x10 |  | 4 | Show verbose tooltips |  |  |
-| `UnitNameEnemyGuardianName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameEnemyPetName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameEnemyPlayerName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameEnemyTotemName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameFriendlyGuardianName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameFriendlyPetName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameFriendlyPlayerName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameFriendlyTotemName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameNPC` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameNonCombatCreatureName` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNameOwn` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNamePlayerGuild` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `UnitNamePlayerPVPTitle` | 16 | 0x10 |  | 4 |  | `0x007e60e0` |  |
-| `VoiceActivationSensitivity` | 0 | 0x00 | Config.wtf | 5 | Sensitivity of the microphone (0.0 - 1.0) | `0x007dcfe0` |  |
-| `VoiceChatMode` | 0 | 0x00 | Config.wtf | 5 | Push to talk(0) or voice activation(1) | `0x007dcf20` |  |
-| `VoiceChatSelfMute` | 0 | 0x00 | Config.wtf | 5 | Turn off your ability to talk. | `0x007dd060` |  |
-| `accountName` | 64 | 0x00 | Config.wtf | 4 | Saved account name |  |  |
-| `accounttype` | 0 | 0x00 | Config.wtf | 4 | Account Type |  |  |
-| `addFriendInfoShown` | 16 | 0x10 |  | 4 | The info for Add Friend has been shown |  |  |
-| `advancedWatchFrame` | 16 | 0x10 |  | 4 | Enables advanced Objectives tracking features |  |  |
-| `advancedWorldMap` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Enables advanced World Map features |  |  |
-| `alwaysShowActionBars` | 16 | 0x10 |  | 4 | Whether to always show the action bar grid |  |  |
-| `assistAttack` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether to start attacking after an assist |  |  |
-| `asyncThreadSleep` | 1 | 0x00 | Config.wtf | 0 | Engine option: Async read thread sleep | `0x00402670` |  |
-| `auctionDisplayOnCharacter` | 16 | 0x10 |  | 4 | Show auction items on the dress-up paperdoll |  |  |
-| `autoCompleteResortNamesOnRecency` | 16 | 0x10 |  | 4 | Shows people you recently spoke with higher up on the AutoComplete list. | `0x00512830` |  |
-| `autoCompleteUseContext` | 16 | 0x10 |  | 4 | The system will, for example, only show people in your guild when you are typing /gpromote. Names will also never be removed. | `0x00512870` |  |
-| `autoCompleteWhenEditingFromCenter` | 16 | 0x10 |  | 4 | If you edit a name by inserting characters into the center, a smarter auto-complete will occur. | `0x00512850` |  |
-| `autoFilledMultiCastSlots` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Bitfield that saves whether multi-cast slots have been automatically filled. |  |  |
-| `autoQuestProgress` | 16 | 0x10 |  | 4 | Whether to automatically watch all quests when they are updated |  |  |
-| `autoQuestWatch` | 16 | 0x10 |  | 4 | Whether to automatically watch all quests when you obtain them |  |  |
-| `buffDurations` | 16 | 0x10 |  | 4 | Whether to show buff durations |  |  |
-| `calendarShowWeeklyHolidays` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether weekly holidays should appear in the calendar | `0x005127a0` |  |
-| `cameraDistanceMaxFactor` | 16 | 0x10 |  | 5 |  |  |  |
-| `cameraPivotDYMin` | 16 | 0x10 |  | 5 |  |  |  |
-| `cameraTerrainTilt` | 16 | 0x10 |  | 5 |  |  |  |
-| `chatMouseScroll` | 16 | 0x10 |  | 4 | Whether the user can use the mouse wheel to scroll through chat |  |  |
-| `chatStyle` | 16 | 0x10 |  | 4 | The style of Edit Boxes for the ChatFrame. Valid values: "classic", "im" |  |  |
-| `checkAddonVersion` | 0 | 0x00 | Config.wtf | 4 | Check interface addon version number |  | `0x00b2f978` |
-| `colorChatNamesByClass` | 16 | 0x10 |  | 4 | If enabled, the name of a player speaking in chat will be colored according to his class. |  |  |
-| `colorblindMode` | 16 | 0x10 |  | 4 | Enables colorblind accessibility features in the game |  |  |
-| `combatLogOn` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether or not the combat log is shown |  |  |
-| `combatLogRetentionTime` | 16 | 0x10 |  | 4 | The maximum duration in seconds to retain combat log entries |  |  |
-| `combatTextFloatMode` | 16 | 0x10 |  | 4 | The combat text float mode |  |  |
-| `componentTextureLevel` | 1 | 0x00 | Config.wtf | 0 | Number of mip levels used for character component textures | `0x008a1420` |  |
-| `consolidateBuffs` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Consolidates buffs displayed for the player. |  |  |
-| `conversationMode` | 16 | 0x10 |  | 4 | The action new Real ID Conversations take by default: "popout", "inline" |  |  |
-| `converted` | 0 | 0x00 | Config.wtf | 4 | Trial to Retail |  |  |
-| `decorateAccountName` | 0 | 0x00 | Config.wtf | 6 |  |  | `0x00c79d0c` |
-| `deselectOnClick` | 16 | 0x10 |  | 4 | Clear the target when clicking on terrain |  | `0x00bd08f0` |
-| `dontShowEquipmentSetsOnItems` | 16 | 0x10 |  | 4 | Don't show which equipment sets an item is associated with |  |  |
-| `enableWowMouse` | 1 | 0x00 | Config.wtf | 5 | Enable Steelseries World of Warcraft Mouse | `0x005fa9b0` | `0x00c24960` |
-| `equipmentManager` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Enables the equipment management UI |  |  |
-| `farClipOverride` | 1 | 0x00 | Config.wtf | 1 | Override old world graphic settings | `0x0078dc30` |  |
-| `fctAllSpellMechanics` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctAuras` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctCombatState` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctComboPoints` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctDamageReduction` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctDodgeParryMiss` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctEnergyGains` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctFriendlyHealers` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctHonorGains` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctLowManaHealth` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctPeriodicEnergyGains` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctReactives` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctRepChanges` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctSpellMechanics` | 16 | 0x10 |  | 4 |  |  |  |
-| `fctSpellMechanicsOther` | 16 | 0x10 |  | 4 |  |  |  |
-| `flaggedTutorials` | 272 | 0x10 |  | 4 | Internal cvar for saving compleated tutorials in order |  |  |
-| `friendsSmallView` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether to use smaller buttons in the friends list |  |  |
-| `fullSizeFocusFrame` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Increases the size of the focus frame to that of the target frame |  |  |
-| `gameTip` | 0 | 0x00 | Config.wtf | 5 |  |  | `0x00b6afa4` |
-| `gxStereoConvergence` | 1 | 0x00 | Config.wtf | 1 | Set stereoscopic rendering convergence depth | `0x00769c30` |  |
-| `heapAllocTracking` | 0 | 0x00 | Config.wtf | 4 | Enables/disables allocation tracking & dumping in SMemMalloc | `0x004d2780` | `0x00b4afbc` |
-| `hidePartyInRaid` | 16 | 0x10 |  | 4 | Whether to hide the party UI while in a raid |  |  |
-| `horizonNearclipScale` | 1 | 0x00 | Config.wtf | 1 | Near clip plane scale for horizon | `0x0078d810` |  |
-| `lfgAutoJoin` | 16 | 0x10 |  | 4 | Whether to automatically join a party while looking for a group |  |  |
-| `lockActionBars` | 16 | 0x10 |  | 4 | Whether the action bars should be locked, preventing changes |  |  |
-| `lootUnderMouse` | 16 | 0x10 |  | 4 | Whether the loot window should open under the mouse |  |  |
-| `mapQuestDifficulty` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether to color quest titles by difficulty in the World Map |  |  |
-| `nearclip` | 1 | 0x00 | Config.wtf | 1 | Near clip plane distance | `0x0078d7a0` |  |
-| `partyBackgroundOpacity` | 16 | 0x10 |  | 4 | The opacity of the party background |  |  |
-| `partyStatusText` | 16 | 0x10 |  | 4 | Whether the party portraits shows numeric health/mana values |  |  |
-| `pendingInviteInfoShown` | 16 | 0x10 |  | 4 | The info for pending invites has been shown |  |  |
-| `petStatusText` | 16 | 0x10 |  | 4 | Whether the pet portrait shows numeric health/mana values |  |  |
-| `playerStatLeftDropdown` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | The player stat selected in the left dropdown |  |  |
-| `playerStatRightDropdown` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | The player stat selected in the right dropdown |  |  |
-| `playerStatusText` | 16 | 0x10 |  | 4 | Whether the player portrait shows numeric health/mana values |  |  |
-| `portal` | 0 | 0x00 | Config.wtf | 6 | Name of Battle.net portal to use |  | `0x00c79cfc` |
-| `predictedHealth` | 16 | 0x10 |  | 4 | Whether or not to use predicted health values in the UI |  |  |
-| `profanityFilter` | 16 | 0x10 |  | 4 | Whether to enable mature language filtering |  | `0x00bd095c` |
-| `questFadingDisable` | 16 | 0x10 |  | 4 | Whether to disable quest text slowly fading in |  |  |
-| `questLogCollapseFilter` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | bit filed for saving off the state of the headers in Quest Log |  |  |
-| `questPOI` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | If enabled, the quest POI system will be used. |  |  |
-| `realmList` | 0 | 0x00 | Config.wtf | 6 | Address of realm list server |  | `0xf8958d00` |
-| `realmListbn` | 0 | 0x00 | Config.wtf | 6 | Address of Battle.net server |  | `0xf8958d00` |
-| `secureAbilityToggle` | 16 | 0x10 |  | 4 | Whether you should be protected against accidentally double-clicking an aura |  | `0x00bd097c` |
-| `serverAlert` | 0 | 0x00 | Config.wtf | 6 | Get the glue-string tag for the URL |  | `0x00c79d04` |
-| `shadowCull` | 0 | 0x00 | Config.wtf | 5 | enable shadow frustum culling |  |  |
-| `showArenaEnemyCastbar` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Show the spell enemies are casting on the Arena Enemy frames |  |  |
-| `showArenaEnemyFrames` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Show arena enemy frames while in an Arena |  |  |
-| `showArenaEnemyPets` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Show the enemy team's pets on the ArenaEnemy frames |  |  |
-| `showBattlefieldMinimap` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether or not the battlefield minimap is shown |  |  |
-| `showCastableBuffs` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Show only Buffs the player can cast.  Only applies to raids. |  |  |
-| `showCastableDebuffs` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Show only debuffs the player can apply. |  |  |
-| `showItemLevel` | 16 | 0x10 |  | 4 | Show item level in the tooltip |  |  |
-| `showKeyring` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether or not the keyring is shown |  |  |
-| `showNewbieTips` | 16 | 0x10 |  | 4 | Show beginner tooltips |  |  |
-| `showPartyBackground` | 16 | 0x10 |  | 4 | Show a background behind party members |  |  |
-| `showPartyPets` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Whether to show pets in the party UI |  |  |
-| `showQuestObjectivesOnMap` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Shows quest POIs on the main map. |  |  |
-| `showQuestTrackingTooltips` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Displays quest tracking information in unit and object tooltips |  |  |
-| `showRaidRange` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Show range indicator in raid UI |  |  |
-| `showTimestamps` | 16 | 0x10 |  | 4 | The format of timestamps in chat or "none" |  |  |
-| `showToastOnline` | 16 | 0x10 |  | 4 | Whether to show Battle.net message for friend coming online |  |  |
-| `showTokenFrameHonor` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | The token UI has shown Honor |  |  |
-| `showTutorials` | 16 | 0x10 |  | 4 | display tutorials |  |  |
-| `showfootprintparticles` | 1 | 0x00 | Config.wtf | 1 | toggles rendering of footprint particles |  |  |
-| `statusTextPercentage` | 16 | 0x10 |  | 4 | Whether numeric health/mana values are shown as raw values or percentages |  |  |
-| `synchronizeSettings` | 0 | 0x00 | Config.wtf | 5 | Whether client settings should be stored on the server |  |  |
-| `talentFrameShown` | 16 | 0x10 |  | 4 | The talent UI has been shown |  |  |
-| `targetStatusText` | 16 | 0x10 |  | 4 | Whether the target portrait shows numeric health/mana values |  |  |
-| `textureFilteringMode` | 1 | 0x00 | Config.wtf | 1 | Texture filtering mode | `0x004023c0` |  |
-| `timeMgrAlarmEnabled` | 16 | 0x10 |  | 4 | Toggles whether or not the time manager's alarm will go off |  |  |
-| `timeMgrAlarmMessage` | 16 | 0x10 |  | 4 | The time manager's alarm message |  |  |
-| `timeMgrAlarmTime` | 16 | 0x10 |  | 4 | The time manager's alarm time in minutes |  |  |
-| `timeMgrUseLocalTime` | 16 | 0x10 |  | 4 | Toggles the use of either the realm time or your system time |  |  |
-| `toastDuration` | 16 | 0x10 |  | 4 | How long to display Battle.net toast windows, in seconds |  |  |
-| `trackedAchievements` | 288 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Internal cvar for saving tracked achievements in order |  |  |
-| `trackedQuests` | 288 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Internal cvar for saving tracked quests in order |  |  |
-| `trackerSorting` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | sorting option for the objectives tracker |  |  |
-| `uiScale` | 0 | 0x00 | Config.wtf | 4 | The current UI scale | `0x00518b60` |  |
-| `watchFrameBaseAlpha` | 16 | 0x10 |  | 4 | Objectives frame opacity. |  |  |
-| `watchFrameIgnoreCursor` | 16 | 0x10 |  | 4 | Disables Objectives frame mouseover and title dropdown. |  |  |
-| `watchFrameState` | 16 | 0x10 |  | 4 | Stores Objectives frame locked and collapsed states |  |  |
-| `watchFrameWidth` | 0 | 0x00 | Config.wtf | 4 | Controls objectives frame width |  |  |
-| `wholeChatWindowClickable` | 16 | 0x10 |  | 4 | Whether the user may click anywhere on a chat window to change EditBox focus (only works in IM style) |  |  |
-| `worldMapOpacity` | 32 | 0x20 | config-cache.wtf (also runs two save hooks first) | 4 | Opacity for the world map when sized down |  |  |
-| `xpBarText` | 16 | 0x10 |  | 4 | Whether the XP bar shows the numeric experience value |  |  |
+| `ChatAmbienceVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | Ambience Volume (0.0 to 1.0) |  |  |
+| `ChatMusicVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | music volume (0.0 to 1.0) |  |  |
+| `ChatSoundVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | sound volume (0.0 to 1.0) |  |  |
+| `CinematicJoystick` | 0 | 0x00 | WTF/Config.wtf | 5 | enable cinematic joystick control |  |  |
+| `CombatDamage` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Display damage numbers over hostile creatures when damaged |  |  |
+| `EnableMicrophone` | 0 | 0x00 | WTF/Config.wtf | 5 | Enables the microphone so you can speak. | `0x007dc770` |  |
+| `EnableVoiceChat` | 0 | 0x00 | WTF/Config.wtf | 5 | Enables the voice chat feature. | `0x007dfea0` |  |
+| `FootstepSounds` | 0 | 0x00 | WTF/Config.wtf | 5 |  |  | `0x00ca12d0` |
+| `InboundChatVolume` | 0 | 0x00 | WTF/Config.wtf | 5 | The volume of all other chat you hear (0.0 - 1.0) | `0x007dcec0` |  |
+| `Joystick` | 0 | 0x00 | WTF/Config.wtf | 5 | enable joystick control | `0x005f9c80` |  |
+| `M2FasterDebug` | 0 | 0x00 | WTF/Config.wtf | 1 | programmer control of scene optimization mode | `0x00402210` | `0x00b2f018` |
+| `M2UseZFill` | 0 | 0x00 | WTF/Config.wtf | 1 | z-fill transparent objects |  |  |
+| `ObjectSelectionCircle` | 0 | 0x00 | WTF/Config.wtf | 0 |  |  | `0x00ca12c8` |
+| `OutboundChatVolume` | 0 | 0x00 | WTF/Config.wtf | 5 | The software amplification factor (0.0 - 2.0) | `0x008a1420` |  |
+| `PushToTalkButton` | 0 | 0x00 | WTF/Config.wtf | 5 | String representation of the Push-To-Talk button. | `0x007dd040` |  |
+| `ShowAllSpellRanks` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | show either all spell ranks, or only the highest rank |  |  |
+| `Sound_AmbienceVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | Ambience Volume (0.0 to 1.0) | `0x004d0ef0` |  |
+| `Sound_ChaosMode` | 0 | 0x00 | WTF/Config.wtf | 7 | Testing to break sound engine | `0x004d0f20` |  |
+| `Sound_DSPBufferSize` | 0 | 0x00 | WTF/Config.wtf | 7 | sound buffer size, default 0 |  |  |
+| `Sound_EnableAllSound` | 0 | 0x00 | WTF/Config.wtf | 7 |  | `0x004d13e0` |  |
+| `Sound_EnableAmbience` | 0 | 0x00 | WTF/Config.wtf | 7 | Enable Ambience | `0x004d1530` |  |
+| `Sound_EnableArmorFoleySoundForOthers` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_EnableArmorFoleySoundForSelf` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_EnableEmoteSounds` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_EnableErrorSpeech` | 0 | 0x00 | WTF/Config.wtf | 7 | error speech |  |  |
+| `Sound_EnableHardware` | 0 | 0x00 | WTF/Config.wtf | 7 | Enables Hardware |  |  |
+| `Sound_EnableMixMode2` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_EnableMode2` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_EnableMusic` | 0 | 0x00 | WTF/Config.wtf | 7 | Enables music | `0x004d1590` |  |
+| `Sound_EnablePetSounds` | 0 | 0x00 | WTF/Config.wtf | 7 | Enables pet sounds |  |  |
+| `Sound_EnableReverb` | 0 | 0x00 | WTF/Config.wtf | 7 |  | `0x004d0bc0` |  |
+| `Sound_EnableSFX` | 0 | 0x00 | WTF/Config.wtf | 7 |  | `0x004d14e0` |  |
+| `Sound_EnableSoftwareHRTF` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_EnableSoundWhenGameIsInBG` | 0 | 0x00 | WTF/Config.wtf | 7 | Enable Sound When Game Is In Background |  |  |
+| `Sound_ListenerAtCharacter` | 0 | 0x00 | WTF/Config.wtf | 7 | lock listener at character |  |  |
+| `Sound_MasterVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | master volume (0.0 to 1.0) | `0x004d0e60` |  |
+| `Sound_MaxCacheSizeInBytes` | 0 | 0x00 | WTF/Config.wtf | 7 | Max cache size in bytes |  |  |
+| `Sound_MaxCacheableSizeInBytes` | 0 | 0x00 | WTF/Config.wtf | 7 | Max sound size that will be cached, larger files will be streamed instead |  |  |
+| `Sound_MusicVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | music volume (0.0 to 1.0) | `0x004d0eb0` |  |
+| `Sound_NumChannels` | 0 | 0x00 | WTF/Config.wtf | 7 | number of sound channels |  |  |
+| `Sound_OutputDriverIndex` | 0 | 0x00 | WTF/Config.wtf | 7 |  | `0x004d0dd0` |  |
+| `Sound_OutputDriverName` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_OutputQuality` | 0 | 0x00 | WTF/Config.wtf | 7 | sound quality, default 1 (medium) |  |  |
+| `Sound_SFXVolume` | 0 | 0x00 | WTF/Config.wtf | 7 | sound volume (0.0 to 1.0) | `0x004d0e80` |  |
+| `Sound_VoiceChatInputDriverIndex` | 0 | 0x00 | WTF/Config.wtf | 7 |  | `0x004d0cb0` |  |
+| `Sound_VoiceChatInputDriverName` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_VoiceChatOutputDriverIndex` | 0 | 0x00 | WTF/Config.wtf | 7 |  | `0x004d0d40` |  |
+| `Sound_VoiceChatOutputDriverName` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `Sound_ZoneMusicNoDelay` | 0 | 0x00 | WTF/Config.wtf | 7 |  |  |  |
+| `StartTalkingDelay` | 0 | 0x00 | WTF/Config.wtf | 5 |  |  |  |
+| `StartTalkingTime` | 0 | 0x00 | WTF/Config.wtf | 5 |  |  |  |
+| `StopTalkingDelay` | 0 | 0x00 | WTF/Config.wtf | 5 |  |  |  |
+| `StopTalkingTime` | 0 | 0x00 | WTF/Config.wtf | 5 |  |  |  |
+| `UberTooltips` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Show verbose tooltips |  |  |
+| `UnitNameEnemyGuardianName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameEnemyPetName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameEnemyPlayerName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameEnemyTotemName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameFriendlyGuardianName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameFriendlyPetName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameFriendlyPlayerName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameFriendlyTotemName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameNPC` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameNonCombatCreatureName` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNameOwn` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNamePlayerGuild` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `UnitNamePlayerPVPTitle` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  | `0x007e60e0` |  |
+| `VoiceActivationSensitivity` | 0 | 0x00 | WTF/Config.wtf | 5 | Sensitivity of the microphone (0.0 - 1.0) | `0x007dcfe0` |  |
+| `VoiceChatMode` | 0 | 0x00 | WTF/Config.wtf | 5 | Push to talk(0) or voice activation(1) | `0x007dcf20` |  |
+| `VoiceChatSelfMute` | 0 | 0x00 | WTF/Config.wtf | 5 | Turn off your ability to talk. | `0x007dd060` |  |
+| `accountName` | 64 | 0x00 | WTF/Config.wtf | 4 | Saved account name |  |  |
+| `accounttype` | 0 | 0x00 | WTF/Config.wtf | 4 | Account Type |  |  |
+| `addFriendInfoShown` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The info for Add Friend has been shown |  |  |
+| `advancedWatchFrame` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Enables advanced Objectives tracking features |  |  |
+| `advancedWorldMap` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Enables advanced World Map features |  |  |
+| `alwaysShowActionBars` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to always show the action bar grid |  |  |
+| `assistAttack` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether to start attacking after an assist |  |  |
+| `asyncThreadSleep` | 1 | 0x00 | WTF/Config.wtf | 0 | Engine option: Async read thread sleep | `0x00402670` |  |
+| `auctionDisplayOnCharacter` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Show auction items on the dress-up paperdoll |  |  |
+| `autoCompleteResortNamesOnRecency` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Shows people you recently spoke with higher up on the AutoComplete list. | `0x00512830` |  |
+| `autoCompleteUseContext` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The system will, for example, only show people in your guild when you are typing /gpromote. Names will also never be removed. | `0x00512870` |  |
+| `autoCompleteWhenEditingFromCenter` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | If you edit a name by inserting characters into the center, a smarter auto-complete will occur. | `0x00512850` |  |
+| `autoFilledMultiCastSlots` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Bitfield that saves whether multi-cast slots have been automatically filled. |  |  |
+| `autoQuestProgress` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to automatically watch all quests when they are updated |  |  |
+| `autoQuestWatch` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to automatically watch all quests when you obtain them |  |  |
+| `buffDurations` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to show buff durations |  |  |
+| `calendarShowWeeklyHolidays` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether weekly holidays should appear in the calendar | `0x005127a0` |  |
+| `cameraDistanceMaxFactor` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 5 |  |  |  |
+| `cameraPivotDYMin` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 5 |  |  |  |
+| `cameraTerrainTilt` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 5 |  |  |  |
+| `chatMouseScroll` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the user can use the mouse wheel to scroll through chat |  |  |
+| `chatStyle` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The style of Edit Boxes for the ChatFrame. Valid values: "classic", "im" |  |  |
+| `checkAddonVersion` | 0 | 0x00 | WTF/Config.wtf | 4 | Check interface addon version number |  | `0x00b2f978` |
+| `colorChatNamesByClass` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | If enabled, the name of a player speaking in chat will be colored according to his class. |  |  |
+| `colorblindMode` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Enables colorblind accessibility features in the game |  |  |
+| `combatLogOn` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether or not the combat log is shown |  |  |
+| `combatLogRetentionTime` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The maximum duration in seconds to retain combat log entries |  |  |
+| `combatTextFloatMode` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The combat text float mode |  |  |
+| `componentTextureLevel` | 1 | 0x00 | WTF/Config.wtf | 0 | Number of mip levels used for character component textures | `0x008a1420` |  |
+| `consolidateBuffs` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Consolidates buffs displayed for the player. |  |  |
+| `conversationMode` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The action new Real ID Conversations take by default: "popout", "inline" |  |  |
+| `converted` | 0 | 0x00 | WTF/Config.wtf | 4 | Trial to Retail |  |  |
+| `decorateAccountName` | 0 | 0x00 | WTF/Config.wtf | 6 |  |  | `0x00c79d0c` |
+| `deselectOnClick` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Clear the target when clicking on terrain |  | `0x00bd08f0` |
+| `dontShowEquipmentSetsOnItems` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Don't show which equipment sets an item is associated with |  |  |
+| `enableWowMouse` | 1 | 0x00 | WTF/Config.wtf | 5 | Enable Steelseries World of Warcraft Mouse | `0x005fa9b0` | `0x00c24960` |
+| `equipmentManager` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Enables the equipment management UI |  |  |
+| `farClipOverride` | 1 | 0x00 | WTF/Config.wtf | 1 | Override old world graphic settings | `0x0078dc30` |  |
+| `fctAllSpellMechanics` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctAuras` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctCombatState` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctComboPoints` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctDamageReduction` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctDodgeParryMiss` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctEnergyGains` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctFriendlyHealers` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctHonorGains` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctLowManaHealth` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctPeriodicEnergyGains` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctReactives` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctRepChanges` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctSpellMechanics` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `fctSpellMechanicsOther` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 |  |  |  |
+| `flaggedTutorials` | 272 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Internal cvar for saving compleated tutorials in order |  |  |
+| `friendsSmallView` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether to use smaller buttons in the friends list |  |  |
+| `fullSizeFocusFrame` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Increases the size of the focus frame to that of the target frame |  |  |
+| `gameTip` | 0 | 0x00 | WTF/Config.wtf | 5 |  |  | `0x00b6afa4` |
+| `gxStereoConvergence` | 1 | 0x00 | WTF/Config.wtf | 1 | Set stereoscopic rendering convergence depth | `0x00769c30` |  |
+| `heapAllocTracking` | 0 | 0x00 | WTF/Config.wtf | 4 | Enables/disables allocation tracking & dumping in SMemMalloc | `0x004d2780` | `0x00b4afbc` |
+| `hidePartyInRaid` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to hide the party UI while in a raid |  |  |
+| `horizonNearclipScale` | 1 | 0x00 | WTF/Config.wtf | 1 | Near clip plane scale for horizon | `0x0078d810` |  |
+| `lfgAutoJoin` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to automatically join a party while looking for a group |  |  |
+| `lockActionBars` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the action bars should be locked, preventing changes |  |  |
+| `lootUnderMouse` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the loot window should open under the mouse |  |  |
+| `mapQuestDifficulty` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether to color quest titles by difficulty in the World Map |  |  |
+| `nearclip` | 1 | 0x00 | WTF/Config.wtf | 1 | Near clip plane distance | `0x0078d7a0` |  |
+| `partyBackgroundOpacity` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The opacity of the party background |  |  |
+| `partyStatusText` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the party portraits shows numeric health/mana values |  |  |
+| `pendingInviteInfoShown` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The info for pending invites has been shown |  |  |
+| `petStatusText` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the pet portrait shows numeric health/mana values |  |  |
+| `playerStatLeftDropdown` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | The player stat selected in the left dropdown |  |  |
+| `playerStatRightDropdown` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | The player stat selected in the right dropdown |  |  |
+| `playerStatusText` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the player portrait shows numeric health/mana values |  |  |
+| `portal` | 0 | 0x00 | WTF/Config.wtf | 6 | Name of Battle.net portal to use |  | `0x00c79cfc` |
+| `predictedHealth` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether or not to use predicted health values in the UI |  |  |
+| `profanityFilter` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to enable mature language filtering |  | `0x00bd095c` |
+| `questFadingDisable` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to disable quest text slowly fading in |  |  |
+| `questLogCollapseFilter` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | bit filed for saving off the state of the headers in Quest Log |  |  |
+| `questPOI` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | If enabled, the quest POI system will be used. |  |  |
+| `realmList` | 0 | 0x00 | WTF/Config.wtf | 6 | Address of realm list server |  | `0xf8958d00` |
+| `realmListbn` | 0 | 0x00 | WTF/Config.wtf | 6 | Address of Battle.net server |  | `0xf8958d00` |
+| `secureAbilityToggle` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether you should be protected against accidentally double-clicking an aura |  | `0x00bd097c` |
+| `serverAlert` | 0 | 0x00 | WTF/Config.wtf | 6 | Get the glue-string tag for the URL |  | `0x00c79d04` |
+| `shadowCull` | 0 | 0x00 | WTF/Config.wtf | 5 | enable shadow frustum culling |  |  |
+| `showArenaEnemyCastbar` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Show the spell enemies are casting on the Arena Enemy frames |  |  |
+| `showArenaEnemyFrames` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Show arena enemy frames while in an Arena |  |  |
+| `showArenaEnemyPets` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Show the enemy team's pets on the ArenaEnemy frames |  |  |
+| `showBattlefieldMinimap` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether or not the battlefield minimap is shown |  |  |
+| `showCastableBuffs` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Show only Buffs the player can cast.  Only applies to raids. |  |  |
+| `showCastableDebuffs` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Show only debuffs the player can apply. |  |  |
+| `showItemLevel` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Show item level in the tooltip |  |  |
+| `showKeyring` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether or not the keyring is shown |  |  |
+| `showNewbieTips` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Show beginner tooltips |  |  |
+| `showPartyBackground` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Show a background behind party members |  |  |
+| `showPartyPets` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Whether to show pets in the party UI |  |  |
+| `showQuestObjectivesOnMap` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Shows quest POIs on the main map. |  |  |
+| `showQuestTrackingTooltips` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Displays quest tracking information in unit and object tooltips |  |  |
+| `showRaidRange` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Show range indicator in raid UI |  |  |
+| `showTimestamps` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The format of timestamps in chat or "none" |  |  |
+| `showToastOnline` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether to show Battle.net message for friend coming online |  |  |
+| `showTokenFrameHonor` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | The token UI has shown Honor |  |  |
+| `showTutorials` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | display tutorials |  |  |
+| `showfootprintparticles` | 1 | 0x00 | WTF/Config.wtf | 1 | toggles rendering of footprint particles |  |  |
+| `statusTextPercentage` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether numeric health/mana values are shown as raw values or percentages |  |  |
+| `synchronizeSettings` | 0 | 0x00 | WTF/Config.wtf | 5 | Whether client settings should be stored on the server |  |  |
+| `talentFrameShown` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The talent UI has been shown |  |  |
+| `targetStatusText` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the target portrait shows numeric health/mana values |  |  |
+| `textureFilteringMode` | 1 | 0x00 | WTF/Config.wtf | 1 | Texture filtering mode | `0x004023c0` |  |
+| `timeMgrAlarmEnabled` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Toggles whether or not the time manager's alarm will go off |  |  |
+| `timeMgrAlarmMessage` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The time manager's alarm message |  |  |
+| `timeMgrAlarmTime` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | The time manager's alarm time in minutes |  |  |
+| `timeMgrUseLocalTime` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Toggles the use of either the realm time or your system time |  |  |
+| `toastDuration` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | How long to display Battle.net toast windows, in seconds |  |  |
+| `trackedAchievements` | 288 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Internal cvar for saving tracked achievements in order |  |  |
+| `trackedQuests` | 288 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Internal cvar for saving tracked quests in order |  |  |
+| `trackerSorting` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | sorting option for the objectives tracker |  |  |
+| `uiScale` | 0 | 0x00 | WTF/Config.wtf | 4 | The current UI scale | `0x00518b60` |  |
+| `watchFrameBaseAlpha` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Objectives frame opacity. |  |  |
+| `watchFrameIgnoreCursor` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Disables Objectives frame mouseover and title dropdown. |  |  |
+| `watchFrameState` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Stores Objectives frame locked and collapsed states |  |  |
+| `watchFrameWidth` | 0 | 0x00 | WTF/Config.wtf | 4 | Controls objectives frame width |  |  |
+| `wholeChatWindowClickable` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the user may click anywhere on a chat window to change EditBox focus (only works in IM style) |  |  |
+| `worldMapOpacity` | 32 | 0x20 | WTF/Account/<account>/<realm>/<character>/config-cache.wtf | 4 | Opacity for the world map when sized down |  |  |
+| `xpBarText` | 16 | 0x10 | WTF/Account/<account>/config-cache.wtf | 4 | Whether the XP bar shows the numeric experience value |  |  |
 
 ## Partial call sites (name and description only)
 
