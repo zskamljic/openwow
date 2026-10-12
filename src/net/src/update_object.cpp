@@ -8,7 +8,6 @@
 #include <format>
 
 namespace ow::net {
-namespace {
 
 // Packed GUID: a mask byte, then one byte for every set mask bit (low byte first).
 std::uint64_t readPackedGuid(ByteReader& r) {
@@ -85,6 +84,8 @@ SplineInfo readSpline(ByteReader& r) {
     s.finalDestination = readVec3(r);
     return s;
 }
+
+namespace {
 
 MovementBlock readMovementBlock(ByteReader& r) {
     using namespace update_flag;

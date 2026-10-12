@@ -284,6 +284,7 @@ address	name	status	signature	reimpl	notes
 0x004A8340	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8
 0x004A83A0	Script_GetParent	named	void __cdecl(void* L)		Lua registration entry "GetParent"; table 0x00ac1ab8
 0x004C1510	CRandom_Seed	understood	void __thiscall(CRandom* r, uint32_t seed)	ow::core::LaggedRandom::reseed	cursors from seed%61/%59/%53 and (seed/47*17+seed); acc = seed
+0x004D4DB0	ObjectManager_FindByGuid	named	int __cdecl(uint64 guid, void* a, int b, char* file, int line)		object lookup by GUID, called from NetClient_HandleMove; asserts in .\Unit_C.cpp:0x515 on failure
 0x004D63B0	ClntObjMgr_ReadUnitValues	understood	int __thiscall(void* ds, void* packedGuid)		per-object-type VALUES reader, selected by the packed-GUID high byte (cases 2/3). Tests update-field mask bits at object+0xBC. docs/protocol/update-object.md
 0x004D6C00	ClntObjMgr_ReadCreateObjectBlock	understood	int __cdecl(void*, void*)		CREATE_OBJECT / CREATE_OBJECT2 block reader (updateType 2/3). docs/protocol/update-object.md
 0x004D6E80	ClntObjMgr_ReadValuesBlock	named	int __cdecl(void*)		VALUES block reader (updateType 0). docs/protocol/update-object.md
@@ -464,6 +465,7 @@ address	name	status	signature	reimpl	notes
 0x004E6E60	Script_AddPetLight	named	void __cdecl(void* L)		Lua registration entry "AddPetLight"; table 0x00ac465c
 0x004F4A50	ClntObjMgr_ReadSpline	named	void __cdecl(void* ds)		the spline block, read when movementFlags & 0x08000000. docs/protocol/update-object.md
 0x004F4CA0	ClntObjMgr_ReadMovementInfo	understood	uint __cdecl(void* ds)		MovementInfo reader; returns movementFlags. Byte offsets match docs/protocol/update-object.md exactly: transport flags&0x200 gives off=0x15 (0x19 with flags2&0x400), pitch (flags&0x02200000 or flags2&0x20) adds 4, fallTime always +4, falling flags&0x1000 sets +0x14, flags&0x4000000 adds 4. docs/protocol/update-object.md Reached 'verified' only by a hook-based comparison against the original.
+0x004F4D40	ClntObjMgr_ReadMovementInfoFull	named	void __cdecl(void* ds, void* out)		reads a MovementInfo into a 96-byte local for the MSG_MOVE path. docs/protocol/update-object.md
 0x004F5050	ClntObjMgr_ReadMovementInfoBlock	understood	void __cdecl(void* ds)		MOVEMENT block reader: calls ClntObjMgr_ReadMovementInfo, zeroes a 0x24-byte (nine f32) local for the speeds, then reads the spline if movementFlags & 0x08000000. docs/protocol/update-object.md
 0x004F5720	ClntObjMgr_InitUnknownFieldTables	named	void __cdecl(void*)		builds a 30-dword 'unknown field' template via FUN_004F56C0 and copies it into each class's table
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
@@ -2496,6 +2498,8 @@ address	name	status	signature	reimpl	notes
 0x006B7C90	Script_SetFriendNotes	named	void __cdecl(void* L)		Lua registration entry "SetFriendNotes"; table 0x00ad93d8
 0x006B7D70	Script_DelIgnore	named	void __cdecl(void* L)		Lua registration entry "DelIgnore"; table 0x00ad93d8
 0x006B7DA0	Script_DelMute	named	void __cdecl(void* L)		Lua registration entry "DelMute"; table 0x00ad93d8
+0x00740D30	Unit_ApplyMove	understood	uint __cdecl(int opcode, void* a, void* ds)		applies one MSG_MOVE_*: reads the MovementInfo via FUN_004F4D40, then switches on the opcode - 0x0B5 forward and 0x0B6 backward reach the same function with a direction argument, 0x0B7 stop. docs/protocol/update-object.md
+0x00741B60	NetClient_HandleMove	understood	uint __cdecl(void*, void*, void*, CDataStore* ds)		the handler for ~60 MSG_MOVE_* opcodes. Reads a packed GUID then delegates; on an unknown GUID it seeks the reader to the end and returns 0, discarding the packet. docs/protocol/update-object.md
 0x0074D580	Script_CombatTextSetActiveUnit	named	void __cdecl(void* L)		Lua registration entry "CombatTextSetActiveUnit"; table 0x00adb8e0
 0x0074D5B0	Script_CombatLogSetRetentionTime	named	void __cdecl(void* L)		Lua registration entry "CombatLogSetRetentionTime"; table 0x00adb8e0
 0x0074D600	Script_CombatLog_Object_IsA	named	void __cdecl(void* L)		Lua registration entry "CombatLog_Object_IsA"; table 0x00adb8e0

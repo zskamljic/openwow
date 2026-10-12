@@ -12,6 +12,7 @@
 #include "ow/net/byte_buffer.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/net/world_session.hpp"
@@ -141,6 +142,7 @@ int main(int argc, char** argv) {
     const auto start = std::chrono::steady_clock::now();
     const auto deadline = start + std::chrono::seconds(a.seconds);
     int received = 0, updateFailures = 0;
+    int moves = 0, moveGuids = 0, unknownMoveGuids = 0, moveFailures = 0;
     ow::object::ObjectManager objects;
     while (std::chrono::steady_clock::now() < deadline) {
         auto p = world->receive();
@@ -168,6 +170,21 @@ int main(int argc, char** argv) {
                 ow::log::error("update object at {:.3f}s: {}", t, blocks.error());
             }
         }
+        if (ow::net::opcode::isMoveOpcode(p->opcode)) {
+            // The payload is the same MovementInfo a MOVEMENT update block carries.
+            if (auto move = ow::net::parseMove(p->payload)) {
+                ++moves;
+                if (objects.applyMove(move->guid, move->movement, static_cast<std::uint32_t>(t * 1000))) ++moveGuids;
+                else ++unknownMoveGuids;
+            } else {
+                ++moveFailures;
+                if (!a.quiet) ow::log::error("move at {:.3f}s: {}", t, move.error());
+            }
+        }
+        if (p->opcode == opcode::SMSG_DESTROY_OBJECT) {
+            if (auto guid = ow::net::parseDestroyObject(p->payload)) objects.destroy(*guid);
+            else ++moveFailures;
+        }
         if (p->opcode == opcode::SMSG_TIME_SYNC_REQ) {
             ByteReader r(p->payload);
             ByteWriter resp;
@@ -178,6 +195,8 @@ int main(int argc, char** argv) {
         }
     }
     std::println("received {} packets in {} s", received, a.seconds);
+    std::println("movement: {} move packets ({} applied to a known object, {} unknown guid, {} parse failures)",
+                 moves, moveGuids, unknownMoveGuids, moveFailures);
 
     namespace uf = ow::net::uf;
     const auto& st = objects.stats();

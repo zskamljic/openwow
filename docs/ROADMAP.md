@@ -39,7 +39,8 @@ when a component changes status.
 | Realm list | basic | docs/protocol/auth.md |
 | World socket: header crypt, SMSG_AUTH_CHALLENGE / CMSG_AUTH_SESSION, addon info | basic | docs/protocol/world.md |
 | Character enum/create/delete | wip | enum done; create/delete not yet |
-| Enter world, update object parsing (create/values/movement/out-of-range) | basic | docs/protocol/update-object.md; field layout extracted from Wow.exe |
+| Enter world, update object parsing (create/values/movement/out-of-range) | basic | docs/protocol/update-object.md; field layout extracted from Wow.exe and confirmed against the client's own reader (T-0025) |
+| Movement packets (MSG_MOVE_*, SMSG_MONSTER_MOVE, SMSG_DESTROY_OBJECT) plus interpolation | basic | `ow::net::parseMove`, `MoveInterpolator`, movement builders; owbot counts moves. Sending our own movement is still to do |
 | `owbot` headless client: logs in, enters world, prints events | basic | answers time sync; tracks objects (`-q` summary) |
 | Warden (module download, RC4, check responses) | — | required eventually; until then disable it on the test server while testing |
 

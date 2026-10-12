@@ -4,6 +4,7 @@
 // and the CGObject_C hierarchy. This is the headless core; rendering and gameplay
 // systems will observe it.
 
+#include "ow/net/movement.hpp"
 #include "ow/net/update_object.hpp"
 
 #include <cstdint>
@@ -47,6 +48,15 @@ public:
     void applyValues(const net::ValuesUpdate& values);
     void applyMovement(const net::MovementBlock& block);
 
+    // A MSG_MOVE_* packet carries a bare MovementInfo with no enclosing movement block, so it
+    // needs its own entry point. `now` is our clock in milliseconds, used for interpolation.
+    void applyMovement(const net::MovementInfo& movement, std::uint32_t now);
+
+    // Estimated position now. The server sends remote objects sparsely - about ten monster moves
+    // a second in Northshire - so this interpolates between the last two updates instead of
+    // reporting the newest one, which would make everything jump.
+    [[nodiscard]] net::Vec3 estimatedPosition(std::uint32_t now) const;
+
 private:
     std::uint64_t m_guid;
     ObjectTypeId m_type;
@@ -54,6 +64,7 @@ private:
     net::Vec3 m_position;
     float m_orientation = 0;
     std::optional<net::MovementInfo> m_movement;
+    net::MoveInterpolator m_interpolator;
 };
 
 // Number of 32-bit update fields an object of `type` has (from the client's descriptor tables).
@@ -70,6 +81,16 @@ public:
         for (const auto& b : blocks) apply(b);
     }
     void destroy(std::uint64_t guid);
+
+    // Applies a MSG_MOVE_*: a packed GUID plus a MovementInfo. Returns false when the GUID is
+    // not an object we know about, which is what the client's own handler sees when the reader
+    // finds nothing - it seeks to the end and discards the packet.
+    bool applyMove(std::uint64_t guid, const net::MovementInfo& movement, std::uint32_t now);
+
+    // Applies a SMSG_MONSTER_MOVE_*: the same plus the nine speeds and the spline.
+    bool applyMonsterMove(std::uint64_t guid, const net::MovementInfo& movement,
+                          std::array<float, 9> speeds, std::optional<net::SplineInfo> spline,
+                          std::uint32_t now);
 
     Object* find(std::uint64_t guid);
     const Object* find(std::uint64_t guid) const;

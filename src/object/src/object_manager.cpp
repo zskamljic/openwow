@@ -44,6 +44,48 @@ void Object::applyMovement(const net::MovementBlock& block) {
     }
 }
 
+void Object::applyMovement(const net::MovementInfo& movement, std::uint32_t now) {
+    m_movement = movement;
+    m_position = movement.position;
+    m_orientation = movement.orientation;
+    net::MovePacket p;
+    p.guid = m_guid;
+    p.movement = movement;
+    m_interpolator.update(p, now);
+}
+
+net::Vec3 Object::estimatedPosition(std::uint32_t now) const {
+    if (m_interpolator.updates() >= 2) return m_interpolator.at(now).position;
+    return m_position;
+}
+
+bool ObjectManager::applyMove(std::uint64_t guid, const net::MovementInfo& movement, std::uint32_t now) {
+    Object* obj = find(guid);
+    if (!obj) {
+        ++m_stats.unknownGuid;
+        return false;
+    }
+    obj->applyMovement(movement, now);
+    ++m_stats.moved;
+    return true;
+}
+
+bool ObjectManager::applyMonsterMove(std::uint64_t guid, const net::MovementInfo& movement,
+                                    std::array<float, 9> speeds, std::optional<net::SplineInfo> spline,
+                                    std::uint32_t now) {
+    Object* obj = find(guid);
+    if (!obj) {
+        ++m_stats.unknownGuid;
+        return false;
+    }
+    // Splines are only used for units, which are the only objects the server sends them for.
+    (void)speeds;
+    (void)spline;
+    obj->applyMovement(movement, now);
+    ++m_stats.moved;
+    return true;
+}
+
 void ObjectManager::apply(const net::UpdateBlock& block) {
     using net::UpdateType;
     switch (block.type) {

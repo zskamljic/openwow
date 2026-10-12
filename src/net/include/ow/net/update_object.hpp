@@ -4,6 +4,8 @@
 // Format notes: docs/protocol/update-object.md. Field indices: ow/net/update_fields.hpp.
 
 #include <array>
+#include "ow/net/byte_buffer.hpp"
+
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -136,6 +138,13 @@ struct UpdateBlock {
 
 // Parses an SMSG_UPDATE_OBJECT payload. Requires the payload to be consumed exactly.
 std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span<const std::uint8_t> payload);
+
+// The pieces an update block is built from, exposed because the MSG_MOVE_* and SMSG_MONSTER_MOVE
+// packets carry exactly the same MovementInfo (orig: FUN_00741B60 reads a packed GUID and then
+// hands the rest to the MovementInfo reader). Keep them here so the two paths cannot drift apart.
+std::uint64_t readPackedGuid(ByteReader& r);
+MovementInfo readMovementInfo(ByteReader& r);
+SplineInfo readSpline(ByteReader& r);
 
 // Inflates an SMSG_COMPRESSED_UPDATE_OBJECT payload (u32 size + zlib) into an UPDATE_OBJECT payload.
 std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::span<const std::uint8_t> payload);

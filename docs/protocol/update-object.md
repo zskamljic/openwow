@@ -112,6 +112,37 @@ which is what the table describes; the extra 4 bytes are `time2`.
 reading - **nine `f32`s**, which is exactly the nine speeds the table lists (walk, run, runBack,
 swim, swimBack, flight, flightBack, turn rate, pitch rate).
 
+## The MSG_MOVE_* family (T-0024)
+
+`MSG_MOVE_*` are the same opcodes in both directions; the client registers one handler for ~60 of
+them. Its payload is **a packed GUID followed by exactly the same MovementInfo** as a MOVEMENT
+update block - not a variant - which is why `readMovementInfo` is shared between the two parsers
+rather than reimplemented.
+
+```
+NetClient_HandleMove @ 0x00741B60        read_packed_guid(&guid)
+  └─ find object by guid  (Unit_C.cpp:0x515)
+      ├─ unknown -> seek the reader to the end and return; the packet is discarded
+      └─ known   -> Unit_ApplyMove @ 0x00740D30
+                     └─ reads the MovementInfo, then switches on the opcode:
+                        0x0B5 start forward, 0x0B6 start backward, 0x0B7 stop, ...
+```
+
+`Unit_ApplyMove` @ `0x00740D30` reads through `FUN_004F4D40` into a 96-byte local and then
+dispatches on the opcode - 0x0B5 and 0x0B6 reach the same function with a direction argument,
+0x0B7 and 0x0BA and 0x0BE reach the corresponding "stop" functions. So the *parsing* is shared
+with the update block (`ClntObjMgr_ReadMovementInfo` @ `0x004F4CA0` has exactly one caller,
+`ClntObjMgr_ReadMovementInfoBlock`), while the *application* is per-opcode.
+
+We are stricter than the client in two places on purpose. The client checks neither the reader's
+health nor that it consumed the packet, because it seeks to the end instead; a layout mismatch
+there would be invisible. `parseMove` rejects both a truncated payload and one with trailing
+bytes, so a wrong layout is an error rather than a position that is quietly wrong.
+
+`SMSG_DESTROY_OBJECT` (0x0AA) is a single packed GUID. `SMSG_MONSTER_MOVE` (0x0DD) is a packed
+GUID, a MovementInfo, the nine speeds, and the spline when the spline flag is set - the same shape
+as a LIVING movement block.
+
 ## Open questions
 
 - The meaning of the UNKNOWN (0x8) and LOWGUID (0x10) values AzerothCore sends (it uses guessed
