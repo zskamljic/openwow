@@ -150,3 +150,21 @@ TEST_CASE("m2: track sampling and bone matrices") {
     const glm::mat4 uv = textureMatrix(tt, {.sequence = 0, .time = 1000, .global = 0}, m.globalLoops);
     CHECK((uv * glm::vec4(0.25f, 0.5f, 0, 1)).x == doctest::Approx(0.75f));
 }
+
+TEST_CASE("m2: blending two poses") {
+    using namespace ow::world;
+    M2Model m;
+    m.sequences.resize(2);
+    m.sequences[0].duration = m.sequences[1].duration = 1000;
+    M2Bone b;
+    b.translation.interpolation = 1;
+    b.translation.sequences = {{{0}, {M2Vec3{0, 0, 0}}}, {{0}, {M2Vec3{0, 0, 4}}}};
+    m.bones = {b};
+    std::array<glm::mat4, 1> out{};
+    const AnimBlend half{{.sequence = 1, .time = 0, .global = 0}, 0.5f};
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, &half);
+    CHECK(out[0][3].z == doctest::Approx(2.0f));
+    const AnimBlend none{{.sequence = 1, .time = 0, .global = 0}, 0.0f};
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, &none);
+    CHECK(out[0][3].z == doctest::Approx(0.0f));
+}

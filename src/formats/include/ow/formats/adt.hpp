@@ -38,6 +38,11 @@ struct AdtLayer {
     std::uint32_t effectId = 0;
 };
 
+// Height of the MCNK surface given its corner `position` (highest x and y), `heights` (145,
+// relative to position[2]) and 4x4 `holes`: see AdtChunk::heightAt.
+std::optional<float> terrainHeight(const std::array<float, 3>& position, const std::array<float, kChunkVertices>& heights,
+                                   std::uint16_t holes, float x, float y);
+
 struct AdtChunk {
     std::uint32_t flags = 0; // 0x1 has MCSH, 0x8000 "do not fix alpha map" …
     std::uint32_t indexX = 0, indexY = 0;
@@ -61,6 +66,11 @@ struct AdtChunk {
 
     // World position of vertex `i` (0..144) in the 9/8 alternating layout.
     std::array<float, 3> vertexPosition(int i) const;
+    // Terrain height at world (x, y) on this chunk's triangles (4 per cell, around the inner
+    // vertex), or nullopt outside the chunk or in a hole.
+    std::optional<float> heightAt(float x, float y) const {
+        return terrainHeight(position, heights, holes, x, y);
+    }
 };
 
 // MODF entry: a WMO placed in the tile. Position/rotation are in "placement" space

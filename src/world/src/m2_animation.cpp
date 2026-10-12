@@ -86,14 +86,21 @@ bool hasBillboards(const formats::M2Model& model) {
 }
 
 void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::span<glm::mat4> out,
-                         const glm::mat3* cameraToModel) {
+                         const glm::mat3* cameraToModel, const AnimBlend* blend) {
     const std::span<const std::uint32_t> loops = model.globalLoops;
     for (std::size_t i = 0; i < model.bones.size() && i < out.size(); ++i) {
         const auto& b = model.bones[i];
         const glm::vec3 pivot = toGlm(b.pivot);
-        const glm::vec3 translation = sampleTrack(b.translation, t, loops, glm::vec3(0.0f));
-        const glm::quat rotation = sampleTrack(b.rotation, t, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-        const glm::vec3 scale = sampleTrack(b.scale, t, loops, glm::vec3(1.0f));
+        glm::vec3 translation = sampleTrack(b.translation, t, loops, glm::vec3(0.0f));
+        glm::quat rotation = sampleTrack(b.rotation, t, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        glm::vec3 scale = sampleTrack(b.scale, t, loops, glm::vec3(1.0f));
+        if (blend && blend->weight > 0.0f) {
+            const float w = blend->weight;
+            translation = glm::mix(translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
+            rotation = glm::slerp(rotation,
+                                  sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
+            scale = glm::mix(scale, sampleTrack(b.scale, blend->from, loops, glm::vec3(1.0f)), w);
+        }
 
         glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot + translation);
         const bool parented = b.parent >= 0 && static_cast<std::size_t>(b.parent) < i;

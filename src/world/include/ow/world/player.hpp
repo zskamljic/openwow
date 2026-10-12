@@ -1,0 +1,70 @@
+#pragma once
+
+// Offline player movement: ground following, jumping/falling, third-person camera and the
+// animation that goes with the movement state. Speeds are the client's defaults (MovementInfo
+// speeds as sent by the server for a fresh character). No wall collision yet.
+
+#include "ow/world/camera.hpp"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+
+namespace ow::world {
+
+struct PlayerInput {
+    bool forward = false, backward = false;
+    bool turnLeft = false, turnRight = false;     // A/D (strafe instead while steering with the mouse)
+    bool strafeLeft = false, strafeRight = false; // Q/E
+    bool jump = false;
+    bool walk = false;  // walk instead of run
+    bool steer = false; // right mouse: the character faces the camera direction
+    float lookX = 0.0f, lookY = 0.0f; // mouse delta (pixels) while a mouse button is held
+    float zoom = 0.0f;                // wheel steps, positive = closer
+};
+
+// AnimationData.dbc ids used by the controller.
+namespace anim {
+inline constexpr std::uint16_t kStand = 0, kWalk = 4, kRun = 5, kWalkBackwards = 13, kShuffleLeft = 11,
+                               kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
+}
+
+class PlayerController {
+public:
+    static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f; // yards/s
+    static constexpr float kTurnRate = 3.14159265f;                                      // rad/s
+    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f;               // yards/s, yards/s^2
+    static constexpr double kStepUp = 0.6, kSnapDown = 1.0; // yards climbed / followed down per frame while moving
+
+    // Ground height at (x, y) at most `stepUp` above z (World::groundHeight).
+    using GroundFn = std::function<std::optional<double>(const glm::dvec3& position, double stepUp)>;
+
+    explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
+
+    void update(float dt, const PlayerInput& input, const GroundFn& ground);
+
+    const glm::dvec3& position() const { return m_position; }
+    float orientation() const { return m_orientation; }
+    bool airborne() const { return m_airborne; }
+    std::uint16_t animation() const { return m_animation; }
+    bool animationLoops() const { return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd; }
+
+    // Third-person camera orbiting the head (eyeHeight above the feet), kept above the ground.
+    Camera camera(const GroundFn& ground) const;
+    float eyeHeight = 1.8f;
+    float cameraDistance = 6.0f;
+
+private:
+    glm::dvec3 m_position;
+    float m_orientation;
+    float m_cameraYaw, m_cameraPitch = -0.3f;
+    bool m_airborne = false;
+    float m_verticalSpeed = 0.0f;
+    float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
+    bool m_jumped = false;
+    std::uint16_t m_animation = anim::kStand;
+};
+
+} // namespace ow::world

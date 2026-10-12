@@ -2,6 +2,7 @@
 
 #include "chunks.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -43,6 +44,40 @@ void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool
 }
 
 } // namespace
+
+std::optional<float> terrainHeight(const std::array<float, 3>& position, const std::array<float, kChunkVertices>& heights,
+                                   std::uint16_t holes, float x, float y) {
+    constexpr float kEdge = 1e-3f; // points on the shared edge belong to both chunks despite rounding
+    float row = (position[0] - x) / kUnitSize, col = (position[1] - y) / kUnitSize;
+    if (!(row >= -kEdge && row <= 8.0f + kEdge && col >= -kEdge && col <= 8.0f + kEdge)) return std::nullopt;
+    row = std::clamp(row, 0.0f, 8.0f);
+    col = std::clamp(col, 0.0f, 8.0f);
+    const int r = std::min(static_cast<int>(row), 7), q = std::min(static_cast<int>(col), 7);
+    if (holes & (1u << ((r / 2) * 4 + (q / 2)))) return std::nullopt;
+    const float u = row - static_cast<float>(r), v = col - static_cast<float>(q); // 0..1 within the cell
+    const auto outer = [&](int rr, int qq) { return heights[static_cast<std::size_t>(rr * 17 + qq)]; };
+    const float centre = heights[static_cast<std::size_t>(r * 17 + 9 + q)];
+    // The cell is split into 4 triangles meeting at the inner vertex (0.5, 0.5); the point lies in
+    // the one whose outer edge is nearest. Barycentric weights: the edge corners share
+    // d = 2 * distance from the centre across the edge, split by the offset along the edge.
+    float a, b, s, t;
+    if (std::abs(u - 0.5f) >= std::abs(v - 0.5f)) {
+        const int rr = u < 0.5f ? r : r + 1;
+        a = outer(rr, q);
+        b = outer(rr, q + 1);
+        const float d = std::abs(u - 0.5f) * 2.0f;
+        s = d * 0.5f - (v - 0.5f);
+        t = d * 0.5f + (v - 0.5f);
+    } else {
+        const int qq = v < 0.5f ? q : q + 1;
+        a = outer(r, qq);
+        b = outer(r + 1, qq);
+        const float d = std::abs(v - 0.5f) * 2.0f;
+        s = d * 0.5f - (u - 0.5f);
+        t = d * 0.5f + (u - 0.5f);
+    }
+    return position[2] + a * s + b * t + centre * (1.0f - s - t);
+}
 
 std::array<float, 3> AdtChunk::vertexPosition(int i) const {
     const int row2 = i / 17;     // pair of (outer, inner) rows

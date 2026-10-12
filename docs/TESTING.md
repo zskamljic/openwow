@@ -63,6 +63,10 @@ build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --f
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 \
     --character 1,1,9,12,9,4,3 --unit-at -8946.5 -132.5 84 180   # race,gender,skin,face,hair,colour,facial
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 --creature 176   # CreatureDisplayInfo id
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 120 --character 1,0,2,3,4,2,3 --player
+    # offline player: W/S forward/back, A/D turn, Q/E strafe, Space jump, / walk, left drag orbits the
+    # camera, right drag steers (both buttons run), wheel zooms. --autorun/--autojump for automation;
+    # -v logs the player position and animation every 2 s.
 ```
 Tiles stream around the camera: everything within `--radius N` tile sizes (default 1 = 533 yards) is loaded
 before the first frame, later tiles are parsed on a loader thread and added one per frame, and tiles more

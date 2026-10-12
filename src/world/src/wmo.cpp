@@ -287,6 +287,23 @@ WmoRenderer::CameraLocation WmoRenderer::locate(const glm::dvec3& point) const {
     return out;
 }
 
+std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
+    std::optional<double> best;
+    for (const auto& inst : m_instances) {
+        if (glm::length(point - inst.centre) > inst.radius) continue;
+        const glm::vec3 q = glm::transpose(inst.placement.rotation) * glm::vec3(point - inst.placement.position);
+        for (const auto& g : inst.model->groups) {
+            const auto& b = g.collision.bounds;
+            if (q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] || q.z < b[2]) continue;
+            const auto floor = g.collision.floorBelow({q.x, q.y, std::min(q.z, b[5])});
+            if (!floor) continue;
+            const double z = (inst.placement.position + glm::dvec3(inst.placement.rotation * glm::vec3(q.x, q.y, *floor))).z;
+            if (!best || z > *best) best = z;
+        }
+    }
+    return best;
+}
+
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, blended ? *m_blended : *m_opaque);

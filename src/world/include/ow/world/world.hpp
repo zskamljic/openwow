@@ -101,14 +101,26 @@ public:
     std::uint32_t addUnit(const CharacterLook& look);
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     void removeUnit(std::uint32_t id);
+    bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
+    std::uint32_t unitAnimationDuration(std::uint32_t id) const;
+
+    // Height of the ground (terrain or WMO floor) under world (x, y): the highest surface at most
+    // `stepUp` yards above `position.z`. nullopt where nothing is loaded below.
+    std::optional<double> groundHeight(const glm::dvec3& position, double stepUp = 1.0) const;
 
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
     float timeOfDay = 0.5f;
 
 private:
     struct Streamer;
+    struct ChunkHeights {
+        std::array<float, 3> position;
+        std::array<float, formats::kChunkVertices> heights;
+        std::uint16_t holes;
+    };
     struct TileState {
         std::vector<std::uint32_t> wmoIds, m2Ids; // placements this tile lists (MODF / MDDF uniqueIds)
+        std::vector<ChunkHeights> heights;        // 256, row-major by chunk (indexY, indexX); for groundHeight
     };
     static int tileKey(int tx, int ty) { return ty * 64 + tx; }
     bool wanted(int tx, int ty, const glm::dvec3& position, double distance) const;

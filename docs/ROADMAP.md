@@ -55,6 +55,7 @@ when a component changes status.
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes, doodad sets, MLIQ; indoor culling approximated (BSP group lookup hides outdoor scenery); no portal visibility or interior light yet; docs/formats/wmo.md |
 | M2 static then animated (bones, skins, texture animations) | wip | doodads play Stand: GPU skinning, billboards, colour/transparency/uv tracks, .anim files (T-0037); no particles/ribbons, replaceable textures or unit animation state yet; docs/formats/m2.md |
 | Character/creature appearance (skins, hair, geosets, NPC bakes) | wip | CharSections compositing, hair/facial geosets, creature texture variations, baked NPC skins (T-0038); no equipment yet; docs/re/character.md |
+| Offline player (movement, ground following, third-person camera, unit animation) | wip | `openwow --player`: run/walk/backwards/strafe/jump/fall with matching animations and cross-fades; ground from terrain triangles + WMO BSP floors + M2 collision meshes; no wall collision (T-0057) or networking yet (T-0054) |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
 | Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |

@@ -249,6 +249,16 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
 
     for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = read<float>(d, 0xA0 + k * 4);
     m.boundsRadius = read<float>(d, 0xB8);
+    {
+        const auto idx = arrayAt(d, 0xD8), pos = arrayAt(d, 0xE0);
+        if (fits(d, pos, 12)) {
+            for (std::uint32_t i = 0; i < pos.count; ++i) m.collisionPositions.push_back(readVec3(d, pos.offset + i * 12));
+            const auto raw = readArray<std::uint16_t>(d, idx);
+            for (std::size_t i = 0; i + 2 < raw.size(); i += 3) // drop triangles with out-of-range indices
+                if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
+                    m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + i, raw.begin() + i + 3);
+        }
+    }
 
     // Animation. M2Sequence (64 bytes): id, variation, duration, moveSpeed, flags, frequency, pad,
     // replay min/max, blendTime, bounds (6 floats), radius, variationNext, aliasNext.

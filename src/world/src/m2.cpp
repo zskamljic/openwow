@@ -80,7 +80,10 @@ struct M2Renderer::Model {
     std::vector<BatchState> state; // parallel to batches
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
 
+    std::vector<glm::vec3> collision; // collision triangles, 3 vertices each (model space)
     formats::M2Model anim;   // animation data (vertices dropped)
+    std::string path;        // .m2 path (re-read to load .anim files)
+    std::vector<std::uint8_t> sequenceLoaded; // per sequence: keys present
     std::size_t sequence = 0; // Stand's data sequence
     bool skinned = false;     // bones move (or billboard): bind pose otherwise
     bool billboards = false;  // bone matrices depend on the viewer: computed per instance
@@ -201,12 +204,15 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     }
     // Doodads play Stand (animation 0), or their first sequence if they have none.
     std::size_t sequence = m2->dataSequence(m2->findSequence(0).value_or(0));
+    bool standLoaded = true;
     if (m2->isExternal(sequence)) {
+        standLoaded = false;
         const auto& seq = m2->sequences[sequence];
         const auto animPath = formats::m2AnimPath(key, seq.id, seq.variation);
         auto anim = m_fs.read(animPath);
         if (!anim) log::warn("m2: {} not found", animPath);
         else if (auto r = formats::loadM2Anim(*m2, *bytes, sequence, *anim); !r) log::warn("m2: {}: {}", animPath, r.error());
+        else standLoaded = true;
     }
 
     // Vertices in skin order, so skin indices can be used directly.
@@ -278,6 +284,16 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
                b.transparency >= 0 || b.transform >= 0;
     });
     model->state.resize(model->batches.size());
+    model->path = key;
+    model->sequenceLoaded.resize(m2->sequences.size());
+    for (std::size_t i = 0; i < m2->sequences.size(); ++i) model->sequenceLoaded[i] = !m2->isExternal(i);
+    if (sequence < model->sequenceLoaded.size()) model->sequenceLoaded[sequence] = standLoaded;
+    for (auto i : m2->collisionIndices) {
+        const auto& p = m2->collisionPositions[i];
+        model->collision.emplace_back(p[0], p[1], p[2]);
+    }
+    m2->collisionIndices = {};
+    m2->collisionPositions = {};
     m2->vertices = {};
     model->anim = std::move(*m2);
     model->updateState(model->timeAt(0));
@@ -298,7 +314,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     Model* m = model(d.model, uploader);
     if (!m) return;
-    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner, nullptr};
+    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner, nullptr, {}};
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
@@ -314,6 +330,37 @@ void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> plac
     }
 }
 
+std::optional<double> M2Renderer::floorBelow(const glm::dvec3& point) const {
+    std::optional<double> best;
+    for (const auto& inst : m_instances) {
+        if (inst.model->collision.empty()) continue;
+        const glm::dvec2 d(point.x - inst.centre.x, point.y - inst.centre.y);
+        if (glm::dot(d, d) > inst.radius * inst.radius || point.z < inst.centre.z - inst.radius) continue;
+        // Cast the downward ray in model space (placements may tilt and scale): Moller-Trumbore.
+        const glm::mat3 inv = glm::inverse(inst.rotationScale);
+        const glm::vec3 origin = inv * glm::vec3(point - inst.position);
+        const glm::vec3 dir = inv * glm::vec3(0.0f, 0.0f, -1.0f); // world displacement (0, 0, -t)
+        const auto& tri = inst.model->collision;
+        for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
+            const glm::vec3 e1 = tri[i + 1] - tri[i], e2 = tri[i + 2] - tri[i];
+            const glm::vec3 p = glm::cross(dir, e2);
+            const float det = glm::dot(e1, p);
+            if (std::abs(det) < 1e-8f) continue;
+            const glm::vec3 s = origin - tri[i];
+            const float u = glm::dot(s, p) / det;
+            if (u < 0.0f || u > 1.0f) continue;
+            const glm::vec3 q = glm::cross(s, e1);
+            const float v = glm::dot(dir, q) / det;
+            if (v < 0.0f || u + v > 1.0f) continue;
+            const float t = glm::dot(e2, q) / det;
+            if (t < 0.0f) continue;
+            const double z = point.z - t;
+            if (!best || z > *best) best = z;
+        }
+    }
+    return best;
+}
+
 void M2Renderer::remove(std::uint64_t owner) {
     std::erase_if(m_instances, [&](const Instance& i) { return i.owner == owner; });
     if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
@@ -324,8 +371,9 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
     Model* m = model(path, uploader);
     if (!m) return 0;
     const UnitId id = m_nextUnit++;
-    m_units.emplace(id, Instance{m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance)});
+    m_units.emplace(id, Instance{m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance), {}});
     setUnitTransform(id, glm::dvec3(0.0), 0.0f);
+    setUnitAnimation(id, 0);
     return id;
 }
 
@@ -343,11 +391,70 @@ void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, float o
 
 void M2Renderer::removeUnit(UnitId id) { m_units.erase(id); }
 
+bool M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
+    if (sequence >= model.sequenceLoaded.size()) return false;
+    if (model.sequenceLoaded[sequence]) return true;
+    model.sequenceLoaded[sequence] = 1; // try once
+    // TODO(T-0054): load .anim files on the loader thread; this read happens on the main thread.
+    const auto& seq = model.anim.sequences[sequence];
+    const auto animPath = formats::m2AnimPath(model.path, seq.id, seq.variation);
+    const auto m2Bytes = m_fs.read(model.path);
+    const auto animBytes = m_fs.read(animPath);
+    if (!m2Bytes || !animBytes) {
+        log::warn("m2: {} not found", animPath);
+        return false;
+    }
+    if (auto r = formats::loadM2Anim(model.anim, *m2Bytes, sequence, *animBytes); !r) {
+        log::warn("m2: {}: {}", animPath, r.error());
+        return false;
+    }
+    return true;
+}
+
+bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop, float rate) {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) return false;
+    auto& inst = it->second;
+    Model& m = *inst.model;
+    if (inst.anim && inst.anim->animation == animationId) {
+        inst.anim->loop = loop;
+        inst.anim->rate = rate;
+        return true;
+    }
+    auto index = m.anim.findSequence(animationId);
+    const bool found = index.has_value();
+    if (!index) index = m.anim.findSequence(0);
+    if (!index) return false;
+    const std::size_t sequence = m.anim.dataSequence(*index);
+    if (!ensureSequence(m, sequence)) return false;
+
+    Instance::Anim next;
+    next.animation = animationId;
+    next.sequence = sequence;
+    next.loop = loop;
+    next.rate = rate;
+    if (inst.anim) { // cross-fade from the current pose
+        next.fromSequence = inst.anim->sequence;
+        next.fromTime = inst.anim->time;
+        next.blendTotal = next.blendLeft = static_cast<float>(m.anim.sequences[*index].blendTime);
+    }
+    inst.anim = next;
+    return found;
+}
+
+std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || !it->second.anim) return 0;
+    const auto& seqs = it->second.model->anim.sequences;
+    return it->second.anim->sequence < seqs.size() ? seqs[it->second.anim->sequence].duration : 0;
+}
+
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
     for (const auto& d : instances) add(d, false, uploader);
 }
 
-std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel) {
+std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
+                                   const Instance::Anim* anim) {
     const auto count = static_cast<std::uint32_t>(model.anim.bones.size());
     if (m_boneCursor + count > kMaxBoneMatrices) {
         if (!m_boneOverflowLogged) log::warn("m2: bone buffer full ({} matrices); drawing the rest in bind pose", kMaxBoneMatrices);
@@ -355,8 +462,15 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
         return -1;
     }
     m_boneScratch.resize(count);
-    computeBoneMatrices(model.anim, model.timeAt(static_cast<std::uint64_t>(frame.time * 1000.0)), m_boneScratch,
-                        cameraToModel);
+    const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
+    if (anim) {
+        const AnimTime t{anim->sequence, static_cast<std::uint32_t>(anim->time), globalMs};
+        const AnimBlend blend{{anim->fromSequence, static_cast<std::uint32_t>(anim->fromTime), globalMs},
+                              anim->blendTotal > 0.0f ? anim->blendLeft / anim->blendTotal : 0.0f};
+        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend.weight > 0.0f ? &blend : nullptr);
+    } else {
+        computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel);
+    }
     auto* dst = static_cast<glm::mat4*>(m_boneFrames[frame.frameSlot].buffer.mapped()) + m_boneCursor;
     std::memcpy(dst, m_boneScratch.data(), count * sizeof(glm::mat4));
     const auto offset = static_cast<std::int32_t>(m_boneCursor);
@@ -382,7 +496,12 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             return;
         Model& m = *inst.model;
         std::int32_t offset = -1;
-        if (m.billboards) {
+        if (inst.anim) {
+            const glm::mat3 cameraToModel = glm::inverse(inst.rotationScale) * cameraBasis;
+            const glm::mat3 basis(glm::normalize(cameraToModel[0]), glm::normalize(cameraToModel[1]),
+                                  glm::normalize(cameraToModel[2]));
+            offset = writeBones(frame, m, m.billboards ? &basis : nullptr, &*inst.anim);
+        } else if (m.billboards) {
             const glm::mat3 cameraToModel = glm::inverse(inst.rotationScale) * cameraBasis;
             glm::mat3 basis(glm::normalize(cameraToModel[0]), glm::normalize(cameraToModel[1]),
                             glm::normalize(cameraToModel[2]));
@@ -400,6 +519,27 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         }
         m_visible.push_back({&inst, offset});
     };
+    // Advance unit animations (also off screen, so they stay in step).
+    const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
+    m_lastTime = frame.time;
+    for (auto& [id, inst] : m_units) {
+        if (!inst.anim) continue;
+        auto& a = *inst.anim;
+        const auto& seqs = inst.model->anim.sequences;
+        const auto duration = [&](std::size_t s) { return s < seqs.size() ? double(seqs[s].duration) : 0.0; };
+        const auto advance = [&](double& time, std::size_t s, bool loop) {
+            time += dtMs * a.rate;
+            const double d = duration(s);
+            if (d <= 0.0) time = 0.0;
+            else if (loop) time = std::fmod(time, d);
+            else time = std::min(time, d);
+        };
+        advance(a.time, a.sequence, a.loop);
+        if (a.blendLeft > 0.0f) {
+            advance(a.fromTime, a.fromSequence, true);
+            a.blendLeft = std::max(0.0f, a.blendLeft - static_cast<float>(dtMs));
+        }
+    }
     for (const auto& inst : m_instances) visit(inst);
     for (const auto& [id, inst] : m_units) visit(inst);
 }

@@ -16,6 +16,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -49,6 +50,8 @@ public:
 
     void addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader);
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);
+    // World height of the highest doodad collision triangle straight below `point` (units excluded).
+    std::optional<double> floorBelow(const glm::dvec3& point) const;
     // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). Models stay cached.
     void remove(std::uint64_t owner);
 
@@ -58,6 +61,13 @@ public:
     // `orientation` in radians (WoW: 0 = facing +x, counter-clockwise from above).
     void setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     void removeUnit(UnitId id);
+    // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
+    // cross-fading from the current one over the new sequence's blend time. Loads its .anim file on
+    // first use. Falls back to Stand if the model lacks it (returns false). Repeating the current
+    // animation only updates `loop` and `rate` (playback speed multiplier).
+    bool setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
+    // Duration in ms of the unit's current sequence (0 if unknown).
+    std::uint32_t unitAnimationDuration(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true);
@@ -79,6 +89,17 @@ private:
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
         std::uint64_t owner;
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
+        struct Anim {
+            std::uint16_t animation = 0;
+            std::size_t sequence = 0; // data sequence
+            double time = 0.0;        // ms into it
+            bool loop = true;
+            float rate = 1.0f;
+            std::size_t fromSequence = 0; // cross-fade source
+            double fromTime = 0.0;
+            float blendLeft = 0.0f, blendTotal = 0.0f; // ms
+        };
+        std::optional<Anim> anim; // units only; doodads share their model's Stand pose
     };
     struct Visible {
         const Instance* instance;
@@ -91,7 +112,10 @@ private:
     Model* model(const std::string& path, gx::Uploader& uploader);
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
     // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.
-    std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel);
+    std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
+                            const Instance::Anim* anim = nullptr);
+    // Makes sure the keys of data sequence `sequence` are loaded (reads its .anim file if needed).
+    bool ensureSequence(Model& model, std::size_t sequence);
     void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
 
     const gx::Device& m_device;
@@ -113,6 +137,7 @@ private:
     std::vector<glm::mat4> m_boneScratch;
     std::uint32_t m_boneCursor = 0;
     std::uint64_t m_frameId = 0;
+    double m_lastTime = -1.0; // frame.time of the previous prepare(), seconds
     bool m_boneOverflowLogged = false;
 };
 

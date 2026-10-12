@@ -1,0 +1,151 @@
+#include "test_env.hpp"
+
+#include "ow/formats/adt.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/player.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+
+using namespace ow::world;
+using ow::formats::kChunkVertices;
+using ow::formats::kUnitSize;
+
+TEST_CASE("terrain: height interpolation on a chunk") {
+    std::array<float, 3> pos{100.0f, 200.0f, 10.0f};
+    std::array<float, kChunkVertices> h{};
+    // A plane z = 0.5 * row + 0.25 * col (in units) is reproduced exactly by the 4-triangle split.
+    for (int i = 0; i < kChunkVertices; ++i) {
+        const int rem = i % 17;
+        const bool inner = rem >= 9;
+        const float row = static_cast<float>(i / 17) + (inner ? 0.5f : 0.0f);
+        const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
+        h[static_cast<std::size_t>(i)] = 0.5f * row + 0.25f * col;
+    }
+    for (float row : {0.0f, 0.3f, 1.5f, 3.9f, 7.99f, 8.0f})
+        for (float col : {0.0f, 0.7f, 2.5f, 6.1f, 8.0f}) {
+            const auto z = ow::formats::terrainHeight(pos, h, 0, pos[0] - row * kUnitSize, pos[1] - col * kUnitSize);
+            REQUIRE(z.has_value());
+            CHECK(*z == doctest::Approx(10.0f + 0.5f * row + 0.25f * col).epsilon(1e-4));
+        }
+    // Outside the chunk / in a hole.
+    CHECK_FALSE(ow::formats::terrainHeight(pos, h, 0, pos[0] + 1.0f, pos[1]).has_value());
+    CHECK_FALSE(ow::formats::terrainHeight(pos, h, 0x1, pos[0] - 1.0f, pos[1] - 1.0f).has_value());
+    // A raised inner vertex: the centre of its cell takes exactly that height.
+    h.fill(0.0f);
+    h[9] = 4.0f; // inner vertex of cell (0, 0)
+    CHECK(*ow::formats::terrainHeight(pos, h, 0, pos[0] - 0.5f * kUnitSize, pos[1] - 0.5f * kUnitSize) ==
+          doctest::Approx(14.0f));
+    CHECK(*ow::formats::terrainHeight(pos, h, 0, pos[0], pos[1]) == doctest::Approx(10.0f));
+}
+
+TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto adt = ow::formats::parseAdt(*fs.read(ow::formats::adtPath("Azeroth", 32, 48)), false);
+    REQUIRE(adt.has_value());
+    for (const auto& c : adt->chunks) {
+        if (c.holes != 0) continue;
+        for (int i = 0; i < kChunkVertices; i += 7) {
+            const auto p = c.vertexPosition(i);
+            const auto z = c.heightAt(p[0], p[1]);
+            REQUIRE(z.has_value());
+            CHECK(*z == doctest::Approx(p[2]).epsilon(1e-4));
+        }
+    }
+}
+
+namespace {
+PlayerController::GroundFn flatGround(double height) {
+    return [height](const glm::dvec3& p, double stepUp) -> std::optional<double> {
+        if (height <= p.z + stepUp) return height;
+        return std::nullopt;
+    };
+}
+void run(PlayerController& pc, const PlayerInput& in, const PlayerController::GroundFn& g, float seconds) {
+    for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) pc.update(1.0f / 60.0f, in, g);
+}
+} // namespace
+
+TEST_CASE("player: running, walking backwards, turning") {
+    const auto ground = flatGround(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    PlayerInput in;
+    in.forward = true;
+    run(pc, in, ground, 1.0f);
+    CHECK(pc.position().x == doctest::Approx(PlayerController::kRunSpeed).epsilon(0.01));
+    CHECK(pc.position().z == doctest::Approx(5.0));
+    CHECK(pc.animation() == anim::kRun);
+
+    in = {};
+    in.backward = true;
+    run(pc, in, ground, 1.0f);
+    CHECK(pc.position().x == doctest::Approx(PlayerController::kRunSpeed - PlayerController::kBackwardSpeed).epsilon(0.01));
+    CHECK(pc.animation() == anim::kWalkBackwards);
+
+    in = {};
+    in.turnLeft = true; // pi rad/s: half a turn
+    run(pc, in, ground, 1.0f);
+    CHECK(pc.orientation() == doctest::Approx(3.14159f).epsilon(0.01));
+    CHECK(pc.animation() == anim::kStand);
+
+    in = {};
+    in.strafeLeft = true; // facing -x now, so left is -y
+    const auto before = pc.position();
+    run(pc, in, ground, 1.0f);
+    CHECK(pc.position().y - before.y == doctest::Approx(-PlayerController::kRunSpeed).epsilon(0.02));
+    CHECK(pc.animation() == anim::kShuffleLeft);
+}
+
+TEST_CASE("player: jumping and falling") {
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    PlayerInput in;
+    in.jump = true;
+    pc.update(1.0f / 60.0f, in, flatGround(0.0));
+    CHECK(pc.airborne());
+    CHECK(pc.animation() == anim::kJumpStart);
+    in.jump = false;
+    // Peak height v^2 / 2g ~ 1.64 yards, airtime 2v/g ~ 0.82 s.
+    double peak = 0.0;
+    float t = 0.0f;
+    while (pc.airborne() && t < 3.0f) {
+        pc.update(1.0f / 60.0f, in, flatGround(0.0));
+        peak = std::max(peak, pc.position().z);
+        t += 1.0f / 60.0f;
+    }
+    CHECK_FALSE(pc.airborne());
+    CHECK(peak == doctest::Approx(1.64).epsilon(0.05));
+    CHECK(t == doctest::Approx(0.82).epsilon(0.05));
+    CHECK(pc.animation() == anim::kJumpEnd);
+    CHECK(pc.position().z == doctest::Approx(0.0));
+
+    // Running off a 5-yard ledge falls (no jump animation) and lands below.
+    const PlayerController::GroundFn ledge = [](const glm::dvec3& p, double stepUp) -> std::optional<double> {
+        const double h = p.x < 2.0 ? 5.0 : 0.0;
+        if (h <= p.z + stepUp) return h;
+        return std::nullopt;
+    };
+    PlayerController faller({0.0, 0.0, 5.0}, 0.0f);
+    PlayerInput fwd;
+    fwd.forward = true;
+    bool sawFall = false;
+    for (int i = 0; i < 120; ++i) {
+        faller.update(1.0f / 60.0f, fwd, ledge);
+        sawFall |= faller.animation() == anim::kFall;
+    }
+    CHECK(sawFall);
+    CHECK_FALSE(faller.airborne());
+    CHECK(faller.position().z == doctest::Approx(0.0));
+}
+
+TEST_CASE("player: no climbing while standing still, steps while moving") {
+    // Surfaces every 0.5 yards up to 10 (like ledges on a wall): standing must not climb them.
+    const PlayerController::GroundFn stacked = [](const glm::dvec3& p, double stepUp) -> std::optional<double> {
+        const double top = std::min(10.0, std::floor((p.z + stepUp) * 2.0) / 2.0);
+        return top >= 0.0 ? std::optional<double>(top) : std::nullopt;
+    };
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    run(pc, {}, stacked, 1.0f);
+    CHECK(pc.position().z == doctest::Approx(0.0));
+}

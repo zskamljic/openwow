@@ -121,6 +121,9 @@ struct M2Model {
     bool isExternal(std::size_t index) const;
     std::array<float, 6> bounds{}; // min xyz, max xyz
     float boundsRadius = 0;
+    // Collision mesh (0xD8 indices, 0xE0 positions): what units walk on and bump into.
+    std::vector<M2Vec3> collisionPositions;
+    std::vector<std::uint16_t> collisionIndices;
 };
 
 struct M2SkinSection {

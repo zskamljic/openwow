@@ -124,7 +124,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     const auto find = [&](std::uint32_t type, std::uint32_t variation, std::uint32_t color) {
         auto s = section(a, type, variation, color);
         if (!s && (variation != 0 || color != 0)) {
-            log::warn("character: no CharSections row for race {} sex {} section {} ({}, {}); using (0, 0)", a.race,
+            log::debug("character: no CharSections row for race {} sex {} section {} ({}, {}); using (0, 0)", a.race,
                       a.gender, type, variation, color);
             s = section(a, type, 0, 0);
         }

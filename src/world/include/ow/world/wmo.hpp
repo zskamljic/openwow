@@ -71,6 +71,8 @@ public:
         bool outdoorVisible = true;
     };
     CameraLocation locate(const glm::dvec3& point) const;
+    // World height of the highest WMO collision triangle straight below `point`, if any.
+    std::optional<double> floorBelow(const glm::dvec3& point) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
 

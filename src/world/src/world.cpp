@@ -269,6 +269,32 @@ void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, float
 
 void World::removeUnit(std::uint32_t id) { m_m2s->removeUnit(id); }
 
+bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop, float rate) {
+    return m_m2s->setUnitAnimation(id, animationId, loop, rate);
+}
+
+std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
+
+std::optional<double> World::groundHeight(const glm::dvec3& position, double stepUp) const {
+    const double top = position.z + stepUp;
+    std::optional<double> best;
+    // Terrain: tile and chunk from the position (tile (tx, ty) spans x down from (32 - ty) * size).
+    const double fx = 32.0 - position.x / formats::kTileSize, fy = 32.0 - position.y / formats::kTileSize;
+    const int ty = static_cast<int>(std::floor(fx)), tx = static_cast<int>(std::floor(fy));
+    if (const auto it = m_tiles.find(tileKey(tx, ty)); it != m_tiles.end() && !it->second.heights.empty()) {
+        const int cy = std::clamp(static_cast<int>((fx - ty) * 16.0), 0, 15);
+        const int cx = std::clamp(static_cast<int>((fy - tx) * 16.0), 0, 15);
+        const auto& c = it->second.heights[static_cast<std::size_t>(cy * 16 + cx)];
+        if (const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(position.x),
+                                                  static_cast<float>(position.y));
+            h && *h <= top)
+            best = *h;
+    }
+    for (const auto floor : {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})})
+        if (floor && (!best || *floor > *best)) best = floor;
+    return best;
+}
+
 void World::update(const glm::dvec3& position) {
     if (!m_streamer) return;
     // Drop tiles well out of range (the margin keeps a tile on a boundary from flickering in and out).
@@ -318,6 +344,10 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
         return;
     }
     TileState tile;
+    tile.heights.resize(256);
+    for (const auto& c : adt.chunks)
+        if (c.indexX < 16 && c.indexY < 16)
+            tile.heights[c.indexY * 16 + c.indexX] = {c.position, c.heights, c.holes};
     for (const auto& p : adt.wmos)
         if (std::ranges::find(tile.wmoIds, p.uniqueId) == tile.wmoIds.end()) tile.wmoIds.push_back(p.uniqueId);
     for (const auto& p : adt.doodads)

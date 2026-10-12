@@ -14,6 +14,7 @@
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/character.hpp"
+#include "ow/world/player.hpp"
 #include "ow/world/world.hpp"
 
 #include <SDL3/SDL.h>
@@ -45,8 +46,35 @@ int usage() {
                          "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
                          "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
                          "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
-                         "                [--unit-at X Y Z ORIENTATION_DEG]]");
+                         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump]]]");
     return 2;
+}
+
+// Player input from the keyboard/mouse state: W/S forward/back, A/D turn (strafe while steering),
+// Q/E strafe, Space jump, / walk, left drag orbits the camera, right drag steers, wheel zooms.
+ow::world::PlayerInput playerInput(SDL_Window* window, bool autorun, bool autojump, float wheel) {
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    ow::world::PlayerInput in;
+    in.forward = keys[SDL_SCANCODE_W] || autorun;
+    in.backward = keys[SDL_SCANCODE_S];
+    in.turnLeft = keys[SDL_SCANCODE_A];
+    in.turnRight = keys[SDL_SCANCODE_D];
+    in.strafeLeft = keys[SDL_SCANCODE_Q];
+    in.strafeRight = keys[SDL_SCANCODE_E];
+    in.jump = keys[SDL_SCANCODE_SPACE] || autojump;
+    in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE];
+    float mx = 0, my = 0;
+    const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
+    const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
+    SDL_SetWindowRelativeMouseMode(window, dragging);
+    in.steer = (buttons & SDL_BUTTON_RMASK) != 0;
+    if (in.steer && (buttons & SDL_BUTTON_LMASK)) in.forward = true; // both buttons: run
+    if (dragging) {
+        in.lookX = mx;
+        in.lookY = my;
+    }
+    in.zoom = wheel;
+    return in;
 }
 
 // Moves the free camera from the keyboard/mouse state.
@@ -93,6 +121,9 @@ int main(int argc, char** argv) {
     std::optional<ow::world::CharacterAppearance> character; // --character: preview a character
     std::optional<std::uint32_t> creatureDisplay;            // --creature: preview a CreatureDisplayInfo id
     std::optional<glm::dvec4> unitAt;                         // --unit-at x y z orientation(deg)
+    bool playerMode = false;                                  // --player: control the --character in third person
+    bool autorun = false;                                     // --autorun: hold forward (automated tests)
+    bool autojump = false;                                    // --autojump: hold jump (automated tests)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -128,6 +159,9 @@ int main(int argc, char** argv) {
                 static_cast<std::uint8_t>(v[3]), static_cast<std::uint8_t>(v[4]), static_cast<std::uint8_t>(v[5]),
                 static_cast<std::uint8_t>(v[6])};
         } else if (a == "--creature") creatureDisplay = static_cast<std::uint32_t>(std::stoul(next()));
+        else if (a == "--player") playerMode = true;
+        else if (a == "--autorun") autorun = true;
+        else if (a == "--autojump") autojump = true;
         else if (a == "--unit-at") {
             glm::dvec4 at;
             for (int k = 0; k < 4; ++k) at[k] = std::stod(next());
@@ -160,6 +194,10 @@ int main(int argc, char** argv) {
 
     // Declared after the renderer so it is destroyed first: its GPU resources need the device.
     std::unique_ptr<ow::world::World> world;
+    std::optional<ow::world::PlayerController> player;
+    std::uint32_t playerUnit = 0;
+    float unitScale = 1.0f;
+    float wheel = 0.0f;
     if (!mapName.empty()) {
         if (clientDir.empty() || fs.mountClient(clientDir) == 0) {
             ow::log::error("--map needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
@@ -189,12 +227,21 @@ int main(int argc, char** argv) {
                 return 1;
             }
             const auto id = world->addUnit(*look);
-            // Default: 5 yards in front of the camera, facing it.
-            const glm::dvec4 at = unitAt ? *unitAt
-                                         : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 -
-                                                          glm::dvec3(0.0, 0.0, 1.7),
-                                                      glm::degrees(camera.yaw) + 180.0);
-            world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
+            unitScale = look->scale;
+            if (playerMode) {
+                // The player starts on the highest ground below --pos, facing --yaw.
+                glm::dvec3 start = camera.position;
+                if (const auto g = world->groundHeight(start, 0.0)) start.z = *g;
+                player.emplace(start, camera.yaw);
+                playerUnit = id;
+            } else {
+                // Default: 5 yards in front of the camera, facing it.
+                const glm::dvec4 at = unitAt ? *unitAt
+                                             : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 -
+                                                              glm::dvec3(0.0, 0.0, 1.7),
+                                                          glm::degrees(camera.yaw) + 180.0);
+                world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
+            }
             ow::log::info("unit {}: {}", id, look->model);
         }
     }
@@ -211,13 +258,25 @@ int main(int argc, char** argv) {
             if (e.type == SDL_EVENT_QUIT) running = false;
             else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) (*renderer)->notifyResized();
             else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) running = false;
+            else if (e.type == SDL_EVENT_MOUSE_WHEEL) wheel += e.wheel.y;
         }
         const auto now = std::chrono::steady_clock::now();
         const float t = std::chrono::duration<float>(now - start).count();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
         if (stats && (*renderer)->frameIndex() >= 10) frameTimes.push_back(dt * 1000.0f); // skip warm-up
-        if (world) {
+        if (world && player) {
+            const auto ground = [&](const glm::dvec3& p, double stepUp) { return world->groundHeight(p, stepUp); };
+            player->update(dt, playerInput(window.get(), autorun, autojump, wheel), ground);
+            wheel = 0.0f;
+            world->setUnitTransform(playerUnit, player->position(), player->orientation(), unitScale);
+            world->setUnitAnimation(playerUnit, player->animation(), player->animationLoops());
+            const float fovY = camera.fovY, farPlane = camera.farPlane;
+            camera = player->camera(ground);
+            camera.fovY = fovY;
+            camera.farPlane = farPlane;
+            world->update(player->position());
+        } else if (world) {
             updateCamera(camera, dt, window.get());
             if (flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * flySpeed * dt);
             world->update(camera.position);
@@ -235,6 +294,10 @@ int main(int argc, char** argv) {
         if (now - lastReport >= std::chrono::seconds(2)) {
             const double secs = std::chrono::duration<double>(now - lastReport).count();
             ow::log::debug("{:.1f} fps", framesSinceReport / secs);
+            if (player)
+                ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}", player->position().x,
+                               player->position().y, player->position().z, glm::degrees(player->orientation()),
+                               player->animation(), player->airborne() ? " (airborne)" : "");
             lastReport = now;
             framesSinceReport = 0;
         }
