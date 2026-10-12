@@ -41,3 +41,6 @@ find_program(GLSLC glslc REQUIRED)
 if(OPENWOW_BUILD_TESTS)
     openwow_fetch(doctest https://github.com/doctest/doctest.git v2.4.12)
 endif()
+
+# --- Lua 5.1.5: vendored, because we patch it (see third_party/lua51/README.md) ----
+add_subdirectory(third_party/lua51)
