@@ -1,6 +1,7 @@
 #pragma once
 
-// M2 doodad rendering (trees, bushes, props) in bind pose; animation comes later.
+// M2 doodad rendering (trees, bushes, props), animated with their Stand sequence: bones are skinned
+// on the GPU, colours, transparency and texture transforms are evaluated per frame.
 // Original counterpart: CM2Model / CM2Shared. Instances come from ADT MDDF entries
 // (deduplicated by uniqueId) and from WMO doodad sets.
 
@@ -47,9 +48,12 @@ public:
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);
     // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). Models stay cached.
     void remove(std::uint64_t owner);
-    // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive).
+    // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
-    void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent, bool outdoor = true) const;
+    void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true);
+    // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive) of the
+    // instances prepare() selected.
+    void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
     std::size_t modelCount() const { return m_models.size(); }
@@ -57,7 +61,7 @@ public:
 private:
     struct Model;
     struct Instance {
-        const Model* model;
+        Model* model;
         glm::dvec3 position;
         glm::mat3 rotationScale;
         glm::dvec3 centre;
@@ -65,9 +69,19 @@ private:
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
         std::uint64_t owner;
     };
-    const Model* model(const std::string& path, gx::Uploader& uploader);
+    struct Visible {
+        const Instance* instance;
+        std::int32_t boneOffset; // first matrix in the frame's bone buffer, -1 = bind pose
+    };
+    struct BoneFrame {
+        gx::Buffer buffer;
+        vk::raii::DescriptorSet set{nullptr};
+    };
+    Model* model(const std::string& path, gx::Uploader& uploader);
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
-    void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass, bool outdoor) const;
+    // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.
+    std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel);
+    void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
@@ -78,6 +92,15 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
+
+    vk::raii::DescriptorSetLayout m_boneLayout{nullptr};
+    vk::raii::DescriptorPool m_bonePool{nullptr};
+    std::vector<BoneFrame> m_boneFrames; // per frame in flight
+    std::vector<Visible> m_visible;
+    std::vector<glm::mat4> m_boneScratch;
+    std::uint32_t m_boneCursor = 0;
+    std::uint64_t m_frameId = 0;
+    bool m_boneOverflowLogged = false;
 };
 
 } // namespace ow::world

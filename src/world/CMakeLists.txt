@@ -6,6 +6,7 @@ add_library(ow_world STATIC
     src/lighting.cpp
     src/liquid.cpp
     src/m2.cpp
+    src/m2_animation.cpp
     src/pipelines.cpp
     src/sky.cpp
     src/terrain.cpp

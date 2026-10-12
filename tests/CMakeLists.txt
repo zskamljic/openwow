@@ -12,6 +12,7 @@ add_executable(ow_tests
     lighting_test.cpp
     detail_test.cpp
     camera_test.cpp
+    m2_test.cpp
     dbc_test.cpp
     movement_test.cpp
     net_test.cpp

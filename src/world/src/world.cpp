@@ -396,11 +396,12 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     m_sky->draw(frame);
     if (outdoor) m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
-    m_m2s->draw(frame, camera, false, outdoor);
+    m_m2s->prepare(frame, camera, outdoor);
+    m_m2s->draw(frame, camera, false);
     if (m_details && outdoor) m_details->draw(frame, camera);
     if (m_liquids) m_liquids->draw(frame, camera, light, static_cast<std::uint64_t>(frame.time * 1000.0), outdoor);
     m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
-    m_m2s->draw(frame, camera, true, outdoor);
+    m_m2s->draw(frame, camera, true);
 }
 
 } // namespace ow::world

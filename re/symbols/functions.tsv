@@ -2618,6 +2618,8 @@ address	name	status	signature	reimpl	notes
 0x0081BAB0	Script_GetNumFrames	named	void __cdecl(void* L)		Lua registration entry "GetNumFrames"; table 0x00af5848
 0x0081BB20	Script_CreateFrame	named	void __cdecl(void* L)		Lua registration entry "CreateFrame"; table 0x00af5848
 0x0081BE70	Script_GetFramesRegisteredForEvent	named	void __cdecl(void* L)		Lua registration entry "GetFramesRegisteredForEvent"; table 0x00af5848
+0x00835A20	CM2Shared_BuildAnimPath	understood	void __cdecl(const char* modelPath, int id, int variation, char* out)	ow::formats::m2AnimPath	copies the model path, cuts at the last '.', appends sprintf "%04d-%02d.anim" (string 0x00A45654)
+0x0083DA10	CM2Shared_LoadSequence	named	CM2SequenceLoad* __thiscall(CM2Shared* this, uint16_t sequence)	ow::formats::loadM2Anim	async load of an external sequence: follows the alias chain (seq flags 0x40, aliasNext @+0x3E, 64-byte M2Sequence at header+0x20 of the shared data @this+0x150) to pick the .anim, sets flag 0x10 on the sequence and its aliases while loading; 'Model2: File not found: %s'
 0x00850CC0	Script_bnot	named	void __cdecl(void* L)		Lua registration entry "bnot"; table 0x00a475a0
 0x00850D00	Script_band	named	void __cdecl(void* L)		Lua registration entry "band"; table 0x00a475a0
 0x00850D80	Script_bor	named	void __cdecl(void* L)		Lua registration entry "bor"; table 0x00a475a0

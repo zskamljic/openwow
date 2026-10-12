@@ -1,18 +1,77 @@
 #pragma once
 
-// M2 models (doodads, creatures, characters) for 3.3.5a (version 264) and their .skin LOD
-// files. Only what static rendering needs is parsed so far; animation data comes later.
-// docs/formats/m2.md. Model space: x forward, y left, z up (same handedness as the world).
+// M2 models (doodads, creatures, characters) for 3.3.5a (version 264), their .skin LOD files
+// and their external .anim sequence files. docs/formats/m2.md.
+// Model space: x forward, y left, z up (same handedness as the world).
 
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ow::formats {
+
+using M2Vec3 = std::array<float, 3>;
+using M2Quat = std::array<float, 4>; // x, y, z, w
+
+// An animated value (M2Track): per sequence, sorted key times (ms) and values. Tracks driven by a
+// global sequence (globalSequence >= 0) loop on that global duration instead of the sequence's.
+template <typename T>
+struct M2Track {
+    struct Keys {
+        std::vector<std::uint32_t> times;
+        std::vector<T> values;
+    };
+    std::uint16_t interpolation = 0; // 0 step, 1 linear, 2 bezier, 3 hermite (spline tangents dropped)
+    std::int16_t globalSequence = -1;
+    std::vector<Keys> sequences; // indexed like M2Model::sequences
+
+    bool empty() const {
+        for (const auto& k : sequences)
+            if (!k.values.empty()) return false;
+        return true;
+    }
+};
+
+struct M2Sequence {
+    std::uint16_t id = 0;        // AnimationData.dbc id (0 = Stand)
+    std::uint16_t variation = 0; // sub-animation index
+    std::uint32_t duration = 0;  // ms
+    float moveSpeed = 0;
+    std::uint32_t flags = 0; // 0x20 data in the .m2 (otherwise in an .anim file), 0x40 alias of aliasNext
+    std::int16_t frequency = 0;
+    std::uint32_t replayMin = 0, replayMax = 0;
+    std::uint32_t blendTime = 0;
+    float boundsRadius = 0;
+    std::int16_t variationNext = -1;
+    std::uint16_t aliasNext = 0;
+};
+
+struct M2Bone {
+    std::int32_t keyBoneId = -1;
+    std::uint32_t flags = 0; // 0x8 spherical billboard, 0x10/0x20/0x40 cylindrical billboard, 0x200 transformed
+    std::int16_t parent = -1;
+    std::uint16_t submesh = 0;
+    M2Track<M2Vec3> translation;
+    M2Track<M2Quat> rotation; // stored compressed (4 x i16) in the file
+    M2Track<M2Vec3> scale;
+    M2Vec3 pivot{};
+};
+
+struct M2Color {
+    M2Track<M2Vec3> color;
+    M2Track<float> alpha; // fixed16 in the file, 0..1 here
+};
+
+struct M2TextureTransform {
+    M2Track<M2Vec3> translation;
+    M2Track<M2Quat> rotation; // uncompressed floats
+    M2Track<M2Vec3> scale;
+};
 
 struct M2Vertex {
     std::array<float, 3> position{};
@@ -42,6 +101,24 @@ struct M2Model {
     std::vector<M2Material> materials;
     std::vector<std::int16_t> textureLookup;
     std::uint32_t skinCount = 0;
+
+    std::vector<std::uint32_t> globalLoops; // global sequence durations (ms)
+    std::vector<M2Sequence> sequences;
+    std::vector<std::int16_t> sequenceLookup; // animation id -> first sequence index, -1 if absent
+    std::vector<M2Bone> bones;
+    std::vector<M2Color> colors;
+    std::vector<M2Track<float>> transparency; // "texture weights", fixed16 -> 0..1
+    std::vector<M2TextureTransform> textureTransforms;
+    std::vector<std::int16_t> texCoordLookup;          // batch textureCoordComboIndex -> uv set (-1 = env map)
+    std::vector<std::int16_t> transparencyLookup;      // batch transparencyComboIndex -> transparency
+    std::vector<std::int16_t> textureTransformLookup;  // batch textureTransformComboIndex -> transform (-1 none)
+
+    // Index of the sequence that holds `sequence`'s data, following the 0x40 alias chain.
+    std::size_t dataSequence(std::size_t sequence) const;
+    // First sequence index of animation `id` (via sequenceLookup), or nullopt.
+    std::optional<std::size_t> findSequence(std::uint16_t id) const;
+    // True if sequence `index` keeps its keys in an external .anim file (see loadM2Anim()).
+    bool isExternal(std::size_t index) const;
     std::array<float, 6> bounds{}; // min xyz, max xyz
     float boundsRadius = 0;
 };
@@ -77,10 +154,16 @@ struct M2Skin {
 
 std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes);
 std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> bytes);
+// Fills the keys of external sequence `sequence` from its .anim file. `m2Bytes` is the model the
+// M2Model was parsed from (the track headers live there; their key offsets point into the .anim).
+std::expected<void, std::string> loadM2Anim(M2Model& model, std::span<const std::uint8_t> m2Bytes, std::size_t sequence,
+                                            std::span<const std::uint8_t> animBytes);
 
 // "Foo\\Bar.mdx" / ".mdl" / ".m2" -> "Foo\\Bar.m2"
 std::string m2Path(std::string_view modelPath);
 // "Foo\\Bar.m2", 0 -> "Foo\\Bar00.skin"
 std::string m2SkinPath(std::string_view modelPath, std::uint32_t index);
+// "Foo\\Bar.m2", id 4, variation 1 -> "Foo\\Bar0004-01.anim" (orig: 0x835A20)
+std::string m2AnimPath(std::string_view modelPath, std::uint16_t id, std::uint16_t variation);
 
 } // namespace ow::formats

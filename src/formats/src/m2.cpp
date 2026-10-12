@@ -2,6 +2,7 @@
 
 #include "chunks.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace ow::formats {
@@ -20,7 +21,180 @@ bool fits(std::span<const std::uint8_t> d, Array a, std::size_t elementSize) {
     return static_cast<std::uint64_t>(a.offset) + static_cast<std::uint64_t>(a.count) * elementSize <= d.size();
 }
 
+template <typename T>
+std::vector<T> readArray(std::span<const std::uint8_t> d, Array a) {
+    std::vector<T> out;
+    if (!fits(d, a, sizeof(T))) return out;
+    out.resize(a.count);
+    std::memcpy(out.data(), d.data() + a.offset, out.size() * sizeof(T));
+    return out;
+}
+
+M2Vec3 readVec3(std::span<const std::uint8_t> d, std::size_t o) {
+    return {read<float>(d, o), read<float>(d, o + 4), read<float>(d, o + 8)};
+}
+
+// Compressed quaternion component: i16 mapped to [-1, 1] (wowdev "M2CompQuat").
+float decompress(std::int16_t v) {
+    return static_cast<float>(v < 0 ? v + 32768 : v - 32767) / 32767.0f;
+}
+
+constexpr std::uint32_t kSequenceInM2 = 0x20;
+constexpr std::uint32_t kSequenceAlias = 0x40;
+
+// Reads M2Track headers from the .m2 and their per-sequence keys from the .m2 or an .anim file.
+// M2Track (20 bytes): u16 interpolation, i16 globalSequence, M2Array<M2Array<u32>> times,
+// M2Array<M2Array<T>> values. The inner arrays of external sequences point into the .anim file.
+class TrackReader {
+public:
+    // All sequences stored in the .m2 (initial parse).
+    TrackReader(std::span<const std::uint8_t> m2, const std::vector<M2Sequence>& sequences)
+        : m_m2(m2), m_sequences(&sequences) {}
+    // Only `sequence`, from its .anim file.
+    TrackReader(std::span<const std::uint8_t> m2, std::size_t sequence, std::span<const std::uint8_t> anim)
+        : m_m2(m2), m_only(sequence), m_anim(anim) {}
+
+    bool initial() const { return !m_only; }
+    std::size_t errors() const { return m_errors; }
+
+    template <typename T, typename Decode>
+    void operator()(std::size_t header, M2Track<T>& track, std::size_t elementSize, Decode decode) {
+        if (initial()) {
+            track.interpolation = read<std::uint16_t>(m_m2, header);
+            track.globalSequence = read<std::int16_t>(m_m2, header + 2);
+        }
+        const auto times = arrayAt(m_m2, header + 4);
+        const auto values = arrayAt(m_m2, header + 12);
+        if (!fits(m_m2, times, 8) || !fits(m_m2, values, 8)) {
+            ++m_errors;
+            return;
+        }
+        const std::size_t count = std::min(times.count, values.count);
+        if (initial()) track.sequences.resize(count);
+        // Spline keys store value, in-tangent, out-tangent; only the value is kept.
+        const std::size_t stride = elementSize * (track.interpolation >= 2 ? 3 : 1);
+        const std::size_t first = m_only.value_or(0);
+        const std::size_t last = m_only ? *m_only + 1 : count;
+        for (std::size_t s = first; s < std::min(last, count); ++s) {
+            const auto src = source(s);
+            if (src.empty() || s >= track.sequences.size()) continue;
+            const auto t = arrayAt(m_m2, times.offset + s * 8);
+            const auto v = arrayAt(m_m2, values.offset + s * 8);
+            if (!fits(src, t, 4) || !fits(src, v, stride)) {
+                ++m_errors;
+                continue;
+            }
+            auto& keys = track.sequences[s];
+            const std::size_t n = std::min(t.count, v.count);
+            keys.times.resize(n);
+            keys.values.resize(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                keys.times[i] = read<std::uint32_t>(src, t.offset + i * 4);
+                keys.values[i] = decode(src, v.offset + i * stride);
+            }
+        }
+    }
+
+    void vec3(std::size_t header, M2Track<M2Vec3>& t) { (*this)(header, t, 12, readVec3); }
+    void fixed16(std::size_t header, M2Track<float>& t) {
+        (*this)(header, t, 2, [](auto d, std::size_t o) { return read<std::int16_t>(d, o) / 32767.0f; });
+    }
+
+private:
+    std::span<const std::uint8_t> source(std::size_t s) const {
+        if (m_only) return s == *m_only ? m_anim : std::span<const std::uint8_t>{};
+        if (s < m_sequences->size() && ((*m_sequences)[s].flags & kSequenceInM2) == 0) return {};
+        return m_m2;
+    }
+
+    std::span<const std::uint8_t> m_m2;
+    const std::vector<M2Sequence>* m_sequences = nullptr;
+    std::optional<std::size_t> m_only;
+    std::span<const std::uint8_t> m_anim;
+    std::size_t m_errors = 0;
+};
+
+// Walks every animated block of the model: bones, colours, transparency, texture transforms.
+// The initial walk also sizes the vectors and reads the static fields.
+std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::uint8_t> d, TrackReader& tracks) {
+    const auto bones = arrayAt(d, 0x2C);
+    const auto colors = arrayAt(d, 0x48);
+    const auto transparency = arrayAt(d, 0x58);
+    const auto transforms = arrayAt(d, 0x60);
+    if (!fits(d, bones, 88) || !fits(d, colors, 40) || !fits(d, transparency, 20) || !fits(d, transforms, 60))
+        return std::unexpected("M2 animation block out of range");
+    if (tracks.initial()) {
+        m.bones.resize(bones.count);
+        m.colors.resize(colors.count);
+        m.transparency.resize(transparency.count);
+        m.textureTransforms.resize(transforms.count);
+    } else if (m.bones.size() != bones.count || m.colors.size() != colors.count ||
+               m.transparency.size() != transparency.count || m.textureTransforms.size() != transforms.count) {
+        return std::unexpected("M2 does not match the parsed model");
+    }
+
+    // M2CompBone (88 bytes): keyBoneId, flags, parent, submesh, crc/dist (4), translation, rotation, scale, pivot.
+    for (std::size_t i = 0; i < bones.count; ++i) {
+        const std::size_t o = bones.offset + i * 88;
+        auto& b = m.bones[i];
+        if (tracks.initial()) {
+            b.keyBoneId = read<std::int32_t>(d, o);
+            b.flags = read<std::uint32_t>(d, o + 4);
+            b.parent = read<std::int16_t>(d, o + 8);
+            b.submesh = read<std::uint16_t>(d, o + 10);
+            b.pivot = readVec3(d, o + 76);
+        }
+        tracks.vec3(o + 16, b.translation);
+        tracks(o + 36, b.rotation, 8, [](auto src, std::size_t q) {
+            return M2Quat{decompress(read<std::int16_t>(src, q)), decompress(read<std::int16_t>(src, q + 2)),
+                          decompress(read<std::int16_t>(src, q + 4)), decompress(read<std::int16_t>(src, q + 6))};
+        });
+        tracks.vec3(o + 56, b.scale);
+    }
+    for (std::size_t i = 0; i < colors.count; ++i) {
+        const std::size_t o = colors.offset + i * 40;
+        tracks.vec3(o, m.colors[i].color);
+        tracks.fixed16(o + 20, m.colors[i].alpha);
+    }
+    for (std::size_t i = 0; i < transparency.count; ++i) tracks.fixed16(transparency.offset + i * 20, m.transparency[i]);
+    for (std::size_t i = 0; i < transforms.count; ++i) {
+        const std::size_t o = transforms.offset + i * 60;
+        auto& t = m.textureTransforms[i];
+        tracks.vec3(o, t.translation);
+        tracks(o + 20, t.rotation, 16, [](auto src, std::size_t q) {
+            return M2Quat{read<float>(src, q), read<float>(src, q + 4), read<float>(src, q + 8), read<float>(src, q + 12)};
+        });
+        tracks.vec3(o + 40, t.scale);
+    }
+    if (tracks.errors() > 0) return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
+    return {};
+}
+
 } // namespace
+
+std::size_t M2Model::dataSequence(std::size_t sequence) const {
+    // orig: CM2Shared sequence load @ 0x83DA10 follows the same chain to pick the .anim file.
+    for (std::size_t guard = 0; sequence < sequences.size() && (sequences[sequence].flags & kSequenceAlias) != 0 &&
+                                guard < sequences.size();
+         ++guard)
+        sequence = sequences[sequence].aliasNext;
+    return sequence;
+}
+
+std::optional<std::size_t> M2Model::findSequence(std::uint16_t id) const {
+    if (id < sequenceLookup.size()) {
+        const auto i = sequenceLookup[id];
+        if (i >= 0 && static_cast<std::size_t>(i) < sequences.size()) return static_cast<std::size_t>(i);
+        return std::nullopt;
+    }
+    for (std::size_t i = 0; i < sequences.size(); ++i) // models without a lookup table
+        if (sequences[i].id == id) return i;
+    return std::nullopt;
+}
+
+bool M2Model::isExternal(std::size_t index) const {
+    return index < sequences.size() && (sequences[index].flags & (kSequenceInM2 | kSequenceAlias)) == 0;
+}
 
 std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     if (d.size() < 0x130 || read<std::uint32_t>(d, 0) != 0x3032444D) // "MD20"
@@ -75,7 +249,43 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
 
     for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = read<float>(d, 0xA0 + k * 4);
     m.boundsRadius = read<float>(d, 0xB8);
+
+    // Animation. M2Sequence (64 bytes): id, variation, duration, moveSpeed, flags, frequency, pad,
+    // replay min/max, blendTime, bounds (6 floats), radius, variationNext, aliasNext.
+    m.globalLoops = readArray<std::uint32_t>(d, arrayAt(d, 0x14));
+    const auto sequences = arrayAt(d, 0x1C);
+    if (!fits(d, sequences, 64)) return std::unexpected("M2 sequence array out of range");
+    for (std::uint32_t i = 0; i < sequences.count; ++i) {
+        const std::size_t o = sequences.offset + std::size_t(i) * 64;
+        M2Sequence q;
+        q.id = read<std::uint16_t>(d, o);
+        q.variation = read<std::uint16_t>(d, o + 2);
+        q.duration = read<std::uint32_t>(d, o + 4);
+        q.moveSpeed = read<float>(d, o + 8);
+        q.flags = read<std::uint32_t>(d, o + 12);
+        q.frequency = read<std::int16_t>(d, o + 16);
+        q.replayMin = read<std::uint32_t>(d, o + 20);
+        q.replayMax = read<std::uint32_t>(d, o + 24);
+        q.blendTime = read<std::uint32_t>(d, o + 28);
+        q.boundsRadius = read<float>(d, o + 56);
+        q.variationNext = read<std::int16_t>(d, o + 60);
+        q.aliasNext = read<std::uint16_t>(d, o + 62);
+        m.sequences.push_back(q);
+    }
+    m.sequenceLookup = readArray<std::int16_t>(d, arrayAt(d, 0x24));
+    m.texCoordLookup = readArray<std::int16_t>(d, arrayAt(d, 0x88));
+    m.transparencyLookup = readArray<std::int16_t>(d, arrayAt(d, 0x90));
+    m.textureTransformLookup = readArray<std::int16_t>(d, arrayAt(d, 0x98));
+    TrackReader tracks(d, m.sequences);
+    if (auto r = readAnimated(m, d, tracks); !r) return std::unexpected(r.error());
     return m;
+}
+
+std::expected<void, std::string> loadM2Anim(M2Model& model, std::span<const std::uint8_t> m2Bytes, std::size_t sequence,
+                                            std::span<const std::uint8_t> animBytes) {
+    if (sequence >= model.sequences.size()) return std::unexpected("sequence index out of range");
+    TrackReader tracks(m2Bytes, sequence, animBytes);
+    return readAnimated(model, m2Bytes, tracks);
 }
 
 std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> d) {
@@ -138,6 +348,12 @@ std::string m2SkinPath(std::string_view modelPath, std::uint32_t index) {
     std::string base = m2Path(modelPath);
     base.resize(base.size() - 3);
     return std::format("{}{:02}.skin", base, index);
+}
+
+std::string m2AnimPath(std::string_view modelPath, std::uint16_t id, std::uint16_t variation) {
+    std::string base = m2Path(modelPath);
+    base.resize(base.size() - 3);
+    return std::format("{}{:04}-{:02}.anim", base, id, variation);
 }
 
 } // namespace ow::formats

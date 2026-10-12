@@ -13,3 +13,5 @@ resolution, settings, and for both clients avg/p1/p99 frame time and CPU/GPU tim
 | 2026-10-12 | T-0036 | Stormwind canal, same camera | not yet measured | 0.72 / p99 1.14 | same |
 | 2026-10-12 | T-0036 | Ironforge forge, same camera | not yet measured | 0.43 / p99 0.89 | same |
 | 2026-10-12 | T-0036 | streaming: `--pos -8950 -132 200 --yaw 0 --fly 200`, 1280×720 | not yet measured | 1.18 / p99 1.91, max 24.5 | worst tile add 23 ms (new WMOs + Crystal Lake liquid textures) after worker prefetch; 88 ms before |
+| 2026-10-12 | T-0037 | Northshire, same camera (release) | not yet measured | 0.55 / p99 1.38 | animated M2s; culling once per frame in M2Renderer::prepare instead of per pass |
+| 2026-10-12 | T-0037 | Stormwind canal, same camera (release) | not yet measured | 0.73 / p99 1.07 | same |

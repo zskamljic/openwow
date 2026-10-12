@@ -1,7 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Static M2 doodads: one texture layer, sun + ambient lighting (approximation of the
-// original's M2 lighting; TODO: verify against captures), alpha key for blend mode 1.
+// M2 doodads: one texture layer times the batch colour (colour/transparency tracks), sun + ambient
+// lighting (approximation of the original's M2 lighting; TODO: verify against captures), alpha key
+// for blend mode 1.
 #include "scene.glsl"
 
 layout(location = 0) in vec3 vNormal;
@@ -11,6 +12,9 @@ layout(location = 2) in float vDistance;
 layout(push_constant) uniform Push {
     mat4 model;
     ivec4 params;
+    vec4 color;
+    vec4 uvRow0;
+    vec4 uvRow1;
 } pc;
 
 layout(location = 0) out vec4 outColor;
@@ -21,7 +25,7 @@ void main() {
     int flags = pc.params.z;
     if (blendMode == 1 && tex.a < 0.878) discard; // alpha key: reference 224/255
 
-    vec3 color = tex.rgb;
+    vec3 color = tex.rgb * pc.color.rgb;
     if ((flags & 0x1) == 0) { // lit
         // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
@@ -29,5 +33,5 @@ void main() {
         color *= sceneLight(n);
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
-    outColor = vec4(color, blendMode >= 2 ? tex.a : 1.0);
+    outColor = vec4(color, blendMode >= 2 ? tex.a * pc.color.a : 1.0);
 }

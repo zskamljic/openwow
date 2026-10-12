@@ -53,7 +53,7 @@ when a component changes status.
 | WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | basic | `openwow --map Azeroth --pos X Y Z`; tiles stream around the camera (loader thread + prefetch), frustum culling per chunk/group/instance; textures and models are never evicted yet; docs/formats/adt.md |
 | Liquids (MH2O, MCLQ, WMO liquids) | basic | ADT MH2O and WMO MLIQ water/ocean/magma/slime with animated textures and zone-light colours; colour model approximated, MLIQ portal clipping skipped (docs/re/liquids.md); no MCLQ |
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes, doodad sets, MLIQ; indoor culling approximated (BSP group lookup hides outdoor scenery); no portal visibility or interior light yet; docs/formats/wmo.md |
-| M2 static then animated (bones, skins, texture animations) | wip | static doodads (MDDF plus WMO doodad sets) in bind pose; no animation; docs/formats/m2.md |
+| M2 static then animated (bones, skins, texture animations) | wip | doodads play Stand: GPU skinning, billboards, colour/transparency/uv tracks, .anim files (T-0037); no particles/ribbons, replaceable textures or unit animation state yet; docs/formats/m2.md |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
 | Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |

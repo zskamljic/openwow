@@ -4,6 +4,7 @@
 #include "ow/formats/m2.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/m2_animation.hpp"
 #include "ow/world/pipelines.hpp"
 #include "ow/world/wmo.hpp"
 
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 
 namespace ow::world {
 namespace {
@@ -20,13 +22,23 @@ struct Vertex {
     float pos[3];
     float normal[3];
     float uv[2];
+    std::uint8_t bones[4];
+    std::uint8_t weights[4];
 };
-static_assert(sizeof(Vertex) == 32);
+static_assert(sizeof(Vertex) == 40);
 
+// 128 bytes, the guaranteed minimum push constant size.
 struct PushConstants {
     glm::mat4 model;   // camera-relative
-    glm::ivec4 params; // x: texture slot, y: blend mode, z: material flags
+    glm::ivec4 params; // x: texture slot, y: blend mode, z: material flags, w: first bone matrix (-1 = bind pose)
+    glm::vec4 color;   // colour track * transparency
+    glm::vec4 uvRow0;  // texture transform rows: u' = dot(row0.xyz, (u, v, 1))
+    glm::vec4 uvRow1;
 };
+static_assert(sizeof(PushConstants) == 128);
+
+// Bone matrices per frame in flight (mat4 each): 2 MiB.
+constexpr std::uint32_t kMaxBoneMatrices = 32768;
 
 std::string lower(std::string_view s) {
     std::string out(s);
@@ -53,10 +65,49 @@ struct M2Renderer::Model {
         int texture = 0;
         std::uint16_t blendMode = 0, flags = 0;
         int pass = 0;
+        int color = -1, transparency = -1, transform = -1; // indices into the model's tracks
+    };
+    // Per-frame values of a batch (constant for models without colour/transparency/uv tracks).
+    struct BatchState {
+        glm::vec4 color{1.0f};
+        glm::vec4 uvRow0{1.0f, 0.0f, 0.0f, 0.0f}, uvRow1{0.0f, 1.0f, 0.0f, 0.0f};
     };
     gx::Buffer vertices, indices;
     std::vector<Batch> batches;
+    std::vector<BatchState> state; // parallel to batches
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
+
+    formats::M2Model anim;   // animation data (vertices dropped)
+    std::size_t sequence = 0; // Stand's data sequence
+    bool skinned = false;     // bones move (or billboard): bind pose otherwise
+    bool billboards = false;  // bone matrices depend on the viewer: computed per instance
+    bool animatedBatches = false;
+    std::uint64_t poseFrame = ~std::uint64_t{0}, stateFrame = ~std::uint64_t{0};
+    std::int32_t boneOffset = -1;
+
+    AnimTime timeAt(std::uint64_t globalMs) const {
+        const auto duration = sequence < anim.sequences.size() ? anim.sequences[sequence].duration : 0;
+        return {sequence, duration > 0 ? static_cast<std::uint32_t>(globalMs % duration) : 0, globalMs};
+    }
+    void updateState(const AnimTime& t) {
+        const std::span<const std::uint32_t> loops = anim.globalLoops;
+        for (std::size_t i = 0; i < batches.size(); ++i) {
+            const auto& b = batches[i];
+            auto& st = state[i];
+            st.color = glm::vec4(1.0f);
+            if (b.color >= 0) {
+                const auto& c = anim.colors[static_cast<std::size_t>(b.color)];
+                st.color = glm::vec4(sampleTrack(c.color, t, loops, glm::vec3(1.0f)), sampleTrack(c.alpha, t, loops, 1.0f));
+            }
+            if (b.transparency >= 0)
+                st.color.a *= sampleTrack(anim.transparency[static_cast<std::size_t>(b.transparency)], t, loops, 1.0f);
+            if (b.transform >= 0) {
+                const glm::mat4 m = textureMatrix(anim.textureTransforms[static_cast<std::size_t>(b.transform)], t, loops);
+                st.uvRow0 = glm::vec4(m[0][0], m[1][0], m[3][0], 0.0f);
+                st.uvRow1 = glm::vec4(m[0][1], m[1][1], m[3][1], 0.0f);
+            }
+        }
+    }
 };
 
 M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -65,7 +116,31 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
     const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
                                      .size = sizeof(PushConstants)};
-    const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
+    const auto& dev = device.device();
+    const vk::DescriptorSetLayoutBinding boneBinding{0, vk::DescriptorType::eStorageBuffer, 1,
+                                                     vk::ShaderStageFlagBits::eVertex};
+    m_boneLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &boneBinding});
+    const vk::DescriptorPoolSize poolSize{vk::DescriptorType::eStorageBuffer, gx::Renderer::kFramesInFlight};
+    m_bonePool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                .maxSets = gx::Renderer::kFramesInFlight,
+                                                .poolSizeCount = 1,
+                                                .pPoolSizes = &poolSize});
+    for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
+        BoneFrame f;
+        f.buffer = gx::Buffer(device, kMaxBoneMatrices * sizeof(glm::mat4), vk::BufferUsageFlagBits::eStorageBuffer, true);
+        const vk::DescriptorSetLayout layout = *m_boneLayout;
+        f.set = std::move(
+            vk::raii::DescriptorSets(dev, {.descriptorPool = *m_bonePool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
+        const vk::DescriptorBufferInfo info{f.buffer.handle(), 0, f.buffer.size()};
+        dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *f.set,
+                                                        .dstBinding = 0,
+                                                        .descriptorCount = 1,
+                                                        .descriptorType = vk::DescriptorType::eStorageBuffer,
+                                                        .pBufferInfo = &info},
+                                 {});
+        m_boneFrames.push_back(std::move(f));
+    }
+    const std::array setLayouts = {m_uniforms.layout(), m_textures.layout(), *m_boneLayout};
     m_layout = vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
                                                           .pSetLayouts = setLayouts.data(),
                                                           .pushConstantRangeCount = 1,
@@ -75,6 +150,8 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{3, 0, vk::Format::eR8G8B8A8Uint, offsetof(Vertex, bones)},
+        vk::VertexInputAttributeDescription{4, 0, vk::Format::eR8G8B8A8Unorm, offsetof(Vertex, weights)},
     };
     const BlendKind kinds[3] = {BlendKind::Opaque, BlendKind::Alpha, BlendKind::Additive};
     for (std::size_t i = 0; i < 3; ++i) {
@@ -89,9 +166,12 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
     }
 }
 
-M2Renderer::~M2Renderer() { m_device.device().waitIdle(); }
+M2Renderer::~M2Renderer() {
+    m_device.device().waitIdle();
+    m_boneFrames.clear(); // sets before their pool
+}
 
-const M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
+M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
     const auto key = lower(formats::m2Path(path));
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key];
@@ -116,6 +196,15 @@ const M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader
         log::warn("m2: {}: {}", formats::m2SkinPath(key, 0), skin.error());
         return nullptr;
     }
+    // Doodads play Stand (animation 0), or their first sequence if they have none.
+    std::size_t sequence = m2->dataSequence(m2->findSequence(0).value_or(0));
+    if (m2->isExternal(sequence)) {
+        const auto& seq = m2->sequences[sequence];
+        const auto animPath = formats::m2AnimPath(key, seq.id, seq.variation);
+        auto anim = m_fs.read(animPath);
+        if (!anim) log::warn("m2: {} not found", animPath);
+        else if (auto r = formats::loadM2Anim(*m2, *bytes, sequence, *anim); !r) log::warn("m2: {}: {}", animPath, r.error());
+    }
 
     // Vertices in skin order, so skin indices can be used directly.
     std::vector<Vertex> vertices;
@@ -123,11 +212,21 @@ const M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader
     auto model = std::make_unique<Model>();
     model->boundsMin = glm::vec3(m2->bounds[0], m2->bounds[1], m2->bounds[2]);
     model->boundsMax = glm::vec3(m2->bounds[3], m2->bounds[4], m2->bounds[5]);
+    const std::size_t boneCount = m2->bones.size();
     for (auto vi : skin->vertices) {
+        if (vi >= m2->vertices.size()) return nullptr;
         const auto& v = m2->vertices[vi];
-        vertices.push_back({{v.position[0], v.position[1], v.position[2]},
-                            {v.normal[0], v.normal[1], v.normal[2]},
-                            {v.uv0[0], v.uv0[1]}});
+        Vertex out{{v.position[0], v.position[1], v.position[2]},
+                   {v.normal[0], v.normal[1], v.normal[2]},
+                   {v.uv0[0], v.uv0[1]},
+                   {},
+                   {}};
+        for (std::size_t k = 0; k < 4; ++k) {
+            const bool valid = v.boneIndices[k] < boneCount;
+            out.bones[k] = valid ? v.boneIndices[k] : 0;
+            out.weights[k] = valid ? v.boneWeights[k] : 0;
+        }
+        vertices.push_back(out);
     }
     std::vector<std::uint16_t> indices = skin->indices;
 
@@ -152,10 +251,31 @@ const M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader
                 }
             }
         }
+        const auto lookup = [](const std::vector<std::int16_t>& table, std::size_t i, std::size_t count) {
+            if (i >= table.size() || table[i] < 0 || static_cast<std::size_t>(table[i]) >= count) return -1;
+            return static_cast<int>(table[i]);
+        };
+        batch.color = b.colorIndex >= 0 && static_cast<std::size_t>(b.colorIndex) < m2->colors.size() ? b.colorIndex : -1;
+        batch.transparency = lookup(m2->transparencyLookup, b.transparencyComboIndex, m2->transparency.size());
+        batch.transform = lookup(m2->textureTransformLookup, b.textureTransformComboIndex, m2->textureTransforms.size());
         model->batches.push_back(batch);
     }
     // Opaque first, then alpha, then additive; within a pass keep the file order (priority planes later).
     std::ranges::stable_sort(model->batches, {}, &Model::Batch::pass);
+
+    model->sequence = sequence;
+    model->skinned = boneCount > 0 && hasAnimatedBones(*m2, sequence);
+    model->billboards = model->skinned && hasBillboards(*m2);
+    const auto animated = [&](const auto& track) { return !track.empty(); };
+    model->animatedBatches = std::ranges::any_of(model->batches, [&](const Model::Batch& b) {
+        return (b.color >= 0 && (animated(m2->colors[static_cast<std::size_t>(b.color)].color) ||
+                                 animated(m2->colors[static_cast<std::size_t>(b.color)].alpha))) ||
+               b.transparency >= 0 || b.transform >= 0;
+    });
+    model->state.resize(model->batches.size());
+    m2->vertices = {};
+    model->anim = std::move(*m2);
+    model->updateState(model->timeAt(0));
 
     const auto vbytes = std::as_bytes(std::span(vertices));
     const auto ibytes = std::as_bytes(std::span(indices));
@@ -171,7 +291,7 @@ const M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader
 }
 
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
-    const Model* m = model(d.model, uploader);
+    Model* m = model(d.model, uploader);
     if (!m) return;
     Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner};
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
@@ -198,12 +318,32 @@ void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Upl
     for (const auto& d : instances) add(d, false, uploader);
 }
 
-void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass, bool outdoor) const {
-    const auto& cmd = frame.cmd;
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipelines[static_cast<std::size_t>(pass)]);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
-                           {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
-    PushConstants pc{};
+std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel) {
+    const auto count = static_cast<std::uint32_t>(model.anim.bones.size());
+    if (m_boneCursor + count > kMaxBoneMatrices) {
+        if (!m_boneOverflowLogged) log::warn("m2: bone buffer full ({} matrices); drawing the rest in bind pose", kMaxBoneMatrices);
+        m_boneOverflowLogged = true;
+        return -1;
+    }
+    m_boneScratch.resize(count);
+    computeBoneMatrices(model.anim, model.timeAt(static_cast<std::uint64_t>(frame.time * 1000.0)), m_boneScratch,
+                        cameraToModel);
+    auto* dst = static_cast<glm::mat4*>(m_boneFrames[frame.frameSlot].buffer.mapped()) + m_boneCursor;
+    std::memcpy(dst, m_boneScratch.data(), count * sizeof(glm::mat4));
+    const auto offset = static_cast<std::int32_t>(m_boneCursor);
+    m_boneCursor += count;
+    return offset;
+}
+
+void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor) {
+    ++m_frameId;
+    m_boneCursor = 0;
+    m_visible.clear();
+    const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
+    // Billboards face the camera: towards the camera, its left and its up, in world space.
+    const glm::vec3 forward = camera.forward();
+    const glm::vec3 right = camera.right();
+    const glm::mat3 cameraBasis(-forward, -right, glm::cross(right, forward));
     // Small doodads fade out long before the far plane in the original (doodad distance setting).
     const double doodadDistance = camera.farPlane * 0.6;
     for (const auto& inst : m_instances) {
@@ -211,17 +351,53 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
         if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) continue;
         if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
             continue;
+        Model& m = *inst.model;
+        std::int32_t offset = -1;
+        if (m.billboards) {
+            const glm::mat3 cameraToModel = glm::inverse(inst.rotationScale) * cameraBasis;
+            glm::mat3 basis(glm::normalize(cameraToModel[0]), glm::normalize(cameraToModel[1]),
+                            glm::normalize(cameraToModel[2]));
+            offset = writeBones(frame, m, &basis);
+        } else if (m.skinned) {
+            if (m.poseFrame != m_frameId) {
+                m.boneOffset = writeBones(frame, m, nullptr);
+                m.poseFrame = m_frameId;
+            }
+            offset = m.boneOffset;
+        }
+        if (m.animatedBatches && m.stateFrame != m_frameId) {
+            m.updateState(m.timeAt(globalMs));
+            m.stateFrame = m_frameId;
+        }
+        m_visible.push_back({&inst, offset});
+    }
+}
+
+void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const {
+    const auto& cmd = frame.cmd;
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipelines[static_cast<std::size_t>(pass)]);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
+                           {m_uniforms.set(frame.frameSlot), m_textures.set(), *m_boneFrames[frame.frameSlot].set}, {});
+    PushConstants pc{};
+    for (const auto& [instPtr, boneOffset] : m_visible) {
+        const auto& inst = *instPtr;
         pc.model = glm::mat4(inst.rotationScale);
         pc.model[3] = glm::vec4(glm::vec3(inst.position - camera.position), 1.0f);
         bool bound = false;
-        for (const auto& b : inst.model->batches) {
+        for (std::size_t i = 0; i < inst.model->batches.size(); ++i) {
+            const auto& b = inst.model->batches[i];
             if (b.pass != pass || b.indexCount == 0) continue;
+            const auto& st = inst.model->state[i];
+            if (st.color.a <= 0.0f) continue; // faded out (animated transparency)
             if (!bound) {
                 cmd.bindVertexBuffers(0, {inst.model->vertices.handle()}, {0});
                 cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
                 bound = true;
             }
-            pc.params = glm::ivec4(b.texture, b.blendMode, b.flags, 0);
+            pc.params = glm::ivec4(b.texture, b.blendMode, b.flags, boneOffset);
+            pc.color = st.color;
+            pc.uvRow0 = st.uvRow0;
+            pc.uvRow1 = st.uvRow1;
             cmd.pushConstants<PushConstants>(*m_layout,
                                              vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
             cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
@@ -229,12 +405,12 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
     }
 }
 
-void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool transparent, bool outdoor) const {
+void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const {
     if (!transparent) {
-        drawPass(frame, camera, 0, outdoor);
+        drawPass(frame, camera, 0);
     } else {
-        drawPass(frame, camera, 1, outdoor);
-        drawPass(frame, camera, 2, outdoor);
+        drawPass(frame, camera, 1);
+        drawPass(frame, camera, 2);
     }
 }
 

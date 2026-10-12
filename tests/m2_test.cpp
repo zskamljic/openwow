@@ -1,0 +1,152 @@
+#include "test_env.hpp"
+
+#include "ow/formats/adt.hpp"
+#include "ow/formats/m2.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/m2_animation.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+using namespace ow::formats;
+
+TEST_CASE("m2: anim paths") {
+    CHECK(m2AnimPath("Character\\Human\\Male\\HumanMale.mdx", 4, 0) == "Character\\Human\\Male\\HumanMale0004-00.anim");
+    CHECK(m2AnimPath("Foo.m2", 143, 12) == "Foo0143-12.anim");
+}
+
+TEST_CASE("m2: animation data of Elwynn doodads" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
+    REQUIRE(adt.has_value());
+    std::set<std::string> models;
+    for (const auto& d : adt->doodads) models.insert(m2Path(d.model));
+    for (const auto& path : models) {
+        auto m = parseM2(*fs.read(path));
+        REQUIRE_MESSAGE(m.has_value(), path, ": ", (m ? "" : m.error()));
+        CHECK_MESSAGE(m->findSequence(0).has_value(), path); // every doodad has a Stand
+        for (const auto& v : m->vertices)
+            for (int k = 0; k < 4; ++k)
+                if (v.boneWeights[k] != 0) CHECK(v.boneIndices[k] < m->bones.size());
+        for (std::size_t i = 0; i < m->bones.size(); ++i) CHECK(m->bones[i].parent < static_cast<int>(i));
+        for (const auto& b : m->bones)
+            for (const auto& keys : b.rotation.sequences) {
+                CHECK(std::ranges::is_sorted(keys.times));
+                for (const auto& q : keys.values)
+                    CHECK(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] == doctest::Approx(1.0).epsilon(0.01));
+            }
+    }
+
+    // The lamp post: two billboarded bones (one spherical, one cylindrical) and a global loop.
+    auto lamp = parseM2(*fs.read("World\\Azeroth\\Elwynn\\PassiveDoodads\\LampPost\\LampPost.m2"));
+    REQUIRE(lamp.has_value());
+    CHECK(lamp->bones.size() == 6);
+    CHECK(std::ranges::count_if(lamp->bones, [](const M2Bone& b) { return (b.flags & 0x78) != 0; }) == 2);
+    CHECK(lamp->globalLoops.size() == 1);
+    // The waterfall scrolls its texture with two texture transforms.
+    auto fall = parseM2(*fs.read("World\\Azeroth\\Elwynn\\PassiveDoodads\\Waterfall\\ElwynnTallWaterfall01.m2"));
+    REQUIRE(fall.has_value());
+    CHECK(fall->textureTransforms.size() == 2);
+    CHECK_FALSE(fall->textureTransforms[0].translation.empty());
+}
+
+TEST_CASE("m2: external .anim sequences of HumanMale" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const std::string path = "Character\\Human\\Male\\HumanMale.m2";
+    const auto bytes = fs.read(path);
+    REQUIRE(bytes.has_value());
+    auto m = parseM2(*bytes);
+    REQUIRE(m.has_value());
+    CHECK(m->bones.size() == 138);
+    CHECK(m->sequences.size() == 156);
+    const auto stand = m->findSequence(0);
+    REQUIRE(stand.has_value());
+    CHECK_FALSE(m->isExternal(*stand));
+
+    // Walk (4) is in the .m2; EmoteBow (66) lives in HumanMale0066-00.anim: no keys until it is loaded.
+    REQUIRE(m->findSequence(4).has_value());
+    CHECK_FALSE(m->isExternal(*m->findSequence(4)));
+    const auto bow = m->findSequence(66);
+    REQUIRE(bow.has_value());
+    REQUIRE(m->isExternal(*bow));
+    const auto keyed = [&](std::size_t s) {
+        return std::ranges::count_if(m->bones, [&](const M2Bone& b) {
+            return s < b.rotation.sequences.size() && !b.rotation.sequences[s].values.empty();
+        });
+    };
+    CHECK(keyed(*stand) > 0);
+    CHECK(keyed(*bow) == 0);
+    const auto& seq = m->sequences[*bow];
+    const auto anim = fs.read(m2AnimPath(path, seq.id, seq.variation));
+    REQUIRE(anim.has_value());
+    auto loaded = loadM2Anim(*m, *bytes, *bow, *anim);
+    REQUIRE_MESSAGE(loaded.has_value(), (loaded ? "" : loaded.error()));
+    CHECK(keyed(*bow) > 20);
+    for (const auto& b : m->bones)
+        if (*bow < b.rotation.sequences.size())
+            for (auto t : b.rotation.sequences[*bow].times) CHECK(t <= seq.duration);
+}
+
+TEST_CASE("m2: track sampling and bone matrices") {
+    using namespace ow::world;
+    M2Model m;
+    m.globalLoops = {1000};
+    m.sequences.resize(1);
+    m.sequences[0].duration = 2000;
+
+    // Bone 0: rotates 90 degrees about z between 0 and 1000 ms, around pivot (1, 0, 0).
+    M2Bone root;
+    root.pivot = {1.0f, 0.0f, 0.0f};
+    root.rotation.interpolation = 1;
+    const float h = std::sqrt(0.5f);
+    root.rotation.sequences = {{{0, 1000}, {M2Quat{0, 0, 0, 1}, M2Quat{0, 0, h, h}}}};
+    // Bone 1: child, translates +2 z on a global loop (step), pivot at the origin.
+    M2Bone child;
+    child.parent = 0;
+    child.translation.interpolation = 0;
+    child.translation.globalSequence = 0;
+    child.translation.sequences = {{{0, 500}, {M2Vec3{0, 0, 0}, M2Vec3{0, 0, 2}}}};
+    m.bones = {root, child};
+
+    CHECK(hasAnimatedBones(m, 0));
+    CHECK_FALSE(hasBillboards(m));
+
+    std::array<glm::mat4, 2> out{};
+    computeBoneMatrices(m, {.sequence = 0, .time = 1000, .global = 250}, out);
+    // (2, 0, 0) is 1 from the pivot along x; after 90 degrees it is at (1, 1, 0).
+    const glm::vec3 p = glm::vec3(out[0] * glm::vec4(2, 0, 0, 1));
+    CHECK(p.x == doctest::Approx(1.0f));
+    CHECK(p.y == doctest::Approx(1.0f));
+    // Halfway: 45 degrees (slerp).
+    computeBoneMatrices(m, {.sequence = 0, .time = 500, .global = 250}, out);
+    const glm::vec3 q = glm::vec3(out[0] * glm::vec4(2, 0, 0, 1));
+    CHECK(q.x == doctest::Approx(1.0f + h));
+    CHECK(q.y == doctest::Approx(h));
+    // The child steps (no interpolation) on the global clock: 250 -> 0, 750 -> 2, 1750 (looped) -> 2.
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 250}, out);
+    CHECK(glm::vec3(out[1][3]).z == doctest::Approx(0.0f));
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 1750}, out);
+    CHECK(glm::vec3(out[1][3]).z == doctest::Approx(2.0f));
+
+    // Spherical billboard: the bone's x axis points towards the camera.
+    m.bones[0].flags = 0x8;
+    CHECK(hasBillboards(m));
+    const glm::mat3 cameraToModel(glm::vec3(0, 1, 0), glm::vec3(-1, 0, 0), glm::vec3(0, 0, 1));
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, &cameraToModel);
+    const glm::vec3 x = glm::vec3(out[0] * glm::vec4(2, 0, 0, 1)) - glm::vec3(out[0] * glm::vec4(1, 0, 0, 1));
+    CHECK(x.x == doctest::Approx(0.0f));
+    CHECK(x.y == doctest::Approx(1.0f));
+    CHECK(glm::vec3(out[0] * glm::vec4(1, 0, 0, 1)).x == doctest::Approx(1.0f)); // pivot stays put
+
+    // Texture transform: translation scrolls uv.
+    M2TextureTransform tt;
+    tt.translation.interpolation = 1;
+    tt.translation.sequences = {{{0, 2000}, {M2Vec3{0, 0, 0}, M2Vec3{1, 0, 0}}}};
+    const glm::mat4 uv = textureMatrix(tt, {.sequence = 0, .time = 1000, .global = 0}, m.globalLoops);
+    CHECK((uv * glm::vec4(0.25f, 0.5f, 0, 1)).x == doctest::Approx(0.75f));
+}
