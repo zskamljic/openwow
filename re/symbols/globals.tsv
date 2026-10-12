@@ -113,6 +113,7 @@ address	name	status	type	notes
 0x00AC4328	typeid_DictionaryRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUDictionaryRecord@@
 0x00AC43F4	typeid_CharacterSelectionDisplay	named	struct TypeDescriptor	RTTI type descriptor .?AUCharacterSelectionDisplay@@
 0x00AC463C	typeid_CSimpleModelFFX	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleModelFFX@@
+0x00AC4680	g_componentRegionNames	named	const char*[]	'ArmUpperTexture'.. directory names under Item\\TextureComponents, indexed by body region
 0x00AC472C	typeid_CComponentRequest	named	class TypeDescriptor	RTTI type descriptor .?AVCComponentRequest@@
 0x00AC474C	typeid_CComponentMipBits	named	class TypeDescriptor	RTTI type descriptor .?AVCComponentMipBits@@
 0x00AC476C	typeid_?AV?$TSExplicitList@VCACHEENTRY@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCACHEENTRY@@$0?CCCCCCCD@@@ (not demangled)
@@ -596,6 +597,8 @@ address	name	status	type	notes
 0x00B2DA50	typeid_CGSimpleHealthBar	named	class TypeDescriptor	RTTI type descriptor .?AVCGSimpleHealthBar@@
 0x00B2EB84	typeid_LightningJoint	named	struct TypeDescriptor	RTTI type descriptor .?AULightningJoint@@
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
+0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
+0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2

@@ -1,0 +1,110 @@
+#pragma once
+
+// Character and creature looks: which model, which textures and which geosets, resolved from
+// CharSections / CharHairGeosets / CharacterFacialHairStyles / ChrRaces and CreatureDisplayInfo /
+// CreatureModelData / CreatureDisplayInfoExtra. Original counterpart: CCharacterComponent.
+// docs/re/character.md.
+
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
+#include "ow/formats/image.hpp"
+#include "ow/gx/resources.hpp"
+#include "ow/world/appearance.hpp"
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::world {
+
+class TextureCache;
+
+// The customisation bytes of a character (PLAYER_BYTES / PLAYER_BYTES_2, CreatureDisplayInfoExtra).
+struct CharacterAppearance {
+    std::uint8_t race = 1;   // ChrRaces id
+    std::uint8_t gender = 0; // 0 male, 1 female
+    std::uint8_t skin = 0, face = 0, hairStyle = 0, hairColor = 0, facialHair = 0;
+};
+
+// Regions of the 512x512 composited body texture (orig: table initialised at 0x9C8F30).
+enum class BodyRegion : std::uint8_t {
+    ArmUpper, ArmLower, Hand, TorsoUpper, TorsoLower, LegUpper, LegLower, Foot, FaceUpper, FaceLower,
+};
+struct BodyRect {
+    std::uint32_t x, y, width, height;
+};
+inline constexpr std::uint32_t kBodyTextureSize = 512;
+inline constexpr std::array<BodyRect, 10> kBodyRegions{{
+    {0, 0, 256, 128},     // ArmUpper
+    {0, 128, 256, 128},   // ArmLower
+    {0, 256, 256, 64},    // Hand
+    {256, 0, 256, 128},   // TorsoUpper
+    {256, 128, 256, 64},  // TorsoLower
+    {256, 192, 256, 128}, // LegUpper
+    {256, 320, 256, 128}, // LegLower
+    {256, 448, 256, 64},  // Foot
+    {0, 320, 256, 64},    // FaceUpper
+    {0, 384, 256, 128},   // FaceLower
+}};
+
+// One image drawn into the body texture: the whole texture (no region) or one region, scaled to fit.
+struct BodyLayer {
+    std::string texture;
+    std::optional<BodyRegion> region;
+};
+
+struct CharacterLook {
+    std::string model;            // .m2 path
+    std::vector<BodyLayer> body;  // texture type 1, composited in order
+    std::string hair;             // texture type 6
+    std::string skinExtra;        // texture type 8
+    std::string bakedBody;        // NPCs: a pre-composited body texture instead of `body`
+    std::array<std::string, 3> monster; // texture types 11..13 (creatures)
+    std::optional<GeosetSelection> geosets;
+    float scale = 1.0f;
+};
+
+class CharacterLibrary {
+public:
+    static std::expected<CharacterLibrary, std::string> load(const vfs::FileSystem& fs);
+
+    // Player-style character. Unknown style/colour values fall back to 0 (as the client does
+    // for invalid customisations) and are logged.
+    std::expected<CharacterLook, std::string> character(const CharacterAppearance& a) const;
+    // Creature by CreatureDisplayInfo id (humanoid NPCs via CreatureDisplayInfoExtra).
+    std::expected<CharacterLook, std::string> creature(std::uint32_t displayId) const;
+    // Model of a race/gender: "Character\<ClientFileString>\<Male|Female>\<..>.m2".
+    std::expected<std::string, std::string> raceModel(std::uint8_t race, std::uint8_t gender) const;
+
+private:
+    struct Section {
+        std::array<std::string, 3> textures;
+    };
+    std::optional<Section> section(const CharacterAppearance& a, std::uint32_t type, std::uint32_t variation,
+                                   std::uint32_t color) const;
+
+    db::DbcStore<db::schema::CharSections> m_sections;
+    db::DbcStore<db::schema::CharHairGeosets> m_hairGeosets;
+    db::DbcStore<db::schema::CharacterFacialHairStyles> m_facialHair; // iterated: no id column
+    db::DbcStore<db::schema::ChrRaces> m_races;
+    db::DbcStore<db::schema::CreatureDisplayInfo> m_displayInfo;
+    db::DbcStore<db::schema::CreatureDisplayInfoExtra> m_displayExtra;
+    db::DbcStore<db::schema::CreatureModelData> m_modelData;
+};
+
+// Composites `layers` (CPU) into a 512x512 RGBA image; layers that fail to load are skipped.
+formats::Image compositeBody(const vfs::FileSystem& fs, std::span<const BodyLayer> layers);
+
+// Loads/composites the textures of `look` into `textures` and returns the instance appearance.
+ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs, TextureCache& textures,
+                            gx::Uploader& uploader);
+
+} // namespace ow::world

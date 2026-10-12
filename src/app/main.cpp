@@ -13,6 +13,7 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/camera.hpp"
+#include "ow/world/character.hpp"
 #include "ow/world/world.hpp"
 
 #include <SDL3/SDL.h>
@@ -42,7 +43,9 @@ int usage() {
     std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--stats] [--fly SPEED]\n"
                          "               [--size WxH] [-v] [--client DIR]\n"
                          "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
-                         "                [--ground-density 0|16..256] [--ground-dist YARDS]]");
+                         "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
+                         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
+                         "                [--unit-at X Y Z ORIENTATION_DEG]]");
     return 2;
 }
 
@@ -87,6 +90,9 @@ int main(int argc, char** argv) {
     float groundDistance = 70.0f;
     bool stats = false;
     float flySpeed = 0.0f; // --fly: yards per second along the view direction (automated streaming tests)
+    std::optional<ow::world::CharacterAppearance> character; // --character: preview a character
+    std::optional<std::uint32_t> creatureDisplay;            // --creature: preview a CreatureDisplayInfo id
+    std::optional<glm::dvec4> unitAt;                         // --unit-at x y z orientation(deg)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -114,6 +120,19 @@ int main(int argc, char** argv) {
         else if (a == "--ground-dist") groundDistance = std::stof(next());
         else if (a == "--stats") stats = true;
         else if (a == "--fly") flySpeed = std::stof(next());
+        else if (a == "--character") { // race,gender,skin,face,hairStyle,hairColor,facialHair
+            unsigned v[7] = {1, 0, 0, 0, 0, 0, 0};
+            std::sscanf(next().c_str(), "%u,%u,%u,%u,%u,%u,%u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]);
+            character = ow::world::CharacterAppearance{
+                static_cast<std::uint8_t>(v[0]), static_cast<std::uint8_t>(v[1]), static_cast<std::uint8_t>(v[2]),
+                static_cast<std::uint8_t>(v[3]), static_cast<std::uint8_t>(v[4]), static_cast<std::uint8_t>(v[5]),
+                static_cast<std::uint8_t>(v[6])};
+        } else if (a == "--creature") creatureDisplay = static_cast<std::uint32_t>(std::stoul(next()));
+        else if (a == "--unit-at") {
+            glm::dvec4 at;
+            for (int k = 0; k < 4; ++k) at[k] = std::stod(next());
+            unitAt = at;
+        }
         else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
         else return usage();
     }
@@ -161,6 +180,23 @@ int main(int argc, char** argv) {
             return 1;
         }
         if (*loaded == 0) ow::log::warn("no terrain tiles around ({}, {})", camera.position.x, camera.position.y);
+
+        if ((character || creatureDisplay) && world->characters()) {
+            auto look = character ? world->characters()->character(*character)
+                                  : world->characters()->creature(*creatureDisplay);
+            if (!look) {
+                ow::log::error("{}", look.error());
+                return 1;
+            }
+            const auto id = world->addUnit(*look);
+            // Default: 5 yards in front of the camera, facing it.
+            const glm::dvec4 at = unitAt ? *unitAt
+                                         : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 -
+                                                          glm::dvec3(0.0, 0.0, 1.7),
+                                                      glm::degrees(camera.yaw) + 180.0);
+            world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
+            ow::log::info("unit {}: {}", id, look->model);
+        }
     }
 
     const auto start = std::chrono::steady_clock::now();

@@ -9,6 +9,7 @@
 #include "ow/world/detail.hpp"
 #include "ow/world/lighting.hpp"
 #include "ow/world/liquid.hpp"
+#include "ow/world/character.hpp"
 #include "ow/world/m2.hpp"
 #include "ow/world/sky.hpp"
 #include "ow/world/terrain.hpp"
@@ -84,6 +85,8 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
         m_liquids = std::make_unique<LiquidRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
                                                      std::move(*types));
     else log::warn("world: LiquidType.dbc missing; no liquids");
+    if (auto chars = CharacterLibrary::load(fs)) m_characters = std::make_unique<CharacterLibrary>(std::move(*chars));
+    else log::warn("world: {}; no characters", chars.error());
 }
 
 World::~World() {
@@ -250,6 +253,21 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
               m_textures.textureCount());
     return m_tiles.size();
 }
+
+std::uint32_t World::addUnit(const CharacterLook& look) {
+    gx::Uploader uploader(m_device);
+    auto appearance = std::make_shared<ModelAppearance>(realizeLook(look, m_fs, m_textures, uploader));
+    const auto id = m_m2s->addUnit(look.model, std::move(appearance), uploader);
+    uploader.flush();
+    if (id != 0) m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
+    return id;
+}
+
+void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale) {
+    m_m2s->setUnitTransform(id, position, orientation, scale);
+}
+
+void World::removeUnit(std::uint32_t id) { m_m2s->removeUnit(id); }
 
 void World::update(const glm::dvec3& position) {
     if (!m_streamer) return;

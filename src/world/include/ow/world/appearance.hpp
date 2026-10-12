@@ -1,0 +1,45 @@
+#pragma once
+
+// Per-instance look of an M2: textures for its replaceable texture types and which skin sections
+// (geosets) are drawn. Characters and creatures fill this in (character.hpp); doodads have none.
+
+#include <array>
+#include <cstdint>
+#include <optional>
+
+namespace ow::world {
+
+// Visible geosets of a character. A skin section id is group * 100 + value; per group one value
+// is shown. Group 0 always shows 0 (the body) plus the hair geoset.
+struct GeosetSelection {
+    std::array<std::uint16_t, 32> values{}; // by group; 0 = nothing from that group
+    std::uint16_t hair = 1;
+
+    bool visible(std::uint16_t sectionId) const {
+        const auto group = sectionId / 100u, value = sectionId % 100u;
+        if (group == 0) return value == 0 || value == hair;
+        return group < values.size() && values[group] != 0 && value == values[group];
+    }
+    // Naked character: no gloves/boots/sleeves/..., ears shown (702), legs 1301, no cape.
+    static GeosetSelection naked();
+};
+
+// M2 texture types (M2Texture::type) that are replaced per instance.
+enum class TextureType : std::uint8_t {
+    Filename = 0,
+    Body = 1,       // composited character skin
+    Cape = 2,
+    Hair = 6,
+    SkinExtra = 8,  // fur etc. (CharSections skin texture 2)
+    Monster1 = 11,  // CreatureDisplayInfo texture variations
+    Monster2 = 12,
+    Monster3 = 13,
+};
+
+struct ModelAppearance {
+    static constexpr std::size_t kTypes = 16;
+    std::array<std::uint32_t, kTypes> textures{}; // TextureCache slot per texture type; 0 = not set
+    std::optional<GeosetSelection> geosets;       // nullopt = draw every section
+};
+
+} // namespace ow::world

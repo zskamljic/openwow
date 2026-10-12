@@ -238,6 +238,11 @@ struct CharHairGeosets {
     static constexpr std::uint32_t kRecordSize = 24;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kRaceId = 4;
+    static constexpr std::uint32_t kSexId = 8;
+    static constexpr std::uint32_t kVariationId = 12; // hair style
+    static constexpr std::uint32_t kGeosetId = 16;    // group-0 geoset value (0 = bald)
+    static constexpr std::uint32_t kShowscalp = 20;
 };
 
 /// CharHairTextures.dbc — 89 records, 8 fields, 32 bytes/record.
@@ -258,6 +263,15 @@ struct CharSections {
     static constexpr std::uint32_t kRecordSize = 40;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kRaceId = 4;
+    static constexpr std::uint32_t kSexId = 8;
+    static constexpr std::uint32_t kBaseSection = 12;  // 0 skin, 1 face, 2 facial hair, 3 hair, 4 underwear
+    static constexpr std::uint32_t kTextureName0 = 16; // string
+    static constexpr std::uint32_t kTextureName1 = 20; // string
+    static constexpr std::uint32_t kTextureName2 = 24; // string
+    static constexpr std::uint32_t kFlags = 28;
+    static constexpr std::uint32_t kVariationIndex = 32; // face / hair style / facial hair style
+    static constexpr std::uint32_t kColorIndex = 36;     // skin / hair colour
 };
 
 /// CharStartOutfit.dbc — 126 records, 77 fields, 296 bytes/record.
@@ -296,6 +310,11 @@ struct CharacterFacialHairStyles {
     static constexpr std::uint32_t kRecordSize = 32;
 
     static constexpr std::uint32_t kId = 0;
+    // No id column: the key is (race, sex, variation).
+    static constexpr std::uint32_t kRaceId = 0;
+    static constexpr std::uint32_t kSexId = 4;
+    static constexpr std::uint32_t kVariationId = 8;
+    static constexpr std::uint32_t kGeoset0 = 12; // 5 values: geoset groups 1, 3, 2, 16, 17 (in that order)
 };
 
 /// ChatChannels.dbc — 6 records, 37 fields, 148 bytes/record.
@@ -422,6 +441,16 @@ struct CreatureDisplayInfoExtra {
     static constexpr std::uint32_t kRecordSize = 84;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kDisplayRaceId = 4;
+    static constexpr std::uint32_t kDisplaySexId = 8;
+    static constexpr std::uint32_t kSkinId = 12;
+    static constexpr std::uint32_t kFaceId = 16;
+    static constexpr std::uint32_t kHairStyleId = 20;
+    static constexpr std::uint32_t kHairColorId = 24;
+    static constexpr std::uint32_t kFacialHairId = 28;
+    static constexpr std::uint32_t kNpcItemDisplay0 = 32; // 11 ItemDisplayInfo ids
+    static constexpr std::uint32_t kFlags = 76;
+    static constexpr std::uint32_t kBakeName = 80; // string
 };
 
 /// CreatureFamily.dbc — 40 records, 28 fields, 112 bytes/record.
@@ -442,6 +471,8 @@ struct CreatureModelData {
     static constexpr std::uint32_t kRecordSize = 112;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4;
+    static constexpr std::uint32_t kModelName = 8; // string, .mdx path
 };
 
 /// CreatureMovementInfo.dbc — 254 records, 2 fields, 8 bytes/record.

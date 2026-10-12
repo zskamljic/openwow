@@ -5,9 +5,11 @@
 // with a slot number from push constants. Set layout: binding 0 = sampler2D textures[kSlots]
 // (partially bound, update-after-bind, so new textures can be added while frames are in flight).
 
+#include "ow/formats/image.hpp"
 #include "ow/gx/resources.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -39,6 +41,10 @@ public:
     // recorded into `uploader`: flush it before the slot is sampled. Never fails: problems log a
     // warning and return kFallbackSlot.
     std::uint32_t slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
+    // Slot of a generated RGBA image (e.g. a composited character skin) cached under `key`; `make`
+    // runs only on the first request. Mipmaps are box-filtered on the CPU.
+    std::uint32_t slot(std::string_view key, const std::function<formats::Image()>& make, gx::Uploader& uploader,
+                       SamplerMode mode = SamplerMode::Repeat);
 
     vk::DescriptorSetLayout layout() const { return *m_layout; }
     vk::DescriptorSet set() const { return *m_set; }
@@ -47,6 +53,7 @@ public:
 private:
     std::uint32_t addSlot(const gx::Image& image, SamplerMode mode);
     const gx::Image* load(const std::string& key, gx::Uploader& uploader);
+    std::uint32_t slotFor(const std::string& key, const gx::Image* image, SamplerMode mode);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;

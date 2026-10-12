@@ -34,6 +34,8 @@ class WmoRenderer;
 class M2Renderer;
 class DetailDoodadRenderer;
 class LiquidRenderer;
+class CharacterLibrary;
+struct CharacterLook;
 
 // Matches the `Scene` uniform block in src/world/shaders/scene.glsl (std140).
 struct SceneUniformData {
@@ -93,6 +95,13 @@ public:
     // Ground clutter: the groundEffectDensity (0 = off, else 16..256) and groundEffectDist CVars.
     void setGroundEffects(std::uint32_t density, float distance);
 
+    // Characters and creatures. characters() is null when the character DBCs are missing.
+    const CharacterLibrary* characters() const { return m_characters.get(); }
+    // Spawns a unit with `look` (CharacterLibrary::character / creature); 0 if its model fails.
+    std::uint32_t addUnit(const CharacterLook& look);
+    void setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale = 1.0f);
+    void removeUnit(std::uint32_t id);
+
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
     float timeOfDay = 0.5f;
 
@@ -118,6 +127,7 @@ private:
     std::unique_ptr<M2Renderer> m_m2s;
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;        // null when LiquidType.dbc is missing
+    std::unique_ptr<CharacterLibrary> m_characters;
     bool m_outdoor = true;                            // last frame's indoor culling state (for logging)
 
     // Streaming state.

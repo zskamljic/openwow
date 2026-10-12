@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 
 namespace ow::world {
@@ -66,6 +67,8 @@ struct M2Renderer::Model {
         std::uint16_t blendMode = 0, flags = 0;
         int pass = 0;
         int color = -1, transparency = -1, transform = -1; // indices into the model's tracks
+        std::uint32_t textureType = 0; // M2Texture::type: != 0 is replaced per instance (ModelAppearance)
+        std::uint16_t section = 0;     // skin section id (geoset)
     };
     // Per-frame values of a batch (constant for models without colour/transparency/uv tracks).
     struct BatchState {
@@ -241,11 +244,13 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
         batch.flags = material.flags;
         batch.pass = passOf(material.blendMode);
         batch.texture = static_cast<int>(TextureCache::kFallbackSlot);
+        batch.section = section.id;
         if (b.textureComboIndex < m2->textureLookup.size()) {
             const auto texIndex = m2->textureLookup[b.textureComboIndex];
             if (texIndex >= 0 && static_cast<std::size_t>(texIndex) < m2->textures.size()) {
                 const auto& tex = m2->textures[static_cast<std::size_t>(texIndex)];
-                if (tex.type == 0) { // replaceable textures (type != 0) need creature/item data: later
+                batch.textureType = tex.type;
+                if (tex.type == 0) { // replaceable textures come from the instance's ModelAppearance
                     const auto mode = static_cast<SamplerMode>(((tex.flags & 1) ? 0 : 1) | ((tex.flags & 2) ? 0 : 2));
                     batch.texture = static_cast<int>(m_textures.slot(tex.filename, uploader, mode));
                 }
@@ -293,7 +298,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     Model* m = model(d.model, uploader);
     if (!m) return;
-    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner};
+    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner, nullptr};
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
@@ -313,6 +318,30 @@ void M2Renderer::remove(std::uint64_t owner) {
     std::erase_if(m_instances, [&](const Instance& i) { return i.owner == owner; });
     if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
 }
+
+UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance,
+                           gx::Uploader& uploader) {
+    Model* m = model(path, uploader);
+    if (!m) return 0;
+    const UnitId id = m_nextUnit++;
+    m_units.emplace(id, Instance{m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance)});
+    setUnitTransform(id, glm::dvec3(0.0), 0.0f);
+    return id;
+}
+
+void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale) {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) return;
+    auto& inst = it->second;
+    const float c = std::cos(orientation), s = std::sin(orientation);
+    inst.position = position;
+    inst.rotationScale = glm::mat3(glm::vec3(c, s, 0.0f), glm::vec3(-s, c, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f)) * scale;
+    const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
+    inst.centre = position + glm::dvec3(inst.rotationScale * centre);
+    inst.radius = std::max(1.0, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5 * scale);
+}
+
+void M2Renderer::removeUnit(UnitId id) { m_units.erase(id); }
 
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
     for (const auto& d : instances) add(d, false, uploader);
@@ -346,11 +375,11 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     const glm::mat3 cameraBasis(-forward, -right, glm::cross(right, forward));
     // Small doodads fade out long before the far plane in the original (doodad distance setting).
     const double doodadDistance = camera.farPlane * 0.6;
-    for (const auto& inst : m_instances) {
-        if (inst.outdoor && !outdoor) continue;
-        if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) continue;
+    const auto visit = [&](const Instance& inst) {
+        if (inst.outdoor && !outdoor) return;
+        if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) return;
         if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
-            continue;
+            return;
         Model& m = *inst.model;
         std::int32_t offset = -1;
         if (m.billboards) {
@@ -370,7 +399,9 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             m.stateFrame = m_frameId;
         }
         m_visible.push_back({&inst, offset});
-    }
+    };
+    for (const auto& inst : m_instances) visit(inst);
+    for (const auto& [id, inst] : m_units) visit(inst);
 }
 
 void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const {
@@ -387,6 +418,8 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
         for (std::size_t i = 0; i < inst.model->batches.size(); ++i) {
             const auto& b = inst.model->batches[i];
             if (b.pass != pass || b.indexCount == 0) continue;
+            const auto* look = inst.appearance.get();
+            if (look && look->geosets && !look->geosets->visible(b.section)) continue;
             const auto& st = inst.model->state[i];
             if (st.color.a <= 0.0f) continue; // faded out (animated transparency)
             if (!bound) {
@@ -394,7 +427,10 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
                 cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
                 bound = true;
             }
-            pc.params = glm::ivec4(b.texture, b.blendMode, b.flags, boneOffset);
+            int texture = b.texture;
+            if (b.textureType != 0 && look && b.textureType < look->textures.size() && look->textures[b.textureType] != 0)
+                texture = static_cast<int>(look->textures[b.textureType]);
+            pc.params = glm::ivec4(texture, b.blendMode, b.flags, boneOffset);
             pc.color = st.color;
             pc.uvRow0 = st.uvRow0;
             pc.uvRow1 = st.uvRow1;

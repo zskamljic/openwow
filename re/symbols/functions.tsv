@@ -470,6 +470,8 @@ address	name	status	signature	reimpl	notes
 0x004E6C60	Script_AddLight	named	void __cdecl(void* L)		Lua registration entry "AddLight"; table 0x00ac465c
 0x004E6D60	Script_AddCharacterLight	named	void __cdecl(void* L)		Lua registration entry "AddCharacterLight"; table 0x00ac465c
 0x004E6E60	Script_AddPetLight	named	void __cdecl(void* L)		Lua registration entry "AddPetLight"; table 0x00ac465c
+0x004E6FB0	CCharacterComponent_ItemTexturePath	named	void __thiscall(CCharacterComponent* this, ItemDisplayInfoRec* item, int region)		sprintf 'Item\\TextureComponents\\%s\\%s_%s.blp' with the region directory name (table 0x00AC4680: ArmUpperTexture..), the item's texture for that region (+0x3C + region*4) and a gender suffix; falls back to the unisex suffix when the file is missing
+0x004F1A20	CCharacterComponent_Initialize	named	int __cdecl(int, uint32_t mipLevels, int threaded, int compress)		allocates the CCharacterComponent pool (0x530-byte objects); texture size = 1 << clamp(componentTextureLevel, 6, 9) (8 without compression); scales the region table 0x00B6B928 by >> (9 - level) into 0x00B6B888
 0x004F4A50	ClntObjMgr_ReadSpline	named	void __cdecl(void* ds)		the spline block, read when movementFlags & 0x08000000. docs/protocol/update-object.md
 0x004F4CA0	ClntObjMgr_ReadMovementInfo	understood	uint __cdecl(void* ds)		MovementInfo reader; returns movementFlags. Byte offsets match docs/protocol/update-object.md exactly: transport flags&0x200 gives off=0x15 (0x19 with flags2&0x400), pitch (flags&0x02200000 or flags2&0x20) adds 4, fallTime always +4, falling flags&0x1000 sets +0x14, flags&0x4000000 adds 4. docs/protocol/update-object.md Reached 'verified' only by a hook-based comparison against the original.
 0x004F4D40	ClntObjMgr_ReadMovementInfoFull	named	void __cdecl(void* ds, void* out)		reads a MovementInfo into a 96-byte local for the MSG_MOVE path. docs/protocol/update-object.md
@@ -3019,3 +3021,4 @@ address	name	status	signature	reimpl	notes
 0x00985E60	Script_VoiceChat_GetCurrentMicrophoneSignalLevel	named	void __cdecl(void* L)		Lua registration entry "VoiceChat_GetCurrentMicrophoneSignalLevel"; table 0x00b2d928
 0x00985E90	Script_VoiceChat_ActivatePrimaryCaptureCallback	named	void __cdecl(void* L)		Lua registration entry "VoiceChat_ActivatePrimaryCaptureCallback"; table 0x00b2d928
 0x00985EF0	Script_VoiceChat_StartCapture	named	void __cdecl(void* L)		Lua registration entry "VoiceChat_StartCapture"; table 0x00b2d928
+0x009C8F30	CCharacterComponent_InitRegionTable	understood	void __cdecl(void)	ow::world::kBodyRegions	static initialiser: 10 rects {x, y, w, h} of the 512x512 body texture into 0x00B6B928 (docs/re/character.md)

@@ -147,7 +147,52 @@ std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, 
     const auto key = lower(path);
     const auto slotKey = key + '|' + static_cast<char>('0' + static_cast<int>(mode));
     if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
-    const gx::Image* image = key.empty() ? nullptr : load(key, uploader);
+    return slotFor(slotKey, key.empty() ? nullptr : load(key, uploader), mode);
+}
+
+std::uint32_t TextureCache::slot(std::string_view key, const std::function<formats::Image()>& make,
+                                 gx::Uploader& uploader, SamplerMode mode) {
+    const std::string imageKey = "generated:" + std::string(key);
+    const auto slotKey = imageKey + '|' + static_cast<char>('0' + static_cast<int>(mode));
+    if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
+    const gx::Image* image = nullptr;
+    if (auto it = m_images.find(imageKey); it != m_images.end()) {
+        image = it->second.get();
+    } else if (auto rgba = make(); !rgba.empty()) {
+        // Box-filtered mip chain, level 0 first.
+        const std::uint32_t width = rgba.width, height = rgba.height;
+        std::vector<std::uint8_t> data;
+        std::vector<gx::Uploader::Region> regions;
+        formats::Image level = std::move(rgba);
+        for (std::uint32_t l = 0;; ++l) {
+            regions.push_back({l, 0, data.size(), level.pixels.size()});
+            data.insert(data.end(), level.pixels.begin(), level.pixels.end());
+            if (level.width == 1 && level.height == 1) break;
+            auto next = formats::Image::create(std::max(1u, level.width / 2), std::max(1u, level.height / 2));
+            for (std::uint32_t y = 0; y < next.height; ++y) {
+                const auto y0 = std::min(y * 2, level.height - 1), y1 = std::min(y * 2 + 1, level.height - 1);
+                for (std::uint32_t x = 0; x < next.width; ++x) {
+                    const auto x0 = std::min(x * 2, level.width - 1), x1 = std::min(x * 2 + 1, level.width - 1);
+                    for (int k = 0; k < 4; ++k) {
+                        const unsigned sum = level.pixel(x0, y0)[k] + level.pixel(x1, y0)[k] + level.pixel(x0, y1)[k] +
+                                             level.pixel(x1, y1)[k];
+                        next.pixel(x, y)[k] = static_cast<std::uint8_t>((sum + 2) / 4);
+                    }
+                }
+            }
+            level = std::move(next);
+        }
+        auto img = std::make_unique<gx::Image>(m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm,
+                                                                       .width = width,
+                                                                       .height = height,
+                                                                       .mipLevels = static_cast<std::uint32_t>(regions.size())});
+        uploader.upload(*img, data, regions);
+        image = m_images.emplace(imageKey, std::move(img)).first->second.get();
+    }
+    return slotFor(slotKey, image, mode);
+}
+
+std::uint32_t TextureCache::slotFor(const std::string& slotKey, const gx::Image* image, SamplerMode mode) {
     if (!image || m_nextSlot >= kSlots) {
         if (image) log::error("texture: bindless table full ({} slots)", kSlots);
         m_slots.emplace(slotKey, kFallbackSlot);

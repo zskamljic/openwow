@@ -60,6 +60,9 @@ build/release/src/app/openwow --map Azeroth --pos X Y Z --novsync --no-validate 
                                                               # frame time avg/p50/p99/max at exit
 build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --fly 400 --stats --frames 3000
                                                               # fly west at 400 yd/s: logs each streamed tile
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 \
+    --character 1,1,9,12,9,4,3 --unit-at -8946.5 -132.5 84 180   # race,gender,skin,face,hair,colour,facial
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 --creature 176   # CreatureDisplayInfo id
 ```
 Tiles stream around the camera: everything within `--radius N` tile sizes (default 1 = 533 yards) is loaded
 before the first frame, later tiles are parsed on a loader thread and added one per frame, and tiles more

@@ -8,6 +8,7 @@
 #include "ow/formats/adt.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
+#include "ow/world/appearance.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
@@ -35,6 +36,8 @@ struct DoodadInstance {
     std::uint64_t owner = 0; // M2Renderer::remove() key; see wmoDoodadOwner()
 };
 
+using UnitId = std::uint32_t;
+
 // Owner key of the doodads placed by a WMO (MODF uniqueId); ADT doodads use their MDDF uniqueId.
 constexpr std::uint64_t wmoDoodadOwner(std::uint32_t wmoUniqueId) { return (std::uint64_t{1} << 32) | wmoUniqueId; }
 
@@ -48,6 +51,13 @@ public:
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);
     // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). Models stay cached.
     void remove(std::uint64_t owner);
+
+    // Units (characters, creatures): movable instances with their own appearance. Returns 0 if the
+    // model fails to load.
+    UnitId addUnit(const std::string& model, std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
+    // `orientation` in radians (WoW: 0 = facing +x, counter-clockwise from above).
+    void setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale = 1.0f);
+    void removeUnit(UnitId id);
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true);
@@ -68,6 +78,7 @@ private:
         double radius;
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
         std::uint64_t owner;
+        std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
     };
     struct Visible {
         const Instance* instance;
@@ -92,6 +103,8 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
+    std::unordered_map<UnitId, Instance> m_units; // node-based: Visible keeps pointers into it
+    UnitId m_nextUnit = 1;
 
     vk::raii::DescriptorSetLayout m_boneLayout{nullptr};
     vk::raii::DescriptorPool m_bonePool{nullptr};
