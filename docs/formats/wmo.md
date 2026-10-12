@@ -35,7 +35,29 @@ Read by the client only when group flag 0x1000 is set (orig 0x7D7C30).
   meaning none. With no type, the first wet cell decides (its kind + 1). Ids 1..20 then map onto the WMO
   types: water → 13 (14 with group flag 0x80000), ocean → 14, magma → 19, slime → 20 (docs/re/liquids.md).
 
-## Placement (ADT MODF, 64 bytes)
+## BSP and portals
+- MOGP header +0x24/+0x26: `portalStart`, `portalCount`, a range of the root's **MOPR** (8 bytes: u16 portal,
+  u16 group on the other side, s16 side, u16 pad).
+- **MOBN** (16 bytes per node): u16 flags (bits 0..1 = splitting axis x/y/z, 0x4 = leaf), s16 negative child
+  (coordinates below the plane), s16 positive child (-1 = none), u16 face count, u32 first face (into MOBR),
+  f32 plane distance. **MOBR** is a u16 list of triangle indices (triangle t = MOVI[3t..3t+2]). The client reads
+  them in 0x7D7C30 (group flag 0x1).
+
+## Indoor culling (openwow approximation)
+Inside Ironforge the original shows the fog colour wherever the WMO has no geometry; it draws no terrain, sky or
+outdoor doodads (`.re-cache/screenshots/orig-ironforge-interior-fog.png`, from (-4890, -1000, 518) facing 315°).
+We approximate that without real portal culling (`WmoRenderer::locate`, `World::draw`):
+- The point looked up is 1.5 yards below the camera (where a player's feet would be; the original's lookup point
+  is not RE'd yet).
+- The containing group is the one whose MOGP bounds contain the point and whose floor straight below (a ray
+  through the BSP, `WmoGroup::floorBelow`) is closest.
+- If that group is interior (0x2000, not 0x8) and none of its portals leads straight to an exterior (0x8)
+  group, terrain, sky, ADT doodads, ground clutter and ADT liquids are skipped and the sky pass paints the fog
+  colour. Everything else is drawn as before (no portal visibility yet).
+
+Not done: portal-based visibility, the interior light (the original's fog in Ironforge is a warm pinkish colour,
+ours is Dun Morogh's blue), and the original's own group lookup.
+
 `nameId` (→ MWID → MWMO path), `uniqueId`, position (x, y = up, z), rotation (degrees), bounds, flags, doodadSet,
 nameSet. The same uniqueId appears in every tile the WMO overlaps: place it once.
 
@@ -46,7 +68,10 @@ sits on its terrain hole with its entrance facing the road.
 ## Rendering (openwow)
 Opaque and alpha-keyed batches go first (alpha test at 224/255), then alpha-blended batches (blendMode ≥ 2) with
 depth writes off. Interior groups use `texture × MOCV × 2`. Exterior groups use sun + ambient like terrain.
+"Interior" means MOCV present and neither 0x8 nor 0x40 set, the same `0x48` mask the client uses to pick interior
+lighting (0x793D20). Stormwind's exterior canal group 283 has an all-black MOCV and drew black when MOCV was
+used for every group without 0x40.
 Unlit materials (flag 0x1) show the raw texture. Clamp flags (0x40/0x80) select clamped samplers.
 MLIQ goes to the LiquidRenderer (`addWmoLiquid`), placed with the WMO's transform.
-TODO: doodad sets (M2s inside WMOs), portals/occlusion, the exact original lighting formula (compare captures),
+TODO: portal visibility, the exact original lighting formula (compare captures),
 second UV set and blend shaders, back-face culling per material (flag 0x4 = two-sided).

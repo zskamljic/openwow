@@ -153,16 +153,33 @@ void World::draw(const gx::FrameContext& frame, const Camera& camera) {
         u.sky[i] = glm::vec4(light.colors[static_cast<std::size_t>(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
     u.sunColor = glm::vec4(light.color(LightColor::Sun), 0);
     u.sunHaloColor = glm::vec4(light.color(LightColor::SunHalo), 0);
+    // Inside a WMO with no portal to the outside, the original draws no terrain, sky or outdoor
+    // doodads; whatever the WMO doesn't cover shows the fog colour.
+    // The client locates the player; a free camera stands in for the player's eye, so look up the
+    // point where the feet would be (approximation, see docs/formats/wmo.md#indoor-culling).
+    constexpr double kEyeHeight = 1.5;
+    const auto location = m_wmos->locate(camera.position - glm::dvec3(0.0, 0.0, kEyeHeight));
+    const bool outdoor = !location.interior || location.outdoorVisible;
+    if (outdoor != m_outdoor) {
+        log::debug("world: camera {} at ({:.1f}, {:.1f}, {:.1f})", outdoor ? "sees outdoors" : "is indoors, outdoors hidden",
+                   camera.position.x, camera.position.y, camera.position.z);
+        m_outdoor = outdoor;
+    }
+    if (!outdoor) {
+        for (auto& sky : u.sky) sky = u.fogColor;
+        u.sunColor = u.fogColor;
+        u.sunHaloColor = glm::vec4(0.0f);
+    }
     m_uniforms.update(frame.frameSlot, u);
 
     m_sky->draw(frame);
-    m_terrain->draw(frame, camera);
+    if (outdoor) m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
-    m_m2s->draw(frame, camera, false);
-    if (m_details) m_details->draw(frame, camera);
-    if (m_liquids) m_liquids->draw(frame, camera, light, static_cast<std::uint64_t>(frame.time * 1000.0));
+    m_m2s->draw(frame, camera, false, outdoor);
+    if (m_details && outdoor) m_details->draw(frame, camera);
+    if (m_liquids) m_liquids->draw(frame, camera, light, static_cast<std::uint64_t>(frame.time * 1000.0), outdoor);
     m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
-    m_m2s->draw(frame, camera, true);
+    m_m2s->draw(frame, camera, true, outdoor);
 }
 
 } // namespace ow::world

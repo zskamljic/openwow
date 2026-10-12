@@ -2,6 +2,7 @@
 
 #include "chunks.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <format>
 
@@ -102,6 +103,10 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             mods.push_back(c);
         } else if (c.magic == fourcc("MODN")) {
             modn = c.data;
+        } else if (c.magic == fourcc("MOPR")) {
+            for (std::size_t o = 0; o + 8 <= c.data.size(); o += 8)
+                root.portalRefs.push_back(
+                    {read<std::uint16_t>(c.data, o), read<std::uint16_t>(c.data, o + 2), read<std::int16_t>(c.data, o + 4)});
         } else if (c.magic == fourcc("MODD")) {
             for (std::size_t o = 0; o + 40 <= c.data.size(); o += 40) {
                 WmoDoodadDef d;
@@ -157,6 +162,8 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
     g.transBatchCount = read<std::uint16_t>(d, 40);
     g.intBatchCount = read<std::uint16_t>(d, 42);
     g.extBatchCount = read<std::uint16_t>(d, 44);
+    g.portalStart = read<std::uint16_t>(d, 36);
+    g.portalCount = read<std::uint16_t>(d, 38);
     g.groupLiquid = read<std::uint32_t>(d, 52);
 
     bool firstColors = true;
@@ -178,6 +185,14 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             g.colors.resize(s.size() / 4);
             std::memcpy(g.colors.data(), s.data(), g.colors.size() * 4);
             firstColors = false;
+        } else if (c.magic == fourcc("MOBN")) {
+            for (std::size_t o = 0; o + 16 <= s.size(); o += 16) {
+                g.bspNodes.push_back({read<std::uint16_t>(s, o), read<std::int16_t>(s, o + 2), read<std::int16_t>(s, o + 4),
+                                      read<std::uint16_t>(s, o + 6), read<std::uint32_t>(s, o + 8), read<float>(s, o + 12)});
+            }
+        } else if (c.magic == fourcc("MOBR")) {
+            g.bspFaces.resize(s.size() / 2);
+            std::memcpy(g.bspFaces.data(), s.data(), g.bspFaces.size() * 2);
         } else if (c.magic == fourcc("MLIQ")) {
             auto liquid = parseMliq(s);
             if (!liquid) return std::unexpected(liquid.error());
@@ -203,6 +218,54 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
         if (b.startIndex + b.indexCount > g.indices.size()) return std::unexpected("WMO batch indexes past MOVI");
     }
     return g;
+}
+
+std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
+    std::optional<float> best;
+    const auto testFace = [&](std::uint32_t face) {
+        const std::size_t i = std::size_t{face} * 3;
+        if (i + 2 >= indices.size()) return;
+        const auto& a = positions[indices[i]];
+        const auto& b = positions[indices[i + 1]];
+        const auto& c = positions[indices[i + 2]];
+        // Barycentric coordinates of p in the triangle's xy projection.
+        const float d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (std::abs(d) < 1e-6f) return; // vertical face
+        const float u = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / d;
+        const float v = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / d;
+        if (u < 0.0f || v < 0.0f || u + v > 1.0f) return;
+        const float z = u * a[2] + v * b[2] + (1.0f - u - v) * c[2];
+        if (z <= p[2] && (!best || z > *best)) best = z;
+    };
+    // A vertical ray only crosses z planes; for x/y planes it stays on p's side.
+    constexpr int kMaxDepth = 64;
+    const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
+        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) return;
+        const auto& n = bspNodes[static_cast<std::size_t>(index)];
+        if (n.leaf()) {
+            for (std::uint32_t k = 0; k < n.faceCount; ++k) {
+                const std::size_t f = std::size_t{n.firstFace} + k;
+                if (f < bspFaces.size()) testFace(bspFaces[f]);
+            }
+            return;
+        }
+        const int axis = n.flags & 0x3;
+        if (axis > 2) return;
+        const float c = p[static_cast<std::size_t>(axis)];
+        if (axis == 2) { // the ray runs downwards from c
+            self(n.negative, depth + 1);
+            if (c >= n.distance) self(n.positive, depth + 1);
+        } else {
+            if (c <= n.distance) self(n.negative, depth + 1);
+            if (c >= n.distance) self(n.positive, depth + 1);
+        }
+    };
+    if (bspNodes.empty()) {
+        for (std::uint32_t f = 0; f < indices.size() / 3; ++f) testFace(f);
+    } else {
+        walk(0, 0);
+    }
+    return best;
 }
 
 std::string wmoGroupPath(std::string_view rootPath, std::uint32_t index) {

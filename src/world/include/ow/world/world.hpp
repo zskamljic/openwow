@@ -96,6 +96,7 @@ private:
     std::unique_ptr<M2Renderer> m_m2s;
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;        // null when LiquidType.dbc is missing
+    bool m_outdoor = true;                            // last frame's indoor culling state (for logging)
 };
 
 } // namespace ow::world

@@ -27,10 +27,11 @@ void main() {
 
     vec3 color = tex.rgb;
     if ((materialFlags & 0x1) == 0) { // lit
-        // Baked lighting only where the group has vertex colours (MOGP 0x4) and is not marked
-        // exterior-lit (0x40). Groups like Stormwind's (interior | exterior-lit, no MOCV) use
-        // the zone light; treating them as baked doubled their brightness.
-        bool baked = (groupFlags & 0x4) != 0 && (groupFlags & 0x40) == 0;
+        // Baked lighting only where the group has vertex colours (MOGP 0x4) and is neither
+        // exterior (0x8) nor exterior-lit (0x40); the client tests the same 0x48 mask to pick
+        // interior lighting (orig 0x793D20). Groups like Stormwind's (interior | exterior-lit, no
+        // MOCV) use the zone light; Stormwind's exterior canal group 283 has an all-black MOCV.
+        bool baked = (groupFlags & 0x4) != 0 && (groupFlags & 0x48) == 0;
         color *= baked ? vColor.rgb * 2.0 : sceneLight(normalize(vNormal));
     }
     outColor = vec4(applyFog(color, vDistance), blendMode >= 2 ? tex.a : 1.0);

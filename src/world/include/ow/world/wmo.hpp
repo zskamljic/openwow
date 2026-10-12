@@ -59,6 +59,15 @@ public:
     // sets (set 0 plus the placement's set) for the M2 renderer and their group liquids.
     Placed addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
+
+    // Where a world-space point (the camera) is: inside an interior WMO group, and whether that
+    // group has a portal straight to the outside. Outdoor scenery is hidden when it hasn't.
+    struct CameraLocation {
+        bool interior = false;
+        bool outdoorVisible = true;
+    };
+    CameraLocation locate(const glm::dvec3& point) const;
+
     std::size_t instanceCount() const { return m_instances.size(); }
 
 private:

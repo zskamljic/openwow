@@ -42,7 +42,8 @@ public:
     void addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader);
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);
     // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive).
-    void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
+    // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
+    void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent, bool outdoor = true) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
     std::size_t modelCount() const { return m_models.size(); }
@@ -55,10 +56,11 @@ private:
         glm::mat3 rotationScale;
         glm::dvec3 centre;
         double radius;
+        bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
     };
     const Model* model(const std::string& path, gx::Uploader& uploader);
-    void add(const DoodadInstance& d, gx::Uploader& uploader);
-    void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
+    void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
+    void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass, bool outdoor) const;
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;

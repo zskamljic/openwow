@@ -51,7 +51,7 @@ when a component changes status.
 | Shaders and material system | — | |
 | WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | basic | `openwow --map Azeroth --pos X Y Z`; static 3x3 tiles, fixed lighting; docs/formats/adt.md |
 | Liquids (MH2O, MCLQ, WMO liquids) | basic | ADT MH2O and WMO MLIQ water/ocean/magma/slime with animated textures and zone-light colours; colour model approximated, MLIQ portal clipping skipped (docs/re/liquids.md); no MCLQ |
-| WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes; no doodads/portals yet; docs/formats/wmo.md |
+| WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes, doodad sets, MLIQ; indoor culling approximated (BSP group lookup hides outdoor scenery); no portal visibility or interior light yet; docs/formats/wmo.md |
 | M2 static then animated (bones, skins, texture animations) | wip | static doodads (MDDF plus WMO doodad sets) in bind pose; no animation; docs/formats/m2.md |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |

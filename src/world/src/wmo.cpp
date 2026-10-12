@@ -11,6 +11,8 @@
 #include "shaders/wmo_vert.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
+
+#include <limits>
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
@@ -67,8 +69,12 @@ struct WmoRenderer::Model {
         gx::Buffer vertices, indices;
         std::vector<Batch> batches;
         std::uint32_t flags = 0;
+        // CPU copy for point queries: bounds, positions, indices, BSP and portal range only.
+        formats::WmoGroup collision;
     };
     std::vector<Group> groups;
+    std::vector<int> groupSlot; // file group index -> index into `groups`, -1 if it failed to load
+    std::vector<formats::WmoPortalRef> portalRefs;
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f};
     struct Doodad {
         std::string path; // M2 path
@@ -141,6 +147,8 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
 
     auto model = std::make_unique<Model>();
+    model->portalRefs = root->portalRefs;
+    model->groupSlot.assign(root->groupCount, -1);
     for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
         const auto groupPath = formats::wmoGroupPath(path, gi);
         auto bytes = m_fs.read(groupPath);
@@ -182,6 +190,16 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         uploader.upload(g.vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
         if (!ibytes.empty())
             uploader.upload(g.indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+        auto& c = g.collision;
+        c.flags = group->flags;
+        c.bounds = group->bounds;
+        c.portalStart = group->portalStart;
+        c.portalCount = group->portalCount;
+        c.positions = std::move(group->positions);
+        c.indices = std::move(group->indices);
+        c.bspNodes = std::move(group->bspNodes);
+        c.bspFaces = std::move(group->bspFaces);
+        model->groupSlot[gi] = static_cast<int>(model->groups.size());
         model->groups.push_back(std::move(g));
     }
     for (const auto& set : root->doodadSets) {
@@ -226,6 +244,41 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
         m_instances.push_back(inst);
     }
     return placed;
+}
+
+// Approximation of the original's camera group lookup (docs/formats/wmo.md#indoor-culling): the
+// group whose bounds contain the point and whose floor (found through its BSP) is closest below.
+WmoRenderer::CameraLocation WmoRenderer::locate(const glm::dvec3& point) const {
+    CameraLocation out;
+    const Model* bestModel = nullptr;
+    const Model::Group* bestGroup = nullptr;
+    float bestDrop = std::numeric_limits<float>::max();
+    for (const auto& inst : m_instances) {
+        if (glm::length(point - inst.centre) > inst.radius) continue;
+        const glm::vec3 q = glm::transpose(inst.placement.rotation) * glm::vec3(point - inst.placement.position);
+        for (const auto& g : inst.model->groups) {
+            const auto& b = g.collision.bounds;
+            if (q.x < b[0] || q.y < b[1] || q.z < b[2] || q.x > b[3] || q.y > b[4] || q.z > b[5]) continue;
+            const auto floor = g.collision.floorBelow({q.x, q.y, q.z});
+            if (!floor || q.z - *floor >= bestDrop) continue;
+            bestDrop = q.z - *floor;
+            bestModel = inst.model;
+            bestGroup = &g;
+        }
+    }
+    if (!bestGroup) return out;
+    const auto flags = bestGroup->collision.flags;
+    out.interior = (flags & 0x2000) != 0 && (flags & 0x8) == 0;
+    if (!out.interior) return out;
+    // Outdoors stays visible when a portal of this group leads straight to an exterior group.
+    out.outdoorVisible = false;
+    const auto& c = bestGroup->collision;
+    for (std::size_t i = c.portalStart; i < std::size_t{c.portalStart} + c.portalCount && i < bestModel->portalRefs.size(); ++i) {
+        const auto other = bestModel->portalRefs[i].group;
+        if (other >= bestModel->groupSlot.size() || bestModel->groupSlot[other] < 0) continue;
+        if (bestModel->groups[static_cast<std::size_t>(bestModel->groupSlot[other])].flags & 0x8) out.outdoorVisible = true;
+    }
+    return out;
 }
 
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {

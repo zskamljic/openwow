@@ -264,7 +264,7 @@ void LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex>
 }
 
 void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light,
-                          std::uint64_t timeMs) const {
+                          std::uint64_t timeMs, bool outdoor) const {
     if (m_meshes.empty()) return;
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
@@ -272,6 +272,7 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
                            {});
     PushConstants pc{};
     for (const auto& mesh : m_meshes) {
+        if (!mesh->wmo && !outdoor) continue;
         pc.offset = glm::vec4(glm::vec3(mesh->origin - camera.position), 0.0f);
         cmd.bindVertexBuffers(0, {mesh->vertices.handle()}, {0});
         cmd.bindIndexBuffer(mesh->indices.handle(), 0, vk::IndexType::eUint32);

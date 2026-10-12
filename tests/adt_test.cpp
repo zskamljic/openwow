@@ -247,3 +247,40 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
     CHECK(lava.groupLiquid == 3);
     CHECK(wmoLiquidType(ifFlags, lava) == 19); // WMO Magma
 }
+
+TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const std::string path = "World\\wmo\\KhazModan\\Cities\\Ironforge\\ironforge.wmo";
+    auto root = parseWmoRoot(*fs.read(path));
+    REQUIRE(root.has_value());
+    CHECK_FALSE(root->portalRefs.empty());
+
+    auto group = parseWmoGroup(*fs.read(wmoGroupPath(path, 40))); // a hall next to the Great Forge
+    REQUIRE(group.has_value());
+    CHECK(group->interior());
+    REQUIRE_FALSE(group->bspNodes.empty());
+    CHECK(group->portalStart + group->portalCount <= root->portalRefs.size());
+
+    WmoGroup brute = *group;
+    brute.bspNodes.clear(); // floorBelow then tests every triangle
+    const auto& b = group->bounds;
+    int hits = 0;
+    for (int i = 0; i < 400; ++i) { // a deterministic grid over the group's bounds
+        const float x = b[0] + (b[3] - b[0]) * static_cast<float>(i % 20) / 19.0f;
+        const float y = b[1] + (b[4] - b[1]) * static_cast<float>(i / 20) / 19.0f;
+        const std::array<float, 3> p{x, y, b[5]};
+        const auto fast = group->floorBelow(p);
+        const auto slow = brute.floorBelow(p);
+        REQUIRE(fast.has_value() == slow.has_value());
+        if (fast) {
+            CHECK(*fast == doctest::Approx(*slow));
+            ++hits;
+        }
+    }
+    CHECK(hits > 100);
+    // The camera point used for the indoor check (docs/formats/wmo.md#indoor-culling).
+    const auto floor = group->floorBelow({-191.6f, 4.3f, 11.3f});
+    REQUIRE(floor.has_value());
+    CHECK(*floor < 11.3f);
+}

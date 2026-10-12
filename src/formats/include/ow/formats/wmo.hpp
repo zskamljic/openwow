@@ -39,6 +39,13 @@ struct WmoDoodadSet {
     std::uint32_t first = 0, count = 0;
 };
 
+// MOPR: one side of a portal, listed per group (MOGP portalStart/portalCount index into these).
+struct WmoPortalRef {
+    std::uint16_t portal = 0;
+    std::uint16_t group = 0; // the group on the other side
+    std::int16_t side = 0;
+};
+
 struct WmoRoot {
     std::uint32_t groupCount = 0;
     std::uint32_t ambientColor = 0; // BGRA
@@ -48,6 +55,19 @@ struct WmoRoot {
     std::vector<WmoDoodadSet> doodadSets;
     std::vector<WmoDoodadDef> doodads;
     std::vector<char> doodadNames; // MODN block
+    std::vector<WmoPortalRef> portalRefs;
+};
+
+// MOBN: a node of a group's BSP tree over its triangles.
+struct WmoBspNode {
+    std::uint16_t flags = 0;      // 0..2: splitting axis (x, y, z); 0x4: leaf
+    std::int16_t negative = -1;   // child for coordinates below `distance` (-1 = none)
+    std::int16_t positive = -1;
+    std::uint16_t faceCount = 0;  // leaves: MOBR range
+    std::uint32_t firstFace = 0;
+    float distance = 0.0f;
+
+    bool leaf() const { return (flags & 0x4) != 0; }
 };
 
 struct WmoBatch {
@@ -89,6 +109,13 @@ struct WmoGroup {
     std::vector<WmoBatch> batches;
     std::uint32_t groupLiquid = 0; // MOGP +0x34, see wmoLiquidType()
     std::optional<WmoLiquid> liquid;
+    std::uint16_t portalStart = 0, portalCount = 0; // range of WmoRoot::portalRefs
+    std::vector<WmoBspNode> bspNodes;
+    std::vector<std::uint16_t> bspFaces; // MOBR: triangle indices (into indices / 3)
+
+    // Height of the highest triangle straight below `point` (model space), searched through the BSP
+    // tree, or nullopt if there is none. Used to find the group that contains a point.
+    std::optional<float> floorBelow(const std::array<float, 3>& point) const;
 
     bool exterior() const { return (flags & 0x8) != 0; }
     bool interior() const { return (flags & 0x2000) != 0; }
