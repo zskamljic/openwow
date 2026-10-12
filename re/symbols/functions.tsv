@@ -284,6 +284,15 @@ address	name	status	signature	reimpl	notes
 0x004A8340	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8
 0x004A83A0	Script_GetParent	named	void __cdecl(void* L)		Lua registration entry "GetParent"; table 0x00ac1ab8
 0x004C1510	CRandom_Seed	understood	void __thiscall(CRandom* r, uint32_t seed)	ow::core::LaggedRandom::reseed	cursors from seed%61/%59/%53 and (seed/47*17+seed); acc = seed
+0x004D63B0	ClntObjMgr_ReadUnitValues	understood	int __thiscall(void* ds, void* packedGuid)		per-object-type VALUES reader, selected by the packed-GUID high byte (cases 2/3). Tests update-field mask bits at object+0xBC. docs/protocol/update-object.md
+0x004D6C00	ClntObjMgr_ReadCreateObjectBlock	understood	int __cdecl(void*, void*)		CREATE_OBJECT / CREATE_OBJECT2 block reader (updateType 2/3). docs/protocol/update-object.md
+0x004D6E80	ClntObjMgr_ReadValuesBlock	named	int __cdecl(void*)		VALUES block reader (updateType 0). docs/protocol/update-object.md
+0x004D6F40	ClntObjMgr_ReadNearObjectsBlock	named	int __cdecl(void*)		NEAR_OBJECTS block reader (updateType 5). docs/protocol/update-object.md
+0x004D7050	ClntObjMgr_ReadUpdateBlocks	understood	int __thiscall(uint blockCount, void* objMgr, uint remaining)		reads u32 blockCount then switches on u8 updateType: 0 VALUES, 1 MOVEMENT, 2/3 CREATE_OBJECT, 5 NEAR. Unknown type raises 'Unknown client update packet type (%d)!' via FUN_005EEB70. docs/protocol/update-object.md
+0x004D7100	ClntObjMgr_ReadValueBlocks	understood	int __thiscall(void* ds, uint count)		dispatches on the packed-GUID high byte to a per-object-type reader: 0 object, 1 item, 2/3 unit/player, 4/5 player-family. docs/protocol/update-object.md
+0x004D7230	ClntObjMgr_ReadOutOfRangeBlock	named	void __cdecl(void*)		OUT_OF_RANGE_OBJECTS block reader (updateType 4). docs/protocol/update-object.md
+0x004D73A0	NetClient_HandleUpdateObject	understood	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_UPDATE_OBJECT (0x0A9) handler; registered via NetClient::SetMessageHandler. Reads u32 blockCount then calls ClntObjMgr_ReadUpdateBlocks. docs/protocol/update-object.md
+0x004D74D0	NetClient_HandleCompressedUpdateObject	named	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_COMPRESSED_UPDATE_OBJECT (0x1F6) handler. docs/protocol/update-object.md
 0x004DBE10	Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00
 0x004DBE60	Script_GetBuildInfo	named	void __cdecl(void* L)		Lua registration entry "GetBuildInfo"; table 0x00ac3e00
 0x004DBEC0	Script_SetSavedAccountName	named	void __cdecl(void* L)		Lua registration entry "SetSavedAccountName"; table 0x00ac3e00
@@ -453,6 +462,10 @@ address	name	status	signature	reimpl	notes
 0x004E6C60	Script_AddLight	named	void __cdecl(void* L)		Lua registration entry "AddLight"; table 0x00ac465c
 0x004E6D60	Script_AddCharacterLight	named	void __cdecl(void* L)		Lua registration entry "AddCharacterLight"; table 0x00ac465c
 0x004E6E60	Script_AddPetLight	named	void __cdecl(void* L)		Lua registration entry "AddPetLight"; table 0x00ac465c
+0x004F4A50	ClntObjMgr_ReadSpline	named	void __cdecl(void* ds)		the spline block, read when movementFlags & 0x08000000. docs/protocol/update-object.md
+0x004F4CA0	ClntObjMgr_ReadMovementInfo	understood	uint __cdecl(void* ds)		MovementInfo reader; returns movementFlags. Byte offsets match docs/protocol/update-object.md exactly: transport flags&0x200 gives off=0x15 (0x19 with flags2&0x400), pitch (flags&0x02200000 or flags2&0x20) adds 4, fallTime always +4, falling flags&0x1000 sets +0x14, flags&0x4000000 adds 4. docs/protocol/update-object.md Reached 'verified' only by a hook-based comparison against the original.
+0x004F5050	ClntObjMgr_ReadMovementInfoBlock	understood	void __cdecl(void* ds)		MOVEMENT block reader: calls ClntObjMgr_ReadMovementInfo, zeroes a 0x24-byte (nine f32) local for the speeds, then reads the spline if movementFlags & 0x08000000. docs/protocol/update-object.md
+0x004F5720	ClntObjMgr_InitUnknownFieldTables	named	void __cdecl(void*)		builds a 30-dword 'unknown field' template via FUN_004F56C0 and copies it into each class's table
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
 0x004FBD20	Script_LoggingCombat	named	void __cdecl(void* L)		Lua registration entry "LoggingCombat"; table 0x00ac7a58
 0x004FBD40	Script_GetActiveVoiceChannel	named	void __cdecl(void* L)		Lua registration entry "GetActiveVoiceChannel"; table 0x00ac7a58
@@ -2510,6 +2523,7 @@ address	name	status	signature	reimpl	notes
 0x00767FC0	ConsoleVar_Register	understood	CVar* __cdecl(char* name, char* desc, uint flags, void* storage, cb callback, uint type, char a7, uint a8, char a9)		the CVar registration function. flags arg supplies bits 4-5 only (save group); bit0 always set, bit31 from a7==0, bit7 from a9. struct: +0x00 hash, +0x14 name, +0x18 type, +0x1c flags, +0x28 value, +0x40/+0x58 reset+default, +0x68 callback. docs/re/cvars.md
 0x007681F0	Script_Command_cvar	named	void __cdecl(void* L)		console command 'cvar': set the value of a CVar; registered at DAT_00a385e0
 0x00768340	ConsoleVar_SetConfigFile	understood	void __cdecl(char* name)		DAT_00ca19f4 = name, DAT_00ca19f9 = 1, registers the cvar console commands and loads
+0x0076DC20	CDataStore_ReadPackedGuid	understood	int __cdecl(void* ds, void* out)		reads a packed GUID: u8 mask then one byte per set bit, low byte first. Used by every update block. docs/protocol/update-object.md
 0x0076ED20	ConsoleVar_StrCopyBounded	understood	int __cdecl(char* dst, char* src, int maxlen)		strlcpy-style bounded copy; 0x7fffffff means unbounded
 0x00793D20	CMapObj_UpdateGroupLiquids	named	void __cdecl()		per visible group: resolves LiquidType (unknown → 1, "WMO: Liquid type [%d] not found"), interior water → 17 unless LiquidType flag 0x200, builds CMeshGeomFactory_Liquid + CClientEnvironment_Liquid; docs/re/liquids.md#wmo-liquids-mliq
 0x0079B870	Liquid_GetDepthTable	named	uint8_t* __cdecl(int liquidType)		depth lookup table (0x00ADFBB4[LiquidType int 0]) for LiquidMaterial vertex format 0/2, else null

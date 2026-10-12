@@ -56,8 +56,67 @@ if `flags & 0x4000000`: `f32 splineElevation`.
 `f32 x, y, z` if `0x8000`; then `u32 timePassed, u32 duration, u32 id, f32 durationMod, f32 durationModNext,
 f32 verticalAccel, u32 effectStartTime, u32 count, count × (f32 x, y, z), u8 mode, f32 x, y, z (final destination)`.
 
+## Confirmed against the client's own reader
+
+T-0025 traced the client's update-object path in Wow.exe (12340) and confirmed the MovementInfo
+layout above against the code that reads it. These are the client functions, now in the symbol DB:
+
+| function | role |
+|---|---|
+| `NetClient_HandleUpdateObject` @ `0x004D73A0` | the `0x0A9` handler |
+| `NetClient_HandleCompressedUpdateObject` @ `0x004D74D0` | the `0x1F6` handler |
+| `ClntObjMgr_ReadUpdateBlocks` @ `0x004D7050` | reads `u32 blockCount`, then switches on `u8 updateType` |
+| `ClntObjMgr_ReadValueBlocks` @ `0x004D7100` | per-object-type dispatch on the packed-GUID high byte |
+| `CDataStore_ReadPackedGuid` @ `0x0076DC20` | the packed-GUID reader used everywhere below |
+| `ClntObjMgr_ReadMovementInfoBlock` @ `0x004F5050` | reads a MOVEMENT block's MovementInfo |
+| `ClntObjMgr_ReadMovementInfo` @ `0x004F4CA0` | **the MovementInfo reader - the one that confirms the order** |
+| `ClntObjMgr_ReadSpline` @ `0x004F4A50` | the spline, when `movementFlags & 0x08000000` |
+
+`ClntObjMgr_ReadUpdateBlocks` @ `0x004D7050` switches on the block type and, for an unrecognised
+one, raises `Unknown client update packet type (%d)!` - so the six block types above are exactly
+the ones the client knows.
+
+### MovementInfo, from `ClntObjMgr_ReadMovementInfo`
+
+```c
+u32  flags  = read_u32();
+u16  flags2 = read_u16();
+memset(info, 0, 0x14);
+
+size_t off = 0;
+if (flags & 0x00000200) {            /* on transport */
+    read_packed_guid_and_position(); /* FUN_0076DC20 */
+    off = 0x15;                      /* 21 bytes */
+    if (flags2 & 0x00000400) off = 0x19;   /* 25 bytes, + time2 */
+}
+if ((flags & 0x02200000) || (flags2 & 0x0020)) off += 4;    /* pitch */
+size_t end = off + 4;                /* fallTime, always */
+if (flags & 0x00001000) end = off + 0x14;   /* falling: + 4 floats = 20 bytes */
+if (flags & 0x04000000) end += 4;    /* splineElevation */
+```
+
+Every one of these matches the table above:
+
+| flag | documented | here |
+|---|---|---|
+| transport | `flags & 0x200` | same, 21 bytes, 25 with `flags2 & 0x400` |
+| pitch | `0x200000 \| 0x2000000`, or `flags2 & 0x20` | `0x02200000` - the same two bits |
+| falling | `flags & 0x1000` | same, `+0x14` = 20 bytes = the four floats |
+| splineElevation | `flags & 0x4000000` | same, `+4` |
+| fallTime | always | `off + 4`, unconditional |
+
+The 21-byte transport block is `packedGuid + f32 x,y,z,o (16) + u32 time (4) + u8 seat (1)`,
+which is what the table describes; the extra 4 bytes are `time2`.
+
+`ClntObjMgr_ReadMovementInfoBlock` @ `0x004F5050` zeroes a 0x24-byte (36-byte) local before
+reading - **nine `f32`s**, which is exactly the nine speeds the table lists (walk, run, runBack,
+swim, swimBack, flight, flightBack, turn rate, pitch rate).
+
 ## Open questions
 
-- Confirm the movement-block parsing order against the client's own reader (find `CGObject_C`/`ClntObjMgr`
-  update handlers in Wow.exe and add them to the symbol DB).
-- The meaning of the UNKNOWN (0x8) and LOWGUID (0x10) values AzerothCore sends (it uses guessed constants).
+- The meaning of the UNKNOWN (0x8) and LOWGUID (0x10) values AzerothCore sends (it uses guessed
+  constants). The client applies them in `ClntObjMgr_ReadUpdateBlocks`'s callers, which are not
+  traced yet.
+- `ClntObjMgr_ReadValueBlocks` switches on the packed-GUID's high byte into per-type readers
+  (`ClntObjMgr_ReadUnitValues` @ `0x004D63B0` and siblings). Those test update-field mask bits at
+  `object + 0xBC`; the mask-bit names have not been established.
