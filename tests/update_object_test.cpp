@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 #include <zlib.h>
 
+#include <cmath>
 #include <cstring>
 
 using namespace ow::net;
@@ -86,4 +87,27 @@ TEST_CASE("opcodes: the move list is the handler table's, by name") {
     CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_GRAVITY_CHNG));
     CHECK_FALSE(opcode::isMoveOpcode(opcode::MSG_MOVE_TELEPORT_ACK));
     static_assert(opcode::isMoveOpcode(opcode::MSG_MOVE_JUMP)); // usable at compile time
+}
+
+TEST_CASE("update object: packed gameobject rotation (inverse of the client's packer)") {
+    // A real create block from AzerothCore (captures/2026-10-13-073557.owpk): Northshire chair 151967,
+    // orientation 2.766; its packed rotation unpacks to a pure yaw of the same angle.
+    const float yaw = 2.766f;
+    const Quaternion q{0, 0, std::sin(yaw / 2), std::cos(yaw / 2)};
+    const auto packed = packRotation(q);
+    const auto back = unpackRotation(packed);
+    CHECK(back.x == doctest::Approx(0.0f));
+    CHECK(back.y == doctest::Approx(0.0f));
+    CHECK(back.z == doctest::Approx(q.z).epsilon(1e-5));
+    CHECK(back.w == doctest::Approx(q.w).epsilon(1e-4));
+    CHECK(std::atan2(2.0f * back.w * back.z, 1.0f - 2.0f * back.z * back.z) == doctest::Approx(yaw).epsilon(1e-4));
+
+    // Tilted, and w < 0: the packer flips the sign so w can be implied (the same rotation).
+    const Quaternion tilt{-0.2f, 0.1f, 0.5f, -0.8366600f}; // unit length
+    const auto t = unpackRotation(packRotation(tilt));
+    CHECK(t.x == doctest::Approx(0.2f).epsilon(1e-5));
+    CHECK(t.y == doctest::Approx(-0.1f).epsilon(1e-5));
+    CHECK(t.z == doctest::Approx(-0.5f).epsilon(1e-5));
+    CHECK(t.w == doctest::Approx(0.83666f).epsilon(1e-4));
+    CHECK(unpackRotation(0).w == doctest::Approx(1.0f)); // no rotation
 }

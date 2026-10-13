@@ -14,6 +14,7 @@
 #include "ow/world/world.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <memory>
 #include <optional>
@@ -60,6 +61,8 @@ public:
     UnitId addUnit(const std::string& model, std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
     // `orientation` in radians (WoW: 0 = facing +x, counter-clockwise from above).
     void setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale = 1.0f);
+    // Full rotation (gameobjects: their packed rotation can tilt as well as turn).
+    void setUnitTransform(UnitId id, const glm::dvec3& position, const glm::quat& rotation, float scale = 1.0f);
     void removeUnit(UnitId id);
     // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
     // cross-fading from the current one over the new sequence's blend time. Loads its .anim file on

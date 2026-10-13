@@ -44,6 +44,8 @@ public:
     const net::Vec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
     const std::optional<net::MovementInfo>& movement() const { return m_movement; }
+    // Gameobjects: the full rotation from the create block (UPDATEFLAG_ROTATION), if it had one.
+    const std::optional<net::Quaternion>& rotation() const { return m_rotation; }
     // Only set on LIVING objects; the client defaults otherwise (ow/net/move_speeds.hpp).
     const net::MoveSpeeds& speeds() const { return m_speeds; }
     // Takes a member pointer (see speedChange in client/session.cpp), so the caller names the
@@ -79,6 +81,7 @@ private:
     net::Vec3 m_position;
     float m_orientation = 0;
     std::optional<net::MovementInfo> m_movement;
+    std::optional<net::Quaternion> m_rotation;
     std::uint32_t m_movementTime = 0; // our clock when m_movement arrived
     net::MoveSpeeds m_speeds = net::kDefaultMoveSpeeds;
     std::optional<net::MonsterMove> m_spline;

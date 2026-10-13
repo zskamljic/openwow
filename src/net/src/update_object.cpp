@@ -6,7 +6,9 @@
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
 #include <format>
 
 namespace ow::net {
@@ -199,6 +201,28 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint
     auto inflated = inflateUpdateObject(payload);
     if (!inflated) return std::unexpected(std::format("inflate: {}", inflated.error()));
     return parseUpdateObject(*inflated);
+}
+
+Quaternion unpackRotation(std::uint64_t packed) {
+    const auto field = [&](int shift, int bits) {
+        const auto raw = static_cast<std::int64_t>(packed << (64 - shift - bits)) >> (64 - bits); // sign-extend
+        return static_cast<float>(raw);
+    };
+    Quaternion q;
+    q.x = field(42, 22) / 2097152.0f; // 2^21
+    q.y = field(21, 21) / 1048576.0f; // 2^20
+    q.z = field(0, 21) / 1048576.0f;
+    q.w = std::sqrt(std::max(0.0f, 1.0f - q.x * q.x - q.y * q.y - q.z * q.z));
+    return q;
+}
+
+std::uint64_t packRotation(const Quaternion& q) {
+    const float sign = q.w >= 0 ? 1.0f : -1.0f; // as the client: w >= 0, so it can be implied
+    const auto x = static_cast<std::int64_t>(std::lround(q.x * sign * 2097152.0f));
+    const auto y = static_cast<std::int64_t>(std::lround(q.y * sign * 1048576.0f));
+    const auto z = static_cast<std::int64_t>(std::lround(q.z * sign * 1048576.0f));
+    return (static_cast<std::uint64_t>(x) << 42) | ((static_cast<std::uint64_t>(y) & 0x1FFFFF) << 21) |
+           (static_cast<std::uint64_t>(z) & 0x1FFFFF);
 }
 
 } // namespace ow::net

@@ -279,6 +279,10 @@ void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, float
     m_m2s->setUnitTransform(id, position, orientation, scale);
 }
 
+void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation, float scale) {
+    m_m2s->setUnitTransform(id, position, rotation, scale);
+}
+
 void World::removeUnit(std::uint32_t id) { m_m2s->removeUnit(id); }
 
 bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop, float rate) {

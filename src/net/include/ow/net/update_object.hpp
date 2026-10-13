@@ -165,6 +165,15 @@ std::uint64_t readPackedGuid(core::ByteReader& r);
 MovementInfo readMovementInfo(core::ByteReader& r);
 SplineInfo readSpline(core::ByteReader& r);
 
+// The packed rotation of UPDATEFLAG_ROTATION (gameobjects): a unit quaternion with w >= 0 in 64
+// bits - x in bits 42..63 (22-bit signed, /2^21), y in 21..41 and z in 0..20 (21-bit signed, /2^20);
+// w is implied. orig: the packer FUN_004F43B0 (it flips the sign so w >= 0); unpack is its inverse.
+struct Quaternion {
+    float x = 0, y = 0, z = 0, w = 1;
+};
+Quaternion unpackRotation(std::uint64_t packed);
+std::uint64_t packRotation(const Quaternion& q);
+
 // Parses either update packet: SMSG_UPDATE_OBJECT as is, SMSG_COMPRESSED_UPDATE_OBJECT inflated first.
 std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint32_t opcode,
                                                                        std::span<const std::uint8_t> payload);

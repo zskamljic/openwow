@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
     // Declared after the renderer so it is destroyed first: its GPU resources need the device.
     ow::app::Scene scene(gpu, fs, db, o);
     if (!o.mapName.empty() && !scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera)) return 1;
-    ow::app::UnitPresenter units;
+    ow::app::ObjectPresenter presenter(db);
     if (session && scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
 
     auto& camera = o.camera;
@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
         if (o.stats && gpu.frameIndex() >= 10) frameTimes.push_back(dt * 1000.0f); // skip warm-up
 
         if (session) {
-            if (auto r = ow::app::applyServer(*session, scene, units, db, camera); !r) {
+            if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) {
                 ow::log::error("{}", r.error());
                 return 1;
             }
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
             scene.updatePlayer(
                 dt, ow::app::playerInput(window.get(), o.autorun && automate, o.autojump && automate, wheel), camera);
             wheel = 0.0f;
-            if (session) ow::app::publishPlayer(*session, scene, units);
+            if (session) ow::app::publishPlayer(*session, scene, presenter);
         } else if (auto* world = scene.world()) {
             ow::app::updateFreeCamera(camera, dt, window.get());
             if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * dt);
@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
         if (now - lastReport >= std::chrono::seconds(2)) {
             const double secs = std::chrono::duration<double>(now - lastReport).count();
             ow::log::debug("{:.1f} fps", framesSinceReport / secs);
-            if (session) ow::app::logOnlineStatus(*session, units);
+            if (session) ow::app::logOnlineStatus(*session, presenter);
             if (const auto* player = scene.player())
                 ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}",
                                player->position().x, player->position().y, player->position().z,

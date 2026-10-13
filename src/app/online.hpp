@@ -17,6 +17,8 @@
 #include <string>
 #include <unordered_map>
 
+#include <glm/gtc/quaternion.hpp>
+
 namespace ow::db {
 class Database;
 }
@@ -36,14 +38,18 @@ client::MoverState moverState(const world::PlayerController& player);
 
 class Scene;
 
-// Spawns, moves, animates and removes world units for the remote units and players in the object
-// manager (everything but `self`, which the player controller draws).
-class UnitPresenter {
+// Spawns, moves, animates and removes a world unit for every unit, player and gameobject in the
+// object manager (everything but `self`, which the player controller draws). Units and players are
+// characters or creatures; gameobjects are M2 models (GameObjectDisplayInfo) placed by their packed
+// rotation, animated by their state (open/closed/destroyed). Transports (ships, zeppelins: WMOs that
+// move) are left out for T-0061.
+class ObjectPresenter {
 public:
+    explicit ObjectPresenter(const db::Database& db) : m_db(db) {}
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now);
     // The world was recreated (map change): every unit id is gone.
-    void clear() { m_units.clear(); }
-    std::size_t count() const { return m_units.size(); }
+    void clear() { m_shown.clear(); }
+    std::size_t count() const { return m_shown.size(); }
 
 private:
     struct Shown {
@@ -51,22 +57,35 @@ private:
         std::uint64_t lookKey = 0;
         float lookScale = 1.0f;
         std::uint16_t animation = 0xFFFF;
+        std::uint8_t state = 0xFF;       // gameobjects: the last GAMEOBJECT_BYTES_1 state
+        std::uint32_t transitionEnd = 0; // gameobjects: when the open/close one-shot ends (our clock)
         bool seen = false;
     };
-    std::unordered_map<std::uint64_t, Shown> m_units; // by GUID
+    struct Pose {
+        glm::dvec3 position;
+        glm::quat rotation;
+        float scale = 1.0f;
+        std::uint16_t animation = 0;
+        bool loop = true;
+    };
+    Pose unitPose(const object::Object& o, const world::World& world, std::uint32_t now) const;
+    Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
+
+    const db::Database& m_db;
+    std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
 };
 
 // The session's part of a frame, before the player moves: handles what the server sent since the
 // last frame, applies teleports and map changes (reloading the scene, then acknowledging the
 // worldport), and the speeds and root imposed on our mover. Fails when the connection is gone or
 // a new map cannot be loaded.
-std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, UnitPresenter& units,
+std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, ObjectPresenter& objects,
                                              const db::Database& db, const world::Camera& camera);
 
 // ...and after it moved: sends our movement and shows everyone else.
-void publishPlayer(client::Session& session, Scene& scene, UnitPresenter& units);
+void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects);
 
 // Debug status line (objects, packets, other players' estimated positions).
-void logOnlineStatus(const client::Session& session, const UnitPresenter& units);
+void logOnlineStatus(const client::Session& session, const ObjectPresenter& objects);
 
 } // namespace ow::app

@@ -47,6 +47,14 @@ TEST_CASE("strings: bytes >= 0x80 pass through, and are not read as ctype indice
     CHECK(core::toUpperAscii('\xFF') == '\xFF');
 }
 
+TEST_CASE("strings: iendsWith") {
+    CHECK(core::iendsWith("World\\Ship\\Transport.WMO", ".wmo"));
+    CHECK(core::iendsWith("chest.mdx", ".MDX"));
+    CHECK_FALSE(core::iendsWith("chest.mdx", ".wmo"));
+    CHECK_FALSE(core::iendsWith("wmo", ".wmo")); // shorter than the suffix
+    CHECK(core::iendsWith("anything", ""));
+}
+
 TEST_CASE("strings: iequals and icompare") {
     CHECK(core::iequals("OPENWOW", "openwow"));
     CHECK(core::iequals("", ""));

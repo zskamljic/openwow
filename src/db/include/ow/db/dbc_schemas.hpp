@@ -823,6 +823,11 @@ struct GameObjectDisplayInfo {
     static constexpr std::uint32_t kRecordSize = 76;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kModel = 4;          // string: .mdx/.mdl (an .m2) or .wmo
+    static constexpr std::uint32_t kSound0 = 8;         // 10 SoundEntries ids
+    static constexpr std::uint32_t kGeoBoxMin = 48;     // 3 floats
+    static constexpr std::uint32_t kGeoBoxMax = 60;     // 3 floats
+    static constexpr std::uint32_t kEffectPackage = 72; // checked against the data (T-0059)
 };
 
 /// GameTables.dbc — 87 records, 3 fields, 12 bytes/record.

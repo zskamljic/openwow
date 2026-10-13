@@ -6,6 +6,7 @@
 //   owtool [--client DIR] mpq extract <path> <out>
 //   owtool pkt dump <capture.owpk> [--hex] [--opcodes Opcodes.h]
 //   owtool pkt updates <capture.owpk> [-v]     parse every (compressed) update object, report failures
+//   owtool pkt gameobjects <capture.owpk>      list created gameobjects (display, position, rotations)
 //   owtool auth [--host H] [--port P] --user U --pass P   log in (SRP6) and list realms
 //   owtool blp info <mpq-path>
 //   owtool blp topng <mpq-path> <out.png> [--level N]
@@ -22,11 +23,13 @@
 #include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/opcodes.hpp"
+#include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -41,6 +44,7 @@ int usage() {
                  "usage: owtool [--client DIR] [-v] mpq (archives | ls <mask> | cat <path> | extract <path> <out>)\n"
                  "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
                  "       owtool pkt updates <file.owpk>\n"
+                 "       owtool pkt gameobjects <file.owpk>\n"
                  "       owtool auth [--host H] [--port P] --user U --pass P\n"
                  "       owtool blp info <mpq-path>\n"
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
@@ -123,8 +127,46 @@ int runPktUpdates(const std::string& path) {
     return failures == 0 ? 0 : 1;
 }
 
+// Every gameobject the capture creates: entry, display id, position, the orientation float, the
+// packed rotation (unpacked, with its yaw) and the parent rotation field - to check what the client
+// is given to place them.
+int runPktGameObjects(const std::string& path) {
+    auto capture = ow::net::readCapture(path);
+    if (!capture) {
+        ow::log::error("{}", capture.error());
+        return 1;
+    }
+    namespace op = ow::net::opcode;
+    namespace uf = ow::net::uf;
+    for (const auto& p : capture->packets) {
+        if (p.direction != ow::net::Direction::ServerToClient ||
+            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT))
+            continue;
+        auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
+        if (!parsed) continue;
+        for (const auto& b : *parsed) {
+            if (b.objectType != ow::net::ObjectTypeId::GameObject || !b.movement) continue;
+            ow::object::Object o(b.guid, b.objectType);
+            o.applyValues(b.values);
+            const auto& m = *b.movement;
+            const auto pos = m.position.value_or(ow::net::Vec3{});
+            const auto q = ow::net::unpackRotation(m.rotation.value_or(0));
+            const float yaw = std::atan2(2.0f * (q.w * q.z + q.x * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+            std::println(
+                "{:#x} entry {} display {} at ({:.1f}, {:.1f}, {:.1f}) o {:.3f} | rot ({:.3f}, {:.3f}, {:.3f}, "
+                "{:.3f}) yaw {:.3f} | parent ({:.3f}, {:.3f}, {:.3f}, {:.3f}) | bytes1 {:#010x}",
+                b.guid, o.u32(uf::OBJECT_FIELD_ENTRY), o.u32(uf::GAMEOBJECT_DISPLAYID), pos.x, pos.y, pos.z,
+                m.orientation, q.x, q.y, q.z, q.w, yaw, o.f32(uf::GAMEOBJECT_PARENTROTATION),
+                o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2),
+                o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.u32(uf::GAMEOBJECT_BYTES_1));
+        }
+    }
+    return 0;
+}
+
 int runPkt(const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "updates") return runPktUpdates(args[1]);
+    if (args.size() == 2 && args[0] == "gameobjects") return runPktGameObjects(args[1]);
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");

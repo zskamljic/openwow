@@ -37,6 +37,7 @@ void Object::applyValues(const net::ValuesUpdate& values) {
 }
 
 void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
+    if (block.rotation) m_rotation = net::unpackRotation(*block.rotation);
     if (block.movement) {
         m_speeds = block.speeds;
         applyMovement(*block.movement, now);

@@ -13,6 +13,7 @@
 #include "ow/world/textures.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <expected>
 #include <map>
@@ -104,6 +105,7 @@ public:
     // Spawns a unit with `look` (CharacterLibrary::character / creature); 0 if its model fails.
     std::uint32_t addUnit(const CharacterLook& look);
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale = 1.0f);
+    void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation, float scale = 1.0f);
     void removeUnit(std::uint32_t id);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;

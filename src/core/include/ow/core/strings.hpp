@@ -50,6 +50,11 @@ namespace ow::core {
     return true;
 }
 
+// ASCII case-insensitive suffix test (file extensions: ".wmo" vs ".WMO" both occur in the DBCs).
+[[nodiscard]] constexpr bool iendsWith(std::string_view s, std::string_view suffix) noexcept {
+    return s.size() >= suffix.size() && iequals(s.substr(s.size() - suffix.size()), suffix);
+}
+
 // Three-way, for case-insensitive map keys and sorted containers.
 [[nodiscard]] constexpr std::strong_ordering icompare(std::string_view a, std::string_view b) noexcept {
     const auto n = (a.size() < b.size()) ? a.size() : b.size();

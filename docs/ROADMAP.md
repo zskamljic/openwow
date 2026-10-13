@@ -80,7 +80,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Object manager, units, players, gameobjects, items, containers | wip | `ow::object` (fields plus movement); `openwow --login` draws every unit and player (creature display ids, player appearance bytes, death pose). Gameobjects not drawn yet |
+| Object manager, units, players, gameobjects, items, containers | wip | `ow::object` (fields plus movement); `openwow --login` draws every unit and player (creature display ids, player appearance bytes, death pose) and M2 gameobjects (GameObjectDisplayInfo, packed rotation, state animations; T-0059). Transports (moving WMOs) and ghost/death states of our own player to do |
 | Movement (local plus remote interpolation, splines, transports) | wip | remote units follow monster splines and dead-reckon from MSG_MOVE flags and speeds (T-0058); transports, vehicles, the client's catmull-rom evaluator to do |
 | Collision (terrain/WMO/M2), camera, click-to-move | — | |
 | Character models: customisation, equipment, mounts | — | |

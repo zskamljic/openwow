@@ -388,12 +388,15 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
 }
 
 void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale) {
+    setUnitTransform(id, position, glm::angleAxis(orientation, glm::vec3(0.0f, 0.0f, 1.0f)), scale);
+}
+
+void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, const glm::quat& rotation, float scale) {
     const auto it = m_units.find(id);
     if (it == m_units.end()) return;
     auto& inst = it->second;
-    const float c = std::cos(orientation), s = std::sin(orientation);
     inst.position = position;
-    inst.rotationScale = glm::mat3(glm::vec3(c, s, 0.0f), glm::vec3(-s, c, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f)) * scale;
+    inst.rotationScale = glm::mat3_cast(rotation) * scale;
     const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
     inst.centre = position + glm::dvec3(inst.rotationScale * centre);
     inst.radius = std::max(1.0, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5 * scale);

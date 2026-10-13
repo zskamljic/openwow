@@ -42,7 +42,7 @@ For GUID fields, the low word comes first.
 | HAS_TARGET | `0x0004` | `packedGuid` |
 | TRANSPORT | `0x0002` | `u32 pathProgress` |
 | VEHICLE | `0x0080` | `u32 vehicleId, f32 facing` |
-| ROTATION | `0x0200` | `u64 packed rotation` |
+| ROTATION | `0x0200` | `u64 packed rotation` (below) |
 
 `SELF` (`0x0001`) marks the active player.
 
@@ -142,6 +142,16 @@ bytes, so a wrong layout is an error rather than a position that is quietly wron
 `SMSG_DESTROY_OBJECT` (0x0AA) is a single packed GUID. `SMSG_MONSTER_MOVE` (0x0DD) is **not** a
 MovementInfo (an earlier version of this file said it was): it is a spline with its own layout,
 see [movement.md](movement.md).
+
+## Packed rotation (UPDATEFLAG_ROTATION, gameobjects)
+
+A unit quaternion in 64 bits with `w` implied: **x** in bits 42..63 (22-bit signed, / 2^21), **y** in bits
+21..41 and **z** in bits 0..20 (21-bit signed, / 2^20), `w = sqrt(1 - x² - y² - z²)`. The client's packer is
+`FUN_004F43B0` (it flips the quaternion's sign first so that `w >= 0`); no unpacker was found by its constants,
+so `net::unpackRotation` is that packer's inverse. Checked on a capture: for every ordinary gameobject the
+unpacked yaw equals the orientation float of the same create block (`owtool pkt gameobjects`).
+`GAMEOBJECT_PARENTROTATION` is identity for ordinary gameobjects and repeats the rotation for elevators;
+transports (high GUID 0x1FC) send identity and only the orientation.
 
 ## Open questions
 
