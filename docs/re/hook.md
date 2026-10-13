@@ -57,7 +57,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 | Group | Hooks | Purpose |
 |---|---|---|
 | file_io | `kernel32!CreateFileA` | logs every file the client opens (MPQs, WTF, Cache, logs) |
-| packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md) |
+| packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0`, `ClientServices::SendPacket` `0x6B0B50` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md). The `SendPacket` detour logs opcode, `CDataStore` layout and connection state when `$OW_SEND_LOG` is set; it is *not* on the auth-session path — see docs/re/network.md |
 | command | `user32!PeekMessageA` (main thread only), `ConsoleExec` @ `0x007658A0` | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`, which also collects results via `OwPrint` (see below). Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
 | capture | `IDirect3DDevice9::Present` (vtable slot 17 of a throwaway device; DXVK 1.10.3 in the prefix) | on `ow-capture.req`, writes the back buffer as PPM. Use `tools/orig-capture.sh out.png` |
 
@@ -126,11 +126,24 @@ now refreshes `g_lastInputEventTime` on every poll. It was found by logging a st
 | Variable | Effect |
 |---|---|
 | `OW_HOOK_DISABLE=a,b` | skip hook groups (`file_io`, `packets`, `capture`, `command`) |
-| `OW_TRACE_OPCODES=4B,…` | log a stack scan whenever these client opcodes are sent |
+| `OW_TRACE_OPCODES=4B,…` | log a stack scan whenever these client opcodes are sent. This is the cheap way to find *who* sends a packet — see the pitfall below |
+| `OW_SEND_LOG=1` | log every `ClientServices::SendPacket` call: opcode, body size, `CDataStore` fields and the connection state. A hex list (`OW_SEND_LOG=4FF`) narrows it to those opcodes |
 | `OW_ALLOW_IDLE=1` | let the client idle-logout normally |
 | `OW_CAPTURE_DIR` | where `.owpk` captures go (run-original.sh sets `<repo>/captures`) |
-| `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) | There is no result
-channel back yet (idea: register an `OwPrint` C function that writes to the hook log).
+| `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) |
+
+### Pitfall: the stack scan used to crash the client (fixed 2026-10-13)
+
+`OW_TRACE_OPCODES` finds the sender of a packet by scanning the stack for values inside `.text`, and
+that scan used to read **2048 words (8 KB) above the current frame unconditionally**. On a shallow
+call chain — the auth path, where the send happens two frames deep — that runs off the top of the
+thread's committed stack and takes an `ACCESS_VIOLATION` inside the hook, killing the client with
+`ERROR #132` before logging anything. It had been failing silently since 2026-10-10: the one recorded
+success (`OW_TRACE_OPCODES=4B`) came from the deep idle-logout chain, which has enough stack.
+
+The scan is now clamped to `TEB.StackBase`/`StackLimit` (`fs:[4]`/`fs:[8]`) and bails out entirely if
+the frame address is not inside that range. If a traced opcode produces no output, suspect this
+rather than concluding the packet is not sent.
 
 ## Observations
 

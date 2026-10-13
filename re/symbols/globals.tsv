@@ -1,13 +1,15 @@
-address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E2EC4	kHalf	understood	float	0.5
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
+0x009E8258	NetConnection::vftable	understood	void*[0x1F]	the realm/auth connection's vtable, installed by RealmConnection_ctor (0x004650E0). Slot +0x3C (address 0x009E8294) is NetClient_SendAuthSession (0x00464830), called by NetClient_OnConnected (0x00464350); +0x3D is NetClient_OnConnected itself; +0x38 is NetClient::HandleData (0x00632460); +0x14 is the realm-list callback used by RealmConnection_SMSG_REALM_LIST. docs/re/network.md
 0x009E8CE4	kSplinePackedScale	understood	float	0.25: unit of the packed spline offsets (Spline_UnpackOffset)
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
+0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
+0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
 0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
 0x00A3FDC0	g_wmoLiquidCellSize	understood	float	4.1666665 (one ADT unit), MLIQ grid step (0x7A7CC0, 0x7A7F60)
 0x00A3FDC8	g_wmoLiquidFlowUvScale	understood	float	1/256: magma/slime s16 uv scale (0x7A7B00)
@@ -615,3 +617,4 @@ address	name	status	type	notes
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize
 0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init
+address	name	status	type	notes

@@ -83,19 +83,94 @@ than conclusive).
 | 0x4AB | `FUN_00464730` | `SMSG_CLIENTCACHE_VERSION` |
 | 0x4D / 0x4F | vtable `+0x5C` / `+100` | thin |
 
-**Still open: where `CMSG_AUTH_SESSION` (0x1ED) is constructed.** Two constraints now bound the search:
+### `CMSG_AUTH_SESSION` is built by `NetClient_SendAuthSession` @ `0x00464830` (found 2026-10-13)
 
-- It is **not** built by pushing a literal opcode — an immediate sweep of `0x00400000`–`0x00500000`
-  found only the register/clear pair above, plus unrelated uses of `0x1EC` as a struct offset.
-- The realm handlers are all **thin**; none contains crypto. They forward through
-  `(**(int **)(self + 12000))`, i.e. the `NetClient` pointer stored by the constructor. So the reply is
-  almost certainly sent via `ClientServices::SendPacket` @ `0x006B0B50`, reached indirectly.
+**FOUND.** The open question from three sessions of T-0009 is closed: the builder is
+`NetClient_SendAuthSession` @ `0x00464830`.
 
-Next step: find the callers of `0x006B0B50` in the `0x00464xxx`–`0x00465xxx` login region, or simply
-detour `SendPacket` and dump what the client sends while logging in — the capture then answers it
-directly.
-sweep (the only `0x1ED` hits are `FUN_0047B0A0`/`FUN_0081B530`/`FUN_005216F0` calls, all
-coincidental), so the auth-server send path uses a different mechanism than a literal push.
+```c
+// NetClient_OnConnected @ 0x00464350 - the "Connected" callback
+(*(int **)(self + 12000) + 0x3C)(self);   // vtable slot +0x3C == 0x009E8294 == FUN_00464830
+NetClient_SetStateLoggedIn();             // state +0x534 := 5
+```
+
+`0x009E8294` is entry `+0x3C` of `NetConnection::vftable` (`0x009E8258`, installed by
+`RealmConnection_ctor`). So `CMSG_AUTH_SESSION` goes out from the connection-established callback
+itself — no `SMSG_AUTH_CHALLENGE` handler is involved in sending it at all.
+
+**It calls `NetClient::Send` (0x00632B50) directly, not `ClientServices::SendPacket` (0x006B0B50).**
+Measured, not inferred: with a detour on `SendPacket` installed and `OW_SEND_LOG=1`, the login logged
+`sendPacket 0x4ff` and `sendPacket 0x38c` but **no** `sendPacket 0x1ed`, while the capture's first
+record *is* `0x1ED`. That is why the `SendPacket` detour route (the plan in `.agentwork/NEXT.md`)
+would have kept coming up empty, and it is the answer to the "why doesn't the sweep find a literal
+`PUSH 0x1ED`" puzzle too: the opcode is pushed to `PutUInt32` as **`0x1ed`**, and the opcode-sweep
+tooling missed it.
+
+#### The packet
+
+`CDataStore` build calls in order (all on a stack store, `alloc = -1`):
+
+| # | call | bytes | what |
+|---|---|---|---|
+| 1 | `PutUInt32(0x1ED)` | 4 | opcode |
+| 2 | `PutUInt32(0x3034)` | 4 | build 12340 |
+| 3 | `PutUInt32(this+0x504)` | 4 | login server id |
+| 4 | `PutCString(this+4)` | strlen+1 | account name (with NUL) |
+| 5 | `PutUInt32(this+0x530)` | 4 | login server type |
+| 6 | `PutUInt32(CRandom_Next(&rng))` | 4 | random client seed |
+| 7-9 | `PutUInt32(this+0x2F30/34/38)` | 12 | region / battlegroup / realm |
+| 10 | `PutUInt64(param_2+8, param_2+0xC)` | 8 | DoS response |
+| 11 | `PutBytes(digest, 0x14)` | 20 | SHA-1 digest |
+| 12 | `AddonInfo_Encode` | 4+N | u32 uncompressed size + zlib blob |
+
+Verified against the real capture `captures/2026-10-13-101206.owpk` (279 bytes):
+
+```
+0000  34 30 00 00 | 00 00 00 00 | 4f 50 45 4e 57 4f 57 00   build, serverId, "OPENWOW\0"
+0010  40 00 00 00 | 00 00 00 00 | ea d5 b8 0c               type=0x40, 0, seed=0x0CB8D5EA
+0020  00 00 00 00 | 01 00 00 00 | 01 00 00 00               region, battlegroup, realm
+0028  00 00 00 00 f4 09 9c bd                                 u64 DoS response
+0030  8f 77 be 0a 19 cd 3d fe f3 91 3d 81 3d 39 5e 4b       digest[20]
+0044  9e 02 00 00 78 9c ...                                  u32 670 + zlib stream
+```
+
+The digest input, from the `Sha1_Update` call sequence:
+
+```c
+Sha1_Init(&sha);
+Sha1_Update(&sha, this+4, CStrLen(this+4));   // account name, no NUL
+Sha1_Update(&sha, &zero, 4);                  // u32 0
+Sha1_Update(&sha, &random, 4);                // the CRandom_Next seed sent in field 6
+Sha1_Update(&sha, param_2, 4);                // serverSeed (param_2 of this function)
+Sha1_Update(&sha, this+0x508, 0x28);          // sessionKey K, 40 bytes
+Sha1_Final(digest, &sha);
+```
+
+i.e. `SHA1(account || u32(0) || clientSeed || serverSeed || K[40])` — which is exactly what
+`ow::net::WorldSession::connect` already computes, so our sender matches the original.
+
+The random seed is not `rand()`: `CRandom_Seed(&rng, 0)` then `CRandom_Seed(&rng, OsGetAsyncTimeMs())`
+(0x004C1510 / 0x0086AE20) drive a lagged additive generator (`CRandom_Next` @ 0x00464580). Irrelevant
+for correctness, but it means the value is not reproducible from a fixed seed — useful when diffing
+captures.
+
+**How it was found** (the route that worked, for the next time): a detour on `NetClient::Send` with
+`OW_TRACE_OPCODES=1ED` already existed; all it needed was a working stack scan. The scan read 16 KB
+above the frame unconditionally and faulted with an access violation at the first traced send, so
+nothing had ever come back. Clamping it to the thread's committed stack (`TEB.StackBase`/
+`StackLimit`, `fs:[4]`/`fs:[8]`) made it return immediately, and the outermost in-text return address
+was `0x004649ed` — inside `FUN_00464830`. That is the whole answer in one run.
+
+#### Dead ends worth not repeating
+
+- **`ClientServices::SendPacket` @ `0x006B0B50`** has ~100 call sites and is *not* on this path. It is
+  the general game-UI send helper; the auth session bypasses it. Do not detour it for this.
+- The `0x1ED`-immediate sweep: `PUSH 0x1ED` is at `0x004648A5`, so a literal *does* exist. The earlier
+  sweep missed it because it only looked in `0x00400000`–`0x00500000` for functions it could
+  attribute, and `FUN_00464830` has **no named xrefs from code** — it is only reachable through the
+  vtable at `0x009E8294`. `callers 0x00464830` returns nothing; `xrefs` shows only DATA.
+- The realm handlers are thin, and so is the answer: the reply is not built by a handler, it is built
+  by the connect callback.
 
 ### Handler registration
 DONE (T-0005): the setter is **`NetClient::SetMessageHandler` @ `0x00631FA0`**

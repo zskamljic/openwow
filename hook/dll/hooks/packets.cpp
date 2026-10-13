@@ -5,6 +5,9 @@
 //   server → client: NetClient::ProcessMessage(u32, CDataStore*, int) @ 0x00631FE0,
 //                    data = u16 opcode + body (size header already stripped and decrypted)
 //
+// ClientServices::SendPacket @ 0x006B0B50 is tapped too: every send passes it before the
+// connection-state gate in NetClient::Send, so it sees attempts the capture misses.
+//
 // Captures go to $OW_CAPTURE_DIR (tools/run-original.sh sets <repo>/captures) or ./captures.
 
 #include "game_types.hpp"
@@ -13,6 +16,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +31,7 @@ namespace {
 
 constexpr std::uintptr_t kNetClientSend = 0x00632B50;
 constexpr std::uintptr_t kNetClientProcessMessage = 0x00631FE0;
+constexpr std::uintptr_t kClientServicesSendPacket = 0x006B0B50;
 
 struct FileCloser {
     void operator()(std::FILE* f) const { std::fclose(f); }
@@ -79,6 +84,10 @@ private:
 
 CaptureWriter g_capture;
 
+// NetClient connection state (+0x534); NetClient::Send only transmits in state 5.
+constexpr std::uintptr_t kNetClientStateOffset = 0x534;
+constexpr int kStateAuthenticated = 5;
+
 // NetClient::Send(CDataStore* msg)
 // Return values are passed through as int even where the decompiler says void: whatever the
 // original leaves in EAX may be consumed by callers (ProcessMessage tail-calls the opcode
@@ -101,14 +110,63 @@ bool traced(std::uint32_t opcode) {
     return false;
 }
 
+bool tracedOpcode(const CDataStore* msg) {
+    if (!msg || msg->size < msg->read + 4) return false;
+    std::uint32_t opcode = 0;
+    std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
+    return traced(opcode);
+}
+
+// $OW_SEND_LOG=1 taps every send; a hex list taps only those opcodes. Off by default: a full
+// session sends thousands of packets.
+bool envEnabled(const char* name, const CDataStore* msg) {
+    const char* env = std::getenv(name);
+    if (!env || !*env) return false;
+    if (std::strcmp(env, "1") == 0) return true;
+    if (!msg || msg->size < msg->read + 4) return false;
+    std::uint32_t opcode = 0;
+    std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
+    return traced(opcode) || std::strtoul(env, nullptr, 16) == opcode;
+}
+
+// ClientServices::s_currentConnection (0x00C79CF4) - the NetClient the world socket lives on.
+// The image is never relocated (fixed base 0x400000), so the absolute address is fine.
+int connectionState() {
+    constexpr std::uintptr_t kCurrentConnection = 0x00C79CF4;
+    const auto* connection = *reinterpret_cast<void* const*>(kCurrentConnection);
+    if (!connection) return -1;
+    return *reinterpret_cast<const int*>(static_cast<const std::uint8_t*>(connection) + kNetClientStateOffset);
+}
+
+std::string hexBody(const std::uint8_t* data, std::uint32_t size, std::uint32_t limit) {
+    std::string out;
+    char buf[4];
+    for (std::uint32_t i = 0; i < size && i < limit; ++i) {
+        std::snprintf(buf, sizeof(buf), "%02x", data[i]);
+        out += buf;
+    }
+    if (size > limit) out += "...";
+    return out;
+}
+
 // Wow.exe is built without frame pointers, so scan the stack for values that point into
 // its .text section: a heuristic list of likely return addresses (innermost first).
+//
+// The scan is clamped to this thread's committed stack (TEB StackLimit/StackBase, fs:[8]/fs:[4]).
+// Without that it reads 16 KB above the frame, which faults with ERROR_ACCESS_VIOLATION inside
+// the hook when the call chain is shallow - seen 2026-10-13, it killed the client on the first
+// traced send of a login.
 void logBacktrace(std::uint32_t opcode) {
     constexpr std::uintptr_t kTextBegin = 0x00401000, kTextEnd = 0x009DE3B3;
-    const auto* sp = static_cast<const std::uintptr_t*>(__builtin_frame_address(0));
+    const auto frame = reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
+    const std::uintptr_t stackBase = __readfsdword(0x04);
+    const std::uintptr_t stackLimit = __readfsdword(0x08);
+    if (frame < stackLimit || frame >= stackBase) return; // not on a sane stack: skip the scan
+    const auto* sp = reinterpret_cast<const std::uintptr_t*>(frame);
+    const std::size_t words = std::min<std::size_t>(2048, (stackBase - frame) / sizeof(*sp));
     std::string text;
     int found = 0;
-    for (int i = 0; i < 2048 && found < 24; ++i) {
+    for (std::size_t i = 0; i < words && found < 24; ++i) {
         const auto v = sp[i];
         if (v >= kTextBegin && v < kTextEnd) {
             text += std::format(" {:#010x}", v);
@@ -117,10 +175,6 @@ void logBacktrace(std::uint32_t opcode) {
     }
     log::print("packets: send {:#x} stack scan:{}", opcode, text);
 }
-
-// NetClient connection state (+0x534); NetClient::Send only transmits in state 5.
-constexpr std::uintptr_t kNetClientStateOffset = 0x534;
-constexpr int kStateAuthenticated = 5;
 
 int __fastcall send(void* self, void* /*edx*/, CDataStore* msg) {
     const int state = *reinterpret_cast<const int*>(static_cast<const std::uint8_t*>(self) + kNetClientStateOffset);
@@ -146,11 +200,42 @@ int __fastcall processMessage(void* self, void* /*edx*/, std::uint32_t a, CDataS
     return s_processMessage(self, nullptr, a, msg, b);
 }
 
+// ClientServices::SendPacket(CDataStore* msg) @ 0x006B0B50
+//
+// The universal "send this buffer" entry point: 100+ call sites funnel through it and it forwards
+// to NetClient::Send on the global connection (0x00C79CF4). Tapping it here rather than in
+// NetClient::Send shows packets the connection state gate would swallow, and the caller is one
+// frame closer to the code that built the buffer.
+//
+//   OW_SEND_LOG=1        log every send (opcode, CDataStore layout, connection state, body)
+//   OW_SEND_LOG=hexlist  log only those opcodes
+// Body bytes are capped at 64 unless the opcode is in OW_TRACE_OPCODES, which dumps it all and
+// adds the stack scan.
+using SendPacketFn = void(__cdecl*)(CDataStore*);
+SendPacketFn s_sendPacket = nullptr;
+
+void __cdecl sendPacket(CDataStore* msg) {
+    const bool trace = tracedOpcode(msg);
+    const bool tap = envEnabled("OW_SEND_LOG", msg);
+    if ((trace || tap) && msg && msg->size >= msg->read + 4) {
+        std::uint32_t opcode = 0;
+        std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
+        const std::uint32_t bodySize = msg->size - msg->read - 4;
+        const std::uint8_t* body = dataAt(*msg, msg->read + 4);
+        log::print("packets: sendPacket {:#x} body={} store[base={:#x} alloc={} size={} read={}] state={} body={}",
+                   opcode, bodySize, msg->base, msg->alloc, msg->size, msg->read,
+                   connectionState(), hexBody(body, bodySize, trace ? 512 : 64));
+        if (trace) logBacktrace(opcode);
+    }
+    s_sendPacket(msg);
+}
+
 } // namespace
 
 bool installPacketHooks() {
     return hooks::attach("NetClient::Send", kNetClientSend, &send, &s_send) &&
-           hooks::attach("NetClient::ProcessMessage", kNetClientProcessMessage, &processMessage, &s_processMessage);
+           hooks::attach("NetClient::ProcessMessage", kNetClientProcessMessage, &processMessage, &s_processMessage) &&
+           hooks::attach("ClientServices::SendPacket", kClientServicesSendPacket, &sendPacket, &s_sendPacket);
 }
 
 } // namespace owhook
