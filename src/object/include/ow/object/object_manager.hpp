@@ -44,18 +44,33 @@ public:
     const net::Vec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
     const std::optional<net::MovementInfo>& movement() const { return m_movement; }
+    // walk, run, runBack, swim, swimBack, flight, flightBack, turnRate, pitchRate (LIVING objects).
+    const std::array<float, 9>& speeds() const { return m_speeds; }
+    void setSpeed(std::size_t index, float value) {
+        if (index < m_speeds.size()) m_speeds[index] = value;
+    }
 
     void applyValues(const net::ValuesUpdate& values);
-    void applyMovement(const net::MovementBlock& block);
-
-    // A MSG_MOVE_* packet carries a bare MovementInfo with no enclosing movement block, so it
-    // needs its own entry point. `now` is our clock in milliseconds, used for interpolation.
+    // `now` is our clock in milliseconds; movement is extrapolated from the time it arrived.
+    void applyMovement(const net::MovementBlock& block, std::uint32_t now);
+    // A MSG_MOVE_* packet carries a bare MovementInfo with no enclosing movement block.
     void applyMovement(const net::MovementInfo& movement, std::uint32_t now);
+    // A server spline (SMSG_MONSTER_MOVE): followed from `now` for its duration.
+    void applyMonsterMove(const net::MonsterMove& move, std::uint32_t now);
 
-    // Estimated position now. The server sends remote objects sparsely - about ten monster moves
-    // a second in Northshire - so this interpolates between the last two updates instead of
-    // reporting the newest one, which would make everything jump.
-    [[nodiscard]] net::Vec3 estimatedPosition(std::uint32_t now) const;
+    struct Estimate {
+        net::Vec3 position;
+        float orientation = 0;
+        bool moving = false;   // following a spline or moving by its movement flags
+        bool backward = false; // moving backwards (animation)
+        bool walking = false;
+    };
+    // Where the object is now. Remote units are sent sparsely - a player heartbeat every 0.5 s, a
+    // creature path once - so the client extrapolates: along the current spline, or from the last
+    // MovementInfo by its direction flags and the unit's speeds (dead reckoning, at most kMaxExtrapolationMs).
+    [[nodiscard]] Estimate estimate(std::uint32_t now) const;
+    [[nodiscard]] net::Vec3 estimatedPosition(std::uint32_t now) const { return estimate(now).position; }
+    static constexpr std::uint32_t kMaxExtrapolationMs = 2000;
 
 private:
     std::uint64_t m_guid;
@@ -64,7 +79,10 @@ private:
     net::Vec3 m_position;
     float m_orientation = 0;
     std::optional<net::MovementInfo> m_movement;
-    net::MoveInterpolator m_interpolator;
+    std::uint32_t m_movementTime = 0; // our clock when m_movement arrived
+    std::array<float, 9> m_speeds{2.5f, 7.0f, 4.5f, 4.722222f, 2.5f, 7.0f, 4.5f, 3.141594f, 3.141594f};
+    std::optional<net::MonsterMove> m_spline;
+    std::uint32_t m_splineStart = 0;
 };
 
 // Number of 32-bit update fields an object of `type` has (from the client's descriptor tables).
@@ -76,9 +94,10 @@ public:
         std::size_t created = 0, updated = 0, moved = 0, destroyed = 0, unknownGuid = 0;
     };
 
-    void apply(const net::UpdateBlock& block);
-    void apply(std::span<const net::UpdateBlock> blocks) {
-        for (const auto& b : blocks) apply(b);
+    // `now` is our clock in milliseconds (for extrapolating movement).
+    void apply(const net::UpdateBlock& block, std::uint32_t now = 0);
+    void apply(std::span<const net::UpdateBlock> blocks, std::uint32_t now = 0) {
+        for (const auto& b : blocks) apply(b, now);
     }
     void destroy(std::uint64_t guid);
 
@@ -87,14 +106,13 @@ public:
     // finds nothing - it seeks to the end and discards the packet.
     bool applyMove(std::uint64_t guid, const net::MovementInfo& movement, std::uint32_t now);
 
-    // Applies a SMSG_MONSTER_MOVE_*: the same plus the nine speeds and the spline.
-    bool applyMonsterMove(std::uint64_t guid, const net::MovementInfo& movement,
-                          std::array<float, 9> speeds, std::optional<net::SplineInfo> spline,
-                          std::uint32_t now);
+    // Applies a SMSG_MONSTER_MOVE(_TRANSPORT). False for an unknown GUID.
+    bool applyMonsterMove(const net::MonsterMove& move, std::uint32_t now);
 
     Object* find(std::uint64_t guid);
     const Object* find(std::uint64_t guid) const;
     std::size_t size() const { return m_objects.size(); }
+    void clear() { m_objects.clear(); }
     std::uint64_t activePlayer() const { return m_activePlayer; }
     const Stats& stats() const { return m_stats; }
 

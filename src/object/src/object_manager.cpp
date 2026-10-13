@@ -3,6 +3,9 @@
 #include "ow/core/log.hpp"
 #include "ow/net/update_fields.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace ow::object {
 
 std::uint16_t fieldCount(ObjectTypeId type) {
@@ -33,30 +36,95 @@ void Object::applyValues(const net::ValuesUpdate& values) {
     }
 }
 
-void Object::applyMovement(const net::MovementBlock& block) {
+void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
     if (block.movement) {
-        m_movement = block.movement;
-        m_position = block.movement->position;
-        m_orientation = block.movement->orientation;
-    } else if (block.position) {
+        m_speeds = block.speeds;
+        applyMovement(*block.movement, now);
+        // A LIVING block may carry the spline the unit is following right now.
+        if (block.spline && block.spline->points.size() >= 2 && block.spline->duration > block.spline->timePassed) {
+            // The block carries the whole spline (start included) and how far along it is.
+            net::MonsterMove move;
+            move.guid = m_guid;
+            move.start = block.spline->points.front();
+            move.flags = block.spline->flags;
+            move.duration = block.spline->duration;
+            move.path = block.spline->points;
+            m_spline = std::move(move);
+            m_splineStart = now - block.spline->timePassed;
+        }
+        } else if (block.position) {
         m_position = *block.position;
         m_orientation = block.orientation;
+        m_movementTime = now;
     }
 }
 
 void Object::applyMovement(const net::MovementInfo& movement, std::uint32_t now) {
     m_movement = movement;
+    m_movementTime = now;
     m_position = movement.position;
     m_orientation = movement.orientation;
-    net::MovePacket p;
-    p.guid = m_guid;
-    p.movement = movement;
-    m_interpolator.update(p, now);
+    m_spline.reset();
 }
 
-net::Vec3 Object::estimatedPosition(std::uint32_t now) const {
-    if (m_interpolator.updates() >= 2) return m_interpolator.at(now).position;
-    return m_position;
+void Object::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {
+    m_position = move.start;
+    m_movementTime = now;
+    if (m_movement) {
+        m_movement->position = move.start;
+        m_movement->flags &= ~(net::movement_flag::MoveMask | net::movement_flag::TurnMask);
+    }
+    if (move.type == net::MonsterMoveType::Stop || move.path.size() < 2) {
+        m_spline.reset();
+    } else {
+        m_spline = move;
+        m_splineStart = now;
+    }
+    if (move.facingAngle) m_orientation = *move.facingAngle;
+}
+
+Object::Estimate Object::estimate(std::uint32_t now) const {
+    using namespace net::movement_flag;
+    Estimate e{m_position, m_orientation};
+    if (m_spline) {
+        const auto at = net::evaluatePath(*m_spline, now - m_splineStart);
+        e.position = at.position;
+        e.moving = !at.finished;
+        e.walking = !(m_spline->flags & net::spline_flag::Flying) && m_spline->duration > 0 &&
+                    [&] { // slower than half the run speed: the server sent a walk
+                        float length = 0;
+                        for (std::size_t i = 1; i < m_spline->path.size(); ++i) {
+                            const auto &a = m_spline->path[i - 1], &b = m_spline->path[i];
+                            length += std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+                        }
+                        return length / (static_cast<float>(m_spline->duration) / 1000.0f) < m_speeds[1] * 0.6f;
+                    }();
+        if (m_spline->facingAngle && at.finished) e.orientation = *m_spline->facingAngle;
+        else if (e.moving || !m_spline->facingAngle) e.orientation = at.facing;
+        return e;
+    }
+    if (!m_movement) return e;
+    const auto flags = m_movement->flags;
+    const float dt = static_cast<float>(std::min(now - m_movementTime, kMaxExtrapolationMs)) / 1000.0f;
+    if (flags & TurnMask) e.orientation += ((flags & TurnLeft) ? 1.0f : -1.0f) * m_speeds[7] * dt;
+    if (!(flags & MoveMask) || (flags & Root)) return e;
+    // Direction relative to the facing: forward +x, strafe left +y (as the player controller).
+    float fwd = (flags & Forward) ? 1.0f : (flags & Backward) ? -1.0f : 0.0f;
+    float side = (flags & StrafeLeft) ? 1.0f : (flags & StrafeRight) ? -1.0f : 0.0f;
+    const float len = std::hypot(fwd, side);
+    fwd /= len;
+    side /= len;
+    const bool swimming = (flags & Swimming) != 0;
+    float speed = (flags & Walking) ? m_speeds[0] : swimming ? m_speeds[3] : m_speeds[1];
+    if (flags & Backward) speed = swimming ? m_speeds[4] : m_speeds[2];
+    // Use the facing at the start of the interval (turning while moving curves slightly; ignored).
+    const float c = std::cos(m_orientation), s = std::sin(m_orientation);
+    e.position.x += (c * fwd - s * side) * speed * dt;
+    e.position.y += (s * fwd + c * side) * speed * dt;
+    e.moving = true;
+    e.backward = (flags & Backward) != 0;
+    e.walking = (flags & Walking) != 0;
+    return e;
 }
 
 bool ObjectManager::applyMove(std::uint64_t guid, const net::MovementInfo& movement, std::uint32_t now) {
@@ -70,23 +138,18 @@ bool ObjectManager::applyMove(std::uint64_t guid, const net::MovementInfo& movem
     return true;
 }
 
-bool ObjectManager::applyMonsterMove(std::uint64_t guid, const net::MovementInfo& movement,
-                                    std::array<float, 9> speeds, std::optional<net::SplineInfo> spline,
-                                    std::uint32_t now) {
-    Object* obj = find(guid);
+bool ObjectManager::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {
+    Object* obj = find(move.guid);
     if (!obj) {
         ++m_stats.unknownGuid;
         return false;
     }
-    // Splines are only used for units, which are the only objects the server sends them for.
-    (void)speeds;
-    (void)spline;
-    obj->applyMovement(movement, now);
+    obj->applyMonsterMove(move, now);
     ++m_stats.moved;
     return true;
 }
 
-void ObjectManager::apply(const net::UpdateBlock& block) {
+void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
     using net::UpdateType;
     switch (block.type) {
     case UpdateType::CreateObject:
@@ -95,7 +158,7 @@ void ObjectManager::apply(const net::UpdateBlock& block) {
         // A re-create replaces the object (the server re-sends it after e.g. a teleport).
         slot = std::make_unique<Object>(block.guid, block.objectType);
         if (block.movement) {
-            slot->applyMovement(*block.movement);
+            slot->applyMovement(*block.movement, now);
             if (block.movement->updateFlags & net::update_flag::Self) m_activePlayer = block.guid;
         }
         slot->applyValues(block.values);
@@ -112,7 +175,7 @@ void ObjectManager::apply(const net::UpdateBlock& block) {
         break;
     case UpdateType::Movement:
         if (auto* o = find(block.guid); o && block.movement) {
-            o->applyMovement(*block.movement);
+            o->applyMovement(*block.movement, now);
             ++m_stats.moved;
         } else {
             ++m_stats.unknownGuid;

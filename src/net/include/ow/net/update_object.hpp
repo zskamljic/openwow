@@ -50,8 +50,19 @@ inline constexpr std::uint16_t Rotation = 0x0200;
 } // namespace update_flag
 
 namespace movement_flag {
+inline constexpr std::uint32_t Forward = 0x00000001;
+inline constexpr std::uint32_t Backward = 0x00000002;
+inline constexpr std::uint32_t StrafeLeft = 0x00000004;
+inline constexpr std::uint32_t StrafeRight = 0x00000008;
+inline constexpr std::uint32_t TurnLeft = 0x00000010;
+inline constexpr std::uint32_t TurnRight = 0x00000020;
+inline constexpr std::uint32_t Walking = 0x00000100;
 inline constexpr std::uint32_t OnTransport = 0x00000200;
+inline constexpr std::uint32_t Root = 0x00000800;
 inline constexpr std::uint32_t Falling = 0x00001000;
+inline constexpr std::uint32_t FallingFar = 0x00002000;
+inline constexpr std::uint32_t MoveMask = Forward | Backward | StrafeLeft | StrafeRight;
+inline constexpr std::uint32_t TurnMask = TurnLeft | TurnRight;
 inline constexpr std::uint32_t Swimming = 0x00200000;
 inline constexpr std::uint32_t Flying = 0x02000000;
 inline constexpr std::uint32_t SplineElevation = 0x04000000;

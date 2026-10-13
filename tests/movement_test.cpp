@@ -99,6 +99,9 @@ TEST_CASE("move: opcode classification") {
     CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_START_STRAFE_LEFT));
     CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_SET_RUN_MODE));
     CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_START_SWIM));
+    CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_HEARTBEAT));
+    CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_SET_FACING));
+    CHECK_FALSE(opcode::isMoveOpcode(opcode::MSG_MOVE_TELEPORT_ACK)); // needs an ack: a different handler
     // Not moves: the update object family, monster move and destroy are handled separately.
     CHECK_FALSE(opcode::isMoveOpcode(opcode::SMSG_UPDATE_OBJECT));
     CHECK_FALSE(opcode::isMoveOpcode(opcode::SMSG_MONSTER_MOVE));
@@ -122,87 +125,82 @@ TEST_CASE("move: destroy object carries one packed GUID") {
     CHECK_FALSE(parseDestroyObject(std::move(extra).data()).has_value());
 }
 
-TEST_CASE("move: monster move carries the nine speeds") {
-    MovementInfo m = simpleMove(5, 6, 7, 100);
+// A real SMSG_MONSTER_MOVE from AzerothCore (captures/2026-10-11-113542.owpk, 15.196 s): a
+// Northshire creature walking a 4-point path, two of them as packed offsets.
+const std::vector<std::uint8_t> kMonsterMove = {
+    0xdb, 0x51, 0x03, 0x2b, 0x01, 0x30, 0xf1, 0x00, 0xe7, 0xd9, 0x0b, 0xc6, 0x18, 0x2d, 0x58, 0xc2, 0xa2, 0xb9, 0xb7,
+    0x42, 0xf8, 0xb4, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x71, 0x12, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0xa5,
+    0x03, 0x0c, 0xc6, 0xa9, 0x64, 0x42, 0xc2, 0x99, 0x82, 0xb7, 0x42, 0xfa, 0x1f, 0xc0, 0xff, 0x07, 0xe8, 0xff, 0xff};
+
+TEST_CASE("move: monster move is a spline with packed intermediate points") {
+    auto m = parseMonsterMove(kMonsterMove);
+    REQUIRE(m.has_value());
+    CHECK(m->guid == 0xF130'0001'2B00'0351ull);
+    CHECK(m->type == MonsterMoveType::Normal);
+    CHECK(m->flags == 0);
+    CHECK(m->duration == 4721);
+    REQUIRE(m->path.size() == 4); // start, two unpacked offsets, destination
+    CHECK(m->path[0].x == doctest::Approx(-8950.4756f));
+    CHECK(m->path[1].x == doctest::Approx(-8954.1934f));
+    CHECK(m->path[1].y == doctest::Approx(-52.0712f));
+    CHECK(m->path[1].z == doctest::Approx(92.0588f));
+    CHECK(m->path[2].x == doctest::Approx(-8957.4434f));
+    CHECK(m->path[3].x == doctest::Approx(-8960.9111f));
+    CHECK(m->path[3].y == doctest::Approx(-48.5983f));
+
+    // Halfway in time is halfway along the path; past the end holds the destination.
+    const auto half = evaluatePath(*m, m->duration / 2);
+    CHECK_FALSE(half.finished);
+    CHECK(half.position.x < m->path[1].x);
+    CHECK(half.position.x > m->path[2].x);
+    const auto end = evaluatePath(*m, m->duration + 100);
+    CHECK(end.finished);
+    CHECK(end.position.x == doctest::Approx(m->path[3].x));
+
+    auto truncated = kMonsterMove;
+    truncated.pop_back();
+    CHECK_FALSE(parseMonsterMove(truncated).has_value());
+}
+
+TEST_CASE("move: a stop monster move has nothing after the type") {
     ByteWriter w;
-    w.put(static_cast<std::uint8_t>(0x01));
-    w.put(static_cast<std::uint8_t>(0x42));
-    w.put(m.flags);
-    w.put(m.flags2);
-    w.put(m.time);
-    w.put(m.position.x);
-    w.put(m.position.y);
-    w.put(m.position.z);
-    w.put(m.orientation);
-    w.put(m.fallTime);
-    for (int i = 0; i < 9; ++i) w.put(2.5f + static_cast<float>(i)); // walk .. pitchRate
-
-    auto parsed = parseMonsterMove(std::move(w).data());
-    REQUIRE(parsed.has_value());
-    CHECK(parsed->guid == 0x42);
-    CHECK(parsed->speeds.size() == 9);
-    CHECK(parsed->speeds[0] == doctest::Approx(2.5f));
-    CHECK(parsed->speeds[8] == doctest::Approx(10.5f));
-    // No spline flag, so no spline follows.
-    CHECK_FALSE(parsed->spline.has_value());
+    writePackedGuid(w, 0x42);
+    w.put(std::uint8_t{0});
+    w.put(1.0f).put(2.0f).put(3.0f);
+    w.put(std::uint32_t{7});
+    w.put(std::uint8_t{1}); // stop
+    auto m = parseMonsterMove(std::move(w).data());
+    REQUIRE(m.has_value());
+    CHECK(m->type == MonsterMoveType::Stop);
+    REQUIRE(m->path.size() == 1);
+    CHECK(evaluatePath(*m, 0).position.z == doctest::Approx(3.0f));
 }
 
-TEST_CASE("move: interpolation between two updates") {
-    MoveInterpolator it;
-    CHECK(it.updates() == 0);
-    // Before any update there is nothing to say.
-    CHECK(it.at(1000).position.x == doctest::Approx(0.0f));
+TEST_CASE("move: teleport ack and speed change from the server") {
+    // MSG_MOVE_TELEPORT_ACK as the server sent it (captures/2026-10-11-185601.owpk, 332.295 s).
+    const std::vector<std::uint8_t> teleport = {0x03, 0xea, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                                0x00, 0x00, 0x4c, 0x31, 0x06, 0x00, 0x00, 0x68, 0x12, 0xc6, 0x00,
+                                                0x00, 0x66, 0xc3, 0x00, 0x00, 0x68, 0x42, 0xd0, 0x0f, 0x49, 0x40,
+                                                0x00, 0x00, 0x00, 0x00};
+    auto t = parseForcedMove(opcode::MSG_MOVE_TELEPORT_ACK, teleport);
+    REQUIRE(t.has_value());
+    CHECK(t->guid == 0x3EA);
+    CHECK(t->counter == 1);
+    REQUIRE(t->movement.has_value());
+    CHECK(t->movement->position.x == doctest::Approx(-9370.0f));
+    CHECK(t->movement->position.z == doctest::Approx(58.0f));
 
-    MovePacket a;
-    a.movement = simpleMove(0, 0, 0, 1000);
-    it.update(a, 1000);
+    // ...and the client's answer (338.300 s): guid, counter, time.
+    const std::vector<std::uint8_t> ack = {0x03, 0xea, 0x03, 0x01, 0x00, 0x00, 0x00, 0x67, 0x5c, 0x94, 0x02};
+    CHECK(buildTeleportAck(0x3EA, 1, 0x02945C67) == ack);
 
-    // With only one update we hold the last position rather than guessing.
-    CHECK(it.at(1100).position.x == doctest::Approx(0.0f));
-
-    MovePacket b;
-    b.movement = simpleMove(100, 0, 0, 2000);
-    it.update(b, 2000);
-    CHECK(it.updates() == 2);
-
-    // Halfway between the two updates.
-    auto mid = it.at(1500);
-    CHECK(mid.position.x == doctest::Approx(50.0f));
-    // At, and past, the newest update we hold the newest position.
-    CHECK(it.at(2000).position.x == doctest::Approx(100.0f));
-    CHECK(it.at(9999).position.x == doctest::Approx(100.0f));
-    // Before the oldest update, hold the oldest - never extrapolate backwards.
-    CHECK(it.at(500).position.x == doctest::Approx(0.0f));
-    // And exactly at the oldest update we get the older position.
-    CHECK(it.at(1000).position.x == doctest::Approx(0.0f));
-}
-
-TEST_CASE("move: interpolation survives a clock jump and a long gap") {
-    MoveInterpolator it;
-    MovePacket a;
-    a.movement = simpleMove(0, 0, 0, 1000);
-    it.update(a, 1000);
-    MovePacket b;
-    b.movement = simpleMove(100, 0, 0, 2000);
-    it.update(b, 2000);
-
-    // Two updates arriving in the same millisecond: the span is zero, so hold, do not divide.
-    CHECK(it.at(2000).position.x == doctest::Approx(100.0f));
-    // A clock that jumped backwards: time 10 is before the oldest update, so we hold the
-    // oldest position rather than extrapolating into it.
-    CHECK(it.at(10).position.x == doctest::Approx(0.0f));
-    // A clock that jumped far forwards: hold the newest, do not project past it.
-    CHECK(it.at(1000000).position.x == doctest::Approx(100.0f));
-}
-
-TEST_CASE("move: reset clears the history") {
-    MoveInterpolator it;
-    MovePacket a;
-    a.movement = simpleMove(5, 5, 5, 1);
-    it.update(a, 100);
-    it.reset();
-    CHECK(it.updates() == 0);
-    CHECK(it.at(200).position.x == doctest::Approx(0.0f));
+    ByteWriter w;
+    writePackedGuid(w, 0x3EA);
+    w.put(std::uint32_t{5}).put(std::uint8_t{1}).put(14.0f);
+    auto s = parseForcedMove(opcode::SMSG_FORCE_RUN_SPEED_CHANGE, std::move(w).data());
+    REQUIRE(s.has_value());
+    CHECK(s->counter == 5);
+    CHECK(s->speed.value() == doctest::Approx(14.0f));
 }
 
 TEST_CASE("move: the builders round trip through the parsers") {
@@ -227,12 +225,17 @@ TEST_CASE("move: the builders round trip through the parsers") {
     REQUIRE(parsed->movement.jump.has_value());
     CHECK(parsed->movement.jump->xySpeed == doctest::Approx(2.0f));
 
-    const auto hb = buildHeartbeat(0x1234, 1000, 2000);
-    ByteReader r(hb);
-    CHECK(readPackedGuid(r) == 0x1234);
-    CHECK(r.getOr<std::uint32_t>(0) == 1000);
-    CHECK(r.getOr<std::uint32_t>(0) == 2000);
-    CHECK(r.remaining() == 0);
+    // A heartbeat from the original client while falling (captures/2026-10-11-185601.owpk,
+    // 341.301 s) round trips byte for byte.
+    const std::vector<std::uint8_t> heartbeat = {
+        0x03, 0xea, 0x03, 0x00, 0x30, 0x00, 0x00, 0x00, 0x00, 0xa9, 0x7c, 0x94, 0x02, 0x00, 0x68, 0x12, 0xc6,
+        0x00, 0x00, 0x66, 0xc3, 0xbd, 0x5a, 0x5e, 0x42, 0xd0, 0x0f, 0x49, 0x40, 0xf4, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xbf, 0x17, 0x22, 0x2a, 0x36, 0x00, 0x00, 0x00, 0x00};
+    auto hb = parseMove(heartbeat);
+    REQUIRE(hb.has_value());
+    CHECK(hb->movement.flags == (movement_flag::Falling | movement_flag::FallingFar));
+    CHECK(hb->movement.fallTime == 500);
+    CHECK(buildMovePacket(hb->guid, hb->movement) == heartbeat);
 }
 
 TEST_CASE("move: a builder with a transport survives the round trip") {

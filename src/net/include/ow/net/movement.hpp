@@ -52,9 +52,32 @@ inline constexpr std::uint32_t SMSG_MONSTER_MOVE = 0x0DD;
 inline constexpr std::uint32_t SMSG_MONSTER_MOVE_TRANSPORT = 0x2AE;
 inline constexpr std::uint32_t MSG_MOVE_TIME_SKIPPED = 0x319;
 inline constexpr std::uint32_t SMSG_DESTROY_OBJECT = 0x0AA;
-inline constexpr std::uint32_t CMSG_MOVE_HEARTBEAT = 0x38E;
+inline constexpr std::uint32_t MSG_MOVE_TELEPORT_ACK = 0x0C7;
+inline constexpr std::uint32_t MSG_MOVE_STOP_SWIM = 0x0CB;
+inline constexpr std::uint32_t MSG_MOVE_SET_FACING = 0x0DA;
+inline constexpr std::uint32_t MSG_MOVE_SET_PITCH = 0x0DB;
+inline constexpr std::uint32_t MSG_MOVE_WORLDPORT_ACK = 0x0DC;
+inline constexpr std::uint32_t SMSG_FORCE_RUN_SPEED_CHANGE = 0x0E2;
+inline constexpr std::uint32_t CMSG_FORCE_RUN_SPEED_CHANGE_ACK = 0x0E3;
+inline constexpr std::uint32_t SMSG_FORCE_RUN_BACK_SPEED_CHANGE = 0x0E4;
+inline constexpr std::uint32_t CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK = 0x0E5;
+inline constexpr std::uint32_t SMSG_FORCE_SWIM_SPEED_CHANGE = 0x0E6;
+inline constexpr std::uint32_t CMSG_FORCE_SWIM_SPEED_CHANGE_ACK = 0x0E7;
+inline constexpr std::uint32_t MSG_MOVE_ROOT = 0x0EC;
+inline constexpr std::uint32_t MSG_MOVE_UNROOT = 0x0ED;
+inline constexpr std::uint32_t MSG_MOVE_HEARTBEAT = 0x0EE;
+inline constexpr std::uint32_t MSG_MOVE_KNOCK_BACK = 0x0F1;
+inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
+inline constexpr std::uint32_t MSG_MOVE_FEATHER_FALL = 0x2B0;
+inline constexpr std::uint32_t MSG_MOVE_WATER_WALK = 0x2B1;
+inline constexpr std::uint32_t SMSG_FORCE_WALK_SPEED_CHANGE = 0x2DA;
+inline constexpr std::uint32_t CMSG_FORCE_WALK_SPEED_CHANGE_ACK = 0x2DB;
+inline constexpr std::uint32_t MSG_MOVE_START_ASCEND = 0x359;
+inline constexpr std::uint32_t MSG_MOVE_STOP_ASCEND = 0x35A;
+inline constexpr std::uint32_t MSG_MOVE_START_DESCEND = 0x3A7;
 
-// True for any opcode whose payload is `packedGuid + MovementInfo`.
+// True for any opcode whose payload is `packedGuid + MovementInfo` (the ones the client
+// dispatches to NetClient_HandleMove @ 0x00741B60, docs/protocol/opcodes.md).
 [[nodiscard]] bool isMoveOpcode(std::uint32_t op) noexcept;
 } // namespace opcode
 
@@ -68,61 +91,85 @@ struct MovePacket {
 // error instead of as a position that is quietly wrong.
 [[nodiscard]] std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload);
 
-// SMSG_MONSTER_MOVE: packed GUID, MovementInfo, the nine speeds, and the spline. The spline is
-// present when MovementInfo has the spline flag, as in a LIVING movement block.
-struct MonsterMovePacket {
+// SMSG_MONSTER_MOVE(_TRANSPORT): a server-driven spline for a unit (creature paths, charges,
+// knockbacks, the player's own flight paths). Not a MovementInfo: the layout is read by
+// FUN_0073C8E0 (called from the opcode handler 0x0073F590):
+//   packedGuid, [0x2AE: packedGuid transport, u8 seat], u8 unknown, Vec3 start, u32 splineId,
+//   u8 type, [type 2: Vec3 | 3: u64 | 4: float facing], and unless type == 1 (stop):
+//   u32 flags, [flags & Animation: u8 anim, u32 delay], u32 duration,
+//   [flags & Parabolic: float verticalAcceleration, u32 effectStartTime], u32 count, points.
+// Points: with Flying or Catmullrom set, `count` full Vec3s. Otherwise the destination as a Vec3
+// followed by count-1 packed offsets (FUN_007152B0: x, y signed 11 bits, z signed 10 bits,
+// 0.25 yards each) that are subtracted from the midpoint of start and destination.
+namespace spline_flag {
+inline constexpr std::uint32_t Parabolic = 0x00000800;
+inline constexpr std::uint32_t Flying = 0x00002000;
+inline constexpr std::uint32_t Catmullrom = 0x00040000;
+inline constexpr std::uint32_t Cyclic = 0x00080000;
+inline constexpr std::uint32_t Animation = 0x00200000;
+} // namespace spline_flag
+
+enum class MonsterMoveType : std::uint8_t { Normal = 0, Stop = 1, FacingSpot = 2, FacingTarget = 3, FacingAngle = 4 };
+
+struct MonsterMove {
     std::uint64_t guid = 0;
-    MovementInfo movement;
-    std::array<float, 9> speeds{};
-    std::optional<SplineInfo> spline;
+    std::optional<std::uint64_t> transport; // SMSG_MONSTER_MOVE_TRANSPORT
+    std::uint8_t seat = 0;
+    Vec3 start;
+    std::uint32_t splineId = 0;
+    MonsterMoveType type = MonsterMoveType::Normal;
+    std::optional<Vec3> facingSpot;
+    std::optional<std::uint64_t> facingTarget;
+    std::optional<float> facingAngle;
+    std::uint32_t flags = 0;
+    std::optional<std::uint8_t> animation;
+    std::uint32_t animationDelay = 0;
+    std::uint32_t duration = 0; // ms for the whole path
+    float verticalAcceleration = 0;
+    std::uint32_t effectStartTime = 0;
+    // The whole path, start first, with the packed offsets already expanded. Two or more points
+    // unless type == Stop.
+    std::vector<Vec3> path;
 };
 
-[[nodiscard]] std::expected<MonsterMovePacket, std::string> parseMonsterMove(
-    std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::uint8_t> payload,
+                                                                      bool transport = false);
+
+// Position along a monster move `elapsedMs` after it started: linear by distance along the
+// path, clamped to the end. Catmull-Rom paths are evaluated as polylines (close enough at the
+// spacing the server uses; TODO: the client's spline evaluator, FUN_006EB680).
+struct PathPosition {
+    Vec3 position;
+    float facing = 0;  // direction of travel
+    bool finished = false;
+};
+[[nodiscard]] PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs);
+
+// Server messages to our own mover that must be acknowledged (handler 0x00732450 ->
+// FUN_007307A0): packed GUID, u32 counter, then per opcode a MovementInfo (MSG_MOVE_TELEPORT_ACK),
+// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first) or nothing.
+struct ForcedMove {
+    std::uint64_t guid = 0;
+    std::uint32_t counter = 0;
+    std::optional<MovementInfo> movement; // MSG_MOVE_TELEPORT_ACK
+    std::optional<float> speed;           // the speed changes
+};
+[[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
+                                                                    std::span<const std::uint8_t> payload);
 
 // SMSG_DESTROY_OBJECT: a single packed GUID.
 [[nodiscard]] std::expected<std::uint64_t, std::string> parseDestroyObject(
     std::span<const std::uint8_t> payload);
 
-// A position with the server time it was valid at, so a reader can interpolate between updates.
-struct TimedPosition {
-    Vec3 position;
-    float orientation = 0;
-    std::uint32_t serverTime = 0; // ms since the epoch, as the server sends it
-};
-
-// Linear interpolation between movement updates, plus a small amount of prediction in the
-// direction of travel. Remote objects are sent sparsely - roughly ten monster moves a second in
-// Northshire - so without this they jump.
-class MoveInterpolator {
-public:
-    // Records a new authoritative position. `now` is our own clock; `serverTime` is the
-    // timestamp inside the packet.
-    void update(const MovePacket& move, std::uint32_t now);
-
-    // Estimated position at `now`, interpolating between the last two updates when we have them
-    // and holding the last one otherwise.
-    [[nodiscard]] TimedPosition at(std::uint32_t now) const;
-
-    void reset();
-
-    [[nodiscard]] std::size_t updates() const noexcept { return m_updates; }
-    [[nodiscard]] std::uint32_t lastServerTime() const noexcept { return m_last.serverTime; }
-
-private:
-    TimedPosition m_last{};
-    TimedPosition m_prev{};
-    std::uint32_t m_lastLocalMs = 0;
-    std::uint32_t m_prevLocalMs = 0;
-    std::size_t m_updates = 0;
-    bool m_havePrev = false;
-};
-
-// Builders for our own movement, so owbot can walk.
-// orig: the client's own MSG_MOVE_* writers share the MovementInfo body with the readers.
+// Builders for our own movement. Layouts confirmed against the original client's packets
+// (captures/2026-10-11-185601.owpk): a MSG_MOVE_* is packedGuid + MovementInfo; the teleport
+// ack is packedGuid, u32 counter, u32 time; a speed change ack is packedGuid, u32 counter,
+// MovementInfo, float speed.
+void writePackedGuid(ByteWriter& w, std::uint64_t guid);
 [[nodiscard]] std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement);
-[[nodiscard]] std::vector<std::uint8_t> buildHeartbeat(std::uint64_t guid,
-                                                      std::uint32_t clientTime,
-                                                      std::uint32_t serverTime);
+[[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter,
+                                                        std::uint32_t time);
+[[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
+                                                           const MovementInfo& movement, float speed);
 
 } // namespace ow::net

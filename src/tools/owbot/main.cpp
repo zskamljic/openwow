@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
                 payload = inflated;
             }
             if (auto blocks = parseUpdateObject(payload)) {
-                objects.apply(*blocks);
+                objects.apply(*blocks, static_cast<std::uint32_t>(t * 1000));
             } else {
                 ++updateFailures;
                 ow::log::error("update object at {:.3f}s: {}", t, blocks.error());
@@ -179,6 +179,16 @@ int main(int argc, char** argv) {
             } else {
                 ++moveFailures;
                 if (!a.quiet) ow::log::error("move at {:.3f}s: {}", t, move.error());
+            }
+        }
+        if (p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE || p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE_TRANSPORT) {
+            if (auto move = ow::net::parseMonsterMove(p->payload, p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE_TRANSPORT)) {
+                ++moves;
+                if (objects.applyMonsterMove(*move, static_cast<std::uint32_t>(t * 1000))) ++moveGuids;
+                else ++unknownMoveGuids;
+            } else {
+                ++moveFailures;
+                if (!a.quiet) ow::log::error("monster move at {:.3f}s: {}", t, move.error());
             }
         }
         if (p->opcode == opcode::SMSG_DESTROY_OBJECT) {
