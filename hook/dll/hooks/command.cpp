@@ -5,6 +5,16 @@
 // (the overlay dir); if present, it is read, deleted and executed as Lua with
 // FrameScript_Execute on the main thread — the same thing /run does in game.
 // tools/orig-lua.sh writes the file atomically.
+//
+// Results come back over a console-command bridge rather than by registering a new Lua
+// C function: `ConsoleExec` is a console command the client already exposes to Lua
+// (`Script_ConsoleExec` @ 0x00608270 pushes its argument and calls ConsoleExec), so Lua
+// code can hand us a string with `ConsoleExec("OWRES " .. tostring(v))`. We detour
+// ConsoleExec (FUN_007658A0), and any line starting with the marker is appended to
+// `ow-result.txt` and *not* passed on — swallowing it keeps the console from printing an
+// "unknown command" error to the chat frame. Registering a native function instead would
+// mean locating lua_pushcclosure/lua_setfield, which is not needed for this (see
+// docs/re/hook.md for how the client's own registration table is laid out).
 
 #include "hooks.hpp"
 #include "log.hpp"
@@ -14,9 +24,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 
 namespace owhook {
 namespace {
@@ -39,12 +51,38 @@ auto* const kLastInputTime = reinterpret_cast<volatile std::uint32_t*>(0x00B499A
 bool s_preventIdle = true;
 
 constexpr const char* kCommandFile = "ow-cmd.lua";
+constexpr const char* kResultFile = "ow-result.txt";
+// Marker a Lua snippet uses to hand a string back to the shell. Kept in sync with
+// tools/orig-lua.sh, which wraps the snippet and defines the OwPrint() helper.
+constexpr std::string_view kResultMarker = "OWRES ";
 constexpr DWORD kPollIntervalMs = 200;
 
 using PeekMessageAFn = BOOL(WINAPI*)(LPMSG, HWND, UINT, UINT, UINT);
 PeekMessageAFn s_peekMessageA = nullptr;
 DWORD s_mainThread = 0;
 DWORD s_lastPoll = 0;
+
+// ConsoleExec(const char* command) @ 0x007658A0 (cdecl). Reached from Lua through
+// Script_ConsoleExec (0x00608270).
+using ConsoleExecFn = void(__cdecl*)(const char* command);
+ConsoleExecFn s_consoleExec = nullptr;
+
+void __cdecl consoleExec(const char* command) {
+    if (command == nullptr) {
+        s_consoleExec(command);
+        return;
+    }
+    const std::string_view line(command);
+    if (line.starts_with(kResultMarker)) {
+        const std::string_view body = line.substr(kResultMarker.size());
+        if (std::ofstream out(kResultFile, std::ios::binary | std::ios::app); out) {
+            out << body << '\n';
+        }
+        log::print("command: result {}", body);
+        return; // swallowed: the client would report an unknown console command
+    }
+    s_consoleExec(command);
+}
 
 void pollCommands() {
     if (s_preventIdle) *kLastInputTime = kOsGetAsyncTimeMs();
@@ -56,6 +94,7 @@ void pollCommands() {
         code.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
     std::remove(kCommandFile);
+    std::remove(kResultFile); // never report a result from a previous command
     log::print("command: executing {} bytes of Lua", code.size());
     kFrameScriptExecute(code.c_str(), "openwow-command", 0);
 }
@@ -77,7 +116,9 @@ BOOL WINAPI peekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) 
 bool installCommandHooks(DWORD mainThreadId) {
     s_mainThread = mainThreadId;
     if (const char* env = std::getenv("OW_ALLOW_IDLE"); env && *env == '1') s_preventIdle = false;
-    std::remove(kCommandFile); // never run a stale command from a previous session
+    std::remove(kCommandFile);   // never run a stale command from a previous session
+    std::remove(kResultFile);    // never report a stale result
+    if (!hooks::attach("ConsoleExec", 0x007658A0, &consoleExec, &s_consoleExec)) return false;
     LoadLibraryW(L"user32.dll"); // imported by Wow.exe anyway; make sure it is mapped before hooking
     return hooks::attachApi("user32!PeekMessageA", L"user32", "PeekMessageA", &peekMessageA, &s_peekMessageA);
 }

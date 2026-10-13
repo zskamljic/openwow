@@ -58,7 +58,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 |---|---|---|
 | file_io | `kernel32!CreateFileA` | logs every file the client opens (MPQs, WTF, Cache, logs) |
 | packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md) |
-| command | `user32!PeekMessageA` (main thread only) | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`. Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
+| command | `user32!PeekMessageA` (main thread only), `ConsoleExec` @ `0x007658A0` | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`, which also collects results via `OwPrint` (see below). Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
 | capture | `IDirect3DDevice9::Present` (vtable slot 17 of a throwaway device; DXVK 1.10.3 in the prefix) | on `ow-capture.req`, writes the back buffer as PPM. Use `tools/orig-capture.sh out.png` |
 
 ## Driving the original client without a GUI
@@ -72,8 +72,46 @@ tools/orig-capture.sh /tmp/world.png                  # look at it
 owtool pkt dump captures/<latest>.owpk
 ```
 
-Lua errors from commands show up in the game's own error UI, not in the hook log (capture a frame to see them).
-Glue and game have different Lua APIs (e.g. `StopCinematic` exists only in game).
+### Getting values back out (`OwPrint`)
+
+`tools/orig-lua.sh` wraps the snippet and defines a global `OwPrint(...)`, which sends its arguments
+back to the shell, tab-separated per call:
+
+```sh
+tools/orig-lua.sh 'OwPrint("hello", 1+1, 2/3, GetTime())'   # hello  2  0.666..  623.851
+tools/orig-lua.sh 'for i=1,3 do OwPrint("row", i) end'       # three lines
+tools/orig-lua.sh 'OwPrint(GetSpellInfo(133))'              # only once in the world
+```
+
+**How the bridge works (no Lua registration needed).** `ConsoleExec` is already a console command the
+client exposes to Lua — `Script_ConsoleExec` @ `0x00608270` pushes its argument and calls
+`ConsoleExec` @ `FUN_007658A0` (`0x007658A0`, cdecl, arg at `[EBP+8]`). The `command` hook group
+detours that function; any line beginning with `OWRES ` is appended to `ow-result.txt` in the overlay
+dir and **not** passed on, so the console does not print an "unknown command" error to the chat
+frame. The hook deletes `ow-result.txt` when it picks a command up, and `tools/orig-lua.sh` deletes
+it before queueing one, so a run can never read the previous run's output.
+
+This was chosen over registering a new native Lua function (the original plan for T-0009), which
+would have meant locating `lua_pushcclosure` and `lua_setfield`. For reference, the client's own
+registration path is now understood and recorded in the symbol DB:
+
+- `FUN_00614FD0` walks the registration tables and calls `FUN_00817FD0(namePtr)` per entry.
+- Each table is an array of `{const char* name, void* fn}` pairs — e.g. `0x00AD2184` starts
+  `{"GetTime", Script_GetTime @ 0x006081F0}, {"GetGameTime", 0x00608230}, …`.
+- `FUN_00817FD0` is `lua_settop(L,0)`-ish → `FUN_0084E350(L, name)` (push the name via the
+  `strlen` + `FUN_0084E300` = `lua_pushlstring` path) → `FUN_0084DCC0(L,-2)` →
+  `FUN_0084E970(L, LUA_GLOBALSINDEX)` with `LUA_GLOBALSINDEX == 0xFFFFD8EE`. `FUN_0084DCC0`/`FUN_0084E970`
+  are the closure/set-field pair, but Ghidra decompiles both with the wrong arity, so neither is
+  identified to API level.
+
+**Lua gotcha worth remembering:** this is Lua 5.1, so `select("#")` counts the arguments passed to
+*`select`* and returns **0** — the working form is `select("#", ...)`. The 5.2+ shorthand fails
+silently (empty output) rather than raising.
+
+The snippet is wrapped in `pcall`, and a thrown error comes back as an `ERROR: …` line. Without that
+a bare error aborts the chunk and looks exactly like "no result" — and the client only reports Lua
+errors in its own on-screen dialog, never in the hook log. Glue and game have different Lua APIs
+(e.g. `StopCinematic` exists only in game).
 
 ### Pitfall: idle logout (found 2026-10-10)
 Without real input, the client logged out ~0.15 s after every world login (it sent `CMSG_LOGOUT_REQUEST` itself).

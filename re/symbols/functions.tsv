@@ -2403,6 +2403,7 @@ address	name	status	signature	reimpl	notes
 0x00614D40	Script_UnitAura	named	void __cdecl(void* L)		Lua registration entry "UnitAura"; table 0x00ad21d8
 0x00614E60	Script_GetVehicleUIIndicator	named	void __cdecl(void* L)		Lua registration entry "GetVehicleUIIndicator"; table 0x00ad21d8
 0x00614EF0	Script_GetVehicleUIIndicatorSeat	named	void __cdecl(void* L)		Lua registration entry "GetVehicleUIIndicatorSeat"; table 0x00ad21d8
+0x00614FD0	FrameScript_RegisterAllNatives	understood	void __cdecl(void)		walks the native registration tables at 0x00AD2184 (7 entries) and 0x00AD21D8 (169), calling FrameScript_RegisterNative(namePtr) for each; then clears DAT_00C25A00. Tables are {const char* name, void* fn} pairs
 0x0061D040	Script_SetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "SetMinimumWidth"; table 0x00ad2ae0
 0x0061D0D0	Script_GetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "GetMinimumWidth"; table 0x00ad2ae0
 0x0061D150	Script_SetPadding	named	void __cdecl(void* L)		Lua registration entry "SetPadding"; table 0x00ad2ae0
@@ -2527,6 +2528,7 @@ address	name	status	signature	reimpl	notes
 0x0074FC20	Script_CombatLogAdvanceEntry	named	void __cdecl(void* L)		Lua registration entry "CombatLogAdvanceEntry"; table 0x00adb8e0
 0x0074FF70	Script_CombatLogAddFilter	named	void __cdecl(void* L)		Lua registration entry "CombatLogAddFilter"; table 0x00adb8e0
 0x00751120	Script_CombatLogClearEntries	named	void __cdecl(void* L)		Lua registration entry "CombatLogClearEntries"; table 0x00adb8e0
+0x007658A0	ConsoleExec	named	void __cdecl(const char* command)		console command entry: arg at [EBP+8], skips leading spaces (CMP byte [EDI],0x20), looks the name up via FUN_0076B2A0. Detoured by hook/dll/hooks/command.cpp as the Lua result channel (lines starting 'OWRES '). docs/re/hook.md
 0x00766320	ConsoleVar_ValidateConfigPath	understood	void __cdecl(void*)		walks a WTF path, checks each level; source .\ConsoleVar.cpp
 0x00766400	ConsoleVar_ParseConfigFile	understood	int __cdecl(SFile* f)		reads whole file, skips UTF-8 BOM EF BB BF, splits on CRLF (DAT_009f15f0), applies lines starting 'SET ' (DAT_00a3854c); .\ConsoleVar.cpp:0x11e
 0x00766530	ConsoleVar_LoadConfig	understood	int __cdecl(char* name)		tries name, then 'WTF\\%s'; .\ConsoleVar.cpp
@@ -2629,6 +2631,7 @@ address	name	status	signature	reimpl	notes
 0x008178F0	Script_debugstack	named	void __cdecl(void* L)		Lua registration entry "debugstack"; table 0x00a443a8
 0x00817BF0	Script_scrub	named	void __cdecl(void* L)		Lua registration entry "scrub"; table 0x00a443a8
 0x00817C70	Script_strlenutf8	named	void __cdecl(void* L)		Lua registration entry "strlenutf8"; table 0x00a443a8
+0x00817FD0	FrameScript_RegisterNative	understood	void __cdecl(const char* name)		registers one native Lua binding: FUN_0084E280(L), FUN_0084E350(L,name) (strlen + FUN_0084E300=lua_pushlstring), FUN_0084DCC0(L,-2), FUN_0084E970(L,0xFFFFD8EE=LUA_GLOBALSINDEX). The last two are the closure/set-field pair; Ghidra mis-decompiles their arity so they are not identified to API level. Called per entry by FUN_00614FD0. docs/re/hook.md
 0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel
 0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8
 0x0081B720	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00af5848
