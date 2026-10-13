@@ -42,8 +42,33 @@ in that order, which is backwards: a heartbeat from the original client while fa
 
 `time` is the client's millisecond clock, the same one `CMSG_TIME_SYNC_RESP` reports (the original
 uses `OsGetAsyncTimeMs`, time since boot; any monotonic clock works as long as both agree).
-The start/stop details above are not yet compared against the original client walking (see the
-open items).
+
+### Compared with the original client (2026-10-13)
+
+The original was driven through the hook's Lua channel (`MoveForwardStart()`, `JumpOrAscendStart()`,
+`StrafeLeftStart()`, `TurnLeftStart()`, `ToggleRun()`, … — these work from `tools/orig-lua.sh`;
+time a short action with an `OnUpdate` script, the channel itself has up to 200 ms latency) and its
+packets captured. Our stream now matches it; the rules that came out of it:
+
+- **Heartbeats** come 500 ms of client time after the previous movement packet, whatever it was,
+  while moving or falling. **Turning on the spot sends none**: just `START_TURN_*` and `STOP_TURN`
+  (with the new facing).
+- **`fallTime` is sticky**: `MSG_MOVE_JUMP` has 0, packets in the air the time so far, `FALL_LAND`
+  the whole fall (825 ms for a standing jump, i.e. 2 × 7.955547 / 19.2911), and **every later packet
+  keeps that value** until the next fall. At login it is whatever the last fall was.
+- A **standing jump** carries the facing's (cos, sin) and `xySpeed` 0; a running one `xySpeed` 7.
+- **Walking off a ledge sends nothing** at the start of the fall: the next heartbeat (with Falling,
+  zSpeed 0) or `FALL_LAND` reports it.
+- When a key changes on the frame of a jump, the start packet goes first without Falling, then
+  `MSG_MOVE_JUMP`.
+- Releasing a key in the air sends `MSG_MOVE_STOP` with `Falling | 0x4000`: the original keeps its
+  air momentum and marks the stop as pending (AzerothCore: `MOVEMENTFLAG_PENDING_STOP`). Our
+  controller still steers in the air and doesn't send this yet.
+
+Verified end to end on 2026-10-13: the server relayed all 70 packets of a bunny-hopping run from
+`openwow` to the original client watching (`captures/2026-10-13-073557.owpk`), the original drew our
+character where we were, and `openwow` ended with the original's character exactly where the
+original's last packet put it.
 
 ## Server → our mover (needs an ack)
 
@@ -104,9 +129,9 @@ The client doesn't wait for packets to move things (`ow::object::Object::estimat
 
 ## Open items
 
-- Capture the original client walking, strafing, jumping and steering with the mouse, and diff
-  its packet stream against ours (opcode order, `fallTime` on `FALL_LAND`, Falling vs
-  Falling|FallingFar for ledge falls, `SET_FACING` cadence).
+- Mouse steering (`SET_FACING` cadence) and long falls (`FallingFar`, 0x2000) are not compared
+  yet; the Lua channel can't steer with the mouse.
+- Air momentum and the pending-stop flag (above).
 - `CMSG_MOVE_TIME_SKIPPED` (0x2CE): the original sends it every second under Wine (frame hitches);
   we don't.
 - Swimming, flying, transports, vehicles, knockback (`SMSG_MOVE_KNOCK_BACK`), our own mover

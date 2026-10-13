@@ -40,7 +40,7 @@ when a component changes status.
 | World socket: header crypt, SMSG_AUTH_CHALLENGE / CMSG_AUTH_SESSION, addon info | basic | docs/protocol/world.md |
 | Character enum/create/delete | wip | enum done; create/delete not yet |
 | Enter world, update object parsing (create/values/movement/out-of-range) | basic | docs/protocol/update-object.md; field layout extracted from Wow.exe and confirmed against the client's own reader (T-0025) |
-| Movement packets (MSG_MOVE_*, SMSG_MONSTER_MOVE, SMSG_DESTROY_OBJECT) plus interpolation | basic | `ow::net::parseMove`, `MoveInterpolator`, movement builders; owbot counts moves. Sending our own movement is still to do |
+| Movement packets (MSG_MOVE_*, SMSG_MONSTER_MOVE, SMSG_DESTROY_OBJECT, forced moves/acks) | working | docs/protocol/movement.md. Monster move decoded from the client (spline, packed offsets); our MSG_MOVE stream (`ow::client::MovementSender`) matches the original client's packet for packet and the server relays it (T-0058). Mouse-steer cadence, air momentum, swimming/flying/transports to do |
 | `owbot` headless client: logs in, enters world, prints events | basic | answers time sync; tracks objects (`-q` summary) |
 | Warden (module download, RC4, check responses) | — | required eventually; until then disable it on the test server while testing |
 
@@ -55,7 +55,7 @@ when a component changes status.
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes, doodad sets, MLIQ; indoor culling approximated (BSP group lookup hides outdoor scenery); no portal visibility or interior light yet; docs/formats/wmo.md |
 | M2 static then animated (bones, skins, texture animations) | wip | doodads play Stand: GPU skinning, billboards, colour/transparency/uv tracks, .anim files (T-0037); no particles/ribbons, replaceable textures or unit animation state yet; docs/formats/m2.md |
 | Character/creature appearance (skins, hair, geosets, NPC bakes) | wip | CharSections compositing, hair/facial geosets, creature texture variations, baked NPC skins (T-0038); no equipment yet; docs/re/character.md |
-| Offline player (movement, ground following, third-person camera, unit animation) | wip | `openwow --player`: run/walk/backwards/strafe/jump/fall with matching animations and cross-fades; ground from terrain triangles + WMO BSP floors + M2 collision meshes; no wall collision (T-0057) or networking yet (T-0054) |
+| Player (movement, ground following, third-person camera, unit animation) | wip | `openwow --player` offline, `openwow --login` online (T-0058): run/walk/backwards/strafe/jump/fall with matching animations; ground from terrain + WMO BSP floors + M2 collision meshes, never through the terrain; server speeds, root, teleports and map changes; no wall collision (T-0057) |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
 | Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |
@@ -80,8 +80,8 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Object manager, units, players, gameobjects, items, containers | wip | headless store `ow::object` (fields plus movement) |
-| Movement (local plus remote interpolation, splines, transports) | — | |
+| Object manager, units, players, gameobjects, items, containers | wip | `ow::object` (fields plus movement); `openwow --login` draws every unit and player (creature display ids, player appearance bytes, death pose). Gameobjects not drawn yet |
+| Movement (local plus remote interpolation, splines, transports) | wip | remote units follow monster splines and dead-reckon from MSG_MOVE flags and speeds (T-0058); transports, vehicles, the client's catmull-rom evaluator to do |
 | Collision (terrain/WMO/M2), camera, click-to-move | — | |
 | Character models: customisation, equipment, mounts | — | |
 | Spells: casting, auras, cooldowns, visuals (SpellVisualKit) | — | |

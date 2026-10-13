@@ -68,6 +68,12 @@ public:
     bool update();
     const std::string& disconnectReason() const { return m_disconnectReason; }
 
+    // Asks the server to log the character out (CMSG_LOGOUT_REQUEST, as the original does on quit)
+    // and waits up to `wait` for SMSG_LOGOUT_COMPLETE. Outside rest areas the server answers with a
+    // 20 s countdown; we don't wait for that, and AzerothCore then keeps the character in the world
+    // for a while after the connection closes (docs/re/server-quirks.md). True if it completed.
+    bool logout(std::chrono::milliseconds wait = std::chrono::milliseconds(1500));
+
     // A teleport or map change waiting to be applied by the app.
     std::optional<Teleport> takeTeleport();
     // Sends MSG_MOVE_WORLDPORT_ACK after a Teleport with newMap has been loaded.
@@ -118,6 +124,7 @@ private:
     std::string m_threadError; // guarded by m_inboxMutex
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_disconnected{false};
+    bool m_loggedOut = false;
     std::string m_disconnectReason;
     std::thread m_thread; // last: joined in the destructor before anything above goes away
 

@@ -15,6 +15,9 @@ using namespace net::opcode;
 inline constexpr std::uint32_t SMSG_NEW_WORLD = 0x03E;
 inline constexpr std::uint32_t SMSG_TRANSFER_PENDING = 0x03F;
 inline constexpr std::uint32_t SMSG_CHARACTER_LOGIN_FAILED = 0x041;
+inline constexpr std::uint32_t CMSG_LOGOUT_REQUEST = 0x04B;
+inline constexpr std::uint32_t SMSG_LOGOUT_RESPONSE = 0x04C;
+inline constexpr std::uint32_t SMSG_LOGOUT_COMPLETE = 0x04D;
 inline constexpr std::uint32_t MSG_MOVE_SET_RUN_SPEED = 0x0CD;
 inline constexpr std::uint32_t MSG_MOVE_SET_RUN_BACK_SPEED = 0x0CF;
 inline constexpr std::uint32_t MSG_MOVE_SET_WALK_SPEED = 0x0D1;
@@ -259,6 +262,13 @@ void Session::handle(const net::WorldPacket& p) {
         if (!forced || !forced->movement) return fail("teleport", forced ? "no movement" : forced.error());
         m_teleport = Teleport{m_mapId, forced->movement->position, forced->movement->orientation, false};
         send(MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, t));
+    } else if (op == SMSG_LOGOUT_RESPONSE) {
+        net::ByteReader r(p.payload);
+        const auto reason = r.getOr<std::uint32_t>(0);
+        const auto instant = r.getOr<std::uint8_t>(0);
+        log::debug("session: logout response {} (instant {})", reason, instant);
+    } else if (op == SMSG_LOGOUT_COMPLETE) {
+        m_loggedOut = true;
     } else if (op == SMSG_TRANSFER_PENDING) {
         log::info("session: map transfer pending");
     } else if (op == SMSG_NEW_WORLD) {
@@ -299,6 +309,18 @@ void Session::handle(const net::WorldPacket& p) {
         if (!r.ok()) return fail("speed", "truncated");
         if (auto* o = m_objects.find(guid)) o->setSpeed(static_cast<std::size_t>(index), speed);
     }
+}
+
+bool Session::logout(std::chrono::milliseconds wait) {
+    if (m_disconnected) return false;
+    send(opcode::CMSG_LOGOUT_REQUEST);
+    const auto deadline = std::chrono::steady_clock::now() + wait;
+    while (!m_loggedOut && !m_disconnected && std::chrono::steady_clock::now() < deadline) {
+        update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    log::info("session: {}", m_loggedOut ? "logged out" : "logout not instant here; closing anyway");
+    return m_loggedOut;
 }
 
 std::optional<Teleport> Session::takeTeleport() { return std::exchange(m_teleport, std::nullopt); }

@@ -74,11 +74,33 @@ than 200 yards beyond that are dropped. Screenshots stay deterministic as long a
 
 Exit code 3 = Vulkan validation issues (debug builds validate by default). RenderDoc is installed (`qrenderdoc`).
 
+## Playing online (openwow --login)
+
+```sh
+tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --server HOST[:PORT], --realm NAME
+    # same controls as the offline player; -v logs every 2 s the object count and each other player's
+    # estimated position. --autorun/--autojump [--autorun-delay S] and --capture FILE.owpk for automation.
+```
+
+Test accounts: `openwow`/`openwow` (GM 3, character **Owbot**) and `owtest`/`owtest` (character **Owtwo**,
+human warrior, made with `owbot --create`). Two accounts let the original client watch `openwow`: log the
+original in as Owbot (see below), put both characters together with `tools/server.sh cmd "tele name <char>
+NorthshireValley"` (works offline too), then compare what each side draws and what the original's capture
+received (`MSG_MOVE_*` with Owtwo's GUID 0x3EB). Drive the original's own movement with
+`tools/orig-lua.sh 'MoveForwardStart()'` etc. (docs/protocol/movement.md).
+
+On exit openwow asks for a logout, but outside rest areas that is a 20 s countdown it doesn't wait for, and
+AzerothCore keeps a disconnected character in the world for a while (docs/re/server-quirks.md); logging in
+again attaches to it. A character that died (`pinfo <name>` says "Alive ?: No") comes back with
+`tools/server.sh cmd "revive <name>"`.
+
 ## Native headless client (owbot)
 
 ```sh
 build/debug/src/tools/owbot/owbot --user openwow --pass openwow                      # list characters
 build/debug/src/tools/owbot/owbot --user openwow --pass openwow --enter Owbot --seconds 20 --capture captures/owbot.owpk
+build/debug/src/tools/owbot/owbot --user owtest --pass owtest --create Newname          # make a test character
 build/debug/src/tools/owtool/owtool auth --user openwow --pass openwow               # logon server only
 ```
 

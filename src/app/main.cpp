@@ -408,10 +408,17 @@ int main(int argc, char** argv) {
         if (now - lastReport >= std::chrono::seconds(2)) {
             const double secs = std::chrono::duration<double>(now - lastReport).count();
             ow::log::debug("{:.1f} fps", framesSinceReport / secs);
-            if (session)
+            if (session) {
                 ow::log::debug("online: {} objects, {} units shown, {} packets in, {} out ({} moves)",
                                session->objects().size(), units.count(), session->stats().received,
                                session->stats().sent, session->stats().moveSent);
+                session->objects().forEach([&](const ow::object::Object& o) {
+                    if (o.type() != ow::net::ObjectTypeId::Player || o.guid() == session->playerGuid()) return;
+                    const auto est = o.estimate(session->now());
+                    ow::log::debug("  player {:#x} at ({:.2f}, {:.2f}, {:.2f}) facing {:.3f}{}", o.guid(), est.position.x,
+                                   est.position.y, est.position.z, est.orientation, est.moving ? " moving" : "");
+                });
+            }
             if (player)
                 ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}", player->position().x,
                                player->position().y, player->position().z, glm::degrees(player->orientation()),
@@ -421,6 +428,7 @@ int main(int argc, char** argv) {
         }
         if (maxFrames && (*renderer)->frameIndex() >= *maxFrames) running = false;
     }
+    if (session) session->logout();
     if (stats && !frameTimes.empty()) {
         std::vector<float> sorted = frameTimes;
         std::ranges::sort(sorted);

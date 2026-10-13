@@ -79,7 +79,8 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         emit(d > 0 ? MSG_MOVE_START_STRAFE_LEFT : d < 0 ? MSG_MOVE_START_STRAFE_RIGHT : MSG_MOVE_STOP_STRAFE);
     if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight))
         emit(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN);
-    if (!p.airborne && s.airborne) emitAs(s.jumped ? MSG_MOVE_JUMP : MSG_MOVE_HEARTBEAT, s); // a ledge: just falling
+    // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
+    if (!p.airborne && s.airborne && s.jumped) emitAs(MSG_MOVE_JUMP, s);
 
     if (out.size() == before) {
         // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
