@@ -1,8 +1,9 @@
 #pragma once
 
-// A logged-in game session: logon, realm, character, enter world, then the in-world packet
-// traffic. Received packets are read on a network thread (as the original's WowConnection does)
-// and handled on the main thread in update(), which keeps the object manager current and
+// A game session: logon, realm, character list, enter world, then the in-world packet traffic.
+// login() does all of it for the client; tools can take the steps one at a time
+// (connect -> characters / createCharacter -> enterWorld). Received packets are read on a network thread (as the
+// original's WowConnection does) and handled on the main thread in update(), which keeps the object manager current and
 // answers what the server expects answered (time sync, pings, movement acks).
 // Protocol notes: docs/protocol/world.md, docs/protocol/movement.md.
 
@@ -17,10 +18,13 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <flat_map>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -47,8 +51,19 @@ struct Teleport {
 
 class Session {
 public:
-    // Blocks until we are in the world (SMSG_LOGIN_VERIFY_WORLD) or something fails.
+    // Blocks until we are in the world (SMSG_LOGIN_VERIFY_WORLD) or something fails: connect(), then
+    // enterWorld() with options.character (or the first character).
     static std::expected<std::unique_ptr<Session>, std::string> login(const LoginOptions& options);
+
+    // The steps of login(), for tools. connect() stops at character select (options.character unused).
+    static std::expected<std::unique_ptr<Session>, std::string> connect(const LoginOptions& options);
+    // Character select only (before enterWorld).
+    std::expected<std::vector<net::CharacterInfo>, std::string> characters();
+    std::expected<void, std::string> createCharacter(const net::NewCharacter& character);
+    // Logs `name` in (case-insensitive) and blocks until the world is verified; then the network thread
+    // starts and update() takes over.
+    std::expected<void, std::string> enterWorld(std::string_view name);
+
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
@@ -95,13 +110,39 @@ public:
     };
     const Stats& stats() const { return m_stats; }
 
+    // Called from update() for every received packet, before it is handled (tools, logging).
+    using PacketObserver = std::function<void(const net::WorldPacket&)>;
+    void setPacketObserver(PacketObserver observer) { m_observer = std::move(observer); }
+
 private:
-    Session() = default;
+    explicit Session(std::chrono::milliseconds timeout) : m_timeout(timeout) {}
+    std::expected<net::WorldPacket, std::string> receiveUntil(std::uint32_t opcode,
+                                                              std::vector<net::WorldPacket>* others = nullptr);
     void startReceiving();
     void receiveLoop();
-    void handle(const net::WorldPacket& packet);
     void send(std::uint32_t opcode, std::span<const std::uint8_t> payload = {});
 
+    // Packet handlers, dispatched by opcode through handlers() (like the client's own
+    // NetClient::SetMessageHandler table). `now` is the client clock when handling started.
+    using Handler = void (Session::*)(const net::WorldPacket& packet, std::uint32_t now);
+    static const std::flat_map<std::uint32_t, Handler>& handlers();
+    void handle(const net::WorldPacket& packet);
+    void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
+    void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
+    void onMove(const net::WorldPacket& p, std::uint32_t now);
+    void onMonsterMove(const net::WorldPacket& p, std::uint32_t now);
+    void onDestroyObject(const net::WorldPacket& p, std::uint32_t now);
+    void onTimeSync(const net::WorldPacket& p, std::uint32_t now);
+    void onTeleport(const net::WorldPacket& p, std::uint32_t now);
+    void onLogoutResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onLogoutComplete(const net::WorldPacket& p, std::uint32_t now);
+    void onTransferPending(const net::WorldPacket& p, std::uint32_t now);
+    void onNewWorld(const net::WorldPacket& p, std::uint32_t now);
+    void onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now);
+    void onForcedRoot(const net::WorldPacket& p, std::uint32_t now);
+    void onUnitSpeed(const net::WorldPacket& p, std::uint32_t now);
+
+    std::chrono::milliseconds m_timeout;
     std::optional<net::WorldSession> m_world;
     net::CharacterInfo m_character;
     std::uint32_t m_mapId = 0;
@@ -126,9 +167,9 @@ private:
     std::atomic<bool> m_disconnected{false};
     bool m_loggedOut = false;
     std::string m_disconnectReason;
-    std::thread m_thread; // last: joined in the destructor before anything above goes away
-
     Stats m_stats;
+    PacketObserver m_observer;
+    std::thread m_thread; // last: joined in the destructor before anything above goes away
 };
 
 } // namespace ow::client

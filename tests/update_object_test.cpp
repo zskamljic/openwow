@@ -4,6 +4,9 @@
 #include "ow/object/object_manager.hpp"
 
 #include <doctest/doctest.h>
+#include <zlib.h>
+
+#include <cstring>
 
 using namespace ow::net;
 
@@ -49,4 +52,38 @@ TEST_CASE("update object: trailing bytes are an error") {
     ow::core::ByteWriter w;
     w.put(std::uint32_t{0}).put(std::uint8_t{0xAA});
     CHECK_FALSE(parseUpdateObject(w.data()).has_value());
+}
+
+TEST_CASE("update object: parseUpdatePacket takes either opcode") {
+    // One OUT_OF_RANGE block, guid 0x99.
+    ow::core::ByteWriter w;
+    w.put(std::uint32_t{1}).put(std::uint8_t{4}).put(std::uint32_t{1}).put(std::uint8_t{0x01}).put(std::uint8_t{0x99});
+    const auto& raw = w.data();
+
+    auto plain = parseUpdatePacket(opcode::SMSG_UPDATE_OBJECT, raw);
+    REQUIRE(plain.has_value());
+    CHECK((*plain)[0].guids == std::vector<std::uint64_t>{0x99});
+
+    // SMSG_COMPRESSED_UPDATE_OBJECT: u32 inflated size, then zlib.
+    uLongf size = compressBound(static_cast<uLong>(raw.size()));
+    std::vector<std::uint8_t> packed(4 + size);
+    const auto rawSize = static_cast<std::uint32_t>(raw.size());
+    std::memcpy(packed.data(), &rawSize, 4);
+    REQUIRE(compress2(packed.data() + 4, &size, raw.data(), static_cast<uLong>(raw.size()), Z_DEFAULT_COMPRESSION) ==
+            Z_OK);
+    packed.resize(4 + size);
+    auto inflated = parseUpdatePacket(opcode::SMSG_COMPRESSED_UPDATE_OBJECT, packed);
+    REQUIRE(inflated.has_value());
+    CHECK((*inflated)[0].guids == std::vector<std::uint64_t>{0x99});
+
+    // The plain opcode doesn't inflate: a compressed payload is a parse error, not a crash.
+    CHECK_FALSE(parseUpdatePacket(opcode::SMSG_UPDATE_OBJECT, packed).has_value());
+}
+
+TEST_CASE("opcodes: the move list is the handler table's, by name") {
+    CHECK(opcode::kMoveOpcodes.size() == 37); // registrations of NetClient_HandleMove @ 0x00741B60
+    CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_HEARTBEAT));
+    CHECK(opcode::isMoveOpcode(opcode::MSG_MOVE_GRAVITY_CHNG));
+    CHECK_FALSE(opcode::isMoveOpcode(opcode::MSG_MOVE_TELEPORT_ACK));
+    static_assert(opcode::isMoveOpcode(opcode::MSG_MOVE_JUMP)); // usable at compile time
 }

@@ -1,5 +1,7 @@
 #include "ow/net/update_object.hpp"
 
+#include "ow/net/opcodes.hpp"
+
 #include "ow/core/bytes.hpp"
 
 #include <zlib.h>
@@ -189,6 +191,14 @@ std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::s
     const int rc = uncompress(out.data(), &destLen, payload.data() + 4, static_cast<uLong>(payload.size() - 4));
     if (rc != Z_OK || destLen != size) return std::unexpected(std::format("zlib inflate failed ({})", rc));
     return out;
+}
+
+std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint32_t op,
+                                                                       std::span<const std::uint8_t> payload) {
+    if (op != opcode::SMSG_COMPRESSED_UPDATE_OBJECT) return parseUpdateObject(payload);
+    auto inflated = inflateUpdateObject(payload);
+    if (!inflated) return std::unexpected(std::format("inflate: {}", inflated.error()));
+    return parseUpdateObject(*inflated);
 }
 
 } // namespace ow::net

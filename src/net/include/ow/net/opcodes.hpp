@@ -1,0 +1,148 @@
+#pragma once
+
+// Every world-protocol opcode the code refers to, in one place (3.3.5a build 12340). Server-to-client
+// handlers and their addresses are in docs/protocol/opcodes.md (extracted from Wow.exe); add a
+// constant here, not next to the code that uses it.
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+
+namespace ow::net::opcode {
+
+inline constexpr std::uint32_t CMSG_CHAR_CREATE = 0x036;
+inline constexpr std::uint32_t CMSG_CHAR_ENUM = 0x037;
+inline constexpr std::uint32_t SMSG_CHAR_CREATE = 0x03A;
+inline constexpr std::uint32_t SMSG_CHAR_ENUM = 0x03B;
+inline constexpr std::uint32_t CMSG_PLAYER_LOGIN = 0x03D;
+inline constexpr std::uint32_t SMSG_NEW_WORLD = 0x03E;
+inline constexpr std::uint32_t SMSG_TRANSFER_PENDING = 0x03F;
+inline constexpr std::uint32_t SMSG_CHARACTER_LOGIN_FAILED = 0x041;
+inline constexpr std::uint32_t CMSG_LOGOUT_REQUEST = 0x04B;
+inline constexpr std::uint32_t SMSG_LOGOUT_RESPONSE = 0x04C;
+inline constexpr std::uint32_t SMSG_LOGOUT_COMPLETE = 0x04D;
+inline constexpr std::uint32_t SMSG_UPDATE_OBJECT = 0x0A9;
+inline constexpr std::uint32_t SMSG_DESTROY_OBJECT = 0x0AA;
+inline constexpr std::uint32_t MSG_MOVE_START_FORWARD = 0x0B5;
+inline constexpr std::uint32_t MSG_MOVE_START_BACKWARD = 0x0B6;
+inline constexpr std::uint32_t MSG_MOVE_STOP = 0x0B7;
+inline constexpr std::uint32_t MSG_MOVE_START_STRAFE_LEFT = 0x0B8;
+inline constexpr std::uint32_t MSG_MOVE_START_STRAFE_RIGHT = 0x0B9;
+inline constexpr std::uint32_t MSG_MOVE_STOP_STRAFE = 0x0BA;
+inline constexpr std::uint32_t MSG_MOVE_JUMP = 0x0BB;
+inline constexpr std::uint32_t MSG_MOVE_START_TURN_LEFT = 0x0BC;
+inline constexpr std::uint32_t MSG_MOVE_START_TURN_RIGHT = 0x0BD;
+inline constexpr std::uint32_t MSG_MOVE_STOP_TURN = 0x0BE;
+inline constexpr std::uint32_t MSG_MOVE_START_PITCH_UP = 0x0BF;
+inline constexpr std::uint32_t MSG_MOVE_START_PITCH_DOWN = 0x0C0;
+inline constexpr std::uint32_t MSG_MOVE_STOP_PITCH = 0x0C1;
+inline constexpr std::uint32_t MSG_MOVE_SET_RUN_MODE = 0x0C2;
+inline constexpr std::uint32_t MSG_MOVE_SET_WALK_MODE = 0x0C3;
+inline constexpr std::uint32_t MSG_MOVE_TELEPORT = 0x0C5;
+inline constexpr std::uint32_t MSG_MOVE_TELEPORT_ACK = 0x0C7;
+inline constexpr std::uint32_t MSG_MOVE_FALL_LAND = 0x0C9;
+inline constexpr std::uint32_t MSG_MOVE_START_SWIM = 0x0CA;
+inline constexpr std::uint32_t MSG_MOVE_STOP_SWIM = 0x0CB;
+inline constexpr std::uint32_t MSG_MOVE_SET_RUN_SPEED = 0x0CD;
+inline constexpr std::uint32_t MSG_MOVE_SET_RUN_BACK_SPEED = 0x0CF;
+inline constexpr std::uint32_t MSG_MOVE_SET_WALK_SPEED = 0x0D1;
+inline constexpr std::uint32_t MSG_MOVE_SET_SWIM_SPEED = 0x0D3;
+inline constexpr std::uint32_t MSG_MOVE_SET_SWIM_BACK_SPEED = 0x0D5;
+inline constexpr std::uint32_t MSG_MOVE_SET_TURN_RATE = 0x0D8;
+inline constexpr std::uint32_t MSG_MOVE_TOGGLE_COLLISION_CHEAT = 0x0D9;
+inline constexpr std::uint32_t MSG_MOVE_SET_FACING = 0x0DA;
+inline constexpr std::uint32_t MSG_MOVE_SET_PITCH = 0x0DB;
+inline constexpr std::uint32_t MSG_MOVE_WORLDPORT_ACK = 0x0DC;
+inline constexpr std::uint32_t SMSG_MONSTER_MOVE = 0x0DD;
+inline constexpr std::uint32_t SMSG_FORCE_RUN_SPEED_CHANGE = 0x0E2;
+inline constexpr std::uint32_t CMSG_FORCE_RUN_SPEED_CHANGE_ACK = 0x0E3;
+inline constexpr std::uint32_t SMSG_FORCE_RUN_BACK_SPEED_CHANGE = 0x0E4;
+inline constexpr std::uint32_t CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK = 0x0E5;
+inline constexpr std::uint32_t SMSG_FORCE_SWIM_SPEED_CHANGE = 0x0E6;
+inline constexpr std::uint32_t CMSG_FORCE_SWIM_SPEED_CHANGE_ACK = 0x0E7;
+inline constexpr std::uint32_t SMSG_FORCE_MOVE_ROOT = 0x0E8;
+inline constexpr std::uint32_t CMSG_FORCE_MOVE_ROOT_ACK = 0x0E9;
+inline constexpr std::uint32_t SMSG_FORCE_MOVE_UNROOT = 0x0EA;
+inline constexpr std::uint32_t CMSG_FORCE_MOVE_UNROOT_ACK = 0x0EB;
+inline constexpr std::uint32_t MSG_MOVE_ROOT = 0x0EC;
+inline constexpr std::uint32_t MSG_MOVE_UNROOT = 0x0ED;
+inline constexpr std::uint32_t MSG_MOVE_HEARTBEAT = 0x0EE;
+inline constexpr std::uint32_t MSG_MOVE_KNOCK_BACK = 0x0F1;
+inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
+inline constexpr std::uint32_t CMSG_PING = 0x1DC;
+inline constexpr std::uint32_t SMSG_PONG = 0x1DD;
+inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;
+inline constexpr std::uint32_t CMSG_AUTH_SESSION = 0x1ED;
+inline constexpr std::uint32_t SMSG_AUTH_RESPONSE = 0x1EE;
+inline constexpr std::uint32_t SMSG_COMPRESSED_UPDATE_OBJECT = 0x1F6;
+inline constexpr std::uint32_t SMSG_LOGIN_VERIFY_WORLD = 0x236;
+inline constexpr std::uint32_t SMSG_MONSTER_MOVE_TRANSPORT = 0x2AE;
+inline constexpr std::uint32_t MSG_MOVE_FEATHER_FALL = 0x2B0;
+inline constexpr std::uint32_t MSG_MOVE_WATER_WALK = 0x2B1;
+inline constexpr std::uint32_t SMSG_FORCE_WALK_SPEED_CHANGE = 0x2DA;
+inline constexpr std::uint32_t CMSG_FORCE_WALK_SPEED_CHANGE_ACK = 0x2DB;
+inline constexpr std::uint32_t SMSG_WARDEN_DATA = 0x2E6;
+inline constexpr std::uint32_t SMSG_ADDON_INFO = 0x2EF;
+inline constexpr std::uint32_t SMSG_SPLINE_SET_RUN_SPEED = 0x2FE;
+inline constexpr std::uint32_t SMSG_SPLINE_SET_RUN_BACK_SPEED = 0x2FF;
+inline constexpr std::uint32_t SMSG_SPLINE_SET_SWIM_SPEED = 0x300;
+inline constexpr std::uint32_t SMSG_SPLINE_SET_WALK_SPEED = 0x301;
+inline constexpr std::uint32_t SMSG_SPLINE_SET_SWIM_BACK_SPEED = 0x302;
+inline constexpr std::uint32_t SMSG_SPLINE_SET_TURN_RATE = 0x303;
+inline constexpr std::uint32_t MSG_MOVE_TIME_SKIPPED = 0x319;
+inline constexpr std::uint32_t MSG_MOVE_START_SWIM_CHEAT = 0x341;
+inline constexpr std::uint32_t MSG_MOVE_STOP_SWIM_CHEAT = 0x342;
+inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY = 0x34A;
+inline constexpr std::uint32_t MSG_MOVE_START_ASCEND = 0x359;
+inline constexpr std::uint32_t MSG_MOVE_STOP_ASCEND = 0x35A;
+inline constexpr std::uint32_t SMSG_TIME_SYNC_REQ = 0x390;
+inline constexpr std::uint32_t CMSG_TIME_SYNC_RESP = 0x391;
+inline constexpr std::uint32_t MSG_MOVE_START_DESCEND = 0x3A7;
+inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_FLY = 0x3AD;
+inline constexpr std::uint32_t MSG_MOVE_GRAVITY_CHNG = 0x4D2;
+
+// Every opcode the client registers with NetClient_HandleMove @ 0x00741B60: its payload is a
+// packed GUID plus a MovementInfo (docs/protocol/movement.md).
+inline constexpr std::array kMoveOpcodes{
+    MSG_MOVE_START_FORWARD,
+    MSG_MOVE_START_BACKWARD,
+    MSG_MOVE_STOP,
+    MSG_MOVE_START_STRAFE_LEFT,
+    MSG_MOVE_START_STRAFE_RIGHT,
+    MSG_MOVE_STOP_STRAFE,
+    MSG_MOVE_JUMP,
+    MSG_MOVE_START_TURN_LEFT,
+    MSG_MOVE_START_TURN_RIGHT,
+    MSG_MOVE_STOP_TURN,
+    MSG_MOVE_START_PITCH_UP,
+    MSG_MOVE_START_PITCH_DOWN,
+    MSG_MOVE_STOP_PITCH,
+    MSG_MOVE_SET_RUN_MODE,
+    MSG_MOVE_SET_WALK_MODE,
+    MSG_MOVE_TELEPORT,
+    MSG_MOVE_FALL_LAND,
+    MSG_MOVE_START_SWIM,
+    MSG_MOVE_STOP_SWIM,
+    MSG_MOVE_TOGGLE_COLLISION_CHEAT,
+    MSG_MOVE_SET_FACING,
+    MSG_MOVE_SET_PITCH,
+    MSG_MOVE_ROOT,
+    MSG_MOVE_UNROOT,
+    MSG_MOVE_HEARTBEAT,
+    MSG_MOVE_KNOCK_BACK,
+    MSG_MOVE_HOVER,
+    MSG_MOVE_FEATHER_FALL,
+    MSG_MOVE_WATER_WALK,
+    MSG_MOVE_START_SWIM_CHEAT,
+    MSG_MOVE_STOP_SWIM_CHEAT,
+    MSG_MOVE_UPDATE_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY,
+    MSG_MOVE_START_ASCEND,
+    MSG_MOVE_STOP_ASCEND,
+    MSG_MOVE_START_DESCEND,
+    MSG_MOVE_UPDATE_CAN_FLY,
+    MSG_MOVE_GRAVITY_CHNG,
+};
+
+[[nodiscard]] constexpr bool isMoveOpcode(std::uint32_t op) noexcept { return std::ranges::contains(kMoveOpcodes, op); }
+
+} // namespace ow::net::opcode

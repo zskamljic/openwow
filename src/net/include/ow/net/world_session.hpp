@@ -5,6 +5,7 @@
 
 #include "ow/net/capture.hpp"
 #include "ow/net/crypto.hpp"
+#include "ow/net/opcodes.hpp"
 #include "ow/net/srp6.hpp"
 #include "ow/net/tcp.hpp"
 
@@ -24,25 +25,6 @@ struct WorldPacket {
     std::uint32_t opcode = 0;
     std::vector<std::uint8_t> payload;
 };
-
-// Opcodes the session layer itself needs (values from the 3.3.5a protocol).
-namespace opcode {
-inline constexpr std::uint32_t CMSG_CHAR_ENUM = 0x037;
-inline constexpr std::uint32_t SMSG_CHAR_ENUM = 0x03B;
-inline constexpr std::uint32_t CMSG_PLAYER_LOGIN = 0x03D;
-inline constexpr std::uint32_t SMSG_UPDATE_OBJECT = 0x0A9;
-inline constexpr std::uint32_t SMSG_COMPRESSED_UPDATE_OBJECT = 0x1F6;
-inline constexpr std::uint32_t CMSG_PING = 0x1DC;
-inline constexpr std::uint32_t SMSG_PONG = 0x1DD;
-inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;
-inline constexpr std::uint32_t CMSG_AUTH_SESSION = 0x1ED;
-inline constexpr std::uint32_t SMSG_AUTH_RESPONSE = 0x1EE;
-inline constexpr std::uint32_t SMSG_LOGIN_VERIFY_WORLD = 0x236;
-inline constexpr std::uint32_t SMSG_WARDEN_DATA = 0x2E6;
-inline constexpr std::uint32_t SMSG_ADDON_INFO = 0x2EF;
-inline constexpr std::uint32_t SMSG_TIME_SYNC_REQ = 0x390;
-inline constexpr std::uint32_t CMSG_TIME_SYNC_RESP = 0x391;
-} // namespace opcode
 
 // SMSG_AUTH_RESPONSE result codes used here.
 inline constexpr std::uint8_t kAuthOk = 0x0C;

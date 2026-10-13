@@ -21,6 +21,7 @@
 #include "ow/db/dbc.hpp"
 #include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
+#include "ow/net/opcodes.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -97,28 +98,17 @@ int runPktUpdates(const std::string& path) {
         ow::log::error("{}", capture.error());
         return 1;
     }
-    constexpr std::uint32_t kUpdate = 0x0A9, kCompressed = 0x1F6;
+    namespace op = ow::net::opcode;
     ow::object::ObjectManager objects;
     std::size_t packets = 0, blocks = 0, failures = 0;
     for (const auto& p : capture->packets) {
-        if (p.direction != ow::net::Direction::ServerToClient || (p.opcode != kUpdate && p.opcode != kCompressed))
+        if (p.direction != ow::net::Direction::ServerToClient ||
+            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT))
             continue;
         ++packets;
-        std::vector<std::uint8_t> inflated;
-        std::span<const std::uint8_t> payload = p.payload;
-        if (p.opcode == kCompressed) {
-            auto raw = ow::net::inflateUpdateObject(p.payload);
-            if (!raw) {
-                std::println("{:>9.3f}s inflate failed: {}", p.timeMs / 1000.0, raw.error());
-                ++failures;
-                continue;
-            }
-            inflated = std::move(*raw);
-            payload = inflated;
-        }
-        auto parsed = ow::net::parseUpdateObject(payload);
+        auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
         if (!parsed) {
-            std::println("{:>9.3f}s parse failed ({} bytes): {}", p.timeMs / 1000.0, payload.size(), parsed.error());
+            std::println("{:>9.3f}s parse failed ({} bytes): {}", p.timeMs / 1000.0, p.payload.size(), parsed.error());
             ++failures;
             continue;
         }

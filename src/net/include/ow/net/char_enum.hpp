@@ -35,4 +35,14 @@ struct CharacterInfo {
 
 std::expected<std::vector<CharacterInfo>, std::string> parseCharEnum(std::span<const std::uint8_t> payload);
 
+// CMSG_CHAR_CREATE: name, then race, class, gender, skin, face, hair style, hair colour, facial hair, outfit.
+struct NewCharacter {
+    std::string name;
+    std::uint8_t race = 1, cls = 1, gender = 0; // human warrior, male
+    std::uint8_t skin = 0, face = 0, hairStyle = 0, hairColor = 0, facialHair = 0, outfit = 0;
+};
+std::vector<std::uint8_t> buildCharCreate(const NewCharacter& c);
+// SMSG_CHAR_CREATE carries one result byte; this is success.
+inline constexpr std::uint8_t kCharCreateSuccess = 0x2F;
+
 } // namespace ow::net

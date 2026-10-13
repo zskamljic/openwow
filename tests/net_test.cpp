@@ -1,4 +1,5 @@
 #include "ow/core/bytes.hpp"
+#include "ow/net/char_enum.hpp"
 #include "ow/net/crypto.hpp"
 #include "ow/net/srp6.hpp"
 
@@ -107,4 +108,12 @@ TEST_CASE("net: HMAC-SHA1 known answer (RFC 2202 case 2)") {
     const Sha1Digest expected = {0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
                                  0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79};
     CHECK(mac == expected);
+}
+
+TEST_CASE("net: CMSG_CHAR_CREATE layout") {
+    // As owbot sent it when it created the test character Owtwo (server answered 0x2F, success).
+    const std::vector<std::uint8_t> expected = {'O', 'w', 't', 'w', 'o', 0, 1, 1, 0, 0, 0, 0, 0, 0, 0};
+    CHECK(ow::net::buildCharCreate({.name = "Owtwo"}) == expected);
+    const auto troll = ow::net::buildCharCreate({.name = "X", .race = 8, .cls = 3, .gender = 1, .outfit = 0});
+    CHECK(troll == std::vector<std::uint8_t>{'X', 0, 8, 3, 1, 0, 0, 0, 0, 0, 0});
 }

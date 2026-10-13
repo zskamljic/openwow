@@ -165,6 +165,10 @@ std::uint64_t readPackedGuid(core::ByteReader& r);
 MovementInfo readMovementInfo(core::ByteReader& r);
 SplineInfo readSpline(core::ByteReader& r);
 
+// Parses either update packet: SMSG_UPDATE_OBJECT as is, SMSG_COMPRESSED_UPDATE_OBJECT inflated first.
+std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint32_t opcode,
+                                                                       std::span<const std::uint8_t> payload);
+
 // Inflates an SMSG_COMPRESSED_UPDATE_OBJECT payload (u32 size + zlib) into an UPDATE_OBJECT payload.
 std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::span<const std::uint8_t> payload);
 

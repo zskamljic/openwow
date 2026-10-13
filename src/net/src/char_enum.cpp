@@ -49,4 +49,13 @@ std::expected<std::vector<CharacterInfo>, std::string> parseCharEnum(std::span<c
     return out;
 }
 
+std::vector<std::uint8_t> buildCharCreate(const NewCharacter& c) {
+    core::ByteWriter w;
+    w.cstring(c.name);
+    for (const std::uint8_t b :
+         {c.race, c.cls, c.gender, c.skin, c.face, c.hairStyle, c.hairColor, c.facialHair, c.outfit})
+        w.put(b);
+    return std::move(w).data();
+}
+
 } // namespace ow::net

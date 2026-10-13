@@ -11,37 +11,12 @@
 
 namespace ow::client {
 
-namespace opcode {
-using namespace net::opcode;
-inline constexpr std::uint32_t SMSG_NEW_WORLD = 0x03E;
-inline constexpr std::uint32_t SMSG_TRANSFER_PENDING = 0x03F;
-inline constexpr std::uint32_t SMSG_CHARACTER_LOGIN_FAILED = 0x041;
-inline constexpr std::uint32_t CMSG_LOGOUT_REQUEST = 0x04B;
-inline constexpr std::uint32_t SMSG_LOGOUT_RESPONSE = 0x04C;
-inline constexpr std::uint32_t SMSG_LOGOUT_COMPLETE = 0x04D;
-inline constexpr std::uint32_t MSG_MOVE_SET_RUN_SPEED = 0x0CD;
-inline constexpr std::uint32_t MSG_MOVE_SET_RUN_BACK_SPEED = 0x0CF;
-inline constexpr std::uint32_t MSG_MOVE_SET_WALK_SPEED = 0x0D1;
-inline constexpr std::uint32_t MSG_MOVE_SET_SWIM_SPEED = 0x0D3;
-inline constexpr std::uint32_t MSG_MOVE_SET_SWIM_BACK_SPEED = 0x0D5;
-inline constexpr std::uint32_t MSG_MOVE_SET_TURN_RATE = 0x0D8;
-inline constexpr std::uint32_t SMSG_FORCE_MOVE_ROOT = 0x0E8;
-inline constexpr std::uint32_t CMSG_FORCE_MOVE_ROOT_ACK = 0x0E9;
-inline constexpr std::uint32_t SMSG_FORCE_MOVE_UNROOT = 0x0EA;
-inline constexpr std::uint32_t CMSG_FORCE_MOVE_UNROOT_ACK = 0x0EB;
-inline constexpr std::uint32_t SMSG_SPLINE_SET_RUN_SPEED = 0x2FE;
-inline constexpr std::uint32_t SMSG_SPLINE_SET_RUN_BACK_SPEED = 0x2FF;
-inline constexpr std::uint32_t SMSG_SPLINE_SET_SWIM_SPEED = 0x300;
-inline constexpr std::uint32_t SMSG_SPLINE_SET_WALK_SPEED = 0x301;
-inline constexpr std::uint32_t SMSG_SPLINE_SET_SWIM_BACK_SPEED = 0x302;
-inline constexpr std::uint32_t SMSG_SPLINE_SET_TURN_RATE = 0x303;
-} // namespace opcode
+namespace opcode = net::opcode;
 
 namespace {
 
 constexpr std::uint32_t kPingIntervalMs = 30'000;
 
-// Index into the nine MovementBlock speeds for a speed-change opcode, or -1.
 // Which speed a speed-change opcode refers to, as a member pointer rather than an index:
 // `speedChange(op)` returns a `float MoveSpeeds::*` or nullopt. The field is then named at the
 // call site (`m_moverSpeeds.*field`) and a wrong index cannot be written at all.
@@ -68,40 +43,34 @@ std::optional<float net::MoveSpeeds::*> speedChange(std::uint32_t op) {
     }
 }
 
+// The acknowledgement of a forced speed change (only the four the handler table registers).
 std::uint32_t speedAckOpcode(std::uint32_t op) {
     using namespace opcode;
     switch (op) {
     case SMSG_FORCE_WALK_SPEED_CHANGE: return CMSG_FORCE_WALK_SPEED_CHANGE_ACK;
     case SMSG_FORCE_RUN_SPEED_CHANGE: return CMSG_FORCE_RUN_SPEED_CHANGE_ACK;
     case SMSG_FORCE_RUN_BACK_SPEED_CHANGE: return CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK;
-    case SMSG_FORCE_SWIM_SPEED_CHANGE: return CMSG_FORCE_SWIM_SPEED_CHANGE_ACK;
-    default: return 0;
+    default: return CMSG_FORCE_SWIM_SPEED_CHANGE_ACK;
     }
-}
-
-std::expected<net::WorldPacket, std::string> receiveUntil(net::WorldSession& world, std::uint32_t wanted,
-                                                          std::vector<net::WorldPacket>* others,
-                                                          std::chrono::milliseconds timeout) {
-    const auto deadline = std::chrono::steady_clock::now() + timeout;
-    while (std::chrono::steady_clock::now() < deadline) {
-        auto p = world.receive();
-        if (!p) {
-            if (p.error() == net::kReceiveTimedOut && !world.broken()) continue;
-            return std::unexpected(p.error());
-        }
-        if (p->opcode == wanted) return std::move(*p);
-        if (p->opcode == opcode::SMSG_CHARACTER_LOGIN_FAILED) {
-            core::ByteReader r(p->payload);
-            return std::unexpected(std::format("character login failed (code {:#x})", r.getOr<std::uint8_t>(0)));
-        }
-        if (others) others->push_back(std::move(*p));
-    }
-    return std::unexpected(std::format("timed out waiting for opcode {:#x}", wanted));
 }
 
 } // namespace
 
 std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginOptions& o) {
+    auto s = connect(o);
+    if (!s) return s;
+    std::string name = o.character;
+    if (name.empty()) {
+        auto list = (*s)->characters();
+        if (!list) return std::unexpected(list.error());
+        if (list->empty()) return std::unexpected("this account has no characters");
+        name = list->front().name;
+    }
+    if (auto entered = (*s)->enterWorld(name); !entered) return std::unexpected(entered.error());
+    return s;
+}
+
+std::expected<std::unique_ptr<Session>, std::string> Session::connect(const LoginOptions& o) {
     auto auth = net::AuthClient::login(o.host, o.port, o.user, o.password);
     if (!auth) return std::unexpected(std::format("logon: {}", auth.error().message));
     auto realms = auth->requestRealmList();
@@ -122,40 +91,76 @@ std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginO
     auto world = net::WorldSession::connect(realm->address, auth->username(), auth->sessionKey(), worldOptions);
     if (!world) return std::unexpected(std::format("world: {}", world.error()));
 
-    std::unique_ptr<Session> s(new Session);
+    std::unique_ptr<Session> s(new Session(o.timeout)); // private constructor
     s->m_world.emplace(std::move(*world));
-    s->send(opcode::CMSG_CHAR_ENUM);
-    auto enumPacket = receiveUntil(*s->m_world, opcode::SMSG_CHAR_ENUM, nullptr, o.timeout);
-    if (!enumPacket) return std::unexpected(std::format("character list: {}", enumPacket.error()));
-    auto characters = net::parseCharEnum(enumPacket->payload);
-    if (!characters) return std::unexpected(characters.error());
-    if (characters->empty()) return std::unexpected("this account has no characters");
-    auto chosen = characters->begin();
-    if (!o.character.empty()) {
-        chosen = std::ranges::find_if(*characters,
-                                      [&](const net::CharacterInfo& c) { return core::iequals(c.name, o.character); });
-        if (chosen == characters->end()) return std::unexpected(std::format("no character named '{}'", o.character));
-    }
-    s->m_character = *chosen;
+    return s;
+}
+
+std::expected<std::vector<net::CharacterInfo>, std::string> Session::characters() {
+    if (m_thread.joinable()) return std::unexpected("already in the world");
+    send(opcode::CMSG_CHAR_ENUM);
+    auto packet = receiveUntil(opcode::SMSG_CHAR_ENUM);
+    if (!packet) return std::unexpected(std::format("character list: {}", packet.error()));
+    return net::parseCharEnum(packet->payload);
+}
+
+std::expected<void, std::string> Session::createCharacter(const net::NewCharacter& character) {
+    if (m_thread.joinable()) return std::unexpected("already in the world");
+    send(opcode::CMSG_CHAR_CREATE, net::buildCharCreate(character));
+    auto packet = receiveUntil(opcode::SMSG_CHAR_CREATE);
+    if (!packet) return std::unexpected(std::format("character create: {}", packet.error()));
+    const auto code = packet->payload.empty() ? 0xFF : packet->payload.front();
+    if (code != net::kCharCreateSuccess)
+        return std::unexpected(std::format("character create '{}' refused (code {:#x})", character.name, code));
+    return {};
+}
+
+std::expected<void, std::string> Session::enterWorld(std::string_view name) {
+    if (m_thread.joinable()) return std::unexpected("already in the world");
+    auto list = characters();
+    if (!list) return std::unexpected(list.error());
+    const auto chosen =
+        std::ranges::find_if(*list, [&](const net::CharacterInfo& c) { return core::iequals(c.name, name); });
+    if (chosen == list->end()) return std::unexpected(std::format("no character named '{}'", name));
+    m_character = *chosen;
 
     core::ByteWriter login;
-    login.put(s->m_character.guid);
-    s->send(opcode::CMSG_PLAYER_LOGIN, login.data());
+    login.put(m_character.guid);
+    send(opcode::CMSG_PLAYER_LOGIN, login.data());
     // Anything that arrives before the world is verified is handled by the first update().
     std::vector<net::WorldPacket> early;
-    auto verify = receiveUntil(*s->m_world, opcode::SMSG_LOGIN_VERIFY_WORLD, &early, o.timeout);
+    auto verify = receiveUntil(opcode::SMSG_LOGIN_VERIFY_WORLD, &early);
     if (!verify) return std::unexpected(std::format("entering the world: {}", verify.error()));
     core::ByteReader r(verify->payload);
-    s->m_mapId = r.getOr<std::uint32_t>(0);
-    s->m_loginPosition = {r.getOr<float>(0), r.getOr<float>(0), r.getOr<float>(0)};
-    s->m_loginOrientation = r.getOr<float>(0);
+    m_mapId = r.getOr<std::uint32_t>(0);
+    m_loginPosition = {r.getOr<float>(0), r.getOr<float>(0), r.getOr<float>(0)};
+    m_loginOrientation = r.getOr<float>(0);
     if (!r.ok()) return std::unexpected("malformed SMSG_LOGIN_VERIFY_WORLD");
-    log::info("session: {} entered map {} at ({:.1f}, {:.1f}, {:.1f})", s->m_character.name, s->m_mapId,
-              s->m_loginPosition.x, s->m_loginPosition.y, s->m_loginPosition.z);
-    s->m_inbox = std::move(early);
-    s->m_lastPing = s->now();
-    s->startReceiving();
-    return s;
+    log::info("session: {} entered map {} at ({:.1f}, {:.1f}, {:.1f})", m_character.name, m_mapId, m_loginPosition.x,
+              m_loginPosition.y, m_loginPosition.z);
+    m_inbox = std::move(early);
+    m_lastPing = now();
+    startReceiving();
+    return {};
+}
+
+std::expected<net::WorldPacket, std::string> Session::receiveUntil(std::uint32_t wanted,
+                                                                   std::vector<net::WorldPacket>* others) {
+    const auto deadline = std::chrono::steady_clock::now() + m_timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        auto p = m_world->receive();
+        if (!p) {
+            if (p.error() == net::kReceiveTimedOut && !m_world->broken()) continue;
+            return std::unexpected(p.error());
+        }
+        if (p->opcode == wanted) return std::move(*p);
+        if (p->opcode == opcode::SMSG_CHARACTER_LOGIN_FAILED) {
+            core::ByteReader r(p->payload);
+            return std::unexpected(std::format("character login failed (code {:#x})", r.getOr<std::uint8_t>(0)));
+        }
+        if (others) others->push_back(std::move(*p));
+    }
+    return std::unexpected(std::format("timed out waiting for opcode {:#x}", wanted));
 }
 
 Session::~Session() {
@@ -204,7 +209,10 @@ bool Session::update() {
         m_draining.swap(m_inbox);
         if (m_disconnected && m_disconnectReason.empty()) m_disconnectReason = m_threadError;
     }
-    for (const auto& p : m_draining) handle(p);
+    for (const auto& p : m_draining) {
+        if (m_observer) m_observer(p);
+        handle(p);
+    }
     m_stats.received += m_draining.size();
     m_draining.clear();
 
@@ -218,101 +226,145 @@ bool Session::update() {
     return !m_disconnected;
 }
 
-void Session::handle(const net::WorldPacket& p) {
-    using namespace opcode;
-    const std::uint32_t t = now();
-    const auto op = p.opcode;
-    const auto fail = [&](std::string_view what, const std::string& error) {
-        ++m_stats.parseErrors;
-        log::warn("session: {} ({:#x}): {}", what, op, error);
-    };
+const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
+    static const auto table = [] {
+        using namespace opcode;
+        std::flat_map<std::uint32_t, Handler> t;
+        for (const auto op : kMoveOpcodes) t.emplace(op, &Session::onMove);
+        t.emplace(SMSG_UPDATE_OBJECT, &Session::onUpdateObject);
+        t.emplace(SMSG_COMPRESSED_UPDATE_OBJECT, &Session::onUpdateObject);
+        t.emplace(SMSG_MONSTER_MOVE, &Session::onMonsterMove);
+        t.emplace(SMSG_MONSTER_MOVE_TRANSPORT, &Session::onMonsterMove);
+        t.emplace(SMSG_DESTROY_OBJECT, &Session::onDestroyObject);
+        t.emplace(SMSG_TIME_SYNC_REQ, &Session::onTimeSync);
+        t.emplace(MSG_MOVE_TELEPORT_ACK, &Session::onTeleport);
+        t.emplace(SMSG_LOGOUT_RESPONSE, &Session::onLogoutResponse);
+        t.emplace(SMSG_LOGOUT_COMPLETE, &Session::onLogoutComplete);
+        t.emplace(SMSG_TRANSFER_PENDING, &Session::onTransferPending);
+        t.emplace(SMSG_NEW_WORLD, &Session::onNewWorld);
+        for (const auto op : {SMSG_FORCE_WALK_SPEED_CHANGE, SMSG_FORCE_RUN_SPEED_CHANGE,
+                              SMSG_FORCE_RUN_BACK_SPEED_CHANGE, SMSG_FORCE_SWIM_SPEED_CHANGE})
+            t.emplace(op, &Session::onForcedSpeedChange);
+        t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
+        t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
+        for (const auto op : {MSG_MOVE_SET_WALK_SPEED, MSG_MOVE_SET_RUN_SPEED, MSG_MOVE_SET_RUN_BACK_SPEED,
+                              MSG_MOVE_SET_SWIM_SPEED, MSG_MOVE_SET_SWIM_BACK_SPEED, MSG_MOVE_SET_TURN_RATE,
+                              SMSG_SPLINE_SET_WALK_SPEED, SMSG_SPLINE_SET_RUN_SPEED, SMSG_SPLINE_SET_RUN_BACK_SPEED,
+                              SMSG_SPLINE_SET_SWIM_SPEED, SMSG_SPLINE_SET_SWIM_BACK_SPEED, SMSG_SPLINE_SET_TURN_RATE})
+            t.emplace(op, &Session::onUnitSpeed);
+        return t;
+    }();
+    return table;
+}
 
-    if (op == SMSG_UPDATE_OBJECT || op == SMSG_COMPRESSED_UPDATE_OBJECT) {
-        std::vector<std::uint8_t> inflated;
-        std::span<const std::uint8_t> payload = p.payload;
-        if (op == SMSG_COMPRESSED_UPDATE_OBJECT) {
-            auto raw = net::inflateUpdateObject(p.payload);
-            if (!raw) return fail("update object", raw.error());
-            inflated = std::move(*raw);
-            payload = inflated;
-        }
-        auto blocks = net::parseUpdateObject(payload);
-        if (!blocks) return fail("update object", blocks.error());
-        m_objects.apply(*blocks, t);
-        // Our own LIVING block carries the speeds the server wants us to move at.
-        for (const auto& b : *blocks) {
-            if (b.guid == playerGuid() && b.movement && b.movement->movement) m_moverSpeeds = b.movement->speeds;
-        }
-    } else if (net::opcode::isMoveOpcode(op)) {
-        auto move = net::parseMove(p.payload);
-        if (!move) return fail("move", move.error());
-        m_objects.applyMove(move->guid, move->movement, t);
-    } else if (op == SMSG_MONSTER_MOVE || op == SMSG_MONSTER_MOVE_TRANSPORT) {
-        auto move = net::parseMonsterMove(p.payload, op == SMSG_MONSTER_MOVE_TRANSPORT);
-        if (!move) return fail("monster move", move.error());
-        m_objects.applyMonsterMove(*move, t);
-    } else if (op == SMSG_DESTROY_OBJECT) {
-        auto destroyed = net::parseDestroyObject(p.payload);
-        if (!destroyed) return fail("destroy object", destroyed.error());
-        m_objects.destroy(destroyed->guid);
-    } else if (op == SMSG_TIME_SYNC_REQ) {
-        core::ByteReader r(p.payload);
-        core::ByteWriter w;
-        w.put(r.getOr<std::uint32_t>(0)).put(t); // counter, client ticks
-        send(CMSG_TIME_SYNC_RESP, w.data());
-    } else if (op == MSG_MOVE_TELEPORT_ACK) {
-        auto forced = net::parseForcedMove(op, p.payload);
-        if (!forced || !forced->movement) return fail("teleport", forced ? "no movement" : forced.error());
-        m_teleport = Teleport{m_mapId, forced->movement->position, forced->movement->orientation, false};
-        send(MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, t));
-    } else if (op == SMSG_LOGOUT_RESPONSE) {
-        core::ByteReader r(p.payload);
-        const auto reason = r.getOr<std::uint32_t>(0);
-        const auto instant = r.getOr<std::uint8_t>(0);
-        log::debug("session: logout response {} (instant {})", reason, instant);
-    } else if (op == SMSG_LOGOUT_COMPLETE) {
-        m_loggedOut = true;
-    } else if (op == SMSG_TRANSFER_PENDING) {
-        log::info("session: map transfer pending");
-    } else if (op == SMSG_NEW_WORLD) {
-        core::ByteReader r(p.payload);
-        Teleport tp;
-        tp.mapId = r.getOr<std::uint32_t>(0);
-        tp.position = {r.getOr<float>(0), r.getOr<float>(0), r.getOr<float>(0)};
-        tp.orientation = r.getOr<float>(0);
-        tp.newMap = true;
-        if (!r.ok()) return fail("new world", "truncated");
-        m_mapId = tp.mapId;
-        m_teleport = tp;
-        m_objects.clear(); // the server sends everything again after the worldport ack
-    } else if (const auto ack = speedAckOpcode(op)) {
-        auto forced = net::parseForcedMove(op, p.payload);
-        if (!forced || !forced->speed) return fail("speed change", forced ? "no speed" : forced.error());
-        // A forced speed change for us: apply it, then acknowledge.
-        if (auto field = speedChange(op)) m_moverSpeeds.*(*field) = *forced->speed;
-        send(ack, net::buildSpeedChangeAck(forced->guid, forced->counter, MovementSender::movementInfo(m_moverState, t),
-                                           *forced->speed));
-    } else if (op == SMSG_FORCE_MOVE_ROOT || op == SMSG_FORCE_MOVE_UNROOT) {
-        auto forced = net::parseForcedMove(op, p.payload);
-        if (!forced) return fail("root", forced.error());
-        m_rooted = op == SMSG_FORCE_MOVE_ROOT;
-        auto info = MovementSender::movementInfo(m_moverState, t);
-        if (m_rooted) info.flags = (info.flags & ~(net::movement_flag::MoveMask)) | net::movement_flag::Root;
-        core::ByteWriter w;
-        net::writePackedGuid(w, forced->guid);
-        w.put(forced->counter);
-        net::writeMovementInfo(w, info);
-        send(m_rooted ? CMSG_FORCE_MOVE_ROOT_ACK : CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
-    } else if (auto field = speedChange(op)) {
-        // Another unit's speed: MSG_MOVE_SET_*_SPEED (guid, MovementInfo, speed) or
-        // SMSG_SPLINE_SET_*_SPEED (guid, speed).
-        core::ByteReader r(p.payload);
-        const auto guid = net::readPackedGuid(r);
-        if (op < SMSG_SPLINE_SET_RUN_SPEED) (void)net::readMovementInfo(r);
-        const auto speed = r.getOr<float>(0);
-        if (!r.ok()) return fail("speed", "truncated");
-        if (auto* o = m_objects.find(guid)) o->setSpeed(*field, speed);
-    }
+void Session::handle(const net::WorldPacket& p) {
+    const auto& table = handlers();
+    if (const auto it = table.find(p.opcode); it != table.end()) (this->*(it->second))(p, now());
+}
+
+void Session::parseError(const net::WorldPacket& p, std::string_view what, std::string_view error) {
+    ++m_stats.parseErrors;
+    log::warn("session: {} ({:#x}): {}", what, p.opcode, error);
+}
+
+void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
+    auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
+    if (!blocks) return parseError(p, "update object", blocks.error());
+    m_objects.apply(*blocks, t);
+    // Our own LIVING block carries the speeds the server wants us to move at.
+    for (const auto& b : *blocks)
+        if (b.guid == playerGuid() && b.movement && b.movement->movement) m_moverSpeeds = b.movement->speeds;
+}
+
+void Session::onMove(const net::WorldPacket& p, std::uint32_t t) {
+    auto move = net::parseMove(p.payload);
+    if (!move) return parseError(p, "move", move.error());
+    m_objects.applyMove(move->guid, move->movement, t);
+}
+
+void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t t) {
+    auto move = net::parseMonsterMove(p.payload, p.opcode == opcode::SMSG_MONSTER_MOVE_TRANSPORT);
+    if (!move) return parseError(p, "monster move", move.error());
+    m_objects.applyMonsterMove(*move, t);
+}
+
+void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
+    auto destroyed = net::parseDestroyObject(p.payload);
+    if (!destroyed) return parseError(p, "destroy object", destroyed.error());
+    m_objects.destroy(destroyed->guid);
+}
+
+void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {
+    core::ByteReader r(p.payload);
+    core::ByteWriter w;
+    w.put(r.getOr<std::uint32_t>(0)).put(t); // counter, client ticks
+    send(opcode::CMSG_TIME_SYNC_RESP, w.data());
+}
+
+void Session::onTeleport(const net::WorldPacket& p, std::uint32_t t) {
+    auto forced = net::parseForcedMove(p.opcode, p.payload);
+    if (!forced || !forced->movement) return parseError(p, "teleport", forced ? "no movement" : forced.error());
+    m_teleport = Teleport{m_mapId, forced->movement->position, forced->movement->orientation, false};
+    send(opcode::MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, t));
+}
+
+void Session::onLogoutResponse(const net::WorldPacket& p, std::uint32_t) {
+    core::ByteReader r(p.payload);
+    const auto reason = r.getOr<std::uint32_t>(0);
+    const auto instant = r.getOr<std::uint8_t>(0);
+    log::debug("session: logout response {} (instant {})", reason, instant);
+}
+
+void Session::onLogoutComplete(const net::WorldPacket&, std::uint32_t) { m_loggedOut = true; }
+
+void Session::onTransferPending(const net::WorldPacket&, std::uint32_t) { log::info("session: map transfer pending"); }
+
+void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
+    core::ByteReader r(p.payload);
+    Teleport tp;
+    tp.mapId = r.getOr<std::uint32_t>(0);
+    tp.position = {r.getOr<float>(0), r.getOr<float>(0), r.getOr<float>(0)};
+    tp.orientation = r.getOr<float>(0);
+    tp.newMap = true;
+    if (!r.ok()) return parseError(p, "new world", "truncated");
+    m_mapId = tp.mapId;
+    m_teleport = tp;
+    m_objects.clear(); // the server sends everything again after the worldport ack
+}
+
+void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t t) {
+    auto forced = net::parseForcedMove(p.opcode, p.payload);
+    if (!forced || !forced->speed) return parseError(p, "speed change", forced ? "no speed" : forced.error());
+    // A forced speed change for us: apply it, then acknowledge.
+    if (const auto field = speedChange(p.opcode)) m_moverSpeeds.*(*field) = *forced->speed;
+    send(speedAckOpcode(p.opcode),
+         net::buildSpeedChangeAck(forced->guid, forced->counter, MovementSender::movementInfo(m_moverState, t),
+                                  *forced->speed));
+}
+
+void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
+    auto forced = net::parseForcedMove(p.opcode, p.payload);
+    if (!forced) return parseError(p, "root", forced.error());
+    m_rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
+    auto info = MovementSender::movementInfo(m_moverState, t);
+    if (m_rooted) info.flags = (info.flags & ~(net::movement_flag::MoveMask)) | net::movement_flag::Root;
+    core::ByteWriter w;
+    net::writePackedGuid(w, forced->guid);
+    w.put(forced->counter);
+    net::writeMovementInfo(w, info);
+    send(m_rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
+}
+
+void Session::onUnitSpeed(const net::WorldPacket& p, std::uint32_t) {
+    // Another unit's speed: MSG_MOVE_SET_*_SPEED (guid, MovementInfo, speed) or
+    // SMSG_SPLINE_SET_*_SPEED (guid, speed).
+    core::ByteReader r(p.payload);
+    const auto guid = net::readPackedGuid(r);
+    if (p.opcode < opcode::SMSG_SPLINE_SET_RUN_SPEED) (void)net::readMovementInfo(r);
+    const auto speed = r.getOr<float>(0);
+    if (!r.ok()) return parseError(p, "speed", "truncated");
+    if (auto* o = m_objects.find(guid))
+        if (const auto field = speedChange(p.opcode)) o->setSpeed(*field, speed);
 }
 
 bool Session::logout(std::chrono::milliseconds wait) {

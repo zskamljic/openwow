@@ -16,6 +16,7 @@
 // is how it discards a movement for something that has gone out of range. We return an error
 // instead; see parseMove.
 
+#include "ow/net/opcodes.hpp"
 #include "ow/net/update_object.hpp"
 
 #include <chrono>
@@ -26,60 +27,6 @@
 #include <vector>
 
 namespace ow::net {
-
-namespace opcode {
-// Movement opcodes we receive. The full table is docs/protocol/opcodes.md; these are the ones
-// owbot acts on. Values are from the 3.3.5a protocol.
-inline constexpr std::uint32_t MSG_MOVE_START_FORWARD = 0x0B5;
-inline constexpr std::uint32_t MSG_MOVE_START_BACKWARD = 0x0B6;
-inline constexpr std::uint32_t MSG_MOVE_STOP = 0x0B7;
-inline constexpr std::uint32_t MSG_MOVE_START_STRAFE_LEFT = 0x0B8;
-inline constexpr std::uint32_t MSG_MOVE_START_STRAFE_RIGHT = 0x0B9;
-inline constexpr std::uint32_t MSG_MOVE_STOP_STRAFE = 0x0BA;
-inline constexpr std::uint32_t MSG_MOVE_JUMP = 0x0BB;
-inline constexpr std::uint32_t MSG_MOVE_START_TURN_LEFT = 0x0BC;
-inline constexpr std::uint32_t MSG_MOVE_START_TURN_RIGHT = 0x0BD;
-inline constexpr std::uint32_t MSG_MOVE_STOP_TURN = 0x0BE;
-inline constexpr std::uint32_t MSG_MOVE_START_PITCH_UP = 0x0BF;
-inline constexpr std::uint32_t MSG_MOVE_START_PITCH_DOWN = 0x0C0;
-inline constexpr std::uint32_t MSG_MOVE_STOP_PITCH = 0x0C1;
-inline constexpr std::uint32_t MSG_MOVE_SET_RUN_MODE = 0x0C2;
-inline constexpr std::uint32_t MSG_MOVE_SET_WALK_MODE = 0x0C3;
-inline constexpr std::uint32_t MSG_MOVE_TELEPORT = 0x0C5;
-inline constexpr std::uint32_t MSG_MOVE_FALL_LAND = 0x0C9;
-inline constexpr std::uint32_t MSG_MOVE_START_SWIM = 0x0CA;
-inline constexpr std::uint32_t SMSG_MONSTER_MOVE = 0x0DD;
-inline constexpr std::uint32_t SMSG_MONSTER_MOVE_TRANSPORT = 0x2AE;
-inline constexpr std::uint32_t MSG_MOVE_TIME_SKIPPED = 0x319;
-inline constexpr std::uint32_t SMSG_DESTROY_OBJECT = 0x0AA;
-inline constexpr std::uint32_t MSG_MOVE_TELEPORT_ACK = 0x0C7;
-inline constexpr std::uint32_t MSG_MOVE_STOP_SWIM = 0x0CB;
-inline constexpr std::uint32_t MSG_MOVE_SET_FACING = 0x0DA;
-inline constexpr std::uint32_t MSG_MOVE_SET_PITCH = 0x0DB;
-inline constexpr std::uint32_t MSG_MOVE_WORLDPORT_ACK = 0x0DC;
-inline constexpr std::uint32_t SMSG_FORCE_RUN_SPEED_CHANGE = 0x0E2;
-inline constexpr std::uint32_t CMSG_FORCE_RUN_SPEED_CHANGE_ACK = 0x0E3;
-inline constexpr std::uint32_t SMSG_FORCE_RUN_BACK_SPEED_CHANGE = 0x0E4;
-inline constexpr std::uint32_t CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK = 0x0E5;
-inline constexpr std::uint32_t SMSG_FORCE_SWIM_SPEED_CHANGE = 0x0E6;
-inline constexpr std::uint32_t CMSG_FORCE_SWIM_SPEED_CHANGE_ACK = 0x0E7;
-inline constexpr std::uint32_t MSG_MOVE_ROOT = 0x0EC;
-inline constexpr std::uint32_t MSG_MOVE_UNROOT = 0x0ED;
-inline constexpr std::uint32_t MSG_MOVE_HEARTBEAT = 0x0EE;
-inline constexpr std::uint32_t MSG_MOVE_KNOCK_BACK = 0x0F1;
-inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
-inline constexpr std::uint32_t MSG_MOVE_FEATHER_FALL = 0x2B0;
-inline constexpr std::uint32_t MSG_MOVE_WATER_WALK = 0x2B1;
-inline constexpr std::uint32_t SMSG_FORCE_WALK_SPEED_CHANGE = 0x2DA;
-inline constexpr std::uint32_t CMSG_FORCE_WALK_SPEED_CHANGE_ACK = 0x2DB;
-inline constexpr std::uint32_t MSG_MOVE_START_ASCEND = 0x359;
-inline constexpr std::uint32_t MSG_MOVE_STOP_ASCEND = 0x35A;
-inline constexpr std::uint32_t MSG_MOVE_START_DESCEND = 0x3A7;
-
-// True for any opcode whose payload is `packedGuid + MovementInfo` (the ones the client
-// dispatches to NetClient_HandleMove @ 0x00741B60, docs/protocol/opcodes.md).
-[[nodiscard]] bool isMoveOpcode(std::uint32_t op) noexcept;
-} // namespace opcode
 
 struct MovePacket {
     std::uint64_t guid = 0;

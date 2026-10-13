@@ -9,54 +9,6 @@
 
 namespace ow::net {
 
-namespace opcode {
-
-bool isMoveOpcode(std::uint32_t op) noexcept {
-    // Every opcode registered with NetClient_HandleMove @ 0x00741B60.
-    switch (op) {
-    case 0x0B5:
-    case 0x0B6:
-    case 0x0B7:
-    case 0x0B8:
-    case 0x0B9:
-    case 0x0BA:
-    case 0x0BB:
-    case 0x0BC:
-    case 0x0BD:
-    case 0x0BE:
-    case 0x0BF:
-    case 0x0C0:
-    case 0x0C1:
-    case 0x0C2:
-    case 0x0C3:
-    case 0x0C5:
-    case 0x0C9:
-    case 0x0CA:
-    case 0x0CB:
-    case 0x0D9:
-    case 0x0DA:
-    case 0x0DB:
-    case 0x0EC:
-    case 0x0ED:
-    case 0x0EE:
-    case 0x0F1:
-    case 0x0F7:
-    case 0x2B0:
-    case 0x2B1:
-    case 0x341:
-    case 0x342:
-    case 0x34A:
-    case 0x359:
-    case 0x35A:
-    case 0x3A7:
-    case 0x3AD:
-    case 0x4D2: return true;
-    default: return false;
-    }
-}
-
-} // namespace opcode
-
 std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     MovePacket out;
