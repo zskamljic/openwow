@@ -11,11 +11,6 @@ byte-cast	src/world/src/liquid.cpp	2
 byte-cast	src/world/src/m2.cpp	2
 byte-cast	src/world/src/terrain.cpp	2
 byte-cast	src/world/src/wmo.cpp	2
-dbc-loader	src/app/online.cpp	1
-dbc-loader	src/world/src/character.cpp	1
-dbc-loader	src/world/src/detail.cpp	1
-dbc-loader	src/world/src/lighting.cpp	1
-dbc-loader	src/world/src/liquid.cpp	1
 wait-idle	src/app/main.cpp	1
 wait-idle	src/gx/src/device.cpp	1
 wait-idle	src/gx/src/renderer.cpp	2

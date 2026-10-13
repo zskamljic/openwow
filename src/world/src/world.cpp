@@ -1,5 +1,7 @@
 #include "ow/world/world.hpp"
 
+#include "ow/db/database.hpp"
+
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/formats/adt.hpp"
@@ -75,10 +77,10 @@ void FrameUniforms::update(std::uint32_t frameSlot, const SceneUniformData& data
 
 // --- World ----------------------------------------------------------------------------
 
-World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat,
-             const core::RandomTable& randomTable)
+World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
+             vk::Format depthFormat, const core::RandomTable& randomTable)
     : m_device(device), m_fs(fs), m_textures(device, fs), m_uniforms(device) {
-    if (auto lights = LightSystem::load(fs))
+    if (auto lights = LightSystem::load(db))
         m_lights = std::make_unique<LightSystem>(std::move(*lights));
     else
         log::warn("world: {}; using fallback lighting", lights.error());
@@ -86,17 +88,17 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
     m_terrain = std::make_unique<TerrainRenderer>(device, m_textures, m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
     m_m2s = std::make_unique<M2Renderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
-    if (auto effects = GroundEffects::load(fs))
+    if (auto effects = GroundEffects::load(db))
         m_details = std::make_unique<DetailDoodadRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
                                                            std::move(*effects), randomTable);
     else
-        log::warn("world: ground effect DBCs missing; no ground clutter");
-    if (auto types = LiquidTypes::load(fs))
+        log::warn("world: {}; no ground clutter", effects.error());
+    if (auto types = LiquidTypes::load(db))
         m_liquids = std::make_unique<LiquidRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
                                                      std::move(*types));
     else
-        log::warn("world: LiquidType.dbc missing; no liquids");
-    if (auto chars = CharacterLibrary::load(fs))
+        log::warn("world: {}; no liquids", types.error());
+    if (auto chars = CharacterLibrary::load(db))
         m_characters = std::make_unique<CharacterLibrary>(std::move(*chars));
     else
         log::warn("world: {}; no characters", chars.error());

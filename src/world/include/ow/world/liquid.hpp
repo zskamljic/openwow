@@ -18,6 +18,7 @@
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
+#include <expected>
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -30,6 +31,10 @@
 
 namespace ow::vfs {
 class FileSystem;
+}
+
+namespace ow::db {
+class Database;
 }
 
 namespace ow::world {
@@ -46,7 +51,7 @@ struct LiquidTypes {
     };
     std::unordered_map<std::uint32_t, Type> types;
 
-    static std::optional<LiquidTypes> load(const vfs::FileSystem& fs);
+    static std::expected<LiquidTypes, std::string> load(const db::Database& db);
     // The client falls back to water for unknown types ("Liquid type [%d] not found").
     const Type& find(std::uint32_t id) const;
 };

@@ -1,8 +1,8 @@
 #include "ow/world/liquid.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
-#include "ow/db/dbc_store.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/pipelines.hpp"
@@ -30,24 +30,16 @@ struct PushConstants {
 };
 static_assert(sizeof(PushConstants) <= 128);
 
-template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
-    auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
-    if (!bytes) return std::nullopt;
-    db::DbcStore<Schema> store;
-    if (!store.load(std::move(*bytes))) return std::nullopt;
-    return store;
-}
-
 const LiquidTypes::Type kDefaultWater{LiquidTypes::Kind::Water, "XTextures\\river\\lake_a.%d.blp", 1.0f, 0.0f, 1250};
 
 } // namespace
 
-std::optional<LiquidTypes> LiquidTypes::load(const vfs::FileSystem& fs) {
+std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db) {
     using T = db::schema::LiquidType;
-    auto store = loadStore<T>(fs);
-    if (!store) return std::nullopt;
+    auto store = db.table<T>();
+    if (!store) return std::unexpected(store.error());
     LiquidTypes out;
-    for (auto row : *store) {
+    for (auto row : store->get()) {
         Type t;
         t.kind = static_cast<Kind>(std::min<std::uint32_t>(row.getUInt32(T::kKind), 3));
         t.texture = std::string(row.getString(T::kTexture0));

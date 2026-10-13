@@ -5,14 +5,10 @@
 /// DbcStore<Schema> loads a DBC file and provides O(1) lookup by the first column (ID).
 /// The Schema type defines the DBC name and field count for validation.
 ///
-/// Usage:
-///   DbcStore<MapSchema> maps;
-///   auto err = maps.load(vfs, "DBFilesClient\\Map.dbc");
-///   if (!err) {
-///       if (auto* rec = maps.find(0)) {
-///           auto name = rec->getLocString(MapSchema::kNameOffset, Locale::enUS);
-///       }
-///   }
+/// Load tables through db::loadDbc / db::Database (ow/db/database.hpp), which read them from the
+/// archives; load(bytes) is the low-level entry point. Usage:
+///   if (auto maps = db.table<schema::Map>())
+///       if (auto rec = maps->get().find(0)) auto dir = rec->getString(schema::Map::kDirectory);
 
 #include "ow/db/dbc.hpp"
 

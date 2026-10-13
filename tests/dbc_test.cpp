@@ -1,5 +1,6 @@
 #include "test_env.hpp"
 
+#include "ow/db/database.hpp"
 #include "ow/db/dbc.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
@@ -251,4 +252,47 @@ TEST_CASE("dbc: all 246 DBCs load and match schema record sizes" * doctest::skip
     CHECK(loadedCount == 245);
     CHECK(emptyCount == 1);
     CHECK(loadedCount + emptyCount == 246);
+}
+
+namespace {
+// A table that no client ships, to exercise the failure paths.
+struct MissingSchema {
+    static constexpr const char* kDbcFile = "NoSuchTable.dbc";
+    static constexpr std::uint32_t kFieldCount = 0;
+    static constexpr std::uint32_t kRecordSize = 0;
+};
+} // namespace
+
+TEST_CASE("database: a missing table is an error naming the file, every time") {
+    const ow::vfs::FileSystem empty; // nothing mounted
+    const ow::db::Database db(empty);
+    auto maps = db.table<ow::db::schema::Map>();
+    REQUIRE_FALSE(maps.has_value());
+    CHECK(maps.error() == "Map.dbc not found");
+    CHECK(db.table<ow::db::schema::Map>().error() == "Map.dbc not found"); // remembered, not retried
+    CHECK_FALSE(ow::db::loadDbc<ow::db::schema::Map>(empty).has_value());
+}
+
+TEST_CASE("database: tables are loaded once and shared" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const ow::db::Database db(fs);
+
+    auto first = db.table<ow::db::schema::Map>();
+    REQUIRE(first.has_value());
+    auto second = db.table<ow::db::schema::Map>();
+    REQUIRE(second.has_value());
+    CHECK(&first->get() == &second->get()); // the same store, not a second copy
+    CHECK(first->get().find(1)->getString(ow::db::schema::Map::kDirectory) == "Kalimdor");
+
+    auto both = db.tables<ow::db::schema::Map, ow::db::schema::ChrRaces>();
+    REQUIRE(both.has_value());
+    const auto& [maps, races] = *both;
+    CHECK(&maps == &first->get());
+    CHECK(races.find(1).has_value());
+
+    // All or nothing, and the error is the first failing table's.
+    auto partial = db.tables<ow::db::schema::Map, MissingSchema, ow::db::schema::ChrRaces>();
+    REQUIRE_FALSE(partial.has_value());
+    CHECK(partial.error() == "NoSuchTable.dbc not found");
 }

@@ -1,6 +1,7 @@
 #include "test_env.hpp"
 
 #include "ow/core/random.hpp"
+#include "ow/db/database.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/detail.hpp"
@@ -36,7 +37,8 @@ TEST_CASE("detail: generator on Elwynn (32_48)" * doctest::skip(!ow::test::clien
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
     const auto table = core::loadRandomTable(*ow::test::clientDir() / "Wow.exe");
     REQUIRE(table.has_value());
-    auto effects = world::GroundEffects::load(fs);
+    const db::Database database(fs);
+    auto effects = world::GroundEffects::load(database);
     REQUIRE(effects.has_value());
     CHECK(effects->doodads.at(effects->effects.at(757).doodads[0]).model.ends_with(".m2"));
 

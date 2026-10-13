@@ -1,6 +1,7 @@
 #include "ow/world/character.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/formats/decode.hpp"
 #include "ow/formats/m2.hpp"
@@ -15,14 +16,6 @@ namespace ow::world {
 namespace {
 
 using namespace db::schema;
-
-template <typename Schema>
-std::expected<void, std::string> loadInto(db::DbcStore<Schema>& store, const vfs::FileSystem& fs) {
-    auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
-    if (!bytes) return std::unexpected(std::format("{} not found", Schema::kDbcFile));
-    if (!store.load(std::move(*bytes))) return std::unexpected(std::format("{} failed to load", Schema::kDbcFile));
-    return {};
-}
 
 // CharSections base sections.
 constexpr std::uint32_t kSkin = 0, kFace = 1, kFacialHair = 2, kHair = 3, kUnderwear = 4;
@@ -83,13 +76,12 @@ GeosetSelection GeosetSelection::naked() {
     return g;
 }
 
-std::expected<CharacterLibrary, std::string> CharacterLibrary::load(const vfs::FileSystem& fs) {
-    CharacterLibrary lib;
-    for (auto r : {loadInto(lib.m_sections, fs), loadInto(lib.m_hairGeosets, fs), loadInto(lib.m_facialHair, fs),
-                   loadInto(lib.m_races, fs), loadInto(lib.m_displayInfo, fs), loadInto(lib.m_displayExtra, fs),
-                   loadInto(lib.m_modelData, fs)})
-        if (!r) return std::unexpected(r.error());
-    return lib;
+std::expected<CharacterLibrary, std::string> CharacterLibrary::load(const db::Database& db) {
+    using namespace db::schema;
+    auto t = db.tables<CharSections, CharHairGeosets, CharacterFacialHairStyles, ChrRaces, CreatureDisplayInfo,
+                       CreatureDisplayInfoExtra, CreatureModelData>();
+    if (!t) return std::unexpected(t.error());
+    return std::apply([](const auto&... tables) { return CharacterLibrary(tables...); }, *t);
 }
 
 std::expected<std::string, std::string> CharacterLibrary::raceModel(std::uint8_t race, std::uint8_t gender) const {

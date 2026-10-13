@@ -17,6 +17,7 @@
 #include "ow/client/session.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/camera.hpp"
@@ -281,6 +282,7 @@ int main(int argc, char** argv) {
     auto& login = opts.login;
 
     ow::vfs::FileSystem fs;
+    const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the world
     bool mounted = false;
     const auto mount = [&] { return mounted || (mounted = !clientDir.empty() && fs.mountClient(clientDir) != 0); };
 
@@ -298,7 +300,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         session = std::move(*s);
-        auto directory = ow::app::mapDirectory(fs, session->mapId());
+        auto directory = ow::app::mapDirectory(db, session->mapId());
         if (!directory) {
             ow::log::error("map {} is not in Map.dbc", session->mapId());
             return 1;
@@ -350,7 +352,7 @@ int main(int argc, char** argv) {
                 randomTable = ow::core::fallbackRandomTable();
             }
         }
-        world = std::make_unique<ow::world::World>((*renderer)->device(), fs, (*renderer)->colorFormat(),
+        world = std::make_unique<ow::world::World>((*renderer)->device(), fs, db, (*renderer)->colorFormat(),
                                                    ow::gx::Renderer::kDepthFormat, *randomTable);
         world->timeOfDay = timeOfDay;
         world->setGroundEffects(groundDensity == 0 ? 0 : std::clamp(groundDensity, 16u, 256u), groundDistance);
@@ -432,7 +434,7 @@ int main(int argc, char** argv) {
             if (auto tp = session->takeTeleport()) {
                 const glm::dvec3 to(tp->position.x, tp->position.y, tp->position.z);
                 if (tp->newMap) {
-                    auto directory = ow::app::mapDirectory(fs, tp->mapId);
+                    auto directory = ow::app::mapDirectory(db, tp->mapId);
                     if (!directory) {
                         ow::log::error("map {} is not in Map.dbc", tp->mapId);
                         return 1;

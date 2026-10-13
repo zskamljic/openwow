@@ -15,6 +15,7 @@
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
+#include <expected>
 #include <glm/glm.hpp>
 
 #include <array>
@@ -28,6 +29,10 @@
 
 namespace ow::vfs {
 class FileSystem;
+}
+
+namespace ow::db {
+class Database;
 }
 
 namespace ow::world {
@@ -46,7 +51,7 @@ struct GroundEffects {
     std::unordered_map<std::uint32_t, Effect> effects;
     std::unordered_map<std::uint32_t, Doodad> doodads;
 
-    static std::optional<GroundEffects> load(const vfs::FileSystem& fs);
+    static std::expected<GroundEffects, std::string> load(const db::Database& db);
 };
 
 // What the generator needs from an ADT chunk (a compact copy, kept for every loaded chunk).

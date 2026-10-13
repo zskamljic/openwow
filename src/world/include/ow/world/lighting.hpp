@@ -16,8 +16,8 @@
 #include <unordered_map>
 #include <vector>
 
-namespace ow::vfs {
-class FileSystem;
+namespace ow::db {
+class Database;
 }
 
 namespace ow::world {
@@ -71,7 +71,7 @@ struct LightState {
 
 class LightSystem {
 public:
-    static std::expected<LightSystem, std::string> load(const vfs::FileSystem& fs);
+    static std::expected<LightSystem, std::string> load(const db::Database& db);
 
     // Map ID for a map directory name (Map.dbc), e.g. "Azeroth" -> 0.
     std::optional<std::uint32_t> mapId(std::string_view directory) const;

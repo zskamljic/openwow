@@ -1,5 +1,6 @@
 #include "test_env.hpp"
 
+#include "ow/db/database.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/character.hpp"
 
@@ -36,7 +37,8 @@ TEST_CASE("character: body regions tile the 512x512 texture without overlap") {
 TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
-    auto lib = CharacterLibrary::load(fs);
+    const ow::db::Database db(fs);
+    auto lib = CharacterLibrary::load(db);
     REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
 
     // The test character Owbot: human female, skin 9, face 12, hair 9 (colour 4), facial 3.

@@ -1,5 +1,6 @@
 #include "test_env.hpp"
 
+#include "ow/db/database.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/lighting.hpp"
 
@@ -15,7 +16,8 @@ TEST_CASE("lighting: sun is up at noon and down at midnight") {
 TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
-    auto lights = LightSystem::load(fs);
+    const ow::db::Database db(fs);
+    auto lights = LightSystem::load(db);
     REQUIRE_MESSAGE(lights.has_value(), (lights ? "" : lights.error()));
     REQUIRE(lights->mapId("Azeroth") == 0u);
 

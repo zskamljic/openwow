@@ -15,8 +15,8 @@
 #include <string>
 #include <unordered_map>
 
-namespace ow::vfs {
-class FileSystem;
+namespace ow::db {
+class Database;
 }
 namespace ow::world {
 class World;
@@ -25,7 +25,7 @@ class World;
 namespace ow::app {
 
 // Map.dbc: the directory under World\Maps for a map id.
-std::optional<std::string> mapDirectory(const vfs::FileSystem& fs, std::uint32_t mapId);
+std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t mapId);
 
 world::CharacterAppearance appearanceOf(const net::CharacterInfo& c);
 

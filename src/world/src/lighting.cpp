@@ -2,9 +2,8 @@
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
-#include "ow/db/dbc_store.hpp"
-#include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -22,14 +21,6 @@ constexpr std::uint32_t kDayHalfMinutes = 2880;
 constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
 
 glm::vec3 unpackColor(std::uint32_t c) { return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f; }
-
-template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
-    auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
-    if (!bytes) return std::nullopt;
-    db::DbcStore<Schema> store;
-    if (!store.load(std::move(*bytes))) return std::nullopt;
-    return store;
-}
 
 // Keyframe interpolation over a circular day. Returns {index a, index b, t}.
 struct Lerp {
@@ -59,20 +50,18 @@ glm::vec3 approximateSunDirection(float t) {
     return glm::normalize(glm::vec3(horizontal * std::cos(elevation)) + glm::vec3(0, 0, std::sin(elevation)));
 }
 
-std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem& fs) {
-    auto lights = loadStore<db::schema::Light>(fs);
-    auto params = loadStore<db::schema::LightParams>(fs);
-    auto ints = loadStore<db::schema::LightIntBand>(fs);
-    auto floats = loadStore<db::schema::LightFloatBand>(fs);
-    auto maps = loadStore<db::schema::Map>(fs);
-    if (!lights || !params || !ints || !floats || !maps) return std::unexpected("cannot load the Light*/Map DBCs");
+std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db) {
+    auto t = db.tables<db::schema::Light, db::schema::LightParams, db::schema::LightIntBand, db::schema::LightFloatBand,
+                       db::schema::Map>();
+    if (!t) return std::unexpected(t.error());
+    const auto& [lights, params, ints, floats, maps] = *t;
 
     LightSystem sys;
-    for (auto row : *maps)
+    for (auto row : maps)
         sys.m_mapIds[core::toLowerAscii(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
 
     using L = db::schema::Light;
-    for (auto row : *lights) {
+    for (auto row : lights) {
         Light l;
         l.id = row.getUInt32(L::kId);
         // Placement space (x, y = up, z) in 1/36 yards, like ADT placements.
@@ -85,11 +74,11 @@ std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem&
         sys.m_lights[row.getUInt32(L::kContinentId)].push_back(l);
     }
 
-    for (auto row : *params) {
+    for (auto row : params) {
         const std::uint32_t id = row.getUInt32(0);
         Params p;
         for (std::size_t b = 0; b < kLightColorCount; ++b) {
-            auto rec = ints->find(id * kLightColorCount - (kLightColorCount - 1) + static_cast<std::uint32_t>(b));
+            auto rec = ints.find(id * kLightColorCount - (kLightColorCount - 1) + static_cast<std::uint32_t>(b));
             if (!rec) continue;
             const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
             for (std::uint32_t k = 0; k < n; ++k) {
@@ -98,7 +87,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem&
             }
         }
         for (std::size_t b = 0; b < kLightFloatCount; ++b) {
-            auto rec = floats->find(id * kLightFloatCount - (kLightFloatCount - 1) + static_cast<std::uint32_t>(b));
+            auto rec = floats.find(id * kLightFloatCount - (kLightFloatCount - 1) + static_cast<std::uint32_t>(b));
             if (!rec) continue;
             const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
             for (std::uint32_t k = 0; k < n; ++k) {
@@ -111,7 +100,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem&
                         row.getFloat(P::kOceanShallowAlpha), row.getFloat(P::kOceanDeepAlpha)};
         sys.m_params.emplace(id, std::move(p));
     }
-    log::debug("lighting: {} lights, {} parameter sets", lights->size(), sys.m_params.size());
+    log::debug("lighting: {} lights, {} parameter sets", lights.size(), sys.m_params.size());
     return sys;
 }
 

@@ -1,8 +1,8 @@
 #include "ow/world/detail.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
-#include "ow/db/dbc_store.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -43,28 +43,20 @@ struct PushConstants {
     glm::vec4 fade;    // x: distance where doodads vanish, y: 1 / fade length
 };
 
-template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
-    auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
-    if (!bytes) return std::nullopt;
-    db::DbcStore<Schema> store;
-    if (!store.load(std::move(*bytes))) return std::nullopt;
-    return store;
-}
-
 // Height-map vertex of outer row r, column c, and the centre of cell (r, c) (9/8 interleaved layout).
 constexpr std::size_t outer(std::uint32_t r, std::uint32_t c) { return r * 17 + c; }
 constexpr std::size_t centre(std::uint32_t r, std::uint32_t c) { return r * 17 + 9 + c; }
 
 } // namespace
 
-std::optional<GroundEffects> GroundEffects::load(const vfs::FileSystem& fs) {
+std::expected<GroundEffects, std::string> GroundEffects::load(const db::Database& db) {
     using T = db::schema::GroundEffectTexture;
     using D = db::schema::GroundEffectDoodad;
-    auto textures = loadStore<T>(fs);
-    auto doodads = loadStore<D>(fs);
-    if (!textures || !doodads) return std::nullopt;
+    auto t = db.tables<T, D>();
+    if (!t) return std::unexpected(t.error());
+    const auto& [textures, doodads] = *t;
     GroundEffects out;
-    for (auto row : *textures) {
+    for (auto row : textures) {
         Effect e;
         for (std::uint32_t i = 0; i < 4; ++i) {
             e.doodads[i] = row.getUInt32(T::kDoodad0 + i * 4);
@@ -75,7 +67,7 @@ std::optional<GroundEffects> GroundEffects::load(const vfs::FileSystem& fs) {
         if (e.density == 0) e.density = 8;
         out.effects.emplace(row.getUInt32(T::kId), e);
     }
-    for (auto row : *doodads) {
+    for (auto row : doodads) {
         const std::string name(row.getString(D::kModel));
         if (name.empty()) continue;
         out.doodads.emplace(row.getUInt32(D::kId),

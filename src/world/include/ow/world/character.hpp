@@ -22,6 +22,9 @@
 namespace ow::vfs {
 class FileSystem;
 }
+namespace ow::db {
+class Database;
+}
 
 namespace ow::world {
 
@@ -83,7 +86,8 @@ struct CharacterLook {
 
 class CharacterLibrary {
 public:
-    static std::expected<CharacterLibrary, std::string> load(const vfs::FileSystem& fs);
+    // The tables come from (and must not outlive) `db`.
+    static std::expected<CharacterLibrary, std::string> load(const db::Database& db);
 
     // Player-style character. Unknown style/colour values fall back to 0 (as the client does
     // for invalid customisations) and are logged.
@@ -100,13 +104,27 @@ private:
     std::optional<Section> section(const CharacterAppearance& a, std::uint32_t type, std::uint32_t variation,
                                    std::uint32_t color) const;
 
-    db::DbcStore<db::schema::CharSections> m_sections;
-    db::DbcStore<db::schema::CharHairGeosets> m_hairGeosets;
-    db::DbcStore<db::schema::CharacterFacialHairStyles> m_facialHair; // iterated: no id column
-    db::DbcStore<db::schema::ChrRaces> m_races;
-    db::DbcStore<db::schema::CreatureDisplayInfo> m_displayInfo;
-    db::DbcStore<db::schema::CreatureDisplayInfoExtra> m_displayExtra;
-    db::DbcStore<db::schema::CreatureModelData> m_modelData;
+    using CharSectionsTable = db::DbcStore<db::schema::CharSections>;
+    using HairGeosetsTable = db::DbcStore<db::schema::CharHairGeosets>;
+    using FacialHairTable = db::DbcStore<db::schema::CharacterFacialHairStyles>;
+    using RacesTable = db::DbcStore<db::schema::ChrRaces>;
+    using DisplayInfoTable = db::DbcStore<db::schema::CreatureDisplayInfo>;
+    using DisplayExtraTable = db::DbcStore<db::schema::CreatureDisplayInfoExtra>;
+    using ModelDataTable = db::DbcStore<db::schema::CreatureModelData>;
+    CharacterLibrary(const CharSectionsTable& sections, const HairGeosetsTable& hairGeosets,
+                     const FacialHairTable& facialHair, const RacesTable& races, const DisplayInfoTable& displayInfo,
+                     const DisplayExtraTable& displayExtra, const ModelDataTable& modelData)
+        : m_sections(sections), m_hairGeosets(hairGeosets), m_facialHair(facialHair), m_races(races),
+          m_displayInfo(displayInfo), m_displayExtra(displayExtra), m_modelData(modelData) {}
+
+    // Shared tables owned by db::Database.
+    const CharSectionsTable& m_sections;
+    const HairGeosetsTable& m_hairGeosets;
+    const FacialHairTable& m_facialHair; // iterated: no id column
+    const RacesTable& m_races;
+    const DisplayInfoTable& m_displayInfo;
+    const DisplayExtraTable& m_displayExtra;
+    const ModelDataTable& m_modelData;
 };
 
 // Composites `layers` (CPU) into a 512x512 RGBA image; layers that fail to load are skipped.

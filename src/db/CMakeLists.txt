@@ -3,5 +3,5 @@ add_library(ow_db STATIC
     src/dbc.cpp)
 add_library(ow::db ALIAS ow_db)
 target_include_directories(ow_db PUBLIC include)
-target_link_libraries(ow_db PUBLIC ow::core)
+target_link_libraries(ow_db PUBLIC ow::core ow::vfs)
 openwow_target_warnings(ow_db)

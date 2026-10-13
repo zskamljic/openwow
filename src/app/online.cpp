@@ -1,10 +1,9 @@
 #include "online.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
-#include "ow/db/dbc_store.hpp"
 #include "ow/net/update_fields.hpp"
-#include "ow/vfs/filesystem.hpp"
 #include "ow/world/world.hpp"
 
 #include <cmath>
@@ -12,12 +11,10 @@
 
 namespace ow::app {
 
-std::optional<std::string> mapDirectory(const vfs::FileSystem& fs, std::uint32_t mapId) {
-    auto bytes = fs.read(std::string("DBFilesClient\\") + db::schema::Map::kDbcFile);
-    if (!bytes) return std::nullopt;
-    db::DbcStore<db::schema::Map> maps;
-    if (!maps.load(std::move(*bytes))) return std::nullopt;
-    const auto row = maps.find(mapId);
+std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t mapId) {
+    const auto maps = db.table<db::schema::Map>();
+    if (!maps) return std::nullopt;
+    const auto row = maps->get().find(mapId);
     if (!row) return std::nullopt;
     return std::string(row->getString(db::schema::Map::kDirectory));
 }

@@ -24,6 +24,9 @@
 namespace ow::vfs {
 class FileSystem;
 }
+namespace ow::db {
+class Database;
+}
 
 namespace ow::world {
 
@@ -73,8 +76,9 @@ private:
 class World {
 public:
     // `randomTable` drives ground clutter placement (core::loadRandomTable, or the fallback).
-    World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat,
-          const core::RandomTable& randomTable = core::fallbackRandomTable());
+    // `db` provides the DBC tables (lighting, liquids, ground effects, characters) and must outlive the World.
+    World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
+          vk::Format depthFormat, const core::RandomTable& randomTable = core::fallbackRandomTable());
     ~World();
 
     // Opens `mapDirectory` and loads every tile within the stream distance of world (x, y) before
