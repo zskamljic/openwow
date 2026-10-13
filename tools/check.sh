@@ -2,13 +2,29 @@
 # Pre-landing check: run it in your worktree before land.sh.
 #   tools/check.sh            debug build with -Werror + all tests (data tests if the client is present)
 #   tools/check.sh --hook     also build the hook preset
-#   tools/check.sh --format   also check clang-format on C++ files changed vs master (never CMake files)
+#   always: tools/lint.py (project rules, baseline may only shrink) and clang-format on the C++ lines
+#           changed since master (git clang-format; never CMake files). --no-format skips the latter.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-hook=0; format=0
+hook=0; format=1
 for a in "$@"; do
-    case $a in --hook) hook=1 ;; --format) format=1 ;; *) sed -n '2,6p' "$0"; exit 2 ;; esac
+    case $a in --hook) hook=1 ;; --format) format=1 ;; --no-format) format=0 ;; *) sed -n '2,7p' "$0"; exit 2 ;; esac
 done
+
+# Cheap checks first, so a rule violation doesn't wait for a full build.
+echo "== lint (tools/lint.py)"
+python3 -I tools/lint.py
+
+if ((format)); then
+    echo "== clang-format (lines changed since master)"
+    base=$(git merge-base HEAD master)
+    out=$(git clang-format --diff "$base" -- '*.cpp' '*.hpp' '*.h' 2>&1 || true)
+    if [[ -n $out && $out != *"no modified files to format"* && $out != *"did not modify any files"* ]]; then
+        echo "$out" | head -60
+        echo "format FAILED: run 'git clang-format $base' (formats only your changed lines)"
+        exit 1
+    fi
+fi
 export OPENWOW_CLIENT_DIR=${OPENWOW_CLIENT_DIR:-/mnt/big_media/Downloads/WarmaneLocal}
 [[ -d $OPENWOW_CLIENT_DIR/Data ]] || unset OPENWOW_CLIENT_DIR
 
@@ -26,13 +42,4 @@ if ((hook)); then
     cmake --build --preset hook > /dev/null
 fi
 
-if ((format)); then
-    echo "== clang-format (changed C++ files)"
-    mapfile -t files < <(git diff --name-only --diff-filter=AM master -- '*.cpp' '*.hpp' '*.h')
-    bad=0
-    for f in "${files[@]}"; do
-        clang-format --dry-run --Werror "$f" 2>/dev/null || { echo "  needs formatting: $f"; bad=1; }
-    done
-    ((bad == 0)) || exit 1
-fi
 echo "== OK"

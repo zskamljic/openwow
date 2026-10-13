@@ -5,6 +5,7 @@ AccessModifierOffset: -4
 AllowShortFunctionsOnASingleLine: All
 AllowShortIfStatementsOnASingleLine: WithoutElse
 AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
 PointerAlignment: Left
 IndentCaseLabels: false
 NamespaceIndentation: None

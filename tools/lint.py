@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Project rules that the compiler and clang-format don't check (docs/STYLE.md).
+
+    tools/lint.py                    check: fail on any violation not covered by tools/lint-baseline.tsv
+    tools/lint.py --update-baseline  rewrite the baseline after removing violations (never raises counts
+                                     unless --allow-increase, which needs a reason in the commit message)
+    tools/lint.py --report           code-health report for the periodic review: every violation, duplicated
+                                     functions, the longest functions, clang-format drift
+
+The baseline is the debt that existed when a rule was introduced (one line per rule and file). It may
+only shrink: a file may not gain violations, and when you fix some, lower the baseline in the same commit
+(check fails until you do, so the ratchet can't slip back).
+
+Suppress a deliberate exception with a comment on the same or the previous line, with a reason:
+    // lint: allow(throwing-parse) argv is validated above
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BASELINE = ROOT / "tools" / "lint-baseline.tsv"
+SOURCE_DIRS = ("src", "hook", "tests")
+SUFFIXES = {".cpp", ".hpp", ".h"}
+SKIP_PARTS = {"third_party"}
+GENERATED = {"src/db/include/ow/db/dbc_schemas.hpp", "src/net/include/ow/net/update_fields.hpp"}
+
+
+@dataclass(frozen=True)
+class Rule:
+    name: str
+    pattern: re.Pattern[str]
+    why: str
+    dirs: tuple[str, ...] = ("src", "hook")  # path prefixes the rule applies to
+    exempt: tuple[str, ...] = ()            # path prefixes where the pattern is the right thing
+    on_strings: bool = False                # match string literals too (default: code only)
+    unless: re.Pattern[str] | None = None   # line pattern that makes a match acceptable
+
+
+def rx(s: str) -> re.Pattern[str]:
+    return re.compile(s)
+
+
+RULES = [
+    Rule("naked-new", rx(r"\bnew\s+[A-Za-z_:]"),
+         "owning raw pointer: use std::make_unique (or unique_ptr<T>(new T) for a private constructor)",
+         dirs=("src", "hook", "tests"), unless=rx(r"unique_ptr<[^>]*>\s*\w*\s*\(\s*new\b")),
+    Rule("naked-delete", rx(r"\bdelete\s*(\[\])?\s*[A-Za-z_(*]"), "manual delete: ownership belongs in a smart pointer",
+         dirs=("src", "hook", "tests")),
+    Rule("c-alloc", rx(r"(?<![\w.>:])(malloc|calloc|realloc|free)\s*\("), "C allocation: use containers/smart pointers",
+         dirs=("src", "hook", "tests")),
+    Rule("throwing-parse", rx(r"\bstd::sto(i|l|ll|ul|ull|f|d|ld)\s*\(|(?<![\w:])(std::)?(sscanf|atoi|atol|atof)\s*\("),
+         "std::sto* throw and sscanf/ato* don't report errors: use std::from_chars and return std::expected"),
+    Rule("c-string", rx(r"(?<![\w:])(std::)?(sprintf|vsprintf|strcpy|strcat)\s*\("), "use std::format / std::string"),
+    Rule("throw", rx(r"\bthrow\b"), "no exceptions across module APIs: return std::expected (see T-0063)",
+         dirs=("src",)),
+    Rule("unscoped-enum", rx(r"^\s*enum\s+(?!class\b|struct\b)\w+"), "use enum class"),
+    Rule("typedef", rx(r"\btypedef\b"), "use `using`", exempt=("hook/",)),
+    Rule("null-macro", rx(r"\bNULL\b"), "use nullptr", exempt=("hook/",)),
+    Rule("macro", rx(r"^\s*#\s*define\b"), "no macros: constexpr, inline functions or templates",
+         exempt=("src/gx/src/vma.cpp", "src/gx/include/ow/gx/vk.hpp", "hook/")),
+    Rule("dbc-loader", rx(r"DBFilesClient\\\\"), "load DBCs through ow::db (one loader, see T-0067)",
+         dirs=("src",), exempt=("src/db/", "src/tools/owtool/"), on_strings=True),
+    Rule("case-helper", rx(r"^\s*(static\s+)?(inline\s+)?std::string\s+(lower|lowercase|toLower|upper|uppercase|toUpper)\w*\s*\("),
+         "string helpers live in ow::core (see T-0068); don't write another one", dirs=("src",), exempt=("src/core/",)),
+    Rule("byte-cast", rx(r"reinterpret_cast<\s*const\s+(std::)?(uint8_t|byte|char)\s*\*\s*>\s*\(\s*\w+\.data\(\)"),
+         "viewing a container as bytes: use std::as_bytes(std::span(x)) (see T-0069)", dirs=("src",)),
+    Rule("wait-idle", rx(r"\.waitIdle\(\)"), "a full GPU stall: defer destruction by frames in flight (see T-0069)",
+         dirs=("src",)),
+    Rule("speed-index", rx(r"[sS]peeds\[\d\]"), "use named movement speeds, not array indices (see T-0066)",
+         dirs=("src",)),
+]
+RULES_BY_NAME = {r.name: r for r in RULES}
+ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")
+
+
+def source_files() -> list[Path]:
+    out = []
+    for d in SOURCE_DIRS:
+        for p in sorted((ROOT / d).rglob("*")):
+            rel = p.relative_to(ROOT).as_posix()
+            if p.suffix in SUFFIXES and not SKIP_PARTS & set(p.parts) and rel not in GENERATED:
+                out.append(p)
+    return out
+
+
+def strip_line(line: str, in_block: bool) -> tuple[str, str, bool]:
+    """Returns (code without comments or string contents, code without comments, still in /* */)."""
+    code, nostr = [], []
+    i, n = 0, len(line)
+    quote = None
+    while i < n:
+        c = line[i]
+        if in_block:
+            if line.startswith("*/", i):
+                in_block, i = False, i + 2
+            else:
+                i += 1
+            continue
+        if quote:
+            nostr.append(c)
+            if c == "\\" and i + 1 < n:
+                nostr.append(line[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+                code.append(c)
+            i += 1
+            continue
+        if line.startswith("//", i):
+            break
+        if line.startswith("/*", i):
+            in_block, i = True, i + 2
+            continue
+        if c in "\"'" and not (c == "'" and i > 0 and line[i - 1].isalnum()):  # 1'000 digit separators
+            quote = c
+        code.append(c)
+        nostr.append(c)
+        i += 1
+    return "".join(code), "".join(nostr), in_block
+
+
+@dataclass
+class Finding:
+    rule: str
+    path: str
+    line: int
+    text: str
+
+
+def scan(path: Path) -> list[Finding]:
+    rel = path.relative_to(ROOT).as_posix()
+    rules = [r for r in RULES if rel.startswith(r.dirs) and not (r.exempt and rel.startswith(r.exempt))]
+    if not rules:
+        return []
+    out: list[Finding] = []
+    in_block = False
+    lines = path.read_text(errors="replace").splitlines()
+    for no, raw in enumerate(lines, 1):
+        code, with_strings, in_block = strip_line(raw, in_block)
+        allowed = set()
+        for src in (raw, lines[no - 2] if no > 1 else ""):
+            for m in ALLOW.finditer(src):
+                allowed.update(x.strip() for x in m.group(1).split(","))
+        for r in rules:
+            text = with_strings if r.on_strings else code
+            if r.name in allowed or not r.pattern.search(text):
+                continue
+            if r.unless and r.unless.search(text):
+                continue
+            if r.name == "naked-delete" and re.search(r"=\s*delete\b", text):
+                continue
+            out.append(Finding(r.name, rel, no, raw.strip()))
+    return out
+
+
+def load_baseline() -> dict[tuple[str, str], int]:
+    base = {}
+    if BASELINE.exists():
+        for line in BASELINE.read_text().splitlines():
+            if line.strip() and not line.startswith("#"):
+                rule, path, count = line.split("\t")
+                base[(rule, path)] = int(count)
+    return base
+
+
+def write_baseline(counts: dict[tuple[str, str], int]) -> None:
+    lines = ["# tools/lint.py baseline: existing violations per rule and file. May only shrink (see tools/lint.py)."]
+    lines += [f"{rule}\t{path}\t{n}" for (rule, path), n in sorted(counts.items()) if n > 0]
+    BASELINE.write_text("\n".join(lines) + "\n")
+
+
+def check(findings: list[Finding]) -> int:
+    base = load_baseline()
+    counts: dict[tuple[str, str], int] = defaultdict(int)
+    by_key: dict[tuple[str, str], list[Finding]] = defaultdict(list)
+    for f in findings:
+        counts[(f.rule, f.path)] += 1
+        by_key[(f.rule, f.path)].append(f)
+    failed = False
+    for key, n in sorted(counts.items()):
+        allowed = base.get(key, 0)
+        if n > allowed:
+            failed = True
+            rule = RULES_BY_NAME[key[0]]
+            print(f"lint: {key[1]}: {n} '{key[0]}' (baseline {allowed}) - {rule.why}")
+            for f in by_key[key]:
+                print(f"    {f.path}:{f.line}: {f.text}")
+    stale = [(k, v) for k, v in sorted(base.items()) if counts.get(k, 0) < v]
+    if stale:
+        failed = True
+        print("lint: fewer violations than the baseline - lock the improvement in with "
+              "`tools/lint.py --update-baseline`:")
+        for (rule, path), v in stale:
+            print(f"    {rule} {path}: {counts.get((rule, path), 0)} < {v}")
+    total = sum(counts.values())
+    print(f"lint: {'FAILED' if failed else 'ok'} ({total} known violations in the baseline, may only shrink)")
+    return 1 if failed else 0
+
+
+def update_baseline(findings: list[Finding], allow_increase: bool) -> int:
+    counts: dict[tuple[str, str], int] = defaultdict(int)
+    for f in findings:
+        counts[(f.rule, f.path)] += 1
+    base = load_baseline()
+    grew = [(k, n, base.get(k, 0)) for k, n in counts.items() if n > base.get(k, 0)]
+    if grew and BASELINE.exists() and not allow_increase:
+        print("lint: refusing to raise the baseline (fix these, or add `// lint: allow(rule) reason`):")
+        for (rule, path), n, b in sorted(grew):
+            print(f"    {rule} {path}: {b} -> {n}")
+        return 1
+    write_baseline(counts)
+    print(f"lint: baseline written ({sum(counts.values())} violations)")
+    return 0
+
+
+# ----------------------------------------------------------------- report (periodic review)
+
+FUNC_START = re.compile(
+    r"^(?:template\s*<.*>\s*)?(?:(?:static|inline|constexpr|\[\[nodiscard\]\])\s+)*"
+    r"[\w:<>,*&\s]+?[\s*&](?P<name>~?[\w:]+)\s*\((?P<args>[^;{}]*)\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->\s*[^{]+)?\{\s*$")
+
+
+def functions(path: Path):
+    """Yields (name, first line, line count, normalised body) for definitions starting in column 0."""
+    lines = path.read_text(errors="replace").splitlines()
+    i = 0
+    while i < len(lines):
+        m = FUNC_START.match(lines[i])
+        if not m or lines[i].startswith((" ", "\t", "#", "//")) or m.group("name") in {"if", "for", "while", "switch"}:
+            i += 1
+            continue
+        depth, body, j = 0, [], i
+        in_block = False
+        while j < len(lines):
+            code, _, in_block = strip_line(lines[j], in_block)
+            depth += code.count("{") - code.count("}")
+            body.append(re.sub(r"\s+", "", code))
+            if depth <= 0 and j > i or (depth <= 0 and "}" in code):
+                break
+            j += 1
+        yield m.group("name"), i + 1, j - i + 1, "".join(body[1:])
+        i = j + 1
+
+
+def report(findings: list[Finding]) -> int:
+    print("# Code-health report\n")
+    per_rule: dict[str, list[Finding]] = defaultdict(list)
+    for f in findings:
+        per_rule[f.rule].append(f)
+    print("## Rule violations (baseline debt included)\n")
+    for r in RULES:
+        fs = per_rule.get(r.name, [])
+        files = len({f.path for f in fs})
+        print(f"- {r.name}: {len(fs)} in {files} file(s) - {r.why}")
+    bodies: dict[str, list[tuple[str, str, int, int]]] = defaultdict(list)
+    names: dict[str, list[str]] = defaultdict(list)
+    longest = []
+    for p in source_files():
+        rel = p.relative_to(ROOT).as_posix()
+        if not rel.startswith("src/"):
+            continue
+        for name, line, length, body in functions(p):
+            if len(body) > 60:  # ignore trivial one-liners
+                bodies[hashlib.sha1(body.encode()).hexdigest()].append((name, rel, line, length))
+            if "::" not in name and p.suffix == ".cpp":
+                names[name].append(f"{rel}:{line}")
+            longest.append((length, f"{rel}:{line}", name))
+    print("\n## Identical function bodies (copy-paste)\n")
+    dup = [v for v in bodies.values() if len({x[1] for x in v}) > 1]
+    for group in sorted(dup, key=lambda g: -g[0][3]):
+        print("- " + ", ".join(f"{n} ({f}:{l}, {c} lines)" for n, f, l, c in group))
+    if not dup:
+        print("- none")
+    print("\n## Free functions with the same name in several .cpp files (likely re-implemented helpers)\n")
+    shared = {n: v for n, v in names.items() if len({x.split(':')[0] for x in v}) > 1 and n not in {"main"}}
+    for n, v in sorted(shared.items(), key=lambda kv: -len(kv[1])):
+        print(f"- {n}: " + ", ".join(v))
+    if not shared:
+        print("- none")
+    print("\n## Longest functions (candidates for splitting)\n")
+    for length, where, name in sorted(longest, reverse=True)[:12]:
+        print(f"- {length:4} lines  {name}  {where}")
+    print("\n## clang-format drift\n")
+    drift = 0
+    for p in source_files():
+        if p.relative_to(ROOT).as_posix().startswith(("src/", "tests/")):
+            r = subprocess.run(["clang-format", "--dry-run", str(p)], capture_output=True, text=True, cwd=ROOT)
+            drift += r.stderr.count("warning:") > 0
+    print(f"- {drift} file(s) differ from .clang-format")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--update-baseline", action="store_true")
+    ap.add_argument("--allow-increase", action="store_true")
+    ap.add_argument("--report", action="store_true")
+    a = ap.parse_args()
+    findings = [f for p in source_files() for f in scan(p)]
+    if a.report:
+        return report(findings)
+    if a.update_baseline:
+        return update_baseline(findings, a.allow_increase)
+    return check(findings)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
