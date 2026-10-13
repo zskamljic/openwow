@@ -34,7 +34,6 @@ throwing-parse	src/net/src/capture.cpp	1
 throwing-parse	src/tools/owbot/main.cpp	2
 throwing-parse	src/tools/owtool/blp_cmd.cpp	2
 throwing-parse	src/tools/owtool/main.cpp	1
-unscoped-enum	src/net/src/auth_client.cpp	1
 wait-idle	src/app/main.cpp	1
 wait-idle	src/gx/src/device.cpp	1
 wait-idle	src/gx/src/renderer.cpp	2

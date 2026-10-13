@@ -14,6 +14,8 @@
 #include "hooks.hpp"
 #include "log.hpp"
 
+#include "ow/formats/capture_format.hpp"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -27,6 +29,12 @@
 #include <string>
 
 namespace owhook {
+
+// The .owpk container is defined once, in a header shared with our own client (ow::net).
+// This DLL is a separate 32-bit mingw build, so it includes the header rather than
+// linking the module that also owns it.
+namespace fcaps = ow::formats::capture;
+
 namespace {
 
 constexpr std::uintptr_t kNetClientSend = 0x00632B50;
@@ -42,8 +50,9 @@ public:
     void write(std::uint8_t direction, std::uint32_t opcode, const std::uint8_t* body, std::uint32_t size) {
         std::lock_guard lock(m_mutex);
         if (!m_file && !open()) return;
-        const std::uint8_t header[4] = {direction, 0, 0, 0};
+        const std::uint8_t header[4] = {direction, 0, 0, 0}; // u8 direction + u8 pad[3]
         const std::uint32_t fields[3] = {GetTickCount() - m_startTicks, opcode, size};
+        static_assert(sizeof(header) + sizeof(fields) == fcaps::kRecordHeaderSize);
         std::fwrite(header, 1, sizeof(header), m_file.get());
         std::fwrite(fields, 1, sizeof(fields), m_file.get());
         if (size) std::fwrite(body, 1, size, m_file.get());
@@ -69,8 +78,9 @@ private:
             return false;
         }
         m_startTicks = GetTickCount();
-        const std::uint32_t header[4] = {0x4B50574F /* OWPK */, 1 /* version, reserved */, 12340,
+        const std::uint32_t header[4] = {fcaps::kMagic, fcaps::kVersion, fcaps::kDefaultBuild,
                                          static_cast<std::uint32_t>(now)};
+        static_assert(sizeof(header) == fcaps::kHeaderSize);
         std::fwrite(header, 1, sizeof(header), m_file.get());
         log::print("packets: capturing to {}", path.string());
         return true;

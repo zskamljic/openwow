@@ -72,19 +72,19 @@ float CVar::getFloat() const noexcept { return parseFloat(m_value); }
 // ---------------------------------------------------------------- CVarRegistry
 
 CVar& CVarRegistry::add(std::string name, std::string description, CVarType type, std::uint32_t flags,
-                        CVarCallback callback, void* userData) {
+                        CVarCallback callback) {
     if (CVar* existing = find(name)) {
         // Re-registration: keep the current value, and only replace bits 4-5 of the flag word,
         // exactly as the original does (orig: `puVar3[7] = puVar3[7] & 0xffffffcf | param_3`).
         existing->reRegister(flags);
-        if (callback) existing->setCallback(std::move(callback), userData);
+        if (callback) existing->setCallback(std::move(callback));
         return *existing;
     }
     // Build the CVar first and insert it. Constructing it in place does not work here: both
     // try_emplace and emplace(piecewise_construct, ...) route through a std::pair constructor
     // that treats the first argument as the key, leaving CVar one argument short.
     CVar var{std::move(name), std::move(description), type, flags};
-    if (callback) var.setCallback(std::move(callback), userData);
+    if (callback) var.setCallback(std::move(callback));
     auto [it, _] = m_vars.insert_or_assign(std::string(var.name()), std::move(var));
     CVar& inserted = it->second;
     m_order.push_back(&inserted);

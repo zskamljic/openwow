@@ -10,10 +10,10 @@
 namespace ow::net {
 namespace {
 
-enum Command : std::uint8_t {
-    kLogonChallenge = 0x00,
-    kLogonProof = 0x01,
-    kRealmList = 0x10,
+enum class Command : std::uint8_t {
+    LogonChallenge = 0x00,
+    LogonProof = 0x01,
+    RealmList = 0x10,
 };
 
 constexpr std::uint8_t kRealmFlagSpecifyBuild = 0x04;
@@ -68,7 +68,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
 
     // --- AUTH_LOGON_CHALLENGE -------------------------------------------------
     ByteWriter c;
-    c.put(kLogonChallenge).put(std::uint8_t{8}); // protocol version byte sent by 3.3.5a
+    c.put(Command::LogonChallenge).put(std::uint8_t{8}); // protocol version byte sent by 3.3.5a
     const auto sizeOffset = c.size();
     c.put(std::uint16_t{0});
     c.chars("WoW").put(std::uint8_t{0});
@@ -82,7 +82,8 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
 
     auto head = stream->recvExact(3); // cmd, unknown, result
     if (!head) return std::unexpected(ioError("receive challenge", head.error()));
-    if ((*head)[0] != kLogonChallenge) return std::unexpected(AuthError{"unexpected reply to challenge", {}});
+    if (static_cast<Command>((*head)[0]) != Command::LogonChallenge)
+        return std::unexpected(AuthError{"unexpected reply to challenge", {}});
     if (const auto result = static_cast<AuthResult>((*head)[2]); result != AuthResult::Success)
         return std::unexpected(rejected(result));
 
@@ -110,7 +111,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     if (!proof) return std::unexpected(AuthError{proof.error(), {}});
 
     ByteWriter p;
-    p.put(kLogonProof).bytes(proof->A).bytes(proof->M1);
+    p.put(Command::LogonProof).bytes(proof->A).bytes(proof->M1);
     p.bytes(
         std::array<std::uint8_t, 20>{}); // CRC/version hash: TODO(re) compute like the client (docs/protocol/auth.md)
     p.put(std::uint8_t{0});              // number of keys
@@ -119,7 +120,8 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
 
     auto proofHead = stream->recvExact(2); // cmd, result
     if (!proofHead) return std::unexpected(ioError("receive proof", proofHead.error()));
-    if ((*proofHead)[0] != kLogonProof) return std::unexpected(AuthError{"unexpected reply to proof", {}});
+    if (static_cast<Command>((*proofHead)[0]) != Command::LogonProof)
+        return std::unexpected(AuthError{"unexpected reply to proof", {}});
     if (const auto result = static_cast<AuthResult>((*proofHead)[1]); result != AuthResult::Success) {
         (void)stream->recvExact(2); // trailing login flags; ignore errors
         return std::unexpected(rejected(result));
@@ -136,12 +138,13 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
 
 std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
     ByteWriter req;
-    req.put(kRealmList).put(std::uint32_t{0});
+    req.put(Command::RealmList).put(std::uint32_t{0});
     if (auto s = m_stream.sendAll(req.data()); !s) return std::unexpected(ioError("send realm list", s.error()));
 
     auto head = m_stream.recvExact(3); // cmd, u16 size
     if (!head) return std::unexpected(ioError("receive realm list", head.error()));
-    if ((*head)[0] != kRealmList) return std::unexpected(AuthError{"unexpected reply to realm list", {}});
+    if (static_cast<Command>((*head)[0]) != Command::RealmList)
+        return std::unexpected(AuthError{"unexpected reply to realm list", {}});
     const auto size = static_cast<std::size_t>((*head)[1] | ((*head)[2] << 8));
     auto body = m_stream.recvExact(size);
     if (!body) return std::unexpected(ioError("receive realm list", body.error()));

@@ -1,7 +1,11 @@
 #pragma once
 
 // Packet capture files (.owpk), written by the hook's packet logger and later by our
-// own client. Format: docs/protocol/capture-format.md.
+// own client. The container itself is described header-only in ow/formats/capture_format.hpp
+// so the hook (a separate 32-bit mingw build) writes the same bytes. Format:
+// docs/protocol/capture-format.md.
+
+#include "ow/formats/capture_format.hpp"
 
 #include <cstdint>
 #include <expected>
@@ -29,8 +33,9 @@ struct Capture {
     std::vector<CapturedPacket> packets;
 };
 
-inline constexpr std::uint32_t kCaptureMagic = 0x4B50574F; // "OWPK" little-endian
-inline constexpr std::uint16_t kCaptureVersion = 1;
+// Kept as aliases for callers inside ow::net; the values live in ow::capture_format.
+inline constexpr std::uint32_t kCaptureMagic = ow::formats::capture::kMagic;
+inline constexpr std::uint16_t kCaptureVersion = ow::formats::capture::kVersion;
 
 std::expected<Capture, std::string> readCapture(const std::filesystem::path& path);
 std::expected<Capture, std::string> parseCapture(const std::vector<std::uint8_t>& bytes);
@@ -40,8 +45,8 @@ std::vector<std::uint8_t> serializeCapture(const Capture& capture);
 // still leaves a readable capture).
 class CaptureFileWriter {
 public:
-    static std::expected<CaptureFileWriter, std::string> create(const std::filesystem::path& path,
-                                                                std::uint32_t build = 12340);
+    static std::expected<CaptureFileWriter, std::string>
+    create(const std::filesystem::path& path, std::uint32_t build = ow::formats::capture::kDefaultBuild);
     void append(Direction direction, std::uint32_t opcode, std::span<const std::uint8_t> payload);
 
     CaptureFileWriter(CaptureFileWriter&&) noexcept;

@@ -68,7 +68,9 @@ class CVar;
 // Returning false rejects the change and leaves the old value in place, which is what the
 // original does: the callback's return value is passed on as the "rejected" flag
 // (orig: ConsoleVar_Register, `(*param_5)(cvar, value, value, param_8)`).
-using CVarCallback = std::function<bool(CVar& var, std::string_view value, void* userData)>;
+// The original passes a `void*` context because it is C; here the std::function captures
+// whatever it needs, so there is deliberately no userData parameter.
+using CVarCallback = std::function<bool(CVar& var, std::string_view value)>;
 
 // One registered variable. Values live as a string; the typed accessors parse on demand.
 class CVar {
@@ -100,13 +102,10 @@ public:
     // Original spelling: the Lua API and the client's own cvars use 0/1 for booleans.
     void setRaw(std::string_view v) { m_value.assign(v); }
 
-    void setCallback(CVarCallback callback, void* userData) {
-        m_callback = std::move(callback);
-        m_userData = userData;
-    }
+    void setCallback(CVarCallback callback) { m_callback = std::move(callback); }
     // Runs the change callback. False means the caller must not apply the value.
     [[nodiscard]] bool acceptChange(std::string_view value) const {
-        return !m_callback || m_callback(const_cast<CVar&>(*this), value, m_userData);
+        return !m_callback || m_callback(const_cast<CVar&>(*this), value);
     }
     // Re-registration replaces only the save group, orig: `flags & 0xffffffcf | arg3`.
     void reRegister(std::uint32_t flags) noexcept { m_flags = (m_flags & ~kCVarGroupMask) | (flags & kCVarGroupMask); }
@@ -118,7 +117,6 @@ private:
     CVarType m_type;
     std::uint32_t m_flags;
     CVarCallback m_callback;
-    void* m_userData = nullptr;
 };
 
 class CVarRegistry {
@@ -126,7 +124,7 @@ public:
     // Registers a variable. Re-registering an existing name keeps the current value and only
     // replaces bits 4-5, matching `flags & 0xffffffcf | arg3`.
     CVar& add(std::string name, std::string description, CVarType type, std::uint32_t flags = 0,
-              CVarCallback callback = {}, void* userData = nullptr);
+              CVarCallback callback = {});
 
     [[nodiscard]] CVar* find(std::string_view name);
     [[nodiscard]] const CVar* find(std::string_view name) const;

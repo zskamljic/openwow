@@ -25,7 +25,12 @@ add_library(openwow_hook SHARED
     dll/hooks/command.cpp
     dll/hooks/capture.cpp)
 set_target_properties(openwow_hook PROPERTIES PREFIX "")
-target_include_directories(openwow_hook PRIVATE dll)
+# dll/ is this target's own code. src/formats/include is added for ONE dependency-free
+# header, ow/formats/capture_format.hpp: the .owpk container, which our own client
+# (ow_net) also writes. The `hook` preset configures only hook/, so src/formats/ is not
+# part of this build and there is no ow::capture_format target to link - and none is
+# needed, the header is header-only. Never add ow_formats itself: it is a host library.
+target_include_directories(openwow_hook PRIVATE dll ${CMAKE_SOURCE_DIR}/src/formats/include)
 target_link_libraries(openwow_hook PRIVATE minhook)
 target_link_options(openwow_hook PRIVATE -Wl,--kill-at)  # undecorated stdcall export names
 openwow_target_warnings(openwow_hook)

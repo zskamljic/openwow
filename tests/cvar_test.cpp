@@ -136,23 +136,19 @@ TEST_CASE("cvar: re-registration only replaces the save group") {
 TEST_CASE("cvar: a change callback can reject the change") {
     CVarRegistry reg;
     int calls = 0;
-    void* seenUserData = nullptr;
-    int payload = 42;
+    const int payload = 42;
 
-    reg.add(
-        "locked", "", CVarType::Int, 0,
-        [&calls, &seenUserData](core::CVar& v, std::string_view value, void* user) {
-            ++calls;
-            seenUserData = user;
-            (void)v;
-            // Reject anything above 10.
-            return value != "11" && value.size() < 2;
-        },
-        &payload);
+    // The callback captures what it needs; there is no separate void* context any more.
+    reg.add("locked", "", CVarType::Int, 0, [&calls, &payload](core::CVar& v, std::string_view value) {
+        ++calls;
+        (void)v;
+        CHECK(payload == 42);
+        // Reject anything above 10.
+        return value != "11" && value.size() < 2;
+    });
 
     CHECK(reg.set("locked", "5"));
     CHECK(calls == 1);
-    CHECK(seenUserData == &payload);
     CHECK(*reg.getString("locked") == "5");
 
     // Rejected: the old value stays.

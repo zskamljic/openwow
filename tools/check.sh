@@ -2,8 +2,8 @@
 # Pre-landing check: run it in your worktree before land.sh.
 #   tools/check.sh            debug build with -Werror + all tests (data tests if the client is present)
 #   tools/check.sh --hook     also build the hook preset
-#   always: tools/lint.py (project rules, baseline may only shrink) and clang-format on the C++ lines
-#           changed since master (git clang-format; never CMake files). --no-format skips the latter.
+#   always: tools/lint.py (project rules, baseline may only shrink) and clang-format --dry-run over
+#           every C++ file (never CMake files). --no-format skips the latter.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 hook=0; format=1
@@ -16,12 +16,15 @@ echo "== lint (tools/lint.py)"
 python3 -I tools/lint.py
 
 if ((format)); then
-    echo "== clang-format (lines changed since master)"
-    base=$(git merge-base HEAD master)
-    out=$(git clang-format --diff "$base" -- '*.cpp' '*.hpp' '*.h' 2>&1 || true)
-    if [[ -n $out && $out != *"no modified files to format"* && $out != *"did not modify any files"* ]]; then
-        echo "$out" | head -60
-        echo "format FAILED: run 'git clang-format $base' (formats only your changed lines)"
+    echo "== clang-format (whole files)"
+    # Whole files, not just the lines changed since master: ab8592f reformatted the whole
+    # tree, so a partial check would let pre-existing drift back in. Never CMake files.
+    bad=$(find src hook tests tools \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \) \
+              -not -path '*/third_party/*' \
+              -exec clang-format --dry-run --Werror {} + 2>&1 || true)
+    if [[ -n $bad ]]; then
+        echo "$bad" | head -40
+        echo "format FAILED: run 'clang-format -i' on the files above (never CMakeLists.txt)"
         exit 1
     fi
 fi
