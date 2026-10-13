@@ -152,9 +152,11 @@ const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId,
 
 void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader) {
     if (adt.liquids.empty()) return;
+    const formats::TileCoord coord{tx, ty};
     auto mesh = std::make_unique<Mesh>();
-    mesh->origin = {(32.0 - ty) * formats::kTileSize, (32.0 - tx) * formats::kTileSize, 0.0};
-    mesh->owner = static_cast<std::uint32_t>(ty * 64 + tx);
+    const auto [ox, oy] = coord.origin(); // TileCoord carries the tx-from-y transposition
+    mesh->origin = {ox, oy, 0.0};
+    mesh->owner = static_cast<std::uint32_t>(coord.key()); // ADT meshes key by tile
 
     // Group by type so each tile needs one draw per liquid type.
     std::map<std::uint32_t, std::vector<const formats::AdtLiquid*>> byType;
@@ -212,7 +214,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
 // docs/re/liquids.md#wmo-liquids-mliq. Cells flagged 0x80 are clipped against portals there
 // (0x7A7F60); we draw them whole.
 void LiquidRenderer::removeTile(int tx, int ty) {
-    const auto owner = static_cast<std::uint32_t>(ty * 64 + tx);
+    const auto owner = static_cast<std::uint32_t>(formats::TileCoord{tx, ty}.key());
     std::erase_if(m_meshes, [&](const std::unique_ptr<Mesh>& m) { return !m->wmo && m->owner == owner; });
 }
 

@@ -9,12 +9,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 
 using namespace ow::formats;
 
 TEST_CASE("adt: tile lookup and paths") {
-    CHECK(tileAt(-8950.0f, -132.5f) == std::pair{32, 48}); // Northshire
+    CHECK(TileCoord::at(-8950.0f, -132.5f) == TileCoord{32, 48}); // Northshire
     CHECK(adtPath("Azeroth", 32, 48) == "World\\Maps\\Azeroth\\Azeroth_32_48.adt");
     CHECK(wdtPath("Azeroth") == "World\\Maps\\Azeroth\\Azeroth.wdt");
 }
@@ -285,4 +286,65 @@ TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!o
     const auto floor = group->floorBelow({-191.6f, 4.3f, 11.3f});
     REQUIRE(floor.has_value());
     CHECK(*floor < 11.3f);
+}
+
+TEST_CASE("adt: TileCoord::at keeps WoW's tx-from-y transposition") {
+    // tile (tx, ty) spans x in [(32-ty-1)*T, (32-ty)*T] and y in [(32-tx-1)*T, (32-tx)*T].
+    // Northshire (-8950, -132.5) is tile (32, 48): tx comes from the world's y, ty from its x.
+    CHECK(TileCoord::at(-8950.0f, -132.5f) == TileCoord{32, 48});
+
+    // origin() is the tile's HIGH corner (chunk 0), so a point just inside - below and left of it -
+    // is inside this tile, and the corner itself belongs to the next tile along each axis.
+    for (int ty = 1; ty < kTilesPerRow; ty += 7) {
+        for (int tx = 1; tx < kTilesPerRow; tx += 7) {
+            const TileCoord c{tx, ty};
+            const auto [ox, oy] = c.origin();
+            CHECK(TileCoord::at(ox - 1.0f, oy - 1.0f) == c);
+            // The tile's own low corner is one tile-size down and left.
+            CHECK(TileCoord::at(ox - kTileSize + 1.0f, oy - kTileSize + 1.0f) == c);
+        }
+    }
+    // Points strictly inside the tile. Deliberately NOT testing points exactly on a tile
+    // boundary: those land on a float rounding knife-edge (1600/3 is not exact in binary), so the
+    // same expression gives different tiles in float and double. Nothing in the client queries a
+    // position that precisely on an edge.
+    const TileCoord c{1, 1};
+    const auto [ox, oy] = c.origin();
+    CHECK(TileCoord::at(ox - kTileSize / 2.0f, oy - kTileSize / 2.0f) == c); // centre
+    CHECK(TileCoord::at(ox - 1.0f, oy - kTileSize / 2.0f) == c);             // just below the high corner
+    CHECK(TileCoord::at(ox - kTileSize + 1.0f, oy - 1.0f) == c);             // just inside the low corner
+    // Past the low x boundary: that moves **ty**, because ty comes from x. This is the whole
+    // reason the type exists.
+    CHECK(TileCoord::at(ox - kTileSize - 1.0f, oy - kTileSize / 2.0f) == TileCoord{1, 2});
+    CHECK(TileCoord::at(ox - kTileSize / 2.0f, oy - kTileSize - 1.0f) == TileCoord{2, 1});
+}
+
+TEST_CASE("adt: TileCoord key round trips and ordering is row-major") {
+    for (int ty = 0; ty < kTilesPerRow; ++ty) {
+        for (int tx = 0; tx < kTilesPerRow; ++tx) {
+            const TileCoord c{tx, ty};
+            CHECK(TileCoord::fromKey(c.key()) == c);
+            CHECK(c.key() == ty * kTilesPerRow + tx);
+        }
+    }
+    CHECK(TileCoord{0, 0}.key() == 0);
+    CHECK(TileCoord{1, 0}.key() == 1);
+    CHECK(TileCoord{0, 1}.key() == kTilesPerRow);
+    CHECK(TileCoord{63, 63}.key() == kTilesPerRow * kTilesPerRow - 1);
+
+    // Row-major ordering: (1,0) < (0,1), and the default spaceship works in a std::map.
+    CHECK(TileCoord{1, 0} < TileCoord{0, 1});
+    CHECK(TileCoord{0, 1} < TileCoord{1, 1});
+    CHECK(TileCoord{1, 1} < TileCoord{2, 1});
+    CHECK_FALSE(TileCoord{2, 1} < TileCoord{1, 1});
+}
+
+TEST_CASE("adt: TileCoord works as a map key") {
+    std::map<TileCoord, int> m;
+    m[{32, 48}] = 1;
+    m[{48, 32}] = 2;
+    CHECK(m.size() == 2);
+    CHECK(m[TileCoord{32, 48}] == 1);
+    CHECK(m.contains(TileCoord{48, 32}));
+    CHECK_FALSE(m.contains(TileCoord{0, 0}));
 }

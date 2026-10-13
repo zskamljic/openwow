@@ -248,10 +248,10 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
 
     // Everything in range now, so the first frame (and every screenshot) is complete.
     const glm::dvec3 position(x, y, 0.0);
-    const auto [cx, cy] = formats::tileAt(static_cast<float>(x), static_cast<float>(y));
+    const auto centre = formats::TileCoord::at(static_cast<float>(x), static_cast<float>(y));
     const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
-    for (int ty = cy - reach; ty <= cy + reach; ++ty) {
-        for (int tx = cx - reach; tx <= cx + reach; ++tx) {
+    for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty) {
+        for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx) {
             if (!wanted(tx, ty, position, m_streamDistance)) continue;
             auto r = Streamer::load(m_fs, m_mapDirectory, m_wdt->bigAlpha(), tx, ty);
             if (!r.adt) {
@@ -316,23 +316,28 @@ void World::update(const glm::dvec3& position) {
     // Drop tiles well out of range (the margin keeps a tile on a boundary from flickering in and out).
     constexpr double kUnloadMargin = 200.0;
     std::vector<int> drop;
-    for (const auto& [key, tile] : m_tiles)
-        if (!wanted(key % 64, key / 64, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
+    for (const auto& [key, tileState] : m_tiles) {
+        const auto tile = formats::TileCoord::fromKey(key);
+        if (!wanted(tile.tx, tile.ty, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
+    }
     if (!drop.empty()) {
         m_device.device().waitIdle(); // their GPU buffers may still be in use by frames in flight
         for (const int key : drop) removeTile(key);
     }
 
     // Request what's missing, nearest first.
-    const auto [cx, cy] = formats::tileAt(static_cast<float>(position.x), static_cast<float>(position.y));
+    const auto centre = formats::TileCoord::at(static_cast<float>(position.x), static_cast<float>(position.y));
     const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
-    std::vector<std::pair<int, int>> missing;
-    for (int ty = cy - reach; ty <= cy + reach; ++ty)
-        for (int tx = cx - reach; tx <= cx + reach; ++tx)
+    std::vector<formats::TileCoord> missing;
+    for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty)
+        for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx)
             if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending.contains(tileKey(tx, ty)) &&
                 wanted(tx, ty, position, m_streamDistance))
                 missing.emplace_back(tx, ty);
-    std::ranges::sort(missing, {}, [&](const auto& t) { return std::abs(t.first - cx) + std::abs(t.second - cy); });
+    // Nearest to the centre first, so the tile under the camera arrives before its neighbours.
+    std::ranges::sort(missing, {}, [&](const formats::TileCoord& t) {
+        return std::abs(t.tx - centre.tx) + std::abs(t.ty - centre.ty);
+    });
     for (const auto& [tx, ty] : missing) {
         m_streamer->pending.insert(tileKey(tx, ty));
         m_streamer->request(tx, ty);
@@ -390,10 +395,10 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
 void World::removeTile(int key) {
     const auto it = m_tiles.find(key);
     if (it == m_tiles.end()) return;
-    const int tx = key % 64, ty = key / 64;
-    m_terrain->removeTile(tx, ty);
-    if (m_details) m_details->removeTile(tx, ty);
-    if (m_liquids) m_liquids->removeTile(tx, ty);
+    const auto tile = formats::TileCoord::fromKey(key);
+    m_terrain->removeTile(tile.tx, tile.ty);
+    if (m_details) m_details->removeTile(tile.tx, tile.ty);
+    if (m_liquids) m_liquids->removeTile(tile.tx, tile.ty);
     // A placement goes when the last tile listing it does.
     for (const auto id : it->second.wmoIds) {
         if (--m_wmoRefs[id] > 0) continue;

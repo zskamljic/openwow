@@ -323,8 +323,4 @@ std::string adtPath(std::string_view dir, int tx, int ty) {
     return std::format("World\\Maps\\{}\\{}_{}_{}.adt", dir, dir, tx, ty);
 }
 
-std::pair<int, int> tileAt(float x, float y) {
-    return {static_cast<int>(std::floor(32.0f - y / kTileSize)), static_cast<int>(std::floor(32.0f - x / kTileSize))};
-}
-
 } // namespace ow::formats

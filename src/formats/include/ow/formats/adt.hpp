@@ -7,19 +7,66 @@
 // x in [(32-ty-1)*T, (32-ty)*T], y in [(32-tx-1)*T, (32-tx)*T].
 
 #include <array>
+#include <cmath>
+#include <compare>
 #include <cstdint>
 #include <expected>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ow::formats {
 
 inline constexpr float kTileSize = 1600.0f / 3.0f;     // 533.333 yards
+inline constexpr int kTilesPerRow = 64;                // tiles per map row (NOT chunks per tile)
 inline constexpr float kChunkSize = kTileSize / 16.0f; // 33.333 yards
 inline constexpr float kUnitSize = kChunkSize / 8.0f;  // 4.1667 yards between outer vertices
 inline constexpr int kChunkVertices = 9 * 9 + 8 * 8;   // 145: 9 outer rows of 9 + 8 inner rows of 8
+
+// A tile coordinate, with the arithmetic that goes with it.
+//
+// The point of the type is WoW's transposition, stated once: tile (tx, ty) spans
+// x in [(32-ty-1)*T, (32-ty)*T], y in [(32-tx-1)*T, (32-tx)*T]. So `tx` comes from the world's
+// **y** and `ty` from its **x**. That was open-coded in tileAt, in the terrain renderer's tile
+// origin, and in the `ty * 64 + tx` tile map key - three places where the swap is easy to get
+// backwards. (The other 64 in an ADT is 64x64 chunks per tile, an unrelated constant.)
+struct TileCoord {
+    int tx = 0;
+    int ty = 0;
+
+    // The tile containing a world position.
+    [[nodiscard]] static constexpr TileCoord at(float worldX, float worldY) noexcept {
+        constexpr float half = static_cast<float>(kTilesPerRow) / 2.0f;
+        return {static_cast<int>(std::floor(half - worldY / kTileSize)),
+                static_cast<int>(std::floor(half - worldX / kTileSize))};
+    }
+
+    // World position of the tile's **high** corner (largest x and y), which is chunk 0's position;
+    // vertices are stored relative to it. Note the transposition: x comes from ty, y from tx.
+    // Returns a pair rather than a glm type because ow_formats does not depend on glm.
+    //
+    // The tile spans x in [(32-ty-1)*T, (32-ty)*T] and y in [(32-tx-1)*T, (32-tx)*T], so this is the
+    // upper bound, not the lower one - `at(origin - epsilon)` is the tile that owns it.
+    [[nodiscard]] constexpr std::pair<float, float> origin() const noexcept {
+        constexpr float half = static_cast<float>(kTilesPerRow) / 2.0f;
+        return {(half - static_cast<float>(ty)) * kTileSize, (half - static_cast<float>(tx)) * kTileSize};
+    }
+
+    // Single-integer key, for the tile maps. Only meaningful for in-range coordinates.
+    [[nodiscard]] constexpr int key() const noexcept { return ty * kTilesPerRow + tx; }
+    [[nodiscard]] static constexpr TileCoord fromKey(int key) noexcept {
+        return {key % kTilesPerRow, key / kTilesPerRow};
+    }
+
+    [[nodiscard]] constexpr bool operator==(const TileCoord&) const noexcept = default;
+    // Row-major, so a std::map of tiles iterates in a predictable order.
+    [[nodiscard]] constexpr std::strong_ordering operator<=>(const TileCoord& o) const noexcept {
+        if (const auto c = ty <=> o.ty; c != 0) return c;
+        return tx <=> o.tx;
+    }
+};
 
 struct WdtFile {
     std::uint32_t flags = 0;                    // MPHD flags
@@ -129,6 +176,5 @@ std::string wdtPath(std::string_view mapDirectory);
 std::string adtPath(std::string_view mapDirectory, int tx, int ty);
 
 // Tile containing world position (x, y).
-std::pair<int, int> tileAt(float x, float y);
 
 } // namespace ow::formats

@@ -141,10 +141,14 @@ void TerrainRenderer::removeTile(int tx, int ty) {
 std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile& adt, int tx, int ty,
                                                           gx::Uploader& uploader) {
     if (m_tiles.size() >= kMaxTiles) return std::unexpected(std::format("terrain: more than {} tiles", kMaxTiles));
+    const formats::TileCoord coord{tx, ty};
     auto tile = std::make_unique<Tile>();
     tile->tx = tx;
     tile->ty = ty;
-    tile->origin = {(32.0 - ty) * formats::kTileSize, (32.0 - tx) * formats::kTileSize, 0.0};
+    // TileCoord::origin() carries WoW's tx-from-y transposition and is the tile's high corner
+    // (chunk 0); vertices below are relative to it. See ow/formats/adt.hpp.
+    const auto [ox, oy] = coord.origin();
+    tile->origin = {ox, oy, 0.0};
 
     // --- geometry ---
     std::vector<Vertex> vertices;
