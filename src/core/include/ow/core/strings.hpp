@@ -1,0 +1,87 @@
+#pragma once
+
+// ASCII case folding and case-insensitive comparison.
+//
+// Everything here is deliberately ASCII-only and locale-independent: the paths, map
+// directories and account names we fold are all ASCII, and `std::tolower` depends on the
+// global C locale, which would make archive lookup and account matching depend on a
+// locale nobody set. Non-ASCII bytes pass through unchanged.
+//
+// This header used to be six copies of `lower()` and two of `upper()` (see the
+// case-helper lint rule). If you are about to write another one, use these.
+
+#include <compare>
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <string_view>
+
+namespace ow::core {
+
+// ASCII 'A'..'Z' -> 'a'..'z', everything else untouched. Safe for signed char: unlike
+// std::tolower it never reads a negative value as an index into the ctype table.
+[[nodiscard]] constexpr char toLowerAscii(char c) noexcept {
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+[[nodiscard]] constexpr char toUpperAscii(char c) noexcept {
+    return (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+}
+
+[[nodiscard]] constexpr std::string toLowerAscii(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) c = toLowerAscii(c);
+    return out;
+}
+
+[[nodiscard]] constexpr std::string toUpperAscii(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) c = toUpperAscii(c);
+    return out;
+}
+
+// ASCII case-insensitive equality. Not std::ranges::equal with a tolower predicate:
+// that one passes a plain char to std::tolower, which is undefined for c >= 0x80.
+[[nodiscard]] constexpr bool iequals(std::string_view a, std::string_view b) noexcept {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (toLowerAscii(a[i]) != toLowerAscii(b[i])) return false;
+    }
+    return true;
+}
+
+// Three-way, for case-insensitive map keys and sorted containers.
+[[nodiscard]] constexpr std::strong_ordering icompare(std::string_view a, std::string_view b) noexcept {
+    const auto n = (a.size() < b.size()) ? a.size() : b.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto ca = toLowerAscii(a[i]);
+        const auto cb = toLowerAscii(b[i]);
+        if (ca != cb) return ca <=> cb;
+    }
+    return a.size() <=> b.size();
+}
+
+// Folds a path into the key form used by the VFS index and the world's model caches:
+// lower-cased, with '/' normalised to '\\' because that is how MPQ paths are written.
+// Use with CaseInsensitiveHash/CaseInsensitiveEqual below, or toLowerAscii() alone when the
+// map already stores folded keys.
+[[nodiscard]] inline std::string foldPath(std::string_view path) {
+    std::string out(path);
+    for (char& c : out) c = (c == '/') ? '\\' : toLowerAscii(c);
+    return out;
+}
+
+// For std::unordered_map<std::string, T, CaseInsensitiveHash, CaseInsensitiveEqual>.
+struct CaseInsensitiveHash {
+    using is_transparent = void;
+    [[nodiscard]] std::size_t operator()(std::string_view s) const noexcept {
+        return std::hash<std::string_view>{}(toLowerAscii(s));
+    }
+};
+
+struct CaseInsensitiveEqual {
+    using is_transparent = void;
+    [[nodiscard]] bool operator()(std::string_view a, std::string_view b) const noexcept { return iequals(a, b); }
+};
+
+} // namespace ow::core

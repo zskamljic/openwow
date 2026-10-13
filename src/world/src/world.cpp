@@ -1,6 +1,7 @@
 #include "ow/world/world.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
@@ -171,7 +172,7 @@ private:
     // cache, so the main thread only parses and uploads them. Each path once per streamer.
     void prefetchModels(const formats::AdtFile& adt, std::stop_token stop) {
         const auto once = [&](const std::string& path) {
-            return !path.empty() && m_seen.insert(lowercase(path)).second;
+            return !path.empty() && m_seen.insert(core::toLowerAscii(path)).second;
         };
         const auto m2 = [&](const std::string& modelPath) {
             const auto path = formats::m2Path(modelPath);
@@ -203,11 +204,6 @@ private:
             if (stop.stop_requested()) return;
             m2(p.model);
         }
-    }
-    static std::string lowercase(std::string_view s) {
-        std::string out(s);
-        for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return out;
     }
 
     std::unordered_set<std::string> m_seen; // worker thread only

@@ -1,6 +1,7 @@
 #include "ow/client/session.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/net/auth_client.hpp"
 #include "ow/net/byte_buffer.hpp"
 #include "ow/net/movement.hpp"
@@ -128,10 +129,8 @@ std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginO
     if (characters->empty()) return std::unexpected("this account has no characters");
     auto chosen = characters->begin();
     if (!o.character.empty()) {
-        chosen = std::ranges::find_if(*characters, [&](const net::CharacterInfo& c) {
-            return std::ranges::equal(c.name, o.character,
-                                      [](char a, char b) { return std::tolower(a) == std::tolower(b); });
-        });
+        chosen = std::ranges::find_if(*characters,
+                                      [&](const net::CharacterInfo& c) { return core::iequals(c.name, o.character); });
         if (chosen == characters->end()) return std::unexpected(std::format("no character named '{}'", o.character));
     }
     s->m_character = *chosen;

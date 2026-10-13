@@ -1,6 +1,7 @@
 #include "ow/net/auth_client.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/net/byte_buffer.hpp"
 
 #include <algorithm>
@@ -23,11 +24,6 @@ std::array<std::uint8_t, 4> fourCC(std::string_view s) {
     std::array<std::uint8_t, 4> out{};
     for (std::size_t i = 0; i < s.size() && i < 4; ++i) out[s.size() - 1 - i] = static_cast<std::uint8_t>(s[i]);
     return out;
-}
-
-std::string upper(std::string_view s) {
-    return s | std::views::transform([](unsigned char c) { return static_cast<char>(std::toupper(c)); }) |
-           std::ranges::to<std::string>();
 }
 
 AuthError ioError(std::string what, const std::string& detail) { return {std::move(what) + ": " + detail, {}}; }
@@ -64,7 +60,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
                                                        const ClientVersion& version) {
     auto stream = TcpStream::connect(host, port);
     if (!stream) return std::unexpected(ioError("connect", stream.error()));
-    const auto user = upper(username);
+    const auto user = core::toUpperAscii(username);
 
     // --- AUTH_LOGON_CHALLENGE -------------------------------------------------
     ByteWriter c;

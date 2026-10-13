@@ -1,23 +1,16 @@
 #include "ow/world/textures.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/formats/decode.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
-#include <cctype>
 
 namespace ow::world {
 namespace {
-
-std::string lower(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    std::ranges::replace(out, '/', '\\');
-    return out;
-}
 
 // BC format for a DXT-encoded BLP, or Undefined if it must be decoded on the CPU.
 vk::Format bcFormat(const formats::BlpFile& blp) {
@@ -145,7 +138,7 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
 }
 
 std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
-    const auto key = lower(path);
+    const auto key = core::toLowerAscii(path);
     const auto slotKey = key + '|' + static_cast<char>('0' + static_cast<int>(mode));
     if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
     return slotFor(slotKey, key.empty() ? nullptr : load(key, uploader), mode);

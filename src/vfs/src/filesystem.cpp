@@ -1,6 +1,7 @@
 #include "ow/vfs/filesystem.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 
 #include <StormLib.h>
 
@@ -26,15 +27,10 @@ struct FileCloser {
 using ArchiveHandle = std::unique_ptr<void, ArchiveCloser>;
 using FileHandle = std::unique_ptr<void, FileCloser>;
 
-std::string lowercase(std::string_view s) {
-    return s | std::views::transform([](unsigned char c) { return static_cast<char>(std::tolower(c)); }) |
-           std::ranges::to<std::string>();
-}
-
 } // namespace
 
 bool isCustomPatchName(std::string_view filename, std::string_view lowerPrefix) {
-    const auto name = lowercase(filename);
+    const auto name = core::toLowerAscii(filename);
     if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq"))
         return false;
     const char c = name[lowerPrefix.size()];
@@ -161,14 +157,14 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
     // See docs/re/vfs.md.
     for (const auto& [dir, prefix] :
          {std::pair{clientDir / "Data", std::string("patch-")},
-          std::pair{clientDir / "Data" / std::string(locale), "patch-" + lowercase(locale) + "-"}}) {
+          std::pair{clientDir / "Data" / std::string(locale), "patch-" + core::toLowerAscii(locale) + "-"}}) {
         std::vector<std::filesystem::path> custom;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
             if (!isCustomPatchName(entry.path().filename().string(), prefix)) continue;
             custom.push_back(entry.path());
         }
-        std::ranges::sort(custom, {}, [](const auto& p) { return lowercase(p.filename().string()); });
+        std::ranges::sort(custom, {}, [](const auto& p) { return core::toLowerAscii(p.filename().string()); });
         for (const auto& path : custom) {
             if (mount(path)) ++mounted;
         }
@@ -185,7 +181,7 @@ const FileSystem::Index& FileSystem::index() const {
         for (std::size_t i = m_archives.size(); i-- > 0;) {
             for (auto& name : m_archives[i]->listfile()) {
                 auto normalized = normalize(name);
-                auto key = lowercase(normalized); // computed before `normalized` is moved below
+                auto key = core::toLowerAscii(normalized); // computed before `normalized` is moved below
                 entries.try_emplace(std::move(key), Index::Entry{std::move(normalized), static_cast<std::uint32_t>(i)});
             }
         }
@@ -199,7 +195,8 @@ const FileSystem::Index& FileSystem::index() const {
 std::size_t FileSystem::indexedFileCount() const { return index().entries.size(); }
 
 bool FileSystem::matchMask(std::string_view mask, std::string_view path) {
-    auto norm = [](char c) { return c == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
+    // Glob matching is case-insensitive; '/' and '\\' are interchangeable in MPQ paths.
+    const auto norm = [](char c) { return c == '/' ? '\\' : core::toLowerAscii(c); };
     // Iterative glob with single-star backtracking.
     std::size_t m = 0, p = 0, starM = std::string_view::npos, starP = 0;
     while (p < path.size()) {
@@ -222,7 +219,7 @@ bool FileSystem::matchMask(std::string_view mask, std::string_view path) {
 
 bool FileSystem::exists(std::string_view path) const {
     const auto name = normalize(path);
-    if (index().entries.contains(lowercase(name))) return true;
+    if (index().entries.contains(core::toLowerAscii(name))) return true;
     return std::ranges::any_of(m_archives, [&](const auto& a) { return a->has(name); });
 }
 
@@ -230,7 +227,7 @@ std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::read(std::string
     const auto name = normalize(path);
     {
         std::scoped_lock lock(m_prefetch->mutex);
-        if (auto it = m_prefetch->files.find(lowercase(name)); it != m_prefetch->files.end()) {
+        if (auto it = m_prefetch->files.find(core::toLowerAscii(name)); it != m_prefetch->files.end()) {
             auto data = std::move(it->second);
             m_prefetch->bytes -= data.size();
             m_prefetch->files.erase(it); // its `order` entry is skipped when it comes up
@@ -244,14 +241,14 @@ void FileSystem::prefetch(std::string_view path) const {
     const auto name = normalize(path);
     {
         std::scoped_lock lock(m_prefetch->mutex);
-        if (m_prefetch->files.contains(lowercase(name))) return;
+        if (m_prefetch->files.contains(core::toLowerAscii(name))) return;
     }
     if (auto data = readArchives(name)) keep(name, std::move(*data));
 }
 
 void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) const {
     if (bytes.size() > kPrefetchBudget / 4) return;
-    auto key = lowercase(normalize(path));
+    auto key = core::toLowerAscii(normalize(path));
     std::scoped_lock lock(m_prefetch->mutex);
     if (m_prefetch->files.contains(key)) return;
     auto& p = *m_prefetch;
@@ -269,7 +266,7 @@ void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) co
 
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(const std::string& name) const {
     const auto& entries = index().entries;
-    if (auto it = entries.find(lowercase(name)); it != entries.end()) {
+    if (auto it = entries.find(core::toLowerAscii(name)); it != entries.end()) {
         if (auto data = m_archives[it->second.archive]->read(name)) return data;
     }
     for (const auto& archive : m_archives | std::views::reverse) {

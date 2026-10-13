@@ -1,9 +1,10 @@
 #include "ow/net/srp6.hpp"
 
+#include "ow/core/strings.hpp"
+
 #include <openssl/bn.h>
 
 #include <algorithm>
-#include <cctype>
 #include <memory>
 #include <string>
 
@@ -31,19 +32,13 @@ SrpKey toLe32(const BIGNUM* n) {
     return out;
 }
 
-std::string upper(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    return out;
-}
-
 std::span<const std::uint8_t> bytesOf(std::string_view s) {
     return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
 }
 
 // x = H(s | H(USER ":" PASS))
 Bn computeX(std::string_view username, std::string_view password, const SrpKey& salt) {
-    const auto credentials = upper(username) + ":" + upper(password);
+    const auto credentials = core::toUpperAscii(username) + ":" + core::toUpperAscii(password);
     const auto inner = sha1(bytesOf(credentials));
     const auto x = sha1({salt, inner});
     return fromLe(x);
@@ -124,7 +119,7 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
     const auto hg = sha1(std::span(&gByte, 1));
     Sha1Digest nXorG{};
     for (std::size_t i = 0; i < nXorG.size(); ++i) nXorG[i] = hN[i] ^ hg[i];
-    const auto hUser = sha1(bytesOf(upper(username)));
+    const auto hUser = sha1(bytesOf(core::toUpperAscii(username)));
     proof.M1 = sha1({nXorG, hUser, challenge.salt, proof.A, challenge.B, proof.K});
 
     // M2 = H(A | M1 | K)

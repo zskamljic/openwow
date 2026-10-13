@@ -1,12 +1,12 @@
 #include "ow/world/lighting.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -22,12 +22,6 @@ constexpr std::uint32_t kDayHalfMinutes = 2880;
 constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
 
 glm::vec3 unpackColor(std::uint32_t c) { return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f; }
-
-std::string lower(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-}
 
 template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
     auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
@@ -74,7 +68,8 @@ std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem&
     if (!lights || !params || !ints || !floats || !maps) return std::unexpected("cannot load the Light*/Map DBCs");
 
     LightSystem sys;
-    for (auto row : *maps) sys.m_mapIds[lower(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
+    for (auto row : *maps)
+        sys.m_mapIds[core::toLowerAscii(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
 
     using L = db::schema::Light;
     for (auto row : *lights) {
@@ -121,7 +116,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const vfs::FileSystem&
 }
 
 std::optional<std::uint32_t> LightSystem::mapId(std::string_view directory) const {
-    auto it = m_mapIds.find(lower(directory));
+    auto it = m_mapIds.find(core::toLowerAscii(directory));
     if (it == m_mapIds.end()) return std::nullopt;
     return it->second;
 }

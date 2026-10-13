@@ -1,6 +1,7 @@
 #include "ow/world/m2.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -12,7 +13,6 @@
 #include "shaders/m2_vert.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstring>
 
@@ -40,12 +40,6 @@ static_assert(sizeof(PushConstants) == 128);
 
 // Bone matrices per frame in flight (mat4 each): 2 MiB.
 constexpr std::uint32_t kMaxBoneMatrices = 32768;
-
-std::string lower(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-}
 
 // Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
 int passOf(std::uint16_t blendMode) {
@@ -183,7 +177,7 @@ M2Renderer::~M2Renderer() {
 }
 
 M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
-    const auto key = lower(formats::m2Path(path));
+    const auto key = core::toLowerAscii(formats::m2Path(path));
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key];
 

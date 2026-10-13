@@ -11,14 +11,6 @@ byte-cast	src/world/src/liquid.cpp	2
 byte-cast	src/world/src/m2.cpp	2
 byte-cast	src/world/src/terrain.cpp	2
 byte-cast	src/world/src/wmo.cpp	2
-case-helper	src/net/src/auth_client.cpp	1
-case-helper	src/net/src/srp6.cpp	1
-case-helper	src/vfs/src/filesystem.cpp	1
-case-helper	src/world/src/lighting.cpp	1
-case-helper	src/world/src/m2.cpp	1
-case-helper	src/world/src/textures.cpp	1
-case-helper	src/world/src/wmo.cpp	1
-case-helper	src/world/src/world.cpp	1
 dbc-loader	src/app/online.cpp	1
 dbc-loader	src/world/src/character.cpp	1
 dbc-loader	src/world/src/detail.cpp	1

@@ -1,6 +1,7 @@
 #include "ow/world/wmo.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/gx/device.hpp"
@@ -16,7 +17,6 @@
 #include <limits>
 
 #include <algorithm>
-#include <cctype>
 
 namespace ow::world {
 namespace {
@@ -36,12 +36,6 @@ struct PushConstants {
 static_assert(sizeof(PushConstants) <= 128);
 
 constexpr double kTileSize = formats::kTileSize;
-
-std::string lower(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-}
 
 } // namespace
 
@@ -128,7 +122,7 @@ vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Forma
 }
 
 const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Uploader& uploader) {
-    const auto key = lower(path);
+    const auto key = core::toLowerAscii(path);
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // nullptr until loaded successfully
 
