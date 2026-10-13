@@ -1,0 +1,55 @@
+#include "input.hpp"
+
+#include <SDL3/SDL.h>
+
+namespace ow::app {
+
+world::PlayerInput playerInput(SDL_Window* window, bool autorun, bool autojump, float wheel) {
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    world::PlayerInput in;
+    in.forward = keys[SDL_SCANCODE_W] || autorun;
+    in.backward = keys[SDL_SCANCODE_S];
+    in.turnLeft = keys[SDL_SCANCODE_A];
+    in.turnRight = keys[SDL_SCANCODE_D];
+    in.strafeLeft = keys[SDL_SCANCODE_Q];
+    in.strafeRight = keys[SDL_SCANCODE_E];
+    in.jump = keys[SDL_SCANCODE_SPACE] || autojump;
+    in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE];
+    float mx = 0, my = 0;
+    const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
+    const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
+    SDL_SetWindowRelativeMouseMode(window, dragging);
+    in.steer = (buttons & SDL_BUTTON_RMASK) != 0;
+    if (in.steer && (buttons & SDL_BUTTON_LMASK)) in.forward = true; // both buttons: run
+    if (dragging) {
+        in.lookX = mx;
+        in.lookY = my;
+    }
+    in.zoom = wheel;
+    return in;
+}
+
+void updateFreeCamera(world::Camera& cam, float dt, SDL_Window* window) {
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    float speed = keys[SDL_SCANCODE_LSHIFT] ? 120.0f : 25.0f;
+    const glm::vec3 fwd = cam.forward(), right = cam.right();
+    glm::vec3 move(0.0f);
+    if (keys[SDL_SCANCODE_W]) move += fwd;
+    if (keys[SDL_SCANCODE_S]) move -= fwd;
+    if (keys[SDL_SCANCODE_D]) move += right;
+    if (keys[SDL_SCANCODE_A]) move -= right;
+    if (keys[SDL_SCANCODE_E]) move.z += 1.0f;
+    if (keys[SDL_SCANCODE_Q]) move.z -= 1.0f;
+    cam.position += glm::dvec3(move * speed * dt);
+
+    float mx = 0, my = 0;
+    const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
+    const bool looking = (buttons & SDL_BUTTON_RMASK) != 0;
+    SDL_SetWindowRelativeMouseMode(window, looking);
+    if (looking) {
+        cam.yaw -= mx * 0.003f;
+        cam.pitch = glm::clamp(cam.pitch - my * 0.003f, -1.5f, 1.5f);
+    }
+}
+
+} // namespace ow::app

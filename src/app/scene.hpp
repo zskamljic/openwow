@@ -1,0 +1,66 @@
+#pragma once
+
+// The rendered world and what stands in it: loads a map around a position, spawns the
+// --character/--creature (as the player in player mode, or as a preview unit), and moves the
+// player and its camera each frame. A map change is another load().
+
+#include "options.hpp"
+
+#include "ow/core/random.hpp"
+#include "ow/world/camera.hpp"
+#include "ow/world/player.hpp"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace ow::vfs {
+class FileSystem;
+}
+namespace ow::db {
+class Database;
+}
+namespace ow::gx {
+class Renderer;
+}
+namespace ow::world {
+class World;
+}
+
+namespace ow::app {
+
+class Scene {
+public:
+    // The renderer, file system and database must outlive the scene.
+    Scene(gx::Renderer& renderer, const vfs::FileSystem& fs, const db::Database& db, const Options& options);
+    ~Scene();
+    Scene(const Scene&) = delete;
+    Scene& operator=(const Scene&) = delete;
+
+    // (Re)creates the world for `map` around `position` and spawns the configured unit: the player
+    // facing `yaw`, or a preview unit at --unit-at (default: 5 yards in front of `camera`).
+    bool load(const std::string& map, glm::dvec3 position, float yaw, const world::Camera& camera);
+
+    world::World* world() { return m_world.get(); }                               // null before load()
+    world::PlayerController* player() { return m_player ? &*m_player : nullptr; } // null unless player mode
+
+    // Player mode: moves the player by `input`, updates its unit and makes `camera` follow it
+    // (keeping the camera's lens settings), then streams the world around the player.
+    void updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera);
+
+private:
+    gx::Renderer& m_renderer;
+    const vfs::FileSystem& m_fs;
+    const db::Database& m_db;
+    const Options& m_options;
+    std::optional<core::RandomTable> m_randomTable; // from the player's own Wow.exe, read on first load
+    std::unique_ptr<world::World> m_world;
+    std::optional<world::PlayerController> m_player;
+    std::uint32_t m_playerUnit = 0;
+    float m_unitScale = 1.0f;
+};
+
+} // namespace ow::app

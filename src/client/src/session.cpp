@@ -357,6 +357,7 @@ void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!forced) return parseError(p, "root", forced.error());
     m_rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
+    log::debug("session: server {} our mover", m_rooted ? "rooted" : "unrooted");
     auto info = MovementSender::movementInfo(m_moverState, t);
     if (m_rooted) info.flags = (info.flags & ~(net::movement_flag::MoveMask)) | net::movement_flag::Root;
     core::ByteWriter w;

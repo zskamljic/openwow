@@ -1,5 +1,7 @@
 #include "online.hpp"
 
+#include "scene.hpp"
+
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -132,6 +134,56 @@ void UnitPresenter::sync(const object::ObjectManager& objects, world::World& wor
         if (entry.second.seen) return false;
         if (entry.second.unit) world.removeUnit(entry.second.unit);
         return true;
+    });
+}
+
+std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, UnitPresenter& units,
+                                             const db::Database& db, const world::Camera& camera) {
+    if (!session.update()) return std::unexpected(std::format("disconnected: {}", session.disconnectReason()));
+    if (auto tp = session.takeTeleport()) {
+        const glm::dvec3 to(tp->position.x, tp->position.y, tp->position.z);
+        if (tp->newMap) {
+            const auto directory = mapDirectory(db, tp->mapId);
+            if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", tp->mapId));
+            log::info("moving to map {} ({})", tp->mapId, *directory);
+            units.clear(); // their world units die with the old world
+            if (!scene.load(*directory, to, tp->orientation, camera))
+                return std::unexpected(std::format("cannot load map {}", *directory));
+            session.finishWorldPort();
+        } else if (auto* player = scene.player()) {
+            player->teleport(to, tp->orientation);
+        }
+        if (const auto* player = scene.player()) session.resetMover(moverState(*player));
+    }
+    if (auto* player = scene.player()) {
+        // The server's speeds for us; PlayerController's own defaults are the client's.
+        const auto& speeds = session.moverSpeeds();
+        player->walkSpeed = speeds.walk;
+        player->runSpeed = speeds.run;
+        player->backwardSpeed = speeds.runBack;
+        player->turnRate = speeds.turnRate;
+        player->rooted = session.moverRooted();
+    }
+    return {};
+}
+
+void publishPlayer(client::Session& session, Scene& scene, UnitPresenter& units) {
+    const auto* player = scene.player();
+    auto* world = scene.world();
+    if (!player || !world) return;
+    session.updateMover(moverState(*player));
+    units.sync(session.objects(), *world, session.playerGuid(), session.now());
+}
+
+void logOnlineStatus(const client::Session& session, const UnitPresenter& units) {
+    const auto& stats = session.stats();
+    log::debug("online: {} objects, {} units shown, {} packets in, {} out ({} moves)", session.objects().size(),
+               units.count(), stats.received, stats.sent, stats.moveSent);
+    session.objects().forEach([&](const object::Object& o) {
+        if (o.type() != net::ObjectTypeId::Player || o.guid() == session.playerGuid()) return;
+        const auto est = o.estimate(session.now());
+        log::debug("  player {:#x} at ({:.2f}, {:.2f}, {:.2f}) facing {:.3f}{}", o.guid(), est.position.x,
+                   est.position.y, est.position.z, est.orientation, est.moving ? " moving" : "");
     });
 }
 
