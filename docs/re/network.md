@@ -64,10 +64,36 @@ connection-established callback: it traces `"Connected"`, clears `+0x2F18`, call
 vtable `+0x3C`, then sets state to 5. `HandleData`'s `CMP [ESI+0x534],5` is therefore satisfied from
 the moment the socket is up — so it is not what excludes the challenge.
 
-**Still open:** where `CMSG_AUTH_SESSION` (0x1ED) is constructed. An opcode-immediate sweep of
-`0x00400000`–`0x00500000` found only `FUN_004650E0`/`FUN_00465320` (the register/clear above) and
-unrelated uses of the value `0x1EC` as a struct offset, so the auth reply is not built by pushing a
-literal opcode at a send site.
+#### The auth-phase handler map
+
+`RealmConnection_ctor` registers **11** opcodes, all to `RealmConnection::MessageHandler`:
+`0x1EC 0x1EE 0x2EF 0x3A 0x3B 0x3C 0x41 0x4C 0x4D 0x4F 0x4AB`. The handler's own switch covers **ten**
+of them — `0x1EC` has **no case**. That is not a decompiler artefact: `grepfn 0x464000 0x465000 0x1ee`
+finds `RealmConnection::MessageHandler`, while the same search for `0x1ec` returns nothing in that
+range (though `grepfn` has been observed to miss functions elsewhere, so treat this as strong rather
+than conclusive).
+
+| opcode | handler | what it does |
+|---|---|---|
+| 0x3A | `FUN_00464780` | read one u32, forward to connection vtable `+0x50` |
+| 0x3B | `FUN_00464C10` | reads ~10 realm-list fields into `+0x2EE4 … +0x2F08`, calls vtable `+0x14` |
+| 0x3C | `FUN_004647B0` | read one u32, forward to connection vtable `+0x54` |
+| 0x1EE | `FUN_00464640` | `SMSG_AUTH_RESPONSE` (traces the literal name) |
+| 0x2EF | `FUN_00464410` | `SMSG_ADDON_INFO` |
+| 0x4AB | `FUN_00464730` | `SMSG_CLIENTCACHE_VERSION` |
+| 0x4D / 0x4F | vtable `+0x5C` / `+100` | thin |
+
+**Still open: where `CMSG_AUTH_SESSION` (0x1ED) is constructed.** Two constraints now bound the search:
+
+- It is **not** built by pushing a literal opcode — an immediate sweep of `0x00400000`–`0x00500000`
+  found only the register/clear pair above, plus unrelated uses of `0x1EC` as a struct offset.
+- The realm handlers are all **thin**; none contains crypto. They forward through
+  `(**(int **)(self + 12000))`, i.e. the `NetClient` pointer stored by the constructor. So the reply is
+  almost certainly sent via `ClientServices::SendPacket` @ `0x006B0B50`, reached indirectly.
+
+Next step: find the callers of `0x006B0B50` in the `0x00464xxx`–`0x00465xxx` login region, or simply
+detour `SendPacket` and dump what the client sends while logging in — the capture then answers it
+directly.
 sweep (the only `0x1ED` hits are `FUN_0047B0A0`/`FUN_0081B530`/`FUN_005216F0` calls, all
 coincidental), so the auth-server send path uses a different mechanism than a literal push.
 
