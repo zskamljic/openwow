@@ -79,7 +79,7 @@ GeosetSelection GeosetSelection::naked() {
 std::expected<CharacterLibrary, std::string> CharacterLibrary::load(const db::Database& db) {
     using namespace db::schema;
     auto t = db.tables<CharSections, CharHairGeosets, CharacterFacialHairStyles, ChrRaces, CreatureDisplayInfo,
-                       CreatureDisplayInfoExtra, CreatureModelData>();
+                       CreatureDisplayInfoExtra, CreatureModelData, ItemDisplayInfo>();
     if (!t) return std::unexpected(t.error());
     return std::apply([](const auto&... tables) { return CharacterLibrary(tables...); }, *t);
 }
@@ -107,7 +107,8 @@ std::optional<CharacterLibrary::Section> CharacterLibrary::section(const Charact
     return std::nullopt;
 }
 
-std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a) const {
+std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a,
+                                                                      const Equipment& equipment) const {
     auto model = raceModel(a.race, a.gender);
     if (!model) return std::unexpected(model.error());
     CharacterLook look;
@@ -126,10 +127,10 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     const auto skin = find(kSkin, 0, a.skin);
     if (!skin || skin->textures[0].empty()) return std::unexpected("no skin texture for this race/gender");
     // Composite order: skin, underwear, face, facial hair, scalp (CCharacterComponent).
-    look.body.push_back({skin->textures[0], std::nullopt});
+    look.body.push_back({skin->textures[0], std::nullopt, {}});
     look.skinExtra = skin->textures[1];
     const auto layer = [&](const std::string& tex, BodyRegion region) {
-        if (!tex.empty()) look.body.push_back({tex, region});
+        if (!tex.empty()) look.body.push_back({tex, region, {}});
     };
     if (const auto underwear = find(kUnderwear, 0, a.skin)) {
         layer(underwear->textures[0], BodyRegion::LegUpper);
@@ -169,6 +170,28 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
             break;
         }
     }
+
+    // Worn items (equipment.hpp): textures over the skin, geosets, cape.
+    std::array<std::optional<ItemDisplay>, kComponentSlots> items;
+    Dressed dressed{};
+    for (std::size_t s = 0; s < kEquipmentSlots; ++s) {
+        const auto component = componentSlot(s);
+        const auto row = equipment.displayIds[s] != 0 ? m_itemDisplay.find(equipment.displayIds[s]) : std::nullopt;
+        if (!component || !row) continue;
+        ItemDisplay item;
+        for (std::size_t i = 0; i < 3; ++i)
+            item.geosetGroups[i] = row->getUInt32(ItemDisplayInfo::kGeosetGroup0 + i * 4);
+        for (std::size_t r = 0; r < 8; ++r)
+            item.textures[r] = std::string(row->getString(ItemDisplayInfo::kTexture0 + r * 4));
+        item.modelTexture = std::string(row->getString(ItemDisplayInfo::kModelTexture0));
+        const auto c = static_cast<std::size_t>(*component);
+        items[c] = std::move(item);
+        dressed[c] = &*items[c];
+    }
+    applyEquipmentGeosets(geosets, dressed);
+    for (auto& item : equipmentBodyLayers(dressed, a.gender)) look.body.push_back(std::move(item));
+    look.cape = capeTexture(dressed);
+
     look.geosets = geosets;
     return look;
 }
@@ -216,7 +239,10 @@ formats::Image compositeBody(const vfs::FileSystem& fs, std::span<const BodyLaye
     auto out = formats::Image::create(kBodyTextureSize, kBodyTextureSize);
     out.fill(0, 0, 0, 255);
     for (const auto& layer : layers) {
-        const auto image = loadImage(fs, layer.texture);
+        // An item texture is unisex or gendered (orig: 0x004E6FB0 tries the unisex file first), so
+        // a missing first choice is normal when there is a fallback.
+        const bool useFallback = !layer.fallback.empty() && !fs.exists(layer.texture);
+        const auto image = loadImage(fs, useFallback ? layer.fallback : layer.texture);
         if (!image) continue;
         const BodyRect rect = layer.region ? kBodyRegions[static_cast<std::size_t>(*layer.region)]
                                            : BodyRect{0, 0, kBodyTextureSize, kBodyTextureSize};
@@ -239,6 +265,7 @@ ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs
         set(TextureType::Body, textures.slot(key, [&] { return compositeBody(fs, look.body); }, uploader));
     }
     if (!look.hair.empty()) set(TextureType::Hair, textures.slot(look.hair, uploader));
+    if (!look.cape.empty()) set(TextureType::Cape, textures.slot(look.cape, uploader));
     if (!look.skinExtra.empty()) set(TextureType::SkinExtra, textures.slot(look.skinExtra, uploader));
     for (std::size_t i = 0; i < 3; ++i)
         if (!look.monster[i].empty())

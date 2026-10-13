@@ -118,6 +118,10 @@ int main(int argc, char** argv) {
     for (const auto& c : *characters) {
         std::println("  {:<12} guid={:#x} level {} race {} class {} map {} zone {} ({:.1f}, {:.1f}, {:.1f})", c.name,
                      c.guid, c.level, c.race, c.cls, c.map, c.zone, c.x, c.y, c.z);
+        std::string worn;
+        for (std::size_t slot = 0; slot < 19; ++slot)
+            if (c.equipment[slot].displayId != 0) worn += std::format(" {}:{}", slot, c.equipment[slot].displayId);
+        if (!worn.empty()) std::println("    wears (slot:display){}", worn);
     }
     if (a.enter.empty()) return 0;
 

@@ -17,6 +17,7 @@ add_executable(ow_tests
     detail_test.cpp
     camera_test.cpp
     character_test.cpp
+    equipment_test.cpp
     m2_test.cpp
     player_test.cpp
     dbc_test.cpp

@@ -42,7 +42,8 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
     const auto& character = m_options.character;
     const auto& creature = m_options.creatureDisplay;
     if ((!character && !creature) || !m_world->characters()) return true;
-    auto look = character ? m_world->characters()->character(*character) : m_world->characters()->creature(*creature);
+    auto look = character ? m_world->characters()->character(*character, m_options.equipment)
+                          : m_world->characters()->creature(*creature);
     if (!look) {
         log::error("{}", look.error());
         return false;

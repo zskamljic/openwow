@@ -55,6 +55,7 @@ namespace {
 struct LookSource {
     std::uint64_t key = 0;
     std::optional<world::CharacterAppearance> character; // players in their own form
+    world::Equipment equipment;                          // ... and what they wear
     std::uint32_t displayId = 0;                         // creatures and other units
     std::string model;                                   // gameobjects
 };
@@ -67,7 +68,24 @@ constexpr std::uint16_t kClose = 146, kClosed = 147, kOpen = 148, kOpened = 149,
 constexpr std::uint8_t kGoStateOpen = 0, kGoStateDestroyed = 2;
 constexpr std::uint8_t kGoTypeMoTransport = 15;
 
-LookSource unitLook(const object::Object& o) {
+// A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries; Item.dbc gives
+// their display ids. Items the client's Item.dbc lacks would need an item query (not done yet).
+world::Equipment visibleEquipment(const object::Object& o, const db::Database& db) {
+    namespace uf = net::uf;
+    world::Equipment equipment;
+    const auto items = db.table<db::schema::Item>();
+    if (!items) return equipment;
+    constexpr std::uint16_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
+    for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
+        const auto entry = o.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + slot * kStride));
+        if (entry == 0) continue;
+        if (const auto row = items->get().find(entry))
+            equipment.displayIds[slot] = row->getUInt32(db::schema::Item::kDisplayInfoId);
+    }
+    return equipment;
+}
+
+LookSource unitLook(const object::Object& o, const db::Database& db) {
     namespace uf = net::uf;
     LookSource l;
     const auto display = o.u32(uf::UNIT_FIELD_DISPLAYID);
@@ -77,9 +95,14 @@ LookSource unitLook(const object::Object& o) {
                                            o.byte(uf::PLAYER_BYTES, 2),       o.byte(uf::PLAYER_BYTES, 3),
                                            o.byte(uf::PLAYER_BYTES_2, 0)};
         l.character = a;
-        // bit 63 | race | gender | PLAYER_BYTES (skin, face, hair style, hair colour) | facial hair
-        l.key = (1ull << 63) | (std::uint64_t{a.race} << 48) | (std::uint64_t{a.gender} << 40) |
-                (std::uint64_t{o.u32(uf::PLAYER_BYTES)} << 8) | a.facialHair;
+        l.equipment = visibleEquipment(o, db);
+        // bit 63 | race | gender | PLAYER_BYTES (skin, face, hair style, hair colour) | facial hair,
+        // mixed with the equipment so that a gear change rebuilds the model.
+        std::uint64_t worn = 0;
+        for (const auto id : l.equipment.displayIds) worn = (worn ^ id) * 0x100000001B3ull; // FNV-style mix
+        l.key = ((1ull << 63) | (std::uint64_t{a.race} << 48) | (std::uint64_t{a.gender} << 40) |
+                 (std::uint64_t{o.u32(uf::PLAYER_BYTES)} << 8) | a.facialHair) ^
+                (worn & 0x0000FFFFFFFFFFFFull);
     } else {
         l.displayId = display;
         l.key = display;
@@ -105,7 +128,7 @@ LookSource gameObjectLook(const object::Object& o, const db::Database& db) {
 // The model, textures and geosets to draw for a look.
 std::expected<world::CharacterLook, std::string> resolve(const LookSource& look,
                                                          const world::CharacterLibrary& library) {
-    if (look.character) return library.character(*look.character);
+    if (look.character) return library.character(*look.character, look.equipment);
     if (!look.model.empty()) { // a gameobject: its textures come with the model
         world::CharacterLook model;
         model.model = look.model;
@@ -182,7 +205,7 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         const bool isUnit = o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
         const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
         if (!isUnit && !isGameObject) return;
-        const auto look = isUnit ? unitLook(o) : gameObjectLook(o, m_db);
+        const auto look = isUnit ? unitLook(o, m_db) : gameObjectLook(o, m_db);
         if (look.key == 0) return;
         auto [it, inserted] = m_shown.try_emplace(o.guid());
         Shown& shown = it->second;

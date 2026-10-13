@@ -30,6 +30,7 @@ struct Options {
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;
     std::optional<world::CharacterAppearance> character; // --character: preview a character
+    world::Equipment equipment;                          // --equip SLOT,DISPLAYID (repeatable): what it wears
     std::optional<std::uint32_t> creatureDisplay;        // --creature: preview a CreatureDisplayInfo id
     std::optional<glm::dvec4> unitAt;                    // --unit-at x y z orientation(deg)
     bool playerMode = false;                             // --player: control the --character in third person

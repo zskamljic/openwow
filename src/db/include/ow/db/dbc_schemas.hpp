@@ -954,6 +954,11 @@ struct Item {
     static constexpr std::uint32_t kRecordSize = 32;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kClass = 4;
+    static constexpr std::uint32_t kSubclass = 8;
+    static constexpr std::uint32_t kDisplayInfoId = 20; // ItemDisplayInfo
+    static constexpr std::uint32_t kInventoryType = 24;
+    static constexpr std::uint32_t kSheatheType = 28;
 };
 
 /// ItemBagFamily.dbc — 16 records, 18 fields, 72 bytes/record.

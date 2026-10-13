@@ -7,6 +7,7 @@ address	name	status	type	notes
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
+0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
@@ -606,6 +607,7 @@ address	name	status	type	notes
 0x00B2F048	g_pendingWorldMap	named	int	map id of the world to load next; written by the LOGIN_VERIFY_WORLD and NEW_WORLD handlers
 0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
+0x00B6B80C	g_itemRegionHandlers	understood	void(*)[8]	per body region (ArmUpper..Foot) item layer handlers, set by CCharacterComponent_Initialize
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send

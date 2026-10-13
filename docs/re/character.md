@@ -26,7 +26,9 @@ at 0x9C8F30 fills `g_componentRegions` @ 0xB6B928.
 | FaceLower | 0, 384, 256, 128 |
 
 There are no CharComponentTexture*.dbc files in 3.3.5; they were added later. Item textures come from
-`Item\TextureComponents\<Region>Texture\<name>_<M|F|U>.blp` (0x4E6FB0, region names @ 0xAC4680).
+`Item\TextureComponents\<Region>Texture\<name>_<U|M|F>.blp`: `CCharacterComponent_ItemTexturePath`
+(0x004E6FB0, region names @ 0xAC4680) tries the **unisex** file first and only then the gendered one
+(letters @ 0xAC46A0, indexed by gender: M, F).
 
 ## CharSections.dbc
 | Offset | Field |
@@ -89,3 +91,49 @@ Humanoid NPCs have `extendedDisplayInfo` → CreatureDisplayInfoExtra:
 - `bakeName` @80 is a pre-composited body texture under `Textures\BakedNpcTextures\`, used instead of
   compositing.
 - The 11 NPCItemDisplay ids @32 are not applied yet (equipment geosets and attachments: T-0056).
+
+## Equipment (T-0056)
+Implementation: `src/world/src/equipment.cpp`, used by `CharacterLibrary::character(appearance, equipment)`.
+
+**Slots.** `CCharacterComponent` keeps one ItemDisplayInfo id per *component slot* in an array at +0x428:
+0 head, 1 shoulder, 2 shirt, 3 chest, 4 belt, 5 legs, 6 feet, 7 wrist, 8 hands, 9 tabard, 10 cape, 11 (an
+attachment-only slot). `FUN_004EE6D0` maps the protocol's equipment slots onto them: 0→head, 2→shoulder,
+3→shirt, 4→chest, 5→belt, 6→legs, 7→feet, 8→wrist, 9→hands, 14→cape, 18→tabard; neck, rings, trinkets and
+weapons have none. ItemDisplayInfo records are 25 dwords (`FUN_004CFD90` copies 100 bytes): geoset groups
+@28/32/36, region textures @60.
+
+**Body textures.** Each body region has 7 item layers (component +0x1D0 handles, +0x1EC display ids,
+stride 0x3C), composited from layer 0 up (`FUN_004ED6D0`) over the skin. Eight region handlers, installed by
+`CCharacterComponent_Initialize` (0x004F1A20) in the table at 0x00B6B80C, take the layer from the table at
+0x009F6A00 (10 ints per component slot; -1 = none):
+
+| Slot | ArmUpper | ArmLower | Hand | TorsoUpper | TorsoLower | LegUpper | LegLower | Foot |
+|---|---|---|---|---|---|---|---|---|
+| shirt | 0 | 0 | | 0 | 0 | | | |
+| chest | 1 | 1 | | 1 | 1 | 1 | 1 | |
+| belt | | | | | 5 | 2 | | |
+| legs | | | | | | 0 | 0 | |
+| feet | | | | | | | 2 | 0 |
+| wrist | | 2 | | | | | | |
+| hands | | 3 | 0 | | | | | |
+| tabard | | | | 4 | 4 | | | |
+
+Exceptions (`FUN_004EFFA0`): ArmLower - a chest / gloves with geoset group 0 takes layer 5 / 6. LegLower - a
+chest with group 2 (robe) takes 4; legs with group 2 take 4, or 3 when the chest is a robe too; boots with
+group 0 take 3. Foot is skipped while component flag 0x10 is set.
+
+**Geosets** (`FUN_004ED900`; `FUN_0082C7C0(min, max, show)` shows/hides a range of skin section ids; the
+customisation defaults per group are at +0x144). With g = an item's geoset groups:
+- hands g0 → 401+g0; otherwise chest g0 → 801+g0 (sleeves); shirt g0 → 801+g0 only when no other item has an
+  ArmLower texture (region 1, layers 1..6).
+- robe: chest g2, else legs g2 → hide 501-599, 901-999, 1100-1199, 1300-1399; show 1301+g2.
+- otherwise boots g0 → 501+g0 and 901; else legs g1 → 901+g1 (901 without); tabard g0 → 1201+g0.
+- unless the chest is a robe: shirt g1 → 1001+g1 (no tabard); legs g0 → 1101+g0 (g0 ≥ 3 hides 13xx;
+  skipped for g0 < 3 under a tabard).
+- cape g0 → 1501+g0; belt g0 → 1801+g0.
+- Component flags 0x20 and 0x40 (+8) change some of this; their meaning is not RE'd.
+
+**Cape** texture (type 2): `"Item\ObjectComponents\Cape\" + modelTexture[0]` (`FUN_004F21E0`).
+
+Verified: Owbot (rogue starting gear: shirt 9906, legs 9913, feet 9915) in openwow matches the original's
+character select (vest, trousers, banded boots). Not done yet: helm, shoulder and weapon models (attachments).

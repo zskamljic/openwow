@@ -10,6 +10,7 @@
 #include "ow/formats/image.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/appearance.hpp"
+#include "ow/world/equipment.hpp"
 
 #include <array>
 #include <cstdint>
@@ -71,12 +72,14 @@ inline constexpr std::array<BodyRect, 10> kBodyRegions{{
 struct BodyLayer {
     std::string texture;
     std::optional<BodyRegion> region;
+    std::string fallback; // used when `texture` doesn't exist (item textures: unisex, then gendered)
 };
 
 struct CharacterLook {
     std::string model;                  // .m2 path
     std::vector<BodyLayer> body;        // texture type 1, composited in order
     std::string hair;                   // texture type 6
+    std::string cape;                   // texture type 2
     std::string skinExtra;              // texture type 8
     std::string bakedBody;              // NPCs: a pre-composited body texture instead of `body`
     std::array<std::string, 3> monster; // texture types 11..13 (creatures)
@@ -91,7 +94,9 @@ public:
 
     // Player-style character. Unknown style/colour values fall back to 0 (as the client does
     // for invalid customisations) and are logged.
-    std::expected<CharacterLook, std::string> character(const CharacterAppearance& a) const;
+    // `equipment` adds worn items: textures, geosets and the cape (equipment.hpp).
+    std::expected<CharacterLook, std::string> character(const CharacterAppearance& a,
+                                                        const Equipment& equipment = {}) const;
     // Creature by CreatureDisplayInfo id (humanoid NPCs via CreatureDisplayInfoExtra).
     std::expected<CharacterLook, std::string> creature(std::uint32_t displayId) const;
     // Model of a race/gender: "Character\<ClientFileString>\<Male|Female>\<..>.m2".
@@ -111,11 +116,14 @@ private:
     using DisplayInfoTable = db::DbcStore<db::schema::CreatureDisplayInfo>;
     using DisplayExtraTable = db::DbcStore<db::schema::CreatureDisplayInfoExtra>;
     using ModelDataTable = db::DbcStore<db::schema::CreatureModelData>;
+    using ItemDisplayTable = db::DbcStore<db::schema::ItemDisplayInfo>;
     CharacterLibrary(const CharSectionsTable& sections, const HairGeosetsTable& hairGeosets,
                      const FacialHairTable& facialHair, const RacesTable& races, const DisplayInfoTable& displayInfo,
-                     const DisplayExtraTable& displayExtra, const ModelDataTable& modelData)
+                     const DisplayExtraTable& displayExtra, const ModelDataTable& modelData,
+                     const ItemDisplayTable& itemDisplay)
         : m_sections(sections), m_hairGeosets(hairGeosets), m_facialHair(facialHair), m_races(races),
-          m_displayInfo(displayInfo), m_displayExtra(displayExtra), m_modelData(modelData) {}
+          m_displayInfo(displayInfo), m_displayExtra(displayExtra), m_modelData(modelData), m_itemDisplay(itemDisplay) {
+    }
 
     // Shared tables owned by db::Database.
     const CharSectionsTable& m_sections;
@@ -125,6 +133,7 @@ private:
     const DisplayInfoTable& m_displayInfo;
     const DisplayExtraTable& m_displayExtra;
     const ModelDataTable& m_modelData;
+    const ItemDisplayTable& m_itemDisplay;
 };
 
 // Composites `layers` (CPU) into a 512x512 RGBA image; layers that fail to load are skipped.

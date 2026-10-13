@@ -16,7 +16,8 @@ int usage() {
         "               [--size WxH] [-v] [--client DIR]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
-        "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
+        "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
+        "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]");
     return 2;
@@ -81,6 +82,13 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
                                                static_cast<std::uint8_t>((*v)[2]), static_cast<std::uint8_t>((*v)[3]),
                                                static_cast<std::uint8_t>((*v)[4]), static_cast<std::uint8_t>((*v)[5]),
                                                static_cast<std::uint8_t>((*v)[6])};
+        } else if (a == "--equip") { // equipment slot (0 head .. 18 tabard), ItemDisplayInfo id
+            if (const auto v = args.asUIntList(2)) {
+                if ((*v)[0] < o.equipment.displayIds.size())
+                    o.equipment.displayIds[(*v)[0]] = (*v)[1];
+                else
+                    args.fail("equipment slot must be 0..18");
+            }
         } else if (a == "--creature")
             o.creatureDisplay = static_cast<std::uint32_t>(args.asUInt());
         else if (a == "--player")

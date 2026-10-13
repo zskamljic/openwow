@@ -3,6 +3,7 @@ find_package(glm CONFIG REQUIRED)
 add_library(ow_world STATIC
     src/camera.cpp
     src/character.cpp
+    src/equipment.cpp
     src/detail.cpp
     src/lighting.cpp
     src/liquid.cpp

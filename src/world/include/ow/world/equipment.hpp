@@ -1,0 +1,62 @@
+#pragma once
+
+// How worn items change a character: textures composited into body regions, geoset changes
+// (sleeves, gloves, boots, robes, ...) and the cape texture. Ported from the client's
+// CCharacterComponent (docs/re/character.md, "Equipment"): the geoset rules from FUN_004ED900,
+// the per-region layer table at 0x009F6A00 with the exceptions in FUN_004EFFA0, and the texture
+// paths from CCharacterComponent_ItemTexturePath (0x004E6FB0).
+//
+// Helm, shoulder and weapon models (attachments) are not here yet.
+
+#include "ow/world/appearance.hpp"
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ow::world {
+
+struct BodyLayer;
+
+// Equipment slots as the protocol numbers them (CHAR_ENUM, PLAYER_VISIBLE_ITEM_n): 0 head, 1 neck,
+// 2 shoulders, 3 shirt, 4 chest, 5 waist, 6 legs, 7 feet, 8 wrists, 9 hands, 10/11 fingers,
+// 12/13 trinkets, 14 back, 15 main hand, 16 off hand, 17 ranged, 18 tabard.
+inline constexpr std::size_t kEquipmentSlots = 19;
+
+// ItemDisplayInfo.dbc display id worn in each equipment slot (0 = nothing).
+struct Equipment {
+    std::array<std::uint32_t, kEquipmentSlots> displayIds{};
+};
+
+// The client's own slot order inside CCharacterComponent (its item array at +0x428).
+enum class ComponentSlot : std::uint8_t { Head, Shoulder, Shirt, Chest, Belt, Legs, Feet, Wrist, Hands, Tabard, Cape };
+inline constexpr std::size_t kComponentSlots = 11;
+
+// orig: FUN_004EE6D0 - neck, rings, trinkets and weapons have no component slot.
+std::optional<ComponentSlot> componentSlot(std::size_t equipmentSlot);
+
+// The fields of an ItemDisplayInfo row the character component uses.
+struct ItemDisplay {
+    std::array<std::uint32_t, 3> geosetGroups{}; // @28, @32, @36
+    std::array<std::string, 8> textures;         // @60: one name per body region ArmUpper..Foot
+    std::string modelTexture;                    // @12: the cape's texture name
+};
+
+// The items worn, by component slot (null = nothing). Non-owning.
+using Dressed = std::array<const ItemDisplay*, kComponentSlots>;
+
+// orig: FUN_004ED900 (the item part; the defaults come from GeosetSelection::naked and the
+// customisation). Component flags 0x20 and 0x40 are taken as clear (their meaning is not RE'd).
+void applyEquipmentGeosets(GeosetSelection& geosets, const Dressed& dressed);
+
+// The item textures to composite over the skin, in drawing order (per region by the client's layer
+// index). `gender` 0 male, 1 female: the unisex file is used when it exists, else the gendered one.
+std::vector<BodyLayer> equipmentBodyLayers(const Dressed& dressed, std::uint8_t gender);
+
+// Texture of the cape (texture type 2), empty without one.
+std::string capeTexture(const Dressed& dressed);
+
+} // namespace ow::world
