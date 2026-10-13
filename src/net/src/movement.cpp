@@ -192,8 +192,6 @@ void writePackedGuid(ByteWriter& w, std::uint64_t guid) {
     }
 }
 
-namespace {
-
 void writeMovementInfo(ByteWriter& w, const MovementInfo& m) {
     w.put(m.flags);
     w.put(m.flags2);
@@ -224,14 +222,13 @@ void writeMovementInfo(ByteWriter& w, const MovementInfo& m) {
     if (m.flags & movement_flag::Falling) {
         const MovementInfo::Jump& j = m.jump.value_or(MovementInfo::Jump{});
         w.put(j.zSpeed);
-        w.put(j.sinAngle);
         w.put(j.cosAngle);
+        w.put(j.sinAngle);
         w.put(j.xySpeed);
     }
     if (m.flags & movement_flag::SplineElevation) w.put(m.splineElevation.value_or(0.0f));
 }
 
-} // namespace
 
 std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement) {
     ByteWriter w;

@@ -166,6 +166,7 @@ struct ForcedMove {
 // ack is packedGuid, u32 counter, u32 time; a speed change ack is packedGuid, u32 counter,
 // MovementInfo, float speed.
 void writePackedGuid(ByteWriter& w, std::uint64_t guid);
+void writeMovementInfo(ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter,
                                                         std::uint32_t time);

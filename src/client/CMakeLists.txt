@@ -1,0 +1,7 @@
+add_library(ow_client STATIC
+    src/movement_sender.cpp
+    src/session.cpp)
+add_library(ow::client ALIAS ow_client)
+target_include_directories(ow_client PUBLIC include)
+target_link_libraries(ow_client PUBLIC ow::core ow::net ow::object)
+openwow_target_warnings(ow_client)

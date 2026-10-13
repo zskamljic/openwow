@@ -71,6 +71,10 @@ void TcpStream::close() {
     if (m_fd >= 0) ::close(std::exchange(m_fd, -1));
 }
 
+void TcpStream::shutdown() {
+    if (m_fd >= 0) ::shutdown(m_fd, SHUT_RDWR);
+}
+
 std::expected<void, std::string> TcpStream::sendAll(std::span<const std::uint8_t> data) {
     while (!data.empty()) {
         const auto n = ::send(m_fd, data.data(), data.size(), MSG_NOSIGNAL);

@@ -8,10 +8,12 @@
 #include "ow/net/srp6.hpp"
 #include "ow/net/tcp.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -73,6 +75,10 @@ std::expected<std::vector<std::uint8_t>, std::string> encodeAddonInfo(const std:
 // Largest payload a client packet can carry (u16 size field counts the 4-byte opcode).
 inline constexpr std::size_t kMaxClientPayload = 0xFFFF - 4;
 
+// Thread safety: send() and receive() may run concurrently on two threads (one sending, one
+// receiving), as the client does with its network thread. The header cipher has independent
+// encrypt/decrypt streams, so they share nothing but the capture and the broken flag, which are
+// synchronised. Everything else, including concurrent calls to the same function, is not safe.
 class WorldSession {
 public:
     struct Options {
@@ -98,7 +104,10 @@ public:
     // desynchronises the header cipher, so the session is marked broken and every later
     // call fails; reconnect instead.
     std::expected<WorldPacket, std::string> receive();
-    bool broken() const { return m_broken; }
+    bool broken() const { return m_broken.load(std::memory_order_relaxed); }
+
+    // Wakes a receive() blocked on another thread and makes it fail; the session is unusable after.
+    void shutdown();
 
     // Records every packet sent/received from now on to an .owpk capture.
     std::expected<void, std::string> startCapture(const std::filesystem::path& path);
@@ -115,7 +124,8 @@ private:
     TcpStream m_stream;
     std::unique_ptr<HeaderCrypt> m_crypt; // null until AUTH_SESSION has been sent
     std::optional<CaptureFileWriter> m_capture;
-    bool m_broken = false;
+    std::mutex m_captureMutex; // not moved: a session is moved only before it is shared
+    std::atomic<bool> m_broken{false};
 };
 
 } // namespace ow::net

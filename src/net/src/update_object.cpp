@@ -50,8 +50,8 @@ MovementInfo readMovementInfo(ByteReader& r) {
     if (m.flags & Falling) {
         MovementInfo::Jump j;
         j.zSpeed = r.getOr<float>(0);
-        j.sinAngle = r.getOr<float>(0);
         j.cosAngle = r.getOr<float>(0);
+        j.sinAngle = r.getOr<float>(0);
         j.xySpeed = r.getOr<float>(0);
         m.jump = j;
     }

@@ -75,18 +75,36 @@ std::expected<std::vector<std::uint8_t>, std::string> encodeAddonInfo(const std:
 }
 
 WorldSession::WorldSession(TcpStream stream) : m_stream(std::move(stream)) {}
-WorldSession::WorldSession(WorldSession&&) noexcept = default;
-WorldSession& WorldSession::operator=(WorldSession&&) noexcept = default;
+WorldSession::WorldSession(WorldSession&& other) noexcept
+    : m_stream(std::move(other.m_stream)), m_crypt(std::move(other.m_crypt)), m_capture(std::move(other.m_capture)),
+      m_broken(other.m_broken.load()) {}
+
+WorldSession& WorldSession::operator=(WorldSession&& other) noexcept {
+    if (this != &other) {
+        m_stream = std::move(other.m_stream);
+        m_crypt = std::move(other.m_crypt);
+        m_capture = std::move(other.m_capture);
+        m_broken = other.m_broken.load();
+    }
+    return *this;
+}
+
+void WorldSession::shutdown() {
+    m_broken = true;
+    m_stream.shutdown();
+}
 WorldSession::~WorldSession() = default;
 
 std::expected<void, std::string> WorldSession::startCapture(const std::filesystem::path& path) {
     auto writer = CaptureFileWriter::create(path);
     if (!writer) return std::unexpected(writer.error());
+    std::scoped_lock lock(m_captureMutex);
     m_capture.emplace(std::move(*writer));
     return {};
 }
 
 void WorldSession::record(Direction dir, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    std::scoped_lock lock(m_captureMutex);
     if (m_capture) m_capture->append(dir, opcode, payload);
 }
 

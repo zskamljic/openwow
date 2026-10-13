@@ -235,6 +235,9 @@ TEST_CASE("move: the builders round trip through the parsers") {
     REQUIRE(hb.has_value());
     CHECK(hb->movement.flags == (movement_flag::Falling | movement_flag::FallingFar));
     CHECK(hb->movement.fallTime == 500);
+    REQUIRE(hb->movement.jump.has_value());
+    CHECK(hb->movement.jump->cosAngle == doctest::Approx(-1.0f)); // facing pi: cos first, then sin
+    CHECK(hb->movement.jump->sinAngle == doctest::Approx(0.0f).epsilon(1e-5));
     CHECK(buildMovePacket(hb->guid, hb->movement) == heartbeat);
 }
 

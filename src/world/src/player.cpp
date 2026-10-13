@@ -8,8 +8,21 @@ namespace ow::world {
 PlayerController::PlayerController(glm::dvec3 position, float orientation)
     : m_position(position), m_orientation(orientation), m_cameraYaw(orientation) {}
 
-void PlayerController::update(float dt, const PlayerInput& in, const GroundFn& ground) {
+void PlayerController::teleport(const glm::dvec3& position, float orientation) {
+    m_position = position;
+    m_orientation = orientation;
+    m_cameraYaw = orientation;
+    m_airborne = m_jumped = false;
+    m_verticalSpeed = 0.0f;
+    m_stateTime = 0.0f;
+    m_animation = anim::kStand;
+    m_move = {};
+}
+
+void PlayerController::update(float dt, const PlayerInput& input, const GroundFn& ground) {
     dt = std::clamp(dt, 0.0f, 0.1f);
+    PlayerInput in = input;
+    if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
 
     // Mouse: left drag orbits the camera, right drag also turns the character.
     m_cameraYaw -= in.lookX * 0.005f;
@@ -22,8 +35,8 @@ void PlayerController::update(float dt, const PlayerInput& in, const GroundFn& g
     const bool strafeRight = in.strafeRight || (in.steer && in.turnRight);
     if (!in.steer) {
         const float turn = (in.turnLeft ? 1.0f : 0.0f) - (in.turnRight ? 1.0f : 0.0f);
-        m_orientation += turn * kTurnRate * dt;
-        if (turn != 0.0f) m_cameraYaw += turn * kTurnRate * dt; // the camera follows keyboard turns
+        m_orientation += turn * turnRate * dt;
+        if (turn != 0.0f) m_cameraYaw += turn * turnRate * dt; // the camera follows keyboard turns
     }
 
     // Horizontal movement relative to the facing.
@@ -31,17 +44,19 @@ void PlayerController::update(float dt, const PlayerInput& in, const GroundFn& g
     const float side = (strafeLeft ? 1.0f : 0.0f) - (strafeRight ? 1.0f : 0.0f);
     glm::vec2 dir(fwd, side);
     const bool moving = glm::length(dir) > 0.0f;
-    float speed = in.walk ? kWalkSpeed : kRunSpeed;
-    if (fwd < 0.0f) speed = in.walk ? kWalkSpeed : kBackwardSpeed;
+    float speed = in.walk ? walkSpeed : runSpeed;
+    if (fwd < 0.0f) speed = in.walk ? walkSpeed : backwardSpeed;
     if (moving) dir = glm::normalize(dir);
+    glm::vec2 velocity(0.0f);
     if (moving) {
         const float c = std::cos(m_orientation), s = std::sin(m_orientation);
         // facing +x is forward, +y (left) is strafe left
-        const glm::vec2 world(c * dir.x - s * dir.y, s * dir.x + c * dir.y);
+        velocity = glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;
         // Simplified air control: input still steers while airborne (the client keeps momentum).
-        m_position.x += world.x * speed * dt;
-        m_position.y += world.y * speed * dt;
+        m_position.x += velocity.x * dt;
+        m_position.y += velocity.y * dt;
     }
+    const bool wasAirborne = m_airborne;
 
     // Vertical: jumping, falling, following the ground. Steps up only while moving, so stacked
     // surfaces (wall ledges) can't be climbed by standing still. No wall collision yet (T-0057).
@@ -74,6 +89,24 @@ void PlayerController::update(float dt, const PlayerInput& in, const GroundFn& g
             m_animation = anim::kJumpEnd;
         }
     }
+
+    // Movement state for the network layer.
+    m_move.forward = fwd > 0.0f;
+    m_move.backward = fwd < 0.0f;
+    m_move.strafeLeft = side > 0.0f;
+    m_move.strafeRight = side < 0.0f;
+    m_move.turnLeft = !in.steer && in.turnLeft && !in.turnRight;
+    m_move.turnRight = !in.steer && in.turnRight && !in.turnLeft;
+    m_move.walking = in.walk;
+    if (m_airborne && !wasAirborne) {
+        m_move.takeoffVelocity = velocity;
+        m_move.takeoffAngle = moving ? std::atan2(velocity.y, velocity.x) : m_orientation;
+        m_move.airTime = 0.0f;
+    } else if (m_airborne) {
+        m_move.airTime += dt;
+    }
+    m_move.airborne = m_airborne;
+    m_move.jumped = m_airborne && m_jumped;
 
     // Animation.
     if (m_airborne) {

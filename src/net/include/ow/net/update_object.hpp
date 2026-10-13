@@ -94,7 +94,10 @@ struct MovementInfo {
     std::optional<float> pitch;
     std::uint32_t fallTime = 0;
     struct Jump {
-        float zSpeed = 0, sinAngle = 0, cosAngle = 0, xySpeed = 0;
+        // Wire order. zSpeed counts downward as positive (a jump starts at -7.955547). The
+        // direction is cos first: a falling heartbeat facing 3.1415901 carries -1.0 then 2.5e-6
+        // (captures/2026-10-11-185601.owpk, 341.301 s). AzerothCore names these the other way round.
+        float zSpeed = 0, cosAngle = 0, sinAngle = 0, xySpeed = 0;
     };
     std::optional<Jump> jump;
     std::optional<float> splineElevation;

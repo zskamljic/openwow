@@ -33,6 +33,9 @@ public:
 
     bool isOpen() const { return m_fd >= 0; }
     void close();
+    // Shuts both directions down without closing the descriptor, which wakes a thread blocked
+    // in recv on this stream (it then fails with "connection closed by peer").
+    void shutdown();
 
 private:
     explicit TcpStream(int fd) : m_fd(fd) {}

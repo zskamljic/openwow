@@ -1,0 +1,89 @@
+#include "ow/client/movement_sender.hpp"
+
+#include "ow/net/movement.hpp"
+
+#include <cmath>
+#include <numbers>
+
+namespace ow::client {
+
+namespace {
+
+int direction(bool positive, bool negative) { return positive ? 1 : negative ? -1 : 0; }
+
+float angleDelta(float a, float b) {
+    float d = std::remainder(a - b, 2.0f * std::numbers::pi_v<float>);
+    return std::abs(d);
+}
+
+} // namespace
+
+net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_t time) {
+    using namespace net::movement_flag;
+    net::MovementInfo m;
+    if (s.forward) m.flags |= Forward;
+    if (s.backward) m.flags |= Backward;
+    if (s.strafeLeft) m.flags |= StrafeLeft;
+    if (s.strafeRight) m.flags |= StrafeRight;
+    if (s.turnLeft) m.flags |= TurnLeft;
+    if (s.turnRight) m.flags |= TurnRight;
+    if (s.walking) m.flags |= Walking;
+    m.time = time;
+    m.position = s.position;
+    m.orientation = s.orientation;
+    if (s.airborne) {
+        m.flags |= Falling;
+        m.fallTime = s.airTimeMs;
+        // orig: FUN_00988370 stores the jump speed; FUN_00987EF0 the (cos, sin) direction of motion.
+        m.jump = net::MovementInfo::Jump{s.jumped ? kJumpZSpeed : 0.0f, std::cos(s.takeoffAngle),
+                                         std::sin(s.takeoffAngle), s.takeoffSpeed};
+    }
+    return m;
+}
+
+void MovementSender::reset(const MoverState& state, std::uint32_t time) {
+    m_last = state;
+    m_haveLast = true;
+    m_lastSend = m_lastFacingSend = time;
+    m_sentOrientation = state.orientation;
+}
+
+void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
+    using namespace net::opcode;
+    if (!m_haveLast) {
+        reset(s, time);
+        return;
+    }
+    const MoverState& p = m_last;
+    const std::size_t before = out.size();
+    const auto emit = [&](std::uint32_t op) {
+        out.push_back({op, movementInfo(s, time)});
+        m_lastSend = time;
+        m_sentOrientation = s.orientation;
+    };
+
+    if (p.airborne && !s.airborne) emit(MSG_MOVE_FALL_LAND);
+    if (p.walking != s.walking) emit(s.walking ? MSG_MOVE_SET_WALK_MODE : MSG_MOVE_SET_RUN_MODE);
+    if (const int d = direction(s.forward, s.backward); d != direction(p.forward, p.backward))
+        emit(d > 0 ? MSG_MOVE_START_FORWARD : d < 0 ? MSG_MOVE_START_BACKWARD : MSG_MOVE_STOP);
+    if (const int d = direction(s.strafeLeft, s.strafeRight); d != direction(p.strafeLeft, p.strafeRight))
+        emit(d > 0 ? MSG_MOVE_START_STRAFE_LEFT : d < 0 ? MSG_MOVE_START_STRAFE_RIGHT : MSG_MOVE_STOP_STRAFE);
+    if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight))
+        emit(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN);
+    if (!p.airborne && s.airborne) emit(s.jumped ? MSG_MOVE_JUMP : MSG_MOVE_HEARTBEAT); // a ledge: just falling
+
+    if (out.size() == before) {
+        const bool turning = s.turnLeft || s.turnRight;
+        const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || turning || s.airborne;
+        if (!turning && angleDelta(s.orientation, m_sentOrientation) > kFacingThreshold &&
+            time - m_lastFacingSend >= kFacingIntervalMs) {
+            emit(MSG_MOVE_SET_FACING);
+            m_lastFacingSend = time;
+        } else if (moving && time - m_lastSend >= kHeartbeatMs) {
+            emit(MSG_MOVE_HEARTBEAT);
+        }
+    }
+    m_last = s;
+}
+
+} // namespace ow::client

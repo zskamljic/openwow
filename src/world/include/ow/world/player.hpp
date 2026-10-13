@@ -31,6 +31,19 @@ inline constexpr std::uint16_t kStand = 0, kWalk = 4, kRun = 5, kWalkBackwards =
                                kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
 }
 
+// What the controller did this frame, in the terms the movement packets use (MovementInfo flags,
+// fall time, jump velocity). Read by the network layer to decide which MSG_MOVE_* to send.
+struct MoveState {
+    bool forward = false, backward = false, strafeLeft = false, strafeRight = false;
+    bool turnLeft = false, turnRight = false; // keyboard turning (not mouse steering)
+    bool walking = false;
+    bool airborne = false;       // jumping or falling
+    bool jumped = false;         // airborne because of a jump rather than walking off a ledge
+    float airTime = 0.0f;        // seconds since leaving the ground
+    glm::vec2 takeoffVelocity{}; // horizontal world velocity (yards/s) when the jump/fall started
+    float takeoffAngle = 0.0f;   // direction of takeoffVelocity (the facing for a standing jump)
+};
+
 class PlayerController {
 public:
     static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f; // yards/s
@@ -45,6 +58,14 @@ public:
 
     void update(float dt, const PlayerInput& input, const GroundFn& ground);
 
+    // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
+    void teleport(const glm::dvec3& position, float orientation);
+
+    // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
+    float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
+    bool rooted = false; // SMSG_FORCE_MOVE_ROOT: no walking or jumping
+
+    const MoveState& moveState() const { return m_move; }
     const glm::dvec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
     bool airborne() const { return m_airborne; }
@@ -65,6 +86,7 @@ private:
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
     std::uint16_t m_animation = anim::kStand;
+    MoveState m_move;
 };
 
 } // namespace ow::world

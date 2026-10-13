@@ -17,9 +17,10 @@ add_executable(ow_tests
     player_test.cpp
     dbc_test.cpp
     movement_test.cpp
+    movement_sender_test.cpp
     net_test.cpp
     update_object_test.cpp
     world_session_test.cpp)
-target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::formats ow::world ow::lua51 doctest::doctest)
+target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::client ow::formats ow::world ow::lua51 doctest::doctest)
 openwow_target_warnings(ow_tests)
 add_test(NAME ow_tests COMMAND ow_tests)

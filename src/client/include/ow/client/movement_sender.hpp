@@ -1,0 +1,60 @@
+#pragma once
+
+// Turns our own mover's state into the MSG_MOVE_* stream the server expects: a start/stop packet
+// whenever a direction key, the walk toggle or the jump state changes, MSG_MOVE_SET_FACING for
+// mouse turns while standing, and a heartbeat every kHeartbeatMs while anything is moving.
+// Original counterpart: CMovement / the active mover's send path (docs/protocol/movement.md).
+
+#include "ow/net/update_object.hpp"
+
+#include <cstdint>
+#include <vector>
+
+namespace ow::client {
+
+// Our mover in network terms (filled from world::MoveState by the app).
+struct MoverState {
+    net::Vec3 position;
+    float orientation = 0;
+    bool forward = false, backward = false, strafeLeft = false, strafeRight = false;
+    bool turnLeft = false, turnRight = false;
+    bool walking = false;
+    bool airborne = false;      // jumping or falling
+    bool jumped = false;        // the airborne phase started with a jump
+    std::uint32_t airTimeMs = 0;
+    float takeoffAngle = 0;     // direction of horizontal motion at take-off
+    float takeoffSpeed = 0;     // horizontal speed at take-off (0 for a standing jump)
+};
+
+class MovementSender {
+public:
+    static constexpr std::uint32_t kHeartbeatMs = 500;
+    static constexpr std::uint32_t kFacingIntervalMs = 100;
+    static constexpr float kFacingThreshold = 0.02f; // radians
+    // The client's jump speed, stored negative (downward is positive): float at 0x00AA33DC,
+    // used by the jump start FUN_009883F0.
+    static constexpr float kJumpZSpeed = -7.955547f;
+
+    struct Packet {
+        std::uint32_t opcode = 0;
+        net::MovementInfo movement;
+    };
+
+    // Appends this frame's packets to `out` (in send order). `time` is the client clock in ms.
+    void update(const MoverState& state, std::uint32_t time, std::vector<Packet>& out);
+
+    // The MovementInfo for `state` at `time` (also used for acks).
+    [[nodiscard]] static net::MovementInfo movementInfo(const MoverState& state, std::uint32_t time);
+
+    // Forget the previous state (after a teleport): the next update sends nothing for the jump.
+    void reset(const MoverState& state, std::uint32_t time);
+
+private:
+    MoverState m_last;
+    bool m_haveLast = false;
+    std::uint32_t m_lastSend = 0;
+    std::uint32_t m_lastFacingSend = 0;
+    float m_sentOrientation = 0;
+};
+
+} // namespace ow::client
