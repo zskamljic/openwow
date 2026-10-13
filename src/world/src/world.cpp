@@ -270,8 +270,18 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
     gx::Uploader uploader(m_device);
     auto appearance = std::make_shared<ModelAppearance>(realizeLook(look, m_fs, m_textures, uploader));
     const auto id = m_m2s->addUnit(look.model, std::move(appearance), uploader);
+    if (id != 0) {
+        m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
+        for (const auto& item : look.attachments) { // helm, shoulders, weapons: texture type 2
+            auto skin = std::make_shared<ModelAppearance>();
+            if (!item.texture.empty())
+                skin->textures[static_cast<std::size_t>(TextureType::ObjectSkin)] =
+                    m_textures.slot(item.texture, uploader);
+            if (m_m2s->attachUnit(id, item.attachment, item.model, std::move(skin), uploader) == 0)
+                log::debug("world: {} not attached (point {})", item.model, item.attachment);
+        }
+    }
     uploader.flush();
-    if (id != 0) m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
     return id;
 }
 

@@ -91,6 +91,14 @@ struct M2Material {
     std::uint16_t blendMode = 0; // 0 opaque, 1 alpha key, 2 alpha, 3 no-alpha add, 4 add, 5 mod, 6 mod2x
 };
 
+// Where another model (helm, shoulder, weapon, ...) attaches: header 0xF0, 40 bytes each - id, bone,
+// unknown u16, position (in the bone's bind-pose model space), then an M2Track<u8> we don't use.
+struct M2Attachment {
+    std::uint32_t id = 0; // 0 shield, 1/2 right/left hand, 5/6 right/left shoulder, 11 helm, 26.. sheaths
+    std::uint16_t bone = 0;
+    M2Vec3 position{};
+};
+
 struct M2Model {
     std::uint32_t version = 0;
     std::string name;
@@ -123,6 +131,10 @@ struct M2Model {
     // Collision mesh (0xD8 indices, 0xE0 positions): what units walk on and bump into.
     std::vector<M2Vec3> collisionPositions;
     std::vector<std::uint16_t> collisionIndices;
+    std::vector<M2Attachment> attachments;
+    std::vector<std::int16_t> attachmentLookup; // 0xF8: attachment id -> index, -1 if absent
+    // The attachment with this id, or null.
+    const M2Attachment* findAttachment(std::uint32_t id) const;
 };
 
 struct M2SkinSection {

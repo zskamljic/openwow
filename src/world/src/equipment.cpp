@@ -125,6 +125,14 @@ void applyEquipmentGeosets(GeosetSelection& g, const Dressed& d) {
     if (group(ComponentSlot::Belt, 0) != 0) g.values[18] = value(group(ComponentSlot::Belt, 0));
 }
 
+void applyHelmGeosets(GeosetSelection& g, const std::array<std::uint32_t, 7>& masks, std::uint8_t race) {
+    const auto hides = [&](std::size_t i) { return race < 32 && (masks[i] & (1u << race)) != 0; };
+    if (hides(0)) g.hair = 1; // the bald scalp cap
+    constexpr std::array<std::size_t, 6> groups{1, 2, 3, 7, 16, 17};
+    for (std::size_t i = 0; i < groups.size(); ++i)
+        if (hides(i + 1)) g.values[groups[i]] = 1;
+}
+
 std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender) {
     struct Entry {
         int layer;
@@ -156,8 +164,38 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
 std::string capeTexture(const Dressed& d) {
     // orig: FUN_004F21E0 - "Item\ObjectComponents\Cape\" + the record's model texture.
     const ItemDisplay* cape = d[slot(ComponentSlot::Cape)];
-    if (!cape || cape->modelTexture.empty()) return {};
-    return "Item\\ObjectComponents\\Cape\\" + cape->modelTexture + ".blp";
+    if (!cape || cape->modelTextures[0].empty()) return {};
+    return "Item\\ObjectComponents\\Cape\\" + cape->modelTextures[0] + ".blp";
+}
+
+std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, std::string_view racePrefix,
+                                       std::uint8_t gender) {
+    std::vector<ItemModel> out;
+    const auto add = [&](std::uint32_t attachment, std::string_view dir, const std::string& model,
+                         const std::string& texture) {
+        if (model.empty()) return;
+        out.push_back(
+            {attachment, std::format("Item\\ObjectComponents\\{}\\{}", dir, model),
+             texture.empty() ? std::string() : std::format("Item\\ObjectComponents\\{}\\{}.blp", dir, texture)});
+    };
+    if (const ItemDisplay* head = d[slot(ComponentSlot::Head)]; head && !head->models[0].empty()) {
+        // "<name without extension>_<race prefix><M|F>.mdx" (FUN_004E7800)
+        std::string_view name = head->models[0];
+        if (const auto dot = name.rfind('.'); dot != std::string_view::npos) name = name.substr(0, dot);
+        add(11, "Head", std::format("{}_{}{}.mdx", name, racePrefix, gender == 0 ? 'M' : 'F'), head->modelTextures[0]);
+    }
+    if (const ItemDisplay* shoulder = d[slot(ComponentSlot::Shoulder)]) {
+        add(6, "Shoulder", shoulder->models[0], shoulder->modelTextures[0]);
+        add(5, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
+    }
+    if (held.mainHand) add(1, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
+    if (held.offHand) {
+        if (held.offHandIsShield)
+            add(0, "Shield", held.offHand->models[0], held.offHand->modelTextures[0]);
+        else
+            add(2, "Weapon", held.offHand->models[0], held.offHand->modelTextures[0]);
+    }
+    return out;
 }
 
 } // namespace ow::world

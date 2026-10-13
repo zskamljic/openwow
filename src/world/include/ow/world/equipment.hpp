@@ -6,7 +6,7 @@
 // the per-region layer table at 0x009F6A00 with the exceptions in FUN_004EFFA0, and the texture
 // paths from CCharacterComponent_ItemTexturePath (0x004E6FB0).
 //
-// Helm, shoulder and weapon models (attachments) are not here yet.
+// Helm, shoulder and weapon models hang on M2 attachment points (equipmentModels).
 
 #include "ow/world/appearance.hpp"
 
@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::world {
@@ -29,7 +30,9 @@ inline constexpr std::size_t kEquipmentSlots = 19;
 // ItemDisplayInfo.dbc display id worn in each equipment slot (0 = nothing).
 struct Equipment {
     std::array<std::uint32_t, kEquipmentSlots> displayIds{};
+    std::array<std::uint8_t, kEquipmentSlots> inventoryTypes{}; // 14 = shield (off hand)
 };
+inline constexpr std::uint8_t kInventoryTypeShield = 14;
 
 // The client's own slot order inside CCharacterComponent (its item array at +0x428).
 enum class ComponentSlot : std::uint8_t { Head, Shoulder, Shirt, Chest, Belt, Legs, Feet, Wrist, Hands, Tabard, Cape };
@@ -42,7 +45,9 @@ std::optional<ComponentSlot> componentSlot(std::size_t equipmentSlot);
 struct ItemDisplay {
     std::array<std::uint32_t, 3> geosetGroups{}; // @28, @32, @36
     std::array<std::string, 8> textures;         // @60: one name per body region ArmUpper..Foot
-    std::string modelTexture;                    // @12: the cape's texture name
+    std::array<std::string, 2> models;           // @4, @8: helm/shoulder/weapon model names
+    std::array<std::string, 2> modelTextures;    // @12, @16: their textures (and the cape's)
+    std::array<std::uint32_t, 2> helmetVis{};    // @52, @56: HelmetGeosetVisData id for male, female
 };
 
 // The items worn, by component slot (null = nothing). Non-owning.
@@ -52,11 +57,37 @@ using Dressed = std::array<const ItemDisplay*, kComponentSlots>;
 // customisation). Component flags 0x20 and 0x40 are taken as clear (their meaning is not RE'd).
 void applyEquipmentGeosets(GeosetSelection& geosets, const Dressed& dressed);
 
+// A helm hides hair, facial hair and ears per race: HelmetGeosetVisData's seven race bitmasks (hair,
+// facial groups 1/2/3, ears, groups 16/17) put those groups back to their minimal geoset.
+// orig: FUN_004EF0D0, after attaching the helm.
+void applyHelmGeosets(GeosetSelection& geosets, const std::array<std::uint32_t, 7>& raceMasks, std::uint8_t race);
+
 // The item textures to composite over the skin, in drawing order (per region by the client's layer
 // index). `gender` 0 male, 1 female: the unisex file is used when it exists, else the gendered one.
 std::vector<BodyLayer> equipmentBodyLayers(const Dressed& dressed, std::uint8_t gender);
 
 // Texture of the cape (texture type 2), empty without one.
 std::string capeTexture(const Dressed& dressed);
+
+// A model hung on the character: M2 attachment point, model path, its texture (type 2).
+struct ItemModel {
+    std::uint32_t attachment = 0;
+    std::string model;
+    std::string texture;
+};
+
+// Weapons are not component slots: main hand, off hand (and whether that is a shield).
+struct HeldItems {
+    const ItemDisplay* mainHand = nullptr;
+    const ItemDisplay* offHand = nullptr;
+    bool offHandIsShield = false;
+};
+
+// The helm (attachment 11), shoulders (6 = model 0, 5 = model 1) and weapons in the hands (1 main, 2
+// off, 0 shield) as the character select shows them. `racePrefix` is ChrRaces' client prefix ("Hu").
+// orig: helm path FUN_004E7800, shoulders FUN_004EF4B0/FUN_004EF840, weapons FUN_004EACD0 (whose
+// sheathed attachment ids by sheathe type are documented in docs/re/character.md, not used yet).
+std::vector<ItemModel> equipmentModels(const Dressed& dressed, const HeldItems& held, std::string_view racePrefix,
+                                       std::uint8_t gender);
 
 } // namespace ow::world

@@ -79,7 +79,7 @@ GeosetSelection GeosetSelection::naked() {
 std::expected<CharacterLibrary, std::string> CharacterLibrary::load(const db::Database& db) {
     using namespace db::schema;
     auto t = db.tables<CharSections, CharHairGeosets, CharacterFacialHairStyles, ChrRaces, CreatureDisplayInfo,
-                       CreatureDisplayInfoExtra, CreatureModelData, ItemDisplayInfo>();
+                       CreatureDisplayInfoExtra, CreatureModelData, ItemDisplayInfo, HelmetGeosetVisData>();
     if (!t) return std::unexpected(t.error());
     return std::apply([](const auto&... tables) { return CharacterLibrary(tables...); }, *t);
 }
@@ -183,12 +183,39 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
             item.geosetGroups[i] = row->getUInt32(ItemDisplayInfo::kGeosetGroup0 + i * 4);
         for (std::size_t r = 0; r < 8; ++r)
             item.textures[r] = std::string(row->getString(ItemDisplayInfo::kTexture0 + r * 4));
-        item.modelTexture = std::string(row->getString(ItemDisplayInfo::kModelTexture0));
+        for (std::size_t i = 0; i < 2; ++i) {
+            item.helmetVis[i] = row->getUInt32(ItemDisplayInfo::kHelmetGeosetVis0 + i * 4);
+            item.models[i] = std::string(row->getString(ItemDisplayInfo::kModelName0 + i * 4));
+            item.modelTextures[i] = std::string(row->getString(ItemDisplayInfo::kModelTexture0 + i * 4));
+        }
         const auto c = static_cast<std::size_t>(*component);
         items[c] = std::move(item);
         dressed[c] = &*items[c];
     }
+    // Weapons hang on the hands (no component slot).
+    std::array<std::optional<ItemDisplay>, 2> held;
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto row =
+            equipment.displayIds[15 + i] != 0 ? m_itemDisplay.find(equipment.displayIds[15 + i]) : std::nullopt;
+        if (!row) continue;
+        ItemDisplay item;
+        item.models[0] = std::string(row->getString(ItemDisplayInfo::kModelName0));
+        item.modelTextures[0] = std::string(row->getString(ItemDisplayInfo::kModelTexture0));
+        held[i] = std::move(item);
+    }
+    const HeldItems hands{held[0] ? &*held[0] : nullptr, held[1] ? &*held[1] : nullptr,
+                          equipment.inventoryTypes[16] == kInventoryTypeShield};
+    if (const auto race = m_races.find(a.race))
+        look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
     applyEquipmentGeosets(geosets, dressed);
+    if (const ItemDisplay* helm = dressed[static_cast<std::size_t>(ComponentSlot::Head)]) {
+        if (const auto vis = m_helmetVis.find(helm->helmetVis[a.gender == 0 ? 0 : 1])) {
+            std::array<std::uint32_t, 7> masks{};
+            for (std::size_t i = 0; i < masks.size(); ++i)
+                masks[i] = vis->getUInt32(HelmetGeosetVisData::kHide0 + i * 4);
+            applyHelmGeosets(geosets, masks, a.race);
+        }
+    }
     for (auto& item : equipmentBodyLayers(dressed, a.gender)) look.body.push_back(std::move(item));
     look.cape = capeTexture(dressed);
 
@@ -265,7 +292,7 @@ ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs
         set(TextureType::Body, textures.slot(key, [&] { return compositeBody(fs, look.body); }, uploader));
     }
     if (!look.hair.empty()) set(TextureType::Hair, textures.slot(look.hair, uploader));
-    if (!look.cape.empty()) set(TextureType::Cape, textures.slot(look.cape, uploader));
+    if (!look.cape.empty()) set(TextureType::ObjectSkin, textures.slot(look.cape, uploader));
     if (!look.skinExtra.empty()) set(TextureType::SkinExtra, textures.slot(look.skinExtra, uploader));
     for (std::size_t i = 0; i < 3; ++i)
         if (!look.monster[i].empty())

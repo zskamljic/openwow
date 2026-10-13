@@ -107,7 +107,52 @@ TEST_CASE("equipment: body texture layers follow the client's table and exceptio
 
 TEST_CASE("equipment: the cape texture") {
     ItemDisplay cape;
-    cape.modelTexture = "Cape_Basic_01";
+    cape.modelTextures[0] = "Cape_Basic_01";
     CHECK(capeTexture(wearing({{ComponentSlot::Cape, &cape}})) == "Item\\ObjectComponents\\Cape\\Cape_Basic_01.blp");
     CHECK(capeTexture(Dressed{}).empty());
+}
+
+TEST_CASE("equipment: helm, shoulder and weapon models") {
+    ItemDisplay helm;
+    helm.models[0] = "Helm_Plate_A_01.mdx";
+    helm.modelTextures[0] = "Helm_Plate_A_01Blue";
+    ItemDisplay shoulders;
+    shoulders.models = {"LShoulder_Plate_A_01.mdx", "RShoulder_Plate_A_01.mdx"};
+    shoulders.modelTextures = {"Shoulder_Tex", "Shoulder_Tex"};
+    ItemDisplay dagger;
+    dagger.models[0] = "Knife_1H_Dagger_A_01.mdx";
+    dagger.modelTextures[0] = "Knife_1H_Dagger_A_01Tex";
+    ItemDisplay shield;
+    shield.models[0] = "Shield_Round_A_01.mdx";
+
+    const auto models = equipmentModels(wearing({{ComponentSlot::Head, &helm}, {ComponentSlot::Shoulder, &shoulders}}),
+                                        {&dagger, &shield, true}, "Hu", 1);
+    REQUIRE(models.size() == 5);
+    CHECK(models[0].attachment == 11);
+    CHECK(models[0].model == "Item\\ObjectComponents\\Head\\Helm_Plate_A_01_HuF.mdx");
+    CHECK(models[0].texture == "Item\\ObjectComponents\\Head\\Helm_Plate_A_01Blue.blp");
+    CHECK(models[1].attachment == 6); // model 0 on the left shoulder point
+    CHECK(models[1].model.ends_with("LShoulder_Plate_A_01.mdx"));
+    CHECK(models[2].attachment == 5);
+    CHECK(models[3].attachment == 1); // main hand
+    CHECK(models[3].model == "Item\\ObjectComponents\\Weapon\\Knife_1H_Dagger_A_01.mdx");
+    CHECK(models[4].attachment == 0); // a shield
+    CHECK(models[4].model.starts_with("Item\\ObjectComponents\\Shield\\"));
+    CHECK(models[4].texture.empty());
+}
+
+TEST_CASE("equipment: a helm hides hair, facial hair and ears by race") {
+    auto g = GeosetSelection::naked();
+    g.hair = 5;
+    g.values[1] = 3;
+    // Human = race 1: masks hide the hair (bit 1) and the ears, not the facial groups.
+    const std::array<std::uint32_t, 7> masks{1u << 1, 0, 0, 0, 1u << 1, 0, 0};
+    applyHelmGeosets(g, masks, 1);
+    CHECK(g.hair == 1);      // the scalp cap
+    CHECK(g.values[1] == 3); // facial hair stays
+    CHECK(g.values[7] == 1); // 701: ears hidden
+    auto orc = GeosetSelection::naked();
+    orc.hair = 5;
+    applyHelmGeosets(orc, masks, 2); // a race whose bit is clear
+    CHECK(orc.hair == 5);
 }

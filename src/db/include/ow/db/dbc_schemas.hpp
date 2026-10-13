@@ -914,6 +914,9 @@ struct HelmetGeosetVisData {
     static constexpr std::uint32_t kRecordSize = 32;
 
     static constexpr std::uint32_t kId = 0;
+    // Seven bitmasks by race id (bit = race): hide hair, facial 1, facial 2, facial 3, ears, group 16,
+    // group 17 (orig: FUN_004EF0D0).
+    static constexpr std::uint32_t kHide0 = 4;
 };
 
 /// HolidayDescriptions.dbc — 28 records, 18 fields, 72 bytes/record.

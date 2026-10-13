@@ -402,7 +402,54 @@ void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, const g
     inst.radius = std::max(1.0, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5 * scale);
 }
 
-void M2Renderer::removeUnit(UnitId id) { m_units.erase(id); }
+void M2Renderer::removeUnit(UnitId id) {
+    if (const auto it = m_children.find(id); it != m_children.end()) {
+        const auto children = std::move(it->second);
+        m_children.erase(it);
+        for (const auto child : children) removeUnit(child);
+    }
+    if (const auto it = m_attached.find(id); it != m_attached.end()) {
+        if (const auto siblings = m_children.find(it->second.parent); siblings != m_children.end())
+            std::erase(siblings->second, id);
+        m_attached.erase(it);
+    }
+    m_units.erase(id);
+}
+
+UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,
+                              std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader) {
+    const auto p = m_units.find(parent);
+    if (p == m_units.end() || !p->second.model->anim.findAttachment(attachmentId)) return 0;
+    const auto id = addUnit(path, std::move(appearance), uploader);
+    if (id == 0) return 0;
+    m_attached.emplace(id, Attached{parent, attachmentId});
+    m_children[parent].push_back(id);
+    return id;
+}
+
+// orig: the client hangs item models on M2 attachment points (CCharacterComponent -> FUN_004EAA70).
+// The child's model space is the attachment's frame: the parent's bone transform at the attachment
+// position, in the parent's world transform. Uses the parent's bones from m_boneScratch.
+void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
+    const auto it = m_children.find(parent);
+    if (it == m_children.end()) return;
+    for (const auto child : it->second) {
+        auto& attached = m_attached.at(child);
+        const auto* point = parentInst.model->anim.findAttachment(attached.attachmentId);
+        auto c = m_units.find(child);
+        if (!point || c == m_units.end() || point->bone >= m_boneScratch.size()) continue;
+        const glm::mat4& bone = m_boneScratch[point->bone];
+        const glm::vec3 at =
+            glm::vec3(bone * glm::vec4(point->position[0], point->position[1], point->position[2], 1.0f));
+        auto& inst = c->second;
+        inst.position = parentInst.position + glm::dvec3(parentInst.rotationScale * at);
+        inst.rotationScale = parentInst.rotationScale * glm::mat3(bone);
+        const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
+        inst.centre = inst.position + glm::dvec3(inst.rotationScale * centre);
+        inst.radius = std::max(0.5, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5);
+        attached.placedFrame = m_frameId;
+    }
+}
 
 bool M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
     if (sequence >= model.sequenceLoaded.size()) return false;
@@ -558,7 +605,16 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         }
     }
     for (const auto& inst : m_instances) visit(inst);
-    for (const auto& [id, inst] : m_units) visit(inst);
+    // Units, then what is attached to them: a parent's bones are in m_boneScratch right after its
+    // visit, which is when its children are placed.
+    for (const auto& [id, inst] : m_units) {
+        if (m_attached.contains(id)) continue;
+        const auto before = m_visible.size();
+        visit(inst);
+        if (m_visible.size() > before && m_visible.back().boneOffset >= 0 && inst.anim) placeChildren(id, inst);
+    }
+    for (const auto& [id, attached] : m_attached)
+        if (attached.placedFrame == m_frameId) visit(m_units.at(id));
 }
 
 void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const {

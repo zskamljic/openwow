@@ -182,6 +182,12 @@ std::size_t M2Model::dataSequence(std::size_t sequence) const {
     return sequence;
 }
 
+const M2Attachment* M2Model::findAttachment(std::uint32_t id) const {
+    if (id >= attachmentLookup.size()) return nullptr;
+    const auto index = attachmentLookup[id];
+    return index >= 0 && static_cast<std::size_t>(index) < attachments.size() ? &attachments[index] : nullptr;
+}
+
 std::optional<std::size_t> M2Model::findSequence(std::uint16_t id) const {
     if (id < sequenceLookup.size()) {
         const auto i = sequenceLookup[id];
@@ -259,6 +265,18 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
                 if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
                     m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + i, raw.begin() + i + 3);
         }
+    }
+
+    {
+        const auto att = arrayAt(d, 0xF0);
+        if (fits(d, att, 40)) {
+            for (std::uint32_t i = 0; i < att.count; ++i) {
+                const auto o = att.offset + std::size_t(i) * 40;
+                m.attachments.push_back({core::readAt<std::uint32_t>(d, o), core::readAt<std::uint16_t>(d, o + 4),
+                                         core::readVec3At<M2Vec3>(d, o + 8)});
+            }
+        }
+        m.attachmentLookup = readArray<std::int16_t>(d, arrayAt(d, 0xF8));
     }
 
     // Animation. M2Sequence (64 bytes): id, variation, duration, moveSpeed, flags, frequency, pad,

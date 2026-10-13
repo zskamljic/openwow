@@ -80,6 +80,7 @@ struct CharacterLook {
     std::vector<BodyLayer> body;        // texture type 1, composited in order
     std::string hair;                   // texture type 6
     std::string cape;                   // texture type 2
+    std::vector<ItemModel> attachments; // helm, shoulders, weapons
     std::string skinExtra;              // texture type 8
     std::string bakedBody;              // NPCs: a pre-composited body texture instead of `body`
     std::array<std::string, 3> monster; // texture types 11..13 (creatures)
@@ -117,13 +118,14 @@ private:
     using DisplayExtraTable = db::DbcStore<db::schema::CreatureDisplayInfoExtra>;
     using ModelDataTable = db::DbcStore<db::schema::CreatureModelData>;
     using ItemDisplayTable = db::DbcStore<db::schema::ItemDisplayInfo>;
+    using HelmetVisTable = db::DbcStore<db::schema::HelmetGeosetVisData>;
     CharacterLibrary(const CharSectionsTable& sections, const HairGeosetsTable& hairGeosets,
                      const FacialHairTable& facialHair, const RacesTable& races, const DisplayInfoTable& displayInfo,
                      const DisplayExtraTable& displayExtra, const ModelDataTable& modelData,
-                     const ItemDisplayTable& itemDisplay)
+                     const ItemDisplayTable& itemDisplay, const HelmetVisTable& helmetVis)
         : m_sections(sections), m_hairGeosets(hairGeosets), m_facialHair(facialHair), m_races(races),
-          m_displayInfo(displayInfo), m_displayExtra(displayExtra), m_modelData(modelData), m_itemDisplay(itemDisplay) {
-    }
+          m_displayInfo(displayInfo), m_displayExtra(displayExtra), m_modelData(modelData), m_itemDisplay(itemDisplay),
+          m_helmetVis(helmetVis) {}
 
     // Shared tables owned by db::Database.
     const CharSectionsTable& m_sections;
@@ -134,6 +136,7 @@ private:
     const DisplayExtraTable& m_displayExtra;
     const ModelDataTable& m_modelData;
     const ItemDisplayTable& m_itemDisplay;
+    const HelmetVisTable& m_helmetVis;
 };
 
 // Composites `layers` (CPU) into a 512x512 RGBA image; layers that fail to load are skipped.

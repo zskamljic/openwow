@@ -168,3 +168,32 @@ TEST_CASE("m2: blending two poses") {
     computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, &none);
     CHECK(out[0][3].z == doctest::Approx(0.0f));
 }
+
+TEST_CASE("m2: attachment points of HumanFemale" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto bytes = fs.read("Character\\Human\\Female\\HumanFemale.m2");
+    REQUIRE(bytes.has_value());
+    const auto m = parseM2(*bytes);
+    REQUIRE(m.has_value());
+    REQUIRE_FALSE(m->attachments.empty());
+    // The lookup table and the records agree, and every bone exists: the 40-byte layout is right.
+    for (std::size_t id = 0; id < m->attachmentLookup.size(); ++id) {
+        if (m->attachmentLookup[id] < 0) continue;
+        const auto* a = m->findAttachment(static_cast<std::uint32_t>(id));
+        REQUIRE(a != nullptr);
+        CHECK(a->id == id);
+        CHECK(a->bone < m->bones.size());
+    }
+    // Hands at about hip height and to the sides, the helm point on top of the head.
+    const auto* right = m->findAttachment(1);
+    const auto* left = m->findAttachment(2);
+    const auto* helm = m->findAttachment(11);
+    REQUIRE(right != nullptr);
+    REQUIRE(left != nullptr);
+    REQUIRE(helm != nullptr);
+    CHECK(right->position[2] > 0.5f);
+    CHECK(right->position[2] < 1.3f);
+    CHECK(right->position[1] * left->position[1] < 0.0f); // opposite sides
+    CHECK(helm->position[2] > 1.5f);
+}

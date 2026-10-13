@@ -63,7 +63,13 @@ public:
     void setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     // Full rotation (gameobjects: their packed rotation can tilt as well as turn).
     void setUnitTransform(UnitId id, const glm::dvec3& position, const glm::quat& rotation, float scale = 1.0f);
+    // Removes the unit and everything attached to it.
     void removeUnit(UnitId id);
+    // Attaches a model to a unit's attachment point (M2 attachment `attachmentId`: 1/2 hands, 5/6
+    // shoulders, 11 helm, ...): it follows that bone every frame. Returns 0 if the parent's model has
+    // no such point or the model fails to load. Remove it with removeUnit (or with its parent).
+    UnitId attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& model,
+                      std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
     // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
     // cross-fading from the current one over the new sequence's blend time. Loads its .anim file on
     // first use. Falls back to Stand if the model lacks it (returns false). Repeating the current
@@ -131,6 +137,14 @@ private:
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
     std::unordered_map<UnitId, Instance> m_units; // node-based: Visible keeps pointers into it
+    struct Attached {
+        UnitId parent;
+        std::uint32_t attachmentId;
+        std::uint64_t placedFrame = 0; // the frame its transform was last set from the parent's bones
+    };
+    std::unordered_map<UnitId, Attached> m_attached;            // child -> where it hangs
+    std::unordered_map<UnitId, std::vector<UnitId>> m_children; // parent -> children
+    void placeChildren(UnitId parent, const Instance& parentInst);
     UnitId m_nextUnit = 1;
 
     vk::raii::DescriptorSetLayout m_boneLayout{nullptr};

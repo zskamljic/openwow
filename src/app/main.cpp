@@ -57,8 +57,10 @@ std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::ap
     o.camera.position = glm::dvec3(p.x, p.y, p.z);
     o.camera.yaw = s.loginOrientation();
     o.character = ow::app::appearanceOf(s.character());
-    for (std::size_t slot = 0; slot < o.equipment.displayIds.size(); ++slot)
+    for (std::size_t slot = 0; slot < o.equipment.displayIds.size(); ++slot) {
         o.equipment.displayIds[slot] = s.character().equipment[slot].displayId;
+        o.equipment.inventoryTypes[slot] = s.character().equipment[slot].inventoryType;
+    }
     o.creatureDisplay.reset();
     o.playerMode = true;
     return session;

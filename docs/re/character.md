@@ -135,5 +135,20 @@ customisation defaults per group are at +0x144). With g = an item's geoset group
 
 **Cape** texture (type 2): `"Item\ObjectComponents\Cape\" + modelTexture[0]` (`FUN_004F21E0`).
 
-Verified: Owbot (rogue starting gear: shirt 9906, legs 9913, feet 9915) in openwow matches the original's
-character select (vest, trousers, banded boots). Not done yet: helm, shoulder and weapon models (attachments).
+**Item models** hang on M2 attachment points (header 0xF0: 40-byte records `id, bone, u16, position, M2Track`;
+lookup by id at 0xF8), attached with `FUN_004EAA70(model, point, modelPath, texturePath, ...)`; their texture
+is texture type 2.
+- Helm (point 11): `Item\ObjectComponents\Head\<model 0 without extension>_<ChrRaces clientPrefix><M|F>.mdx`
+  (`FUN_004E7800`), texture `Head\<model texture 0>.blp` (`FUN_004EF0D0`). Then `HelmetGeosetVisData`
+  id = ItemDisplayInfo @52 + gender × 4; its seven fields are bitmasks by race id: hide hair (hair → 1, the
+  scalp cap), facial groups 1/2/3 (→ x01), ears (→ 701), groups 16/17 (→ x01).
+- Shoulders (`FUN_004EF4B0`, attached by `FUN_004EF840`): model 0 + texture 0 on point **6**, model 1 +
+  texture 1 on point **5**, under `Shoulder\`.
+- Weapons (`FUN_004EACD0`, `Weapon\`; a shield uses `Shield\` and point 0). In hand: main hand point 1,
+  off hand 2. Sheathed, by Item.dbc sheathe type: main hand 1→26, 2→30, 3→32, 4→28; off hand (and ranged)
+  1→27, 2→31, 3→33, 4→28. openwow draws them in hand, as the character select does; sheathing in the world
+  is not done yet.
+
+Verified against the original's character select (Owbot): the rogue starting gear (shirt 9906, legs 9913,
+feet 9915, daggers 6442 in both hands), and with a hood (15339), shoulders (20715) and a cape (23061) added
+by GM: same models in the same places, the hood hiding the hair, the same short cape seen from behind.
