@@ -25,8 +25,32 @@ holds `u32 opcode` + body in `[read, size)`. Header encryption happens further d
 a stack `CDataStore` (`alloc = -1`) → `NetClient::ProcessMessage(a, msg, 0)` @ `0x00631FE0`, which reads a `u16`
 opcode and calls `handlers[opcode](context[opcode], opcode, a, msg)`. If no handler exists, it calls `msg->vftable[6]`.
 
-`SMSG_AUTH_CHALLENGE` doesn't reach `ProcessMessage`: it arrives before the state becomes 5 and is handled
-on another path (TODO: find it, together with CMSG_AUTH_SESSION construction).
+### Why `SMSG_AUTH_CHALLENGE` never reaches `ProcessMessage` (narrowed, T-0009)
+
+The opcode **is** registered like any other — `docs/protocol/opcodes.md` gives `0x1EC` →
+handler `0x00464F50` — so the table entry exists. It is never *reached*, because
+`NetClient::HandleData` gates the whole dispatch on the connection state:
+
+```asm
+0063247c  CMP dword ptr [ESI + 0x534], 0x5
+00632496  JNZ 0x006324f0              ; not logged in -> fall through to
+006324c9  CALL 0x00631fe0             ;   ...release the lock and return 1
+006324f0  CALL 0x004d3700             ; (FUN_004D3700, lock release)
+006324f5  MOV EAX, 0x1
+```
+
+`SMSG_AUTH_CHALLENGE` arrives while state < 5, so `HandleData` drops it before
+`ProcessMessage` runs.
+
+There are exactly **three** callers of `ProcessMessage`: `NetClient::HandleData` plus
+`FUN_00714AD0` and `FUN_007169A0`. The login path must be one of those two (neither is
+decompiled yet — `FUN_007169A0` uses a fastcall/`in_EAX` shape that Ghidra mangles, so read it in
+disassembly). The neighbouring `NetClient` methods show the state machine: `0x00632510` sets
+state = **5** (the logged-in transition, called after login) and `0x00632540` sets state = **2**
+and calls `FUN_007653B0`.
+
+**Still open:** which of the two `ProcessMessage` callers runs during login, and where
+`CMSG_AUTH_SESSION` (0x1ED) is built. `docs/re/network.md` line 54 records the observed sequence.
 
 ### Handler registration
 DONE (T-0005): the setter is **`NetClient::SetMessageHandler` @ `0x00631FA0`**
