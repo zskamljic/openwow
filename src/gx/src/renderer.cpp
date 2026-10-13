@@ -74,7 +74,7 @@ private:
 } // namespace
 
 Renderer::~Renderer() {
-    if (m_device) m_device->device().waitIdle();
+    if (m_device) m_device->device().waitIdle(); // lint: allow(wait-idle) shutdown
 }
 
 std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Window* window,
@@ -105,7 +105,7 @@ std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Windo
 std::expected<void, std::string> Renderer::recreateSwapchain() {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
-    m_device->device().waitIdle();
+    m_device->device().waitIdle(); // lint: allow(wait-idle) the swapchain is being replaced
     auto next = std::make_unique<Swapchain>(*m_device,
                                             vk::Extent2D{static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h)},
                                             m_options.vsync, m_swapchain.get());
@@ -190,6 +190,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
 
     if (dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX) != vk::Result::eSuccess)
         return std::unexpected("fence wait failed");
+    m_device->beginFrame(m_frameIndex, kFramesInFlight); // frees what earlier frames retired
 
     auto [acquire, imageIndex] = m_swapchain->handle().acquireNextImage(UINT64_MAX, *frame.imageAvailable);
     if (acquire == vk::Result::eErrorOutOfDateKHR) {

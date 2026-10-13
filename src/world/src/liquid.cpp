@@ -118,7 +118,8 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
                                                       .blend = BlendKind::Alpha});
 }
 
-LiquidRenderer::~LiquidRenderer() { m_device.device().waitIdle(); }
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
+LiquidRenderer::~LiquidRenderer() = default;
 
 const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId, gx::Uploader& uploader) {
     if (auto it = m_animations.find(typeId); it != m_animations.end()) return it->second;
@@ -207,11 +208,11 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
 // (0x7A7F60); we draw them whole.
 void LiquidRenderer::removeTile(int tx, int ty) {
     const auto owner = static_cast<std::uint32_t>(formats::TileCoord{tx, ty}.key());
-    std::erase_if(m_meshes, [&](const std::unique_ptr<Mesh>& m) { return !m->wmo && m->owner == owner; });
+    gx::retireIf(m_device, m_meshes, [&](const std::unique_ptr<Mesh>& m) { return !m->wmo && m->owner == owner; });
 }
 
 void LiquidRenderer::removeWmo(std::uint32_t owner) {
-    std::erase_if(m_meshes, [&](const std::unique_ptr<Mesh>& m) { return m->wmo && m->owner == owner; });
+    gx::retireIf(m_device, m_meshes, [&](const std::unique_ptr<Mesh>& m) { return m->wmo && m->owner == owner; });
 }
 
 void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t typeId, const glm::dvec3& position,
@@ -261,24 +262,13 @@ bool LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex>
                              std::span<const std::uint32_t> indices, gx::Uploader& uploader) {
     static_assert(sizeof(Vertex) == 24);
     if (indices.empty()) return true;
-    const auto vbytes = std::as_bytes(vertices);
-    const auto ibytes = std::as_bytes(indices);
-    auto vb = gx::Buffer::create(m_device, vbytes.size(),
-                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    auto ib = gx::Buffer::create(m_device, ibytes.size(),
-                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    if (!vb || !ib) {
-        log::error("liquid: mesh buffer allocation failed: {}", vb ? ib.error() : vb.error());
+    auto buffers = gx::createMesh(m_device, uploader, vertices, indices);
+    if (!buffers) {
+        log::error("liquid: {}", buffers.error());
         return false;
     }
-    mesh->vertices = std::move(*vb);
-    mesh->indices = std::move(*ib);
-    uploader.upload(mesh->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
-    uploader.upload(mesh->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
-    if (!uploader.ok()) {
-        log::error("liquid: upload failed: {}", uploader.error());
-        return false;
-    }
+    mesh->vertices = std::move(buffers->vertices);
+    mesh->indices = std::move(buffers->indices);
     m_meshes.push_back(std::move(mesh));
     return true;
 }

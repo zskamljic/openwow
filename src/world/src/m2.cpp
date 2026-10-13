@@ -176,8 +176,8 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
     }
 }
 
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
 M2Renderer::~M2Renderer() {
-    m_device.device().waitIdle();
     m_boneFrames.clear(); // sets before their pool
 }
 
@@ -308,25 +308,15 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     model->anim = std::move(*m2);
     model->updateState(model->timeAt(0));
 
-    const auto vbytes = std::as_bytes(std::span(vertices));
-    const auto ibytes = std::as_bytes(std::span(indices));
-    if (vbytes.empty() || ibytes.empty()) return nullptr;
-    auto vb = gx::Buffer::create(m_device, vbytes.size(),
-                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    auto ib = gx::Buffer::create(m_device, ibytes.size(),
-                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    if (!vb || !ib) {
-        log::error("m2: mesh buffer allocation failed: {}", vb ? ib.error() : vb.error());
+    if (vertices.empty() || indices.empty()) return nullptr;
+    auto mesh =
+        gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)), std::span(std::as_const(indices)));
+    if (!mesh) {
+        log::error("m2: {}", mesh.error());
         return nullptr;
     }
-    model->vertices = std::move(*vb);
-    model->indices = std::move(*ib);
-    uploader.upload(model->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
-    uploader.upload(model->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
-    if (!uploader.ok()) {
-        log::error("m2: upload failed: {}", uploader.error());
-        return nullptr;
-    }
+    model->vertices = std::move(mesh->vertices);
+    model->indices = std::move(mesh->indices);
     slot = std::move(model);
     return slot.get();
 }
@@ -492,8 +482,8 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
     } else {
         computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel);
     }
-    auto* dst = static_cast<glm::mat4*>(m_boneFrames[frame.frameSlot].buffer.mapped()) + m_boneCursor;
-    std::memcpy(dst, m_boneScratch.data(), count * sizeof(glm::mat4));
+    const auto bones = m_boneFrames[frame.frameSlot].buffer.mappedAs<glm::mat4>();
+    std::ranges::copy(std::span(m_boneScratch).first(count), bones.subspan(m_boneCursor, count).begin());
     const auto offset = static_cast<std::int32_t>(m_boneCursor);
     m_boneCursor += count;
     return offset;

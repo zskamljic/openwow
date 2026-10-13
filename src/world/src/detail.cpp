@@ -253,7 +253,8 @@ DetailDoodadRenderer::DetailDoodadRenderer(const gx::Device& device, const vfs::
                                                       .blend = BlendKind::Opaque});
 }
 
-DetailDoodadRenderer::~DetailDoodadRenderer() { m_device.device().waitIdle(); }
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
+DetailDoodadRenderer::~DetailDoodadRenderer() = default;
 
 void DetailDoodadRenderer::setDensity(std::uint32_t density) {
     if (density == m_density) return;
@@ -303,25 +304,15 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
         }
         model->batches.push_back(batch);
     }
-    const auto vbytes = std::as_bytes(std::span(vertices));
-    const auto ibytes = std::as_bytes(std::span(skin->indices));
-    if (vbytes.empty() || ibytes.empty()) return nullptr;
-    auto vb = gx::Buffer::create(m_device, vbytes.size(),
-                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    auto ib = gx::Buffer::create(m_device, ibytes.size(),
-                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    if (!vb || !ib) {
-        log::error("detail: mesh buffer allocation failed: {}", vb ? ib.error() : vb.error());
+    if (vertices.empty() || skin->indices.empty()) return nullptr;
+    auto mesh = gx::createMesh(m_device, uploader, std::span<const Vertex>(vertices),
+                               std::span<const std::uint16_t>(skin->indices));
+    if (!mesh) {
+        log::error("detail: {}", mesh.error());
         return nullptr;
     }
-    model->vertices = std::move(*vb);
-    model->indices = std::move(*ib);
-    uploader.upload(model->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
-    uploader.upload(model->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
-    if (!uploader.ok()) {
-        log::error("detail: upload failed: {}", uploader.error());
-        return nullptr;
-    }
+    model->vertices = std::move(mesh->vertices);
+    model->indices = std::move(mesh->indices);
     model->bucket = static_cast<std::uint32_t>(m_bucketModels.size());
     m_bucketModels.push_back(model.get());
     m_buckets.emplace_back();
@@ -407,12 +398,12 @@ void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& cam
                            {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
     PushConstants pc{};
     pc.fade = glm::vec4(m_distance, 1.0f / (m_distance * (1.0f - kFadeStart)), kAlphaRef, 0.0f);
-    auto* dst = static_cast<InstanceData*>(buffer.mapped());
+    const auto dst = buffer.mappedAs<InstanceData>();
     std::uint32_t first = 0;
     for (std::size_t m = 0; m < m_buckets.size(); ++m) {
         const auto& bucket = m_buckets[m];
         if (bucket.empty()) continue;
-        std::memcpy(dst + first, bucket.data(), bucket.size() * sizeof(InstanceData));
+        std::ranges::copy(bucket, dst.subspan(first, bucket.size()).begin());
         const Model* model = m_bucketModels[m];
         cmd.bindVertexBuffers(0, {model->vertices.handle(), buffer.handle()}, {0, 0});
         cmd.bindIndexBuffer(model->indices.handle(), 0, vk::IndexType::eUint16);

@@ -5,6 +5,7 @@
 
 #include "ow/gx/vk.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -42,6 +43,21 @@ public:
     // Validation messages of severity warning+ seen so far (0 when validation is off).
     std::uint32_t validationIssues() const;
 
+    // Deferred destruction, instead of waitIdle(): hand over a GPU object (buffer, image, descriptor
+    // set, or anything owning them) that frames already submitted may still read; it is destroyed once
+    // all of those frames have finished. Main thread only. Logically const: the device is shared by
+    // const reference and this only extends lifetimes.
+    template <typename T> void retire(T&& object) const {
+        m_retired.push_back({m_frame, std::make_unique<Retired<std::decay_t<T>>>(std::forward<T>(object))});
+    }
+    // Renderer, at the start of `frame` (after waiting for that frame slot's fence, so every frame
+    // before frame - framesInFlight + 1 has finished): destroys what is no longer in use.
+    void beginFrame(std::uint64_t frame, std::uint32_t framesInFlight) const;
+    // Destroys everything retired, now. Only after waitIdle(), and before destroying anything a retired
+    // object refers to (e.g. the descriptor pool of a retired descriptor set).
+    void destroyRetired() const { m_retired.clear(); }
+    std::size_t retiredCount() const { return m_retired.size(); }
+
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
     ~Device();
@@ -59,6 +75,27 @@ private:
     std::uint32_t m_queueFamily = 0;
     AllocatorHandle m_allocator;
     std::string m_name;
+
+    struct RetiredBase {
+        virtual ~RetiredBase() = default;
+    };
+    template <typename T> struct Retired final : RetiredBase {
+        explicit Retired(T&& v) : value(std::move(v)) {}
+        T value;
+    };
+    struct RetiredEntry {
+        std::uint64_t frame; // the frame being recorded or last submitted when it was retired
+        std::unique_ptr<RetiredBase> object;
+    };
+    mutable std::uint64_t m_frame = 0;
+    mutable std::vector<RetiredEntry> m_retired; // after m_allocator: destroyed before it
 };
+
+// Moves the elements of `container` that match `pred` into the device's retire queue.
+template <typename Container, typename Pred> void retireIf(const Device& device, Container& container, Pred pred) {
+    const auto gone = std::ranges::stable_partition(container, [&](const auto& e) { return !pred(e); });
+    for (auto& e : gone) device.retire(std::move(e));
+    container.erase(gone.begin(), gone.end());
+}
 
 } // namespace ow::gx

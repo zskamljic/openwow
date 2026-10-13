@@ -5,22 +5,19 @@
 #include <vk_mem_alloc.h>
 
 #include <cstring>
-#include <stdexcept>
+#include <format>
 #include <utility>
 
 namespace ow::gx {
 
 // --- Buffer ---------------------------------------------------------------------
 
-std::expected<Buffer, std::string> Buffer::create(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage,
-                                                  bool hostVisible) {
-    Buffer b(device, size, usage, hostVisible);
-    if (!b) return std::unexpected(std::format("buffer allocation failed ({} bytes)", size));
-    return b;
+void detail::BufferRelease::operator()(VmaAllocation_T* allocation) const {
+    vmaDestroyBuffer(allocator, buffer, allocation);
 }
 
-Buffer::Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage, bool hostVisible)
-    : m_allocator(device.allocator()), m_size(size) {
+std::expected<Buffer, std::string> Buffer::create(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage,
+                                                  bool hostVisible) {
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = size;
@@ -31,52 +28,23 @@ Buffer::Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags u
         alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     VmaAllocationInfo result{};
     VkBuffer raw = VK_NULL_HANDLE;
-    if (vmaCreateBuffer(m_allocator, &info, &alloc, &raw, &m_allocation, &result) != VK_SUCCESS) {
-        // Leave the object empty rather than throwing: reset() is then a no-op and the caller
-        // sees the failure through the returned expected.
-        m_buffer = vk::Buffer{};
-        m_allocation = nullptr;
-        m_mapped = nullptr;
-        return;
-    }
-    m_buffer = raw;
-    m_mapped = result.pMappedData;
-}
-
-Buffer::Buffer(Buffer&& o) noexcept
-    : m_allocator(std::exchange(o.m_allocator, nullptr)), m_allocation(std::exchange(o.m_allocation, nullptr)),
-      m_buffer(std::exchange(o.m_buffer, {})), m_size(std::exchange(o.m_size, 0)),
-      m_mapped(std::exchange(o.m_mapped, nullptr)) {}
-
-Buffer& Buffer::operator=(Buffer&& o) noexcept {
-    if (this != &o) {
-        reset();
-        m_allocator = std::exchange(o.m_allocator, nullptr);
-        m_allocation = std::exchange(o.m_allocation, nullptr);
-        m_buffer = std::exchange(o.m_buffer, {});
-        m_size = std::exchange(o.m_size, 0);
-        m_mapped = std::exchange(o.m_mapped, nullptr);
-    }
-    return *this;
-}
-
-Buffer::~Buffer() { reset(); }
-
-void Buffer::reset() {
-    if (m_buffer) vmaDestroyBuffer(m_allocator, m_buffer, m_allocation);
-    m_buffer = vk::Buffer{};
-    m_allocation = nullptr;
+    VmaAllocation allocation = nullptr;
+    if (vmaCreateBuffer(device.allocator(), &info, &alloc, &raw, &allocation, &result) != VK_SUCCESS)
+        return std::unexpected(std::format("buffer allocation failed ({} bytes)", size));
+    Buffer b;
+    b.m_allocation = {allocation, {device.allocator(), raw}};
+    b.m_size = size;
+    if (result.pMappedData) b.m_mapped = {static_cast<std::byte*>(result.pMappedData), static_cast<std::size_t>(size)};
+    return b;
 }
 
 // --- Image ----------------------------------------------------------------------
 
-std::expected<Image, std::string> Image::create(const Device& device, const ImageDesc& desc) {
-    Image img(device, desc);
-    if (!img) return std::unexpected(std::format("image allocation failed ({}x{})", desc.width, desc.height));
-    return img;
+void detail::ImageRelease::operator()(VmaAllocation_T* allocation) const {
+    vmaDestroyImage(allocator, image, allocation);
 }
 
-Image::Image(const Device& device, const ImageDesc& desc) : m_allocator(device.allocator()), m_desc(desc) {
+std::expected<Image, std::string> Image::create(const Device& device, const ImageDesc& desc) {
     VkImageCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = VK_IMAGE_TYPE_2D;
@@ -91,43 +59,19 @@ Image::Image(const Device& device, const ImageDesc& desc) : m_allocator(device.a
     VmaAllocationCreateInfo alloc{};
     alloc.usage = VMA_MEMORY_USAGE_AUTO;
     VkImage raw = VK_NULL_HANDLE;
-    if (vmaCreateImage(m_allocator, &info, &alloc, &raw, &m_allocation, nullptr) != VK_SUCCESS) {
-        m_image = vk::Image{};
-        m_allocation = nullptr;
-        return;
-    }
-    m_image = raw;
-    m_view = vk::raii::ImageView(
+    VmaAllocation allocation = nullptr;
+    if (vmaCreateImage(device.allocator(), &info, &alloc, &raw, &allocation, nullptr) != VK_SUCCESS)
+        return std::unexpected(std::format("image allocation failed ({}x{})", desc.width, desc.height));
+    Image img;
+    img.m_allocation = {allocation, {device.allocator(), raw}};
+    img.m_desc = desc;
+    img.m_view = vk::raii::ImageView(
         device.device(),
-        vk::ImageViewCreateInfo{.image = m_image,
+        vk::ImageViewCreateInfo{.image = raw,
                                 .viewType = desc.layers > 1 ? vk::ImageViewType::e2DArray : vk::ImageViewType::e2D,
                                 .format = desc.format,
                                 .subresourceRange = {desc.aspect, 0, desc.mipLevels, 0, desc.layers}});
-}
-
-Image::Image(Image&& o) noexcept
-    : m_allocator(std::exchange(o.m_allocator, nullptr)), m_allocation(std::exchange(o.m_allocation, nullptr)),
-      m_image(std::exchange(o.m_image, {})), m_view(std::move(o.m_view)), m_desc(o.m_desc) {}
-
-Image& Image::operator=(Image&& o) noexcept {
-    if (this != &o) {
-        reset();
-        m_allocator = std::exchange(o.m_allocator, nullptr);
-        m_allocation = std::exchange(o.m_allocation, nullptr);
-        m_image = std::exchange(o.m_image, {});
-        m_view = std::move(o.m_view);
-        m_desc = o.m_desc;
-    }
-    return *this;
-}
-
-Image::~Image() { reset(); }
-
-void Image::reset() {
-    m_view = vk::raii::ImageView(nullptr); // the view must go before the image
-    if (m_image) vmaDestroyImage(m_allocator, m_image, m_allocation);
-    m_image = vk::Image{};
-    m_allocation = nullptr;
+    return img;
 }
 
 // --- Uploader -------------------------------------------------------------------
@@ -146,7 +90,7 @@ void Uploader::begin() {
     m_recording = true;
 }
 
-Buffer* Uploader::stagingFor(std::span<const std::uint8_t> data) {
+Buffer* Uploader::stagingFor(std::span<const std::byte> data) {
     auto buf = Buffer::create(m_device, data.size(), vk::BufferUsageFlagBits::eTransferSrc, true);
     if (!buf) {
         m_ok = false;
@@ -154,11 +98,11 @@ Buffer* Uploader::stagingFor(std::span<const std::uint8_t> data) {
         return nullptr;
     }
     auto& staging = m_staging.emplace_back(std::move(*buf));
-    std::memcpy(staging.mapped(), data.data(), data.size());
+    std::memcpy(staging.mapped().data(), data.data(), data.size());
     return &staging;
 }
 
-void Uploader::upload(const Buffer& dst, std::span<const std::uint8_t> data, vk::DeviceSize offset) {
+void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::DeviceSize offset) {
     begin();
     auto* staging = stagingFor(data);
     if (!staging) return;
@@ -167,7 +111,7 @@ void Uploader::upload(const Buffer& dst, std::span<const std::uint8_t> data, vk:
 
 void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std::span<const Region> regions) {
     begin();
-    auto* staging = stagingFor(data);
+    auto* staging = stagingFor(std::as_bytes(data));
     if (!staging) return;
     const auto& d = dst.desc();
     const vk::ImageSubresourceRange all{d.aspect, 0, d.mipLevels, 0, d.layers};

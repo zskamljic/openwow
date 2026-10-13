@@ -48,9 +48,17 @@ void AllocatorDeleter::operator()(VmaAllocator_T* allocator) const { vmaDestroyA
 
 std::uint32_t Device::validationIssues() const { return g_validationIssues.load(); }
 
+void Device::beginFrame(std::uint64_t frame, std::uint32_t framesInFlight) const {
+    // An object retired while m_frame was F may be used by frames up to F; at the start of frame
+    // F + framesInFlight the renderer has waited for frame F's fence.
+    std::erase_if(m_retired, [&](const RetiredEntry& e) { return e.frame + framesInFlight <= frame; });
+    m_frame = frame;
+}
+
 Device::~Device() {
-    if (*m_device) m_device.waitIdle();
-    m_allocator.reset(); // before the vk::raii::Device member is destroyed
+    if (*m_device) m_device.waitIdle(); // lint: allow(wait-idle) shutdown
+    m_retired.clear();                  // retired buffers/images need the allocator
+    m_allocator.reset();                // before the vk::raii::Device member is destroyed
 }
 
 std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* window,

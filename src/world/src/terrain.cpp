@@ -66,8 +66,8 @@ TerrainRenderer::TerrainRenderer(const gx::Device& device, TextureCache& texture
     createPipeline(colorFormat, depthFormat);
 }
 
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
 TerrainRenderer::~TerrainRenderer() {
-    m_device.device().waitIdle();
     m_tiles.clear(); // descriptor sets before the pool
 }
 
@@ -135,7 +135,8 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
 }
 
 void TerrainRenderer::removeTile(int tx, int ty) {
-    std::erase_if(m_tiles, [&](const std::unique_ptr<Tile>& t) { return t->tx == tx && t->ty == ty; });
+    // Frames in flight may still draw it: the device destroys it once they have finished.
+    gx::retireIf(m_device, m_tiles, [&](const std::unique_ptr<Tile>& t) { return t->tx == tx && t->ty == ty; });
 }
 
 std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile& adt, int tx, int ty,
@@ -207,17 +208,11 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
         }
     }
 
-    const auto vbytes = std::as_bytes(std::span(vertices));
-    const auto ibytes = std::as_bytes(std::span(indices));
-    auto vb = gx::Buffer::create(m_device, vbytes.size(),
-                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    auto ib = gx::Buffer::create(m_device, ibytes.size(),
-                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    if (!vb || !ib) return std::unexpected("terrain: tile buffer allocation failed: " + (vb ? ib.error() : vb.error()));
-    tile->vertices = std::move(*vb);
-    tile->indices = std::move(*ib);
-    uploader.upload(tile->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
-    uploader.upload(tile->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+    auto mesh =
+        gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)), std::span(std::as_const(indices)));
+    if (!mesh) return std::unexpected("terrain: tile mesh: " + mesh.error());
+    tile->vertices = std::move(mesh->vertices);
+    tile->indices = std::move(mesh->indices);
 
     auto alphaImage = gx::Image::create(
         m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm, .width = 64, .height = 64, .layers = 256});

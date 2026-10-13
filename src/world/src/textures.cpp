@@ -78,8 +78,8 @@ TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) 
     m_images.emplace("", std::move(fallbackOwned));
 }
 
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
 TextureCache::~TextureCache() {
-    m_device.device().waitIdle();
     m_set = vk::raii::DescriptorSet(nullptr); // before the pool
 }
 

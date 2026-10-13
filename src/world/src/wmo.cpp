@@ -101,7 +101,8 @@ WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, Te
     m_blended = createPipeline(colorFormat, depthFormat, true);
 }
 
-WmoRenderer::~WmoRenderer() { m_device.device().waitIdle(); }
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
+WmoRenderer::~WmoRenderer() = default;
 
 vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended) {
     const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
@@ -178,27 +179,15 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
                                                                       : static_cast<int>(TextureCache::kFallbackSlot),
                                  mat.blendMode, mat.flags});
         }
-        const auto vbytes = std::as_bytes(std::span(vertices));
-        const auto ibytes = std::as_bytes(std::span(group->indices));
-        auto vb =
-            gx::Buffer::create(m_device, vbytes.size(),
-                               vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-        auto ib =
-            gx::Buffer::create(m_device, std::max<std::size_t>(ibytes.size(), 4),
-                               vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-        if (!vb || !ib) {
-            log::error("wmo: group buffer allocation failed: {}", vb ? ib.error() : vb.error());
+        // A group may have no triangles (collision only); createMesh then makes a minimal index buffer.
+        auto mesh = gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)),
+                                   std::span(std::as_const(group->indices)));
+        if (!mesh) {
+            log::error("wmo: group mesh: {}", mesh.error());
             return nullptr;
         }
-        g.vertices = std::move(*vb);
-        g.indices = std::move(*ib);
-        uploader.upload(g.vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
-        if (!ibytes.empty())
-            uploader.upload(g.indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
-        if (!uploader.ok()) {
-            log::error("wmo: upload failed: {}", uploader.error());
-            return nullptr;
-        }
+        g.vertices = std::move(mesh->vertices);
+        g.indices = std::move(mesh->indices);
         auto& c = g.collision;
         c.flags = group->flags;
         c.bounds = group->bounds;

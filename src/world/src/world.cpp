@@ -66,13 +66,13 @@ FrameUniforms::FrameUniforms(const gx::Device& device) : m_device(device) {
     }
 }
 
+// Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
 FrameUniforms::~FrameUniforms() {
-    m_device.device().waitIdle();
     m_frames.clear(); // sets before the pool
 }
 
 void FrameUniforms::update(std::uint32_t frameSlot, const SceneUniformData& data) {
-    std::memcpy(m_frames[frameSlot].buffer.mapped(), &data, sizeof data);
+    m_frames[frameSlot].buffer.mappedAs<SceneUniformData>().front() = data;
 }
 
 // --- World ----------------------------------------------------------------------------
@@ -106,7 +106,8 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
 
 World::~World() {
     m_streamer.reset();
-    m_device.device().waitIdle();
+    m_device.device().waitIdle(); // lint: allow(wait-idle) teardown: one wait for every renderer below
+    m_device.destroyRetired();    // retired tiles hold descriptor sets from the renderers' pools
     m_liquids.reset();
     m_details.reset();
     m_m2s.reset();
@@ -240,9 +241,10 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     auto wdt = formats::parseWdt(*wdtBytes);
     if (!wdt) return std::unexpected(wdt.error());
 
-    m_device.device().waitIdle();
+    m_device.device().waitIdle(); // lint: allow(wait-idle) (re)loading a map, not per frame
     m_streamer.reset();
     for (auto it = m_tiles.begin(); it != m_tiles.end();) removeTile((it++)->first);
+    m_device.destroyRetired(); // idle already: no need to keep the old tiles for frames in flight
     m_mapDirectory = mapDirectory;
     m_wdt = std::make_unique<formats::WdtFile>(std::move(*wdt));
     if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
@@ -322,10 +324,7 @@ void World::update(const glm::dvec3& position) {
         const auto tile = formats::TileCoord::fromKey(key);
         if (!wanted(tile.tx, tile.ty, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
     }
-    if (!drop.empty()) {
-        m_device.device().waitIdle(); // their GPU buffers may still be in use by frames in flight
-        for (const int key : drop) removeTile(key);
-    }
+    for (const int key : drop) removeTile(key); // GPU data is retired, not freed: frames in flight may use it
 
     // Request what's missing, nearest first.
     const auto centre = formats::TileCoord::at(static_cast<float>(position.x), static_cast<float>(position.y));

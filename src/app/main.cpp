@@ -440,7 +440,6 @@ int main(int argc, char** argv) {
                         return 1;
                     }
                     ow::log::info("moving to map {} ({})", tp->mapId, *directory);
-                    (*renderer)->device().device().waitIdle();
                     units.clear();
                     if (!loadWorld(*directory, to, tp->orientation)) return 1;
                     session->finishWorldPort();
