@@ -139,9 +139,9 @@ health nor that it consumed the packet, because it seeks to the end instead; a l
 there would be invisible. `parseMove` rejects both a truncated payload and one with trailing
 bytes, so a wrong layout is an error rather than a position that is quietly wrong.
 
-`SMSG_DESTROY_OBJECT` (0x0AA) is a single packed GUID. `SMSG_MONSTER_MOVE` (0x0DD) is a packed
-GUID, a MovementInfo, the nine speeds, and the spline when the spline flag is set - the same shape
-as a LIVING movement block.
+`SMSG_DESTROY_OBJECT` (0x0AA) is a single packed GUID. `SMSG_MONSTER_MOVE` (0x0DD) is **not** a
+MovementInfo (an earlier version of this file said it was): it is a spline with its own layout,
+see [movement.md](movement.md).
 
 ## Open questions
 

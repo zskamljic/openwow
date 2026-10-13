@@ -2,6 +2,7 @@ address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E2EC4	kHalf	understood	float	0.5
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
+0x009E8CE4	kSplinePackedScale	understood	float	0.25: unit of the packed spline offsets (Spline_UnpackOffset)
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
@@ -24,6 +25,8 @@ address	name	status	type	notes
 0x00A594A8	Liquid_CMclqVertices_vftable	named	void*[]	MCLQ vertex accessors (8-byte vertices; depth = byte 0)
 0x00A594B8	Liquid_CMh2oVertices_vftable	named	void*[]	MH2O vertex accessors: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0
 0x00A59544	Liquid_CMaterialWater_vftable	named	void*[]	CMaterialWater vtable (ctor 0x008A3F70)
+0x00AA33DC	kJumpZSpeed	understood	float	-7.955547: jump start speed; downward is positive (CMovement_Jump)
+0x00AA33E0	kSwimJumpZSpeed	understood	float	-9.096748: jump speed while the Swimming flag is set (CMovement_Jump)
 0x00AB6488	typeid_DYNAMICELEMENTVERT	named	struct TypeDescriptor	RTTI type descriptor .?AUDYNAMICELEMENTVERT@@
 0x00AB64B0	typeid_?AUPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@	named	TypeDescriptor	RTTI type descriptor .?AUPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@ (not demangled)
 0x00AB64F8	typeid_?AULOADINGSCREENTAXIPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@	named	TypeDescriptor	RTTI type descriptor .?AULOADINGSCREENTAXIPATHINFO@?$CLoadingScreenShipInfo@VTaxiPathNodeRec@@@@ (not demangled)
