@@ -81,7 +81,8 @@ private:
     struct Vertex;
     struct Mesh;
     const Animation& animation(std::uint32_t typeId, gx::Uploader& uploader);
-    void addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices, std::span<const std::uint32_t> indices,
+    // False when a GPU buffer could not be allocated; the mesh is dropped.
+    bool addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices, std::span<const std::uint32_t> indices,
                  gx::Uploader& uploader);
 
     const gx::Device& m_device;

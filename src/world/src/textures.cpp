@@ -62,14 +62,20 @@ TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) 
         vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
 
     // Slot 0: 1x1 magenta fallback (uploaded synchronously so slot 0 is always valid).
-    auto fallback = std::make_unique<gx::Image>(device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm});
+    auto fallback = gx::Image::create(device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm});
+    if (!fallback) {
+        log::error("texture: fallback image allocation failed: {}", fallback.error());
+        return;
+    }
+    auto fallbackOwned = std::make_unique<gx::Image>(std::move(*fallback));
     gx::Uploader uploader(device);
     static constexpr std::uint8_t magenta[4] = {255, 0, 255, 255};
     const gx::Uploader::Region region{0, 0, 0, 4};
-    uploader.upload(*fallback, magenta, std::span(&region, 1));
+    uploader.upload(*fallbackOwned, magenta, std::span(&region, 1));
+    if (!uploader.ok()) log::error("texture: fallback upload failed: {}", uploader.error());
     uploader.flush();
-    addSlot(*fallback, SamplerMode::Repeat);
-    m_images.emplace("", std::move(fallback));
+    addSlot(*fallbackOwned, SamplerMode::Repeat);
+    m_images.emplace("", std::move(fallbackOwned));
 }
 
 TextureCache::~TextureCache() {
@@ -128,13 +134,21 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
         log::warn("texture: {}: no decodable mip levels", key);
         return nullptr;
     }
-    auto image =
-        std::make_unique<gx::Image>(m_device, gx::ImageDesc{.format = format,
-                                                            .width = blp->width(),
-                                                            .height = blp->height(),
-                                                            .mipLevels = static_cast<std::uint32_t>(regions.size())});
+    auto image = gx::Image::create(m_device, gx::ImageDesc{.format = format,
+                                                           .width = blp->width(),
+                                                           .height = blp->height(),
+                                                           .mipLevels = static_cast<std::uint32_t>(regions.size())});
+    if (!image) {
+        log::error("texture: {}: allocation failed: {}", key, image.error());
+        return nullptr;
+    }
     uploader.upload(*image, data, regions);
-    return m_images.emplace(key, std::move(image)).first->second.get();
+    if (!uploader.ok()) {
+        log::error("texture: {}: upload failed: {}", key, uploader.error());
+        return nullptr;
+    }
+    auto owned = std::make_unique<gx::Image>(std::move(*image));
+    return m_images.emplace(key, std::move(owned)).first->second.get();
 }
 
 std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
@@ -176,13 +190,21 @@ std::uint32_t TextureCache::slot(std::string_view key, const std::function<forma
             }
             level = std::move(next);
         }
-        auto img = std::make_unique<gx::Image>(m_device,
-                                               gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm,
+        auto img = gx::Image::create(m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm,
                                                              .width = width,
                                                              .height = height,
                                                              .mipLevels = static_cast<std::uint32_t>(regions.size())});
+        if (!img) {
+            log::error("texture: {}: mip allocation failed: {}", imageKey, img.error());
+            return kFallbackSlot;
+        }
         uploader.upload(*img, data, regions);
-        image = m_images.emplace(imageKey, std::move(img)).first->second.get();
+        if (!uploader.ok()) {
+            log::error("texture: {}: upload failed: {}", imageKey, uploader.error());
+            return kFallbackSlot;
+        }
+        auto owned = std::make_unique<gx::Image>(std::move(*img));
+        image = m_images.emplace(imageKey, std::move(owned)).first->second.get();
     }
     return slotFor(slotKey, image, mode);
 }

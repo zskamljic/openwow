@@ -432,8 +432,16 @@ int main(int argc, char** argv) {
             (*renderer)->requestScreenshot(screenshot);
         ow::gx::RecordFn record;
         if (world) record = [&](const ow::gx::FrameContext& frame) { world->draw(frame, camera); };
-        if (auto r = (*renderer)->renderFrame(t, record); !r) {
-            ow::log::error("{}", r.error());
+        // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
+        // (vk::SystemError from anywhere under here) ends the run with a message instead of
+        // unwinding out of main. Everything below returns std::expected.
+        try {
+            if (auto r = (*renderer)->renderFrame(t, record); !r) {
+                ow::log::error("{}", r.error());
+                return 1;
+            }
+        } catch (const vk::SystemError& vkErr) {
+            ow::log::error("vulkan: {}", vkErr.what());
             return 1;
         }
         ++framesSinceReport;

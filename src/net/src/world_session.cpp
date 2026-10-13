@@ -34,10 +34,17 @@ std::expected<std::pair<std::string, std::uint16_t>, std::string> splitAddress(c
 
 } // namespace
 
-HeaderCrypt::HeaderCrypt(const SessionKey& key)
-    : m_encrypt(hmacSha1(kClientToServerSeed, key)), m_decrypt(hmacSha1(kServerToClientSeed, key)) {
+HeaderCrypt::HeaderCrypt(const Sha1Digest& c2s, const Sha1Digest& s2c) : m_encrypt(c2s), m_decrypt(s2c) {
     m_encrypt.discard(kRc4Drop);
     m_decrypt.discard(kRc4Drop);
+}
+
+std::expected<HeaderCrypt, std::string> HeaderCrypt::create(const SessionKey& key) {
+    auto c2s = hmacSha1(kClientToServerSeed, key);
+    if (!c2s) return std::unexpected("world: client header key: " + c2s.error());
+    auto s2c = hmacSha1(kServerToClientSeed, key);
+    if (!s2c) return std::unexpected("world: server header key: " + s2c.error());
+    return HeaderCrypt(*c2s, *s2c);
 }
 
 std::vector<AddonInfo> defaultAddons() {
@@ -147,9 +154,10 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
 
     // CMSG_AUTH_SESSION
     std::array<std::uint8_t, 4> clientSeed{};
-    randomBytes(clientSeed);
+    if (auto r = randomBytes(clientSeed); !r) return std::unexpected(std::format("world: client seed: {}", r.error()));
     const std::array<std::uint8_t, 4> zero{};
-    const auto digest = sha1({bytesOf(account), zero, clientSeed, *serverSeed, key});
+    auto digest = sha1({bytesOf(account), zero, clientSeed, *serverSeed, key});
+    if (!digest) return std::unexpected(std::format("world: auth digest: {}", digest.error()));
 
     core::ByteWriter auth;
     auth.put(options.build).put(std::uint32_t{0}); // build, login server id
@@ -157,12 +165,14 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     auth.put(std::uint32_t{0}).bytes(clientSeed);                          // login server type, client seed
     auth.put(std::uint32_t{0}).put(std::uint32_t{0}).put(options.realmId); // region, battlegroup, realm
     auth.put(std::uint64_t{0});                                            // DoS response
-    auth.bytes(digest);
+    auth.bytes(*digest);
     auto addonInfo = encodeAddonInfo(options.addons);
     if (!addonInfo) return std::unexpected(addonInfo.error());
     auth.bytes(*addonInfo);
     if (auto s = session.send(opcode::CMSG_AUTH_SESSION, auth.data()); !s) return std::unexpected(s.error());
-    session.m_crypt = std::make_unique<HeaderCrypt>(key);
+    auto crypt = HeaderCrypt::create(key);
+    if (!crypt) return std::unexpected(crypt.error());
+    session.m_crypt = std::make_unique<HeaderCrypt>(std::move(*crypt));
 
     // Wait for SMSG_AUTH_RESPONSE; Warden data may arrive first.
     for (;;) {

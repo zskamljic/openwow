@@ -314,12 +314,22 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
     const auto vbytes = std::as_bytes(std::span(vertices));
     const auto ibytes = std::as_bytes(std::span(skin->indices));
     if (vbytes.empty() || ibytes.empty()) return nullptr;
-    model->vertices = gx::Buffer(m_device, vbytes.size(),
+    auto vb = gx::Buffer::create(m_device, vbytes.size(),
                                  vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    model->indices = gx::Buffer(m_device, ibytes.size(),
-                                vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    auto ib = gx::Buffer::create(m_device, ibytes.size(),
+                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    if (!vb || !ib) {
+        log::error("detail: mesh buffer allocation failed: {}", vb ? ib.error() : vb.error());
+        return nullptr;
+    }
+    model->vertices = std::move(*vb);
+    model->indices = std::move(*ib);
     uploader.upload(model->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
     uploader.upload(model->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+    if (!uploader.ok()) {
+        log::error("detail: upload failed: {}", uploader.error());
+        return nullptr;
+    }
     model->bucket = static_cast<std::uint32_t>(m_bucketModels.size());
     m_bucketModels.push_back(model.get());
     m_buckets.emplace_back();
@@ -388,8 +398,16 @@ void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& cam
 
     auto& buffer = m_instanceBuffers[frame.frameSlot];
     const vk::DeviceSize bytes = total * sizeof(InstanceData);
-    if (buffer.size() < bytes) // this slot's previous frame has finished, so replacing it is safe
-        buffer = gx::Buffer(m_device, std::bit_ceil(bytes), vk::BufferUsageFlagBits::eVertexBuffer, true);
+    if (buffer.size() < bytes) { // this slot's previous frame has finished, so replacing it is safe
+        auto grown = gx::Buffer::create(m_device, std::bit_ceil(bytes), vk::BufferUsageFlagBits::eVertexBuffer, true);
+        if (!grown) {
+            // Out of VRAM mid-frame. Previously a throw from here killed the process; skip this
+            // frame's ground clutter instead (see the error policy in docs/ARCHITECTURE.md).
+            log::error("detail: instance buffer allocation failed ({} bytes): {}", bytes, grown.error());
+            return;
+        }
+        buffer = std::move(*grown);
+    }
 
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);

@@ -180,13 +180,25 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         }
         const auto vbytes = std::as_bytes(std::span(vertices));
         const auto ibytes = std::as_bytes(std::span(group->indices));
-        g.vertices = gx::Buffer(m_device, vbytes.size(),
-                                vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-        g.indices = gx::Buffer(m_device, std::max<std::size_t>(ibytes.size(), 4),
+        auto vb =
+            gx::Buffer::create(m_device, vbytes.size(),
+                               vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+        auto ib =
+            gx::Buffer::create(m_device, std::max<std::size_t>(ibytes.size(), 4),
                                vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+        if (!vb || !ib) {
+            log::error("wmo: group buffer allocation failed: {}", vb ? ib.error() : vb.error());
+            return nullptr;
+        }
+        g.vertices = std::move(*vb);
+        g.indices = std::move(*ib);
         uploader.upload(g.vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
         if (!ibytes.empty())
             uploader.upload(g.indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+        if (!uploader.ok()) {
+            log::error("wmo: upload failed: {}", uploader.error());
+            return nullptr;
+        }
         auto& c = g.collision;
         c.flags = group->flags;
         c.bounds = group->bounds;

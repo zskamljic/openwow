@@ -78,7 +78,7 @@ private:
     };
 
     Renderer() = default;
-    void recreateSwapchain();
+    std::expected<void, std::string> recreateSwapchain();
     void createPipeline();
     void writeScreenshot(std::uint32_t imageIndex);
 

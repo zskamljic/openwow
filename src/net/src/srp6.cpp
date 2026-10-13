@@ -37,16 +37,18 @@ std::span<const std::uint8_t> bytesOf(std::string_view s) {
 }
 
 // x = H(s | H(USER ":" PASS))
-Bn computeX(std::string_view username, std::string_view password, const SrpKey& salt) {
+std::expected<Bn, std::string> computeX(std::string_view username, std::string_view password, const SrpKey& salt) {
     const auto credentials = core::toUpperAscii(username) + ":" + core::toUpperAscii(password);
-    const auto inner = sha1(bytesOf(credentials));
-    const auto x = sha1({salt, inner});
-    return fromLe(x);
+    auto inner = sha1(bytesOf(credentials));
+    if (!inner) return std::unexpected(inner.error());
+    auto x = sha1({salt, *inner});
+    if (!x) return std::unexpected(x.error());
+    return fromLe(*x);
 }
 
 } // namespace
 
-SessionKey srp6Interleave(const SrpKey& S) {
+std::expected<SessionKey, std::string> srp6Interleave(const SrpKey& S) {
     // Skip leading zero bytes (in little-endian order), keeping an even count.
     std::size_t p = 0;
     while (p < S.size() && S[p] == 0) ++p;
@@ -58,13 +60,15 @@ SessionKey srp6Interleave(const SrpKey& S) {
         even[i] = S[2 * i];
         odd[i] = S[2 * i + 1];
     }
-    const auto h0 = sha1(std::span(even).subspan(p));
-    const auto h1 = sha1(std::span(odd).subspan(p));
+    auto h0 = sha1(std::span(even).subspan(p));
+    if (!h0) return std::unexpected(h0.error());
+    auto h1 = sha1(std::span(odd).subspan(p));
+    if (!h1) return std::unexpected(h1.error());
 
     SessionKey K{};
     for (std::size_t i = 0; i < 20; ++i) {
-        K[2 * i] = h0[i];
-        K[2 * i + 1] = h1[i];
+        K[2 * i] = (*h0)[i];
+        K[2 * i + 1] = (*h1)[i];
     }
     return K;
 }
@@ -72,7 +76,7 @@ SessionKey srp6Interleave(const SrpKey& S) {
 std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, std::string_view password,
                                                      const SrpChallenge& challenge) {
     std::array<std::uint8_t, 19> a{};
-    randomBytes(a);
+    if (auto r = randomBytes(a); !r) return std::unexpected(r.error());
     return srp6ClientProof(username, password, challenge, a);
 }
 
@@ -99,42 +103,55 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
     proof.A = toLe32(A.get());
 
     // u = H(A | B)
-    auto u = fromLe(sha1({proof.A, challenge.B}));
+    auto hAB = sha1({proof.A, challenge.B});
+    if (!hAB) return std::unexpected(hAB.error());
+    auto u = fromLe(*hAB);
     auto x = computeX(username, password, challenge.salt);
+    if (!x) return std::unexpected(x.error());
 
     // S = (B - k * g^x) ^ (a + u * x) mod N
     auto gx = bnNew(), kgx = bnNew(), base = bnNew(), ux = bnNew(), exponent = bnNew(), S = bnNew();
-    BN_mod_exp(gx.get(), g.get(), x.get(), N.get(), ctx.get());
+    BN_mod_exp(gx.get(), g.get(), x->get(), N.get(), ctx.get());
     BN_mod_mul(kgx.get(), k.get(), gx.get(), N.get(), ctx.get());
     BN_mod_sub(base.get(), B.get(), kgx.get(), N.get(), ctx.get());
-    BN_mul(ux.get(), u.get(), x.get(), ctx.get());
+    BN_mul(ux.get(), u.get(), x->get(), ctx.get());
     BN_add(exponent.get(), a.get(), ux.get());
     BN_mod_exp(S.get(), base.get(), exponent.get(), N.get(), ctx.get());
 
-    proof.K = srp6Interleave(toLe32(S.get()));
+    auto K = srp6Interleave(toLe32(S.get()));
+    if (!K) return std::unexpected(K.error());
+    proof.K = *K;
 
     // M1 = H(H(N) xor H(g) | H(USER) | s | A | B | K)
-    const auto hN = sha1(challenge.N);
+    auto hN = sha1(challenge.N);
+    if (!hN) return std::unexpected(hN.error());
     const std::uint8_t gByte = challenge.g;
-    const auto hg = sha1(std::span(&gByte, 1));
+    auto hg = sha1(std::span(&gByte, 1));
+    if (!hg) return std::unexpected(hg.error());
     Sha1Digest nXorG{};
-    for (std::size_t i = 0; i < nXorG.size(); ++i) nXorG[i] = hN[i] ^ hg[i];
-    const auto hUser = sha1(bytesOf(core::toUpperAscii(username)));
-    proof.M1 = sha1({nXorG, hUser, challenge.salt, proof.A, challenge.B, proof.K});
+    for (std::size_t i = 0; i < nXorG.size(); ++i) nXorG[i] = (*hN)[i] ^ (*hg)[i];
+    auto hUser = sha1(bytesOf(core::toUpperAscii(username)));
+    if (!hUser) return std::unexpected(hUser.error());
+    auto m1 = sha1({nXorG, *hUser, challenge.salt, proof.A, challenge.B, proof.K});
+    if (!m1) return std::unexpected(m1.error());
+    proof.M1 = *m1;
 
     // M2 = H(A | M1 | K)
-    proof.expectedM2 = sha1({proof.A, proof.M1, proof.K});
+    auto m2 = sha1({proof.A, proof.M1, proof.K});
+    if (!m2) return std::unexpected(m2.error());
+    proof.expectedM2 = *m2;
     return proof;
 }
 
-SrpKey srp6Verifier(std::string_view username, std::string_view password, const SrpKey& salt, std::uint8_t g,
-                    const SrpKey& N) {
+std::expected<SrpKey, std::string> srp6Verifier(std::string_view username, std::string_view password,
+                                                const SrpKey& salt, std::uint8_t g, const SrpKey& N) {
     BnCtx ctx(BN_CTX_new());
     auto x = computeX(username, password, salt);
+    if (!x) return std::unexpected(x.error());
     auto gBn = bnNew(), v = bnNew();
     BN_set_word(gBn.get(), g);
     auto n = fromLe(N);
-    BN_mod_exp(v.get(), gBn.get(), x.get(), n.get(), ctx.get());
+    BN_mod_exp(v.get(), gBn.get(), x->get(), n.get(), ctx.get());
     return toLe32(v.get());
 }
 

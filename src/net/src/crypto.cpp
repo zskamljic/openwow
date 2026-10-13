@@ -6,7 +6,7 @@
 
 #include <algorithm>
 #include <memory>
-#include <stdexcept>
+#include <string>
 
 namespace ow::net {
 namespace {
@@ -17,21 +17,22 @@ struct MdCtxFree {
 
 } // namespace
 
-Sha1Digest sha1(std::initializer_list<std::span<const std::uint8_t>> parts) {
+std::expected<Sha1Digest, std::string> sha1(std::initializer_list<std::span<const std::uint8_t>> parts) {
     std::unique_ptr<EVP_MD_CTX, MdCtxFree> ctx(EVP_MD_CTX_new());
     Sha1Digest out{};
     unsigned int len = 0;
-    if (!ctx || !EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr)) throw std::runtime_error("SHA1 init failed");
+    if (!ctx) return std::unexpected("SHA1: EVP_MD_CTX_new failed");
+    if (!EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr)) return std::unexpected("SHA1: init failed");
     for (auto part : parts) EVP_DigestUpdate(ctx.get(), part.data(), part.size());
     EVP_DigestFinal_ex(ctx.get(), out.data(), &len);
     return out;
 }
 
-Sha1Digest hmacSha1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data) {
+std::expected<Sha1Digest, std::string> hmacSha1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data) {
     Sha1Digest out{};
     unsigned int len = 0;
     if (!HMAC(EVP_sha1(), key.data(), static_cast<int>(key.size()), data.data(), data.size(), out.data(), &len))
-        throw std::runtime_error("HMAC-SHA1 failed");
+        return std::unexpected("HMAC-SHA1 failed");
     return out;
 }
 
@@ -62,8 +63,9 @@ void Rc4::discard(std::size_t n) {
     }
 }
 
-void randomBytes(std::span<std::uint8_t> out) {
-    if (RAND_bytes(out.data(), static_cast<int>(out.size())) != 1) throw std::runtime_error("RAND_bytes failed");
+std::expected<void, std::string> randomBytes(std::span<std::uint8_t> out) {
+    if (RAND_bytes(out.data(), static_cast<int>(out.size())) != 1) return std::unexpected("RAND_bytes failed");
+    return {};
 }
 
 } // namespace ow::net

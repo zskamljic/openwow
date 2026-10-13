@@ -6,8 +6,10 @@
 #include "ow/gx/vk.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 struct VmaAllocator_T;
@@ -20,7 +22,10 @@ class Device;
 class Buffer {
 public:
     Buffer() = default;
-    Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage, bool hostVisible);
+    // Allocation can fail (VRAM exhaustion), so there is no public throwing constructor:
+    // see the error policy in docs/ARCHITECTURE.md.
+    [[nodiscard]] static std::expected<Buffer, std::string> create(const Device& device, vk::DeviceSize size,
+                                                                   vk::BufferUsageFlags usage, bool hostVisible);
     Buffer(Buffer&& other) noexcept;
     Buffer& operator=(Buffer&& other) noexcept;
     Buffer(const Buffer&) = delete;
@@ -33,6 +38,7 @@ public:
     explicit operator bool() const { return m_buffer != vk::Buffer{}; }
 
 private:
+    Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage, bool hostVisible);
     void reset();
     VmaAllocator_T* m_allocator = nullptr;
     VmaAllocation_T* m_allocation = nullptr;
@@ -53,7 +59,8 @@ struct ImageDesc {
 class Image {
 public:
     Image() = default;
-    Image(const Device& device, const ImageDesc& desc);
+    // As for Buffer: allocation can fail, so creation returns a result instead of throwing.
+    [[nodiscard]] static std::expected<Image, std::string> create(const Device& device, const ImageDesc& desc);
     Image(Image&& other) noexcept;
     Image& operator=(Image&& other) noexcept;
     Image(const Image&) = delete;
@@ -66,6 +73,7 @@ public:
     explicit operator bool() const { return m_image != vk::Image{}; }
 
 private:
+    Image(const Device& device, const ImageDesc& desc);
     void reset();
     VmaAllocator_T* m_allocator = nullptr;
     VmaAllocation_T* m_allocation = nullptr;
@@ -79,6 +87,7 @@ class Uploader {
 public:
     explicit Uploader(const Device& device);
 
+    // Allocating the staging buffer can fail, so these return a result rather than throwing.
     void upload(const Buffer& dst, std::span<const std::uint8_t> data, vk::DeviceSize offset = 0);
     // One region per (mip, layer) in order layer-major; `data` holds all regions back to back.
     struct Region {
@@ -90,13 +99,22 @@ public:
     // Submits everything recorded so far and waits; staging memory is released.
     void flush();
 
+    // False once an upload could not allocate its staging buffer; the caller should treat the
+    // destination as not written and stop uploading for this flush.
+    [[nodiscard]] bool ok() const { return m_ok; }
+    [[nodiscard]] const std::string& error() const { return m_error; }
+
 private:
     const Device& m_device;
     vk::raii::CommandPool m_pool{nullptr};
     vk::raii::CommandBuffer m_cmd{nullptr};
     std::vector<Buffer> m_staging;
     bool m_recording = false;
+    bool m_ok = true;
+    std::string m_error;
     void begin();
+    // Allocates and returns the staging buffer for this upload, or nullptr on failure.
+    Buffer* stagingFor(std::span<const std::uint8_t> data);
 };
 
 } // namespace ow::gx

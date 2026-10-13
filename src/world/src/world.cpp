@@ -43,7 +43,13 @@ FrameUniforms::FrameUniforms(const gx::Device& device) : m_device(device) {
                                             .pPoolSizes = &size});
     for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
         Frame f;
-        f.buffer = gx::Buffer(device, sizeof(SceneUniformData), vk::BufferUsageFlagBits::eUniformBuffer, true);
+        auto uniform =
+            gx::Buffer::create(device, sizeof(SceneUniformData), vk::BufferUsageFlagBits::eUniformBuffer, true);
+        if (!uniform) {
+            log::error("world: frame uniform buffer allocation failed: {}", uniform.error());
+            return;
+        }
+        f.buffer = std::move(*uniform);
         const vk::DescriptorSetLayout layout = *m_layout;
         f.set = std::move(vk::raii::DescriptorSets(
             dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);

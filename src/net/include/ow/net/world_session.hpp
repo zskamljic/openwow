@@ -52,11 +52,13 @@ inline constexpr std::uint8_t kAuthWaitQueue = 0x1B;
 // (RC4-drop1024 keyed with HMAC-SHA1 of the session key).
 class HeaderCrypt {
 public:
-    explicit HeaderCrypt(const SessionKey& key);
+    // Deriving the RC4 keys can fail, so this returns a result rather than throwing.
+    [[nodiscard]] static std::expected<HeaderCrypt, std::string> create(const SessionKey& key);
     void encryptClientHeader(std::span<std::uint8_t> header) { m_encrypt.apply(header); }
     void decryptServerHeader(std::span<std::uint8_t> header) { m_decrypt.apply(header); }
 
 private:
+    HeaderCrypt(const Sha1Digest& c2s, const Sha1Digest& s2c);
     Rc4 m_encrypt;
     Rc4 m_decrypt;
 };

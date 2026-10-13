@@ -205,7 +205,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
         draw.indexCount = static_cast<std::uint32_t>(indices.size()) - draw.firstIndex;
         if (draw.indexCount > 0) mesh->draws.push_back(draw);
     }
-    addMesh(std::move(mesh), vertices, indices, uploader);
+    if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
 
 // orig: CMapObjGroup liquid geometry @ 0x7A7CC0 (vertices) and 0x7A7920 (cells); see
@@ -260,22 +260,33 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
     log::debug("liquid: WMO liquid type {}, {} cells, first at ({:.0f}, {:.0f}, {:.1f})", typeId, indices.size() / 6,
                position.x + first[0], position.y + first[1], position.z + first[2]);
     mesh->draws.push_back({typeId, 0, static_cast<std::uint32_t>(indices.size())});
-    addMesh(std::move(mesh), vertices, indices, uploader);
+    if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
 
-void LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices,
+bool LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices,
                              std::span<const std::uint32_t> indices, gx::Uploader& uploader) {
     static_assert(sizeof(Vertex) == 24);
-    if (indices.empty()) return;
+    if (indices.empty()) return true;
     const auto vbytes = std::as_bytes(vertices);
     const auto ibytes = std::as_bytes(indices);
-    mesh->vertices = gx::Buffer(m_device, vbytes.size(),
-                                vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    mesh->indices = gx::Buffer(m_device, ibytes.size(),
-                               vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    auto vb = gx::Buffer::create(m_device, vbytes.size(),
+                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    auto ib = gx::Buffer::create(m_device, ibytes.size(),
+                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    if (!vb || !ib) {
+        log::error("liquid: mesh buffer allocation failed: {}", vb ? ib.error() : vb.error());
+        return false;
+    }
+    mesh->vertices = std::move(*vb);
+    mesh->indices = std::move(*ib);
     uploader.upload(mesh->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
     uploader.upload(mesh->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+    if (!uploader.ok()) {
+        log::error("liquid: upload failed: {}", uploader.error());
+        return false;
+    }
     m_meshes.push_back(std::move(mesh));
+    return true;
 }
 
 void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light,

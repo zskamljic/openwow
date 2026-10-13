@@ -40,11 +40,11 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
                                                      std::span<const std::uint8_t> privateA);
 
 // WoW's "SHA1 interleave" key derivation from the 32-byte shared secret S.
-SessionKey srp6Interleave(const SrpKey& S);
+std::expected<SessionKey, std::string> srp6Interleave(const SrpKey& S);
 
 // Server-side helpers, used by tests to check the client against an independent
 // implementation of the server equations.
-SrpKey srp6Verifier(std::string_view username, std::string_view password, const SrpKey& salt, std::uint8_t g,
-                    const SrpKey& N);
+std::expected<SrpKey, std::string> srp6Verifier(std::string_view username, std::string_view password,
+                                                const SrpKey& salt, std::uint8_t g, const SrpKey& N);
 
 } // namespace ow::net

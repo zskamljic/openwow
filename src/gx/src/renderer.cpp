@@ -45,11 +45,15 @@ public:
         alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
         alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
         VmaAllocationInfo result{};
-        if (vmaCreateBuffer(allocator, &info, &alloc, &m_buffer, &m_allocation, &result) != VK_SUCCESS)
-            throw std::runtime_error("readback buffer allocation failed");
-        m_mapped = result.pMappedData;
+        // Leaves the object empty on failure; the caller checks ok(). See the error policy in
+        // docs/ARCHITECTURE.md - this used to throw from inside renderFrame.
+        m_ok = vmaCreateBuffer(allocator, &info, &alloc, &m_buffer, &m_allocation, &result) == VK_SUCCESS;
+        if (m_ok) m_mapped = result.pMappedData;
     }
-    ~ReadbackBuffer() { vmaDestroyBuffer(m_allocator, m_buffer, m_allocation); }
+    [[nodiscard]] bool ok() const { return m_ok; }
+    ~ReadbackBuffer() {
+        if (m_ok) vmaDestroyBuffer(m_allocator, m_buffer, m_allocation);
+    }
     ReadbackBuffer(const ReadbackBuffer&) = delete;
     ReadbackBuffer& operator=(const ReadbackBuffer&) = delete;
 
@@ -64,6 +68,7 @@ private:
     VkBuffer m_buffer = VK_NULL_HANDLE;
     VmaAllocation m_allocation = nullptr;
     void* m_mapped = nullptr;
+    bool m_ok = false;
 };
 
 } // namespace
@@ -90,14 +95,14 @@ std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Windo
         f.imageAvailable = vk::raii::Semaphore(dev, vk::SemaphoreCreateInfo{});
         f.inFlight = vk::raii::Fence(dev, {.flags = vk::FenceCreateFlagBits::eSignaled});
     }
-    r->recreateSwapchain();
+    if (auto rc = r->recreateSwapchain(); !rc) return std::unexpected(rc.error());
     r->createPipeline();
     return r;
 } catch (const std::exception& e) {
     return std::unexpected(std::format("renderer: {}", e.what()));
 }
 
-void Renderer::recreateSwapchain() {
+std::expected<void, std::string> Renderer::recreateSwapchain() {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     m_device->device().waitIdle();
@@ -105,17 +110,20 @@ void Renderer::recreateSwapchain() {
                                             vk::Extent2D{static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h)},
                                             m_options.vsync, m_swapchain.get());
     m_swapchain = std::move(next);
-    m_depth = std::make_unique<Image>(*m_device, ImageDesc{.format = kDepthFormat,
-                                                           .width = m_swapchain->extent().width,
-                                                           .height = m_swapchain->extent().height,
-                                                           .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
-                                                           .aspect = vk::ImageAspectFlagBits::eDepth});
+    auto depth = Image::create(*m_device, ImageDesc{.format = kDepthFormat,
+                                                    .width = m_swapchain->extent().width,
+                                                    .height = m_swapchain->extent().height,
+                                                    .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                                                    .aspect = vk::ImageAspectFlagBits::eDepth});
+    if (!depth) return std::unexpected("swapchain: depth image allocation failed: " + depth.error());
+    m_depth = std::make_unique<Image>(std::move(*depth));
     m_renderFinished.clear();
     for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
         m_renderFinished.emplace_back(m_device->device(), vk::SemaphoreCreateInfo{});
     m_resized = false;
     log::debug("gx: swapchain {}x{}, {} images, present mode {}", m_swapchain->extent().width,
                m_swapchain->extent().height, m_swapchain->imageCount(), vk::to_string(m_swapchain->presentMode()));
+    return {};
 }
 
 void Renderer::createPipeline() {
@@ -174,7 +182,9 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         m_resized = true;
         return {};
     }
-    if (m_resized) recreateSwapchain();
+    if (m_resized) {
+        if (auto rc = recreateSwapchain(); !rc) return std::unexpected(rc.error());
+    }
     auto& frame = m_frames[m_frameIndex % kFramesInFlight];
     const auto& dev = m_device->device();
 
@@ -183,7 +193,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
 
     auto [acquire, imageIndex] = m_swapchain->handle().acquireNextImage(UINT64_MAX, *frame.imageAvailable);
     if (acquire == vk::Result::eErrorOutOfDateKHR) {
-        recreateSwapchain();
+        if (auto rc = recreateSwapchain(); !rc) return std::unexpected(rc.error());
         return {};
     }
     dev.resetFences(*frame.inFlight);
@@ -191,9 +201,11 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     const auto extent = m_swapchain->extent();
     const auto image = m_swapchain->image(imageIndex);
     std::unique_ptr<ReadbackBuffer> readback;
-    if (m_screenshotPath)
+    if (m_screenshotPath) {
         readback = std::make_unique<ReadbackBuffer>(m_device->allocator(),
                                                     static_cast<vk::DeviceSize>(extent.width) * extent.height * 4);
+        if (!readback->ok()) return std::unexpected("screenshot: readback buffer allocation failed");
+    }
 
     const auto& cmd = frame.cmd;
     cmd.reset();

@@ -72,6 +72,41 @@ Policy: prefer small, well-maintained, permissively licensed libraries. Ask the 
 heavyweight one. No license has been chosen for openwow yet, so **don't copy code from other
 projects**. Using libraries is fine.
 
+## Error policy
+
+**Nothing throws across a module boundary.** A function that can fail returns `std::expected<T, E>`
+(or `std::optional` where the reason doesn't matter), and the caller decides. Two reasons, both
+learned the hard way:
+
+- A throw that escapes a frame is `std::terminate`. `world::detail` constructs a `gx::Buffer`
+  *inside draw submission* (`detail.cpp`, the per-frame ground-clutter instance buffer), and VRAM
+  exhaustion is reachable — the texture and model caches do not release anything yet (T-0053).
+  A client that dies mid-frame because it ran out of VRAM is a much worse outcome than a frame that
+  logs an error and skips a doodad.
+- Exception-based control flow through the tile loader thread and the network thread turns one bad
+  packet into a crash rather than a rejected parse.
+
+Concretely:
+
+| Case | Rule |
+|---|---|
+| Our own failures (allocation, parse, malformed input) | `std::expected`. A constructor that can fail becomes `static create(...) -> std::expected<Self, std::string>`. |
+| Bad command-line or config text | `std::from_chars` via the `ow::core` argument helpers. **Never `std::stoi`/`stof`/`sscanf`/`atoi`**: they throw on bad input, and a typo in `--pos` should print usage, not abort. |
+| Vulkan (`vk::raii::*`, driver errors) | Still throws `vk::SystemError` — the exception carries the full `VkResult` and the alternative is a checked result at every Vulkan call, which is a far larger and riskier change. Caught at the **documented boundaries** below. |
+| Unrecoverable | `std::abort` with a message is better than unwinding through a frame. Reserve it for invariant violations. |
+
+**The three boundaries where `vk::SystemError` is caught**, and nowhere else:
+
+1. Device/instance creation (`gx::Device::create`) — returns `std::expected`, already the case.
+2. `gx::Renderer::renderFrame` — returns `std::expected`, already the case.
+3. The frame loop in `app` / `ow::client` — one catch around `World::update()` and the render call,
+   so a driver-level failure ends the run with a message instead of an unhandled exception.
+
+Everything below those boundaries propagates `std::expected`. A mesh upload that runs out of VRAM
+returns an error to the tile loader, which logs it and leaves the tile unloaded; it does not throw.
+
+`tools/lint.py` enforces the mechanical part (`throw`, `throwing-parse`).
+
 ## Renderer conventions (gx)
 
 - Vulkan 1.3 core: dynamic rendering (no render passes), synchronization2, descriptor indexing, timeline semaphores.

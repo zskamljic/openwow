@@ -18,9 +18,6 @@ dbc-loader	src/world/src/lighting.cpp	1
 dbc-loader	src/world/src/liquid.cpp	1
 speed-index	src/app/main.cpp	4
 speed-index	src/object/src/object_manager.cpp	4
-throw	src/gx/src/renderer.cpp	1
-throw	src/gx/src/resources.cpp	2
-throw	src/net/src/crypto.cpp	3
 throwing-parse	src/app/main.cpp	17
 throwing-parse	src/net/src/capture.cpp	1
 throwing-parse	src/tools/owbot/main.cpp	2

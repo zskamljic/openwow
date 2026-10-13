@@ -125,9 +125,13 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
         const std::array<std::uint8_t, 4> zero{};
         const auto expected = sha1({std::span(reinterpret_cast<const std::uint8_t*>(account.data()), account.size()),
                                     zero, *clientSeed, serverSeed, key});
-        if (!std::equal(expected.begin(), expected.end(), digest->begin())) return "digest mismatch";
+        if (!expected) return "digest: " + expected.error();
+        if (!std::equal(expected->begin(), expected->end(), digest->begin())) return "digest mismatch";
 
-        Rc4 encrypt(hmacSha1(kS2C, key)), decrypt(hmacSha1(kC2S, key));
+        auto s2cKey = hmacSha1(kS2C, key);
+        auto c2sKey = hmacSha1(kC2S, key);
+        if (!s2cKey || !c2sKey) return "hmac: " + s2cKey.error();
+        Rc4 encrypt(*s2cKey), decrypt(*c2sKey);
         encrypt.discard(1024);
         decrypt.discard(1024);
         std::vector<std::uint8_t> authOk(11, 0);

@@ -56,13 +56,14 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     for (std::size_t i = 0; i < ch.salt.size(); ++i) ch.salt[i] = static_cast<std::uint8_t>(i * 7 + 1);
 
     const auto v = srp6Verifier("OPENWOW", "OPENWOW", ch.salt, ch.g, ch.N);
+    REQUIRE(v.has_value());
     std::unique_ptr<BN_CTX, decltype(&BN_CTX_free)> ctx(BN_CTX_new(), &BN_CTX_free);
     Bn g(BN_new()), k(BN_new()), b(BN_new()), gb(BN_new()), kv(BN_new()), B(BN_new());
     BN_set_word(g.get(), 7);
     BN_set_word(k.get(), 3);
     BN_set_word(b.get(), 0x1234567);
     BN_mod_exp(gb.get(), g.get(), b.get(), N.get(), ctx.get());
-    auto vBn = le(v);
+    auto vBn = le(*v);
     BN_mod_mul(kv.get(), k.get(), vBn.get(), N.get(), ctx.get());
     BN_mod_add(B.get(), kv.get(), gb.get(), N.get(), ctx.get());
     ch.B = toKey(B.get());
@@ -72,13 +73,17 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     REQUIRE(proof.has_value());
 
     // Server: S = (A * v^u)^b
-    const auto u = le(sha1({proof->A, ch.B}));
+    const auto hAB = sha1({proof->A, ch.B});
+    REQUIRE(hAB.has_value());
+    const auto u = le(*hAB);
     auto A = le(proof->A);
     Bn vu(BN_new()), avu(BN_new()), S(BN_new());
     BN_mod_exp(vu.get(), vBn.get(), u.get(), N.get(), ctx.get());
     BN_mod_mul(avu.get(), A.get(), vu.get(), N.get(), ctx.get());
     BN_mod_exp(S.get(), avu.get(), b.get(), N.get(), ctx.get());
-    CHECK(srp6Interleave(toKey(S.get())) == proof->K);
+    const auto K = srp6Interleave(toKey(S.get()));
+    REQUIRE(K.has_value());
+    CHECK(*K == proof->K);
 
     // A wrong password must give a different key.
     auto wrong = srp6ClientProof("openwow", "nope", ch, a);

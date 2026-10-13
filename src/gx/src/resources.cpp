@@ -12,6 +12,13 @@ namespace ow::gx {
 
 // --- Buffer ---------------------------------------------------------------------
 
+std::expected<Buffer, std::string> Buffer::create(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage,
+                                                  bool hostVisible) {
+    Buffer b(device, size, usage, hostVisible);
+    if (!b) return std::unexpected(std::format("buffer allocation failed ({} bytes)", size));
+    return b;
+}
+
 Buffer::Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags usage, bool hostVisible)
     : m_allocator(device.allocator()), m_size(size) {
     VkBufferCreateInfo info{};
@@ -24,8 +31,14 @@ Buffer::Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags u
         alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     VmaAllocationInfo result{};
     VkBuffer raw = VK_NULL_HANDLE;
-    if (vmaCreateBuffer(m_allocator, &info, &alloc, &raw, &m_allocation, &result) != VK_SUCCESS)
-        throw std::runtime_error("buffer allocation failed");
+    if (vmaCreateBuffer(m_allocator, &info, &alloc, &raw, &m_allocation, &result) != VK_SUCCESS) {
+        // Leave the object empty rather than throwing: reset() is then a no-op and the caller
+        // sees the failure through the returned expected.
+        m_buffer = vk::Buffer{};
+        m_allocation = nullptr;
+        m_mapped = nullptr;
+        return;
+    }
     m_buffer = raw;
     m_mapped = result.pMappedData;
 }
@@ -57,6 +70,12 @@ void Buffer::reset() {
 
 // --- Image ----------------------------------------------------------------------
 
+std::expected<Image, std::string> Image::create(const Device& device, const ImageDesc& desc) {
+    Image img(device, desc);
+    if (!img) return std::unexpected(std::format("image allocation failed ({}x{})", desc.width, desc.height));
+    return img;
+}
+
 Image::Image(const Device& device, const ImageDesc& desc) : m_allocator(device.allocator()), m_desc(desc) {
     VkImageCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -72,8 +91,11 @@ Image::Image(const Device& device, const ImageDesc& desc) : m_allocator(device.a
     VmaAllocationCreateInfo alloc{};
     alloc.usage = VMA_MEMORY_USAGE_AUTO;
     VkImage raw = VK_NULL_HANDLE;
-    if (vmaCreateImage(m_allocator, &info, &alloc, &raw, &m_allocation, nullptr) != VK_SUCCESS)
-        throw std::runtime_error("image allocation failed");
+    if (vmaCreateImage(m_allocator, &info, &alloc, &raw, &m_allocation, nullptr) != VK_SUCCESS) {
+        m_image = vk::Image{};
+        m_allocation = nullptr;
+        return;
+    }
     m_image = raw;
     m_view = vk::raii::ImageView(
         device.device(),
@@ -124,17 +146,29 @@ void Uploader::begin() {
     m_recording = true;
 }
 
+Buffer* Uploader::stagingFor(std::span<const std::uint8_t> data) {
+    auto buf = Buffer::create(m_device, data.size(), vk::BufferUsageFlagBits::eTransferSrc, true);
+    if (!buf) {
+        m_ok = false;
+        m_error = std::format("staging buffer allocation failed ({} bytes)", data.size());
+        return nullptr;
+    }
+    auto& staging = m_staging.emplace_back(std::move(*buf));
+    std::memcpy(staging.mapped(), data.data(), data.size());
+    return &staging;
+}
+
 void Uploader::upload(const Buffer& dst, std::span<const std::uint8_t> data, vk::DeviceSize offset) {
     begin();
-    auto& staging = m_staging.emplace_back(m_device, data.size(), vk::BufferUsageFlagBits::eTransferSrc, true);
-    std::memcpy(staging.mapped(), data.data(), data.size());
-    m_cmd.copyBuffer(staging.handle(), dst.handle(), vk::BufferCopy{0, offset, data.size()});
+    auto* staging = stagingFor(data);
+    if (!staging) return;
+    m_cmd.copyBuffer(staging->handle(), dst.handle(), vk::BufferCopy{0, offset, data.size()});
 }
 
 void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std::span<const Region> regions) {
     begin();
-    auto& staging = m_staging.emplace_back(m_device, data.size(), vk::BufferUsageFlagBits::eTransferSrc, true);
-    std::memcpy(staging.mapped(), data.data(), data.size());
+    auto* staging = stagingFor(data);
+    if (!staging) return;
     const auto& d = dst.desc();
     const vk::ImageSubresourceRange all{d.aspect, 0, d.mipLevels, 0, d.layers};
 
@@ -153,7 +187,7 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
                           .imageSubresource = {d.aspect, r.mip, r.layer, 1},
                           .imageExtent = {std::max(1u, d.width >> r.mip), std::max(1u, d.height >> r.mip), 1}});
     }
-    m_cmd.copyBufferToImage(staging.handle(), dst.handle(), vk::ImageLayout::eTransferDstOptimal, copies);
+    m_cmd.copyBufferToImage(staging->handle(), dst.handle(), vk::ImageLayout::eTransferDstOptimal, copies);
 
     vk::ImageMemoryBarrier2 toRead{.srcStageMask = vk::PipelineStageFlagBits2::eCopy,
                                    .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
@@ -176,6 +210,8 @@ void Uploader::flush() {
     m_cmd = vk::raii::CommandBuffer(nullptr);
     m_staging.clear();
     m_recording = false;
+    m_ok = true;
+    m_error.clear();
 }
 
 } // namespace ow::gx

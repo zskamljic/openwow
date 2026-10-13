@@ -205,18 +205,24 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
 
     const auto vbytes = std::as_bytes(std::span(vertices));
     const auto ibytes = std::as_bytes(std::span(indices));
-    tile->vertices = gx::Buffer(m_device, vbytes.size(),
-                                vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    tile->indices = gx::Buffer(m_device, ibytes.size(),
-                               vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    auto vb = gx::Buffer::create(m_device, vbytes.size(),
+                                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    auto ib = gx::Buffer::create(m_device, ibytes.size(),
+                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    if (!vb || !ib) return std::unexpected("terrain: tile buffer allocation failed: " + (vb ? ib.error() : vb.error()));
+    tile->vertices = std::move(*vb);
+    tile->indices = std::move(*ib);
     uploader.upload(tile->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
     uploader.upload(tile->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
 
-    tile->alpha = gx::Image(
+    auto alphaImage = gx::Image::create(
         m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm, .width = 64, .height = 64, .layers = 256});
+    if (!alphaImage) return std::unexpected("terrain: alpha image allocation failed: " + alphaImage.error());
+    tile->alpha = std::move(*alphaImage);
     std::vector<gx::Uploader::Region> regions;
     for (std::uint32_t l = 0; l < 256; ++l) regions.push_back({0, l, std::size_t(l) * 64 * 64 * 4, 64 * 64 * 4});
     uploader.upload(tile->alpha, alpha, regions);
+    if (!uploader.ok()) return std::unexpected("terrain: upload failed: " + uploader.error());
 
     // --- textures (bindless slots) + alpha descriptor set ---
     std::vector<int> slots;

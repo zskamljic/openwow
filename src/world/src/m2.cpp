@@ -130,8 +130,13 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
                                                 .pPoolSizes = &poolSize});
     for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
         BoneFrame f;
-        f.buffer =
-            gx::Buffer(device, kMaxBoneMatrices * sizeof(glm::mat4), vk::BufferUsageFlagBits::eStorageBuffer, true);
+        auto boneBuf = gx::Buffer::create(device, kMaxBoneMatrices * sizeof(glm::mat4),
+                                          vk::BufferUsageFlagBits::eStorageBuffer, true);
+        if (!boneBuf) {
+            log::error("m2: bone buffer allocation failed: {}", boneBuf.error());
+            return;
+        }
+        f.buffer = std::move(*boneBuf);
         const vk::DescriptorSetLayout layout = *m_boneLayout;
         f.set = std::move(vk::raii::DescriptorSets(
             dev, {.descriptorPool = *m_bonePool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
@@ -306,12 +311,22 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     const auto vbytes = std::as_bytes(std::span(vertices));
     const auto ibytes = std::as_bytes(std::span(indices));
     if (vbytes.empty() || ibytes.empty()) return nullptr;
-    model->vertices = gx::Buffer(m_device, vbytes.size(),
+    auto vb = gx::Buffer::create(m_device, vbytes.size(),
                                  vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
-    model->indices = gx::Buffer(m_device, ibytes.size(),
-                                vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    auto ib = gx::Buffer::create(m_device, ibytes.size(),
+                                 vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst, false);
+    if (!vb || !ib) {
+        log::error("m2: mesh buffer allocation failed: {}", vb ? ib.error() : vb.error());
+        return nullptr;
+    }
+    model->vertices = std::move(*vb);
+    model->indices = std::move(*ib);
     uploader.upload(model->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
     uploader.upload(model->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
+    if (!uploader.ok()) {
+        log::error("m2: upload failed: {}", uploader.error());
+        return nullptr;
+    }
     slot = std::move(model);
     return slot.get();
 }

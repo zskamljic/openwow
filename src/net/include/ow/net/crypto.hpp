@@ -2,23 +2,28 @@
 
 #include <array>
 #include <cstdint>
+#include <expected>
 #include <initializer_list>
 #include <span>
+#include <string>
 
 namespace ow::net {
 
 using Sha1Digest = std::array<std::uint8_t, 20>;
 
 // SHA-1 over the concatenation of all parts.
-Sha1Digest sha1(std::initializer_list<std::span<const std::uint8_t>> parts);
+// These can fail (OpenSSL allocating, or RAND_bytes); they return a result rather than
+// throwing, because callers include the network thread. See the error policy in
+// docs/ARCHITECTURE.md.
+std::expected<Sha1Digest, std::string> sha1(std::initializer_list<std::span<const std::uint8_t>> parts);
 
-inline Sha1Digest sha1(std::span<const std::uint8_t> data) { return sha1({data}); }
+inline std::expected<Sha1Digest, std::string> sha1(std::span<const std::uint8_t> data) { return sha1({data}); }
 
 // HMAC-SHA1(key, data).
-Sha1Digest hmacSha1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data);
+std::expected<Sha1Digest, std::string> hmacSha1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data);
 
 // Fills `out` with cryptographically secure random bytes.
-void randomBytes(std::span<std::uint8_t> out);
+std::expected<void, std::string> randomBytes(std::span<std::uint8_t> out);
 
 // Plain RC4 stream cipher (the world protocol's header encryption). Implemented here
 // because OpenSSL 3 only ships RC4 in its legacy provider.
