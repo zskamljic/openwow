@@ -6,9 +6,15 @@
 // Without --map: the bootstrap test scene. With --map: renders that map's terrain around the
 // given world position (WoW coordinates: x north, y west, z up; yaw 0 = north, like the
 // server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
+// With --login: logs in to a server (default 127.0.0.1:3724), enters the world with the
+// character (--char NAME, default the first) and plays it: our movement goes to the server and
+// every unit and player around is drawn where the server says it is.
 //   --frames N        exit after N frames (automation)
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 
+#include "online.hpp"
+
+#include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -46,7 +52,8 @@ int usage() {
                          "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
                          "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
                          "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
-                         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump]]]");
+                         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump]]]\n"
+                         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]");
     return 2;
 }
 
@@ -124,6 +131,11 @@ int main(int argc, char** argv) {
     bool playerMode = false;                                  // --player: control the --character in third person
     bool autorun = false;                                     // --autorun: hold forward (automated tests)
     bool autojump = false;                                    // --autojump: hold jump (automated tests)
+    std::optional<ow::client::LoginOptions> login;            // --login: play online
+    auto loginOptions = [&]() -> ow::client::LoginOptions& {
+        if (!login) login.emplace();
+        return *login;
+    };
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -167,10 +179,58 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 4; ++k) at[k] = std::stod(next());
             unitAt = at;
         }
+        else if (a == "--login") {
+            const auto credentials = next();
+            const auto colon = credentials.find(':');
+            if (colon == std::string::npos) return usage();
+            loginOptions().user = credentials.substr(0, colon);
+            loginOptions().password = credentials.substr(colon + 1);
+        } else if (a == "--server") {
+            const auto server = next();
+            const auto colon = server.rfind(':');
+            loginOptions().host = server.substr(0, colon);
+            if (colon != std::string::npos)
+                loginOptions().port = static_cast<std::uint16_t>(std::stoi(server.substr(colon + 1)));
+        } else if (a == "--realm") loginOptions().realm = next();
+        else if (a == "--char") loginOptions().character = next();
+        else if (a == "--capture") loginOptions().capturePath = next();
         else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
         else return usage();
     }
     if (!screenshot.empty() && !maxFrames) maxFrames = 60;
+    if (login && login->user.empty()) return usage();
+
+    ow::vfs::FileSystem fs;
+    bool mounted = false;
+    const auto mount = [&] { return mounted || (mounted = !clientDir.empty() && fs.mountClient(clientDir) != 0); };
+
+    // Online: log in first (so a bad password fails before a window opens); the server decides the
+    // map, the position and the character.
+    std::unique_ptr<ow::client::Session> session;
+    if (login) {
+        if (!mount()) {
+            ow::log::error("--login needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
+            return 1;
+        }
+        auto s = ow::client::Session::login(*login);
+        if (!s) {
+            ow::log::error("{}", s.error());
+            return 1;
+        }
+        session = std::move(*s);
+        auto directory = ow::app::mapDirectory(fs, session->mapId());
+        if (!directory) {
+            ow::log::error("map {} is not in Map.dbc", session->mapId());
+            return 1;
+        }
+        mapName = *directory;
+        const auto& p = session->loginPosition();
+        camera.position = glm::dvec3(p.x, p.y, p.z);
+        camera.yaw = session->loginOrientation();
+        character = ow::app::appearanceOf(session->character());
+        creatureDisplay.reset();
+        playerMode = true;
+    }
 
     SdlSession sdl;
     if (!sdl.ok) {
@@ -184,8 +244,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    ow::vfs::FileSystem fs;
-
     auto renderer = ow::gx::Renderer::create(window.get(), options);
     if (!renderer) {
         ow::log::error("{}", renderer.error());
@@ -198,41 +256,47 @@ int main(int argc, char** argv) {
     std::uint32_t playerUnit = 0;
     float unitScale = 1.0f;
     float wheel = 0.0f;
-    if (!mapName.empty()) {
-        if (clientDir.empty() || fs.mountClient(clientDir) == 0) {
-            ow::log::error("--map needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
-            return 1;
+    std::optional<ow::core::RandomTable> randomTable;
+    // Creates the world for `map` around `position` and spawns the --character/--creature (as the
+    // player in player mode). Also used to switch maps when the server moves us.
+    const auto loadWorld = [&](const std::string& map, glm::dvec3 position, float yaw) -> bool {
+        world.reset();
+        player.reset();
+        if (!randomTable) {
+            // The clutter generator's random table comes from the player's own Wow.exe; never shipped.
+            randomTable = ow::core::loadRandomTable(std::filesystem::path(clientDir) / "Wow.exe");
+            if (!randomTable) {
+                ow::log::warn("Wow.exe not usable: ground clutter won't match the original's placement");
+                randomTable = ow::core::fallbackRandomTable();
+            }
         }
-        // The clutter generator's random table comes from the player's own Wow.exe; never shipped.
-        const auto randomTable = ow::core::loadRandomTable(std::filesystem::path(clientDir) / "Wow.exe");
-        if (!randomTable) ow::log::warn("Wow.exe not usable: ground clutter won't match the original's placement");
         world = std::make_unique<ow::world::World>((*renderer)->device(), fs, (*renderer)->colorFormat(),
-                                                   ow::gx::Renderer::kDepthFormat,
-                                                   randomTable ? *randomTable : ow::core::fallbackRandomTable());
+                                                   ow::gx::Renderer::kDepthFormat, *randomTable);
         world->timeOfDay = timeOfDay;
         world->setGroundEffects(groundDensity == 0 ? 0 : std::clamp(groundDensity, 16u, 256u), groundDistance);
         world->setStreamDistance(radius * ow::formats::kTileSize);
-        auto loaded = world->loadAround(mapName, camera.position.x, camera.position.y);
+        auto loaded = world->loadAround(map, position.x, position.y);
         if (!loaded) {
             ow::log::error("{}", loaded.error());
-            return 1;
+            return false;
         }
-        if (*loaded == 0) ow::log::warn("no terrain tiles around ({}, {})", camera.position.x, camera.position.y);
+        if (*loaded == 0) ow::log::warn("no terrain tiles around ({}, {})", position.x, position.y);
 
         if ((character || creatureDisplay) && world->characters()) {
             auto look = character ? world->characters()->character(*character)
                                   : world->characters()->creature(*creatureDisplay);
             if (!look) {
                 ow::log::error("{}", look.error());
-                return 1;
+                return false;
             }
             const auto id = world->addUnit(*look);
             unitScale = look->scale;
             if (playerMode) {
-                // The player starts on the highest ground below --pos, facing --yaw.
-                glm::dvec3 start = camera.position;
-                if (const auto g = world->groundHeight(start, 0.0)) start.z = *g;
-                player.emplace(start, camera.yaw);
+                // Offline the player starts on the highest ground below --pos; online the server's
+                // height is right but may sit a little under our ground.
+                glm::dvec3 start = position;
+                if (const auto g = world->groundHeight(start, session ? 1.0 : 0.0)) start.z = *g;
+                player.emplace(start, yaw);
                 playerUnit = id;
             } else {
                 // Default: 5 yards in front of the camera, facing it.
@@ -244,7 +308,17 @@ int main(int argc, char** argv) {
             }
             ow::log::info("unit {}: {}", id, look->model);
         }
+        return true;
+    };
+    if (!mapName.empty()) {
+        if (!mount()) {
+            ow::log::error("--map needs the client data: pass --client or set OPENWOW_CLIENT_DIR");
+            return 1;
+        }
+        if (!loadWorld(mapName, camera.position, camera.yaw)) return 1;
     }
+    ow::app::UnitPresenter units;
+    if (session && player) session->resetMover(ow::app::moverState(*player));
 
     const auto start = std::chrono::steady_clock::now();
     auto last = start, lastReport = start;
@@ -265,6 +339,38 @@ int main(int argc, char** argv) {
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
         if (stats && (*renderer)->frameIndex() >= 10) frameTimes.push_back(dt * 1000.0f); // skip warm-up
+        if (session) {
+            if (!session->update()) {
+                ow::log::error("disconnected: {}", session->disconnectReason());
+                return 1;
+            }
+            if (auto tp = session->takeTeleport()) {
+                const glm::dvec3 to(tp->position.x, tp->position.y, tp->position.z);
+                if (tp->newMap) {
+                    auto directory = ow::app::mapDirectory(fs, tp->mapId);
+                    if (!directory) {
+                        ow::log::error("map {} is not in Map.dbc", tp->mapId);
+                        return 1;
+                    }
+                    ow::log::info("moving to map {} ({})", tp->mapId, *directory);
+                    (*renderer)->device().device().waitIdle();
+                    units.clear();
+                    if (!loadWorld(*directory, to, tp->orientation)) return 1;
+                    session->finishWorldPort();
+                } else if (player) {
+                    player->teleport(to, tp->orientation);
+                }
+                if (player) session->resetMover(ow::app::moverState(*player));
+            }
+            if (player) {
+                const auto& speeds = session->moverSpeeds();
+                player->walkSpeed = speeds[0];
+                player->runSpeed = speeds[1];
+                player->backwardSpeed = speeds[2];
+                player->turnRate = speeds[7];
+                player->rooted = session->moverRooted();
+            }
+        }
         if (world && player) {
             const auto ground = [&](const glm::dvec3& p, double stepUp) { return world->groundHeight(p, stepUp); };
             player->update(dt, playerInput(window.get(), autorun, autojump, wheel), ground);
@@ -276,6 +382,10 @@ int main(int argc, char** argv) {
             camera.fovY = fovY;
             camera.farPlane = farPlane;
             world->update(player->position());
+            if (session) {
+                session->updateMover(ow::app::moverState(*player));
+                units.sync(session->objects(), *world, session->playerGuid(), session->now());
+            }
         } else if (world) {
             updateCamera(camera, dt, window.get());
             if (flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * flySpeed * dt);
@@ -294,6 +404,10 @@ int main(int argc, char** argv) {
         if (now - lastReport >= std::chrono::seconds(2)) {
             const double secs = std::chrono::duration<double>(now - lastReport).count();
             ow::log::debug("{:.1f} fps", framesSinceReport / secs);
+            if (session)
+                ow::log::debug("online: {} objects, {} units shown, {} packets in, {} out ({} moves)",
+                               session->objects().size(), units.count(), session->stats().received,
+                               session->stats().sent, session->stats().moveSent);
             if (player)
                 ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}", player->position().x,
                                player->position().y, player->position().z, glm::degrees(player->orientation()),

@@ -27,7 +27,7 @@ struct PlayerInput {
 
 // AnimationData.dbc ids used by the controller.
 namespace anim {
-inline constexpr std::uint16_t kStand = 0, kWalk = 4, kRun = 5, kWalkBackwards = 13, kShuffleLeft = 11,
+inline constexpr std::uint16_t kStand = 0, kDeath = 1, kWalk = 4, kRun = 5, kWalkBackwards = 13, kShuffleLeft = 11,
                                kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
 }
 
