@@ -37,7 +37,7 @@ struct GroundEffects {
     struct Effect {
         std::array<std::uint32_t, 4> doodads{}; // GroundEffectDoodad ids, 0 = none
         std::array<std::uint32_t, 4> weights{};
-        std::uint32_t density = 8;              // doodads per sampled cell
+        std::uint32_t density = 8; // doodads per sampled cell
     };
     struct Doodad {
         std::string model; // full path, e.g. World\NoDXT\Detail\ElwGra03.m2
@@ -71,7 +71,7 @@ struct DetailPlacement {
     glm::vec3 position{0.0f}; // relative to DetailChunk::origin
     float rotation = 0.0f;    // radians about z
     float scale = 1.0f;
-    glm::vec3 normal{0.0f, 0.0f, 1.0f}; // of the terrain triangle; lights the doodad
+    glm::vec3 normal{0.0f, 0.0f, 1.0f};                    // of the terrain triangle; lights the doodad
     std::array<std::uint8_t, 4> color{255, 255, 255, 255}; // RGB from MCCV; A = 0 in shadow, 255 lit
 };
 

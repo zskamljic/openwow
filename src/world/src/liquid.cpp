@@ -30,8 +30,7 @@ struct PushConstants {
 };
 static_assert(sizeof(PushConstants) <= 128);
 
-template <typename Schema>
-std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
+template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
     auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
     if (!bytes) return std::nullopt;
     db::DbcStore<Schema> store;
@@ -68,7 +67,7 @@ const LiquidTypes::Type& LiquidTypes::find(std::uint32_t id) const {
 struct LiquidRenderer::Vertex {
     float pos[3]; // relative to the mesh origin
     float uv[2];
-    float depth;  // MH2O depth byte / MLIQ data byte 0 (0..255)
+    float depth; // MH2O depth byte / MLIQ data byte 0 (0..255)
 };
 
 namespace {
@@ -91,7 +90,7 @@ struct LiquidRenderer::Mesh {
         std::uint32_t firstIndex = 0, indexCount = 0;
     };
     glm::dvec3 origin{0.0};
-    bool wmo = false; // drawn as WMO water (see liquid.frag)
+    bool wmo = false;        // drawn as WMO water (see liquid.frag)
     std::uint32_t owner = 0; // tile (ty * 64 + tx) for ADT meshes, WMO uniqueId for WMO meshes
     gx::Buffer vertices, indices;
     std::vector<Draw> draws;
@@ -101,14 +100,16 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
                                const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat,
                                LiquidTypes types)
     : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms), m_types(std::move(types)) {
-    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+    const vk::PushConstantRange push{.stageFlags =
+                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
                                      .size = sizeof(PushConstants)};
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
-    m_layout = vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
-                                                          .pSetLayouts = setLayouts.data(),
-                                                          .pushConstantRangeCount = 1,
-                                                          .pPushConstantRanges = &push});
+    m_layout =
+        vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                   .pSetLayouts = setLayouts.data(),
+                                                   .pushConstantRangeCount = 1,
+                                                   .pPushConstantRanges = &push});
     const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
     const std::array attributes = {
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
@@ -236,10 +237,12 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
         for (std::uint32_t x = 0; x < liquid.xVerts; ++x) {
             const std::size_t i = std::size_t{y} * liquid.xVerts + x;
             // The grid runs along +x and +y of the model from `corner`.
-            const glm::vec2 offset(static_cast<float>(x) * formats::kUnitSize, static_cast<float>(y) * formats::kUnitSize);
+            const glm::vec2 offset(static_cast<float>(x) * formats::kUnitSize,
+                                   static_cast<float>(y) * formats::kUnitSize);
             const glm::vec3 model(liquid.corner[0] + offset.x, liquid.corner[1] + offset.y, liquid.heights[i]);
             const glm::vec3 p = rotation * model;
-            const glm::vec2 uv = flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : waterUv(offset, type, kWmoUvPerYard);
+            const glm::vec2 uv =
+                flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : waterUv(offset, type, kWmoUvPerYard);
             vertices.push_back({{p.x, p.y, p.z}, {uv.x, uv.y}, static_cast<float>(liquid.data[i][0])});
         }
     }
@@ -280,8 +283,8 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
     if (m_meshes.empty()) return;
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {m_uniforms.set(frame.frameSlot), m_textures.set()},
-                           {});
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
+                           {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
     PushConstants pc{};
     for (const auto& mesh : m_meshes) {
         if (!mesh->wmo && !outdoor) continue;
@@ -303,8 +306,8 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
                                  light.waterAlpha[ocean ? 2 : 0]);
             pc.far = glm::vec4(light.color(ocean ? LightColor::OceanFar : LightColor::RiverFar),
                                light.waterAlpha[ocean ? 3 : 1]);
-            cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
-                                             0, pc);
+            cmd.pushConstants<PushConstants>(
+                *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
             cmd.drawIndexed(d.indexCount, 1, d.firstIndex, 0, 0);
         }
     }

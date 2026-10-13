@@ -105,7 +105,8 @@ std::optional<CharacterLibrary::Section> CharacterLibrary::section(const Charact
     for (auto rec : m_sections) {
         if (rec.getUInt32(CharSections::kRaceId) != a.race || rec.getUInt32(CharSections::kSexId) != a.gender ||
             rec.getUInt32(CharSections::kBaseSection) != type ||
-            rec.getUInt32(CharSections::kVariationIndex) != variation || rec.getUInt32(CharSections::kColorIndex) != color)
+            rec.getUInt32(CharSections::kVariationIndex) != variation ||
+            rec.getUInt32(CharSections::kColorIndex) != color)
             continue;
         return Section{{std::string(rec.getString(CharSections::kTextureName0)),
                         std::string(rec.getString(CharSections::kTextureName1)),
@@ -125,7 +126,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         auto s = section(a, type, variation, color);
         if (!s && (variation != 0 || color != 0)) {
             log::debug("character: no CharSections row for race {} sex {} section {} ({}, {}); using (0, 0)", a.race,
-                      a.gender, type, variation, color);
+                       a.gender, type, variation, color);
             s = section(a, type, 0, 0);
         }
         return s;
@@ -191,13 +192,11 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
         const auto extra = m_displayExtra.find(extraId);
         if (!extra) return std::unexpected(std::format("display {}: unknown extra {}", displayId, extraId));
         const auto byte = [&](std::size_t off) { return static_cast<std::uint8_t>(extra->getUInt32(off)); };
-        const CharacterAppearance a{byte(CreatureDisplayInfoExtra::kDisplayRaceId),
-                                    byte(CreatureDisplayInfoExtra::kDisplaySexId),
-                                    byte(CreatureDisplayInfoExtra::kSkinId),
-                                    byte(CreatureDisplayInfoExtra::kFaceId),
-                                    byte(CreatureDisplayInfoExtra::kHairStyleId),
-                                    byte(CreatureDisplayInfoExtra::kHairColorId),
-                                    byte(CreatureDisplayInfoExtra::kFacialHairId)};
+        const CharacterAppearance a{
+            byte(CreatureDisplayInfoExtra::kDisplayRaceId), byte(CreatureDisplayInfoExtra::kDisplaySexId),
+            byte(CreatureDisplayInfoExtra::kSkinId),        byte(CreatureDisplayInfoExtra::kFaceId),
+            byte(CreatureDisplayInfoExtra::kHairStyleId),   byte(CreatureDisplayInfoExtra::kHairColorId),
+            byte(CreatureDisplayInfoExtra::kFacialHairId)};
         auto base = character(a);
         if (!base) return std::unexpected(base.error());
         look = std::move(*base);

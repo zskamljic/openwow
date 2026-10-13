@@ -39,15 +39,11 @@ std::vector<std::uint8_t> makeBlp(BlpEncoding encoding, BlpPixelFormat format, s
                                               : 0);
             break;
         case BlpEncoding::Bgra:
-        case BlpEncoding::BgraDup:
-            size = pixels * 4;
-            break;
+        case BlpEncoding::BgraDup: size = pixels * 4; break;
         case BlpEncoding::Dxt:
             size = ((width + 3) / 4) * ((height + 3) / 4) * (format == BlpPixelFormat::Dxt1 ? 8 : 16);
             break;
-        case BlpEncoding::Jpeg:
-            size = 16;
-            break;
+        case BlpEncoding::Jpeg: size = 16; break;
         }
         level0.assign(size, 0x5A);
     }

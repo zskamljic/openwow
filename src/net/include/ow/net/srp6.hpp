@@ -14,8 +14,8 @@
 
 namespace ow::net {
 
-using SrpKey = std::array<std::uint8_t, 32>;        // A, B, N, s
-using SessionKey = std::array<std::uint8_t, 40>;    // K
+using SrpKey = std::array<std::uint8_t, 32>;     // A, B, N, s
+using SessionKey = std::array<std::uint8_t, 40>; // K
 
 struct SrpChallenge {
     SrpKey B{};

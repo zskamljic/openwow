@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <cstring>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -55,30 +55,24 @@ std::string formatFloat(float v) {
 
 std::string_view toString(CVarType type) noexcept {
     switch (type) {
-        case CVarType::String: return "string";
-        case CVarType::Bool: return "bool";
-        case CVarType::Int: return "int";
-        case CVarType::Float: return "float";
+    case CVarType::String: return "string";
+    case CVarType::Bool: return "bool";
+    case CVarType::Int: return "int";
+    case CVarType::Float: return "float";
     }
     return "string";
 }
 
-bool CVar::getBool() const noexcept {
-    return parseBool(m_value);
-}
+bool CVar::getBool() const noexcept { return parseBool(m_value); }
 
-std::int32_t CVar::getInt() const noexcept {
-    return parseInt(m_value);
-}
+std::int32_t CVar::getInt() const noexcept { return parseInt(m_value); }
 
-float CVar::getFloat() const noexcept {
-    return parseFloat(m_value);
-}
+float CVar::getFloat() const noexcept { return parseFloat(m_value); }
 
 // ---------------------------------------------------------------- CVarRegistry
 
-CVar& CVarRegistry::add(std::string name, std::string description, CVarType type,
-                        std::uint32_t flags, CVarCallback callback, void* userData) {
+CVar& CVarRegistry::add(std::string name, std::string description, CVarType type, std::uint32_t flags,
+                        CVarCallback callback, void* userData) {
     if (CVar* existing = find(name)) {
         // Re-registration: keep the current value, and only replace bits 4-5 of the flag word,
         // exactly as the original does (orig: `puVar3[7] = puVar3[7] & 0xffffffcf | param_3`).
@@ -117,21 +111,13 @@ bool CVarRegistry::set(std::string_view name, std::string_view value) {
     return true;
 }
 
-bool CVarRegistry::setBool(std::string_view name, bool value) {
-    return set(name, value ? "1" : "0");
-}
+bool CVarRegistry::setBool(std::string_view name, bool value) { return set(name, value ? "1" : "0"); }
 
-bool CVarRegistry::setInt(std::string_view name, std::int32_t value) {
-    return set(name, std::to_string(value));
-}
+bool CVarRegistry::setInt(std::string_view name, std::int32_t value) { return set(name, std::to_string(value)); }
 
-bool CVarRegistry::setFloat(std::string_view name, float value) {
-    return set(name, formatFloat(value));
-}
+bool CVarRegistry::setFloat(std::string_view name, float value) { return set(name, formatFloat(value)); }
 
-bool CVarRegistry::setString(std::string_view name, std::string_view value) {
-    return set(name, value);
-}
+bool CVarRegistry::setString(std::string_view name, std::string_view value) { return set(name, value); }
 
 std::expected<bool, std::string> CVarRegistry::getBool(std::string_view name) const {
     const CVar* var = find(name);
@@ -157,15 +143,14 @@ std::expected<std::string, std::string> CVarRegistry::getString(std::string_view
     return std::string(var->value());
 }
 
-void CVarRegistry::forEachInGroup(std::uint32_t group, std::uint32_t exclude,
-                                  const std::function<void(CVar&)>& fn) {
+void CVarRegistry::forEachInGroup(std::uint32_t group, std::uint32_t exclude, const std::function<void(CVar&)>& fn) {
     for (CVar* var : m_order) {
         if (var->belongsInGroup(group, exclude)) fn(*var);
     }
 }
 
 std::expected<void, std::string> CVarRegistry::saveGroupFile(const std::filesystem::path& path,
-                                                            std::uint32_t group) const {
+                                                             std::uint32_t group) const {
     std::error_code ec;
     if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
 
@@ -184,14 +169,12 @@ std::expected<void, std::string> CVarRegistry::saveGroupFile(const std::filesyst
 std::expected<void, std::string> CVarRegistry::saveConfigFile(const std::filesystem::path& path) {
     // orig: FUN_00767100 returns early when the dirty flag is clear.
     if (!m_dirty) return {};
-    if (auto r = saveGroupFile(path, kCVarGroupConfig); !r)
-        return std::unexpected(r.error());
+    if (auto r = saveGroupFile(path, kCVarGroupConfig); !r) return std::unexpected(r.error());
     m_dirty = false;
     return {};
 }
 
-std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::parseLine(
-    std::string_view line) {
+std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::parseLine(std::string_view line) {
     const auto isSpace = [](char c) { return c == ' ' || c == '\t'; };
 
     // The original compares the first four characters against "SET " (DAT_00a3854c). Files edited
@@ -204,8 +187,7 @@ std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::pa
 
     // The name runs to the first space or tab.
     const std::size_t sep = line.find_first_of(" \t");
-    if (sep == std::string_view::npos || sep == 0)
-        return std::unexpected("SET line without a value");
+    if (sep == std::string_view::npos || sep == 0) return std::unexpected("SET line without a value");
     std::string name{line.substr(0, sep)};
     line.remove_prefix(sep);
     while (!line.empty() && isSpace(line.front())) line.remove_prefix(1);
@@ -218,8 +200,7 @@ std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::pa
     return std::pair{std::move(name), std::string{line.substr(0, end)}};
 }
 
-std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(
-    const std::filesystem::path& path) {
+std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return std::unexpected("cannot open " + path.string());
     std::ostringstream buf;
@@ -238,14 +219,13 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(
     std::size_t pos = 0;
     while (pos < text.size()) {
         std::size_t eol = text.find('\n', pos);
-        std::string_view line{text.data() + pos,
-                              (eol == std::string::npos ? text.size() : eol) - pos};
+        std::string_view line{text.data() + pos, (eol == std::string::npos ? text.size() : eol) - pos};
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         pos = (eol == std::string::npos) ? text.size() : eol + 1;
         if (line.empty()) continue;
 
         auto parsed = parseLine(line);
-        if (!parsed) continue;   // not a SET line: the original ignores it too
+        if (!parsed) continue; // not a SET line: the original ignores it too
         if (set(parsed->first, parsed->second)) ++applied;
     }
     // Loading is not a pending change: the file now matches what is on disk.

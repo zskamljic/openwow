@@ -36,7 +36,16 @@ struct CharacterAppearance {
 
 // Regions of the 512x512 composited body texture (orig: table initialised at 0x9C8F30).
 enum class BodyRegion : std::uint8_t {
-    ArmUpper, ArmLower, Hand, TorsoUpper, TorsoLower, LegUpper, LegLower, Foot, FaceUpper, FaceLower,
+    ArmUpper,
+    ArmLower,
+    Hand,
+    TorsoUpper,
+    TorsoLower,
+    LegUpper,
+    LegLower,
+    Foot,
+    FaceUpper,
+    FaceLower,
 };
 struct BodyRect {
     std::uint32_t x, y, width, height;
@@ -62,11 +71,11 @@ struct BodyLayer {
 };
 
 struct CharacterLook {
-    std::string model;            // .m2 path
-    std::vector<BodyLayer> body;  // texture type 1, composited in order
-    std::string hair;             // texture type 6
-    std::string skinExtra;        // texture type 8
-    std::string bakedBody;        // NPCs: a pre-composited body texture instead of `body`
+    std::string model;                  // .m2 path
+    std::vector<BodyLayer> body;        // texture type 1, composited in order
+    std::string hair;                   // texture type 6
+    std::string skinExtra;              // texture type 8
+    std::string bakedBody;              // NPCs: a pre-composited body texture instead of `body`
     std::array<std::string, 3> monster; // texture types 11..13 (creatures)
     std::optional<GeosetSelection> geosets;
     float scale = 1.0f;

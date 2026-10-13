@@ -39,14 +39,14 @@ TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) 
         const auto u = (m & 1) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
         const auto v = (m & 2) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
         m_samplers[m] = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
-                                                                      .minFilter = vk::Filter::eLinear,
-                                                                      .mipmapMode = vk::SamplerMipmapMode::eLinear,
-                                                                      .addressModeU = u,
-                                                                      .addressModeV = v,
-                                                                      .addressModeW = vk::SamplerAddressMode::eRepeat,
-                                                                      .anisotropyEnable = aniso,
-                                                                      .maxAnisotropy = aniso ? 16.0f : 1.0f,
-                                                                      .maxLod = vk::LodClampNone});
+                                                                     .minFilter = vk::Filter::eLinear,
+                                                                     .mipmapMode = vk::SamplerMipmapMode::eLinear,
+                                                                     .addressModeU = u,
+                                                                     .addressModeV = v,
+                                                                     .addressModeW = vk::SamplerAddressMode::eRepeat,
+                                                                     .anisotropyEnable = aniso,
+                                                                     .maxAnisotropy = aniso ? 16.0f : 1.0f,
+                                                                     .maxLod = vk::LodClampNone});
     }
 
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, kSlots,
@@ -65,8 +65,8 @@ TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) 
                                             .poolSizeCount = 1,
                                             .pPoolSizes = &size});
     const vk::DescriptorSetLayout layout = *m_layout;
-    m_set = std::move(vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1,
-                                                     .pSetLayouts = &layout})[0]);
+    m_set = std::move(
+        vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
 
     // Slot 0: 1x1 magenta fallback (uploaded synchronously so slot 0 is always valid).
     auto fallback = std::make_unique<gx::Image>(device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm});
@@ -88,13 +88,14 @@ std::uint32_t TextureCache::addSlot(const gx::Image& image, SamplerMode mode) {
     const std::uint32_t slot = m_nextSlot++;
     const vk::DescriptorImageInfo info{*m_samplers[static_cast<std::size_t>(mode)], image.view(),
                                        vk::ImageLayout::eShaderReadOnlyOptimal};
-    m_device.device().updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *m_set,
-                                                                  .dstBinding = 0,
-                                                                  .dstArrayElement = slot,
-                                                                  .descriptorCount = 1,
-                                                                  .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-                                                                  .pImageInfo = &info},
-                                           {});
+    m_device.device().updateDescriptorSets(
+        vk::WriteDescriptorSet{.dstSet = *m_set,
+                               .dstBinding = 0,
+                               .dstArrayElement = slot,
+                               .descriptorCount = 1,
+                               .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                               .pImageInfo = &info},
+        {});
     return slot;
 }
 
@@ -134,11 +135,11 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
         log::warn("texture: {}: no decodable mip levels", key);
         return nullptr;
     }
-    auto image = std::make_unique<gx::Image>(
-        m_device, gx::ImageDesc{.format = format,
-                                .width = blp->width(),
-                                .height = blp->height(),
-                                .mipLevels = static_cast<std::uint32_t>(regions.size())});
+    auto image =
+        std::make_unique<gx::Image>(m_device, gx::ImageDesc{.format = format,
+                                                            .width = blp->width(),
+                                                            .height = blp->height(),
+                                                            .mipLevels = static_cast<std::uint32_t>(regions.size())});
     uploader.upload(*image, data, regions);
     return m_images.emplace(key, std::move(image)).first->second.get();
 }
@@ -182,10 +183,11 @@ std::uint32_t TextureCache::slot(std::string_view key, const std::function<forma
             }
             level = std::move(next);
         }
-        auto img = std::make_unique<gx::Image>(m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm,
-                                                                       .width = width,
-                                                                       .height = height,
-                                                                       .mipLevels = static_cast<std::uint32_t>(regions.size())});
+        auto img = std::make_unique<gx::Image>(m_device,
+                                               gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm,
+                                                             .width = width,
+                                                             .height = height,
+                                                             .mipLevels = static_cast<std::uint32_t>(regions.size())});
         uploader.upload(*img, data, regions);
         image = m_images.emplace(imageKey, std::move(img)).first->second.get();
     }

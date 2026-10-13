@@ -124,7 +124,7 @@ private:
     const FrameUniforms& m_uniforms;
     vk::raii::PipelineLayout m_layout{nullptr};
     std::array<vk::raii::Pipeline, 3> m_pipelines{nullptr, nullptr, nullptr}; // opaque, alpha, additive
-    std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
+    std::unordered_map<std::string, std::unique_ptr<Model>> m_models;         // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
     std::unordered_map<UnitId, Instance> m_units; // node-based: Visible keeps pointers into it

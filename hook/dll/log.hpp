@@ -10,8 +10,7 @@ namespace owhook::log {
 bool open();
 void write(std::string_view message);
 
-template <typename... Args>
-void print(std::format_string<Args...> fmt, Args&&... args) {
+template <typename... Args> void print(std::format_string<Args...> fmt, Args&&... args) {
     write(std::format(fmt, std::forward<Args>(args)...));
 }
 

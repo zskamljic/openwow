@@ -47,8 +47,7 @@ R sample(const M2Track<T>& track, const AnimTime& t, std::span<const std::uint32
     return mix(toGlm(values[prev]), toGlm(values[next]), f);
 }
 
-template <typename T>
-bool keyed(const M2Track<T>& track, std::size_t sequence) {
+template <typename T> bool keyed(const M2Track<T>& track, std::size_t sequence) {
     if (track.globalSequence >= 0) return !track.empty();
     return sequence < track.sequences.size() && !track.sequences[sequence].values.empty();
 }
@@ -68,7 +67,8 @@ glm::quat sampleTrack(const M2Track<formats::M2Quat>& track, const AnimTime& t, 
     return glm::normalize(sample(track, t, loops, fallback));
 }
 
-float sampleTrack(const M2Track<float>& track, const AnimTime& t, std::span<const std::uint32_t> loops, float fallback) {
+float sampleTrack(const M2Track<float>& track, const AnimTime& t, std::span<const std::uint32_t> loops,
+                  float fallback) {
     return sample(track, t, loops, fallback);
 }
 
@@ -97,8 +97,8 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
         if (blend && blend->weight > 0.0f) {
             const float w = blend->weight;
             translation = glm::mix(translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
-            rotation = glm::slerp(rotation,
-                                  sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
+            rotation =
+                glm::slerp(rotation, sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
             scale = glm::mix(scale, sampleTrack(b.scale, blend->from, loops, glm::vec3(1.0f)), w);
         }
 

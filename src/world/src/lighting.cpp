@@ -21,9 +21,7 @@ constexpr std::uint32_t kDayHalfMinutes = 2880;
 // Band record: ID, key count, 16 times, 16 values (u32 colour 0xRRGGBB or float).
 constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
 
-glm::vec3 unpackColor(std::uint32_t c) {
-    return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f;
-}
+glm::vec3 unpackColor(std::uint32_t c) { return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f; }
 
 std::string lower(std::string_view s) {
     std::string out(s);
@@ -31,8 +29,7 @@ std::string lower(std::string_view s) {
     return out;
 }
 
-template <typename Schema>
-std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
+template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
     auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
     if (!bytes) return std::nullopt;
     db::DbcStore<Schema> store;

@@ -19,8 +19,8 @@ struct PlayerInput {
     bool turnLeft = false, turnRight = false;     // A/D (strafe instead while steering with the mouse)
     bool strafeLeft = false, strafeRight = false; // Q/E
     bool jump = false;
-    bool walk = false;  // walk instead of run
-    bool steer = false; // right mouse: the character faces the camera direction
+    bool walk = false;                // walk instead of run
+    bool steer = false;               // right mouse: the character faces the camera direction
     float lookX = 0.0f, lookY = 0.0f; // mouse delta (pixels) while a mouse button is held
     float zoom = 0.0f;                // wheel steps, positive = closer
 };
@@ -47,8 +47,8 @@ struct MoveState {
 class PlayerController {
 public:
     static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f; // yards/s
-    static constexpr float kTurnRate = 3.14159265f;                                      // rad/s
-    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f;               // yards/s, yards/s^2
+    static constexpr float kTurnRate = 3.14159265f;                                    // rad/s
+    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f;              // yards/s, yards/s^2
     static constexpr double kStepUp = 0.6, kSnapDown = 1.0; // yards climbed / followed down per frame while moving
 
     // Ground height at (x, y) at most `stepUp` above z (World::groundHeight).

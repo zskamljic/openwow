@@ -223,8 +223,8 @@ void __cdecl sendPacket(CDataStore* msg) {
         const std::uint32_t bodySize = msg->size - msg->read - 4;
         const std::uint8_t* body = dataAt(*msg, msg->read + 4);
         log::print("packets: sendPacket {:#x} body={} store[base={:#x} alloc={} size={} read={}] state={} body={}",
-                   opcode, bodySize, msg->base, msg->alloc, msg->size, msg->read,
-                   connectionState(), hexBody(body, bodySize, trace ? 512 : 64));
+                   opcode, bodySize, msg->base, msg->alloc, msg->size, msg->read, connectionState(),
+                   hexBody(body, bodySize, trace ? 512 : 64));
         if (trace) logBacktrace(opcode);
     }
     s_sendPacket(msg);

@@ -6,10 +6,10 @@
 #include "ow/formats/wmo.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/character.hpp"
 #include "ow/world/detail.hpp"
 #include "ow/world/lighting.hpp"
 #include "ow/world/liquid.hpp"
-#include "ow/world/character.hpp"
 #include "ow/world/m2.hpp"
 #include "ow/world/sky.hpp"
 #include "ow/world/terrain.hpp"
@@ -44,8 +44,8 @@ FrameUniforms::FrameUniforms(const gx::Device& device) : m_device(device) {
         Frame f;
         f.buffer = gx::Buffer(device, sizeof(SceneUniformData), vk::BufferUsageFlagBits::eUniformBuffer, true);
         const vk::DescriptorSetLayout layout = *m_layout;
-        f.set = std::move(vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1,
-                                                         .pSetLayouts = &layout})[0]);
+        f.set = std::move(vk::raii::DescriptorSets(
+            dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
         const vk::DescriptorBufferInfo info{f.buffer.handle(), 0, sizeof(SceneUniformData)};
         dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *f.set,
                                                         .dstBinding = 0,
@@ -71,8 +71,10 @@ void FrameUniforms::update(std::uint32_t frameSlot, const SceneUniformData& data
 World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format colorFormat, vk::Format depthFormat,
              const core::RandomTable& randomTable)
     : m_device(device), m_fs(fs), m_textures(device, fs), m_uniforms(device) {
-    if (auto lights = LightSystem::load(fs)) m_lights = std::make_unique<LightSystem>(std::move(*lights));
-    else log::warn("world: {}; using fallback lighting", lights.error());
+    if (auto lights = LightSystem::load(fs))
+        m_lights = std::make_unique<LightSystem>(std::move(*lights));
+    else
+        log::warn("world: {}; using fallback lighting", lights.error());
     m_sky = std::make_unique<SkyRenderer>(device, m_uniforms, colorFormat, depthFormat);
     m_terrain = std::make_unique<TerrainRenderer>(device, m_textures, m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
@@ -80,13 +82,17 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, vk::Format col
     if (auto effects = GroundEffects::load(fs))
         m_details = std::make_unique<DetailDoodadRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
                                                            std::move(*effects), randomTable);
-    else log::warn("world: ground effect DBCs missing; no ground clutter");
+    else
+        log::warn("world: ground effect DBCs missing; no ground clutter");
     if (auto types = LiquidTypes::load(fs))
         m_liquids = std::make_unique<LiquidRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
                                                      std::move(*types));
-    else log::warn("world: LiquidType.dbc missing; no liquids");
-    if (auto chars = CharacterLibrary::load(fs)) m_characters = std::make_unique<CharacterLibrary>(std::move(*chars));
-    else log::warn("world: {}; no characters", chars.error());
+    else
+        log::warn("world: LiquidType.dbc missing; no liquids");
+    if (auto chars = CharacterLibrary::load(fs))
+        m_characters = std::make_unique<CharacterLibrary>(std::move(*chars));
+    else
+        log::warn("world: {}; no characters", chars.error());
 }
 
 World::~World() {
@@ -133,9 +139,12 @@ struct World::Streamer {
         Result r{tx, ty};
         const auto path = formats::adtPath(mapDirectory, tx, ty);
         auto bytes = fs.read(path);
-        if (!bytes) r.adt = std::unexpected(std::format("{} not found", path));
-        else if (auto adt = formats::parseAdt(*bytes, bigAlpha)) r.adt = std::move(*adt);
-        else r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
+        if (!bytes)
+            r.adt = std::unexpected(std::format("{} not found", path));
+        else if (auto adt = formats::parseAdt(*bytes, bigAlpha))
+            r.adt = std::move(*adt);
+        else
+            r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
         return r;
     }
 
@@ -161,7 +170,9 @@ private:
     // Reads every model, WMO group and texture the tile needs into the file system's prefetch
     // cache, so the main thread only parses and uploads them. Each path once per streamer.
     void prefetchModels(const formats::AdtFile& adt, std::stop_token stop) {
-        const auto once = [&](const std::string& path) { return !path.empty() && m_seen.insert(lowercase(path)).second; };
+        const auto once = [&](const std::string& path) {
+            return !path.empty() && m_seen.insert(lowercase(path)).second;
+        };
         const auto m2 = [&](const std::string& modelPath) {
             const auto path = formats::m2Path(modelPath);
             if (!once(path)) return;
@@ -292,7 +303,8 @@ std::optional<double> World::groundHeight(const glm::dvec3& position, double ste
     const double top = position.z + stepUp;
     std::optional<double> best;
     if (const auto h = terrainHeight(position.x, position.y); h && *h <= top) best = *h;
-    for (const auto floor : {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})})
+    for (const auto floor :
+         {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})})
         if (floor && (!best || *floor > *best)) best = floor;
     return best;
 }
@@ -328,7 +340,8 @@ void World::update(const glm::dvec3& position) {
     if (auto r = m_streamer->poll()) {
         const int key = tileKey(r->tx, r->ty);
         m_streamer->pending.erase(key);
-        if (!r->adt) log::warn("world: {}", r->adt.error());
+        if (!r->adt)
+            log::warn("world: {}", r->adt.error());
         else if (!m_tiles.contains(key) && wanted(r->tx, r->ty, position, m_streamDistance + kUnloadMargin)) {
             const auto t0 = std::chrono::steady_clock::now();
             addTile(r->tx, r->ty, *r->adt);
@@ -348,8 +361,7 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
     TileState tile;
     tile.heights.resize(256);
     for (const auto& c : adt.chunks)
-        if (c.indexX < 16 && c.indexY < 16)
-            tile.heights[c.indexY * 16 + c.indexX] = {c.position, c.heights, c.holes};
+        if (c.indexX < 16 && c.indexY < 16) tile.heights[c.indexY * 16 + c.indexX] = {c.position, c.heights, c.holes};
     for (const auto& p : adt.wmos)
         if (std::ranges::find(tile.wmoIds, p.uniqueId) == tile.wmoIds.end()) tile.wmoIds.push_back(p.uniqueId);
     for (const auto& p : adt.doodads)
@@ -365,7 +377,8 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
     if (m_liquids) {
         m_liquids->addTile(adt, tx, ty, uploader);
         for (const auto& l : wmos.liquids)
-            m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId, uploader);
+            m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId,
+                                    uploader);
     }
     uploader.flush();
     m_tiles.emplace(tileKey(tx, ty), std::move(tile));
@@ -421,7 +434,8 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);
     u.fogRange = glm::vec4(light.fogStart, light.fogEnd, 0, 0);
     for (int i = 0; i < 5; ++i)
-        u.sky[i] = glm::vec4(light.colors[static_cast<std::size_t>(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
+        u.sky[i] =
+            glm::vec4(light.colors[static_cast<std::size_t>(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
     u.sunColor = glm::vec4(light.color(LightColor::Sun), 0);
     u.sunHaloColor = glm::vec4(light.color(LightColor::SunHalo), 0);
     // Inside a WMO with no portal to the outside, the original draws no terrain, sky or outdoor
@@ -432,8 +446,9 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     const auto location = m_wmos->locate(camera.position - glm::dvec3(0.0, 0.0, kEyeHeight));
     const bool outdoor = !location.interior || location.outdoorVisible;
     if (outdoor != m_outdoor) {
-        log::debug("world: camera {} at ({:.1f}, {:.1f}, {:.1f})", outdoor ? "sees outdoors" : "is indoors, outdoors hidden",
-                   camera.position.x, camera.position.y, camera.position.z);
+        log::debug("world: camera {} at ({:.1f}, {:.1f}, {:.1f})",
+                   outdoor ? "sees outdoors" : "is indoors, outdoors hidden", camera.position.x, camera.position.y,
+                   camera.position.z);
         m_outdoor = outdoor;
     }
     if (!outdoor) {

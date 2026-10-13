@@ -20,8 +20,7 @@ using M2Quat = std::array<float, 4>; // x, y, z, w
 
 // An animated value (M2Track): per sequence, sorted key times (ms) and values. Tracks driven by a
 // global sequence (globalSequence >= 0) loop on that global duration instead of the sequence's.
-template <typename T>
-struct M2Track {
+template <typename T> struct M2Track {
     struct Keys {
         std::vector<std::uint32_t> times;
         std::vector<T> values;
@@ -109,9 +108,9 @@ struct M2Model {
     std::vector<M2Color> colors;
     std::vector<M2Track<float>> transparency; // "texture weights", fixed16 -> 0..1
     std::vector<M2TextureTransform> textureTransforms;
-    std::vector<std::int16_t> texCoordLookup;          // batch textureCoordComboIndex -> uv set (-1 = env map)
-    std::vector<std::int16_t> transparencyLookup;      // batch transparencyComboIndex -> transparency
-    std::vector<std::int16_t> textureTransformLookup;  // batch textureTransformComboIndex -> transform (-1 none)
+    std::vector<std::int16_t> texCoordLookup;         // batch textureCoordComboIndex -> uv set (-1 = env map)
+    std::vector<std::int16_t> transparencyLookup;     // batch transparencyComboIndex -> transparency
+    std::vector<std::int16_t> textureTransformLookup; // batch textureTransformComboIndex -> transform (-1 none)
 
     // Index of the sequence that holds `sequence`'s data, following the 0x40 alias chain.
     std::size_t dataSequence(std::size_t sequence) const;

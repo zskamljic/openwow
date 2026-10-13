@@ -24,9 +24,9 @@ namespace ow::world {
 
 enum class SamplerMode : std::uint8_t {
     Repeat = 0,
-    ClampS = 1,  // clamp U, repeat V
-    ClampT = 2,  // repeat U, clamp V
-    Clamp = 3,   // clamp both
+    ClampS = 1, // clamp U, repeat V
+    ClampT = 2, // repeat U, clamp V
+    Clamp = 3,  // clamp both
 };
 
 class TextureCache {
@@ -61,8 +61,8 @@ private:
     vk::raii::DescriptorSetLayout m_layout{nullptr};
     vk::raii::DescriptorPool m_pool{nullptr};
     vk::raii::DescriptorSet m_set{nullptr};
-    std::unordered_map<std::string, std::unique_ptr<gx::Image>> m_images;     // key: lower-case path
-    std::unordered_map<std::string, std::uint32_t> m_slots;                   // key: path + '|' + mode
+    std::unordered_map<std::string, std::unique_ptr<gx::Image>> m_images; // key: lower-case path
+    std::unordered_map<std::string, std::uint32_t> m_slots;               // key: path + '|' + mode
     std::uint32_t m_nextSlot = 0;
 };
 

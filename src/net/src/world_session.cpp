@@ -42,13 +42,29 @@ HeaderCrypt::HeaderCrypt(const SessionKey& key)
 
 std::vector<AddonInfo> defaultAddons() {
     std::vector<AddonInfo> out;
-    for (const char* name :
-         {"Blizzard_AchievementUI", "Blizzard_ArenaUI", "Blizzard_AuctionUI", "Blizzard_BarbershopUI",
-          "Blizzard_BattlefieldMinimap", "Blizzard_BindingUI", "Blizzard_Calendar", "Blizzard_CombatLog",
-          "Blizzard_CombatText", "Blizzard_DebugTools", "Blizzard_GMChatUI", "Blizzard_GMSurveyUI",
-          "Blizzard_GlyphUI", "Blizzard_GuildBankUI", "Blizzard_InspectUI", "Blizzard_ItemSocketingUI",
-          "Blizzard_MacroUI", "Blizzard_RaidUI", "Blizzard_TalentUI", "Blizzard_TimeManager", "Blizzard_TokenUI",
-          "Blizzard_TradeSkillUI", "Blizzard_TrainerUI"}) {
+    for (const char* name : {"Blizzard_AchievementUI",
+                             "Blizzard_ArenaUI",
+                             "Blizzard_AuctionUI",
+                             "Blizzard_BarbershopUI",
+                             "Blizzard_BattlefieldMinimap",
+                             "Blizzard_BindingUI",
+                             "Blizzard_Calendar",
+                             "Blizzard_CombatLog",
+                             "Blizzard_CombatText",
+                             "Blizzard_DebugTools",
+                             "Blizzard_GMChatUI",
+                             "Blizzard_GMSurveyUI",
+                             "Blizzard_GlyphUI",
+                             "Blizzard_GuildBankUI",
+                             "Blizzard_InspectUI",
+                             "Blizzard_ItemSocketingUI",
+                             "Blizzard_MacroUI",
+                             "Blizzard_RaidUI",
+                             "Blizzard_TalentUI",
+                             "Blizzard_TimeManager",
+                             "Blizzard_TokenUI",
+                             "Blizzard_TradeSkillUI",
+                             "Blizzard_TrainerUI"}) {
         out.push_back({name});
     }
     return out;
@@ -138,9 +154,9 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     ByteWriter auth;
     auth.put(options.build).put(std::uint32_t{0}); // build, login server id
     auth.cstring(account);
-    auth.put(std::uint32_t{0}).bytes(clientSeed);  // login server type, client seed
+    auth.put(std::uint32_t{0}).bytes(clientSeed);                          // login server type, client seed
     auth.put(std::uint32_t{0}).put(std::uint32_t{0}).put(options.realmId); // region, battlegroup, realm
-    auth.put(std::uint64_t{0});                    // DoS response
+    auth.put(std::uint64_t{0});                                            // DoS response
     auth.bytes(digest);
     auto addonInfo = encodeAddonInfo(options.addons);
     if (!addonInfo) return std::unexpected(addonInfo.error());

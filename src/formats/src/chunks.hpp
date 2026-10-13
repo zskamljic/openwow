@@ -23,8 +23,7 @@ struct Chunk {
     std::size_t offset; // of the 8-byte header within the parent
 };
 
-template <typename T>
-T read(std::span<const std::uint8_t> d, std::size_t off) {
+template <typename T> T read(std::span<const std::uint8_t> d, std::size_t off) {
     T v{};
     if (off + sizeof(T) <= d.size()) std::memcpy(&v, d.data() + off, sizeof(T));
     return v;

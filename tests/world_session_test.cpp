@@ -137,7 +137,7 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
         clientReadyFuture.wait(); // let the client observe a clean timeout first
         auto charEnum = serverRecv(conn.fd, &decrypt);
         if (!charEnum || charEnum->opcode != 0x037 || !charEnum->body.empty()) return "bad encrypted CMSG_CHAR_ENUM";
-        serverSend(conn.fd, &encrypt, 0x1F6, bigPayload);              // large (5-byte) header
+        serverSend(conn.fd, &encrypt, 0x1F6, bigPayload);                   // large (5-byte) header
         serverSend(conn.fd, &encrypt, 0x03B, std::vector<std::uint8_t>{0}); // small after large
         return {};
     });

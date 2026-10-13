@@ -63,9 +63,12 @@ SplineInfo readSpline(ByteReader& r) {
     constexpr std::uint32_t kFinalPoint = 0x00008000, kFinalTarget = 0x00010000, kFinalAngle = 0x00020000;
     SplineInfo s;
     s.flags = r.getOr<std::uint32_t>(0);
-    if (s.flags & kFinalAngle) s.finalAngle = r.getOr<float>(0);
-    else if (s.flags & kFinalTarget) s.finalTarget = r.getOr<std::uint64_t>(0);
-    else if (s.flags & kFinalPoint) s.finalPoint = readVec3(r);
+    if (s.flags & kFinalAngle)
+        s.finalAngle = r.getOr<float>(0);
+    else if (s.flags & kFinalTarget)
+        s.finalTarget = r.getOr<std::uint64_t>(0);
+    else if (s.flags & kFinalPoint)
+        s.finalPoint = readVec3(r);
     s.timePassed = r.getOr<std::uint32_t>(0);
     s.duration = r.getOr<std::uint32_t>(0);
     s.id = r.getOr<std::uint32_t>(0);
@@ -172,7 +175,8 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span
         blocks.push_back(std::move(b));
     }
     if (!r.ok()) return std::unexpected("truncated update object");
-    if (r.remaining() != 0) return std::unexpected(std::format("{} trailing bytes after {} blocks", r.remaining(), count));
+    if (r.remaining() != 0)
+        return std::unexpected(std::format("{} trailing bytes after {} blocks", r.remaining(), count));
     return blocks;
 }
 

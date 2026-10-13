@@ -21,8 +21,7 @@ bool fits(std::span<const std::uint8_t> d, Array a, std::size_t elementSize) {
     return static_cast<std::uint64_t>(a.offset) + static_cast<std::uint64_t>(a.count) * elementSize <= d.size();
 }
 
-template <typename T>
-std::vector<T> readArray(std::span<const std::uint8_t> d, Array a) {
+template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, Array a) {
     std::vector<T> out;
     if (!fits(d, a, sizeof(T))) return out;
     out.resize(a.count);
@@ -35,9 +34,7 @@ M2Vec3 readVec3(std::span<const std::uint8_t> d, std::size_t o) {
 }
 
 // Compressed quaternion component: i16 mapped to [-1, 1] (wowdev "M2CompQuat").
-float decompress(std::int16_t v) {
-    return static_cast<float>(v < 0 ? v + 32768 : v - 32767) / 32767.0f;
-}
+float decompress(std::int16_t v) { return static_cast<float>(v < 0 ? v + 32768 : v - 32767) / 32767.0f; }
 
 constexpr std::uint32_t kSequenceInM2 = 0x20;
 constexpr std::uint32_t kSequenceAlias = 0x40;
@@ -156,13 +153,15 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         tracks.vec3(o, m.colors[i].color);
         tracks.fixed16(o + 20, m.colors[i].alpha);
     }
-    for (std::size_t i = 0; i < transparency.count; ++i) tracks.fixed16(transparency.offset + i * 20, m.transparency[i]);
+    for (std::size_t i = 0; i < transparency.count; ++i)
+        tracks.fixed16(transparency.offset + i * 20, m.transparency[i]);
     for (std::size_t i = 0; i < transforms.count; ++i) {
         const std::size_t o = transforms.offset + i * 60;
         auto& t = m.textureTransforms[i];
         tracks.vec3(o, t.translation);
         tracks(o + 20, t.rotation, 16, [](auto src, std::size_t q) {
-            return M2Quat{read<float>(src, q), read<float>(src, q + 4), read<float>(src, q + 8), read<float>(src, q + 12)};
+            return M2Quat{read<float>(src, q), read<float>(src, q + 4), read<float>(src, q + 8),
+                          read<float>(src, q + 12)};
         });
         tracks.vec3(o + 40, t.scale);
     }
@@ -174,8 +173,8 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
 
 std::size_t M2Model::dataSequence(std::size_t sequence) const {
     // orig: CM2Shared sequence load @ 0x83DA10 follows the same chain to pick the .anim file.
-    for (std::size_t guard = 0; sequence < sequences.size() && (sequences[sequence].flags & kSequenceAlias) != 0 &&
-                                guard < sequences.size();
+    for (std::size_t guard = 0;
+         sequence < sequences.size() && (sequences[sequence].flags & kSequenceAlias) != 0 && guard < sequences.size();
          ++guard)
         sequence = sequences[sequence].aliasNext;
     return sequence;
@@ -204,8 +203,7 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     if (m.version != 264) return std::unexpected(std::format("unsupported M2 version {}", m.version));
 
     const auto name = arrayAt(d, 0x08);
-    if (fits(d, name, 1) && name.count > 0)
-        m.name = stringAt(d.subspan(name.offset, name.count), 0);
+    if (fits(d, name, 1) && name.count > 0) m.name = stringAt(d.subspan(name.offset, name.count), 0);
     m.globalFlags = read<std::uint32_t>(d, 0x10);
 
     const auto vertices = arrayAt(d, 0x3C);
@@ -252,7 +250,8 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     {
         const auto idx = arrayAt(d, 0xD8), pos = arrayAt(d, 0xE0);
         if (fits(d, pos, 12)) {
-            for (std::uint32_t i = 0; i < pos.count; ++i) m.collisionPositions.push_back(readVec3(d, pos.offset + i * 12));
+            for (std::uint32_t i = 0; i < pos.count; ++i)
+                m.collisionPositions.push_back(readVec3(d, pos.offset + i * 12));
             const auto raw = readArray<std::uint16_t>(d, idx);
             for (std::size_t i = 0; i + 2 < raw.size(); i += 3) // drop triangles with out-of-range indices
                 if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)

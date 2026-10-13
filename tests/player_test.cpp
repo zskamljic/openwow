@@ -81,7 +81,8 @@ TEST_CASE("player: running, walking backwards, turning") {
     in = {};
     in.backward = true;
     run(pc, in, ground, 1.0f);
-    CHECK(pc.position().x == doctest::Approx(PlayerController::kRunSpeed - PlayerController::kBackwardSpeed).epsilon(0.01));
+    CHECK(pc.position().x ==
+          doctest::Approx(PlayerController::kRunSpeed - PlayerController::kBackwardSpeed).epsilon(0.01));
     CHECK(pc.animation() == anim::kWalkBackwards);
 
     in = {};
@@ -163,7 +164,9 @@ TEST_CASE("player: a jump into rising terrain lands on it instead of falling ben
 
     PlayerController falls({0.0, 0.0, 0.0}, 0.0f);
     PlayerController lands({0.0, 0.0, 0.0}, 0.0f);
-    const PlayerController::TerrainFn terrain = [&](double x, double y) -> std::optional<double> { return terrainAt(x, y); };
+    const PlayerController::TerrainFn terrain = [&](double x, double y) -> std::optional<double> {
+        return terrainAt(x, y);
+    };
     for (int i = 0; i < 300; ++i) { // 5 s
         falls.update(1.0f / 60.0f, in, ground);
         lands.update(1.0f / 60.0f, in, ground, terrain);
@@ -174,7 +177,9 @@ TEST_CASE("player: a jump into rising terrain lands on it instead of falling ben
 
     // Below the terrain (a cave under it) the guard does nothing.
     PlayerController cave({5.0, 0.0, -20.0}, 0.0f);
-    const PlayerController::GroundFn caveFloor = [](const glm::dvec3&, double) -> std::optional<double> { return -20.0; };
+    const PlayerController::GroundFn caveFloor = [](const glm::dvec3&, double) -> std::optional<double> {
+        return -20.0;
+    };
     in.jump = false;
     for (int i = 0; i < 60; ++i) cave.update(1.0f / 60.0f, in, caveFloor, terrain);
     CHECK(cave.position().z == doctest::Approx(-20.0));

@@ -102,7 +102,8 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     if (!r.ok() || gLen != 1 || nLen != 32)
         return std::unexpected(AuthError{"malformed challenge (unexpected g/N sizes)", {}});
     if (securityFlags != 0)
-        return std::unexpected(AuthError{std::format("unsupported security flags {:#x} (PIN/matrix/token)", securityFlags), {}});
+        return std::unexpected(
+            AuthError{std::format("unsupported security flags {:#x} (PIN/matrix/token)", securityFlags), {}});
 
     // --- AUTH_LOGON_PROOF -----------------------------------------------------
     auto proof = srp6ClientProof(user, password, challenge);
@@ -110,9 +111,10 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
 
     ByteWriter p;
     p.put(kLogonProof).bytes(proof->A).bytes(proof->M1);
-    p.bytes(std::array<std::uint8_t, 20>{}); // CRC/version hash: TODO(re) compute like the client (docs/protocol/auth.md)
-    p.put(std::uint8_t{0});                   // number of keys
-    p.put(std::uint8_t{0});                   // security flags
+    p.bytes(
+        std::array<std::uint8_t, 20>{}); // CRC/version hash: TODO(re) compute like the client (docs/protocol/auth.md)
+    p.put(std::uint8_t{0});              // number of keys
+    p.put(std::uint8_t{0});              // security flags
     if (auto s = stream->sendAll(p.data()); !s) return std::unexpected(ioError("send proof", s.error()));
 
     auto proofHead = stream->recvExact(2); // cmd, result

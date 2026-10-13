@@ -10,12 +10,12 @@ using namespace ow::world;
 TEST_CASE("character: geoset selection") {
     auto g = GeosetSelection::naked();
     g.hair = 11;
-    CHECK(g.visible(0));     // body
-    CHECK(g.visible(11));    // hair style
+    CHECK(g.visible(0));  // body
+    CHECK(g.visible(11)); // hair style
     CHECK_FALSE(g.visible(5));
-    CHECK(g.visible(401));   // bare hands
+    CHECK(g.visible(401)); // bare hands
     CHECK_FALSE(g.visible(402));
-    CHECK(g.visible(702));   // ears
+    CHECK(g.visible(702)); // ears
     CHECK_FALSE(g.visible(701));
     CHECK(g.visible(1301));
     CHECK_FALSE(g.visible(1703)); // no eye glow

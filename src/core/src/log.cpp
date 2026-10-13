@@ -2,8 +2,8 @@
 
 #include <atomic>
 #include <cstdio>
-#include <print>
 #include <mutex>
+#include <print>
 
 namespace ow::log {
 namespace {
@@ -15,8 +15,8 @@ const char* levelTag(Level level) {
     switch (level) {
     case Level::Trace: return "TRACE";
     case Level::Debug: return "DEBUG";
-    case Level::Info:  return "INFO ";
-    case Level::Warn:  return "WARN ";
+    case Level::Info: return "INFO ";
+    case Level::Warn: return "WARN ";
     case Level::Error: return "ERROR";
     }
     return "?????";

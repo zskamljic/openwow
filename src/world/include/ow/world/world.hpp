@@ -40,15 +40,15 @@ struct CharacterLook;
 // Matches the `Scene` uniform block in src/world/shaders/scene.glsl (std140).
 struct SceneUniformData {
     glm::mat4 viewProj;
-    glm::mat4 invViewProj;    // for the sky pass (camera-relative, so no translation)
-    glm::vec4 sunDirection;   // towards the sun
-    glm::vec4 directColor;    // LightIntBand 0
-    glm::vec4 ambientColor;   // LightIntBand 1
-    glm::vec4 fogColor;       // LightIntBand 7
-    glm::vec4 fogRange;       // x start, y end (yards)
-    glm::vec4 sky[5];         // top, middle, band1, band2, smog (LightIntBand 2..6)
-    glm::vec4 sunColor;       // LightIntBand 9
-    glm::vec4 sunHaloColor;   // LightIntBand 10
+    glm::mat4 invViewProj;  // for the sky pass (camera-relative, so no translation)
+    glm::vec4 sunDirection; // towards the sun
+    glm::vec4 directColor;  // LightIntBand 0
+    glm::vec4 ambientColor; // LightIntBand 1
+    glm::vec4 fogColor;     // LightIntBand 7
+    glm::vec4 fogRange;     // x start, y end (yards)
+    glm::vec4 sky[5];       // top, middle, band1, band2, smog (LightIntBand 2..6)
+    glm::vec4 sunColor;     // LightIntBand 9
+    glm::vec4 sunHaloColor; // LightIntBand 10
 };
 
 class FrameUniforms {
@@ -140,17 +140,17 @@ private:
     std::unique_ptr<WmoRenderer> m_wmos;
     std::unique_ptr<M2Renderer> m_m2s;
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
-    std::unique_ptr<LiquidRenderer> m_liquids;        // null when LiquidType.dbc is missing
+    std::unique_ptr<LiquidRenderer> m_liquids;       // null when LiquidType.dbc is missing
     std::unique_ptr<CharacterLibrary> m_characters;
-    bool m_outdoor = true;                            // last frame's indoor culling state (for logging)
+    bool m_outdoor = true; // last frame's indoor culling state (for logging)
 
     // Streaming state.
     std::string m_mapDirectory;
     std::unique_ptr<formats::WdtFile> m_wdt;
     double m_streamDistance = formats::kTileSize;
-    std::map<int, TileState> m_tiles;                         // loaded, by tileKey
+    std::map<int, TileState> m_tiles;                           // loaded, by tileKey
     std::unordered_map<std::uint32_t, int> m_wmoRefs, m_m2Refs; // tiles listing each placement
-    std::unique_ptr<Streamer> m_streamer;                     // declared last: its thread stops first
+    std::unique_ptr<Streamer> m_streamer;                       // declared last: its thread stops first
 };
 
 } // namespace ow::world

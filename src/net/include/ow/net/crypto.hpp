@@ -25,8 +25,8 @@ void randomBytes(std::span<std::uint8_t> out);
 class Rc4 {
 public:
     explicit Rc4(std::span<const std::uint8_t> key);
-    void apply(std::span<std::uint8_t> data);   // encrypt == decrypt
-    void discard(std::size_t n);                 // advance the keystream (RC4-drop)
+    void apply(std::span<std::uint8_t> data); // encrypt == decrypt
+    void discard(std::size_t n);              // advance the keystream (RC4-drop)
 
 private:
     std::array<std::uint8_t, 256> m_s{};

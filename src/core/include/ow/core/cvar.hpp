@@ -20,9 +20,9 @@
 #include <functional>
 #include <map>
 #include <span>
-#include <utility>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ow::core {
@@ -74,9 +74,7 @@ using CVarCallback = std::function<bool(CVar& var, std::string_view value, void*
 class CVar {
 public:
     CVar(std::string name, std::string description, CVarType type, std::uint32_t flags)
-        : m_name(std::move(name)),
-          m_description(std::move(description)),
-          m_type(type),
+        : m_name(std::move(name)), m_description(std::move(description)), m_type(type),
           m_flags(flags | kCVarRegistered) {}
 
     [[nodiscard]] std::string_view name() const noexcept { return m_name; }
@@ -87,9 +85,7 @@ public:
     [[nodiscard]] bool registered() const noexcept { return (m_flags & kCVarRegistered) != 0; }
     [[nodiscard]] bool noSave() const noexcept { return (m_flags & kCVarNoSave) != 0; }
     [[nodiscard]] bool hidden() const noexcept { return (m_flags & kCVarHidden) != 0; }
-    [[nodiscard]] std::uint32_t saveGroup() const noexcept {
-        return (m_flags & kCVarGroupMask) >> kCVarGroupShift;
-    }
+    [[nodiscard]] std::uint32_t saveGroup() const noexcept { return (m_flags & kCVarGroupMask) >> kCVarGroupShift; }
 
     // The original's filter in ConsoleVar_WalkForSave, expressed once:
     // registered, bit 31 clear, and the save group must match the file being written.
@@ -113,9 +109,7 @@ public:
         return !m_callback || m_callback(const_cast<CVar&>(*this), value, m_userData);
     }
     // Re-registration replaces only the save group, orig: `flags & 0xffffffcf | arg3`.
-    void reRegister(std::uint32_t flags) noexcept {
-        m_flags = (m_flags & ~kCVarGroupMask) | (flags & kCVarGroupMask);
-    }
+    void reRegister(std::uint32_t flags) noexcept { m_flags = (m_flags & ~kCVarGroupMask) | (flags & kCVarGroupMask); }
 
 private:
     std::string m_name;
@@ -157,8 +151,7 @@ public:
 
     // Mirrors ConsoleVar_WalkForSave: visits the registered, saveable cvars of one group in
     // registration order.
-    void forEachInGroup(std::uint32_t group, std::uint32_t exclude,
-                        const std::function<void(CVar&)>& fn);
+    void forEachInGroup(std::uint32_t group, std::uint32_t exclude, const std::function<void(CVar&)>& fn);
 
     // Dirty flag, DAT_00ca19f8. The original only rewrites the file when it is set.
     [[nodiscard]] bool dirty() const noexcept { return m_dirty; }
@@ -179,12 +172,11 @@ public:
 
     // Parses one WTF line, `SET name "value"`. Exposed for tests and for callers with their own
     // file source.
-    static std::expected<std::pair<std::string, std::string>, std::string> parseLine(
-        std::string_view line);
+    static std::expected<std::pair<std::string, std::string>, std::string> parseLine(std::string_view line);
 
 private:
-    std::map<std::string, CVar, std::less<>> m_vars;   // by name, for lookup
-    std::vector<CVar*> m_order;                        // registration order, for writing
+    std::map<std::string, CVar, std::less<>> m_vars; // by name, for lookup
+    std::vector<CVar*> m_order;                      // registration order, for writing
     bool m_dirty = false;
 };
 

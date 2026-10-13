@@ -14,8 +14,7 @@ namespace {
 constexpr std::uint32_t kBuildTimestamp = 0x4C2452FE; // 3.3.5a (12340) PE header TimeDateStamp
 constexpr std::uint32_t kTableVa = 0x009F1700;
 
-template <typename T>
-std::optional<T> readAt(std::span<const char> bytes, std::size_t offset) {
+template <typename T> std::optional<T> readAt(std::span<const char> bytes, std::size_t offset) {
     if (offset + sizeof(T) > bytes.size()) return std::nullopt;
     T value;
     std::memcpy(&value, bytes.data() + offset, sizeof(T));

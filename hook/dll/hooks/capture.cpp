@@ -10,8 +10,8 @@
 #include "hooks.hpp"
 #include "log.hpp"
 
-#include <windows.h>
 #include <d3d9.h>
+#include <windows.h>
 
 #include <cstdio>
 #include <fstream>
@@ -26,14 +26,12 @@ namespace {
 constexpr const char* kRequestFile = "ow-capture.req";
 constexpr int kPresentIndex = 17; // IDirect3DDevice9 vtable slot of Present
 
-template <typename T>
-struct ComRelease {
+template <typename T> struct ComRelease {
     void operator()(T* p) const {
         if (p) p->Release();
     }
 };
-template <typename T>
-using ComPtr = std::unique_ptr<T, ComRelease<T>>;
+template <typename T> using ComPtr = std::unique_ptr<T, ComRelease<T>>;
 
 struct WindowDestroyer {
     void operator()(HWND h) const { DestroyWindow(h); }
@@ -58,8 +56,8 @@ bool saveBackBuffer(IDirect3DDevice9* device, const std::string& path) {
     ComPtr<IDirect3DSurface9> resolved;
     IDirect3DSurface9* source = backBuffer.get();
     if (desc.MultiSampleType != D3DMULTISAMPLE_NONE) {
-        if (FAILED(device->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE,
-                                              &raw, nullptr)))
+        if (FAILED(device->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &raw,
+                                              nullptr)))
             return false;
         resolved.reset(raw);
         if (FAILED(device->StretchRect(backBuffer.get(), nullptr, resolved.get(), nullptr, D3DTEXF_NONE))) return false;
@@ -113,8 +111,8 @@ HRESULT WINAPI present(IDirect3DDevice9* device, const RECT* src, const RECT* ds
 bool installCaptureHooks() {
     std::remove(kRequestFile);
     HMODULE d3d9 = LoadLibraryW(L"d3d9.dll"); // imported by Wow.exe anyway; stays loaded
-    auto create = reinterpret_cast<IDirect3D9*(WINAPI*)(UINT)>(
-        reinterpret_cast<void*>(GetProcAddress(d3d9, "Direct3DCreate9")));
+    auto create =
+        reinterpret_cast<IDirect3D9*(WINAPI*)(UINT)>(reinterpret_cast<void*>(GetProcAddress(d3d9, "Direct3DCreate9")));
     if (!create) {
         log::print("capture: Direct3DCreate9 not found");
         return false;
@@ -127,8 +125,8 @@ bool installCaptureHooks() {
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = L"openwow-hook-dummy";
     RegisterClassW(&wc);
-    std::unique_ptr<std::remove_pointer_t<HWND>, WindowDestroyer> window(
-        CreateWindowW(wc.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr, wc.hInstance, nullptr));
+    std::unique_ptr<std::remove_pointer_t<HWND>, WindowDestroyer> window(CreateWindowW(
+        wc.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr, wc.hInstance, nullptr));
 
     D3DPRESENT_PARAMETERS pp{};
     pp.Windowed = TRUE;
@@ -137,7 +135,8 @@ bool installCaptureHooks() {
     pp.BackBufferFormat = D3DFMT_UNKNOWN;
     IDirect3DDevice9* raw = nullptr;
     if (FAILED(d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window.get(),
-                                 D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_DISABLE_DRIVER_MANAGEMENT, &pp, &raw))) {
+                                 D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_DISABLE_DRIVER_MANAGEMENT, &pp,
+                                 &raw))) {
         log::print("capture: dummy device creation failed");
         return false;
     }

@@ -68,8 +68,7 @@ TEST_CASE("lua: the vendored interpreter is stock Lua 5.1.5 and works") {
     // Lua 5.1 does accept hex integer literals (read_numeral in llex.c handles 0x), so the bit
     // tests can be written the way anyone would actually write them. My first draft assumed
     // otherwise and rewrote every literal in decimal; that assumption was wrong.
-    CHECK(fx.evalString("return loadstring('return 0xFF') and 'accepted' or 'rejected'") ==
-          "accepted");
+    CHECK(fx.evalString("return loadstring('return 0xFF') and 'accepted' or 'rejected'") == "accepted");
     CHECK(fx.eval("return 0xFF") == 255.0);
 }
 
@@ -138,8 +137,8 @@ TEST_CASE("bit: mod falls back to the reciprocal instead of erroring") {
 
 TEST_CASE("bit: arguments are coerced from Lua numbers") {
     LuaFixture fx;
-    CHECK(fx.eval("return bit.band('12', 0xFF)") == 12.0);       // numeric string
-    CHECK(fx.eval("return bit.bor(3.7, 1)") == 3.0);            // rounds to nearest
+    CHECK(fx.eval("return bit.band('12', 0xFF)") == 12.0); // numeric string
+    CHECK(fx.eval("return bit.bor(3.7, 1)") == 3.0);       // rounds to nearest
     CHECK(fx.eval("return bit.band(true and 255 or 0, 15)") == 0x0F);
     // Out-of-range values are truncated to 32 bits.
     CHECK(fx.eval("return bit.band(0x1FF, 0xFF)") == 0xFF);

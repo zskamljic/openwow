@@ -44,7 +44,8 @@ std::expected<std::vector<CharacterInfo>, std::string> parseCharEnum(std::span<c
         out.push_back(std::move(c));
     }
     if (!r.ok()) return std::unexpected("truncated SMSG_CHAR_ENUM");
-    if (r.remaining() != 0) return std::unexpected(std::format("{} unexpected trailing bytes in SMSG_CHAR_ENUM", r.remaining()));
+    if (r.remaining() != 0)
+        return std::unexpected(std::format("{} unexpected trailing bytes in SMSG_CHAR_ENUM", r.remaining()));
     return out;
 }
 

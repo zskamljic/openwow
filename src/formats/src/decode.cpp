@@ -29,31 +29,21 @@ Palette readPaletteRgba(std::span<const std::uint8_t> raw) {
 // Alpha bits per pixel -> bytes of alpha data following the indices.
 std::size_t alphaPlaneSize(const BlpFile& blp, std::size_t pixels) {
     switch (blp.alphaBits()) {
-    case 0:
-        return 0;
-    case 1:
-        return (pixels + 7) / 8;
-    case 4:
-        return (pixels + 1) / 2;
-    case 8:
-        return pixels;
-    default:
-        return 0;
+    case 0: return 0;
+    case 1: return (pixels + 7) / 8;
+    case 4: return (pixels + 1) / 2;
+    case 8: return pixels;
+    default: return 0;
     }
 }
 
 std::uint8_t readAlpha(const std::span<const std::uint8_t>& plane, std::size_t index, std::uint8_t bits) {
     switch (bits) {
-    case 0:
-        return 255;
-    case 1:
-        return ((plane[index / 8] >> (index % 8)) & 1) ? 255 : 0;
-    case 4:
-        return static_cast<std::uint8_t>((index % 2 ? plane[index / 2] >> 4 : plane[index / 2] & 0x0F) * 17);
-    case 8:
-        return plane[index];
-    default:
-        return 255;
+    case 0: return 255;
+    case 1: return ((plane[index / 8] >> (index % 8)) & 1) ? 255 : 0;
+    case 4: return static_cast<std::uint8_t>((index % 2 ? plane[index / 2] >> 4 : plane[index / 2] & 0x0F) * 17);
+    case 8: return plane[index];
+    default: return 255;
     }
 }
 
@@ -146,12 +136,9 @@ std::expected<Image, BlpError> decodeMip(const BlpFile& blp, std::size_t level) 
         return decodePalette(blp, level, palette);
     }
     case BlpEncoding::Bgra:
-    case BlpEncoding::BgraDup:
-        return decodeBgra(blp, level);
-    case BlpEncoding::Dxt:
-        return decodeDxt(blp, level);
-    case BlpEncoding::Jpeg:
-        return std::unexpected(BlpError::UnsupportedEncoding);
+    case BlpEncoding::BgraDup: return decodeBgra(blp, level);
+    case BlpEncoding::Dxt: return decodeDxt(blp, level);
+    case BlpEncoding::Jpeg: return std::unexpected(BlpError::UnsupportedEncoding);
     }
     return std::unexpected(BlpError::UnsupportedEncoding);
 }

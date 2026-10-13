@@ -2,8 +2,8 @@
 
 #include <bit>
 #include <chrono>
-#include <ctime>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <regex>
@@ -18,8 +18,7 @@ class Reader {
 public:
     explicit Reader(std::span<const std::uint8_t> data) : m_data(data) {}
 
-    template <typename T>
-    bool read(T& out) {
+    template <typename T> bool read(T& out) {
         if (m_data.size() - m_pos < sizeof(T)) return false;
         std::memcpy(&out, m_data.data() + m_pos, sizeof(T));
         m_pos += sizeof(T);
@@ -42,8 +41,7 @@ private:
     std::size_t m_pos = 0;
 };
 
-template <typename T>
-void put(std::vector<std::uint8_t>& out, T value) {
+template <typename T> void put(std::vector<std::uint8_t>& out, T value) {
     const auto* p = reinterpret_cast<const std::uint8_t*>(&value);
     out.insert(out.end(), p, p + sizeof(T));
 }
@@ -131,8 +129,8 @@ std::expected<CaptureFileWriter, std::string> CaptureFileWriter::create(const st
 
 void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
     std::vector<std::uint8_t> record;
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
-                                                                          m_impl->start);
+    const auto ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_impl->start);
     put(record, std::to_underlying(direction));
     record.insert(record.end(), 3, 0);
     put(record, static_cast<std::uint32_t>(ms.count()));

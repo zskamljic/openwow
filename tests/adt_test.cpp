@@ -132,7 +132,8 @@ TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test:
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
     auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
-    const auto it = std::ranges::find_if(adt->wmos, [](const AdtWmoPlacement& p) { return p.model.contains("NSABBEY"); });
+    const auto it =
+        std::ranges::find_if(adt->wmos, [](const AdtWmoPlacement& p) { return p.model.contains("NSABBEY"); });
     REQUIRE(it != adt->wmos.end());
     CHECK(it->uniqueId == 10286);
 
@@ -148,7 +149,8 @@ TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test:
         REQUIRE_MESSAGE(bytes.has_value(), wmoGroupPath(it->model, i));
         auto group = parseWmoGroup(*bytes);
         REQUIRE_MESSAGE(group.has_value(), wmoGroupPath(it->model, i), ": ", (group ? "" : group.error()));
-        CHECK(group->batches.size() == std::size_t(group->transBatchCount) + group->intBatchCount + group->extBatchCount);
+        CHECK(group->batches.size() ==
+              std::size_t(group->transBatchCount) + group->intBatchCount + group->extBatchCount);
         for (const auto& b : group->batches) CHECK(b.material < root->materials.size());
     }
 }

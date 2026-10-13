@@ -47,8 +47,7 @@ public:
     }
 
     // Overwrites an already written value at `offset` (for size fields).
-    template <typename T>
-    void patch(std::size_t offset, T value) {
+    template <typename T> void patch(std::size_t offset, T value) {
         std::memcpy(m_data.data() + offset, &value, sizeof(T));
     }
 
@@ -76,10 +75,7 @@ public:
         return value;
     }
 
-    template <typename T>
-    T getOr(T fallback) {
-        return get<T>().value_or(fallback);
-    }
+    template <typename T> T getOr(T fallback) { return get<T>().value_or(fallback); }
 
     std::optional<std::span<const std::uint8_t>> bytes(std::size_t n) {
         if (!need(n)) return std::nullopt;
@@ -88,8 +84,7 @@ public:
         return out;
     }
 
-    template <std::size_t N>
-    bool copyTo(std::array<std::uint8_t, N>& out) {
+    template <std::size_t N> bool copyTo(std::array<std::uint8_t, N>& out) {
         auto b = bytes(N);
         if (!b) return false;
         std::memcpy(out.data(), b->data(), N);

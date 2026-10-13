@@ -101,15 +101,15 @@ void Renderer::recreateSwapchain() {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     m_device->device().waitIdle();
-    auto next = std::make_unique<Swapchain>(*m_device, vk::Extent2D{static_cast<std::uint32_t>(w),
-                                                                    static_cast<std::uint32_t>(h)},
+    auto next = std::make_unique<Swapchain>(*m_device,
+                                            vk::Extent2D{static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h)},
                                             m_options.vsync, m_swapchain.get());
     m_swapchain = std::move(next);
     m_depth = std::make_unique<Image>(*m_device, ImageDesc{.format = kDepthFormat,
-                                                          .width = m_swapchain->extent().width,
-                                                          .height = m_swapchain->extent().height,
-                                                          .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
-                                                          .aspect = vk::ImageAspectFlagBits::eDepth});
+                                                           .width = m_swapchain->extent().width,
+                                                           .height = m_swapchain->extent().height,
+                                                           .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                                                           .aspect = vk::ImageAspectFlagBits::eDepth});
     m_renderFinished.clear();
     for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
         m_renderFinished.emplace_back(m_device->device(), vk::SemaphoreCreateInfo{});
@@ -124,17 +124,18 @@ void Renderer::createPipeline() {
     vk::raii::ShaderModule frag(dev, {.codeSize = sizeof(kTriangleFrag), .pCode = kTriangleFrag});
     const std::array stages = {
         vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
+        vk::PipelineShaderStageCreateInfo{
+            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
     };
-    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex, .offset = 0, .size = sizeof(float)};
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eVertex, .offset = 0, .size = sizeof(float)};
     m_pipelineLayout = vk::raii::PipelineLayout(dev, {.pushConstantRangeCount = 1, .pPushConstantRanges = &push});
 
     const vk::PipelineVertexInputStateCreateInfo vertexInput{};
     const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
     const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
-    const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
-                                                          .cullMode = vk::CullModeFlagBits::eNone,
-                                                          .lineWidth = 1.0f};
+    const vk::PipelineRasterizationStateCreateInfo raster{
+        .polygonMode = vk::PolygonMode::eFill, .cullMode = vk::CullModeFlagBits::eNone, .lineWidth = 1.0f};
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
     const vk::PipelineColorBlendAttachmentState blendAttachment{
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
@@ -144,9 +145,8 @@ void Renderer::createPipeline() {
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
                                                      .pDynamicStates = dynamicStates.data()};
     const auto colorFormat = m_swapchain->format();
-    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1,
-                                                    .pColorAttachmentFormats = &colorFormat,
-                                                    .depthAttachmentFormat = kDepthFormat};
+    const vk::PipelineRenderingCreateInfo rendering{
+        .colorAttachmentCount = 1, .pColorAttachmentFormats = &colorFormat, .depthAttachmentFormat = kDepthFormat};
     const vk::PipelineDepthStencilStateCreateInfo depth{}; // test triangle: no depth test
 
     m_pipeline = vk::raii::Pipeline(dev, nullptr,
@@ -216,7 +216,8 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     }
 
     auto clear = m_options.clearColor;
-    if (!record) clear[1] += 0.05f * (0.5f + 0.5f * std::sin(time * 0.5f)); // test scene: pulsing, so a frozen frame shows
+    if (!record)
+        clear[1] += 0.05f * (0.5f + 0.5f * std::sin(time * 0.5f)); // test scene: pulsing, so a frozen frame shows
     const vk::RenderingAttachmentInfo color{
         .imageView = *m_swapchain->view(imageIndex),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -286,8 +287,8 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         const auto* src = static_cast<const std::uint8_t*>(readback->data());
         std::ofstream out(*m_screenshotPath, std::ios::binary);
         out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
-        const bool bgr = m_swapchain->format() == vk::Format::eB8G8R8A8Srgb ||
-                         m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
+        const bool bgr =
+            m_swapchain->format() == vk::Format::eB8G8R8A8Srgb || m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
         std::vector<std::uint8_t> row(extent.width * 3);
         for (std::uint32_t y = 0; y < extent.height; ++y) {
             for (std::uint32_t x = 0; x < extent.width; ++x) {

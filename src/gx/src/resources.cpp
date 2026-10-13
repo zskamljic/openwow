@@ -32,7 +32,8 @@ Buffer::Buffer(const Device& device, vk::DeviceSize size, vk::BufferUsageFlags u
 
 Buffer::Buffer(Buffer&& o) noexcept
     : m_allocator(std::exchange(o.m_allocator, nullptr)), m_allocation(std::exchange(o.m_allocation, nullptr)),
-      m_buffer(std::exchange(o.m_buffer, {})), m_size(std::exchange(o.m_size, 0)), m_mapped(std::exchange(o.m_mapped, nullptr)) {}
+      m_buffer(std::exchange(o.m_buffer, {})), m_size(std::exchange(o.m_size, 0)),
+      m_mapped(std::exchange(o.m_mapped, nullptr)) {}
 
 Buffer& Buffer::operator=(Buffer&& o) noexcept {
     if (this != &o) {
@@ -116,9 +117,9 @@ Uploader::Uploader(const Device& device) : m_device(device) {
 
 void Uploader::begin() {
     if (m_recording) return;
-    m_cmd = std::move(vk::raii::CommandBuffers(m_device.device(), {.commandPool = *m_pool,
-                                                                   .level = vk::CommandBufferLevel::ePrimary,
-                                                                   .commandBufferCount = 1})[0]);
+    m_cmd = std::move(vk::raii::CommandBuffers(
+        m_device.device(),
+        {.commandPool = *m_pool, .level = vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1})[0]);
     m_cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
     m_recording = true;
 }

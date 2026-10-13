@@ -25,10 +25,10 @@ const float kUnit = std::bit_cast<float>(0x40855555u);        // 4.1666665: one 
 const float kHalfUnit = std::bit_cast<float>(0x40055555u);    // 2.0833333
 const float kShadowScale = std::bit_cast<float>(0x3FF5C28Fu); // 1.92 = 64 shadow texels / chunk
 const float kPi = std::bit_cast<float>(0x40490FDBu);
-const float kScaleRange = std::bit_cast<float>(0x3EA8F5C3u);  // 0.33
-const float kMinNormalZ = std::bit_cast<float>(0x3ECCCCCDu);  // 0.4: steeper ground stays bare
-constexpr float kAlphaRef = 128.0f / 255.0f;                  // the client's alpha-ref default (0x80)
-constexpr float kFadeStart = 0.85f;                           // fade over the last 15% of groundEffectDist
+const float kScaleRange = std::bit_cast<float>(0x3EA8F5C3u); // 0.33
+const float kMinNormalZ = std::bit_cast<float>(0x3ECCCCCDu); // 0.4: steeper ground stays bare
+constexpr float kAlphaRef = 128.0f / 255.0f;                 // the client's alpha-ref default (0x80)
+constexpr float kFadeStart = 0.85f;                          // fade over the last 15% of groundEffectDist
 constexpr std::uint32_t kMaxEffectDensity = 256;
 constexpr double kChunkRadius = formats::kChunkSize * 0.70710678;
 
@@ -43,8 +43,7 @@ struct PushConstants {
     glm::vec4 fade;    // x: distance where doodads vanish, y: 1 / fade length
 };
 
-template <typename Schema>
-std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
+template <typename Schema> std::optional<db::DbcStore<Schema>> loadStore(const vfs::FileSystem& fs) {
     auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
     if (!bytes) return std::nullopt;
     db::DbcStore<Schema> store;
@@ -193,15 +192,18 @@ void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effect
                 }
             }
             if (chunk.shadow) {
-                const auto sx = static_cast<int>(std::nearbyint((ox + static_cast<float>(x) * kUnit) * kShadowScale - 0.5f));
-                const auto sy = static_cast<int>(std::nearbyint((oy + static_cast<float>(y) * kUnit) * kShadowScale - 0.5f));
+                const auto sx =
+                    static_cast<int>(std::nearbyint((ox + static_cast<float>(x) * kUnit) * kShadowScale - 0.5f));
+                const auto sy =
+                    static_cast<int>(std::nearbyint((oy + static_cast<float>(y) * kUnit) * kShadowScale - 0.5f));
                 // The client indexes the bitmap linearly, so x = 64 reads the next row's first texel.
                 const int bit = sy * 64 + sx;
                 if (bit >= 0 && bit < 64 * 64 && (*chunk.shadow)[static_cast<std::size_t>(bit)]) placement.color[3] = 0;
             }
             // The plane is in cell-local world offsets (-oy, -ox); the cell starts at (-y*U, -x*U).
             const float pz = pa.z - (normal.x * (-oy - pa.x) + normal.y * (-ox - pa.y)) / normal.z;
-            placement.position = glm::vec3(-(oy + static_cast<float>(y) * kUnit), -(ox + static_cast<float>(x) * kUnit), pz);
+            placement.position =
+                glm::vec3(-(oy + static_cast<float>(y) * kUnit), -(ox + static_cast<float>(x) * kUnit), pz);
             // Only placed doodads consume these two numbers.
             placement.rotation = (rng.nextSigned() + 1.0f) * kPi;
             placement.scale = rng.nextSigned() * kScaleRange + 1.0f;
@@ -223,18 +225,21 @@ struct DetailDoodadRenderer::Model {
 };
 
 DetailDoodadRenderer::DetailDoodadRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
-                                           const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat,
-                                           GroundEffects effects, const core::RandomTable& table)
+                                           const FrameUniforms& uniforms, vk::Format colorFormat,
+                                           vk::Format depthFormat, GroundEffects effects,
+                                           const core::RandomTable& table)
     : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms), m_effects(std::move(effects)),
       m_table(table) {
-    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+    const vk::PushConstantRange push{.stageFlags =
+                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
                                      .size = sizeof(PushConstants)};
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
-    m_layout = vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
-                                                          .pSetLayouts = setLayouts.data(),
-                                                          .pushConstantRangeCount = 1,
-                                                          .pPushConstantRanges = &push});
+    m_layout =
+        vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                   .pSetLayouts = setLayouts.data(),
+                                                   .pushConstantRangeCount = 1,
+                                                   .pPushConstantRanges = &push});
     const std::array bindings = {
         vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex},
         vk::VertexInputBindingDescription{1, sizeof(InstanceData), vk::VertexInputRate::eInstance},
@@ -333,8 +338,7 @@ void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int t
         chunk.tileX = tileX;
         chunk.tileY = tileY;
         chunk.source = DetailChunk::from(c, tileX, tileY);
-        chunk.centre = chunk.source.origin -
-                       glm::dvec3(formats::kChunkSize * 0.5, formats::kChunkSize * 0.5, 0.0);
+        chunk.centre = chunk.source.origin - glm::dvec3(formats::kChunkSize * 0.5, formats::kChunkSize * 0.5, 0.0);
         for (std::uint32_t l = 0; l < chunk.source.layerCount; ++l) {
             const auto effectId = chunk.source.layerEffects[l];
             if (!seenEffects.insert(effectId).second) continue;
@@ -389,8 +393,8 @@ void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& cam
 
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {m_uniforms.set(frame.frameSlot), m_textures.set()},
-                           {});
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
+                           {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
     PushConstants pc{};
     pc.fade = glm::vec4(m_distance, 1.0f / (m_distance * (1.0f - kFadeStart)), kAlphaRef, 0.0f);
     auto* dst = static_cast<InstanceData*>(buffer.mapped());
@@ -405,8 +409,8 @@ void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& cam
         for (const auto& b : model->batches) {
             if (b.indexCount == 0) continue;
             pc.params = glm::ivec4(b.texture, 0, 0, 0);
-            cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
-                                             0, pc);
+            cmd.pushConstants<PushConstants>(
+                *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
             cmd.drawIndexed(b.indexCount, static_cast<std::uint32_t>(bucket.size()), b.firstIndex, 0, first);
         }
         first += static_cast<std::uint32_t>(bucket.size());

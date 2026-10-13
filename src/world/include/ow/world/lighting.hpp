@@ -25,13 +25,13 @@ namespace ow::world {
 // LightIntBand slots (18 per parameter set). Meanings from the data and wowdev.wiki;
 // see docs/re/lighting.md for which are confirmed.
 enum class LightColor : std::uint8_t {
-    Direct = 0,       // global directional (sun/moon) light
+    Direct = 0, // global directional (sun/moon) light
     Ambient = 1,
     SkyTop = 2,
     SkyMiddle = 3,
     SkyBand1 = 4,
     SkyBand2 = 5,
-    SkySmog = 6,      // horizon haze
+    SkySmog = 6, // horizon haze
     Fog = 7,
     Shadow = 8,
     Sun = 9,
@@ -48,10 +48,10 @@ inline constexpr std::size_t kLightColorCount = 18;
 
 // LightFloatBand slots (6 per parameter set).
 enum class LightFloat : std::uint8_t {
-    FogEnd = 0,        // stored in yards * 36
+    FogEnd = 0,         // stored in yards * 36
     FogStartScalar = 1, // fog start = end * scalar
     CloudDensity = 2,
-    FogDensity = 3,     // unconfirmed
+    FogDensity = 3, // unconfirmed
     Unknown4 = 4,
     Unknown5 = 5,
 };

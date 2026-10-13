@@ -3,8 +3,8 @@
 // SMSG_UPDATE_OBJECT / SMSG_COMPRESSED_UPDATE_OBJECT parsing (3.3.5a).
 // Format notes: docs/protocol/update-object.md. Field indices: ow/net/update_fields.hpp.
 
-#include <array>
 #include "ow/net/byte_buffer.hpp"
+#include <array>
 
 #include <cstdint>
 #include <expected>
@@ -67,8 +67,8 @@ inline constexpr std::uint32_t Swimming = 0x00200000;
 inline constexpr std::uint32_t Flying = 0x02000000;
 inline constexpr std::uint32_t SplineElevation = 0x04000000;
 inline constexpr std::uint32_t SplineEnabled = 0x08000000;
-inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;   // flags2
-inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400;  // flags2
+inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;  // flags2
+inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
 } // namespace movement_flag
 
 struct Vec3 {

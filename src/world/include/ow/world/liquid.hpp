@@ -39,9 +39,9 @@ struct LiquidTypes {
     enum class Kind : std::uint8_t { Water = 0, Ocean = 1, Magma = 2, Slime = 3 };
     struct Type {
         Kind kind = Kind::Water;
-        std::string texture;          // printf pattern, e.g. XTextures\river\lake_a.%d.blp
-        float textureScale = 1.0f;    // float 0
-        float textureRotation = 0.0f; // float 1 (degrees)
+        std::string texture;           // printf pattern, e.g. XTextures\river\lake_a.%d.blp
+        float textureScale = 1.0f;     // float 0
+        float textureRotation = 0.0f;  // float 1 (degrees)
         std::uint32_t periodMs = 1250; // int 1: one pass through the animation frames
     };
     std::unordered_map<std::uint32_t, Type> types;

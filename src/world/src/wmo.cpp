@@ -12,8 +12,8 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <limits>
 #include <glm/gtc/quaternion.hpp>
+#include <limits>
 
 #include <algorithm>
 #include <cctype>
@@ -93,14 +93,16 @@ struct WmoRenderer::Model {
 WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                          const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat)
     : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms) {
-    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+    const vk::PushConstantRange push{.stageFlags =
+                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
                                      .size = sizeof(PushConstants)};
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
-    m_layout = vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
-                                                          .pSetLayouts = setLayouts.data(),
-                                                          .pushConstantRangeCount = 1,
-                                                          .pPushConstantRanges = &push});
+    m_layout =
+        vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                   .pSetLayouts = setLayouts.data(),
+                                                   .pushConstantRangeCount = 1,
+                                                   .pPushConstantRanges = &push});
     m_opaque = createPipeline(colorFormat, depthFormat, false);
     m_blended = createPipeline(colorFormat, depthFormat, true);
 }
@@ -175,7 +177,8 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         Model::Group g;
         g.flags = group->flags;
         for (const auto& b : group->batches) {
-            const auto& mat = b.material < root->materials.size() ? root->materials[b.material] : formats::WmoMaterial{};
+            const auto& mat =
+                b.material < root->materials.size() ? root->materials[b.material] : formats::WmoMaterial{};
             g.batches.push_back({b.startIndex, b.indexCount,
                                  b.material < materialTextures.size() ? materialTextures[b.material]
                                                                       : static_cast<int>(TextureCache::kFallbackSlot),
@@ -279,10 +282,12 @@ WmoRenderer::CameraLocation WmoRenderer::locate(const glm::dvec3& point) const {
     // Outdoors stays visible when a portal of this group leads straight to an exterior group.
     out.outdoorVisible = false;
     const auto& c = bestGroup->collision;
-    for (std::size_t i = c.portalStart; i < std::size_t{c.portalStart} + c.portalCount && i < bestModel->portalRefs.size(); ++i) {
+    for (std::size_t i = c.portalStart;
+         i < std::size_t{c.portalStart} + c.portalCount && i < bestModel->portalRefs.size(); ++i) {
         const auto other = bestModel->portalRefs[i].group;
         if (other >= bestModel->groupSlot.size() || bestModel->groupSlot[other] < 0) continue;
-        if (bestModel->groups[static_cast<std::size_t>(bestModel->groupSlot[other])].flags & 0x8) out.outdoorVisible = true;
+        if (bestModel->groups[static_cast<std::size_t>(bestModel->groupSlot[other])].flags & 0x8)
+            out.outdoorVisible = true;
     }
     return out;
 }
@@ -297,7 +302,8 @@ std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
             if (q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] || q.z < b[2]) continue;
             const auto floor = g.collision.floorBelow({q.x, q.y, std::min(q.z, b[5])});
             if (!floor) continue;
-            const double z = (inst.placement.position + glm::dvec3(inst.placement.rotation * glm::vec3(q.x, q.y, *floor))).z;
+            const double z =
+                (inst.placement.position + glm::dvec3(inst.placement.rotation * glm::vec3(q.x, q.y, *floor))).z;
             if (!best || z > *best) best = z;
         }
     }
@@ -333,8 +339,8 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
                 }
                 pc.params = glm::ivec4(b.texture, static_cast<int>(b.blendMode), static_cast<int>(b.materialFlags),
                                        static_cast<int>(g.flags));
-                cmd.pushConstants<PushConstants>(*m_layout,
-                                                 vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
+                cmd.pushConstants<PushConstants>(
+                    *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
                 cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
             }
         }

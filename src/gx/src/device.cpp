@@ -53,7 +53,8 @@ Device::~Device() {
     m_allocator.reset(); // before the vk::raii::Device member is destroyed
 }
 
-std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* window, const DeviceOptions& options) try {
+std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* window,
+                                                                   const DeviceOptions& options) try {
     std::unique_ptr<Device> d(new Device());
 
     // --- instance ----------------------------------------------------------------
@@ -78,13 +79,14 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
                                       .pEngineName = "openwow",
                                       .engineVersion = 1,
                                       .apiVersion = vk::ApiVersion13};
-    d->m_instance = vk::raii::Instance(d->m_context, vk::InstanceCreateInfo{
-                                                         .pApplicationInfo = &appInfo,
-                                                         .enabledLayerCount = static_cast<std::uint32_t>(layers.size()),
-                                                         .ppEnabledLayerNames = layers.data(),
-                                                         .enabledExtensionCount = static_cast<std::uint32_t>(extensions.size()),
-                                                         .ppEnabledExtensionNames = extensions.data(),
-                                                     });
+    d->m_instance =
+        vk::raii::Instance(d->m_context, vk::InstanceCreateInfo{
+                                             .pApplicationInfo = &appInfo,
+                                             .enabledLayerCount = static_cast<std::uint32_t>(layers.size()),
+                                             .ppEnabledLayerNames = layers.data(),
+                                             .enabledExtensionCount = static_cast<std::uint32_t>(extensions.size()),
+                                             .ppEnabledExtensionNames = extensions.data(),
+                                         });
 
     if (validation) {
         using Sev = vk::DebugUtilsMessageSeverityFlagBitsEXT;
@@ -112,9 +114,9 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
         for (std::uint32_t i = 0; i < families.size(); ++i) {
             if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) continue;
             if (!gpu.getSurfaceSupportKHR(i, *d->m_surface)) continue;
-            const int score = props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu ? 2
+            const int score = props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu     ? 2
                               : props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu ? 1
-                                                                                            : 0;
+                                                                                           : 0;
             if (score > bestScore) {
                 bestScore = score;
                 d->m_physicalDevice = gpu;
@@ -128,20 +130,23 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
 
     // --- logical device -------------------------------------------------------------
     const float priority = 1.0f;
-    const vk::DeviceQueueCreateInfo queueInfo{.queueFamilyIndex = d->m_queueFamily, .queueCount = 1,
-                                              .pQueuePriorities = &priority};
+    const vk::DeviceQueueCreateInfo queueInfo{
+        .queueFamilyIndex = d->m_queueFamily, .queueCount = 1, .pQueuePriorities = &priority};
     // Required features fail device creation with a clear message; optional ones are enabled when present.
-    const auto supported = d->m_physicalDevice.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
-                                                            vk::PhysicalDeviceVulkan13Features>();
+    const auto supported =
+        d->m_physicalDevice.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
+                                         vk::PhysicalDeviceVulkan13Features>();
     const auto& has10 = supported.get<vk::PhysicalDeviceFeatures2>().features;
     const auto& has12 = supported.get<vk::PhysicalDeviceVulkan12Features>();
     const auto& has13 = supported.get<vk::PhysicalDeviceVulkan13Features>();
     if (!has13.dynamicRendering || !has13.synchronization2 || !has13.shaderDemoteToHelperInvocation)
-        return std::unexpected(std::format("{} lacks dynamicRendering/synchronization2/shaderDemoteToHelperInvocation", d->m_name));
+        return std::unexpected(
+            std::format("{} lacks dynamicRendering/synchronization2/shaderDemoteToHelperInvocation", d->m_name));
     // The world renderer's bindless texture table (world::TextureCache) needs these.
     if (!has12.descriptorBindingPartiallyBound || !has12.descriptorBindingSampledImageUpdateAfterBind ||
         !has12.runtimeDescriptorArray)
-        return std::unexpected(std::format("{} lacks descriptor indexing (partially bound / update-after-bind)", d->m_name));
+        return std::unexpected(
+            std::format("{} lacks descriptor indexing (partially bound / update-after-bind)", d->m_name));
 
     vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
                        vk::PhysicalDeviceVulkan13Features>
@@ -163,14 +168,13 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     f13.shaderDemoteToHelperInvocation = has13.shaderDemoteToHelperInvocation; // `discard` on a Vulkan 1.3 target
     if (!has10.textureCompressionBC) log::warn("gx: GPU lacks BC texture compression; textures will need CPU decoding");
 
-    d->m_device = vk::raii::Device(d->m_physicalDevice,
-                                   vk::DeviceCreateInfo{
-                                       .pNext = &features.get<vk::PhysicalDeviceFeatures2>(),
-                                       .queueCreateInfoCount = 1,
-                                       .pQueueCreateInfos = &queueInfo,
-                                       .enabledExtensionCount = 1,
-                                       .ppEnabledExtensionNames = &swapchainExt,
-                                   });
+    d->m_device = vk::raii::Device(d->m_physicalDevice, vk::DeviceCreateInfo{
+                                                            .pNext = &features.get<vk::PhysicalDeviceFeatures2>(),
+                                                            .queueCreateInfoCount = 1,
+                                                            .pQueueCreateInfos = &queueInfo,
+                                                            .enabledExtensionCount = 1,
+                                                            .ppEnabledExtensionNames = &swapchainExt,
+                                                        });
     d->m_queue = d->m_device.getQueue(d->m_queueFamily, 0);
 
     // --- VMA ----------------------------------------------------------------------------

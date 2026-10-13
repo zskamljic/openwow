@@ -35,14 +35,15 @@
 namespace {
 
 int usage() {
-    std::println(stderr, "usage: owtool [--client DIR] [-v] mpq (archives | ls <mask> | cat <path> | extract <path> <out>)\n"
-                         "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
-                         "       owtool pkt updates <file.owpk>\n"
-                         "       owtool auth [--host H] [--port P] --user U --pass P\n"
-                         "       owtool blp info <mpq-path>\n"
-                         "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
-                         "       owtool blp scan <mask> [--limit N]\n"
-                         "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | headers)");
+    std::println(stderr,
+                 "usage: owtool [--client DIR] [-v] mpq (archives | ls <mask> | cat <path> | extract <path> <out>)\n"
+                 "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
+                 "       owtool pkt updates <file.owpk>\n"
+                 "       owtool auth [--host H] [--port P] --user U --pass P\n"
+                 "       owtool blp info <mpq-path>\n"
+                 "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
+                 "       owtool blp scan <mask> [--limit N]\n"
+                 "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | headers)");
     return 2;
 }
 
@@ -136,12 +137,16 @@ int runPkt(const std::vector<std::string>& args) {
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");
-    std::string opcodesPath = env ? env : std::string(std::getenv("HOME") ? std::getenv("HOME") : "") +
-                                              "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
+    std::string opcodesPath = env ? env
+                                  : std::string(std::getenv("HOME") ? std::getenv("HOME") : "") +
+                                        "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--hex") hex = true;
-        else if (args[i] == "--opcodes" && i + 1 < args.size()) opcodesPath = args[++i];
-        else return usage();
+        if (args[i] == "--hex")
+            hex = true;
+        else if (args[i] == "--opcodes" && i + 1 < args.size())
+            opcodesPath = args[++i];
+        else
+            return usage();
     }
 
     auto capture = ow::net::readCapture(args[1]);
@@ -170,11 +175,16 @@ int runAuth(const std::vector<std::string>& args) {
     std::string host = "127.0.0.1", user, pass;
     std::uint16_t port = 3724;
     for (std::size_t i = 0; i + 1 < args.size(); i += 2) {
-        if (args[i] == "--host") host = args[i + 1];
-        else if (args[i] == "--port") port = static_cast<std::uint16_t>(std::stoi(args[i + 1]));
-        else if (args[i] == "--user") user = args[i + 1];
-        else if (args[i] == "--pass") pass = args[i + 1];
-        else return usage();
+        if (args[i] == "--host")
+            host = args[i + 1];
+        else if (args[i] == "--port")
+            port = static_cast<std::uint16_t>(std::stoi(args[i + 1]));
+        else if (args[i] == "--user")
+            user = args[i + 1];
+        else if (args[i] == "--pass")
+            pass = args[i + 1];
+        else
+            return usage();
     }
     if (user.empty() || args.size() % 2 != 0) return usage();
 
@@ -190,8 +200,8 @@ int runAuth(const std::vector<std::string>& args) {
         return 1;
     }
     for (const auto& r : *realms) {
-        std::println("realm {:>3} {:<24} {:<22} type={} flags={:#04x} locked={} pop={:.2f} chars={} tz={}", r.id, r.name,
-                     r.address, r.type, r.flags, r.locked, r.population, r.characters, r.timezone);
+        std::println("realm {:>3} {:<24} {:<22} type={} flags={:#04x} locked={} pop={:.2f} chars={} tz={}", r.id,
+                     r.name, r.address, r.type, r.flags, r.locked, r.population, r.characters, r.timezone);
     }
     return 0;
 }
@@ -229,18 +239,10 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
             if (!dbc) {
                 std::string errStr;
                 switch (dbc.error()) {
-                case ow::db::DbcError::TooSmall:
-                    errStr = "TooSmall";
-                    break;
-                case ow::db::DbcError::BadMagic:
-                    errStr = "BadMagic";
-                    break;
-                case ow::db::DbcError::SizeMismatch:
-                    errStr = "SizeMismatch";
-                    break;
-                case ow::db::DbcError::BadStringOffset:
-                    errStr = "BadStringOffset";
-                    break;
+                case ow::db::DbcError::TooSmall: errStr = "TooSmall"; break;
+                case ow::db::DbcError::BadMagic: errStr = "BadMagic"; break;
+                case ow::db::DbcError::SizeMismatch: errStr = "SizeMismatch"; break;
+                case ow::db::DbcError::BadStringOffset: errStr = "BadStringOffset"; break;
                 }
                 std::println("{:<45} ERROR ({}) size={}", path, errStr, data ? data->size() : 0);
                 continue;

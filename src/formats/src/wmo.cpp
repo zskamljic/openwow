@@ -24,8 +24,8 @@ std::expected<WmoLiquid, std::string> parseMliq(std::span<const std::uint8_t> s)
     if (l.xVerts > kMaxSide || l.yVerts > kMaxSide || l.xTiles > kMaxSide || l.yTiles > kMaxSide)
         return std::unexpected("MLIQ grid too large");
     if (l.xTiles + 1 != l.xVerts || l.yTiles + 1 != l.yVerts)
-        return std::unexpected(std::format("MLIQ grid mismatch ({}x{} vertices for {}x{} tiles)", l.xVerts, l.yVerts,
-                                           l.xTiles, l.yTiles));
+        return std::unexpected(
+            std::format("MLIQ grid mismatch ({}x{} vertices for {}x{} tiles)", l.xVerts, l.yVerts, l.xTiles, l.yTiles));
     const std::size_t vertexCount = std::size_t{l.xVerts} * l.yVerts;
     const std::size_t tileCount = std::size_t{l.xTiles} * l.yTiles;
     if (s.size() < kHeader + vertexCount * 8 + tileCount) return std::unexpected("truncated MLIQ data");
@@ -67,9 +67,9 @@ std::uint32_t wmoLiquidType(std::uint16_t rootFlags, const WmoGroup& group) {
     if (id != 0 && id < 21) {
         switch ((id - 1) & 3) {
         case 0: return (group.flags & 0x80000) ? 14 : 13; // WMO Water / WMO Ocean
-        case 1: return 14;                               // WMO Ocean
-        case 2: return 19;                               // WMO Magma
-        case 3: return 20;                               // WMO Slime
+        case 1: return 14;                                // WMO Ocean
+        case 2: return 19;                                // WMO Magma
+        case 3: return 20;                                // WMO Slime
         }
     }
     return id;
@@ -105,8 +105,8 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             modn = c.data;
         } else if (c.magic == fourcc("MOPR")) {
             for (std::size_t o = 0; o + 8 <= c.data.size(); o += 8)
-                root.portalRefs.push_back(
-                    {read<std::uint16_t>(c.data, o), read<std::uint16_t>(c.data, o + 2), read<std::int16_t>(c.data, o + 4)});
+                root.portalRefs.push_back({read<std::uint16_t>(c.data, o), read<std::uint16_t>(c.data, o + 2),
+                                           read<std::int16_t>(c.data, o + 4)});
         } else if (c.magic == fourcc("MODD")) {
             for (std::size_t o = 0; o + 40 <= c.data.size(); o += 40) {
                 WmoDoodadDef d;
@@ -148,7 +148,8 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
 std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t> bytes) {
     std::optional<Chunk> mogp;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MVER") && read<std::uint32_t>(c.data, 0) != 17) return std::unexpected("unsupported WMO version");
+        if (c.magic == fourcc("MVER") && read<std::uint32_t>(c.data, 0) != 17)
+            return std::unexpected("unsupported WMO version");
         if (c.magic == fourcc("MOGP")) mogp = c;
     }
     if (!mogp) return std::unexpected("WMO group has no MOGP");
@@ -187,8 +188,9 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             firstColors = false;
         } else if (c.magic == fourcc("MOBN")) {
             for (std::size_t o = 0; o + 16 <= s.size(); o += 16) {
-                g.bspNodes.push_back({read<std::uint16_t>(s, o), read<std::int16_t>(s, o + 2), read<std::int16_t>(s, o + 4),
-                                      read<std::uint16_t>(s, o + 6), read<std::uint32_t>(s, o + 8), read<float>(s, o + 12)});
+                g.bspNodes.push_back({read<std::uint16_t>(s, o), read<std::int16_t>(s, o + 2),
+                                      read<std::int16_t>(s, o + 4), read<std::uint16_t>(s, o + 6),
+                                      read<std::uint32_t>(s, o + 8), read<float>(s, o + 12)});
             }
         } else if (c.magic == fourcc("MOBR")) {
             g.bspFaces.resize(s.size() / 2);
@@ -212,8 +214,8 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
     }
     if (g.positions.empty()) return std::unexpected("WMO group has no vertices");
     if (g.normals.size() != g.positions.size() || g.uvs.size() != g.positions.size())
-        return std::unexpected(std::format("WMO group vertex streams disagree ({} pos, {} nrm, {} uv)", g.positions.size(),
-                                           g.normals.size(), g.uvs.size()));
+        return std::unexpected(std::format("WMO group vertex streams disagree ({} pos, {} nrm, {} uv)",
+                                           g.positions.size(), g.normals.size(), g.uvs.size()));
     for (const auto& b : g.batches) {
         if (b.startIndex + b.indexCount > g.indices.size()) return std::unexpected("WMO batch indexes past MOVI");
     }

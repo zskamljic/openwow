@@ -116,8 +116,7 @@ public:
     std::uint64_t activePlayer() const { return m_activePlayer; }
     const Stats& stats() const { return m_stats; }
 
-    template <typename Fn>
-    void forEach(Fn&& fn) const {
+    template <typename Fn> void forEach(Fn&& fn) const {
         for (const auto& [guid, obj] : m_objects) fn(*obj);
     }
 

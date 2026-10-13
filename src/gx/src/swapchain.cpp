@@ -62,13 +62,12 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
 
     m_images = m_swapchain.getImages();
     for (auto image : m_images) {
-        m_views.emplace_back(device.device(),
-                             vk::ImageViewCreateInfo{
-                                 .image = image,
-                                 .viewType = vk::ImageViewType::e2D,
-                                 .format = m_format,
-                                 .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-                             });
+        m_views.emplace_back(device.device(), vk::ImageViewCreateInfo{
+                                                  .image = image,
+                                                  .viewType = vk::ImageViewType::e2D,
+                                                  .format = m_format,
+                                                  .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                                              });
     }
 }
 

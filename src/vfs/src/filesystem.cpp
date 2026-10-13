@@ -5,8 +5,8 @@
 #include <StormLib.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cctype>
+#include <chrono>
 #include <deque>
 #include <mutex>
 #include <ranges>
@@ -35,7 +35,8 @@ std::string lowercase(std::string_view s) {
 
 bool isCustomPatchName(std::string_view filename, std::string_view lowerPrefix) {
     const auto name = lowercase(filename);
-    if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq")) return false;
+    if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq"))
+        return false;
     const char c = name[lowerPrefix.size()];
     return std::isalnum(static_cast<unsigned char>(c)) && c != '2' && c != '3' && c != '4';
 }
@@ -46,7 +47,8 @@ class Archive {
 public:
     static std::expected<std::unique_ptr<Archive>, std::string> open(const std::filesystem::path& path) {
         HANDLE raw = nullptr;
-        if (!SFileOpenArchive(path.c_str(), 0, MPQ_OPEN_READ_ONLY | MPQ_OPEN_NO_LISTFILE | MPQ_OPEN_NO_ATTRIBUTES, &raw))
+        if (!SFileOpenArchive(path.c_str(), 0, MPQ_OPEN_READ_ONLY | MPQ_OPEN_NO_LISTFILE | MPQ_OPEN_NO_ATTRIBUTES,
+                              &raw))
             return std::unexpected(std::format("SFileOpenArchive failed (error {})", SErrGetLastError()));
         return std::unique_ptr<Archive>(new Archive(path, ArchiveHandle(raw)));
     }
@@ -104,8 +106,8 @@ private:
 
 struct FileSystem::Index {
     struct Entry {
-        std::string name;        // as spelled in the highest-priority listfile
-        std::uint32_t archive;   // index into m_archives of the highest-priority archive listing it
+        std::string name;      // as spelled in the highest-priority listfile
+        std::uint32_t archive; // index into m_archives of the highest-priority archive listing it
     };
     mutable std::once_flag built;
     mutable std::unordered_map<std::string, Entry> entries; // key: lower-case, backslashes
@@ -114,7 +116,7 @@ struct FileSystem::Index {
 struct FileSystem::Prefetch {
     std::mutex mutex;
     std::unordered_map<std::string, std::vector<std::uint8_t>> files; // key: lower-case, backslashes
-    std::deque<std::string> order;                                     // insertion order, for eviction
+    std::deque<std::string> order;                                    // insertion order, for eviction
     std::size_t bytes = 0;
 };
 
@@ -157,9 +159,9 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
     // The hook's open log instead shows patch, patch-2, patch-3 ascending. The two disagree, so the
     // ascending order used here is left alone rather than flipped on one unconfirmed reading.
     // See docs/re/vfs.md.
-    for (const auto& [dir, prefix] : {std::pair{clientDir / "Data", std::string("patch-")},
-                                      std::pair{clientDir / "Data" / std::string(locale),
-                                                "patch-" + lowercase(locale) + "-"}}) {
+    for (const auto& [dir, prefix] :
+         {std::pair{clientDir / "Data", std::string("patch-")},
+          std::pair{clientDir / "Data" / std::string(locale), "patch-" + lowercase(locale) + "-"}}) {
         std::vector<std::filesystem::path> custom;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
@@ -187,8 +189,9 @@ const FileSystem::Index& FileSystem::index() const {
                 entries.try_emplace(std::move(key), Index::Entry{std::move(normalized), static_cast<std::uint32_t>(i)});
             }
         }
-        log::debug("vfs: indexed {} files in {} ms", entries.size(),
-                   std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
+        log::debug(
+            "vfs: indexed {} files in {} ms", entries.size(),
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
     });
     return *m_index;
 }
@@ -196,9 +199,7 @@ const FileSystem::Index& FileSystem::index() const {
 std::size_t FileSystem::indexedFileCount() const { return index().entries.size(); }
 
 bool FileSystem::matchMask(std::string_view mask, std::string_view path) {
-    auto norm = [](char c) {
-        return c == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    };
+    auto norm = [](char c) { return c == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
     // Iterative glob with single-star backtracking.
     std::size_t m = 0, p = 0, starM = std::string_view::npos, starP = 0;
     while (p < path.size()) {
@@ -277,8 +278,7 @@ std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(con
     return std::unexpected(ReadError::NotFound);
 }
 
-void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn,
-                      std::size_t limit) const {
+void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn, std::size_t limit) const {
     std::size_t reported = 0;
     for (const auto& [key, entry] : index().entries) {
         if (!matchMask(mask, key)) continue;
@@ -307,7 +307,7 @@ std::vector<std::string> clientArchiveOrder(std::string_view locale) {
         "patch.MPQ",
         "patch-2.MPQ",
         "patch-3.MPQ",
-        "patch-4.MPQ",              // not shipped with 3.3.5a, but in the client's patch table
+        "patch-4.MPQ", // not shipped with 3.3.5a, but in the client's patch table
         loc + "/patch-" + loc + ".MPQ",
         loc + "/patch-" + loc + "-2.MPQ",
         loc + "/patch-" + loc + "-3.MPQ",

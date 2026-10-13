@@ -30,8 +30,8 @@ struct LoginOptions {
     std::string host = "127.0.0.1";
     std::uint16_t port = 3724;
     std::string user, password;
-    std::string realm;     // empty: the first realm
-    std::string character; // empty: the first character
+    std::string realm;                 // empty: the first realm
+    std::string character;             // empty: the first character
     std::filesystem::path capturePath; // record the world session (.owpk) when set
     std::chrono::milliseconds timeout = std::chrono::seconds(10);
 };

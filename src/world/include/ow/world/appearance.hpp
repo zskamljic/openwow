@@ -27,11 +27,11 @@ struct GeosetSelection {
 // M2 texture types (M2Texture::type) that are replaced per instance.
 enum class TextureType : std::uint8_t {
     Filename = 0,
-    Body = 1,       // composited character skin
+    Body = 1, // composited character skin
     Cape = 2,
     Hair = 6,
-    SkinExtra = 8,  // fur etc. (CharSections skin texture 2)
-    Monster1 = 11,  // CreatureDisplayInfo texture variations
+    SkinExtra = 8, // fur etc. (CharSections skin texture 2)
+    Monster1 = 11, // CreatureDisplayInfo texture variations
     Monster2 = 12,
     Monster3 = 13,
 };

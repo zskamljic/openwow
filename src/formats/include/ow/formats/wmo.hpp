@@ -14,11 +14,11 @@
 namespace ow::formats {
 
 struct WmoMaterial {
-    std::uint32_t flags = 0;     // 0x1 unlit, 0x4 two-sided, 0x10 sidn (night glow), 0x40 clamp S, 0x80 clamp T …
+    std::uint32_t flags = 0; // 0x1 unlit, 0x4 two-sided, 0x10 sidn (night glow), 0x40 clamp S, 0x80 clamp T …
     std::uint32_t shader = 0;
     std::uint32_t blendMode = 0; // 0 opaque, 1 alpha key, 2 alpha blend, 3+ additive/mod variants
     std::string texture1, texture2;
-    std::uint32_t color1 = 0;    // BGRA emissive/sidn colour
+    std::uint32_t color1 = 0; // BGRA emissive/sidn colour
 };
 
 struct WmoGroupInfo {
@@ -60,10 +60,10 @@ struct WmoRoot {
 
 // MOBN: a node of a group's BSP tree over its triangles.
 struct WmoBspNode {
-    std::uint16_t flags = 0;      // 0..2: splitting axis (x, y, z); 0x4: leaf
-    std::int16_t negative = -1;   // child for coordinates below `distance` (-1 = none)
+    std::uint16_t flags = 0;    // 0..2: splitting axis (x, y, z); 0x4: leaf
+    std::int16_t negative = -1; // child for coordinates below `distance` (-1 = none)
     std::int16_t positive = -1;
-    std::uint16_t faceCount = 0;  // leaves: MOBR range
+    std::uint16_t faceCount = 0; // leaves: MOBR range
     std::uint32_t firstFace = 0;
     float distance = 0.0f;
 

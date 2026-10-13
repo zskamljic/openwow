@@ -42,7 +42,7 @@ struct PlacedWmoLiquid {
     const formats::WmoLiquid* liquid; // owned by the WmoRenderer's model
     std::uint32_t type;               // LiquidType id
     Placement placement;
-    std::uint32_t uniqueId;           // the WMO placement's
+    std::uint32_t uniqueId; // the WMO placement's
 };
 
 class WmoRenderer {

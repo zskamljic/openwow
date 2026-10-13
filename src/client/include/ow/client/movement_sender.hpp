@@ -21,11 +21,11 @@ struct MoverState {
     bool forward = false, backward = false, strafeLeft = false, strafeRight = false;
     bool turnLeft = false, turnRight = false;
     bool walking = false;
-    bool airborne = false;      // jumping or falling
-    bool jumped = false;        // the airborne phase started with a jump
+    bool airborne = false;       // jumping or falling
+    bool jumped = false;         // the airborne phase started with a jump
     std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
-    float takeoffAngle = 0;     // direction of horizontal motion at take-off
-    float takeoffSpeed = 0;     // horizontal speed at take-off (0 for a standing jump)
+    float takeoffAngle = 0;      // direction of horizontal motion at take-off
+    float takeoffSpeed = 0;      // horizontal speed at take-off (0 for a standing jump)
 };
 
 class MovementSender {

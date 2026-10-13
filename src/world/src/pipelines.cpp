@@ -9,7 +9,8 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
     vk::raii::ShaderModule frag(dev, {.codeSize = d.fragmentShader.size_bytes(), .pCode = d.fragmentShader.data()});
     const std::array stages = {
         vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
+        vk::PipelineShaderStageCreateInfo{
+            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
     };
     const vk::PipelineVertexInputStateCreateInfo vertexInput{
         .vertexBindingDescriptionCount = static_cast<std::uint32_t>(d.bindings.size()),
@@ -25,8 +26,9 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
     const bool opaque = d.blend == BlendKind::Opaque;
     const vk::PipelineDepthStencilStateCreateInfo depth{.depthTestEnable = d.depthTest ? vk::True : vk::False,
-                                                         .depthWriteEnable = (opaque && d.depthTest) ? vk::True : vk::False,
-                                                         .depthCompareOp = vk::CompareOp::eLessOrEqual};
+                                                        .depthWriteEnable =
+                                                            (opaque && d.depthTest) ? vk::True : vk::False,
+                                                        .depthCompareOp = vk::CompareOp::eLessOrEqual};
     vk::PipelineColorBlendAttachmentState blendAttachment{
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                           vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
@@ -44,9 +46,8 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
     const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
                                                      .pDynamicStates = dynamicStates.data()};
-    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1,
-                                                    .pColorAttachmentFormats = &d.colorFormat,
-                                                    .depthAttachmentFormat = d.depthFormat};
+    const vk::PipelineRenderingCreateInfo rendering{
+        .colorAttachmentCount = 1, .pColorAttachmentFormats = &d.colorFormat, .depthAttachmentFormat = d.depthFormat};
     return vk::raii::Pipeline(dev, nullptr,
                               vk::GraphicsPipelineCreateInfo{.pNext = &rendering,
                                                              .stageCount = stages.size(),

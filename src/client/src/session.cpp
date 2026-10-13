@@ -129,7 +129,8 @@ std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginO
     auto chosen = characters->begin();
     if (!o.character.empty()) {
         chosen = std::ranges::find_if(*characters, [&](const net::CharacterInfo& c) {
-            return std::ranges::equal(c.name, o.character, [](char a, char b) { return std::tolower(a) == std::tolower(b); });
+            return std::ranges::equal(c.name, o.character,
+                                      [](char a, char b) { return std::tolower(a) == std::tolower(b); });
         });
         if (chosen == characters->end()) return std::unexpected(std::format("no character named '{}'", o.character));
     }
@@ -286,8 +287,8 @@ void Session::handle(const net::WorldPacket& p) {
         auto forced = net::parseForcedMove(op, p.payload);
         if (!forced || !forced->speed) return fail("speed change", forced ? "no speed" : forced.error());
         m_moverSpeeds[static_cast<std::size_t>(speedIndex(op))] = *forced->speed;
-        send(ack, net::buildSpeedChangeAck(forced->guid, forced->counter,
-                                           MovementSender::movementInfo(m_moverState, t), *forced->speed));
+        send(ack, net::buildSpeedChangeAck(forced->guid, forced->counter, MovementSender::movementInfo(m_moverState, t),
+                                           *forced->speed));
     } else if (op == SMSG_FORCE_MOVE_ROOT || op == SMSG_FORCE_MOVE_UNROOT) {
         auto forced = net::parseForcedMove(op, p.payload);
         if (!forced) return fail("root", forced.error());

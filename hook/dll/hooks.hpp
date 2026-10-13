@@ -27,8 +27,7 @@ bool attachApiRaw(std::string_view name, const wchar_t* module, const char* proc
 // Enables every attached detour at once (call while the game's threads are suspended).
 bool enableAll();
 
-template <typename Fn>
-bool attach(std::string_view name, std::uintptr_t address, Fn detour, Fn* original) {
+template <typename Fn> bool attach(std::string_view name, std::uintptr_t address, Fn detour, Fn* original) {
     return attachRaw(name, reinterpret_cast<void*>(address), reinterpret_cast<void*>(detour),
                      reinterpret_cast<void**>(original));
 }

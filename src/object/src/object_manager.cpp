@@ -52,7 +52,7 @@ void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
             m_spline = std::move(move);
             m_splineStart = now - block.spline->timePassed;
         }
-        } else if (block.position) {
+    } else if (block.position) {
         m_position = *block.position;
         m_orientation = block.orientation;
         m_movementTime = now;
@@ -99,8 +99,10 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
                         }
                         return length / (static_cast<float>(m_spline->duration) / 1000.0f) < m_speeds[1] * 0.6f;
                     }();
-        if (m_spline->facingAngle && at.finished) e.orientation = *m_spline->facingAngle;
-        else if (e.moving || !m_spline->facingAngle) e.orientation = at.facing;
+        if (m_spline->facingAngle && at.finished)
+            e.orientation = *m_spline->facingAngle;
+        else if (e.moving || !m_spline->facingAngle)
+            e.orientation = at.facing;
         return e;
     }
     if (!m_movement) return e;
@@ -184,8 +186,7 @@ void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
     case UpdateType::OutOfRange:
         for (auto guid : block.guids) destroy(guid);
         break;
-    case UpdateType::NearObjects:
-        break; // the objects follow as create blocks
+    case UpdateType::NearObjects: break; // the objects follow as create blocks
     }
 }
 

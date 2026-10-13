@@ -55,18 +55,30 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string k = argv[i];
         auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
-        if (k == "--host") a.host = next();
-        else if (k == "--port") a.port = static_cast<std::uint16_t>(std::stoi(next()));
-        else if (k == "--user") a.user = next();
-        else if (k == "--pass") a.pass = next();
-        else if (k == "--realm") a.realm = next();
-        else if (k == "--enter") a.enter = next();
-        else if (k == "--create") a.create = next();
-        else if (k == "--seconds") a.seconds = std::stoi(next());
-        else if (k == "--capture") a.capture = next();
-        else if (k == "-q") a.quiet = true;
-        else if (k == "-v") ow::log::setLevel(ow::log::Level::Debug);
-        else return usage();
+        if (k == "--host")
+            a.host = next();
+        else if (k == "--port")
+            a.port = static_cast<std::uint16_t>(std::stoi(next()));
+        else if (k == "--user")
+            a.user = next();
+        else if (k == "--pass")
+            a.pass = next();
+        else if (k == "--realm")
+            a.realm = next();
+        else if (k == "--enter")
+            a.enter = next();
+        else if (k == "--create")
+            a.create = next();
+        else if (k == "--seconds")
+            a.seconds = std::stoi(next());
+        else if (k == "--capture")
+            a.capture = next();
+        else if (k == "-q")
+            a.quiet = true;
+        else if (k == "-v")
+            ow::log::setLevel(ow::log::Level::Debug);
+        else
+            return usage();
     }
     if (a.user.empty()) return usage();
 
@@ -198,44 +210,54 @@ int main(int argc, char** argv) {
             // The payload is the same MovementInfo a MOVEMENT update block carries.
             if (auto move = ow::net::parseMove(p->payload)) {
                 ++moves;
-                if (objects.applyMove(move->guid, move->movement, static_cast<std::uint32_t>(t * 1000))) ++moveGuids;
-                else ++unknownMoveGuids;
+                if (objects.applyMove(move->guid, move->movement, static_cast<std::uint32_t>(t * 1000)))
+                    ++moveGuids;
+                else
+                    ++unknownMoveGuids;
             } else {
                 ++moveFailures;
                 if (!a.quiet) ow::log::error("move at {:.3f}s: {}", t, move.error());
             }
         }
-        if (p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE || p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE_TRANSPORT) {
-            if (auto move = ow::net::parseMonsterMove(p->payload, p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE_TRANSPORT)) {
+        if (p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE ||
+            p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE_TRANSPORT) {
+            if (auto move =
+                    ow::net::parseMonsterMove(p->payload, p->opcode == ow::net::opcode::SMSG_MONSTER_MOVE_TRANSPORT)) {
                 ++moves;
-                if (objects.applyMonsterMove(*move, static_cast<std::uint32_t>(t * 1000))) ++moveGuids;
-                else ++unknownMoveGuids;
+                if (objects.applyMonsterMove(*move, static_cast<std::uint32_t>(t * 1000)))
+                    ++moveGuids;
+                else
+                    ++unknownMoveGuids;
             } else {
                 ++moveFailures;
                 if (!a.quiet) ow::log::error("monster move at {:.3f}s: {}", t, move.error());
             }
         }
         if (p->opcode == opcode::SMSG_DESTROY_OBJECT) {
-            if (auto destroyed = ow::net::parseDestroyObject(p->payload)) objects.destroy(destroyed->guid);
-            else ++moveFailures;
+            if (auto destroyed = ow::net::parseDestroyObject(p->payload))
+                objects.destroy(destroyed->guid);
+            else
+                ++moveFailures;
         }
         if (p->opcode == opcode::SMSG_TIME_SYNC_REQ) {
             ByteReader r(p->payload);
             ByteWriter resp;
             resp.put(r.getOr<std::uint32_t>(0));
             resp.put(static_cast<std::uint32_t>(
-                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count()));
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)
+                    .count()));
             (void)world->send(opcode::CMSG_TIME_SYNC_RESP, resp.data());
         }
     }
     std::println("received {} packets in {} s", received, a.seconds);
-    std::println("movement: {} move packets ({} applied to a known object, {} unknown guid, {} parse failures)",
-                 moves, moveGuids, unknownMoveGuids, moveFailures);
+    std::println("movement: {} move packets ({} applied to a known object, {} unknown guid, {} parse failures)", moves,
+                 moveGuids, unknownMoveGuids, moveFailures);
 
     namespace uf = ow::net::uf;
     const auto& st = objects.stats();
-    std::println("objects: {} live ({} created, {} value updates, {} moves, {} destroyed, {} unknown); {} update parse failures",
-                 objects.size(), st.created, st.updated, st.moved, st.destroyed, st.unknownGuid, updateFailures);
+    std::println(
+        "objects: {} live ({} created, {} value updates, {} moves, {} destroyed, {} unknown); {} update parse failures",
+        objects.size(), st.created, st.updated, st.moved, st.destroyed, st.unknownGuid, updateFailures);
     std::array<int, 8> byType{};
     objects.forEach([&](const ow::object::Object& o) { ++byType[std::to_underlying(o.type()) & 7]; });
     std::println("  items {} containers {} units {} players {} gameobjects {} dynobjects {} corpses {}", byType[1],

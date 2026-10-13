@@ -47,13 +47,16 @@ struct SdlSession {
 };
 
 int usage() {
-    std::println(stderr, "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--stats] [--fly SPEED]\n"
-                         "               [--size WxH] [-v] [--client DIR]\n"
-                         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
-                         "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
-                         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
-                         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
-                         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]");
+    std::println(
+        stderr,
+        "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--stats] [--fly "
+        "SPEED]\n"
+        "               [--size WxH] [-v] [--client DIR]\n"
+        "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
+        "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
+        "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
+        "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
+        "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]");
     return 2;
 }
 
@@ -127,12 +130,12 @@ int main(int argc, char** argv) {
     float flySpeed = 0.0f; // --fly: yards per second along the view direction (automated streaming tests)
     std::optional<ow::world::CharacterAppearance> character; // --character: preview a character
     std::optional<std::uint32_t> creatureDisplay;            // --creature: preview a CreatureDisplayInfo id
-    std::optional<glm::dvec4> unitAt;                         // --unit-at x y z orientation(deg)
-    bool playerMode = false;                                  // --player: control the --character in third person
-    bool autorun = false;                                     // --autorun: hold forward (automated tests)
-    bool autojump = false;                                    // --autojump: hold jump (automated tests)
-    float autoDelay = 0.0f;                                   // --autorun-delay: seconds before --autorun/--autojump start
-    std::optional<ow::client::LoginOptions> login;            // --login: play online
+    std::optional<glm::dvec4> unitAt;                        // --unit-at x y z orientation(deg)
+    bool playerMode = false;                                 // --player: control the --character in third person
+    bool autorun = false;                                    // --autorun: hold forward (automated tests)
+    bool autojump = false;                                   // --autojump: hold jump (automated tests)
+    float autoDelay = 0.0f;                        // --autorun-delay: seconds before --autorun/--autojump start
+    std::optional<ow::client::LoginOptions> login; // --login: play online
     auto loginOptions = [&]() -> ow::client::LoginOptions& {
         if (!login) login.emplace();
         return *login;
@@ -140,48 +143,66 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
-        if (a == "--validate") options.device.validation = true;
-        else if (a == "--no-validate") options.device.validation = false;
-        else if (a == "--novsync") options.vsync = false;
-        else if (a == "--frames") maxFrames = std::stoull(next());
-        else if (a == "--screenshot") screenshot = next();
-        else if (a == "--size") std::sscanf(next().c_str(), "%dx%d", &width, &height);
-        else if (a == "--client") clientDir = next();
-        else if (a == "--map") mapName = next();
+        if (a == "--validate")
+            options.device.validation = true;
+        else if (a == "--no-validate")
+            options.device.validation = false;
+        else if (a == "--novsync")
+            options.vsync = false;
+        else if (a == "--frames")
+            maxFrames = std::stoull(next());
+        else if (a == "--screenshot")
+            screenshot = next();
+        else if (a == "--size")
+            std::sscanf(next().c_str(), "%dx%d", &width, &height);
+        else if (a == "--client")
+            clientDir = next();
+        else if (a == "--map")
+            mapName = next();
         else if (a == "--pos") {
             camera.position.x = std::stod(next());
             camera.position.y = std::stod(next());
             camera.position.z = std::stod(next());
-        } else if (a == "--yaw") camera.yaw = glm::radians(std::stof(next()));
-        else if (a == "--pitch") camera.pitch = glm::radians(std::stof(next()));
-        else if (a == "--radius") radius = std::stoi(next());
+        } else if (a == "--yaw")
+            camera.yaw = glm::radians(std::stof(next()));
+        else if (a == "--pitch")
+            camera.pitch = glm::radians(std::stof(next()));
+        else if (a == "--radius")
+            radius = std::stoi(next());
         else if (a == "--time") { // HH:MM
             int hh = 12, mm = 0;
             std::sscanf(next().c_str(), "%d:%d", &hh, &mm);
             timeOfDay = static_cast<float>(hh * 60 + mm) / 1440.0f;
-        }
-        else if (a == "--ground-density") groundDensity = static_cast<std::uint32_t>(std::stoul(next()));
-        else if (a == "--ground-dist") groundDistance = std::stof(next());
-        else if (a == "--stats") stats = true;
-        else if (a == "--fly") flySpeed = std::stof(next());
+        } else if (a == "--ground-density")
+            groundDensity = static_cast<std::uint32_t>(std::stoul(next()));
+        else if (a == "--ground-dist")
+            groundDistance = std::stof(next());
+        else if (a == "--stats")
+            stats = true;
+        else if (a == "--fly")
+            flySpeed = std::stof(next());
         else if (a == "--character") { // race,gender,skin,face,hairStyle,hairColor,facialHair
             unsigned v[7] = {1, 0, 0, 0, 0, 0, 0};
             std::sscanf(next().c_str(), "%u,%u,%u,%u,%u,%u,%u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]);
-            character = ow::world::CharacterAppearance{
-                static_cast<std::uint8_t>(v[0]), static_cast<std::uint8_t>(v[1]), static_cast<std::uint8_t>(v[2]),
-                static_cast<std::uint8_t>(v[3]), static_cast<std::uint8_t>(v[4]), static_cast<std::uint8_t>(v[5]),
-                static_cast<std::uint8_t>(v[6])};
-        } else if (a == "--creature") creatureDisplay = static_cast<std::uint32_t>(std::stoul(next()));
-        else if (a == "--player") playerMode = true;
-        else if (a == "--autorun") autorun = true;
-        else if (a == "--autojump") autojump = true;
-        else if (a == "--autorun-delay") autoDelay = std::stof(next());
+            character = ow::world::CharacterAppearance{static_cast<std::uint8_t>(v[0]), static_cast<std::uint8_t>(v[1]),
+                                                       static_cast<std::uint8_t>(v[2]), static_cast<std::uint8_t>(v[3]),
+                                                       static_cast<std::uint8_t>(v[4]), static_cast<std::uint8_t>(v[5]),
+                                                       static_cast<std::uint8_t>(v[6])};
+        } else if (a == "--creature")
+            creatureDisplay = static_cast<std::uint32_t>(std::stoul(next()));
+        else if (a == "--player")
+            playerMode = true;
+        else if (a == "--autorun")
+            autorun = true;
+        else if (a == "--autojump")
+            autojump = true;
+        else if (a == "--autorun-delay")
+            autoDelay = std::stof(next());
         else if (a == "--unit-at") {
             glm::dvec4 at;
             for (int k = 0; k < 4; ++k) at[k] = std::stod(next());
             unitAt = at;
-        }
-        else if (a == "--login") {
+        } else if (a == "--login") {
             const auto credentials = next();
             const auto colon = credentials.find(':');
             if (colon == std::string::npos) return usage();
@@ -193,11 +214,16 @@ int main(int argc, char** argv) {
             loginOptions().host = server.substr(0, colon);
             if (colon != std::string::npos)
                 loginOptions().port = static_cast<std::uint16_t>(std::stoi(server.substr(colon + 1)));
-        } else if (a == "--realm") loginOptions().realm = next();
-        else if (a == "--char") loginOptions().character = next();
-        else if (a == "--capture") loginOptions().capturePath = next();
-        else if (a == "-v") ow::log::setLevel(ow::log::Level::Debug);
-        else return usage();
+        } else if (a == "--realm")
+            loginOptions().realm = next();
+        else if (a == "--char")
+            loginOptions().character = next();
+        else if (a == "--capture")
+            loginOptions().capturePath = next();
+        else if (a == "-v")
+            ow::log::setLevel(ow::log::Level::Debug);
+        else
+            return usage();
     }
     if (!screenshot.empty() && !maxFrames) maxFrames = 60;
     if (login && login->user.empty()) return usage();
@@ -302,10 +328,11 @@ int main(int argc, char** argv) {
                 playerUnit = id;
             } else {
                 // Default: 5 yards in front of the camera, facing it.
-                const glm::dvec4 at = unitAt ? *unitAt
-                                             : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 -
-                                                              glm::dvec3(0.0, 0.0, 1.7),
-                                                          glm::degrees(camera.yaw) + 180.0);
+                const glm::dvec4 at =
+                    unitAt
+                        ? *unitAt
+                        : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 - glm::dvec3(0.0, 0.0, 1.7),
+                                     glm::degrees(camera.yaw) + 180.0);
                 world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
             }
             ow::log::info("unit {}: {}", id, look->model);
@@ -331,10 +358,14 @@ int main(int argc, char** argv) {
         SDL_Event e;
         if (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_QUIT) running = false;
-            else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) (*renderer)->notifyResized();
-            else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) running = false;
-            else if (e.type == SDL_EVENT_MOUSE_WHEEL) wheel += e.wheel.y;
+            if (e.type == SDL_EVENT_QUIT)
+                running = false;
+            else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+                (*renderer)->notifyResized();
+            else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)
+                running = false;
+            else if (e.type == SDL_EVENT_MOUSE_WHEEL)
+                wheel += e.wheel.y;
         }
         const auto now = std::chrono::steady_clock::now();
         const float t = std::chrono::duration<float>(now - start).count();
@@ -377,7 +408,8 @@ int main(int argc, char** argv) {
             const auto ground = [&](const glm::dvec3& p, double stepUp) { return world->groundHeight(p, stepUp); };
             const auto terrain = [&](double x, double y) { return world->terrainHeight(x, y); };
             const bool automate = t >= autoDelay;
-            player->update(dt, playerInput(window.get(), autorun && automate, autojump && automate, wheel), ground, terrain);
+            player->update(dt, playerInput(window.get(), autorun && automate, autojump && automate, wheel), ground,
+                           terrain);
             wheel = 0.0f;
             world->setUnitTransform(playerUnit, player->position(), player->orientation(), unitScale);
             world->setUnitAnimation(playerUnit, player->animation(), player->animationLoops());
@@ -415,14 +447,16 @@ int main(int argc, char** argv) {
                 session->objects().forEach([&](const ow::object::Object& o) {
                     if (o.type() != ow::net::ObjectTypeId::Player || o.guid() == session->playerGuid()) return;
                     const auto est = o.estimate(session->now());
-                    ow::log::debug("  player {:#x} at ({:.2f}, {:.2f}, {:.2f}) facing {:.3f}{}", o.guid(), est.position.x,
-                                   est.position.y, est.position.z, est.orientation, est.moving ? " moving" : "");
+                    ow::log::debug("  player {:#x} at ({:.2f}, {:.2f}, {:.2f}) facing {:.3f}{}", o.guid(),
+                                   est.position.x, est.position.y, est.position.z, est.orientation,
+                                   est.moving ? " moving" : "");
                 });
             }
             if (player)
-                ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}", player->position().x,
-                               player->position().y, player->position().z, glm::degrees(player->orientation()),
-                               player->animation(), player->airborne() ? " (airborne)" : "");
+                ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}",
+                               player->position().x, player->position().y, player->position().z,
+                               glm::degrees(player->orientation()), player->animation(),
+                               player->airborne() ? " (airborne)" : "");
             lastReport = now;
             framesSinceReport = 0;
         }
@@ -434,7 +468,9 @@ int main(int argc, char** argv) {
         std::ranges::sort(sorted);
         double sum = 0.0;
         for (const float f : sorted) sum += f;
-        const auto pct = [&](double p) { return sorted[std::min(sorted.size() - 1, static_cast<std::size_t>(p * sorted.size()))]; };
+        const auto pct = [&](double p) {
+            return sorted[std::min(sorted.size() - 1, static_cast<std::size_t>(p * sorted.size()))];
+        };
         ow::log::info("frame time over {} frames: avg {:.2f} ms, p50 {:.2f}, p99 {:.2f}, max {:.2f}", sorted.size(),
                       sum / static_cast<double>(sorted.size()), pct(0.5), pct(0.99), sorted.back());
     }

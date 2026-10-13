@@ -116,8 +116,8 @@ BOOL WINAPI peekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) 
 bool installCommandHooks(DWORD mainThreadId) {
     s_mainThread = mainThreadId;
     if (const char* env = std::getenv("OW_ALLOW_IDLE"); env && *env == '1') s_preventIdle = false;
-    std::remove(kCommandFile);   // never run a stale command from a previous session
-    std::remove(kResultFile);    // never report a stale result
+    std::remove(kCommandFile); // never run a stale command from a previous session
+    std::remove(kResultFile);  // never report a stale result
     if (!hooks::attach("ConsoleExec", 0x007658A0, &consoleExec, &s_consoleExec)) return false;
     LoadLibraryW(L"user32.dll"); // imported by Wow.exe anyway; make sure it is mapped before hooking
     return hooks::attachApi("user32!PeekMessageA", L"user32", "PeekMessageA", &peekMessageA, &s_peekMessageA);

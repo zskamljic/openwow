@@ -58,8 +58,8 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
     }
     const bool wasAirborne = m_airborne;
     constexpr double kTerrainTolerance = 0.1;
-    const auto terrainBefore = terrain ? terrain(m_position.x - velocity.x * dt, m_position.y - velocity.y * dt)
-                                       : std::nullopt;
+    const auto terrainBefore =
+        terrain ? terrain(m_position.x - velocity.x * dt, m_position.y - velocity.y * dt) : std::nullopt;
     const bool aboveTerrain = terrainBefore && m_position.z >= *terrainBefore - kTerrainTolerance;
 
     // Vertical: jumping, falling, following the ground. Steps up only while moving, so stacked
@@ -126,12 +126,17 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
 
     // Animation.
     if (m_airborne) {
-        if (m_jumped) m_animation = m_stateTime < 0.35f ? anim::kJumpStart : anim::kJump;
-        else m_animation = anim::kFall;
+        if (m_jumped)
+            m_animation = m_stateTime < 0.35f ? anim::kJumpStart : anim::kJump;
+        else
+            m_animation = anim::kFall;
     } else if (moving) {
-        if (fwd > 0.0f) m_animation = in.walk ? anim::kWalk : anim::kRun;
-        else if (fwd < 0.0f) m_animation = anim::kWalkBackwards;
-        else m_animation = side > 0.0f ? anim::kShuffleLeft : anim::kShuffleRight;
+        if (fwd > 0.0f)
+            m_animation = in.walk ? anim::kWalk : anim::kRun;
+        else if (fwd < 0.0f)
+            m_animation = anim::kWalkBackwards;
+        else
+            m_animation = side > 0.0f ? anim::kShuffleLeft : anim::kShuffleRight;
     } else if (m_animation == anim::kJumpEnd && m_stateTime < 0.3f) {
         // landing
     } else {

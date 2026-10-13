@@ -77,9 +77,11 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
     vk::raii::ShaderModule frag(dev, {.codeSize = sizeof(kTerrainFrag), .pCode = kTerrainFrag});
     const std::array stages = {
         vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
+        vk::PipelineShaderStageCreateInfo{
+            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
     };
-    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+    const vk::PushConstantRange push{.stageFlags =
+                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
                                      .size = sizeof(PushConstants)};
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout(), *m_tileLayout};
@@ -94,20 +96,20 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
     };
-    const vk::PipelineVertexInputStateCreateInfo vertexInput{
-        .vertexBindingDescriptionCount = 1,
-        .pVertexBindingDescriptions = &binding,
-        .vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size()),
-        .pVertexAttributeDescriptions = attributes.data()};
+    const vk::PipelineVertexInputStateCreateInfo vertexInput{.vertexBindingDescriptionCount = 1,
+                                                             .pVertexBindingDescriptions = &binding,
+                                                             .vertexAttributeDescriptionCount =
+                                                                 static_cast<std::uint32_t>(attributes.size()),
+                                                             .pVertexAttributeDescriptions = attributes.data()};
     const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
     const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
     const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
-                                                          .cullMode = vk::CullModeFlagBits::eNone, // TODO: back-face culling
+                                                          .cullMode =
+                                                              vk::CullModeFlagBits::eNone, // TODO: back-face culling
                                                           .lineWidth = 1.0f};
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const vk::PipelineDepthStencilStateCreateInfo depth{.depthTestEnable = vk::True,
-                                                         .depthWriteEnable = vk::True,
-                                                         .depthCompareOp = vk::CompareOp::eLessOrEqual};
+    const vk::PipelineDepthStencilStateCreateInfo depth{
+        .depthTestEnable = vk::True, .depthWriteEnable = vk::True, .depthCompareOp = vk::CompareOp::eLessOrEqual};
     const vk::PipelineColorBlendAttachmentState blendAttachment{
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                           vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
@@ -115,9 +117,8 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
     const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
                                                      .pDynamicStates = dynamicStates.data()};
-    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1,
-                                                    .pColorAttachmentFormats = &colorFormat,
-                                                    .depthAttachmentFormat = depthFormat};
+    const vk::PipelineRenderingCreateInfo rendering{
+        .colorAttachmentCount = 1, .pColorAttachmentFormats = &colorFormat, .depthAttachmentFormat = depthFormat};
     m_pipeline = vk::raii::Pipeline(dev, nullptr,
                                     vk::GraphicsPipelineCreateInfo{.pNext = &rendering,
                                                                    .stageCount = stages.size(),
@@ -138,7 +139,7 @@ void TerrainRenderer::removeTile(int tx, int ty) {
 }
 
 std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile& adt, int tx, int ty,
-                                                           gx::Uploader& uploader) {
+                                                          gx::Uploader& uploader) {
     if (m_tiles.size() >= kMaxTiles) return std::unexpected(std::format("terrain: more than {} tiles", kMaxTiles));
     auto tile = std::make_unique<Tile>();
     tile->tx = tx;
@@ -211,8 +212,8 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     uploader.upload(tile->vertices, {reinterpret_cast<const std::uint8_t*>(vbytes.data()), vbytes.size()});
     uploader.upload(tile->indices, {reinterpret_cast<const std::uint8_t*>(ibytes.data()), ibytes.size()});
 
-    tile->alpha = gx::Image(m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm, .width = 64, .height = 64,
-                                                    .layers = 256});
+    tile->alpha = gx::Image(
+        m_device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm, .width = 64, .height = 64, .layers = 256});
     std::vector<gx::Uploader::Region> regions;
     for (std::uint32_t l = 0; l < 256; ++l) regions.push_back({0, l, std::size_t(l) * 64 * 64 * 4, 64 * 64 * 4});
     uploader.upload(tile->alpha, alpha, regions);
@@ -223,16 +224,20 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     for (auto& c : tile->chunks) {
         for (int l = 0; l < 4; ++l) {
             if (c.textures[l] >= 0)
-                c.textures[l] = c.textures[l] < static_cast<int>(slots.size()) ? slots[static_cast<std::size_t>(c.textures[l])]
-                                                                               : static_cast<int>(TextureCache::kFallbackSlot);
+                c.textures[l] = c.textures[l] < static_cast<int>(slots.size())
+                                    ? slots[static_cast<std::size_t>(c.textures[l])]
+                                    : static_cast<int>(TextureCache::kFallbackSlot);
         }
     }
     const auto& dev = m_device.device();
     const vk::DescriptorSetLayout layout = *m_tileLayout;
-    tile->set = std::move(vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1,
-                                                         .pSetLayouts = &layout})[0]);
-    const vk::DescriptorImageInfo alphaInfo{*m_alphaSampler, tile->alpha.view(), vk::ImageLayout::eShaderReadOnlyOptimal};
-    dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *tile->set, .dstBinding = 0, .descriptorCount = 1,
+    tile->set = std::move(
+        vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
+    const vk::DescriptorImageInfo alphaInfo{*m_alphaSampler, tile->alpha.view(),
+                                            vk::ImageLayout::eShaderReadOnlyOptimal};
+    dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *tile->set,
+                                                    .dstBinding = 0,
+                                                    .descriptorCount = 1,
                                                     .descriptorType = vk::DescriptorType::eCombinedImageSampler,
                                                     .pImageInfo = &alphaInfo},
                              {});
@@ -259,8 +264,8 @@ void TerrainRenderer::draw(const gx::FrameContext& frame, const Camera& camera) 
             if (c.indexCount == 0 || !camera.frustum.intersectsSphere(glm::vec3(rel) + c.centre, c.radius)) continue;
             pc.offsetAndLayer = glm::vec4(glm::vec3(rel), static_cast<float>(ci));
             pc.textures = c.textures;
-            cmd.pushConstants<PushConstants>(*m_layout,
-                                             vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
+            cmd.pushConstants<PushConstants>(
+                *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
             cmd.drawIndexed(c.indexCount, 1, c.firstIndex, 0, 0);
         }
     }

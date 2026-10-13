@@ -11,7 +11,8 @@ namespace ow::world {
 
 class SkyRenderer {
 public:
-    SkyRenderer(const gx::Device& device, const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat);
+    SkyRenderer(const gx::Device& device, const FrameUniforms& uniforms, vk::Format colorFormat,
+                vk::Format depthFormat);
     void draw(const gx::FrameContext& frame) const;
 
 private:

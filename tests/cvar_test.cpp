@@ -21,9 +21,7 @@ std::string readAll(const std::filesystem::path& p) {
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-std::filesystem::path tempPath(const char* name) {
-    return ow::test::tempDir("cvar") / name;
-}
+std::filesystem::path tempPath(const char* name) { return ow::test::tempDir("cvar") / name; }
 
 // Non-empty lines of a WTF file, CR stripped. Read-only: nothing in the reference install is
 // ever written.
@@ -131,8 +129,8 @@ TEST_CASE("cvar: re-registration only replaces the save group") {
     CHECK(&again == &var);
     CHECK(reg.size() == 1);
     CHECK(again.saveGroup() == 2);
-    CHECK(again.noSave());                       // bit 31 survives
-    CHECK(*reg.getString("dup") == "7");          // the value survives
+    CHECK(again.noSave());               // bit 31 survives
+    CHECK(*reg.getString("dup") == "7"); // the value survives
 }
 
 TEST_CASE("cvar: a change callback can reject the change") {
@@ -141,15 +139,16 @@ TEST_CASE("cvar: a change callback can reject the change") {
     void* seenUserData = nullptr;
     int payload = 42;
 
-    reg.add("locked", "", CVarType::Int, 0,
-            [&calls, &seenUserData](core::CVar& v, std::string_view value, void* user) {
-                ++calls;
-                seenUserData = user;
-                (void)v;
-                // Reject anything above 10.
-                return value != "11" && value.size() < 2;
-            },
-            &payload);
+    reg.add(
+        "locked", "", CVarType::Int, 0,
+        [&calls, &seenUserData](core::CVar& v, std::string_view value, void* user) {
+            ++calls;
+            seenUserData = user;
+            (void)v;
+            // Reject anything above 10.
+            return value != "11" && value.size() < 2;
+        },
+        &payload);
 
     CHECK(reg.set("locked", "5"));
     CHECK(calls == 1);
@@ -177,7 +176,7 @@ TEST_CASE("cvar: dirty flag tracks changes, not loads") {
     reg.setInt("a", 1);
     CHECK(reg.dirty());
     reg.clearDirty();
-    CHECK(reg.set("a", "1"));          // setting the same value still counts
+    CHECK(reg.set("a", "1")); // setting the same value still counts
     CHECK(reg.dirty());
 }
 
@@ -190,7 +189,10 @@ TEST_CASE("cvar: forEachInGroup visits only that group, in registration order") 
     reg.add("skipped", "", CVarType::Int, core::kCVarNoSave);
 
     std::string seen;
-    reg.forEachInGroup(0, 0, [&](core::CVar& v) { seen += v.name(); seen += " "; });
+    reg.forEachInGroup(0, 0, [&](core::CVar& v) {
+        seen += v.name();
+        seen += " ";
+    });
     CHECK(seen == "g0a g0b ");
 
     seen.clear();
@@ -202,7 +204,7 @@ TEST_CASE("cvar: writes exactly the original's SET syntax") {
     CVarRegistry reg;
     reg.add("CombatDamage", "", CVarType::Int);
     reg.add("locale", "", CVarType::String);
-    reg.add("showArenaEnemyFrames", "", CVarType::Int, 0x10);   // group 1: not in Config.wtf
+    reg.add("showArenaEnemyFrames", "", CVarType::Int, 0x10); // group 1: not in Config.wtf
 
     reg.setInt("CombatDamage", 3);
     reg.setString("locale", "frFR");
@@ -264,10 +266,10 @@ TEST_CASE("cvar: parseLine accepts the client's syntax and rejects the rest") {
     CHECK(*CVarRegistry::parseLine("SET msg \"hello there\"") == P("msg", "hello there"));
     CHECK(*CVarRegistry::parseLine("SET empty \"\"") == P("empty", ""));
 
-    CHECK_FALSE(CVarRegistry::parseLine("SET name value").has_value());   // unquoted
+    CHECK_FALSE(CVarRegistry::parseLine("SET name value").has_value()); // unquoted
     CHECK_FALSE(CVarRegistry::parseLine("SET name \"unterminated").has_value());
     CHECK_FALSE(CVarRegistry::parseLine("SET").has_value());
-    CHECK_FALSE(CVarRegistry::parseLine("ver\t1.13.0").has_value());     // a version header
+    CHECK_FALSE(CVarRegistry::parseLine("ver\t1.13.0").has_value()); // a version header
 }
 
 TEST_CASE("cvar: load applies SET lines and skips everything else") {
@@ -291,7 +293,7 @@ TEST_CASE("cvar: load applies SET lines and skips everything else") {
 
     auto r = reg.loadConfigFile(path);
     REQUIRE(r.has_value());
-    CHECK(*r == 2);                       // the two we know; the unknown one is skipped
+    CHECK(*r == 2); // the two we know; the unknown one is skipped
     CHECK(reg.getInt("CombatDamage") == 3);
     CHECK(*reg.getString("locale") == "frFR");
     // Loading matches the file, so nothing is pending.
@@ -332,8 +334,8 @@ TEST_CASE("cvar: parses the client's own WTF files" * doctest::skip(!ow::test::c
     CHECK(all.ends_with("\n"));
 }
 
-TEST_CASE("cvar: the client's files round trip through our writer byte for byte"
-          * doctest::skip(!ow::test::clientDir())) {
+TEST_CASE("cvar: the client's files round trip through our writer byte for byte" *
+          doctest::skip(!ow::test::clientDir())) {
     const auto client = *ow::test::clientDir();
 
     // Load the real Config.wtf into a registry that has no idea what is in it, then write it

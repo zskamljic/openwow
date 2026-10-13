@@ -133,14 +133,14 @@ struct MonsterMove {
 };
 
 [[nodiscard]] std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::uint8_t> payload,
-                                                                      bool transport = false);
+                                                                       bool transport = false);
 
 // Position along a monster move `elapsedMs` after it started: linear by distance along the
 // path, clamped to the end. Catmull-Rom paths are evaluated as polylines (close enough at the
 // spacing the server uses; TODO: the client's spline evaluator, FUN_006EB680).
 struct PathPosition {
     Vec3 position;
-    float facing = 0;  // direction of travel
+    float facing = 0; // direction of travel
     bool finished = false;
 };
 [[nodiscard]] PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs);
@@ -155,7 +155,7 @@ struct ForcedMove {
     std::optional<float> speed;           // the speed changes
 };
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
-                                                                    std::span<const std::uint8_t> payload);
+                                                                     std::span<const std::uint8_t> payload);
 
 // SMSG_DESTROY_OBJECT: a full (not packed) u64 GUID and a u8 that is set when the object died
 // (orig: handler 0x004D7610 - GetUInt64, GetUInt8; a set flag on a unit plays its death).
@@ -172,9 +172,8 @@ struct DestroyObject {
 void writePackedGuid(ByteWriter& w, std::uint64_t guid);
 void writeMovementInfo(ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement);
-[[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter,
-                                                        std::uint32_t time);
+[[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
-                                                           const MovementInfo& movement, float speed);
+                                                            const MovementInfo& movement, float speed);
 
 } // namespace ow::net

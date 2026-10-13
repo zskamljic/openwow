@@ -16,15 +16,15 @@
 
 namespace ow::formats {
 
-inline constexpr float kTileSize = 1600.0f / 3.0f;   // 533.333 yards
+inline constexpr float kTileSize = 1600.0f / 3.0f;     // 533.333 yards
 inline constexpr float kChunkSize = kTileSize / 16.0f; // 33.333 yards
 inline constexpr float kUnitSize = kChunkSize / 8.0f;  // 4.1667 yards between outer vertices
-inline constexpr int kChunkVertices = 9 * 9 + 8 * 8;  // 145: 9 outer rows of 9 + 8 inner rows of 8
+inline constexpr int kChunkVertices = 9 * 9 + 8 * 8;   // 145: 9 outer rows of 9 + 8 inner rows of 8
 
 struct WdtFile {
-    std::uint32_t flags = 0;               // MPHD flags
+    std::uint32_t flags = 0;                    // MPHD flags
     std::array<std::uint32_t, 64 * 64> tiles{}; // MAIN flags, indexed [ty * 64 + tx]; bit 0 = ADT exists
-    std::string globalWmo;                 // MWMO: set for WMO-only maps (instances)
+    std::string globalWmo;                      // MWMO: set for WMO-only maps (instances)
 
     bool hasTile(int tx, int ty) const { return (tiles[static_cast<std::size_t>(ty * 64 + tx)] & 1) != 0; }
     // MPHD flag 0x4: alpha maps are 8-bit (4096 bytes per layer) instead of 4-bit.
@@ -40,27 +40,28 @@ struct AdtLayer {
 
 // Height of the MCNK surface given its corner `position` (highest x and y), `heights` (145,
 // relative to position[2]) and 4x4 `holes`: see AdtChunk::heightAt.
-std::optional<float> terrainHeight(const std::array<float, 3>& position, const std::array<float, kChunkVertices>& heights,
-                                   std::uint16_t holes, float x, float y);
+std::optional<float> terrainHeight(const std::array<float, 3>& position,
+                                   const std::array<float, kChunkVertices>& heights, std::uint16_t holes, float x,
+                                   float y);
 
 struct AdtChunk {
     std::uint32_t flags = 0; // 0x1 has MCSH, 0x8000 "do not fix alpha map" …
     std::uint32_t indexX = 0, indexY = 0;
     std::uint32_t areaId = 0;
-    std::uint16_t holes = 0;           // 4x4 low-resolution hole mask
+    std::uint16_t holes = 0; // 4x4 low-resolution hole mask
     // Per 8x8 cell (row y, column x): bits 2x..2x+1 of lowQualityLayer[y] are the dominant layer,
     // which picks the ground effect (detail doodads); bit x of noEffect[y] suppresses them.
     std::array<std::uint16_t, 8> lowQualityLayer{};
     std::array<std::uint8_t, 8> noEffect{};
-    std::array<float, 3> position{};   // corner with the highest x and y; z is the height base
-    std::array<float, kChunkVertices> heights{};               // relative to position[2]
+    std::array<float, 3> position{};             // corner with the highest x and y; z is the height base
+    std::array<float, kChunkVertices> heights{}; // relative to position[2]
     // World-space (x, y, z); 127 = 1.0. Verified against height-derived normals on 32_48
     // (wowdev.wiki documents x, z, y; the 12340 data disagrees).
     std::array<std::array<std::int8_t, 3>, kChunkVertices> normals{};
-    std::vector<AdtLayer> layers;                              // up to 4
+    std::vector<AdtLayer> layers; // up to 4
     // One 64x64 alpha map per layer (layer 0 is implicitly opaque and gets all 255s).
     std::vector<std::array<std::uint8_t, 64 * 64>> alpha;
-    std::optional<std::array<std::uint8_t, 64 * 64>> shadow;  // 0 or 255 per texel
+    std::optional<std::array<std::uint8_t, 64 * 64>> shadow; // 0 or 255 per texel
     // MCCV: per-vertex BGRA, 0x7F = 1.0 (absent when the chunk has no MCCV).
     std::optional<std::array<std::array<std::uint8_t, 4>, kChunkVertices>> vertexColors;
 
@@ -68,18 +69,16 @@ struct AdtChunk {
     std::array<float, 3> vertexPosition(int i) const;
     // Terrain height at world (x, y) on this chunk's triangles (4 per cell, around the inner
     // vertex), or nullopt outside the chunk or in a hole.
-    std::optional<float> heightAt(float x, float y) const {
-        return terrainHeight(position, heights, holes, x, y);
-    }
+    std::optional<float> heightAt(float x, float y) const { return terrainHeight(position, heights, holes, x, y); }
 };
 
 // MODF entry: a WMO placed in the tile. Position/rotation are in "placement" space
 // (x, y = up, z); use wmoPlacementToWorld() / placementRotation in the world module.
 struct AdtWmoPlacement {
-    std::string model;                // MWMO path via MWID
-    std::uint32_t uniqueId = 0;       // the same WMO crossing tile borders appears in each tile
+    std::string model;          // MWMO path via MWID
+    std::uint32_t uniqueId = 0; // the same WMO crossing tile borders appears in each tile
     std::array<float, 3> position{};
-    std::array<float, 3> rotation{};  // degrees
+    std::array<float, 3> rotation{}; // degrees
     std::array<float, 6> bounds{};
     std::uint16_t flags = 0;
     std::uint16_t doodadSet = 0;
@@ -88,7 +87,7 @@ struct AdtWmoPlacement {
 
 // MDDF entry: an M2 doodad placed in the tile (same placement space as MODF).
 struct AdtDoodadPlacement {
-    std::string model;               // MMDX path via MMID (may end in .mdx; see m2Path())
+    std::string model; // MMDX path via MMID (may end in .mdx; see m2Path())
     std::uint32_t uniqueId = 0;
     std::array<float, 3> position{};
     std::array<float, 3> rotation{}; // degrees
@@ -115,11 +114,11 @@ struct AdtLiquid {
 };
 
 struct AdtFile {
-    std::vector<std::string> textures; // MTEX
-    std::vector<AdtWmoPlacement> wmos; // MODF
+    std::vector<std::string> textures;       // MTEX
+    std::vector<AdtWmoPlacement> wmos;       // MODF
     std::vector<AdtDoodadPlacement> doodads; // MDDF
-    std::vector<AdtChunk> chunks;      // 256, ordered by MCIN (row-major by indexY, indexX)
-    std::vector<AdtLiquid> liquids;    // MH2O
+    std::vector<AdtChunk> chunks;            // 256, ordered by MCIN (row-major by indexY, indexX)
+    std::vector<AdtLiquid> liquids;          // MH2O
 };
 
 std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes);
