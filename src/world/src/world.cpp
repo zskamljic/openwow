@@ -226,13 +226,8 @@ private:
     std::jthread m_thread; // last: started after everything it uses, stopped and joined first
 };
 
-bool World::wanted(int tx, int ty, const glm::dvec3& p, double distance) const {
-    if (tx < 0 || ty < 0 || tx >= 64 || ty >= 64 || !m_wdt || !m_wdt->hasTile(tx, ty)) return false;
-    // Tile (tx, ty) covers x in [(31 - ty) T, (32 - ty) T] and y in [(31 - tx) T, (32 - tx) T].
-    const double t = formats::kTileSize;
-    const double dx = std::max({(31.0 - ty) * t - p.x, 0.0, p.x - (32.0 - ty) * t});
-    const double dy = std::max({(31.0 - tx) * t - p.y, 0.0, p.y - (32.0 - tx) * t});
-    return dx * dx + dy * dy <= distance * distance;
+bool World::wanted(formats::TileCoord tile, const glm::dvec3& p, double distance) const {
+    return tile.inMap() && m_wdt && m_wdt->hasTile(tile.tx, tile.ty) && tile.distanceTo(p.x, p.y) <= distance;
 }
 
 std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDirectory, double x, double y) {
@@ -256,7 +251,7 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
     for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty) {
         for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx) {
-            if (!wanted(tx, ty, position, m_streamDistance)) continue;
+            if (!wanted({tx, ty}, position, m_streamDistance)) continue;
             auto r = Streamer::load(m_fs, m_mapDirectory, m_wdt->bigAlpha(), tx, ty);
             if (!r.adt) {
                 log::warn("world: {}", r.adt.error());
@@ -293,14 +288,10 @@ bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool l
 std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
 
 std::optional<double> World::terrainHeight(double x, double y) const {
-    // Tile and chunk from the position (tile (tx, ty) spans x down from (32 - ty) * size).
-    const double fx = 32.0 - x / formats::kTileSize, fy = 32.0 - y / formats::kTileSize;
-    const int ty = static_cast<int>(std::floor(fx)), tx = static_cast<int>(std::floor(fy));
-    const auto it = m_tiles.find(tileKey(tx, ty));
+    const auto at = formats::TileCoord::chunkAt(x, y);
+    const auto it = m_tiles.find(at.tile.key());
     if (it == m_tiles.end() || it->second.heights.empty()) return std::nullopt;
-    const int cy = std::clamp(static_cast<int>((fx - ty) * 16.0), 0, 15);
-    const int cx = std::clamp(static_cast<int>((fy - tx) * 16.0), 0, 15);
-    const auto& c = it->second.heights[static_cast<std::size_t>(cy * 16 + cx)];
+    const auto& c = it->second.heights[at.index()];
     const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
     return h ? std::optional<double>(*h) : std::nullopt;
 }
@@ -322,7 +313,7 @@ void World::update(const glm::dvec3& position) {
     std::vector<int> drop;
     for (const auto& [key, tileState] : m_tiles) {
         const auto tile = formats::TileCoord::fromKey(key);
-        if (!wanted(tile.tx, tile.ty, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
+        if (!wanted(tile, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
     }
     for (const int key : drop) removeTile(key); // GPU data is retired, not freed: frames in flight may use it
 
@@ -333,7 +324,7 @@ void World::update(const glm::dvec3& position) {
     for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty)
         for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx)
             if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending.contains(tileKey(tx, ty)) &&
-                wanted(tx, ty, position, m_streamDistance))
+                wanted({tx, ty}, position, m_streamDistance))
                 missing.emplace_back(tx, ty);
     // Nearest to the centre first, so the tile under the camera arrives before its neighbours.
     std::ranges::sort(missing, {}, [&](const formats::TileCoord& t) {
@@ -350,7 +341,7 @@ void World::update(const glm::dvec3& position) {
         m_streamer->pending.erase(key);
         if (!r->adt)
             log::warn("world: {}", r->adt.error());
-        else if (!m_tiles.contains(key) && wanted(r->tx, r->ty, position, m_streamDistance + kUnloadMargin)) {
+        else if (!m_tiles.contains(key) && wanted({r->tx, r->ty}, position, m_streamDistance + kUnloadMargin)) {
             const auto t0 = std::chrono::steady_clock::now();
             addTile(r->tx, r->ty, *r->adt);
             log::debug("world: streamed in tile {}_{} in {:.1f} ms ({} tiles)", r->tx, r->ty,

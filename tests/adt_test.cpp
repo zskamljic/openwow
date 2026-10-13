@@ -348,3 +348,31 @@ TEST_CASE("adt: TileCoord works as a map key") {
     CHECK(m.contains(TileCoord{48, 32}));
     CHECK_FALSE(m.contains(TileCoord{0, 0}));
 }
+
+TEST_CASE("adt: TileCoord::distanceTo and chunkAt agree with the tile's span") {
+    const TileCoord c{32, 48}; // Northshire
+    const auto [ox, oy] = c.origin();
+    // Inside: distance 0, and the chunk counts from the high corner.
+    CHECK(c.distanceTo(ox - 10.0, oy - 10.0) == 0.0);
+    const auto first = TileCoord::chunkAt(ox - 1.0, oy - 1.0);
+    CHECK(first.tile == c);
+    CHECK(first.chunkX == 0);
+    CHECK(first.chunkY == 0);
+    CHECK(first.index() == 0);
+    // Half a chunk below the high x edge and 3.5 chunks below the high y edge: chunkY 0, chunkX 3.
+    const auto inner = TileCoord::chunkAt(ox - kChunkSize / 2, oy - 3.5 * kChunkSize);
+    CHECK(inner.chunkY == 0);
+    CHECK(inner.chunkX == 3);
+    CHECK(inner.index() == 3);
+    const auto last = TileCoord::chunkAt(ox - kTileSize + 1.0, oy - kTileSize + 1.0);
+    CHECK(last.tile == c);
+    CHECK(last.index() == 255);
+    // Outside: the distance to the nearest edge. The corner in double: origin() is float, and its
+    // rounding (~2e-4 yards here) is exactly what distanceTo avoids.
+    const double hx = (32.0 - c.ty) * 1600.0 / 3.0, hy = (32.0 - c.tx) * 1600.0 / 3.0;
+    CHECK(c.distanceTo(hx + 100.0, hy - 10.0) == doctest::Approx(100.0));
+    CHECK(c.distanceTo(hx + 3.0, hy + 4.0) == doctest::Approx(5.0)); // diagonal from the corner
+    CHECK(TileCoord{-1, 5}.inMap() == false);
+    CHECK(TileCoord{63, 0}.inMap());
+    CHECK_FALSE(TileCoord{64, 0}.inMap());
+}

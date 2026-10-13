@@ -6,6 +6,7 @@
 // 64x64 tiles of 533.33 yards; tile (tx, ty) from "Map_tx_ty.adt" spans
 // x in [(32-ty-1)*T, (32-ty)*T], y in [(32-tx-1)*T, (32-tx)*T].
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <compare>
@@ -54,6 +55,26 @@ struct TileCoord {
         return {(half - static_cast<float>(ty)) * kTileSize, (half - static_cast<float>(tx)) * kTileSize};
     }
 
+    // Inside the 64x64 map grid.
+    [[nodiscard]] constexpr bool inMap() const noexcept {
+        return tx >= 0 && ty >= 0 && tx < kTilesPerRow && ty < kTilesPerRow;
+    }
+
+    // Distance from a world position to the nearest point of the tile (0 inside it). In double, like
+    // the world positions it is used with: float puts points near a tile edge in the wrong tile.
+    [[nodiscard]] double distanceTo(double worldX, double worldY) const noexcept {
+        constexpr double half = kTilesPerRow / 2.0, size = 1600.0 / 3.0;
+        const double maxX = (half - ty) * size, maxY = (half - tx) * size; // the high corner, as origin()
+        const double dx = std::max({maxX - size - worldX, 0.0, worldX - maxX});
+        const double dy = std::max({maxY - size - worldY, 0.0, worldY - maxY});
+        return std::hypot(dx, dy);
+    }
+
+    // The tile and the chunk inside it at a world position: chunkY counts from the high x edge and
+    // chunkX from the high y edge (an ADT's MCNK indexY / indexX, 0..15). Double, see distanceTo.
+    struct Chunk;
+    [[nodiscard]] static Chunk chunkAt(double worldX, double worldY) noexcept;
+
     // Single-integer key, for the tile maps. Only meaningful for in-range coordinates.
     [[nodiscard]] constexpr int key() const noexcept { return ty * kTilesPerRow + tx; }
     [[nodiscard]] static constexpr TileCoord fromKey(int key) noexcept {
@@ -67,6 +88,25 @@ struct TileCoord {
         return tx <=> o.tx;
     }
 };
+
+struct TileCoord::Chunk {
+    TileCoord tile;
+    int chunkX = 0, chunkY = 0;
+    // Index into a tile's 256 chunks stored row-major by (chunkY, chunkX).
+    [[nodiscard]] constexpr std::size_t index() const noexcept {
+        return static_cast<std::size_t>(chunkY * 16 + chunkX);
+    }
+};
+
+inline TileCoord::Chunk TileCoord::chunkAt(double worldX, double worldY) noexcept {
+    constexpr double half = kTilesPerRow / 2.0, size = 1600.0 / 3.0;
+    const double fx = half - worldX / size, fy = half - worldY / size; // tile units; ty from x, tx from y
+    Chunk c;
+    c.tile = {static_cast<int>(std::floor(fy)), static_cast<int>(std::floor(fx))};
+    c.chunkY = std::clamp(static_cast<int>((fx - c.tile.ty) * 16.0), 0, 15);
+    c.chunkX = std::clamp(static_cast<int>((fy - c.tile.tx) * 16.0), 0, 15);
+    return c;
+}
 
 struct WdtFile {
     std::uint32_t flags = 0;                    // MPHD flags

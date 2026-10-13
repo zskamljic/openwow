@@ -129,7 +129,7 @@ private:
         std::vector<ChunkHeights> heights;        // 256, row-major by chunk (indexY, indexX); for groundHeight
     };
     static int tileKey(int tx, int ty) { return formats::TileCoord{tx, ty}.key(); }
-    bool wanted(int tx, int ty, const glm::dvec3& position, double distance) const;
+    bool wanted(formats::TileCoord tile, const glm::dvec3& position, double distance) const;
     void addTile(int tx, int ty, formats::AdtFile& adt);
     void removeTile(int key);
 
