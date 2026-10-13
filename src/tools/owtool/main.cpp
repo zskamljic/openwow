@@ -16,6 +16,7 @@
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).
 
+#include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/dbc.hpp"
 #include "ow/net/auth_client.hpp"
@@ -174,19 +175,28 @@ int runPkt(const std::vector<std::string>& args) {
 int runAuth(const std::vector<std::string>& args) {
     std::string host = "127.0.0.1", user, pass;
     std::uint16_t port = 3724;
-    for (std::size_t i = 0; i + 1 < args.size(); i += 2) {
-        if (args[i] == "--host")
-            host = args[i + 1];
-        else if (args[i] == "--port")
-            port = static_cast<std::uint16_t>(std::stoi(args[i + 1]));
-        else if (args[i] == "--user")
-            user = args[i + 1];
-        else if (args[i] == "--pass")
-            pass = args[i + 1];
+    // ArgParser wants (argc, argv), so bridge the already-split vector. It also catches a flag
+    // with no value, which the old `args.size() % 2` guard only caught by accident of parity.
+    std::vector<const char*> argv{"owtool auth"};
+    for (const auto& a : args) argv.push_back(a.c_str());
+    ow::core::ArgParser p(static_cast<int>(argv.size()), argv.data());
+    while (p.next()) {
+        if (p.is("--host"))
+            host = p.text();
+        else if (p.is("--port"))
+            port = p.asPort(port);
+        else if (p.is("--user"))
+            user = p.text();
+        else if (p.is("--pass"))
+            pass = p.text();
         else
-            return usage();
+            p.fail("unknown option");
     }
-    if (user.empty() || args.size() % 2 != 0) return usage();
+    if (p.failed()) {
+        ow::log::error("{}", p.what());
+        return usage();
+    }
+    if (user.empty()) return usage();
 
     auto client = ow::net::AuthClient::login(host, port, user, pass);
     if (!client) {

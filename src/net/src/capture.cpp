@@ -3,6 +3,7 @@
 #include "ow/core/bytes.hpp"
 
 #include <bit>
+#include <charconv>
 #include <chrono>
 #include <ctime>
 #include <fstream>
@@ -124,8 +125,13 @@ std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::p
     std::string text;
     std::smatch m;
     while (std::getline(in, text)) {
-        if (std::regex_search(text, m, line))
-            names.emplace(static_cast<std::uint32_t>(std::stoul(m[2].str(), nullptr, 16)), m[1].str());
+        if (std::regex_search(text, m, line)) {
+            // The regex already guarantees hex digits, so from_chars cannot fail here.
+            const std::string hex = m[2].str();
+            std::uint32_t opcode = 0;
+            (void)std::from_chars(hex.data(), hex.data() + hex.size(), opcode, 16);
+            names.emplace(opcode, m[1].str());
+        }
     }
     if (names.empty()) return std::unexpected("no opcode definitions found");
     return names;

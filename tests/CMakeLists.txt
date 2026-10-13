@@ -11,6 +11,7 @@ add_executable(ow_tests
     cvar_test.cpp
     strings_test.cpp
     bytes_test.cpp
+    args_test.cpp
     formats_overread_test.cpp
     lighting_test.cpp
     detail_test.cpp

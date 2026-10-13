@@ -13,6 +13,7 @@
 #include "ow/formats/png.hpp"
 #include "ow/vfs/filesystem.hpp"
 
+#include <charconv>
 #include <cstdio>
 #include <cstring>
 #include <format>
@@ -64,10 +65,17 @@ int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args
     const std::string& outPath = args[1];
     std::size_t level = 0;
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--level" && i + 1 < args.size())
-            level = std::stoul(args[++i]);
-        else
+        // from_chars, so "--level 99999999999999999999" is a usage error, not std::out_of_range
+        // thrown out of main.
+        std::uint32_t v = 0;
+        const std::string& t = args[i + (i + 1 < args.size() ? 1 : 0)];
+        const auto r = std::from_chars(t.data(), t.data() + t.size(), v);
+        if (args[i] != "--level" || i + 1 >= args.size() || r.ec != std::errc{} || r.ptr != t.data() + t.size()) {
+            ow::log::error("{}: expected --level N", args[i]);
             return 2;
+        }
+        level = v;
+        ++i;
     }
 
     std::vector<std::uint8_t> data;
@@ -95,10 +103,15 @@ int runScan(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     const std::string& mask = args[0];
     std::size_t limit = 0;
     for (std::size_t i = 1; i < args.size(); ++i) {
-        if (args[i] == "--limit" && i + 1 < args.size())
-            limit = std::stoul(args[++i]);
-        else
+        std::uint32_t v = 0;
+        const std::string& t = args[i + (i + 1 < args.size() ? 1 : 0)];
+        const auto r = std::from_chars(t.data(), t.data() + t.size(), v);
+        if (args[i] != "--limit" || i + 1 >= args.size() || r.ec != std::errc{} || r.ptr != t.data() + t.size()) {
+            ow::log::error("{}: expected --limit N", args[i]);
             return 2;
+        }
+        limit = v;
+        ++i;
     }
 
     std::map<std::string, std::size_t> combinations;

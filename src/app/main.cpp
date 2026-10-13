@@ -15,6 +15,7 @@
 #include "online.hpp"
 
 #include "ow/client/session.hpp"
+#include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -28,6 +29,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -113,21 +115,19 @@ void updateCamera(ow::world::Camera& cam, float dt, SDL_Window* window) {
 
 } // namespace
 
-int main(int argc, char** argv) {
-    ow::gx::RendererOptions options;
-#ifndef NDEBUG
-    options.device.validation = true;
-#endif
+// Everything the command line can set. parseOptions fills one in; nothing else touches argv.
+struct Options {
+    ow::gx::RendererOptions renderer;
     std::optional<std::uint64_t> maxFrames;
-    std::string screenshot, mapName;
-    std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
+    std::string screenshot, mapName, clientDir;
     ow::world::Camera camera;
     int width = 1280, height = 720, radius = 1;
     float timeOfDay = 0.5f;
     std::uint32_t groundDensity = 16; // the client's CVar defaults
     float groundDistance = 70.0f;
     bool stats = false;
-    float flySpeed = 0.0f; // --fly: yards per second along the view direction (automated streaming tests)
+    // --fly: yards per second along the view direction (automated streaming tests)
+    float flySpeed = 0.0f;
     std::optional<ow::world::CharacterAppearance> character; // --character: preview a character
     std::optional<std::uint32_t> creatureDisplay;            // --creature: preview a CreatureDisplayInfo id
     std::optional<glm::dvec4> unitAt;                        // --unit-at x y z orientation(deg)
@@ -136,97 +136,149 @@ int main(int argc, char** argv) {
     bool autojump = false;                                   // --autojump: hold jump (automated tests)
     float autoDelay = 0.0f;                        // --autorun-delay: seconds before --autorun/--autojump start
     std::optional<ow::client::LoginOptions> login; // --login: play online
-    auto loginOptions = [&]() -> ow::client::LoginOptions& {
-        if (!login) login.emplace();
-        return *login;
-    };
-    for (int i = 1; i < argc; ++i) {
-        const std::string a = argv[i];
-        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+};
+
+// Parses argv into Options. Returns the error to print instead of throwing or aborting: a bad
+// number used to reach std::stoi, which threw std::invalid_argument straight out of main.
+std::expected<Options, std::string> parseOptions(int argc, char** argv) {
+    Options o;
+    o.clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
+#ifndef NDEBUG
+    o.renderer.device.validation = true;
+#endif
+
+    ow::core::ArgParser args(argc, argv);
+    while (args.next()) {
+        const auto a = args.flag();
         if (a == "--validate")
-            options.device.validation = true;
+            o.renderer.device.validation = true;
         else if (a == "--no-validate")
-            options.device.validation = false;
+            o.renderer.device.validation = false;
         else if (a == "--novsync")
-            options.vsync = false;
+            o.renderer.vsync = false;
         else if (a == "--frames")
-            maxFrames = std::stoull(next());
+            o.maxFrames = args.asUInt();
         else if (a == "--screenshot")
-            screenshot = next();
-        else if (a == "--size")
-            std::sscanf(next().c_str(), "%dx%d", &width, &height);
-        else if (a == "--client")
-            clientDir = next();
+            o.screenshot = args.text();
+        else if (a == "--size") {
+            if (const auto size = args.asSize()) {
+                o.width = size->first;
+                o.height = size->second;
+            }
+        } else if (a == "--client")
+            o.clientDir = args.text();
         else if (a == "--map")
-            mapName = next();
+            o.mapName = args.text();
         else if (a == "--pos") {
-            camera.position.x = std::stod(next());
-            camera.position.y = std::stod(next());
-            camera.position.z = std::stod(next());
+            o.camera.position.x = args.asDouble();
+            o.camera.position.y = args.asDouble();
+            o.camera.position.z = args.asDouble();
         } else if (a == "--yaw")
-            camera.yaw = glm::radians(std::stof(next()));
+            o.camera.yaw = glm::radians(args.asFloat());
         else if (a == "--pitch")
-            camera.pitch = glm::radians(std::stof(next()));
+            o.camera.pitch = glm::radians(args.asFloat());
         else if (a == "--radius")
-            radius = std::stoi(next());
+            o.radius = args.asInt32();
         else if (a == "--time") { // HH:MM
-            int hh = 12, mm = 0;
-            std::sscanf(next().c_str(), "%d:%d", &hh, &mm);
-            timeOfDay = static_cast<float>(hh * 60 + mm) / 1440.0f;
+            if (const auto clock = args.asClock())
+                o.timeOfDay = static_cast<float>(clock->first * 60 + clock->second) / 1440.0f;
         } else if (a == "--ground-density")
-            groundDensity = static_cast<std::uint32_t>(std::stoul(next()));
+            o.groundDensity = static_cast<std::uint32_t>(args.asUInt(o.groundDensity));
         else if (a == "--ground-dist")
-            groundDistance = std::stof(next());
+            o.groundDistance = args.asFloat(o.groundDistance);
         else if (a == "--stats")
-            stats = true;
+            o.stats = true;
         else if (a == "--fly")
-            flySpeed = std::stof(next());
+            o.flySpeed = args.asFloat();
         else if (a == "--character") { // race,gender,skin,face,hairStyle,hairColor,facialHair
-            unsigned v[7] = {1, 0, 0, 0, 0, 0, 0};
-            std::sscanf(next().c_str(), "%u,%u,%u,%u,%u,%u,%u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]);
-            character = ow::world::CharacterAppearance{static_cast<std::uint8_t>(v[0]), static_cast<std::uint8_t>(v[1]),
-                                                       static_cast<std::uint8_t>(v[2]), static_cast<std::uint8_t>(v[3]),
-                                                       static_cast<std::uint8_t>(v[4]), static_cast<std::uint8_t>(v[5]),
-                                                       static_cast<std::uint8_t>(v[6])};
+            if (const auto v = args.asUIntList(7))
+                o.character = ow::world::CharacterAppearance{
+                    static_cast<std::uint8_t>((*v)[0]), static_cast<std::uint8_t>((*v)[1]),
+                    static_cast<std::uint8_t>((*v)[2]), static_cast<std::uint8_t>((*v)[3]),
+                    static_cast<std::uint8_t>((*v)[4]), static_cast<std::uint8_t>((*v)[5]),
+                    static_cast<std::uint8_t>((*v)[6])};
         } else if (a == "--creature")
-            creatureDisplay = static_cast<std::uint32_t>(std::stoul(next()));
+            o.creatureDisplay = static_cast<std::uint32_t>(args.asUInt());
         else if (a == "--player")
-            playerMode = true;
+            o.playerMode = true;
         else if (a == "--autorun")
-            autorun = true;
+            o.autorun = true;
         else if (a == "--autojump")
-            autojump = true;
+            o.autojump = true;
         else if (a == "--autorun-delay")
-            autoDelay = std::stof(next());
-        else if (a == "--unit-at") {
+            o.autoDelay = args.asFloat();
+        else if (a == "--unit-at") { // x y z orientation(deg)
             glm::dvec4 at;
-            for (int k = 0; k < 4; ++k) at[k] = std::stod(next());
-            unitAt = at;
+            for (int k = 0; k < 4; ++k) at[k] = args.asDouble();
+            o.unitAt = at;
         } else if (a == "--login") {
-            const auto credentials = next();
+            const auto credentials = args.text();
             const auto colon = credentials.find(':');
-            if (colon == std::string::npos) return usage();
-            loginOptions().user = credentials.substr(0, colon);
-            loginOptions().password = credentials.substr(colon + 1);
+            if (colon == std::string::npos) {
+                args.fail("expected USER:PASSWORD");
+                break;
+            }
+            if (!o.login) o.login.emplace();
+            o.login->user = credentials.substr(0, colon);
+            o.login->password = credentials.substr(colon + 1);
         } else if (a == "--server") {
-            const auto server = next();
+            const auto server = args.text();
             const auto colon = server.rfind(':');
-            loginOptions().host = server.substr(0, colon);
-            if (colon != std::string::npos)
-                loginOptions().port = static_cast<std::uint16_t>(std::stoi(server.substr(colon + 1)));
-        } else if (a == "--realm")
-            loginOptions().realm = next();
-        else if (a == "--char")
-            loginOptions().character = next();
-        else if (a == "--capture")
-            loginOptions().capturePath = next();
-        else if (a == "-v")
+            if (!o.login) o.login.emplace();
+            if (colon == std::string::npos) {
+                o.login->host = server;
+            } else {
+                o.login->host = server.substr(0, colon);
+                o.login->port = args.asPort(o.login->port);
+            }
+        } else if (a == "--realm") {
+            if (!o.login) o.login.emplace();
+            o.login->realm = args.text();
+        } else if (a == "--char") {
+            if (!o.login) o.login.emplace();
+            o.login->character = args.text();
+        } else if (a == "--capture") {
+            if (!o.login) o.login.emplace();
+            o.login->capturePath = args.text();
+        } else if (a == "-v")
             ow::log::setLevel(ow::log::Level::Debug);
         else
-            return usage();
+            args.fail("unknown option");
     }
-    if (!screenshot.empty() && !maxFrames) maxFrames = 60;
-    if (login && login->user.empty()) return usage();
+
+    // Report once, after the loop, so the message names the first thing the user got wrong.
+    if (args.failed()) return std::unexpected(args.what());
+    if (!o.screenshot.empty() && !o.maxFrames) o.maxFrames = 60;
+    if (o.login && o.login->user.empty()) return std::unexpected("--login needs USER:PASSWORD");
+    return o;
+}
+
+int main(int argc, char** argv) {
+    auto parsed = parseOptions(argc, argv);
+    if (!parsed) {
+        ow::log::error("{}", parsed.error());
+        return usage();
+    }
+    Options opts = std::move(*parsed);
+    ow::gx::RendererOptions& options = opts.renderer;
+    auto& maxFrames = opts.maxFrames;
+    auto& screenshot = opts.screenshot;
+    auto& mapName = opts.mapName;
+    auto& clientDir = opts.clientDir;
+    auto& camera = opts.camera;
+    const int width = opts.width, height = opts.height, radius = opts.radius;
+    const float timeOfDay = opts.timeOfDay;
+    const std::uint32_t groundDensity = opts.groundDensity;
+    const float groundDistance = opts.groundDistance;
+    const bool stats = opts.stats;
+    const float flySpeed = opts.flySpeed;
+    auto& character = opts.character;
+    auto& creatureDisplay = opts.creatureDisplay;
+    auto& unitAt = opts.unitAt;
+    bool& playerMode = opts.playerMode;
+    const bool autorun = opts.autorun, autojump = opts.autojump;
+    const float autoDelay = opts.autoDelay;
+    auto& login = opts.login;
 
     ow::vfs::FileSystem fs;
     bool mounted = false;

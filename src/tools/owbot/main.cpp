@@ -8,6 +8,7 @@
 // Integration test for ow::net against a real server (tools/server.sh). While in the
 // world it answers time-sync requests and prints every received opcode.
 
+#include "ow/core/args.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/net/auth_client.hpp"
@@ -52,33 +53,37 @@ std::string opcodeName(const ow::net::OpcodeNames* names, std::uint32_t op) {
 int main(int argc, char** argv) {
     using namespace ow::net;
     Args a;
-    for (int i = 1; i < argc; ++i) {
-        const std::string k = argv[i];
-        auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
+    ow::core::ArgParser args(argc, argv);
+    while (args.next()) {
+        const auto k = args.flag();
         if (k == "--host")
-            a.host = next();
+            a.host = args.text();
         else if (k == "--port")
-            a.port = static_cast<std::uint16_t>(std::stoi(next()));
+            a.port = args.asPort(a.port);
         else if (k == "--user")
-            a.user = next();
+            a.user = args.text();
         else if (k == "--pass")
-            a.pass = next();
+            a.pass = args.text();
         else if (k == "--realm")
-            a.realm = next();
+            a.realm = args.text();
         else if (k == "--enter")
-            a.enter = next();
+            a.enter = args.text();
         else if (k == "--create")
-            a.create = next();
+            a.create = args.text();
         else if (k == "--seconds")
-            a.seconds = std::stoi(next());
+            a.seconds = args.asInt32(a.seconds);
         else if (k == "--capture")
-            a.capture = next();
+            a.capture = args.text();
         else if (k == "-q")
             a.quiet = true;
         else if (k == "-v")
             ow::log::setLevel(ow::log::Level::Debug);
         else
-            return usage();
+            args.fail("unknown option");
+    }
+    if (args.failed()) {
+        ow::log::error("{}", args.what());
+        return usage();
     }
     if (a.user.empty()) return usage();
 
