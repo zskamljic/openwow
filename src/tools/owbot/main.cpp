@@ -1,7 +1,8 @@
 // owbot — headless client: logs in, lists characters and optionally enters the world.
 //
 //   owbot --user U --pass P [--host H] [--port 3724] [--realm NAME]
-//         [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-q] [-v]
+//         [--create CHARNAME] [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-q] [-v]
+//   --create  makes a human warrior with that name first (test characters)
 //   -q  don't print every packet; just the world summary at the end
 //
 // Integration test for ow::net against a real server (tools/server.sh). While in the
@@ -27,7 +28,7 @@
 namespace {
 
 struct Args {
-    std::string host = "127.0.0.1", user, pass, realm, enter, capture;
+    std::string host = "127.0.0.1", user, pass, realm, enter, capture, create;
     std::uint16_t port = 3724;
     int seconds = 15;
     bool quiet = false;
@@ -35,7 +36,7 @@ struct Args {
 
 int usage() {
     std::println(stderr, "usage: owbot --user U --pass P [--host H] [--port P] [--realm NAME] [--enter CHAR] "
-                         "[--seconds N] [--capture FILE.owpk] [-v]");
+                         "[--create CHAR] [--seconds N] [--capture FILE.owpk] [-v]");
     return 2;
 }
 
@@ -60,6 +61,7 @@ int main(int argc, char** argv) {
         else if (k == "--pass") a.pass = next();
         else if (k == "--realm") a.realm = next();
         else if (k == "--enter") a.enter = next();
+        else if (k == "--create") a.create = next();
         else if (k == "--seconds") a.seconds = std::stoi(next());
         else if (k == "--capture") a.capture = next();
         else if (k == "-q") a.quiet = true;
@@ -100,6 +102,28 @@ int main(int argc, char** argv) {
     }
     std::println("world session authenticated");
 
+    if (!a.create.empty()) {
+        // CMSG_CHAR_CREATE: name, race, class, gender, skin, face, hair style, hair colour, facial hair, outfit.
+        constexpr std::uint32_t kCharCreate = 0x036, kCharCreateResult = 0x03A;
+        ByteWriter create;
+        create.cstring(a.create);
+        for (const std::uint8_t b : {1, 1, 0, 0, 0, 0, 0, 0, 0}) create.put(b); // human warrior, male
+        if (auto s = world->send(kCharCreate, create.data()); !s) {
+            ow::log::error("send: {}", s.error());
+            return 1;
+        }
+        for (;;) {
+            auto p = world->receive();
+            if (!p) {
+                ow::log::error("receive: {}", p.error());
+                return 1;
+            }
+            if (p->opcode != kCharCreateResult) continue;
+            const auto code = p->payload.empty() ? 0xFF : p->payload[0];
+            std::println("character create '{}': result {:#x}{}", a.create, code, code == 0x2F ? " (success)" : "");
+            break;
+        }
+    }
     if (auto s = world->send(opcode::CMSG_CHAR_ENUM); !s) {
         ow::log::error("send: {}", s.error());
         return 1;
@@ -192,7 +216,7 @@ int main(int argc, char** argv) {
             }
         }
         if (p->opcode == opcode::SMSG_DESTROY_OBJECT) {
-            if (auto guid = ow::net::parseDestroyObject(p->payload)) objects.destroy(*guid);
+            if (auto destroyed = ow::net::parseDestroyObject(p->payload)) objects.destroy(destroyed->guid);
             else ++moveFailures;
         }
         if (p->opcode == opcode::SMSG_TIME_SYNC_REQ) {

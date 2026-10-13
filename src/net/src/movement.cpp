@@ -171,12 +171,14 @@ std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::sp
     return f;
 }
 
-std::expected<std::uint64_t, std::string> parseDestroyObject(std::span<const std::uint8_t> payload) {
+std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std::uint8_t> payload) {
     ByteReader r(payload);
-    const auto guid = readPackedGuid(r);
+    DestroyObject d;
+    d.guid = r.getOr<std::uint64_t>(0);
+    d.died = r.getOr<std::uint8_t>(0) != 0;
     if (!r.ok()) return std::unexpected("truncated destroy object");
     if (r.remaining() != 0) return std::unexpected("trailing bytes after destroy object");
-    return guid;
+    return d;
 }
 
 // ---------------------------------------------------------------- builders

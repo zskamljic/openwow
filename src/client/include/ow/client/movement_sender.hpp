@@ -2,7 +2,9 @@
 
 // Turns our own mover's state into the MSG_MOVE_* stream the server expects: a start/stop packet
 // whenever a direction key, the walk toggle or the jump state changes, MSG_MOVE_SET_FACING for
-// mouse turns while standing, and a heartbeat every kHeartbeatMs while anything is moving.
+// mouse turns, and a heartbeat kHeartbeatMs after the last packet while moving or falling (not
+// while only turning). Matches the original client's stream packet for packet in a capture of it
+// walking, jumping, strafing and turning (docs/protocol/movement.md).
 // Original counterpart: CMovement / the active mover's send path (docs/protocol/movement.md).
 
 #include "ow/net/update_object.hpp"
@@ -21,7 +23,7 @@ struct MoverState {
     bool walking = false;
     bool airborne = false;      // jumping or falling
     bool jumped = false;        // the airborne phase started with a jump
-    std::uint32_t airTimeMs = 0;
+    std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
     float takeoffAngle = 0;     // direction of horizontal motion at take-off
     float takeoffSpeed = 0;     // horizontal speed at take-off (0 for a standing jump)
 };

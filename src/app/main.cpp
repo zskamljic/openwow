@@ -52,7 +52,7 @@ int usage() {
                          "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]\n"
                          "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
                          "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL | --creature DISPLAYID]\n"
-                         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump]]]\n"
+                         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
                          "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]");
     return 2;
 }
@@ -131,6 +131,7 @@ int main(int argc, char** argv) {
     bool playerMode = false;                                  // --player: control the --character in third person
     bool autorun = false;                                     // --autorun: hold forward (automated tests)
     bool autojump = false;                                    // --autojump: hold jump (automated tests)
+    float autoDelay = 0.0f;                                   // --autorun-delay: seconds before --autorun/--autojump start
     std::optional<ow::client::LoginOptions> login;            // --login: play online
     auto loginOptions = [&]() -> ow::client::LoginOptions& {
         if (!login) login.emplace();
@@ -174,6 +175,7 @@ int main(int argc, char** argv) {
         else if (a == "--player") playerMode = true;
         else if (a == "--autorun") autorun = true;
         else if (a == "--autojump") autojump = true;
+        else if (a == "--autorun-delay") autoDelay = std::stof(next());
         else if (a == "--unit-at") {
             glm::dvec4 at;
             for (int k = 0; k < 4; ++k) at[k] = std::stod(next());
@@ -373,7 +375,9 @@ int main(int argc, char** argv) {
         }
         if (world && player) {
             const auto ground = [&](const glm::dvec3& p, double stepUp) { return world->groundHeight(p, stepUp); };
-            player->update(dt, playerInput(window.get(), autorun, autojump, wheel), ground);
+            const auto terrain = [&](double x, double y) { return world->terrainHeight(x, y); };
+            const bool automate = t >= autoDelay;
+            player->update(dt, playerInput(window.get(), autorun && automate, autojump && automate, wheel), ground, terrain);
             wheel = 0.0f;
             world->setUnitTransform(playerUnit, player->position(), player->orientation(), unitScale);
             world->setUnitAnimation(playerUnit, player->animation(), player->animationLoops());

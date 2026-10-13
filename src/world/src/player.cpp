@@ -19,7 +19,7 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     m_move = {};
 }
 
-void PlayerController::update(float dt, const PlayerInput& input, const GroundFn& ground) {
+void PlayerController::update(float dt, const PlayerInput& input, const GroundFn& ground, const TerrainFn& terrain) {
     dt = std::clamp(dt, 0.0f, 0.1f);
     PlayerInput in = input;
     if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
@@ -57,6 +57,10 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
         m_position.y += velocity.y * dt;
     }
     const bool wasAirborne = m_airborne;
+    constexpr double kTerrainTolerance = 0.1;
+    const auto terrainBefore = terrain ? terrain(m_position.x - velocity.x * dt, m_position.y - velocity.y * dt)
+                                       : std::nullopt;
+    const bool aboveTerrain = terrainBefore && m_position.z >= *terrainBefore - kTerrainTolerance;
 
     // Vertical: jumping, falling, following the ground. Steps up only while moving, so stacked
     // surfaces (wall ledges) can't be climbed by standing still. No wall collision yet (T-0057).
@@ -90,6 +94,18 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
         }
     }
 
+    // Never pass down through the terrain surface (see update()).
+    if (aboveTerrain) {
+        if (const auto t = terrain(m_position.x, m_position.y); t && m_position.z < *t - kTerrainTolerance) {
+            m_position.z = *t;
+            if (m_airborne && m_verticalSpeed <= 0.0f) {
+                m_airborne = false;
+                m_stateTime = 0.0f;
+                m_animation = anim::kJumpEnd;
+            }
+        }
+    }
+
     // Movement state for the network layer.
     m_move.forward = fwd > 0.0f;
     m_move.backward = fwd < 0.0f;
@@ -102,8 +118,8 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
         m_move.takeoffVelocity = velocity;
         m_move.takeoffAngle = moving ? std::atan2(velocity.y, velocity.x) : m_orientation;
         m_move.airTime = 0.0f;
-    } else if (m_airborne) {
-        m_move.airTime += dt;
+    } else if (wasAirborne) {
+        m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
     }
     m_move.airborne = m_airborne;
     m_move.jumped = m_airborne && m_jumped;

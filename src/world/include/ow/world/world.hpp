@@ -107,6 +107,8 @@ public:
     // Height of the ground (terrain or WMO floor) under world (x, y): the highest surface at most
     // `stepUp` yards above `position.z`. nullopt where nothing is loaded below.
     std::optional<double> groundHeight(const glm::dvec3& position, double stepUp = 1.0) const;
+    // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
+    std::optional<double> terrainHeight(double x, double y) const;
 
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
     float timeOfDay = 0.5f;

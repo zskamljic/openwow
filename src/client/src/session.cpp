@@ -246,9 +246,9 @@ void Session::handle(const net::WorldPacket& p) {
         if (!move) return fail("monster move", move.error());
         m_objects.applyMonsterMove(*move, t);
     } else if (op == SMSG_DESTROY_OBJECT) {
-        auto guid = net::parseDestroyObject(p.payload);
-        if (!guid) return fail("destroy object", guid.error());
-        m_objects.destroy(*guid);
+        auto destroyed = net::parseDestroyObject(p.payload);
+        if (!destroyed) return fail("destroy object", destroyed.error());
+        m_objects.destroy(destroyed->guid);
     } else if (op == SMSG_TIME_SYNC_REQ) {
         net::ByteReader r(p.payload);
         net::ByteWriter w;

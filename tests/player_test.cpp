@@ -149,3 +149,33 @@ TEST_CASE("player: no climbing while standing still, steps while moving") {
     run(pc, {}, stacked, 1.0f);
     CHECK(pc.position().z == doctest::Approx(0.0));
 }
+
+TEST_CASE("player: a jump into rising terrain lands on it instead of falling beneath it") {
+    // Terrain steps from 0 to 3 yards at x = 2 (a cliff the step-up can't take).
+    const auto terrainAt = [](double x, double) { return x < 2.0 ? 0.0 : 3.0; };
+    const PlayerController::GroundFn ground = [&](const glm::dvec3& p, double stepUp) -> std::optional<double> {
+        const double h = terrainAt(p.x, p.y);
+        if (h <= p.z + stepUp) return h;
+        return std::nullopt; // the only surface is above the limit: nothing below
+    };
+    PlayerInput in;
+    in.forward = in.jump = true;
+
+    PlayerController falls({0.0, 0.0, 0.0}, 0.0f);
+    PlayerController lands({0.0, 0.0, 0.0}, 0.0f);
+    const PlayerController::TerrainFn terrain = [&](double x, double y) -> std::optional<double> { return terrainAt(x, y); };
+    for (int i = 0; i < 300; ++i) { // 5 s
+        falls.update(1.0f / 60.0f, in, ground);
+        lands.update(1.0f / 60.0f, in, ground, terrain);
+    }
+    CHECK(falls.position().z < -10.0); // what happened online before the terrain guard
+    CHECK(lands.position().x > 2.0);
+    CHECK(lands.position().z >= 3.0 - 0.1);
+
+    // Below the terrain (a cave under it) the guard does nothing.
+    PlayerController cave({5.0, 0.0, -20.0}, 0.0f);
+    const PlayerController::GroundFn caveFloor = [](const glm::dvec3&, double) -> std::optional<double> { return -20.0; };
+    in.jump = false;
+    for (int i = 0; i < 60; ++i) cave.update(1.0f / 60.0f, in, caveFloor, terrain);
+    CHECK(cave.position().z == doctest::Approx(-20.0));
+}

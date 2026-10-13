@@ -119,10 +119,51 @@ TEST_CASE("movement sender: a running jump and the landing") {
     CHECK(p[0].movement.fallTime == 600);
 
     s.airborne = s.jumped = false;
+    s.airTimeMs = 799;
     p = h.step(s, 800);
     REQUIRE(p.size() == 1);
     CHECK(p[0].opcode == op::MSG_MOVE_FALL_LAND);
     CHECK(p[0].movement.flags == mf::Forward);
+    // The landing and every packet after it carry the last fall's time (as the original does).
+    CHECK(p[0].movement.fallTime == 799);
+    CHECK_FALSE(p[0].movement.jump.has_value());
+    p = h.step(s, 1300);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_HEARTBEAT);
+    CHECK(p[0].movement.fallTime == 799);
+}
+
+TEST_CASE("movement sender: turning on the spot sends no heartbeats") {
+    Harness h;
+    MoverState s;
+    (void)h.step(s, 0);
+    s.turnLeft = true;
+    CHECK(h.step(s, 10)[0].opcode == op::MSG_MOVE_START_TURN_LEFT);
+    s.orientation = 3.0f; // the facing changes while turning; no SET_FACING either
+    CHECK(h.step(s, 600).empty());
+    CHECK(h.step(s, 900).empty());
+    s.turnLeft = false;
+    auto p = h.step(s, 950);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_STOP_TURN);
+    CHECK(p[0].movement.orientation == doctest::Approx(3.0f));
+}
+
+TEST_CASE("movement sender: forward and jump on the same frame: START_FORWARD on the ground, then JUMP") {
+    Harness h;
+    MoverState s;
+    s.airTimeMs = 812; // the previous fall
+    (void)h.step(s, 0);
+    s.forward = s.airborne = s.jumped = true;
+    s.airTimeMs = 0;
+    auto p = h.step(s, 10);
+    REQUIRE(p.size() == 2);
+    CHECK(p[0].opcode == op::MSG_MOVE_START_FORWARD);
+    CHECK(p[0].movement.flags == mf::Forward);
+    CHECK(p[0].movement.fallTime == 812);
+    CHECK(p[1].opcode == op::MSG_MOVE_JUMP);
+    CHECK(p[1].movement.flags == (mf::Forward | mf::Falling));
+    CHECK(p[1].movement.fallTime == 0);
 }
 
 TEST_CASE("movement sender: walking off a ledge is a falling heartbeat, not a jump") {

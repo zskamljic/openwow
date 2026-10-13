@@ -275,21 +275,23 @@ bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool l
 
 std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
 
+std::optional<double> World::terrainHeight(double x, double y) const {
+    // Tile and chunk from the position (tile (tx, ty) spans x down from (32 - ty) * size).
+    const double fx = 32.0 - x / formats::kTileSize, fy = 32.0 - y / formats::kTileSize;
+    const int ty = static_cast<int>(std::floor(fx)), tx = static_cast<int>(std::floor(fy));
+    const auto it = m_tiles.find(tileKey(tx, ty));
+    if (it == m_tiles.end() || it->second.heights.empty()) return std::nullopt;
+    const int cy = std::clamp(static_cast<int>((fx - ty) * 16.0), 0, 15);
+    const int cx = std::clamp(static_cast<int>((fy - tx) * 16.0), 0, 15);
+    const auto& c = it->second.heights[static_cast<std::size_t>(cy * 16 + cx)];
+    const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
+    return h ? std::optional<double>(*h) : std::nullopt;
+}
+
 std::optional<double> World::groundHeight(const glm::dvec3& position, double stepUp) const {
     const double top = position.z + stepUp;
     std::optional<double> best;
-    // Terrain: tile and chunk from the position (tile (tx, ty) spans x down from (32 - ty) * size).
-    const double fx = 32.0 - position.x / formats::kTileSize, fy = 32.0 - position.y / formats::kTileSize;
-    const int ty = static_cast<int>(std::floor(fx)), tx = static_cast<int>(std::floor(fy));
-    if (const auto it = m_tiles.find(tileKey(tx, ty)); it != m_tiles.end() && !it->second.heights.empty()) {
-        const int cy = std::clamp(static_cast<int>((fx - ty) * 16.0), 0, 15);
-        const int cx = std::clamp(static_cast<int>((fy - tx) * 16.0), 0, 15);
-        const auto& c = it->second.heights[static_cast<std::size_t>(cy * 16 + cx)];
-        if (const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(position.x),
-                                                  static_cast<float>(position.y));
-            h && *h <= top)
-            best = *h;
-    }
+    if (const auto h = terrainHeight(position.x, position.y); h && *h <= top) best = *h;
     for (const auto floor : {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})})
         if (floor && (!best || *floor > *best)) best = floor;
     return best;

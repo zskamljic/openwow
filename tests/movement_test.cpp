@@ -109,20 +109,18 @@ TEST_CASE("move: opcode classification") {
     CHECK_FALSE(opcode::isMoveOpcode(0xFFFFFFFF));
 }
 
-TEST_CASE("move: destroy object carries one packed GUID") {
-    ByteWriter w;
-    w.put(static_cast<std::uint8_t>(0x07));
-    w.put(static_cast<std::uint8_t>(0x01));
-    w.put(static_cast<std::uint8_t>(0x02));
-    w.put(static_cast<std::uint8_t>(0x03));
-    auto guid = parseDestroyObject(std::move(w).data());
-    REQUIRE(guid.has_value());
-    CHECK(*guid == 0x030201);
+TEST_CASE("move: destroy object is a full GUID and a died flag") {
+    // As the server sent it (captures/2026-10-11-185601.owpk, 349.309 s).
+    const std::vector<std::uint8_t> payload = {0xb0, 0x07, 0x00, 0x0d, 0x02, 0x00, 0x30, 0xf1, 0x00};
+    auto d = parseDestroyObject(payload);
+    REQUIRE(d.has_value());
+    CHECK(d->guid == 0xF130'0002'0D00'07B0ull);
+    CHECK_FALSE(d->died);
 
-    ByteWriter extra;
-    extra.put(static_cast<std::uint8_t>(0x00));
-    extra.put(static_cast<std::uint8_t>(0xFF));
-    CHECK_FALSE(parseDestroyObject(std::move(extra).data()).has_value());
+    auto died = payload;
+    died.back() = 1;
+    CHECK(parseDestroyObject(died)->died);
+    CHECK_FALSE(parseDestroyObject(std::span(payload).first(8)).has_value());
 }
 
 // A real SMSG_MONSTER_MOVE from AzerothCore (captures/2026-10-11-113542.owpk, 15.196 s): a

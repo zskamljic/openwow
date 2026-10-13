@@ -157,9 +157,13 @@ struct ForcedMove {
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
                                                                     std::span<const std::uint8_t> payload);
 
-// SMSG_DESTROY_OBJECT: a single packed GUID.
-[[nodiscard]] std::expected<std::uint64_t, std::string> parseDestroyObject(
-    std::span<const std::uint8_t> payload);
+// SMSG_DESTROY_OBJECT: a full (not packed) u64 GUID and a u8 that is set when the object died
+// (orig: handler 0x004D7610 - GetUInt64, GetUInt8; a set flag on a unit plays its death).
+struct DestroyObject {
+    std::uint64_t guid = 0;
+    bool died = false;
+};
+[[nodiscard]] std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std::uint8_t> payload);
 
 // Builders for our own movement. Layouts confirmed against the original client's packets
 // (captures/2026-10-11-185601.owpk): a MSG_MOVE_* is packedGuid + MovementInfo; the teleport

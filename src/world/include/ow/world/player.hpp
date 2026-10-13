@@ -39,7 +39,7 @@ struct MoveState {
     bool walking = false;
     bool airborne = false;       // jumping or falling
     bool jumped = false;         // airborne because of a jump rather than walking off a ledge
-    float airTime = 0.0f;        // seconds since leaving the ground
+    float airTime = 0.0f;        // seconds since leaving the ground; after landing, the last fall's duration
     glm::vec2 takeoffVelocity{}; // horizontal world velocity (yards/s) when the jump/fall started
     float takeoffAngle = 0.0f;   // direction of takeoffVelocity (the facing for a standing jump)
 };
@@ -53,10 +53,15 @@ public:
 
     // Ground height at (x, y) at most `stepUp` above z (World::groundHeight).
     using GroundFn = std::function<std::optional<double>(const glm::dvec3& position, double stepUp)>;
+    // The terrain surface at (x, y) (World::terrainHeight), nullopt in holes.
+    using TerrainFn = std::function<std::optional<double>(double x, double y)>;
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
-    void update(float dt, const PlayerInput& input, const GroundFn& ground);
+    // `terrain`, when given, keeps the player from passing down through the terrain surface:
+    // without wall collision a jump or a run into rising ground would otherwise end up beneath it
+    // and fall forever. Being below the terrain is fine (caves, Ironforge); crossing it is not.
+    void update(float dt, const PlayerInput& input, const GroundFn& ground, const TerrainFn& terrain = {});
 
     // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
     void teleport(const glm::dvec3& position, float orientation);

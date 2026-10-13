@@ -31,9 +31,10 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     m.time = time;
     m.position = s.position;
     m.orientation = s.orientation;
+    // The original keeps sending the last fall's duration after landing, until the next fall.
+    m.fallTime = s.airTimeMs;
     if (s.airborne) {
         m.flags |= Falling;
-        m.fallTime = s.airTimeMs;
         // orig: FUN_00988370 stores the jump speed; FUN_00987EF0 the (cos, sin) direction of motion.
         m.jump = net::MovementInfo::Jump{s.jumped ? kJumpZSpeed : 0.0f, std::cos(s.takeoffAngle),
                                          std::sin(s.takeoffAngle), s.takeoffSpeed};
@@ -56,11 +57,19 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
     }
     const MoverState& p = m_last;
     const std::size_t before = out.size();
-    const auto emit = [&](std::uint32_t op) {
-        out.push_back({op, movementInfo(s, time)});
+    // Key changes on the frame of a take-off are sent before the jump, so they still describe the
+    // mover on the ground (the original sends START_FORWARD without Falling, then MSG_MOVE_JUMP).
+    MoverState grounded = s;
+    if (!p.airborne && s.airborne) {
+        grounded.airborne = grounded.jumped = false;
+        grounded.airTimeMs = p.airTimeMs;
+    }
+    const auto emitAs = [&](std::uint32_t op, const MoverState& state) {
+        out.push_back({op, movementInfo(state, time)});
         m_lastSend = time;
-        m_sentOrientation = s.orientation;
+        m_sentOrientation = state.orientation;
     };
+    const auto emit = [&](std::uint32_t op) { emitAs(op, grounded); };
 
     if (p.airborne && !s.airborne) emit(MSG_MOVE_FALL_LAND);
     if (p.walking != s.walking) emit(s.walking ? MSG_MOVE_SET_WALK_MODE : MSG_MOVE_SET_RUN_MODE);
@@ -70,17 +79,18 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         emit(d > 0 ? MSG_MOVE_START_STRAFE_LEFT : d < 0 ? MSG_MOVE_START_STRAFE_RIGHT : MSG_MOVE_STOP_STRAFE);
     if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight))
         emit(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN);
-    if (!p.airborne && s.airborne) emit(s.jumped ? MSG_MOVE_JUMP : MSG_MOVE_HEARTBEAT); // a ledge: just falling
+    if (!p.airborne && s.airborne) emitAs(s.jumped ? MSG_MOVE_JUMP : MSG_MOVE_HEARTBEAT, s); // a ledge: just falling
 
     if (out.size() == before) {
+        // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
         const bool turning = s.turnLeft || s.turnRight;
-        const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || turning || s.airborne;
+        const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne;
         if (!turning && angleDelta(s.orientation, m_sentOrientation) > kFacingThreshold &&
             time - m_lastFacingSend >= kFacingIntervalMs) {
-            emit(MSG_MOVE_SET_FACING);
+            emitAs(MSG_MOVE_SET_FACING, s);
             m_lastFacingSend = time;
         } else if (moving && time - m_lastSend >= kHeartbeatMs) {
-            emit(MSG_MOVE_HEARTBEAT);
+            emitAs(MSG_MOVE_HEARTBEAT, s);
         }
     }
     m_last = s;
