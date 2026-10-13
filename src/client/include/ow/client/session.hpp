@@ -40,8 +40,9 @@ struct LoginOptions {
     std::chrono::milliseconds timeout = std::chrono::seconds(10);
 };
 
-// The server moved us: within the map (MSG_MOVE_TELEPORT_ACK, already acknowledged) or to another
-// map (SMSG_NEW_WORLD; call Session::finishWorldPort once the new map is loaded).
+// The server placed or moved us: our own create block in SMSG_UPDATE_OBJECT (login, after a map
+// change), a teleport within the map (MSG_MOVE_TELEPORT_ACK, already acknowledged), or another map
+// (SMSG_NEW_WORLD; call Session::finishWorldPort once the new map is loaded).
 struct Teleport {
     std::uint32_t mapId = 0;
     net::Vec3 position;

@@ -68,6 +68,14 @@ u32 petDisplayId, u32 petLevel, u32 petFamily`, then 23 × `{u32 displayId, u8 i
 `SMSG_UPDATE_OBJECT` / `SMSG_COMPRESSED_UPDATE_OBJECT`, `SMSG_TIME_SYNC_REQ`. Answer `SMSG_TIME_SYNC_REQ { u32 counter }` with
 `CMSG_TIME_SYNC_RESP { u32 counter, u32 clientTicksMs }`.
 
+**Where the player's position comes from.** `SMSG_LOGIN_VERIFY_WORLD { u32 map, float x, y, z, orientation }`
+(handler `0x00403DE0`) is acted on only when `map` differs from the object manager's current map
+(`ClntObjMgr_GetMapId` `0x004D37E0`); then the client stores map and position as the pending world
+(`0x00B2F048`, `0x00B2FA1C..24`, also written by the `SMSG_NEW_WORLD` handler `0x00403D10`) and loads it
+(`0x00403B70`). Otherwise it ignores the packet: the map was already loaded at Enter World, and the player
+itself is placed by its own create block in `SMSG_UPDATE_OBJECT`. openwow does the same (`ow::client::Session`
+turns our create block into a placement). See the re-login quirk in docs/re/server-quirks.md.
+
 ## Open questions
 
 - The exact client-side meaning of the u64 "DoS response" and of the realm/region/battlegroup ids (RE the

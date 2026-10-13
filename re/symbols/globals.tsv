@@ -602,6 +602,9 @@ address	name	status	type	notes
 0x00B2D6DC	typeid_CParticle	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle@@
 0x00B2DA50	typeid_CGSimpleHealthBar	named	class TypeDescriptor	RTTI type descriptor .?AVCGSimpleHealthBar@@
 0x00B2EB84	typeid_LightningJoint	named	struct TypeDescriptor	RTTI type descriptor .?AULightningJoint@@
+0x00B2F044	g_pendingWorldFacing	named	float	written by NetClient_HandleLoginVerifyWorld / NetClient_HandleNewWorld
+0x00B2F048	g_pendingWorldMap	named	int	map id of the world to load next; written by the LOGIN_VERIFY_WORLD and NEW_WORLD handlers
+0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128

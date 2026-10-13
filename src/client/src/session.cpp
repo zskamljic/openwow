@@ -271,9 +271,20 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
     auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
     if (!blocks) return parseError(p, "update object", blocks.error());
     m_objects.apply(*blocks, t);
-    // Our own LIVING block carries the speeds the server wants us to move at.
-    for (const auto& b : *blocks)
-        if (b.guid == playerGuid() && b.movement && b.movement->movement) m_moverSpeeds = b.movement->speeds;
+    for (const auto& b : *blocks) {
+        if (b.guid != playerGuid() || !b.movement || !b.movement->movement) continue;
+        // Our own LIVING block carries the speeds the server wants us to move at.
+        m_moverSpeeds = b.movement->speeds;
+        if (b.type != net::UpdateType::CreateObject && b.type != net::UpdateType::CreateObject2) continue;
+        // Our own create block places the player, as in the original client: SMSG_LOGIN_VERIFY_WORLD's
+        // position is only used there when it names another map (orig: 0x00403DE0). A pending map
+        // change wins: the server creates us again once the new map is loaded.
+        const auto& m = *b.movement->movement;
+        if (m.position.x == 0 && m.position.y == 0 && m.position.z == 0)
+            log::warn("session: the server put us at the map origin (re-login during a logout countdown? "
+                      "docs/re/server-quirks.md)");
+        if (!m_teleport || !m_teleport->newMap) m_teleport = Teleport{m_mapId, m.position, m.orientation, false};
+    }
 }
 
 void Session::onMove(const net::WorldPacket& p, std::uint32_t t) {
