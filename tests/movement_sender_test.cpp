@@ -166,17 +166,23 @@ TEST_CASE("movement sender: forward and jump on the same frame: START_FORWARD on
     CHECK(p[1].movement.fallTime == 0);
 }
 
-TEST_CASE("movement sender: walking off a ledge is a falling heartbeat, not a jump") {
+TEST_CASE("movement sender: walking off a ledge sends nothing until the heartbeat or the landing") {
+    // The original: START_BACKWARD, then FALL_LAND 265 ms later with nothing in between
+    // (a capture of it backing off a small ledge in Northshire).
     Harness h;
     MoverState s;
-    s.forward = true;
+    s.backward = true;
     (void)h.step(s, 0);
     s.airborne = true;
-    auto p = h.step(s, 50);
+    CHECK(h.step(s, 50).empty());
+    s.airTimeMs = 450;
+    auto p = h.step(s, 500); // the heartbeat while falling carries Falling and a zero jump speed
     REQUIRE(p.size() == 1);
     CHECK(p[0].opcode == op::MSG_MOVE_HEARTBEAT);
-    REQUIRE(p[0].movement.jump.has_value());
+    CHECK(p[0].movement.flags == (mf::Backward | mf::Falling));
     CHECK(p[0].movement.jump->zSpeed == 0.0f);
+    s.airborne = false;
+    CHECK(h.step(s, 600)[0].opcode == op::MSG_MOVE_FALL_LAND);
 }
 
 TEST_CASE("movement sender: mouse turns while standing send SET_FACING, throttled") {
