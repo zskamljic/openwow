@@ -30,6 +30,25 @@ alpha maps. Azeroth uses 4-bit maps.
 
 ## Rendering (openwow)
 One draw per chunk. Layers combine as a weighted sum (base = 1 − Σ alphas), as the original does (0x007B8B80).
+
+### The 0x8000 "fix alpha" polarity — verified (T-0045)
+
+`CMapChunk_BuildAlphaTexture` (0x007B8E20) receives the MCNK flags `& 0x8000` from
+`CMapChunk_CreateLayerAlpha` (0x007B9890) as its last argument, and its **very first instruction**
+branches on it:
+
+```
+007b8e23  CMP dword ptr [EBP + 0x1c], 0     ; doNotFixAlpha
+007b8e27  JZ  0x007b8ecc                    ; 0x8000 clear -> take the FIX path
+```
+
+So the fix (replicating the last row/column) is applied when **0x8000 is clear** and skipped when it
+is set — exactly what `const bool fixAlpha = (chunk.flags & 0x8000) == 0;` does. The polarity in
+`src/formats/src/adt.cpp` is right.
+
+In the Northshire road tile (`World\Maps\Azeroth\Azeroth_32_48.adt`) **every** MCNK has flag
+`0x8001`, so `fixAlpha` is false for all 256 chunks and the path is inert there. It is not the cause
+of the road seam.
 Textures repeat 8 times per chunk, and MCSH-shadowed texels are scaled by 0xB2/256 (set bit = shadow, verified in
 the client). Swapchain and
 textures are UNORM, so the maths happens in gamma space like D3D9. TODO: lighting from Light.dbc and LightParams,
