@@ -1,4 +1,4 @@
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/object/object_manager.hpp"
@@ -8,7 +8,7 @@
 using namespace ow::net;
 
 TEST_CASE("update object: create (living, self) + values, then out of range") {
-    ByteWriter w;
+    ow::core::ByteWriter w;
     w.put(std::uint32_t{2});
     // block 1: CREATE_OBJECT2 of a player, guid 0x3EA packed as mask 0b11 + 2 bytes
     w.put(std::uint8_t{3}).put(std::uint8_t{0x03}).put(std::uint8_t{0xEA}).put(std::uint8_t{0x03});
@@ -46,7 +46,7 @@ TEST_CASE("update object: create (living, self) + values, then out of range") {
 }
 
 TEST_CASE("update object: trailing bytes are an error") {
-    ByteWriter w;
+    ow::core::ByteWriter w;
     w.put(std::uint32_t{0}).put(std::uint8_t{0xAA});
     CHECK_FALSE(parseUpdateObject(w.data()).has_value());
 }

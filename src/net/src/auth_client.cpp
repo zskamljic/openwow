@@ -1,8 +1,8 @@
 #include "ow/net/auth_client.hpp"
 
+#include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
-#include "ow/net/byte_buffer.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -63,7 +63,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     const auto user = core::toUpperAscii(username);
 
     // --- AUTH_LOGON_CHALLENGE -------------------------------------------------
-    ByteWriter c;
+    core::ByteWriter c;
     c.put(Command::LogonChallenge).put(std::uint8_t{8}); // protocol version byte sent by 3.3.5a
     const auto sizeOffset = c.size();
     c.put(std::uint16_t{0});
@@ -86,7 +86,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     // B(32) g_len(1) g(1) N_len(1) N(32) s(32) versionChallenge(16) securityFlags(1)
     auto body = stream->recvExact(32 + 1 + 1 + 1 + 32 + 32 + 16 + 1);
     if (!body) return std::unexpected(ioError("receive challenge", body.error()));
-    ByteReader r(*body);
+    core::ByteReader r(*body);
     SrpChallenge challenge;
     r.copyTo(challenge.B);
     const auto gLen = r.getOr<std::uint8_t>(0);
@@ -106,7 +106,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     auto proof = srp6ClientProof(user, password, challenge);
     if (!proof) return std::unexpected(AuthError{proof.error(), {}});
 
-    ByteWriter p;
+    core::ByteWriter p;
     p.put(Command::LogonProof).bytes(proof->A).bytes(proof->M1);
     p.bytes(
         std::array<std::uint8_t, 20>{}); // CRC/version hash: TODO(re) compute like the client (docs/protocol/auth.md)
@@ -133,7 +133,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
 }
 
 std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
-    ByteWriter req;
+    core::ByteWriter req;
     req.put(Command::RealmList).put(std::uint32_t{0});
     if (auto s = m_stream.sendAll(req.data()); !s) return std::unexpected(ioError("send realm list", s.error()));
 
@@ -145,7 +145,7 @@ std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
     auto body = m_stream.recvExact(size);
     if (!body) return std::unexpected(ioError("receive realm list", body.error()));
 
-    ByteReader r(*body);
+    core::ByteReader r(*body);
     r.skip(4); // unused
     const auto count = r.getOr<std::uint16_t>(0);
     std::vector<Realm> realms;

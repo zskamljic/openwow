@@ -1,4 +1,4 @@
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 #include "ow/net/crypto.hpp"
 #include "ow/net/srp6.hpp"
 
@@ -18,9 +18,9 @@ TEST_CASE("net: SHA-1 known answer") {
     CHECK(d == expected);
 }
 
-TEST_CASE("net: ByteReader bounds checking") {
+TEST_CASE("net: ow::core::ByteReader bounds checking") {
     const std::vector<std::uint8_t> data = {1, 0, 'h', 'i', 0, 7};
-    ByteReader r(data);
+    ow::core::ByteReader r(data);
     CHECK(r.get<std::uint16_t>() == 1);
     CHECK(r.cstring() == "hi");
     CHECK(r.get<std::uint8_t>() == 7);

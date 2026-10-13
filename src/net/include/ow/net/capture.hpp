@@ -34,8 +34,8 @@ struct Capture {
 };
 
 // Kept as aliases for callers inside ow::net; the values live in ow::capture_format.
-inline constexpr std::uint32_t kCaptureMagic = ow::formats::capture::kMagic;
-inline constexpr std::uint16_t kCaptureVersion = ow::formats::capture::kVersion;
+inline constexpr std::uint32_t kCaptureMagic = ow::formats::owpk::kMagic;
+inline constexpr std::uint16_t kCaptureVersion = ow::formats::owpk::kVersion;
 
 std::expected<Capture, std::string> readCapture(const std::filesystem::path& path);
 std::expected<Capture, std::string> parseCapture(const std::vector<std::uint8_t>& bytes);
@@ -45,8 +45,8 @@ std::vector<std::uint8_t> serializeCapture(const Capture& capture);
 // still leaves a readable capture).
 class CaptureFileWriter {
 public:
-    static std::expected<CaptureFileWriter, std::string>
-    create(const std::filesystem::path& path, std::uint32_t build = ow::formats::capture::kDefaultBuild);
+    static std::expected<CaptureFileWriter, std::string> create(const std::filesystem::path& path,
+                                                                std::uint32_t build = ow::formats::owpk::kDefaultBuild);
     void append(Direction direction, std::uint32_t opcode, std::span<const std::uint8_t> payload);
 
     CaptureFileWriter(CaptureFileWriter&&) noexcept;

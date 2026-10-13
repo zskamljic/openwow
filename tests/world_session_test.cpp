@@ -2,7 +2,7 @@
 // handshake and header encryption independently (key seeds as documented in
 // docs/protocol/world.md), over a real localhost TCP connection.
 
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 #include "ow/net/crypto.hpp"
 #include "ow/net/world_session.hpp"
 
@@ -108,13 +108,13 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
         Fd conn{::accept(listener.fd, nullptr, nullptr)};
         if (conn.fd < 0) return "accept failed";
         const std::array<std::uint8_t, 4> serverSeed = {0xDE, 0xAD, 0xBE, 0xEF};
-        ByteWriter challenge;
+        ow::core::ByteWriter challenge;
         challenge.put(std::uint32_t{1}).bytes(serverSeed).bytes(std::array<std::uint8_t, 32>{});
         serverSend(conn.fd, nullptr, 0x1EC, challenge.data());
 
         auto session = serverRecv(conn.fd, nullptr);
         if (!session || session->opcode != 0x1ED) return "no CMSG_AUTH_SESSION";
-        ByteReader r(session->body);
+        ow::core::ByteReader r(session->body);
         r.skip(8); // build, login server id
         const auto name = r.cstring();
         r.skip(4); // login server type

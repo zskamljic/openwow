@@ -169,8 +169,8 @@ struct DestroyObject {
 // (captures/2026-10-11-185601.owpk): a MSG_MOVE_* is packedGuid + MovementInfo; the teleport
 // ack is packedGuid, u32 counter, u32 time; a speed change ack is packedGuid, u32 counter,
 // MovementInfo, float speed.
-void writePackedGuid(ByteWriter& w, std::uint64_t guid);
-void writeMovementInfo(ByteWriter& w, const MovementInfo& movement);
+void writePackedGuid(core::ByteWriter& w, std::uint64_t guid);
+void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,

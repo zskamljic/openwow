@@ -1,6 +1,6 @@
 #include "ow/net/movement.hpp"
 
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -58,7 +58,7 @@ bool isMoveOpcode(std::uint32_t op) noexcept {
 } // namespace opcode
 
 std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     MovePacket out;
     out.guid = readPackedGuid(r);
     out.movement = readMovementInfo(r);
@@ -72,14 +72,6 @@ std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> p
 }
 
 namespace {
-
-Vec3 readVec3(ByteReader& r) {
-    Vec3 v;
-    v.x = r.getOr<float>(0);
-    v.y = r.getOr<float>(0);
-    v.z = r.getOr<float>(0);
-    return v;
-}
 
 // orig: FUN_007152B0. Sign-extends 11/11/10-bit fields, scales by 0.25 and subtracts from `middle`.
 Vec3 unpackOffset(std::uint32_t packed, const Vec3& middle) {
@@ -95,7 +87,7 @@ constexpr std::uint32_t kMaxSplinePoints = 1000; // bound for a hostile count; r
 } // namespace
 
 std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::uint8_t> payload, bool transport) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     MonsterMove m;
     m.guid = readPackedGuid(r);
     if (transport) {
@@ -182,7 +174,7 @@ PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs) {
 }
 
 std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::span<const std::uint8_t> payload) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     ForcedMove f;
     f.guid = readPackedGuid(r);
     f.counter = r.getOr<std::uint32_t>(0);
@@ -202,7 +194,7 @@ std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::sp
 }
 
 std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std::uint8_t> payload) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     DestroyObject d;
     d.guid = r.getOr<std::uint64_t>(0);
     d.died = r.getOr<std::uint8_t>(0) != 0;
@@ -213,7 +205,7 @@ std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std
 
 // ---------------------------------------------------------------- builders
 
-void writePackedGuid(ByteWriter& w, std::uint64_t guid) {
+void writePackedGuid(core::ByteWriter& w, std::uint64_t guid) {
     std::uint8_t mask = 0;
     for (int i = 0; i < 8; ++i) {
         if ((guid >> (8 * i)) & 0xFF) mask |= static_cast<std::uint8_t>(1u << i);
@@ -224,7 +216,7 @@ void writePackedGuid(ByteWriter& w, std::uint64_t guid) {
     }
 }
 
-void writeMovementInfo(ByteWriter& w, const MovementInfo& m) {
+void writeMovementInfo(core::ByteWriter& w, const MovementInfo& m) {
     w.put(m.flags);
     w.put(m.flags2);
     w.put(m.time);
@@ -262,14 +254,14 @@ void writeMovementInfo(ByteWriter& w, const MovementInfo& m) {
 }
 
 std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement) {
-    ByteWriter w;
+    core::ByteWriter w;
     writePackedGuid(w, guid);
     writeMovementInfo(w, movement);
     return std::move(w).data();
 }
 
 std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time) {
-    ByteWriter w;
+    core::ByteWriter w;
     writePackedGuid(w, guid);
     w.put(counter);
     w.put(time);
@@ -278,7 +270,7 @@ std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t cou
 
 std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter, const MovementInfo& movement,
                                               float speed) {
-    ByteWriter w;
+    core::ByteWriter w;
     writePackedGuid(w, guid);
     w.put(counter);
     writeMovementInfo(w, movement);

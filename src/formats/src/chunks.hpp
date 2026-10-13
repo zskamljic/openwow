@@ -2,8 +2,9 @@
 
 // Internal helpers for Blizzard's IFF-style chunked files (ADT, WDT, WMO, ...).
 
+#include "ow/core/bytes.hpp"
+
 #include <cstdint>
-#include <cstring>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,16 +24,10 @@ struct Chunk {
     std::size_t offset; // of the 8-byte header within the parent
 };
 
-template <typename T> T read(std::span<const std::uint8_t> d, std::size_t off) {
-    T v{};
-    if (off + sizeof(T) <= d.size()) std::memcpy(&v, d.data() + off, sizeof(T));
-    return v;
-}
-
 inline std::optional<Chunk> chunkAt(std::span<const std::uint8_t> d, std::size_t off) {
     if (off + 8 > d.size()) return std::nullopt;
-    const auto magic = read<std::uint32_t>(d, off);
-    auto size = static_cast<std::size_t>(read<std::uint32_t>(d, off + 4));
+    const auto magic = core::readAt<std::uint32_t>(d, off);
+    auto size = static_cast<std::size_t>(core::readAt<std::uint32_t>(d, off + 4));
     if (off + 8 + size > d.size()) size = d.size() - off - 8; // tolerate a short final chunk
     return Chunk{magic, d.subspan(off + 8, size), off};
 }

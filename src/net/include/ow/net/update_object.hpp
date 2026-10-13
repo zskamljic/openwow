@@ -3,7 +3,7 @@
 // SMSG_UPDATE_OBJECT / SMSG_COMPRESSED_UPDATE_OBJECT parsing (3.3.5a).
 // Format notes: docs/protocol/update-object.md. Field indices: ow/net/update_fields.hpp.
 
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 #include <array>
 
 #include <cstdint>
@@ -74,6 +74,10 @@ inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
 struct Vec3 {
     float x = 0, y = 0, z = 0;
 };
+
+// Reads three consecutive floats. This and core::readVec3At (the offset-based twin used by the
+// file formats) are the only vec3 readers in the tree; there used to be three copies.
+[[nodiscard]] Vec3 readVec3(core::ByteReader& r);
 
 struct TransportInfo {
     std::uint64_t guid = 0;
@@ -156,9 +160,9 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span
 // The pieces an update block is built from, exposed because the MSG_MOVE_* and SMSG_MONSTER_MOVE
 // packets carry exactly the same MovementInfo (orig: FUN_00741B60 reads a packed GUID and then
 // hands the rest to the MovementInfo reader). Keep them here so the two paths cannot drift apart.
-std::uint64_t readPackedGuid(ByteReader& r);
-MovementInfo readMovementInfo(ByteReader& r);
-SplineInfo readSpline(ByteReader& r);
+std::uint64_t readPackedGuid(core::ByteReader& r);
+MovementInfo readMovementInfo(core::ByteReader& r);
+SplineInfo readSpline(core::ByteReader& r);
 
 // Inflates an SMSG_COMPRESSED_UPDATE_OBJECT payload (u32 size + zlib) into an UPDATE_OBJECT payload.
 std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::span<const std::uint8_t> payload);

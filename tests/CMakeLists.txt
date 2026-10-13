@@ -10,6 +10,8 @@ add_executable(ow_tests
     lua_str_test.cpp
     cvar_test.cpp
     strings_test.cpp
+    bytes_test.cpp
+    formats_overread_test.cpp
     lighting_test.cpp
     detail_test.cpp
     camera_test.cpp

@@ -8,9 +8,9 @@
 // Integration test for ow::net against a real server (tools/server.sh). While in the
 // world it answers time-sync requests and prints every received opcode.
 
+#include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/net/auth_client.hpp"
-#include "ow/net/byte_buffer.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/movement.hpp"
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     if (!a.create.empty()) {
         // CMSG_CHAR_CREATE: name, race, class, gender, skin, face, hair style, hair colour, facial hair, outfit.
         constexpr std::uint32_t kCharCreate = 0x036, kCharCreateResult = 0x03A;
-        ByteWriter create;
+        ow::core::ByteWriter create;
         create.cstring(a.create);
         for (const std::uint8_t b : {1, 1, 0, 0, 0, 0, 0, 0, 0}) create.put(b); // human warrior, male
         if (auto s = world->send(kCharCreate, create.data()); !s) {
@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
         ow::log::error("no character named {}", a.enter);
         return 1;
     }
-    ByteWriter login;
+    ow::core::ByteWriter login;
     login.put(it->guid);
     if (auto s = world->send(opcode::CMSG_PLAYER_LOGIN, login.data()); !s) {
         ow::log::error("send: {}", s.error());
@@ -240,8 +240,8 @@ int main(int argc, char** argv) {
                 ++moveFailures;
         }
         if (p->opcode == opcode::SMSG_TIME_SYNC_REQ) {
-            ByteReader r(p->payload);
-            ByteWriter resp;
+            ow::core::ByteReader r(p->payload);
+            ow::core::ByteWriter resp;
             resp.put(r.getOr<std::uint32_t>(0));
             resp.put(static_cast<std::uint32_t>(
                 std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)

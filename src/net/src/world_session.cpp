@@ -1,7 +1,7 @@
 #include "ow/net/world_session.hpp"
 
+#include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
-#include "ow/net/byte_buffer.hpp"
 
 #include <zlib.h>
 
@@ -71,7 +71,7 @@ std::vector<AddonInfo> defaultAddons() {
 }
 
 std::expected<std::vector<std::uint8_t>, std::string> encodeAddonInfo(const std::vector<AddonInfo>& addons) {
-    ByteWriter raw;
+    core::ByteWriter raw;
     raw.put(static_cast<std::uint32_t>(addons.size()));
     for (const auto& a : addons) {
         raw.cstring(a.name).put(static_cast<std::uint8_t>(a.enabled)).put(a.keyCrc).put(a.urlCrc);
@@ -140,7 +140,7 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     if (!challenge) return std::unexpected(challenge.error());
     if (challenge->opcode != opcode::SMSG_AUTH_CHALLENGE)
         return std::unexpected(std::format("expected SMSG_AUTH_CHALLENGE, got {:#x}", challenge->opcode));
-    ByteReader cr(challenge->payload);
+    core::ByteReader cr(challenge->payload);
     cr.skip(4);
     auto serverSeed = cr.bytes(4);
     if (!serverSeed) return std::unexpected("malformed SMSG_AUTH_CHALLENGE");
@@ -151,7 +151,7 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     const std::array<std::uint8_t, 4> zero{};
     const auto digest = sha1({bytesOf(account), zero, clientSeed, *serverSeed, key});
 
-    ByteWriter auth;
+    core::ByteWriter auth;
     auth.put(options.build).put(std::uint32_t{0}); // build, login server id
     auth.cstring(account);
     auth.put(std::uint32_t{0}).bytes(clientSeed);                          // login server type, client seed
@@ -172,7 +172,7 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
             log::debug("world: pre-auth packet {:#x} ({} bytes)", packet->opcode, packet->payload.size());
             continue;
         }
-        ByteReader r(packet->payload);
+        core::ByteReader r(packet->payload);
         const auto code = r.getOr<std::uint8_t>(0xFF);
         if (code == kAuthOk) return session;
         if (code == kAuthWaitQueue) {

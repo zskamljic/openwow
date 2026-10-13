@@ -1,13 +1,13 @@
 #include "ow/net/char_enum.hpp"
 
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 
 #include <format>
 
 namespace ow::net {
 
 std::expected<std::vector<CharacterInfo>, std::string> parseCharEnum(std::span<const std::uint8_t> payload) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     const auto count = r.getOr<std::uint8_t>(0);
     std::vector<CharacterInfo> out;
     out.reserve(count);

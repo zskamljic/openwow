@@ -1,6 +1,6 @@
 #include "test_env.hpp"
 
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 #include "ow/net/movement.hpp"
 #include "ow/net/world_session.hpp"
 
@@ -23,7 +23,7 @@ MovementInfo simpleMove(float x, float y, float z, std::uint32_t time) {
 
 // A packed GUID for 0x1234, which is two bytes: mask 0b11 then 0x34, 0x12.
 std::vector<std::uint8_t> movePayload(std::uint64_t guid, const MovementInfo& m) {
-    ByteWriter w;
+    core::ByteWriter w;
     w.put(static_cast<std::uint8_t>(0x03));
     w.put(static_cast<std::uint8_t>(guid & 0xFF));
     w.put(static_cast<std::uint8_t>((guid >> 8) & 0xFF));
@@ -56,12 +56,12 @@ TEST_CASE("move: a MSG_MOVE payload is a packed GUID plus a MovementInfo") {
 
 TEST_CASE("move: the GUID is read low byte first") {
     // A full 8-byte GUID exercises every mask bit.
-    ByteWriter w;
+    core::ByteWriter w;
     w.put(static_cast<std::uint8_t>(0xFF));
     for (int i = 0; i < 8; ++i) w.put(static_cast<std::uint8_t>(0x10 + i));
     auto guidOnly = std::move(w).data();
 
-    ByteWriter full;
+    core::ByteWriter full;
     full.bytes(guidOnly);
     MovementInfo m = simpleMove(0, 0, 0, 0);
     full.put(m.flags);
@@ -161,7 +161,7 @@ TEST_CASE("move: monster move is a spline with packed intermediate points") {
 }
 
 TEST_CASE("move: a stop monster move has nothing after the type") {
-    ByteWriter w;
+    core::ByteWriter w;
     writePackedGuid(w, 0x42);
     w.put(std::uint8_t{0});
     w.put(1.0f).put(2.0f).put(3.0f);
@@ -192,7 +192,7 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     const std::vector<std::uint8_t> ack = {0x03, 0xea, 0x03, 0x01, 0x00, 0x00, 0x00, 0x67, 0x5c, 0x94, 0x02};
     CHECK(buildTeleportAck(0x3EA, 1, 0x02945C67) == ack);
 
-    ByteWriter w;
+    core::ByteWriter w;
     writePackedGuid(w, 0x3EA);
     w.put(std::uint32_t{5}).put(std::uint8_t{1}).put(14.0f);
     auto s = parseForcedMove(opcode::SMSG_FORCE_RUN_SPEED_CHANGE, std::move(w).data());

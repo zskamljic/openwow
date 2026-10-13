@@ -2,6 +2,8 @@
 
 #include "chunks.hpp"
 
+#include "ow/core/bytes.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -95,10 +97,10 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
     bool sawMain = false;
     for (const auto& c : topLevelChunks(bytes)) {
         if (c.magic == fourcc("MPHD"))
-            wdt.flags = read<std::uint32_t>(c.data, 0);
+            wdt.flags = core::readAt<std::uint32_t>(c.data, 0);
         else if (c.magic == fourcc("MAIN")) {
             if (c.data.size() < 64 * 64 * 8) return std::unexpected("WDT MAIN chunk too small");
-            for (std::size_t i = 0; i < 64 * 64; ++i) wdt.tiles[i] = read<std::uint32_t>(c.data, i * 8);
+            for (std::size_t i = 0; i < 64 * 64; ++i) wdt.tiles[i] = core::readAt<std::uint32_t>(c.data, i * 8);
             sawMain = true;
         } else if (c.magic == fourcc("MWMO")) {
             auto names = splitStrings(c.data);
@@ -117,8 +119,8 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
     std::vector<AdtLiquid> out;
     if (d.size() < 256 * 12) return std::unexpected("truncated MH2O header");
     for (std::uint32_t c = 0; c < 256; ++c) {
-        const auto ofsInstances = read<std::uint32_t>(d, c * 12);
-        const auto layers = read<std::uint32_t>(d, c * 12 + 4);
+        const auto ofsInstances = core::readAt<std::uint32_t>(d, c * 12);
+        const auto layers = core::readAt<std::uint32_t>(d, c * 12 + 4);
         if (layers == 0) continue;
         if (layers > 16 || ofsInstances + std::size_t{layers} * 24 > d.size())
             return std::unexpected(std::format("MH2O chunk {}: bad instance table", c));
@@ -126,16 +128,16 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
             const std::size_t o = ofsInstances + l * 24;
             AdtLiquid liquid;
             liquid.chunk = c;
-            liquid.type = read<std::uint16_t>(d, o);
-            liquid.vertexFormat = read<std::uint16_t>(d, o + 2);
-            liquid.minHeight = read<float>(d, o + 4);
-            liquid.maxHeight = read<float>(d, o + 8);
-            liquid.x = read<std::uint8_t>(d, o + 12);
-            liquid.y = read<std::uint8_t>(d, o + 13);
-            liquid.width = read<std::uint8_t>(d, o + 14);
-            liquid.height = read<std::uint8_t>(d, o + 15);
-            const auto ofsMask = read<std::uint32_t>(d, o + 16);
-            const auto ofsVertices = read<std::uint32_t>(d, o + 20);
+            liquid.type = core::readAt<std::uint16_t>(d, o);
+            liquid.vertexFormat = core::readAt<std::uint16_t>(d, o + 2);
+            liquid.minHeight = core::readAt<float>(d, o + 4);
+            liquid.maxHeight = core::readAt<float>(d, o + 8);
+            liquid.x = core::readAt<std::uint8_t>(d, o + 12);
+            liquid.y = core::readAt<std::uint8_t>(d, o + 13);
+            liquid.width = core::readAt<std::uint8_t>(d, o + 14);
+            liquid.height = core::readAt<std::uint8_t>(d, o + 15);
+            const auto ofsMask = core::readAt<std::uint32_t>(d, o + 16);
+            const auto ofsVertices = core::readAt<std::uint32_t>(d, o + 20);
             if (liquid.x + liquid.width > 8 || liquid.y + liquid.height > 8 || liquid.vertexFormat > 2)
                 return std::unexpected(std::format("MH2O chunk {}: bad instance", c));
 
@@ -164,12 +166,12 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
                 std::size_t p = ofsVertices;
                 if (hasHeight) {
                     liquid.heights.resize(n);
-                    for (auto& h : liquid.heights) h = read<float>(d, std::exchange(p, p + 4));
+                    for (auto& h : liquid.heights) h = core::readAt<float>(d, std::exchange(p, p + 4));
                 }
                 if (hasUv) {
                     liquid.uvs.resize(n);
                     for (auto& uv : liquid.uvs) {
-                        uv = {read<std::uint16_t>(d, p), read<std::uint16_t>(d, p + 2)};
+                        uv = {core::readAt<std::uint16_t>(d, p), core::readAt<std::uint16_t>(d, p + 2)};
                         p += 4;
                     }
                 }
@@ -212,28 +214,28 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
             if (d.size() < 0x80) return std::unexpected("truncated MCNK header");
             const auto whole = bytes.subspan(c.offset, 8 + d.size());
             AdtChunk chunk;
-            chunk.flags = read<std::uint32_t>(d, 0x00);
-            chunk.indexX = read<std::uint32_t>(d, 0x04);
-            chunk.indexY = read<std::uint32_t>(d, 0x08);
-            const auto layerCount = read<std::uint32_t>(d, 0x0C);
-            const auto ofsHeight = read<std::uint32_t>(d, 0x14);
-            const auto ofsNormal = read<std::uint32_t>(d, 0x18);
-            const auto ofsLayer = read<std::uint32_t>(d, 0x1C);
-            const auto ofsAlpha = read<std::uint32_t>(d, 0x24);
-            const auto ofsShadow = read<std::uint32_t>(d, 0x2C);
-            chunk.areaId = read<std::uint32_t>(d, 0x34);
-            chunk.holes = read<std::uint16_t>(d, 0x3C);
+            chunk.flags = core::readAt<std::uint32_t>(d, 0x00);
+            chunk.indexX = core::readAt<std::uint32_t>(d, 0x04);
+            chunk.indexY = core::readAt<std::uint32_t>(d, 0x08);
+            const auto layerCount = core::readAt<std::uint32_t>(d, 0x0C);
+            const auto ofsHeight = core::readAt<std::uint32_t>(d, 0x14);
+            const auto ofsNormal = core::readAt<std::uint32_t>(d, 0x18);
+            const auto ofsLayer = core::readAt<std::uint32_t>(d, 0x1C);
+            const auto ofsAlpha = core::readAt<std::uint32_t>(d, 0x24);
+            const auto ofsShadow = core::readAt<std::uint32_t>(d, 0x2C);
+            chunk.areaId = core::readAt<std::uint32_t>(d, 0x34);
+            chunk.holes = core::readAt<std::uint16_t>(d, 0x3C);
             for (std::size_t y = 0; y < 8; ++y) {
-                chunk.lowQualityLayer[y] = read<std::uint16_t>(d, 0x40 + y * 2);
-                chunk.noEffect[y] = read<std::uint8_t>(d, 0x50 + y);
+                chunk.lowQualityLayer[y] = core::readAt<std::uint16_t>(d, 0x40 + y * 2);
+                chunk.noEffect[y] = core::readAt<std::uint8_t>(d, 0x50 + y);
             }
-            const auto ofsVertexColor = read<std::uint32_t>(d, 0x74);
-            chunk.position = {read<float>(d, 0x68), read<float>(d, 0x6C), read<float>(d, 0x70)};
+            const auto ofsVertexColor = core::readAt<std::uint32_t>(d, 0x74);
+            chunk.position = {core::readAt<float>(d, 0x68), core::readAt<float>(d, 0x6C), core::readAt<float>(d, 0x70)};
 
             if (auto mcvt = chunkAt(whole, ofsHeight); mcvt && mcvt->magic == fourcc("MCVT")) {
                 for (int i = 0; i < kChunkVertices; ++i)
                     chunk.heights[static_cast<std::size_t>(i)] =
-                        read<float>(mcvt->data, static_cast<std::size_t>(i) * 4);
+                        core::readAt<float>(mcvt->data, static_cast<std::size_t>(i) * 4);
             } else {
                 return std::unexpected(std::format("MCNK {},{}: missing MCVT", chunk.indexX, chunk.indexY));
             }
@@ -241,7 +243,7 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
                 for (int i = 0; i < kChunkVertices; ++i)
                     for (int k = 0; k < 3; ++k)
                         chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
-                            read<std::int8_t>(mcnr->data, static_cast<std::size_t>(i * 3 + k));
+                            core::readAt<std::int8_t>(mcnr->data, static_cast<std::size_t>(i * 3 + k));
             }
             if (auto mccv = chunkAt(whole, ofsVertexColor);
                 ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4) {
@@ -252,9 +254,10 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
             if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
                 for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {
                     const std::size_t o = l * 16;
-                    chunk.layers.push_back({read<std::uint32_t>(mcly->data, o), read<std::uint32_t>(mcly->data, o + 4),
-                                            read<std::uint32_t>(mcly->data, o + 8),
-                                            read<std::uint32_t>(mcly->data, o + 12)});
+                    chunk.layers.push_back({core::readAt<std::uint32_t>(mcly->data, o),
+                                            core::readAt<std::uint32_t>(mcly->data, o + 4),
+                                            core::readAt<std::uint32_t>(mcly->data, o + 8),
+                                            core::readAt<std::uint32_t>(mcly->data, o + 12)});
                 }
             }
             std::span<const std::uint8_t> mcalData;
@@ -288,28 +291,28 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
     }
     for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
         AdtWmoPlacement p;
-        const auto nameId = read<std::uint32_t>(modf, o);
+        const auto nameId = core::readAt<std::uint32_t>(modf, o);
         if (nameId * 4 + 4 > mwid.size()) return std::unexpected("MODF references a missing MWID entry");
-        p.model = stringAt(mwmo, read<std::uint32_t>(mwid, nameId * 4));
-        p.uniqueId = read<std::uint32_t>(modf, o + 4);
-        for (std::size_t k = 0; k < 3; ++k) p.position[k] = read<float>(modf, o + 8 + k * 4);
-        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = read<float>(modf, o + 20 + k * 4);
-        for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = read<float>(modf, o + 32 + k * 4);
-        p.flags = read<std::uint16_t>(modf, o + 56);
-        p.doodadSet = read<std::uint16_t>(modf, o + 58);
-        p.nameSet = read<std::uint16_t>(modf, o + 60);
+        p.model = stringAt(mwmo, core::readAt<std::uint32_t>(mwid, nameId * 4));
+        p.uniqueId = core::readAt<std::uint32_t>(modf, o + 4);
+        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(modf, o + 8 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(modf, o + 20 + k * 4);
+        for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = core::readAt<float>(modf, o + 32 + k * 4);
+        p.flags = core::readAt<std::uint16_t>(modf, o + 56);
+        p.doodadSet = core::readAt<std::uint16_t>(modf, o + 58);
+        p.nameSet = core::readAt<std::uint16_t>(modf, o + 60);
         adt.wmos.push_back(std::move(p));
     }
     for (std::size_t o = 0; o + 36 <= mddf.size(); o += 36) {
         AdtDoodadPlacement p;
-        const auto nameId = read<std::uint32_t>(mddf, o);
+        const auto nameId = core::readAt<std::uint32_t>(mddf, o);
         if (nameId * 4 + 4 > mmid.size()) return std::unexpected("MDDF references a missing MMID entry");
-        p.model = stringAt(mmdx, read<std::uint32_t>(mmid, nameId * 4));
-        p.uniqueId = read<std::uint32_t>(mddf, o + 4);
-        for (std::size_t k = 0; k < 3; ++k) p.position[k] = read<float>(mddf, o + 8 + k * 4);
-        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = read<float>(mddf, o + 20 + k * 4);
-        p.scale = static_cast<float>(read<std::uint16_t>(mddf, o + 32)) / 1024.0f;
-        p.flags = read<std::uint16_t>(mddf, o + 34);
+        p.model = stringAt(mmdx, core::readAt<std::uint32_t>(mmid, nameId * 4));
+        p.uniqueId = core::readAt<std::uint32_t>(mddf, o + 4);
+        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(mddf, o + 8 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(mddf, o + 20 + k * 4);
+        p.scale = static_cast<float>(core::readAt<std::uint16_t>(mddf, o + 32)) / 1024.0f;
+        p.flags = core::readAt<std::uint16_t>(mddf, o + 34);
         adt.doodads.push_back(std::move(p));
     }
     return adt;

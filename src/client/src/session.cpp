@@ -1,9 +1,9 @@
 #include "ow/client/session.hpp"
 
+#include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/net/auth_client.hpp"
-#include "ow/net/byte_buffer.hpp"
 #include "ow/net/movement.hpp"
 #include "ow/net/update_object.hpp"
 
@@ -88,7 +88,7 @@ std::expected<net::WorldPacket, std::string> receiveUntil(net::WorldSession& wor
         }
         if (p->opcode == wanted) return std::move(*p);
         if (p->opcode == opcode::SMSG_CHARACTER_LOGIN_FAILED) {
-            net::ByteReader r(p->payload);
+            core::ByteReader r(p->payload);
             return std::unexpected(std::format("character login failed (code {:#x})", r.getOr<std::uint8_t>(0)));
         }
         if (others) others->push_back(std::move(*p));
@@ -135,14 +135,14 @@ std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginO
     }
     s->m_character = *chosen;
 
-    net::ByteWriter login;
+    core::ByteWriter login;
     login.put(s->m_character.guid);
     s->send(opcode::CMSG_PLAYER_LOGIN, login.data());
     // Anything that arrives before the world is verified is handled by the first update().
     std::vector<net::WorldPacket> early;
     auto verify = receiveUntil(*s->m_world, opcode::SMSG_LOGIN_VERIFY_WORLD, &early, o.timeout);
     if (!verify) return std::unexpected(std::format("entering the world: {}", verify.error()));
-    net::ByteReader r(verify->payload);
+    core::ByteReader r(verify->payload);
     s->m_mapId = r.getOr<std::uint32_t>(0);
     s->m_loginPosition = {r.getOr<float>(0), r.getOr<float>(0), r.getOr<float>(0)};
     s->m_loginOrientation = r.getOr<float>(0);
@@ -206,7 +206,7 @@ bool Session::update() {
     m_draining.clear();
 
     if (const auto t = now(); t - m_lastPing >= kPingIntervalMs) {
-        net::ByteWriter w;
+        core::ByteWriter w;
         w.put(++m_pingSerial).put(std::uint32_t{0}); // serial, latency (not measured yet)
         send(opcode::CMSG_PING, w.data());
         m_lastPing = t;
@@ -253,8 +253,8 @@ void Session::handle(const net::WorldPacket& p) {
         if (!destroyed) return fail("destroy object", destroyed.error());
         m_objects.destroy(destroyed->guid);
     } else if (op == SMSG_TIME_SYNC_REQ) {
-        net::ByteReader r(p.payload);
-        net::ByteWriter w;
+        core::ByteReader r(p.payload);
+        core::ByteWriter w;
         w.put(r.getOr<std::uint32_t>(0)).put(t); // counter, client ticks
         send(CMSG_TIME_SYNC_RESP, w.data());
     } else if (op == MSG_MOVE_TELEPORT_ACK) {
@@ -263,7 +263,7 @@ void Session::handle(const net::WorldPacket& p) {
         m_teleport = Teleport{m_mapId, forced->movement->position, forced->movement->orientation, false};
         send(MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, t));
     } else if (op == SMSG_LOGOUT_RESPONSE) {
-        net::ByteReader r(p.payload);
+        core::ByteReader r(p.payload);
         const auto reason = r.getOr<std::uint32_t>(0);
         const auto instant = r.getOr<std::uint8_t>(0);
         log::debug("session: logout response {} (instant {})", reason, instant);
@@ -272,7 +272,7 @@ void Session::handle(const net::WorldPacket& p) {
     } else if (op == SMSG_TRANSFER_PENDING) {
         log::info("session: map transfer pending");
     } else if (op == SMSG_NEW_WORLD) {
-        net::ByteReader r(p.payload);
+        core::ByteReader r(p.payload);
         Teleport tp;
         tp.mapId = r.getOr<std::uint32_t>(0);
         tp.position = {r.getOr<float>(0), r.getOr<float>(0), r.getOr<float>(0)};
@@ -294,7 +294,7 @@ void Session::handle(const net::WorldPacket& p) {
         m_rooted = op == SMSG_FORCE_MOVE_ROOT;
         auto info = MovementSender::movementInfo(m_moverState, t);
         if (m_rooted) info.flags = (info.flags & ~(net::movement_flag::MoveMask)) | net::movement_flag::Root;
-        net::ByteWriter w;
+        core::ByteWriter w;
         net::writePackedGuid(w, forced->guid);
         w.put(forced->counter);
         net::writeMovementInfo(w, info);
@@ -302,7 +302,7 @@ void Session::handle(const net::WorldPacket& p) {
     } else if (const int index = speedIndex(op); index >= 0) {
         // Another unit's speed: MSG_MOVE_SET_*_SPEED (guid, MovementInfo, speed) or
         // SMSG_SPLINE_SET_*_SPEED (guid, speed).
-        net::ByteReader r(p.payload);
+        core::ByteReader r(p.payload);
         const auto guid = net::readPackedGuid(r);
         if (op < SMSG_SPLINE_SET_RUN_SPEED) (void)net::readMovementInfo(r);
         const auto speed = r.getOr<float>(0);

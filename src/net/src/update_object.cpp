@@ -1,6 +1,6 @@
 #include "ow/net/update_object.hpp"
 
-#include "ow/net/byte_buffer.hpp"
+#include "ow/core/bytes.hpp"
 
 #include <zlib.h>
 
@@ -10,7 +10,7 @@
 namespace ow::net {
 
 // Packed GUID: a mask byte, then one byte for every set mask bit (low byte first).
-std::uint64_t readPackedGuid(ByteReader& r) {
+std::uint64_t readPackedGuid(core::ByteReader& r) {
     const auto mask = r.getOr<std::uint8_t>(0);
     std::uint64_t guid = 0;
     for (int i = 0; i < 8; ++i) {
@@ -19,7 +19,7 @@ std::uint64_t readPackedGuid(ByteReader& r) {
     return guid;
 }
 
-Vec3 readVec3(ByteReader& r) {
+Vec3 readVec3(core::ByteReader& r) {
     Vec3 v;
     v.x = r.getOr<float>(0);
     v.y = r.getOr<float>(0);
@@ -27,7 +27,7 @@ Vec3 readVec3(ByteReader& r) {
     return v;
 }
 
-MovementInfo readMovementInfo(ByteReader& r) {
+MovementInfo readMovementInfo(core::ByteReader& r) {
     using namespace movement_flag;
     MovementInfo m;
     m.flags = r.getOr<std::uint32_t>(0);
@@ -59,7 +59,7 @@ MovementInfo readMovementInfo(ByteReader& r) {
     return m;
 }
 
-SplineInfo readSpline(ByteReader& r) {
+SplineInfo readSpline(core::ByteReader& r) {
     constexpr std::uint32_t kFinalPoint = 0x00008000, kFinalTarget = 0x00010000, kFinalAngle = 0x00020000;
     SplineInfo s;
     s.flags = r.getOr<std::uint32_t>(0);
@@ -90,7 +90,7 @@ SplineInfo readSpline(ByteReader& r) {
 
 namespace {
 
-MovementBlock readMovementBlock(ByteReader& r) {
+MovementBlock readMovementBlock(core::ByteReader& r) {
     using namespace update_flag;
     MovementBlock b;
     b.updateFlags = r.getOr<std::uint16_t>(0);
@@ -122,7 +122,7 @@ MovementBlock readMovementBlock(ByteReader& r) {
 }
 
 // u8 maskBlocks, u32 mask[maskBlocks], then one u32 per set bit in index order.
-ValuesUpdate readValues(ByteReader& r) {
+ValuesUpdate readValues(core::ByteReader& r) {
     ValuesUpdate out;
     const auto blocks = r.getOr<std::uint8_t>(0);
     std::vector<std::uint32_t> mask(blocks);
@@ -139,7 +139,7 @@ ValuesUpdate readValues(ByteReader& r) {
 } // namespace
 
 std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span<const std::uint8_t> payload) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     const auto count = r.getOr<std::uint32_t>(0);
     std::vector<UpdateBlock> blocks;
     for (std::uint32_t i = 0; i < count && r.ok(); ++i) {
@@ -181,7 +181,7 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span
 }
 
 std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::span<const std::uint8_t> payload) {
-    ByteReader r(payload);
+    core::ByteReader r(payload);
     const auto size = r.getOr<std::uint32_t>(0);
     if (!r.ok() || size > 16 * 1024 * 1024) return std::unexpected("bad compressed update size");
     std::vector<std::uint8_t> out(size);

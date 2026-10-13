@@ -2,6 +2,8 @@
 
 #include "chunks.hpp"
 
+#include "ow/core/bytes.hpp"
+
 #include <algorithm>
 #include <format>
 
@@ -14,7 +16,7 @@ struct Array {
 };
 
 Array arrayAt(std::span<const std::uint8_t> d, std::size_t headerOffset) {
-    return {read<std::uint32_t>(d, headerOffset), read<std::uint32_t>(d, headerOffset + 4)};
+    return {core::readAt<std::uint32_t>(d, headerOffset), core::readAt<std::uint32_t>(d, headerOffset + 4)};
 }
 
 bool fits(std::span<const std::uint8_t> d, Array a, std::size_t elementSize) {
@@ -27,10 +29,6 @@ template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, 
     out.resize(a.count);
     std::memcpy(out.data(), d.data() + a.offset, out.size() * sizeof(T));
     return out;
-}
-
-M2Vec3 readVec3(std::span<const std::uint8_t> d, std::size_t o) {
-    return {read<float>(d, o), read<float>(d, o + 4), read<float>(d, o + 8)};
 }
 
 // Compressed quaternion component: i16 mapped to [-1, 1] (wowdev "M2CompQuat").
@@ -57,8 +55,8 @@ public:
     template <typename T, typename Decode>
     void operator()(std::size_t header, M2Track<T>& track, std::size_t elementSize, Decode decode) {
         if (initial()) {
-            track.interpolation = read<std::uint16_t>(m_m2, header);
-            track.globalSequence = read<std::int16_t>(m_m2, header + 2);
+            track.interpolation = core::readAt<std::uint16_t>(m_m2, header);
+            track.globalSequence = core::readAt<std::int16_t>(m_m2, header + 2);
         }
         const auto times = arrayAt(m_m2, header + 4);
         const auto values = arrayAt(m_m2, header + 12);
@@ -86,15 +84,18 @@ public:
             keys.times.resize(n);
             keys.values.resize(n);
             for (std::size_t i = 0; i < n; ++i) {
-                keys.times[i] = read<std::uint32_t>(src, t.offset + i * 4);
+                keys.times[i] = core::readAt<std::uint32_t>(src, t.offset + i * 4);
                 keys.values[i] = decode(src, v.offset + i * stride);
             }
         }
     }
 
-    void vec3(std::size_t header, M2Track<M2Vec3>& t) { (*this)(header, t, 12, readVec3); }
+    // The track reader takes a callable, so this cannot be core::readVec3At<M2Vec3> directly.
+    static M2Vec3 readVec3At(std::span<const std::uint8_t> d, std::size_t o) { return core::readVec3At<M2Vec3>(d, o); }
+
+    void vec3(std::size_t header, M2Track<M2Vec3>& t) { (*this)(header, t, 12, readVec3At); }
     void fixed16(std::size_t header, M2Track<float>& t) {
-        (*this)(header, t, 2, [](auto d, std::size_t o) { return read<std::int16_t>(d, o) / 32767.0f; });
+        (*this)(header, t, 2, [](auto d, std::size_t o) { return core::readAt<std::int16_t>(d, o) / 32767.0f; });
     }
 
 private:
@@ -135,16 +136,17 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         const std::size_t o = bones.offset + i * 88;
         auto& b = m.bones[i];
         if (tracks.initial()) {
-            b.keyBoneId = read<std::int32_t>(d, o);
-            b.flags = read<std::uint32_t>(d, o + 4);
-            b.parent = read<std::int16_t>(d, o + 8);
-            b.submesh = read<std::uint16_t>(d, o + 10);
-            b.pivot = readVec3(d, o + 76);
+            b.keyBoneId = core::readAt<std::int32_t>(d, o);
+            b.flags = core::readAt<std::uint32_t>(d, o + 4);
+            b.parent = core::readAt<std::int16_t>(d, o + 8);
+            b.submesh = core::readAt<std::uint16_t>(d, o + 10);
+            b.pivot = core::readVec3At<M2Vec3>(d, o + 76);
         }
         tracks.vec3(o + 16, b.translation);
         tracks(o + 36, b.rotation, 8, [](auto src, std::size_t q) {
-            return M2Quat{decompress(read<std::int16_t>(src, q)), decompress(read<std::int16_t>(src, q + 2)),
-                          decompress(read<std::int16_t>(src, q + 4)), decompress(read<std::int16_t>(src, q + 6))};
+            return M2Quat{
+                decompress(core::readAt<std::int16_t>(src, q)), decompress(core::readAt<std::int16_t>(src, q + 2)),
+                decompress(core::readAt<std::int16_t>(src, q + 4)), decompress(core::readAt<std::int16_t>(src, q + 6))};
         });
         tracks.vec3(o + 56, b.scale);
     }
@@ -160,8 +162,8 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         auto& t = m.textureTransforms[i];
         tracks.vec3(o, t.translation);
         tracks(o + 20, t.rotation, 16, [](auto src, std::size_t q) {
-            return M2Quat{read<float>(src, q), read<float>(src, q + 4), read<float>(src, q + 8),
-                          read<float>(src, q + 12)};
+            return M2Quat{core::readAt<float>(src, q), core::readAt<float>(src, q + 4), core::readAt<float>(src, q + 8),
+                          core::readAt<float>(src, q + 12)};
         });
         tracks.vec3(o + 40, t.scale);
     }
@@ -196,15 +198,15 @@ bool M2Model::isExternal(std::size_t index) const {
 }
 
 std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
-    if (d.size() < 0x130 || read<std::uint32_t>(d, 0) != 0x3032444D) // "MD20"
+    if (d.size() < 0x130 || core::readAt<std::uint32_t>(d, 0) != 0x3032444D) // "MD20"
         return std::unexpected("not an M2 (MD20) file");
     M2Model m;
-    m.version = read<std::uint32_t>(d, 0x04);
+    m.version = core::readAt<std::uint32_t>(d, 0x04);
     if (m.version != 264) return std::unexpected(std::format("unsupported M2 version {}", m.version));
 
     const auto name = arrayAt(d, 0x08);
     if (fits(d, name, 1) && name.count > 0) m.name = stringAt(d.subspan(name.offset, name.count), 0);
-    m.globalFlags = read<std::uint32_t>(d, 0x10);
+    m.globalFlags = core::readAt<std::uint32_t>(d, 0x10);
 
     const auto vertices = arrayAt(d, 0x3C);
     if (!fits(d, vertices, 48)) return std::unexpected("M2 vertex array out of range");
@@ -212,23 +214,23 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     for (std::uint32_t i = 0; i < vertices.count; ++i) {
         const std::size_t o = vertices.offset + std::size_t(i) * 48;
         auto& v = m.vertices[i];
-        for (std::size_t k = 0; k < 3; ++k) v.position[k] = read<float>(d, o + k * 4);
-        for (std::size_t k = 0; k < 4; ++k) v.boneWeights[k] = read<std::uint8_t>(d, o + 12 + k);
-        for (std::size_t k = 0; k < 4; ++k) v.boneIndices[k] = read<std::uint8_t>(d, o + 16 + k);
-        for (std::size_t k = 0; k < 3; ++k) v.normal[k] = read<float>(d, o + 20 + k * 4);
-        for (std::size_t k = 0; k < 2; ++k) v.uv0[k] = read<float>(d, o + 32 + k * 4);
-        for (std::size_t k = 0; k < 2; ++k) v.uv1[k] = read<float>(d, o + 40 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) v.position[k] = core::readAt<float>(d, o + k * 4);
+        for (std::size_t k = 0; k < 4; ++k) v.boneWeights[k] = core::readAt<std::uint8_t>(d, o + 12 + k);
+        for (std::size_t k = 0; k < 4; ++k) v.boneIndices[k] = core::readAt<std::uint8_t>(d, o + 16 + k);
+        for (std::size_t k = 0; k < 3; ++k) v.normal[k] = core::readAt<float>(d, o + 20 + k * 4);
+        for (std::size_t k = 0; k < 2; ++k) v.uv0[k] = core::readAt<float>(d, o + 32 + k * 4);
+        for (std::size_t k = 0; k < 2; ++k) v.uv1[k] = core::readAt<float>(d, o + 40 + k * 4);
     }
-    m.skinCount = read<std::uint32_t>(d, 0x44);
+    m.skinCount = core::readAt<std::uint32_t>(d, 0x44);
 
     const auto textures = arrayAt(d, 0x50);
     if (!fits(d, textures, 16)) return std::unexpected("M2 texture array out of range");
     for (std::uint32_t i = 0; i < textures.count; ++i) {
         const std::size_t o = textures.offset + std::size_t(i) * 16;
         M2Texture t;
-        t.type = read<std::uint32_t>(d, o);
-        t.flags = read<std::uint32_t>(d, o + 4);
-        const Array fn{read<std::uint32_t>(d, o + 8), read<std::uint32_t>(d, o + 12)};
+        t.type = core::readAt<std::uint32_t>(d, o);
+        t.flags = core::readAt<std::uint32_t>(d, o + 4);
+        const Array fn{core::readAt<std::uint32_t>(d, o + 8), core::readAt<std::uint32_t>(d, o + 12)};
         if (fn.count > 0 && fits(d, fn, 1)) t.filename = stringAt(d.subspan(fn.offset, fn.count), 0);
         m.textures.push_back(std::move(t));
     }
@@ -237,21 +239,21 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     if (!fits(d, materials, 4)) return std::unexpected("M2 material array out of range");
     for (std::uint32_t i = 0; i < materials.count; ++i) {
         const std::size_t o = materials.offset + std::size_t(i) * 4;
-        m.materials.push_back({read<std::uint16_t>(d, o), read<std::uint16_t>(d, o + 2)});
+        m.materials.push_back({core::readAt<std::uint16_t>(d, o), core::readAt<std::uint16_t>(d, o + 2)});
     }
 
     const auto texLookup = arrayAt(d, 0x80);
     if (!fits(d, texLookup, 2)) return std::unexpected("M2 texture lookup out of range");
     for (std::uint32_t i = 0; i < texLookup.count; ++i)
-        m.textureLookup.push_back(read<std::int16_t>(d, texLookup.offset + std::size_t(i) * 2));
+        m.textureLookup.push_back(core::readAt<std::int16_t>(d, texLookup.offset + std::size_t(i) * 2));
 
-    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = read<float>(d, 0xA0 + k * 4);
-    m.boundsRadius = read<float>(d, 0xB8);
+    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = core::readAt<float>(d, 0xA0 + k * 4);
+    m.boundsRadius = core::readAt<float>(d, 0xB8);
     {
         const auto idx = arrayAt(d, 0xD8), pos = arrayAt(d, 0xE0);
         if (fits(d, pos, 12)) {
             for (std::uint32_t i = 0; i < pos.count; ++i)
-                m.collisionPositions.push_back(readVec3(d, pos.offset + i * 12));
+                m.collisionPositions.push_back(core::readVec3At<M2Vec3>(d, pos.offset + i * 12));
             const auto raw = readArray<std::uint16_t>(d, idx);
             for (std::size_t i = 0; i + 2 < raw.size(); i += 3) // drop triangles with out-of-range indices
                 if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
@@ -267,18 +269,18 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     for (std::uint32_t i = 0; i < sequences.count; ++i) {
         const std::size_t o = sequences.offset + std::size_t(i) * 64;
         M2Sequence q;
-        q.id = read<std::uint16_t>(d, o);
-        q.variation = read<std::uint16_t>(d, o + 2);
-        q.duration = read<std::uint32_t>(d, o + 4);
-        q.moveSpeed = read<float>(d, o + 8);
-        q.flags = read<std::uint32_t>(d, o + 12);
-        q.frequency = read<std::int16_t>(d, o + 16);
-        q.replayMin = read<std::uint32_t>(d, o + 20);
-        q.replayMax = read<std::uint32_t>(d, o + 24);
-        q.blendTime = read<std::uint32_t>(d, o + 28);
-        q.boundsRadius = read<float>(d, o + 56);
-        q.variationNext = read<std::int16_t>(d, o + 60);
-        q.aliasNext = read<std::uint16_t>(d, o + 62);
+        q.id = core::readAt<std::uint16_t>(d, o);
+        q.variation = core::readAt<std::uint16_t>(d, o + 2);
+        q.duration = core::readAt<std::uint32_t>(d, o + 4);
+        q.moveSpeed = core::readAt<float>(d, o + 8);
+        q.flags = core::readAt<std::uint32_t>(d, o + 12);
+        q.frequency = core::readAt<std::int16_t>(d, o + 16);
+        q.replayMin = core::readAt<std::uint32_t>(d, o + 20);
+        q.replayMax = core::readAt<std::uint32_t>(d, o + 24);
+        q.blendTime = core::readAt<std::uint32_t>(d, o + 28);
+        q.boundsRadius = core::readAt<float>(d, o + 56);
+        q.variationNext = core::readAt<std::int16_t>(d, o + 60);
+        q.aliasNext = core::readAt<std::uint16_t>(d, o + 62);
         m.sequences.push_back(q);
     }
     m.sequenceLookup = readArray<std::int16_t>(d, arrayAt(d, 0x24));
@@ -298,7 +300,7 @@ std::expected<void, std::string> loadM2Anim(M2Model& model, std::span<const std:
 }
 
 std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> d) {
-    if (d.size() < 48 || read<std::uint32_t>(d, 0) != 0x4E494B53) // "SKIN"
+    if (d.size() < 48 || core::readAt<std::uint32_t>(d, 0) != 0x4E494B53) // "SKIN"
         return std::unexpected("not an M2 skin (SKIN) file");
     M2Skin s;
     const auto vertices = arrayAt(d, 0x04);
@@ -315,12 +317,12 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> d) 
     for (std::uint32_t i = 0; i < sections.count; ++i) {
         const std::size_t o = sections.offset + std::size_t(i) * 48;
         M2SkinSection sec;
-        sec.id = read<std::uint16_t>(d, o);
-        const std::uint32_t level = read<std::uint16_t>(d, o + 2); // high bits of the 16-bit starts
-        sec.vertexStart = read<std::uint16_t>(d, o + 4) + (level << 16);
-        sec.vertexCount = read<std::uint16_t>(d, o + 6);
-        sec.indexStart = read<std::uint16_t>(d, o + 8) + (level << 16);
-        sec.indexCount = read<std::uint16_t>(d, o + 10);
+        sec.id = core::readAt<std::uint16_t>(d, o);
+        const std::uint32_t level = core::readAt<std::uint16_t>(d, o + 2); // high bits of the 16-bit starts
+        sec.vertexStart = core::readAt<std::uint16_t>(d, o + 4) + (level << 16);
+        sec.vertexCount = core::readAt<std::uint16_t>(d, o + 6);
+        sec.indexStart = core::readAt<std::uint16_t>(d, o + 8) + (level << 16);
+        sec.indexCount = core::readAt<std::uint16_t>(d, o + 10);
         if (static_cast<std::uint64_t>(sec.indexStart) + sec.indexCount > s.indices.size())
             return std::unexpected("M2 skin section indexes past the index list");
         s.sections.push_back(sec);
@@ -328,19 +330,19 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> d) 
     for (std::uint32_t i = 0; i < batches.count; ++i) {
         const std::size_t o = batches.offset + std::size_t(i) * 24;
         M2Batch b;
-        b.flags = read<std::uint8_t>(d, o);
-        b.priorityPlane = read<std::int8_t>(d, o + 1);
-        b.shaderId = read<std::uint16_t>(d, o + 2);
-        b.skinSectionIndex = read<std::uint16_t>(d, o + 4);
-        b.geosetIndex = read<std::uint16_t>(d, o + 6);
-        b.colorIndex = read<std::int16_t>(d, o + 8);
-        b.materialIndex = read<std::uint16_t>(d, o + 10);
-        b.materialLayer = read<std::uint16_t>(d, o + 12);
-        b.textureCount = read<std::uint16_t>(d, o + 14);
-        b.textureComboIndex = read<std::uint16_t>(d, o + 16);
-        b.textureCoordComboIndex = read<std::uint16_t>(d, o + 18);
-        b.transparencyComboIndex = read<std::uint16_t>(d, o + 20);
-        b.textureTransformComboIndex = read<std::uint16_t>(d, o + 22);
+        b.flags = core::readAt<std::uint8_t>(d, o);
+        b.priorityPlane = core::readAt<std::int8_t>(d, o + 1);
+        b.shaderId = core::readAt<std::uint16_t>(d, o + 2);
+        b.skinSectionIndex = core::readAt<std::uint16_t>(d, o + 4);
+        b.geosetIndex = core::readAt<std::uint16_t>(d, o + 6);
+        b.colorIndex = core::readAt<std::int16_t>(d, o + 8);
+        b.materialIndex = core::readAt<std::uint16_t>(d, o + 10);
+        b.materialLayer = core::readAt<std::uint16_t>(d, o + 12);
+        b.textureCount = core::readAt<std::uint16_t>(d, o + 14);
+        b.textureComboIndex = core::readAt<std::uint16_t>(d, o + 16);
+        b.textureCoordComboIndex = core::readAt<std::uint16_t>(d, o + 18);
+        b.transparencyComboIndex = core::readAt<std::uint16_t>(d, o + 20);
+        b.textureTransformComboIndex = core::readAt<std::uint16_t>(d, o + 22);
         s.batches.push_back(b);
     }
     return s;

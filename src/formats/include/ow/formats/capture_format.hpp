@@ -13,7 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace ow::formats::capture {
+namespace ow::formats::owpk {
 
 // "OWPK" stored little-endian, so the file starts with the bytes K P W O.
 inline constexpr std::uint32_t kMagic = 0x4B50574F;
@@ -31,4 +31,4 @@ inline constexpr std::size_t kHeaderSize = 16;
 // The pad keeps the following u32s 4-aligned in the file.
 inline constexpr std::size_t kRecordHeaderSize = 16;
 
-} // namespace ow::formats::capture
+} // namespace ow::formats::owpk

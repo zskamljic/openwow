@@ -33,7 +33,7 @@ namespace owhook {
 // The .owpk container is defined once, in a header shared with our own client (ow::net).
 // This DLL is a separate 32-bit mingw build, so it includes the header rather than
 // linking the module that also owns it.
-namespace fcaps = ow::formats::capture;
+namespace fcaps = ow::formats::owpk;
 
 namespace {
 
