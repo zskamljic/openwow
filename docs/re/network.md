@@ -25,32 +25,51 @@ holds `u32 opcode` + body in `[read, size)`. Header encryption happens further d
 a stack `CDataStore` (`alloc = -1`) → `NetClient::ProcessMessage(a, msg, 0)` @ `0x00631FE0`, which reads a `u16`
 opcode and calls `handlers[opcode](context[opcode], opcode, a, msg)`. If no handler exists, it calls `msg->vftable[6]`.
 
-### Why `SMSG_AUTH_CHALLENGE` never reaches `ProcessMessage` (narrowed, T-0009)
+### `SMSG_AUTH_CHALLENGE` is dispatched through `ProcessMessage` after all (corrected 2026-10-13, T-0009)
 
-The opcode **is** registered like any other — `docs/protocol/opcodes.md` gives `0x1EC` →
-handler `0x00464F50` — so the table entry exists. It is never *reached*, because
-`NetClient::HandleData` gates the whole dispatch on the connection state:
+**This note has been wrong three times. The original text claimed "it arrives before the state becomes
+5"; a later revision blamed `HandleData`'s `state == 5` gate; a third read claimed a separate
+dispatcher. All three are wrong. The real mechanism is handler *remapping*.**
 
-```asm
-0063247c  CMP dword ptr [ESI + 0x534], 0x5
-00632496  JNZ 0x006324f0              ; not logged in -> fall through to
-006324c9  CALL 0x00631fe0             ;   ...release the lock and return 1
-006324f0  CALL 0x004d3700             ; (FUN_004D3700, lock release)
-006324f5  MOV EAX, 0x1
+There is **one** dispatch table: `NetClient::ProcessMessage` @ `0x00631FE0` reading
+`handlers[opcode]` at `this + 0x53C` with contexts at `this + 0x19B8`.
+
+During the auth phase the client **temporarily points those table entries at the realm handler**:
+
+```c
+// FUN_004650E0 - the RealmConnection constructor (vtable 0x009E8258, NetClient at +3000 dwords)
+NetClient::SetMessageHandler(0x1EC, RealmConnection::MessageHandler, conn);   // 0x00631FA0
 ```
 
-`SMSG_AUTH_CHALLENGE` arrives while state < 5, so `HandleData` drops it before
-`ProcessMessage` runs.
+and `FUN_00465320` puts it back afterwards with
 
-There are exactly **three** callers of `ProcessMessage`: `NetClient::HandleData` plus
-`FUN_00714AD0` and `FUN_007169A0`. The login path must be one of those two (neither is
-decompiled yet — `FUN_007169A0` uses a fastcall/`in_EAX` shape that Ghidra mangles, so read it in
-disassembly). The neighbouring `NetClient` methods show the state machine: `0x00632510` sets
-state = **5** (the logged-in transition, called after login) and `0x00632540` sets state = **2**
-and calls `FUN_007653B0`.
+```c
+// FUN_00631FC0 = NetClient::ClearMessageHandler
+*(uint32_t *)(self + 0x53C + opcode * 4) = 0;
+*(uint32_t *)(self + 0x19B8 + opcode * 4) = 0;
+```
 
-**Still open:** which of the two `ProcessMessage` callers runs during login, and where
-`CMSG_AUTH_SESSION` (0x1ED) is built. `docs/re/network.md` line 54 records the observed sequence.
+So `SMSG_AUTH_CHALLENGE` **does** arrive through `ProcessMessage` — it is simply routed into
+`RealmConnection::MessageHandler` for the duration of the auth phase, which is why it behaves unlike
+every other opcode.
+
+`RealmConnection::MessageHandler` @ `0x00464F50` then switches on the opcode itself —
+`0x3A 0x3B 0x3C 0x41 0x4C 0x4D 0x4F 0x1EE 0x2EF 0x4AB` — and reports anything else as
+`"RealmConnection::MessageHandler"` / `"Message Under Read!"` with `ID:%d Read:%d Size:%d`.
+`0x1EE` → `FUN_00464640`, which traces the literal `"SMSG_AUTH_RESPONSE"`, so that is the
+SMSG_AUTH_RESPONSE handler.
+
+**State `+0x534 == 5` means *connected*, not *logged in*.** `FUN_00464350` is the
+connection-established callback: it traces `"Connected"`, clears `+0x2F18`, calls the connection's
+vtable `+0x3C`, then sets state to 5. `HandleData`'s `CMP [ESI+0x534],5` is therefore satisfied from
+the moment the socket is up — so it is not what excludes the challenge.
+
+**Still open:** where `CMSG_AUTH_SESSION` (0x1ED) is constructed. An opcode-immediate sweep of
+`0x00400000`–`0x00500000` found only `FUN_004650E0`/`FUN_00465320` (the register/clear above) and
+unrelated uses of the value `0x1EC` as a struct offset, so the auth reply is not built by pushing a
+literal opcode at a send site.
+sweep (the only `0x1ED` hits are `FUN_0047B0A0`/`FUN_0081B530`/`FUN_005216F0` calls, all
+coincidental), so the auth-server send path uses a different mechanism than a literal push.
 
 ### Handler registration
 DONE (T-0005): the setter is **`NetClient::SetMessageHandler` @ `0x00631FA0`**
