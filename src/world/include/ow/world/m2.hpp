@@ -10,6 +10,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/world/appearance.hpp"
 #include "ow/world/camera.hpp"
+#include "ow/world/collision.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
@@ -53,6 +54,9 @@ public:
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);
     // World height of the highest doodad collision triangle straight below `point` (units excluded).
     std::optional<double> floorBelow(const glm::dvec3& point) const;
+    // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
+    void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                            std::vector<CollisionTriangle>& out) const;
     // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). Models stay cached.
     void remove(std::uint64_t owner);
 

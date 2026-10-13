@@ -10,6 +10,7 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
+#include "ow/world/collision.hpp"
 #include "ow/world/m2.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
@@ -73,6 +74,9 @@ public:
     CameraLocation locate(const glm::dvec3& point) const;
     // World height of the highest WMO collision triangle straight below `point`, if any.
     std::optional<double> floorBelow(const glm::dvec3& point) const;
+    // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
+    void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                            std::vector<CollisionTriangle>& out) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
 

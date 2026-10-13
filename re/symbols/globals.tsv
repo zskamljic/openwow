@@ -12,12 +12,18 @@ address	name	status	type	notes
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
+0x00A32830	g_collisionPyramidHeight	understood	float	1.8494: the unit shape's bottom pyramid is radius * this tall; the ground is followed down by the move length * this
+0x00A37F0C	g_walkableNormalZ	understood	float	cos 50 = 0.6428: walkable surface normal z for the locally controlled unit
+0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
+0x00A37F14	g_collisionSkin	understood	float	1/720 yard: collision distances are kept this far apart
+0x00A37F78	g_stepProbe	understood	float	tan 50 = 1.1918: a step-up probes step height * this forward
 0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
 0x00A3FDC0	g_wmoLiquidCellSize	understood	float	4.1666665 (one ADT unit), MLIQ grid step (0x7A7CC0, 0x7A7F60)
 0x00A3FDC8	g_wmoLiquidFlowUvScale	understood	float	1/256: magma/slime s16 uv scale (0x7A7B00)
 0x00A4000C	g_bitMasks8	named	uint32_t[8]	1 << i; used to unpack LSB-first bit arrays (MCSH)
 0x00A4002C	g_bitShifts8	named	uint32_t[8]	i; companion of g_bitMasks8
 0x00A403A0	g_wmoLiquidCellSize2	understood	float	4.1666665, used by 0x7C8C60
+0x00A4040C	g_defaultStepHeight	understood	float	2.0: step height of units the client doesn't control
 0x00A404D4	CMeshGeomFactory_Liquid_vftable	named	void*[]	build 0x7D43F0
 0x00A404E8	CClientEnvironment_Liquid_vftable	named	void*[]	
 0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
@@ -425,6 +431,7 @@ address	name	status	type	notes
 0x00ADB9CC	typeid_PendingCombatLogData	named	struct TypeDescriptor	RTTI type descriptor .?AUPendingCombatLogData@@
 0x00ADB9F0	typeid_CombatLogFilter	named	struct TypeDescriptor	RTTI type descriptor .?AUCombatLogFilter@@
 0x00ADBA10	typeid_SimpleScriptFunction	named	struct TypeDescriptor	RTTI type descriptor .?AUSimpleScriptFunction@@
+0x00ADBA34	g_moveCollisionCache	named	CollisionCache	the movement triangle cache: count @+4, entries @+8 (0x34 bytes: plane, 3 vertices), per-triangle object ids @+0x18
 0x00ADBBE0	typeid_CONSOLELINE	named	struct TypeDescriptor	RTTI type descriptor .?AUCONSOLELINE@@
 0x00ADBBFC	typeid_CONSOLECOMMAND	named	struct TypeDescriptor	RTTI type descriptor .?AUCONSOLECOMMAND@@
 0x00ADBC1C	typeid_?AV?$TSExplicitList@UCVar@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCVar@@$0?CCCCCCCD@@@ (not demangled)

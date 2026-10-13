@@ -10,6 +10,7 @@
 #include "ow/formats/image.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/appearance.hpp"
+#include "ow/world/collision.hpp"
 #include "ow/world/equipment.hpp"
 
 #include <array>
@@ -86,6 +87,7 @@ struct CharacterLook {
     std::array<std::string, 3> monster; // texture types 11..13 (creatures)
     std::optional<GeosetSelection> geosets;
     float scale = 1.0f;
+    UnitShape collision; // from CreatureModelData, scaled (PlayerController::setShape)
 };
 
 class CharacterLibrary {

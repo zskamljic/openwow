@@ -1,0 +1,78 @@
+#pragma once
+
+// Unit movement collision: the shape the client sweeps for a unit, the world's triangles near it,
+// and the sweep itself. Original counterpart: Collide.cpp (CMovement's collision, 0x75B000..0x763200);
+// the parameters below are the client's. docs/re/collision.md.
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace ow::world {
+
+// A one-sided triangle: a sweep only stops at it when moving against its normal, as the client's
+// sweep does (it skips planes whose normal faces along the motion). Positions are relative to the
+// origin of the query that produced them.
+struct CollisionTriangle {
+    std::array<glm::vec3, 3> v;
+    glm::vec3 normal; // unit length, (v1 - v0) x (v2 - v0)
+
+    // nullopt for a degenerate (zero-area) triangle.
+    static std::optional<CollisionTriangle> make(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
+};
+
+// A surface is walkable when its normal is at most 50 degrees from up (orig: 0x00A37F0C, cos 50;
+// units the client doesn't control use cos 80 at 0x00A37F10).
+inline constexpr float kWalkableNormalZ = 0.64278764f;
+// Collision distances are kept this far apart (orig: 0x00A37F14, 1/720 yard).
+inline constexpr float kCollisionSkin = 1.0f / 720.0f;
+// The unit shape's bottom is a pyramid this many radii tall (orig: 0x00A32830); the ground is
+// followed down by the distance moved times the same factor, i.e. slopes up to 61.6 degrees.
+inline constexpr float kPyramidHeight = 1.8493990f;
+// A step-up probes this many step heights forward (orig: 0x00A37F78, tan 50).
+inline constexpr float kStepProbe = 1.1917536f;
+
+// A unit's collision size, from CreatureModelData collision width (@0x38) and height (@0x3C) times
+// the unit's scale. orig: CMovement_SetCollisionSize @ 0x006E9570.
+struct UnitShape {
+    float radius = 0.30555f; // half the collision width
+    float height = 2.031f;
+    float stepHeight = 1.0f; // the client: max(1, scale) for units it controls, 2.0 for others
+
+    static UnitShape fromModel(float collisionWidth, float collisionHeight, float scale);
+};
+
+// A convex shape to sweep: its vertices (relative to its reference point) and the directions the
+// separating-axis test needs, its face normals and edge directions.
+struct ConvexShape {
+    std::vector<glm::vec3> vertices, faceNormals, edges;
+
+    // The client's unit shape: a square box of half-width `radius` from radius * kPyramidHeight up
+    // to `height`, on a pyramid whose tip is at the feet (the reference point). The pyramid is what
+    // lets a unit slide onto low ledges and gentle slopes.
+    // orig: CMovement_BuildCollisionShape @ 0x0075CA80
+    static ConvexShape unit(const UnitShape& shape);
+    // An axis-aligned cube centred on the reference point.
+    static ConvexShape cube(float halfSize);
+};
+
+struct SweepHit {
+    float distance;         // how far the shape moves before touching (less the skin), >= 0
+    glm::vec3 normal;       // the contact's separating direction, pointing back against the motion
+    std::uint32_t triangle; // index into the triangles swept against
+};
+
+// Moves `shape` from `from` along unit vector `direction` for up to `length` and returns the first
+// triangle it touches. Exact for linear motion: the separating-axis time of impact of two convex
+// shapes. A shape resting a hair inside a triangle (rounding) touches it at once; triangles it is
+// deeper inside at the start are ignored, so it can always leave them.
+std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, const glm::vec3& direction, float length,
+                              std::span<const CollisionTriangle> triangles);
+
+inline bool walkable(const CollisionTriangle& t) { return t.normal.z >= kWalkableNormalZ; }
+
+} // namespace ow::world

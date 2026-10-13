@@ -1,16 +1,19 @@
 #pragma once
 
-// Offline player movement: ground following, jumping/falling, third-person camera and the
-// animation that goes with the movement state. Speeds are the client's defaults (MovementInfo
-// speeds as sent by the server for a fresh character). No wall collision yet.
+// Player movement: walking with collision (walls, slopes, steps), jumping/falling, the third-person
+// camera and the animation that goes with the movement state. Speeds are the client's defaults
+// (MovementInfo speeds as sent by the server for a fresh character). The collision follows the
+// client's CMovement (docs/re/collision.md).
 
 #include "ow/world/camera.hpp"
+#include "ow/world/collision.hpp"
 
 #include <glm/glm.hpp>
 
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace ow::world {
 
@@ -52,19 +55,16 @@ public:
     static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f;
     static constexpr float kTurnRate = 3.14159265f;
     static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f; // yards/s, yards/s^2
-    static constexpr double kStepUp = 0.6, kSnapDown = 1.0; // yards climbed / followed down per frame while moving
 
-    // Ground height at (x, y) at most `stepUp` above z (World::groundHeight).
-    using GroundFn = std::function<std::optional<double>(const glm::dvec3& position, double stepUp)>;
-    // The terrain surface at (x, y) (World::terrainHeight), nullopt in holes.
-    using TerrainFn = std::function<std::optional<double>(double x, double y)>;
+    // Appends the collision triangles inside the box [lo, hi] to `out`, positions relative to
+    // `origin` (World::collisionTriangles). Returns false where the world isn't loaded yet.
+    using CollisionFn = std::function<bool(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                           std::vector<CollisionTriangle>& out)>;
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
-    // `terrain`, when given, keeps the player from passing down through the terrain surface:
-    // without wall collision a jump or a run into rising ground would otherwise end up beneath it
-    // and fall forever. Being below the terrain is fine (caves, Ironforge); crossing it is not.
-    void update(float dt, const PlayerInput& input, const GroundFn& ground, const TerrainFn& terrain = {});
+    // Where the world isn't loaded yet the player keeps its height instead of falling.
+    void update(float dt, const PlayerInput& input, const CollisionFn& collide);
 
     // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
     void teleport(const glm::dvec3& position, float orientation);
@@ -80,12 +80,24 @@ public:
     std::uint16_t animation() const { return m_animation; }
     bool animationLoops() const { return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd; }
 
-    // Third-person camera orbiting the head (eyeHeight above the feet), kept above the ground.
-    Camera camera(const GroundFn& ground) const;
+    // The collision size (CreatureModelData of the player's model); defaults to a human's.
+    void setShape(const UnitShape& shape);
+    const UnitShape& shape() const { return m_shape; }
+
+    // Third-person camera orbiting the head (eyeHeight above the feet), pulled in front of walls and
+    // the ground between the head and its orbit position.
+    Camera camera(const CollisionFn& collide);
     float eyeHeight = 1.8f;
     float cameraDistance = 6.0f;
 
 private:
+    // Movement in coordinates relative to the frame's collision origin (m_triangles).
+    void moveOnGround(glm::vec3& p, const glm::vec2& step);
+    bool stepUp(glm::vec3& p, const glm::vec2& step) const;
+    void moveInAir(glm::vec3& p, glm::vec3 motion);
+    void startFalling();
+    void land();
+
     glm::dvec3 m_position;
     float m_orientation;
     float m_cameraYaw, m_cameraPitch = -0.3f;
@@ -95,6 +107,9 @@ private:
     bool m_jumped = false;
     std::uint16_t m_animation = anim::kStand;
     MoveState m_move;
+    UnitShape m_shape;
+    ConvexShape m_convex = ConvexShape::unit(m_shape);
+    std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame
 };
 
 } // namespace ow::world

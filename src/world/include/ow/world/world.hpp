@@ -10,6 +10,7 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
+#include "ow/world/collision.hpp"
 #include "ow/world/textures.hpp"
 
 #include <glm/glm.hpp>
@@ -113,6 +114,11 @@ public:
     // Height of the ground (terrain or WMO floor) under world (x, y): the highest surface at most
     // `stepUp` yards above `position.z`. nullopt where nothing is loaded below.
     std::optional<double> groundHeight(const glm::dvec3& position, double stepUp = 1.0) const;
+    // Appends the collision triangles (terrain, WMOs, doodads) inside the box [lo, hi] around `origin`
+    // to `out`, positions relative to `origin`. Units collide with these (collision.hpp). Returns
+    // false when the terrain tile at `origin` isn't loaded (yet): then nothing below is known.
+    bool collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                            std::vector<CollisionTriangle>& out) const;
     // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
     std::optional<double> terrainHeight(double x, double y) const;
 

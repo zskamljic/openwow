@@ -195,6 +195,9 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
                                       core::readAt<std::int16_t>(s, o + 4), core::readAt<std::uint16_t>(s, o + 6),
                                       core::readAt<std::uint32_t>(s, o + 8), core::readAt<float>(s, o + 12)});
             }
+        } else if (c.magic == fourcc("MOPY")) {
+            g.faceFlags.resize(s.size() / 2);
+            for (std::size_t i = 0; i < g.faceFlags.size(); ++i) g.faceFlags[i] = s[i * 2];
         } else if (c.magic == fourcc("MOBR")) {
             g.bspFaces.resize(s.size() / 2);
             std::memcpy(g.bspFaces.data(), s.data(), g.bspFaces.size() * 2);

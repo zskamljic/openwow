@@ -472,7 +472,9 @@ struct CreatureModelData {
 
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kFlags = 4;
-    static constexpr std::uint32_t kModelName = 8; // string, .mdx path
+    static constexpr std::uint32_t kModelName = 8;        // string, .mdx path
+    static constexpr std::uint32_t kCollisionWidth = 56;  // float (CGUnit_C_UpdateCollisionBox reads +0x38)
+    static constexpr std::uint32_t kCollisionHeight = 60; // float (+0x3C)
 };
 
 /// CreatureMovementInfo.dbc — 254 records, 2 fields, 8 bytes/record.

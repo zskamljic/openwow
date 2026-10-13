@@ -371,6 +371,24 @@ std::optional<double> M2Renderer::floorBelow(const glm::dvec3& point) const {
     return best;
 }
 
+void M2Renderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                    std::vector<CollisionTriangle>& out) const {
+    const glm::dvec3 centre = origin + glm::dvec3((lo + hi) * 0.5f);
+    const double radius = glm::length(hi - lo) * 0.5;
+    for (const auto& inst : m_instances) {
+        if (inst.model->collision.empty() || glm::length(centre - inst.centre) > inst.radius + radius) continue;
+        const glm::vec3 shift(inst.position - origin);
+        const auto& tri = inst.model->collision;
+        for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
+            const glm::vec3 a = inst.rotationScale * tri[i] + shift, b = inst.rotationScale * tri[i + 1] + shift,
+                            c = inst.rotationScale * tri[i + 2] + shift;
+            const glm::vec3 tLo = glm::min(glm::min(a, b), c), tHi = glm::max(glm::max(a, b), c);
+            if (glm::any(glm::lessThan(tHi, lo)) || glm::any(glm::greaterThan(tLo, hi))) continue;
+            if (auto t = CollisionTriangle::make(a, b, c)) out.push_back(*t);
+        }
+    }
+}
+
 void M2Renderer::remove(std::uint64_t owner) {
     std::erase_if(m_instances, [&](const Instance& i) { return i.owner == owner; });
     if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));

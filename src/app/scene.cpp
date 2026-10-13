@@ -51,11 +51,16 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
     const auto id = m_world->addUnit(*look);
     m_unitScale = look->scale;
     if (m_options.playerMode) {
-        // Offline the player starts on the highest ground below --pos; online the server's height
-        // is right but may sit a little under our ground.
+        // Offline the player starts on the highest ground below --pos (or a little above it, when
+        // --pos is under the surface); online the server's height is right but may sit a little
+        // under our ground. Collision is one-sided: a start beneath the terrain would fall forever.
         glm::dvec3 start = position;
-        if (const auto g = m_world->groundHeight(start, m_options.online() ? 1.0 : 0.0)) start.z = *g;
+        if (const auto g = m_world->groundHeight(start, m_options.online() ? 1.0 : 0.0))
+            start.z = *g;
+        else if (const auto above = m_world->groundHeight(start, 10.0))
+            start.z = *above;
         m_player.emplace(start, yaw);
+        m_player->setShape(look->collision);
         m_playerUnit = id;
     } else {
         const glm::dvec4 at =
@@ -71,13 +76,15 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
 
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera) {
     if (!m_world || !m_player) return;
-    const auto ground = [&](const glm::dvec3& p, double stepUp) { return m_world->groundHeight(p, stepUp); };
-    const auto terrain = [&](double x, double y) { return m_world->terrainHeight(x, y); };
-    m_player->update(dt, input, ground, terrain);
+    const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                             std::vector<world::CollisionTriangle>& out) {
+        return m_world->collisionTriangles(origin, lo, hi, out);
+    };
+    m_player->update(dt, input, collide);
     m_world->setUnitTransform(m_playerUnit, m_player->position(), m_player->orientation(), m_unitScale);
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
     const float fovY = camera.fovY, farPlane = camera.farPlane;
-    camera = m_player->camera(ground);
+    camera = m_player->camera(collide);
     camera.fovY = fovY;
     camera.farPlane = farPlane;
     m_world->update(m_player->position());

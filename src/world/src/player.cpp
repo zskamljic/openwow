@@ -19,7 +19,12 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     m_move = {};
 }
 
-void PlayerController::update(float dt, const PlayerInput& input, const GroundFn& ground, const TerrainFn& terrain) {
+void PlayerController::setShape(const UnitShape& shape) {
+    m_shape = shape;
+    m_convex = ConvexShape::unit(shape);
+}
+
+void PlayerController::update(float dt, const PlayerInput& input, const CollisionFn& collide) {
     dt = std::clamp(dt, 0.0f, 0.1f);
     PlayerInput in = input;
     if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
@@ -52,59 +57,43 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
         const float c = std::cos(m_orientation), s = std::sin(m_orientation);
         // facing +x is forward, +y (left) is strafe left
         velocity = glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;
-        // Simplified air control: input still steers while airborne (the client keeps momentum).
-        m_position.x += velocity.x * dt;
-        m_position.y += velocity.y * dt;
     }
     const bool wasAirborne = m_airborne;
-    constexpr double kTerrainTolerance = 0.1;
-    const auto terrainBefore =
-        terrain ? terrain(m_position.x - velocity.x * dt, m_position.y - velocity.y * dt) : std::nullopt;
-    const bool aboveTerrain = terrainBefore && m_position.z >= *terrainBefore - kTerrainTolerance;
-
-    // Vertical: jumping, falling, following the ground. Steps up only while moving, so stacked
-    // surfaces (wall ledges) can't be climbed by standing still. No wall collision yet (T-0057).
-    const auto floor = ground(m_position, moving ? kStepUp : 0.05);
     m_stateTime += dt;
-    if (!m_airborne) {
-        if (in.jump) {
-            m_airborne = m_jumped = true;
-            m_verticalSpeed = kJumpVelocity;
-            m_stateTime = 0.0f;
-        } else if (floor && *floor >= m_position.z - kSnapDown) {
-            m_position.z = *floor;
-        } else { // walked off a ledge
-            m_airborne = true;
-            m_jumped = false;
+    if (!m_airborne && in.jump) {
+        m_airborne = m_jumped = true;
+        m_verticalSpeed = kJumpVelocity;
+        m_stateTime = 0.0f;
+    }
+
+    // The triangles this frame can reach, relative to the start position (the client gathers them
+    // the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
+    const glm::vec2 step = velocity * dt;
+    const float reach = glm::length(step) + m_shape.radius + 0.5f;
+    const float fall = std::abs(m_verticalSpeed) * dt + kGravity * dt * dt;
+    const float below = glm::length(step) * kPyramidHeight + fall + 0.5f;
+    m_triangles.clear();
+    const bool loaded = collide(m_position, {-reach, -reach, -below},
+                                {reach, reach, m_shape.height + m_shape.stepHeight + fall + 0.5f}, m_triangles);
+
+    glm::vec3 p(0.0f);
+    if (!loaded) {
+        // Nothing loaded here yet: move, but don't fall into the void while tiles stream in.
+        p = glm::vec3(step, 0.0f);
+        if (m_airborne) {
+            m_airborne = false;
             m_verticalSpeed = 0.0f;
-            m_stateTime = 0.0f;
         }
+    } else if (!m_airborne) {
+        moveOnGround(p, step);
     }
     if (m_airborne) {
-        const double before = m_position.z;
+        // Simplified air control: input still steers while airborne (the client keeps momentum).
+        const float vz = m_verticalSpeed;
         m_verticalSpeed -= kGravity * dt;
-        m_position.z += m_verticalSpeed * dt;
-        // Land on the highest surface between the old and the new height (never snap upwards).
-        const auto below = ground({m_position.x, m_position.y, before}, 0.0);
-        if (m_verticalSpeed <= 0.0f && below && m_position.z <= *below) {
-            m_position.z = *below;
-            m_airborne = false;
-            m_stateTime = 0.0f;
-            m_animation = anim::kJumpEnd;
-        }
+        moveInAir(p, glm::vec3(step, 0.5f * (vz + m_verticalSpeed) * dt));
     }
-
-    // Never pass down through the terrain surface (see update()).
-    if (aboveTerrain) {
-        if (const auto t = terrain(m_position.x, m_position.y); t && m_position.z < *t - kTerrainTolerance) {
-            m_position.z = *t;
-            if (m_airborne && m_verticalSpeed <= 0.0f) {
-                m_airborne = false;
-                m_stateTime = 0.0f;
-                m_animation = anim::kJumpEnd;
-            }
-        }
-    }
+    m_position += glm::dvec3(p);
 
     // Movement state for the network layer.
     m_move.forward = fwd > 0.0f;
@@ -144,15 +133,139 @@ void PlayerController::update(float dt, const PlayerInput& input, const GroundFn
     }
 }
 
-Camera PlayerController::camera(const GroundFn& ground) const {
+Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
     cam.pitch = m_cameraPitch;
     const glm::dvec3 head = m_position + glm::dvec3(0.0, 0.0, eyeHeight);
-    cam.position = head - glm::dvec3(cam.forward()) * static_cast<double>(cameraDistance);
-    // Keep the camera above the ground (no full collision yet).
-    if (const auto g = ground(cam.position, 50.0); g && cam.position.z < *g + 0.5) cam.position.z = *g + 0.5;
+    const glm::vec3 back = -cam.forward();
+    cam.position = head + glm::dvec3(back) * static_cast<double>(cameraDistance);
+    // Pull the camera in to the first surface between the head and its orbit position.
+    constexpr float kCameraSize = 0.2f;
+    static const ConvexShape cube = ConvexShape::cube(kCameraSize);
+    const glm::vec3 end = back * cameraDistance;
+    m_triangles.clear();
+    collide(head, glm::min(end, glm::vec3(0.0f)) - 1.0f, glm::max(end, glm::vec3(0.0f)) + 1.0f, m_triangles);
+    if (const auto hit = sweep(cube, glm::vec3(0.0f), back, cameraDistance, m_triangles))
+        cam.position = head + glm::dvec3(back * hit->distance);
     return cam;
+}
+
+void PlayerController::startFalling() {
+    m_airborne = true;
+    m_jumped = false;
+    m_verticalSpeed = 0.0f;
+    m_stateTime = 0.0f;
+}
+
+void PlayerController::land() {
+    m_airborne = false;
+    m_verticalSpeed = 0.0f;
+    m_stateTime = 0.0f;
+    m_animation = anim::kJumpEnd;
+}
+
+// orig: CMovement_GroundStep @ 0x007620F0. Sweeps along the step; a walkable surface (or the
+// pyramid riding onto a low edge) turns the rest of the step up along it, a wall is stepped up or
+// slid along. Then the ground is followed down by the distance moved times kPyramidHeight; with nothing
+// walkable there, the player falls (CMovement_StartJump(0) in the client).
+void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
+    constexpr int kMaxContacts = 5; // the client also gives up after 5 short moves
+    glm::vec2 rest = step;
+    float rise = 0.0f; // the climb that goes with `rest` along the last walkable contact
+    float moved = 0.0f;
+    for (int i = 0; i < kMaxContacts && glm::length(rest) > 1e-5f; ++i) {
+        const glm::vec3 motion(rest, rise);
+        const float length = glm::length(motion);
+        const glm::vec3 dir = motion / length;
+        const auto hit = sweep(m_convex, p, dir, length, m_triangles);
+        if (!hit) {
+            p += motion;
+            moved += glm::length(rest);
+            break;
+        }
+        p += dir * hit->distance;
+        const float done = hit->distance / length;
+        moved += glm::length(rest) * done;
+        rest *= 1.0f - done;
+        const auto& n = hit->normal;
+        if (walkable(m_triangles[hit->triangle]) && n.z > 0.05f) {
+            rise = -glm::dot(glm::vec2(n), rest) / n.z; // keep the horizontal step, climb along the contact
+            continue;
+        }
+        if (stepUp(p, rest)) {
+            moved += glm::length(rest);
+            break;
+        }
+        // A wall: slide along it, horizontally (orig: CMovement_WallSlide @ 0x0075E250).
+        const glm::vec2 wall(n);
+        if (glm::length(wall) < 1e-4f) break;
+        const glm::vec2 w = glm::normalize(wall);
+        rest -= glm::dot(rest, w) * w;
+        rise = 0.0f;
+    }
+    // Follow the ground down. Standing still still checks that there is ground below.
+    const float down = std::max(moved * kPyramidHeight, 0.05f) + kCollisionSkin;
+    const auto ground = sweep(m_convex, p, {0.0f, 0.0f, -1.0f}, down, m_triangles);
+    if (ground && walkable(m_triangles[ground->triangle]))
+        p.z -= ground->distance;
+    else
+        startFalling();
+}
+
+// orig: CMovement_StepUp @ 0x00761B00 - up by the step height, forward, then down onto a walkable
+// surface. Like the client, the forward probe reaches at least max(radius, step height *
+// kStepProbe), so that the landing is tested with the feet over the step, and only a face-on
+// landing on walkable ground counts (not the pyramid resting on the step's edge, which would add
+// its own height to the step). The client then climbs over several frames (movement flag
+// 0x4000000, start height at +0x88); this moves the frame's step and lets the pyramid ride the
+// rest of the way up the edge.
+bool PlayerController::stepUp(glm::vec3& p, const glm::vec2& step) const {
+    const float length = glm::length(step);
+    if (length < 1e-5f) return false;
+    const auto up = sweep(m_convex, p, {0.0f, 0.0f, 1.0f}, m_shape.stepHeight, m_triangles);
+    const float climb = up ? up->distance : m_shape.stepHeight;
+    if (climb < 0.05f) return false;
+    const glm::vec3 raised = p + glm::vec3(0.0f, 0.0f, climb);
+    const glm::vec3 dir(step / length, 0.0f);
+    const float probe = std::max({length, m_shape.radius + kCollisionSkin, m_shape.stepHeight * kStepProbe});
+    const auto ahead = sweep(m_convex, raised, dir, probe, m_triangles);
+    const float free = ahead ? ahead->distance : probe;
+    if (free < 1e-3f) return false;
+    const glm::vec3 probed = raised + dir * free;
+    const auto land = sweep(m_convex, probed, {0.0f, 0.0f, -1.0f}, climb + kCollisionSkin, m_triangles);
+    if (!land || land->normal.z < kWalkableNormalZ || !walkable(m_triangles[land->triangle])) return false;
+    if (probed.z - land->distance <= p.z + 1e-3f) return false; // not a step: nothing was climbed
+    // Take this frame's step at the raised height and settle down onto whatever is below.
+    const glm::vec3 moved = raised + dir * std::min(length, free);
+    const auto settle = sweep(m_convex, moved, {0.0f, 0.0f, -1.0f}, climb + kCollisionSkin, m_triangles);
+    p = moved - glm::vec3(0.0f, 0.0f, settle ? settle->distance : climb);
+    return true;
+}
+
+// Jumping and falling: lands on walkable ground while moving down, slides along everything else; a
+// ceiling stops the rise.
+void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
+    constexpr int kMaxContacts = 4;
+    for (int i = 0; i < kMaxContacts; ++i) {
+        const float length = glm::length(motion);
+        if (length < 1e-5f) break;
+        const glm::vec3 dir = motion / length;
+        const auto hit = sweep(m_convex, p, dir, length, m_triangles);
+        if (!hit) {
+            p += motion;
+            break;
+        }
+        p += dir * hit->distance;
+        motion = dir * (length - hit->distance);
+        const auto& n = hit->normal;
+        if (m_verticalSpeed <= 0.0f && n.z > 0.05f && walkable(m_triangles[hit->triangle])) {
+            land();
+            break;
+        }
+        motion -= glm::dot(motion, n) * n;
+        if (n.z < -0.5f && m_verticalSpeed > 0.0f) m_verticalSpeed = 0.0f;
+    }
 }
 
 } // namespace ow::world

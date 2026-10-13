@@ -197,6 +197,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         c.indices = std::move(group->indices);
         c.bspNodes = std::move(group->bspNodes);
         c.bspFaces = std::move(group->bspFaces);
+        c.faceFlags = std::move(group->faceFlags);
         model->groupSlot[gi] = static_cast<int>(model->groups.size());
         model->groups.push_back(std::move(g));
     }
@@ -303,6 +304,40 @@ std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
         }
     }
     return best;
+}
+
+void WmoRenderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                     std::vector<CollisionTriangle>& out) const {
+    const glm::dvec3 centre = origin + glm::dvec3((lo + hi) * 0.5f);
+    const double radius = glm::length(hi - lo) * 0.5;
+    for (const auto& inst : m_instances) {
+        if (glm::length(centre - inst.centre) > inst.radius + radius) continue;
+        // The box in model space (WMO placements only rotate): bounds of its rotated corners.
+        const glm::mat3 toModel = glm::transpose(inst.placement.rotation);
+        const glm::vec3 offset(origin - inst.placement.position);
+        glm::vec3 mlo(std::numeric_limits<float>::max()), mhi(std::numeric_limits<float>::lowest());
+        for (int i = 0; i < 8; ++i) {
+            const glm::vec3 corner((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
+            const glm::vec3 m = toModel * (offset + corner);
+            mlo = glm::min(mlo, m);
+            mhi = glm::max(mhi, m);
+        }
+        const glm::vec3 shift(inst.placement.position - origin);
+        for (const auto& g : inst.model->groups) {
+            const auto& c = g.collision;
+            const auto& b = c.bounds;
+            if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) continue;
+            c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {
+                const std::size_t i = face * 3;
+                if (i + 2 >= c.indices.size() || !c.collides(face)) return;
+                const auto world = [&](std::size_t k) {
+                    const auto& p = c.positions[c.indices[i + k]];
+                    return inst.placement.rotation * glm::vec3(p[0], p[1], p[2]) + shift;
+                };
+                if (auto t = CollisionTriangle::make(world(0), world(1), world(2))) out.push_back(*t);
+            });
+        }
+    }
 }
 
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {

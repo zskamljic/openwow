@@ -112,14 +112,50 @@ struct WmoGroup {
     std::uint16_t portalStart = 0, portalCount = 0; // range of WmoRoot::portalRefs
     std::vector<WmoBspNode> bspNodes;
     std::vector<std::uint16_t> bspFaces; // MOBR: triangle indices (into indices / 3)
+    std::vector<std::uint8_t> faceFlags; // MOPY: per triangle, 0x04 detail, 0x08 collision, 0x20 render
+
+    // Whether units collide with triangle `face`: collision faces and rendered faces that are not
+    // detail (the usual reading of the MOPY flags; the client's own filter is not RE'd yet).
+    bool collides(std::size_t face) const {
+        if (face >= faceFlags.size()) return true;
+        const auto f = faceFlags[face];
+        return (f & 0x08) != 0 || ((f & 0x20) != 0 && (f & 0x04) == 0);
+    }
 
     // Height of the highest triangle straight below `point` (model space), searched through the BSP
     // tree, or nullopt if there is none. Used to find the group that contains a point.
     std::optional<float> floorBelow(const std::array<float, 3>& point) const;
+    // Calls f(face) for the triangles in BSP leaves that overlap the box [lo, hi] (model space). A
+    // triangle may be reported more than once (it can sit in several leaves).
+    template <typename F>
+    void forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F&& f) const;
 
     bool exterior() const { return (flags & 0x8) != 0; }
     bool interior() const { return (flags & 0x2000) != 0; }
 };
+
+template <typename F>
+void WmoGroup::forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F&& f) const {
+    if (bspNodes.empty()) {
+        for (std::size_t face = 0; face < indices.size() / 3; ++face) f(face);
+        return;
+    }
+    constexpr int kMaxDepth = 64;
+    const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
+        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) return;
+        const auto& n = bspNodes[static_cast<std::size_t>(index)];
+        if (n.leaf()) {
+            for (std::uint32_t k = 0; k < n.faceCount; ++k)
+                if (const std::size_t i = std::size_t{n.firstFace} + k; i < bspFaces.size()) f(bspFaces[i]);
+            return;
+        }
+        const auto axis = static_cast<std::size_t>(n.flags & 0x3);
+        if (axis > 2) return;
+        if (lo[axis] <= n.distance) self(n.negative, depth + 1);
+        if (hi[axis] >= n.distance) self(n.positive, depth + 1);
+    };
+    walk(0, 0);
+}
 
 std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> bytes);
 std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t> bytes);

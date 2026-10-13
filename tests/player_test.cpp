@@ -3,12 +3,16 @@
 #include "ow/formats/adt.hpp"
 #include "ow/net/move_speeds.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/collision.hpp"
 #include "ow/world/player.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 using namespace ow::world;
 using ow::formats::kChunkVertices;
@@ -59,25 +63,76 @@ TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow
 }
 
 namespace {
-PlayerController::GroundFn flatGround(double height) {
-    return [height](const glm::dvec3& p, double stepUp) -> std::optional<double> {
-        if (height <= p.z + stepUp) return height;
-        return std::nullopt;
+
+// Triangles in world coordinates, served to the controller as World::collisionTriangles does.
+struct TestWorld {
+    struct Triangle {
+        glm::dvec3 a, b, c;
     };
+    std::vector<Triangle> triangles;
+
+    // A quad a-b-c-d, wound so that its normal points along `outward`.
+    void quad(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, glm::dvec3 d, const glm::dvec3& outward) {
+        if (glm::dot(glm::cross(b - a, c - a), outward) < 0.0) std::swap(b, d);
+        triangles.push_back({a, b, c});
+        triangles.push_back({a, c, d});
+    }
+    void floor(double z, double x0 = -50.0, double x1 = 50.0) {
+        quad({x0, -50, z}, {x1, -50, z}, {x1, 50, z}, {x0, 50, z}, {0, 0, 1});
+    }
+    // A solid axis-aligned block: its six faces.
+    void block(const glm::dvec3& lo, const glm::dvec3& hi) {
+        quad({lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}, {0, 0, 1});
+        quad({lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {lo.x, hi.y, lo.z}, {0, 0, -1});
+        quad({lo.x, lo.y, lo.z}, {lo.x, hi.y, lo.z}, {lo.x, hi.y, hi.z}, {lo.x, lo.y, hi.z}, {-1, 0, 0});
+        quad({hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {hi.x, lo.y, hi.z}, {1, 0, 0});
+        quad({lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {0, -1, 0});
+        quad({lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}, {0, 1, 0});
+    }
+    // A ramp rising along +x from (x0, z0) at `degrees`, with a plateau after it.
+    void ramp(double x0, double z0, double length, double degrees) {
+        const double top = z0 + length * std::tan(glm::radians(degrees));
+        quad({x0, -50, z0}, {x0 + length, -50, top}, {x0 + length, 50, top}, {x0, 50, z0}, {0, 0, 1});
+        floor(top, x0 + length, 50.0);
+        floor(z0, -50.0, x0);
+    }
+
+    PlayerController::CollisionFn collide() const {
+        return [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                      std::vector<CollisionTriangle>& out) {
+            for (const auto& t : triangles) {
+                const glm::vec3 a(t.a - origin), b(t.b - origin), c(t.c - origin);
+                if (glm::any(glm::lessThan(glm::max(glm::max(a, b), c), lo)) ||
+                    glm::any(glm::greaterThan(glm::min(glm::min(a, b), c), hi)))
+                    continue;
+                if (auto made = CollisionTriangle::make(a, b, c)) out.push_back(*made);
+            }
+            return !triangles.empty();
+        };
+    }
+};
+
+void run(PlayerController& pc, const PlayerInput& in, const TestWorld& world, float seconds) {
+    const auto collide = world.collide();
+    for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) pc.update(1.0f / 60.0f, in, collide);
 }
-void run(PlayerController& pc, const PlayerInput& in, const PlayerController::GroundFn& g, float seconds) {
-    for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) pc.update(1.0f / 60.0f, in, g);
+
+PlayerInput forward() {
+    PlayerInput in;
+    in.forward = true;
+    return in;
 }
+
 } // namespace
 
 TEST_CASE("player: running, walking backwards, turning") {
-    const auto ground = flatGround(5.0);
+    TestWorld ground;
+    ground.floor(5.0);
     PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
-    PlayerInput in;
-    in.forward = true;
+    PlayerInput in = forward();
     run(pc, in, ground, 1.0f);
     CHECK(pc.position().x == doctest::Approx(PlayerController::kRunSpeed).epsilon(0.01));
-    CHECK(pc.position().z == doctest::Approx(5.0));
+    CHECK(pc.position().z == doctest::Approx(5.0).epsilon(0.001));
     CHECK(pc.animation() == anim::kRun);
 
     in = {};
@@ -102,10 +157,13 @@ TEST_CASE("player: running, walking backwards, turning") {
 }
 
 TEST_CASE("player: jumping and falling") {
+    TestWorld flat;
+    flat.floor(0.0);
+    const auto collide = flat.collide();
     PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
     PlayerInput in;
     in.jump = true;
-    pc.update(1.0f / 60.0f, in, flatGround(0.0));
+    pc.update(1.0f / 60.0f, in, collide);
     CHECK(pc.airborne());
     CHECK(pc.animation() == anim::kJumpStart);
     in.jump = false;
@@ -113,7 +171,7 @@ TEST_CASE("player: jumping and falling") {
     double peak = 0.0;
     float t = 0.0f;
     while (pc.airborne() && t < 3.0f) {
-        pc.update(1.0f / 60.0f, in, flatGround(0.0));
+        pc.update(1.0f / 60.0f, in, collide);
         peak = std::max(peak, pc.position().z);
         t += 1.0f / 60.0f;
     }
@@ -121,70 +179,146 @@ TEST_CASE("player: jumping and falling") {
     CHECK(peak == doctest::Approx(1.64).epsilon(0.05));
     CHECK(t == doctest::Approx(0.82).epsilon(0.05));
     CHECK(pc.animation() == anim::kJumpEnd);
-    CHECK(pc.position().z == doctest::Approx(0.0));
+    CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
 
     // Running off a 5-yard ledge falls (no jump animation) and lands below.
-    const PlayerController::GroundFn ledge = [](const glm::dvec3& p, double stepUp) -> std::optional<double> {
-        const double h = p.x < 2.0 ? 5.0 : 0.0;
-        if (h <= p.z + stepUp) return h;
-        return std::nullopt;
-    };
+    TestWorld ledge;
+    ledge.floor(0.0);
+    ledge.block({-50, -50, 0}, {2, 50, 5});
     PlayerController faller({0.0, 0.0, 5.0}, 0.0f);
-    PlayerInput fwd;
-    fwd.forward = true;
     bool sawFall = false;
+    const auto ledgeCollide = ledge.collide();
     for (int i = 0; i < 120; ++i) {
-        faller.update(1.0f / 60.0f, fwd, ledge);
+        faller.update(1.0f / 60.0f, forward(), ledgeCollide);
         sawFall |= faller.animation() == anim::kFall;
     }
     CHECK(sawFall);
     CHECK_FALSE(faller.airborne());
-    CHECK(faller.position().z == doctest::Approx(0.0));
+    CHECK(faller.position().z == doctest::Approx(0.0).epsilon(0.01));
 }
 
-TEST_CASE("player: no climbing while standing still, steps while moving") {
-    // Surfaces every 0.5 yards up to 10 (like ledges on a wall): standing must not climb them.
-    const PlayerController::GroundFn stacked = [](const glm::dvec3& p, double stepUp) -> std::optional<double> {
-        const double top = std::min(10.0, std::floor((p.z + stepUp) * 2.0) / 2.0);
-        return top >= 0.0 ? std::optional<double>(top) : std::nullopt;
-    };
+TEST_CASE("player: walls stop the player, and it slides along them") {
+    TestWorld room;
+    room.floor(0.0);
+    room.block({3, -50, 0}, {4, 50, 10}); // a wall across the way at x = 3
     PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
-    run(pc, {}, stacked, 1.0f);
-    CHECK(pc.position().z == doctest::Approx(0.0));
+    run(pc, forward(), room, 2.0f);
+    CHECK(pc.position().x == doctest::Approx(3.0 - pc.shape().radius).epsilon(0.01));
+    CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
+
+    // Running into it at 45 degrees slides along it at cos 45 of the speed.
+    PlayerController slider({0.0, 0.0, 0.0}, glm::radians(45.0f));
+    run(slider, forward(), room, 2.0f);
+    CHECK(slider.position().x < 3.0);
+    CHECK(slider.position().y == doctest::Approx(2.0 * PlayerController::kRunSpeed * 0.7071).epsilon(0.05));
 }
 
-TEST_CASE("player: a jump into rising terrain lands on it instead of falling beneath it") {
-    // Terrain steps from 0 to 3 yards at x = 2 (a cliff the step-up can't take).
-    const auto terrainAt = [](double x, double) { return x < 2.0 ? 0.0 : 3.0; };
-    const PlayerController::GroundFn ground = [&](const glm::dvec3& p, double stepUp) -> std::optional<double> {
-        const double h = terrainAt(p.x, p.y);
-        if (h <= p.z + stepUp) return h;
-        return std::nullopt; // the only surface is above the limit: nothing below
-    };
-    PlayerInput in;
-    in.forward = in.jump = true;
-
-    PlayerController falls({0.0, 0.0, 0.0}, 0.0f);
-    PlayerController lands({0.0, 0.0, 0.0}, 0.0f);
-    const PlayerController::TerrainFn terrain = [&](double x, double y) -> std::optional<double> {
-        return terrainAt(x, y);
-    };
-    for (int i = 0; i < 300; ++i) { // 5 s
-        falls.update(1.0f / 60.0f, in, ground);
-        lands.update(1.0f / 60.0f, in, ground, terrain);
+TEST_CASE("player: steps up to the step height, not higher") {
+    for (const auto& [height, climbs] : {std::pair{0.3, true}, {0.9, true}, {1.5, false}}) {
+        CAPTURE(height);
+        TestWorld steps;
+        steps.floor(0.0);
+        steps.block({2, -50, 0}, {50, 50, height});
+        PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+        run(pc, forward(), steps, 1.5f);
+        if (climbs) {
+            CHECK(pc.position().x > 4.0);
+            CHECK(pc.position().z == doctest::Approx(height).epsilon(0.01));
+        } else {
+            CHECK(pc.position().x < 2.0);
+            CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
+        }
+        CHECK_FALSE(pc.airborne());
     }
-    CHECK(falls.position().z < -10.0); // what happened online before the terrain guard
-    CHECK(lands.position().x > 2.0);
-    CHECK(lands.position().z >= 3.0 - 0.1);
+}
 
-    // Below the terrain (a cave under it) the guard does nothing.
-    PlayerController cave({5.0, 0.0, -20.0}, 0.0f);
-    const PlayerController::GroundFn caveFloor = [](const glm::dvec3&, double) -> std::optional<double> {
-        return -20.0;
-    };
-    in.jump = false;
-    for (int i = 0; i < 60; ++i) cave.update(1.0f / 60.0f, in, caveFloor, terrain);
-    CHECK(cave.position().z == doctest::Approx(-20.0));
+TEST_CASE("player: slopes up to 50 degrees are walkable") {
+    TestWorld gentle;
+    gentle.ramp(2.0, 0.0, 10.0, 30.0);
+    PlayerController up({0.0, 0.0, 0.0}, 0.0f);
+    run(up, forward(), gentle, 1.0f); // the horizontal speed is kept: 7 yards, 5 of them on the ramp
+    CHECK(up.position().x == doctest::Approx(PlayerController::kRunSpeed).epsilon(0.02));
+    CHECK(up.position().z == doctest::Approx((up.position().x - 2.0) * std::tan(glm::radians(30.0))).epsilon(0.02));
+
+    TestWorld steep;
+    steep.ramp(2.0, 0.0, 10.0, 60.0);
+    PlayerController blocked({0.0, 0.0, 0.0}, 0.0f);
+    run(blocked, forward(), steep, 2.0f);
+    CHECK(blocked.position().x < 3.0);
+    CHECK(blocked.position().z < 1.5);
+
+    // Running down a walkable slope keeps the ground: no falling.
+    PlayerController down({11.0, 0.0, 9.0 * std::tan(glm::radians(30.0))}, glm::radians(180.0f));
+    bool fell = false;
+    const auto collide = gentle.collide();
+    for (int i = 0; i < 60; ++i) {
+        down.update(1.0f / 60.0f, forward(), collide);
+        fell |= down.airborne();
+    }
+    CHECK_FALSE(fell);
+    CHECK(down.position().x < 6.0);
+}
+
+TEST_CASE("player: a ceiling ends a jump, standing still never climbs") {
+    TestWorld low;
+    low.floor(0.0);
+    low.block({-50, -50, 3}, {50, 50, 4}); // a ceiling 3 yards up: the 2-yard player has 1 yard of jump
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    PlayerInput in;
+    in.jump = true;
+    const auto collide = low.collide();
+    double peak = 0.0;
+    for (int i = 0; i < 120; ++i) {
+        pc.update(1.0f / 60.0f, in, collide);
+        in.jump = false;
+        peak = std::max(peak, pc.position().z);
+    }
+    CHECK(peak < 3.0 - pc.shape().height + 0.01);
+    CHECK_FALSE(pc.airborne());
+
+    // A wall of ledges every half yard next to the player: standing still stays on the floor.
+    TestWorld stacked;
+    stacked.floor(0.0);
+    for (int k = 1; k <= 20; ++k) stacked.block({0.4, -50, 0}, {0.4 + 0.1 * k, 50, 0.5 * k});
+    PlayerController still({0.0, 0.0, 0.0}, 0.0f);
+    run(still, {}, stacked, 1.0f);
+    CHECK(still.position().z == doctest::Approx(0.0).epsilon(0.01));
+}
+
+TEST_CASE("player: standing exactly on the ground far from the origin stays on it") {
+    // Northshire, where the start used to fall through: a resting shape sits a rounding error inside
+    // the surface, which must count as contact rather than as "started inside, let it leave".
+    TestWorld ground;
+    const glm::dvec3 at{-8915.0, -132.5, 80.69275665283203};
+    const auto plane = [&](double dx, double dy) { return at + glm::dvec3(dx, dy, 0.05 * dx + 0.02 * dy); };
+    ground.quad(plane(-3, -3), plane(3, -3), plane(3, 3), plane(-3, 3), {0, 0, 1}); // a gentle tilt through `at`
+    PlayerController pc(at, 0.0f);
+    pc.update(1.0f / 60.0f, {}, ground.collide()); // settle onto the tilted quad
+    const double settled = pc.position().z;
+    run(pc, {}, ground, 1.0f);
+    CHECK_FALSE(pc.airborne());
+    CHECK(pc.position().z == doctest::Approx(settled).epsilon(1e-6));
+}
+
+TEST_CASE("player: nothing loaded below holds the height instead of falling") {
+    const TestWorld empty;
+    PlayerController pc({0.0, 0.0, 50.0}, 0.0f);
+    run(pc, forward(), empty, 1.0f);
+    CHECK(pc.position().z == doctest::Approx(50.0));
+    CHECK(pc.position().x == doctest::Approx(PlayerController::kRunSpeed).epsilon(0.01));
+}
+
+TEST_CASE("player: the camera is pulled in front of a wall behind the player") {
+    TestWorld room;
+    room.floor(0.0);
+    room.block({-4, -50, 0}, {-3, 50, 10}); // a wall 3 yards behind (the player faces +x)
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    const auto collide = room.collide();
+    const auto open = pc.camera(TestWorld{}.collide());
+    CHECK(open.position.x < -4.0); // 6 yards back without the wall
+    const auto cam = pc.camera(collide);
+    CHECK(cam.position.x > -3.0);
+    CHECK(cam.position.x < -2.0);
 }
 
 TEST_CASE("player: the controller's speed defaults are the client's") {

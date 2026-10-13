@@ -25,6 +25,16 @@ std::string directoryOf(std::string_view path) {
     return slash == std::string_view::npos ? std::string() : std::string(path.substr(0, slash + 1));
 }
 
+// orig: CGUnit_C_UpdateCollisionBox @ 0x006D78C0 -> CMovement_SetCollisionSize @ 0x006E9570. A
+// model without a collision box keeps the default shape (the client logs NOCOLLISIONBOX and leaves
+// the unit's shape as it was).
+UnitShape collisionShape(const db::RecordView& modelData, float scale) {
+    const float width = modelData.getFloat(CreatureModelData::kCollisionWidth);
+    const float height = modelData.getFloat(CreatureModelData::kCollisionHeight);
+    if (!(width > 1e-6f) || !(height > 1e-6f)) return {};
+    return UnitShape::fromModel(width, height, scale);
+}
+
 std::optional<formats::Image> loadImage(const vfs::FileSystem& fs, const std::string& path) {
     auto bytes = fs.read(path);
     if (!bytes) {
@@ -113,6 +123,13 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     if (!model) return std::unexpected(model.error());
     CharacterLook look;
     look.model = *model;
+    // The race's display: ChrRaces male/female display -> CreatureDisplayInfo -> CreatureModelData.
+    if (const auto race = m_races.find(a.race)) {
+        const auto display = race->getUInt32(a.gender == 0 ? ChrRaces::kMaleDisplayId : ChrRaces::kFemaleDisplayId);
+        if (const auto info = m_displayInfo.find(display))
+            if (const auto modelData = m_modelData.find(info->getUInt32(CreatureDisplayInfo::kModelId)))
+                look.collision = collisionShape(*modelData, 1.0f);
+    }
 
     // Missing combinations fall back to style/colour 0.
     const auto find = [&](std::uint32_t type, std::uint32_t variation, std::uint32_t color) {
@@ -259,6 +276,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
             look.monster[i] = std::format("{}{}.blp", dir, name);
     look.scale = info->getFloat(CreatureDisplayInfo::kCreatureModelScale);
     if (!(look.scale > 0.0f)) look.scale = 1.0f;
+    look.collision = collisionShape(*modelData, look.scale);
     return look;
 }
 

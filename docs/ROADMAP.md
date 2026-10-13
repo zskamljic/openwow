@@ -55,7 +55,7 @@ when a component changes status.
 | WMO (groups, portals, batches, vertex colours, doodad sets) | basic | groups, batches, MOCV interior lighting, blend modes, doodad sets, MLIQ; indoor culling approximated (BSP group lookup hides outdoor scenery); no portal visibility or interior light yet; docs/formats/wmo.md |
 | M2 static then animated (bones, skins, texture animations) | wip | doodads play Stand: GPU skinning, billboards, colour/transparency/uv tracks, .anim files (T-0037); no particles/ribbons, replaceable textures or unit animation state yet; docs/formats/m2.md |
 | Character/creature appearance (skins, hair, geosets, NPC bakes) | wip | CharSections compositing, hair/facial geosets, creature texture variations, baked NPC skins (T-0038); player equipment: item textures, geosets, cape, helm/shoulder/weapon models on attachment points, helm hides hair (T-0056); not yet: sheathed weapons, NPC items; docs/re/character.md |
-| Player (movement, ground following, third-person camera, unit animation) | wip | `openwow --player` offline, `openwow --login` online (T-0058): run/walk/backwards/strafe/jump/fall with matching animations; ground from terrain + WMO BSP floors + M2 collision meshes, never through the terrain; server speeds, root, teleports and map changes; no wall collision (T-0057) |
+| Player (movement, ground following, third-person camera, unit animation) | wip | `openwow --player` offline, `openwow --login` online (T-0058): run/walk/backwards/strafe/jump/fall with matching animations; unit collision as the client's CMovement (T-0057, docs/re/collision.md): walls, 50 degree slopes, step-up, sliding, ceilings, camera pulled in front of walls; server speeds, root, teleports and map changes; no swimming/flying collision yet |
 | Particles, ribbons | — | |
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
 | Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |
@@ -82,7 +82,7 @@ when a component changes status.
 |---|---|---|
 | Object manager, units, players, gameobjects, items, containers | wip | `ow::object` (fields plus movement); `openwow --login` draws every unit and player (creature display ids, player appearance bytes, death pose) and M2 gameobjects (GameObjectDisplayInfo, packed rotation, state animations; T-0059). Transports (moving WMOs) and ghost/death states of our own player to do |
 | Movement (local plus remote interpolation, splines, transports) | wip | remote units follow monster splines and dead-reckon from MSG_MOVE flags and speeds (T-0058); transports, vehicles, the client's catmull-rom evaluator to do |
-| Collision (terrain/WMO/M2), camera, click-to-move | — | |
+| Collision (terrain/WMO/M2), camera, click-to-move | wip | unit movement collision and a simple camera sweep (T-0057, docs/re/collision.md); not yet: the client's camera collision, swimming/flying, transports, click-to-move |
 | Character models: customisation, equipment, mounts | — | |
 | Spells: casting, auras, cooldowns, visuals (SpellVisualKit) | — | |
 | Combat, combat log, threat display | — | |
