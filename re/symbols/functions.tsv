@@ -1,3 +1,4 @@
+address	name	status	signature	reimpl	notes
 0x00401200	PatchTable_CompareDesc	understood	int __cdecl(const char* a, const char* b)		qsort comparator for the patch table: returns -FUN_0076E780(a,b,0x7fffffff), i.e. NEGATIVE of a case-insensitive string compare, so FUN_00405AB0's table ends up in REVERSE string order. '.',0x2E < '-',0x2D so patch.MPQ sorts above patch-N.MPQ. docs/re/vfs.md
 0x00405AB0	PatchTable_Build	understood	void* __thiscall(PatchTable* self, const char* locale, char flag)		builds the archive patch table {dir, name, template, group} and opens each entry; sorts it between the two groups with FUN_0047B800/FUN_00401200. Entries: patch-?.MPQ/patch-%s-?.MPQ, patch.MPQ, patch-4, patch-3, patch-2 (some against '..\\Data\\'). NO priority integer exists - ordering is by insertion only. docs/re/vfs.md
 0x00427660	SFile_OpenArchive	understood	bool __cdecl(const char* fullPath, void* ctx, void* cb, char flags)		dispatches method slot +0x18 through the vtable of the object at 0x00AB90AC. That global LOOKS like a linked list (FUN_0042CF50 walks head=head[+4], FUN_0042D440 prepends) but FUN_0042CFB0 shows the nodes are a pooled allocator with free sub-lists at +8/+0xC/+0x10/+0x14 - so it is NOT the archive chain. Dead end for finding the archive order. docs/re/vfs.md
@@ -303,8 +304,7 @@
 0x004A8290	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1ab8
 0x004A8340	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8
 0x004A83A0	Script_GetParent	named	void __cdecl(void* L)		Lua registration entry "GetParent"; table 0x00ac1ab8
-0x004C1510	CRandom_Seed	understood	void __thiscall(CRandom* r, uint32_t seed)	ow::core::LaggedRandom::reseed	cursors from seed%61/%59/%53 and (seed/47*17+seed); acc = seed
-0x004C1510	CRandom_Seed	understood	void __thiscall(CRandom* self, uint32_t seed)		seeds the lagged additive generator (table 0x009F1700, CRandom_Next @ 0x00464580). CMSG_AUTH_SESSION calls it twice: once with 0 and once with OsGetAsyncTimeMs().
+0x004C1510	CRandom_Seed	understood	void __thiscall(CRandom* r, uint32_t seed)	ow::core::LaggedRandom::reseed	cursors from seed%61/%59/%53 and (seed/47*17+seed); acc = seed seeds the lagged additive generator (table 0x009F1700, CRandom_Next @ 0x00464580). CMSG_AUTH_SESSION calls it twice: once with 0 and once with OsGetAsyncTimeMs().
 0x004D4DB0	ObjectManager_FindByGuid	named	int __cdecl(uint64 guid, void* a, int b, char* file, int line)		object lookup by GUID, called from NetClient_HandleMove; asserts in .\Unit_C.cpp:0x515 on failure
 0x004D63B0	ClntObjMgr_ReadUnitValues	understood	int __thiscall(void* ds, void* packedGuid)		per-object-type VALUES reader, selected by the packed-GUID high byte (cases 2/3). Tests update-field mask bits at object+0xBC. docs/protocol/update-object.md
 0x004D6C00	ClntObjMgr_ReadCreateObjectBlock	understood	int __cdecl(void*, void*)		CREATE_OBJECT / CREATE_OBJECT2 block reader (updateType 2/3). docs/protocol/update-object.md
@@ -3061,4 +3061,3 @@
 0x00988370	CMovement_StartJump	understood	int __thiscall(CMovement* self, float zSpeed)	ow::client::MovementSender	refused when flags & 0xA00 (transport/root). CMovement_BeginFall, flags |= 0x1000 (Falling) clearing 0x06E00000 (and pitch bits unless flags2 & 0x20), fallTime +0x80 = 0, fall start z +0x84, jump zSpeed +0xB8
 0x009883F0	CMovement_Jump	understood	int __thiscall(CMovement* self, int)	ow::client::MovementSender	jump request: checks hover/swim/fly/root state, then CMovement_StartJump(-7.955547 @0x00AA33DC, or -9.096748 @0x00AA33E0 when swimming)
 0x009C8F30	CCharacterComponent_InitRegionTable	understood	void __cdecl(void)	ow::world::kBodyRegions	static initialiser: 10 rects {x, y, w, h} of the 512x512 body texture into 0x00B6B928 (docs/re/character.md)
-address	name	status	signature	reimpl	notes
