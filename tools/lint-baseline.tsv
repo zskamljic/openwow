@@ -16,8 +16,6 @@ dbc-loader	src/world/src/character.cpp	1
 dbc-loader	src/world/src/detail.cpp	1
 dbc-loader	src/world/src/lighting.cpp	1
 dbc-loader	src/world/src/liquid.cpp	1
-speed-index	src/app/main.cpp	4
-speed-index	src/object/src/object_manager.cpp	4
 wait-idle	src/app/main.cpp	1
 wait-idle	src/gx/src/device.cpp	1
 wait-idle	src/gx/src/renderer.cpp	2

@@ -1,0 +1,49 @@
+#pragma once
+
+// The nine movement speeds of a LIVING object, as named fields.
+//
+// These are nine consecutive floats in a MovementBlock and in every MSG_MOVE_SET_*_SPEED packet,
+// so they were a std::array<float, 9> indexed by bare numbers (`speeds[7]`) in four places, with
+// the default values copied into object_manager.hpp, session.hpp and player.hpp. An index like that
+// has no type to catch a wrong one, and the copies could drift apart silently.
+//
+// Field order matches the wire order; kDefaultMoveSpeeds is the client's own set.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace ow::net {
+
+struct MoveSpeeds {
+    float walk = 0;       // 0
+    float run = 0;        // 1
+    float runBack = 0;    // 2
+    float swim = 0;       // 3
+    float swimBack = 0;   // 4
+    float flight = 0;     // 5
+    float flightBack = 0; // 6
+    float turnRate = 0;   // 7
+    float pitchRate = 0;  // 8
+
+    // Access by wire position, for the one place that must walk the nine floats in order (reading
+    // a MovementBlock). Out of range reads as 0 and out of range writes are dropped: a mutable
+    // `float& at()` would have to either dangle or clamp to a neighbour, and clamping to the last
+    // field silently corrupts pitchRate.
+    [[nodiscard]] float at(std::size_t index) const noexcept {
+        const float* p = &walk;
+        return index < kCount ? p[index] : 0.0f;
+    }
+    void setAt(std::size_t index, float value) noexcept {
+        if (index >= kCount) return;
+        (&walk)[index] = value;
+    }
+
+    static constexpr std::size_t kCount = 9;
+};
+
+// The client's defaults: walk 2.5, run 7.0, runBack 4.5, swim 4.722222, swimBack 2.5, flight 7.0,
+// flightBack 4.5, turnRate and pitchRate both pi. The one copy of these in the tree.
+inline constexpr MoveSpeeds kDefaultMoveSpeeds{2.5f, 7.0f, 4.5f, 4.722222f, 2.5f, 7.0f, 4.5f, 3.141594f, 3.141594f};
+
+} // namespace ow::net

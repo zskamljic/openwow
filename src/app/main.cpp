@@ -448,11 +448,12 @@ int main(int argc, char** argv) {
                 if (player) session->resetMover(ow::app::moverState(*player));
             }
             if (player) {
+                // The server's speeds for us; PlayerController's own defaults are the client's.
                 const auto& speeds = session->moverSpeeds();
-                player->walkSpeed = speeds[0];
-                player->runSpeed = speeds[1];
-                player->backwardSpeed = speeds[2];
-                player->turnRate = speeds[7];
+                player->walkSpeed = speeds.walk;
+                player->runSpeed = speeds.run;
+                player->backwardSpeed = speeds.runBack;
+                player->turnRate = speeds.turnRate;
                 player->rooted = session->moverRooted();
             }
         }

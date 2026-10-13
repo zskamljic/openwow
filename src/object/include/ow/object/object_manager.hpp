@@ -44,11 +44,11 @@ public:
     const net::Vec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
     const std::optional<net::MovementInfo>& movement() const { return m_movement; }
-    // walk, run, runBack, swim, swimBack, flight, flightBack, turnRate, pitchRate (LIVING objects).
-    const std::array<float, 9>& speeds() const { return m_speeds; }
-    void setSpeed(std::size_t index, float value) {
-        if (index < m_speeds.size()) m_speeds[index] = value;
-    }
+    // Only set on LIVING objects; the client defaults otherwise (ow/net/move_speeds.hpp).
+    const net::MoveSpeeds& speeds() const { return m_speeds; }
+    // Takes a member pointer (see speedChange in client/session.cpp), so the caller names the
+    // field it means: `o->setSpeed(&net::MoveSpeeds::run, 7.0f)`.
+    void setSpeed(float net::MoveSpeeds::* field, float value) { m_speeds.*field = value; }
 
     void applyValues(const net::ValuesUpdate& values);
     // `now` is our clock in milliseconds; movement is extrapolated from the time it arrived.
@@ -80,7 +80,7 @@ private:
     float m_orientation = 0;
     std::optional<net::MovementInfo> m_movement;
     std::uint32_t m_movementTime = 0; // our clock when m_movement arrived
-    std::array<float, 9> m_speeds{2.5f, 7.0f, 4.5f, 4.722222f, 2.5f, 7.0f, 4.5f, 3.141594f, 3.141594f};
+    net::MoveSpeeds m_speeds = net::kDefaultMoveSpeeds;
     std::optional<net::MonsterMove> m_spline;
     std::uint32_t m_splineStart = 0;
 };

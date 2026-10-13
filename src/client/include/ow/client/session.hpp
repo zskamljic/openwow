@@ -84,7 +84,7 @@ public:
     // Resynchronise the movement stream after the app moved the player for a teleport.
     void resetMover(const MoverState& state);
     // Imposed by the server on our mover (SMSG_FORCE_*_SPEED_CHANGE, root/unroot).
-    const std::array<float, 9>& moverSpeeds() const { return m_moverSpeeds; }
+    const net::MoveSpeeds& moverSpeeds() const { return m_moverSpeeds; }
     bool moverRooted() const { return m_rooted; }
 
     object::ObjectManager& objects() { return m_objects; }
@@ -113,7 +113,7 @@ private:
     MovementSender m_mover;
     MoverState m_moverState;
     std::vector<MovementSender::Packet> m_movePackets; // reused every frame
-    std::array<float, 9> m_moverSpeeds{2.5f, 7.0f, 4.5f, 4.722222f, 2.5f, 7.0f, 4.5f, 3.141594f, 3.141594f};
+    net::MoveSpeeds m_moverSpeeds = net::kDefaultMoveSpeeds;
     bool m_rooted = false;
     std::optional<Teleport> m_teleport;
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;

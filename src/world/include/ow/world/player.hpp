@@ -46,9 +46,12 @@ struct MoveState {
 
 class PlayerController {
 public:
-    static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f; // yards/s
-    static constexpr float kTurnRate = 3.14159265f;                                    // rad/s
-    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f;              // yards/s, yards/s^2
+    // The client's speeds: yards/s for the three translations, rad/s for the turn. These are the
+    // same values as net::kDefaultMoveSpeeds, kept as literals so ow_world does not have to
+    // depend on ow/net for four numbers; tests/player_test.cpp pins them to that one copy.
+    static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f;
+    static constexpr float kTurnRate = 3.14159265f;
+    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f; // yards/s, yards/s^2
     static constexpr double kStepUp = 0.6, kSnapDown = 1.0; // yards climbed / followed down per frame while moving
 
     // Ground height at (x, y) at most `stepUp` above z (World::groundHeight).

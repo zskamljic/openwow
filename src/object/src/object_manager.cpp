@@ -97,7 +97,7 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
                             const auto &a = m_spline->path[i - 1], &b = m_spline->path[i];
                             length += std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
                         }
-                        return length / (static_cast<float>(m_spline->duration) / 1000.0f) < m_speeds[1] * 0.6f;
+                        return length / (static_cast<float>(m_spline->duration) / 1000.0f) < m_speeds.run * 0.6f;
                     }();
         if (m_spline->facingAngle && at.finished)
             e.orientation = *m_spline->facingAngle;
@@ -108,7 +108,7 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
     if (!m_movement) return e;
     const auto flags = m_movement->flags;
     const float dt = static_cast<float>(std::min(now - m_movementTime, kMaxExtrapolationMs)) / 1000.0f;
-    if (flags & TurnMask) e.orientation += ((flags & TurnLeft) ? 1.0f : -1.0f) * m_speeds[7] * dt;
+    if (flags & TurnMask) e.orientation += ((flags & TurnLeft) ? 1.0f : -1.0f) * m_speeds.turnRate * dt;
     if (!(flags & MoveMask) || (flags & Root)) return e;
     // Direction relative to the facing: forward +x, strafe left +y (as the player controller).
     float fwd = (flags & Forward) ? 1.0f : (flags & Backward) ? -1.0f : 0.0f;
@@ -117,8 +117,8 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
     fwd /= len;
     side /= len;
     const bool swimming = (flags & Swimming) != 0;
-    float speed = (flags & Walking) ? m_speeds[0] : swimming ? m_speeds[3] : m_speeds[1];
-    if (flags & Backward) speed = swimming ? m_speeds[4] : m_speeds[2];
+    float speed = (flags & Walking) ? m_speeds.walk : swimming ? m_speeds.swim : m_speeds.run;
+    if (flags & Backward) speed = swimming ? m_speeds.swimBack : m_speeds.runBack;
     // Use the facing at the start of the interval (turning while moving curves slightly; ignored).
     const float c = std::cos(m_orientation), s = std::sin(m_orientation);
     e.position.x += (c * fwd - s * side) * speed * dt;

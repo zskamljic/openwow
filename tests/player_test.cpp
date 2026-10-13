@@ -1,12 +1,14 @@
 #include "test_env.hpp"
 
 #include "ow/formats/adt.hpp"
+#include "ow/net/move_speeds.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/player.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
 
 using namespace ow::world;
 using ow::formats::kChunkVertices;
@@ -183,4 +185,45 @@ TEST_CASE("player: a jump into rising terrain lands on it instead of falling ben
     in.jump = false;
     for (int i = 0; i < 60; ++i) cave.update(1.0f / 60.0f, in, caveFloor, terrain);
     CHECK(cave.position().z == doctest::Approx(-20.0));
+}
+
+TEST_CASE("player: the controller's speed defaults are the client's") {
+    // player.hpp keeps these four as literals so ow_world need not depend on ow/net. This is the
+    // test that makes the duplication safe: it fails the moment they drift from the one copy in
+    // net::kDefaultMoveSpeeds.
+    const ow::net::MoveSpeeds d = ow::net::kDefaultMoveSpeeds;
+    CHECK(PlayerController::kWalkSpeed == doctest::Approx(d.walk));
+    CHECK(PlayerController::kRunSpeed == doctest::Approx(d.run));
+    CHECK(PlayerController::kBackwardSpeed == doctest::Approx(d.runBack));
+    CHECK(PlayerController::kTurnRate == doctest::Approx(d.turnRate));
+
+    // And a fresh controller starts at those defaults.
+    const PlayerController pc;
+    CHECK(pc.walkSpeed == doctest::Approx(d.walk));
+    CHECK(pc.runSpeed == doctest::Approx(d.run));
+    CHECK(pc.backwardSpeed == doctest::Approx(d.runBack));
+    CHECK(pc.turnRate == doctest::Approx(d.turnRate));
+}
+
+TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
+    ow::net::MoveSpeeds s;
+    const float values[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    for (std::size_t i = 0; i < 9; ++i) s.setAt(i, values[i]);
+    CHECK(s.walk == 1);
+    CHECK(s.run == 2);
+    CHECK(s.runBack == 3);
+    CHECK(s.swim == 4);
+    CHECK(s.swimBack == 5);
+    CHECK(s.flight == 6);
+    CHECK(s.flightBack == 7);
+    CHECK(s.turnRate == 8);
+    CHECK(s.pitchRate == 9);
+    // Out of range: reads as 0 and writes are dropped. There is deliberately no mutable at(),
+    // which would have had to clamp to a neighbour and silently corrupt pitchRate.
+    CHECK(s.at(9) == 0);
+    CHECK(s.at(1000) == 0);
+    s.setAt(9, 99.0f);
+    s.setAt(1000, 99.0f);
+    CHECK(s.pitchRate == 9);
+    CHECK(ow::net::MoveSpeeds::kCount == 9);
 }

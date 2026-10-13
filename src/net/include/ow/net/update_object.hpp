@@ -4,6 +4,7 @@
 // Format notes: docs/protocol/update-object.md. Field indices: ow/net/update_fields.hpp.
 
 #include "ow/core/bytes.hpp"
+#include "ow/net/move_speeds.hpp"
 #include <array>
 
 #include <cstdint>
@@ -124,7 +125,7 @@ struct MovementBlock {
     std::uint16_t updateFlags = 0;
     // UPDATEFLAG_LIVING
     std::optional<MovementInfo> movement;
-    std::array<float, 9> speeds{}; // walk, run, runBack, swim, swimBack, flight, flightBack, turnRate, pitchRate
+    MoveSpeeds speeds{}; // nine floats; see ow/net/move_speeds.hpp for the field order
     std::optional<SplineInfo> spline;
     // UPDATEFLAG_POSITION / UPDATEFLAG_STATIONARY_POSITION
     std::optional<std::uint64_t> positionTransportGuid;

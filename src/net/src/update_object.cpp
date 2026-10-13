@@ -97,7 +97,7 @@ MovementBlock readMovementBlock(core::ByteReader& r) {
     const auto f = b.updateFlags;
     if (f & Living) {
         b.movement = readMovementInfo(r);
-        for (auto& s : b.speeds) s = r.getOr<float>(0);
+        for (std::size_t i = 0; i < net::MoveSpeeds::kCount; ++i) b.speeds.setAt(i, r.getOr<float>(0));
         if (b.movement->flags & movement_flag::SplineEnabled) b.spline = readSpline(r);
     } else if (f & Position) {
         b.positionTransportGuid = readPackedGuid(r);

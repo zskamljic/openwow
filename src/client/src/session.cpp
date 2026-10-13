@@ -42,26 +42,29 @@ namespace {
 constexpr std::uint32_t kPingIntervalMs = 30'000;
 
 // Index into the nine MovementBlock speeds for a speed-change opcode, or -1.
-int speedIndex(std::uint32_t op) {
+// Which speed a speed-change opcode refers to, as a member pointer rather than an index:
+// `speedChange(op)` returns a `float MoveSpeeds::*` or nullopt. The field is then named at the
+// call site (`m_moverSpeeds.*field`) and a wrong index cannot be written at all.
+std::optional<float net::MoveSpeeds::*> speedChange(std::uint32_t op) {
     using namespace opcode;
     switch (op) {
     case SMSG_FORCE_WALK_SPEED_CHANGE:
     case MSG_MOVE_SET_WALK_SPEED:
-    case SMSG_SPLINE_SET_WALK_SPEED: return 0;
+    case SMSG_SPLINE_SET_WALK_SPEED: return &net::MoveSpeeds::walk;
     case SMSG_FORCE_RUN_SPEED_CHANGE:
     case MSG_MOVE_SET_RUN_SPEED:
-    case SMSG_SPLINE_SET_RUN_SPEED: return 1;
+    case SMSG_SPLINE_SET_RUN_SPEED: return &net::MoveSpeeds::run;
     case SMSG_FORCE_RUN_BACK_SPEED_CHANGE:
     case MSG_MOVE_SET_RUN_BACK_SPEED:
-    case SMSG_SPLINE_SET_RUN_BACK_SPEED: return 2;
+    case SMSG_SPLINE_SET_RUN_BACK_SPEED: return &net::MoveSpeeds::runBack;
     case SMSG_FORCE_SWIM_SPEED_CHANGE:
     case MSG_MOVE_SET_SWIM_SPEED:
-    case SMSG_SPLINE_SET_SWIM_SPEED: return 3;
+    case SMSG_SPLINE_SET_SWIM_SPEED: return &net::MoveSpeeds::swim;
     case MSG_MOVE_SET_SWIM_BACK_SPEED:
-    case SMSG_SPLINE_SET_SWIM_BACK_SPEED: return 4;
+    case SMSG_SPLINE_SET_SWIM_BACK_SPEED: return &net::MoveSpeeds::swimBack;
     case MSG_MOVE_SET_TURN_RATE:
-    case SMSG_SPLINE_SET_TURN_RATE: return 7;
-    default: return -1;
+    case SMSG_SPLINE_SET_TURN_RATE: return &net::MoveSpeeds::turnRate;
+    default: return std::nullopt;
     }
 }
 
@@ -285,7 +288,8 @@ void Session::handle(const net::WorldPacket& p) {
     } else if (const auto ack = speedAckOpcode(op)) {
         auto forced = net::parseForcedMove(op, p.payload);
         if (!forced || !forced->speed) return fail("speed change", forced ? "no speed" : forced.error());
-        m_moverSpeeds[static_cast<std::size_t>(speedIndex(op))] = *forced->speed;
+        // A forced speed change for us: apply it, then acknowledge.
+        if (auto field = speedChange(op)) m_moverSpeeds.*(*field) = *forced->speed;
         send(ack, net::buildSpeedChangeAck(forced->guid, forced->counter, MovementSender::movementInfo(m_moverState, t),
                                            *forced->speed));
     } else if (op == SMSG_FORCE_MOVE_ROOT || op == SMSG_FORCE_MOVE_UNROOT) {
@@ -299,7 +303,7 @@ void Session::handle(const net::WorldPacket& p) {
         w.put(forced->counter);
         net::writeMovementInfo(w, info);
         send(m_rooted ? CMSG_FORCE_MOVE_ROOT_ACK : CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
-    } else if (const int index = speedIndex(op); index >= 0) {
+    } else if (auto field = speedChange(op)) {
         // Another unit's speed: MSG_MOVE_SET_*_SPEED (guid, MovementInfo, speed) or
         // SMSG_SPLINE_SET_*_SPEED (guid, speed).
         core::ByteReader r(p.payload);
@@ -307,7 +311,7 @@ void Session::handle(const net::WorldPacket& p) {
         if (op < SMSG_SPLINE_SET_RUN_SPEED) (void)net::readMovementInfo(r);
         const auto speed = r.getOr<float>(0);
         if (!r.ok()) return fail("speed", "truncated");
-        if (auto* o = m_objects.find(guid)) o->setSpeed(static_cast<std::size_t>(index), speed);
+        if (auto* o = m_objects.find(guid)) o->setSpeed(*field, speed);
     }
 }
 
