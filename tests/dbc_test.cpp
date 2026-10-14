@@ -2,13 +2,16 @@
 
 #include "ow/db/database.hpp"
 #include "ow/db/dbc.hpp"
+#include "ow/db/dbc_columns.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstring>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -295,4 +298,81 @@ TEST_CASE("database: tables are loaded once and shared" * doctest::skip(!ow::tes
     auto partial = db.tables<ow::db::schema::Map, MissingSchema, ow::db::schema::ChrRaces>();
     REQUIRE_FALSE(partial.has_value());
     CHECK(partial.error() == "NoSuchTable.dbc not found");
+}
+
+namespace {
+// A one-row-per-value DBC with a single column, for column inference.
+ow::db::DbcFile singleColumnDbc(std::span<const std::uint32_t> values, std::string_view strings) {
+    const ow::db::DbcHeader hdr{
+        .magic = 0x43424457,
+        .recordCount = static_cast<std::uint32_t>(values.size()),
+        .fieldCount = 1,
+        .recordSize = 4,
+        .stringBlockSize = static_cast<std::uint32_t>(strings.size()),
+    };
+    std::vector<std::uint8_t> buf(sizeof(hdr) + values.size_bytes() + strings.size());
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+    std::memcpy(buf.data() + sizeof(hdr), values.data(), values.size_bytes());
+    std::memcpy(buf.data() + sizeof(hdr) + values.size_bytes(), strings.data(), strings.size());
+    return *ow::db::DbcFile::load(std::move(buf));
+}
+
+ow::db::ColumnType inferSingle(std::span<const std::uint32_t> values, std::string_view strings) {
+    const auto types = ow::db::inferColumnTypes(singleColumnDbc(values, strings));
+    REQUIRE(types.size() == 1);
+    return types[0];
+}
+} // namespace
+
+TEST_CASE("dbc: column types are inferred from the whole column") {
+    using enum ow::db::ColumnType;
+    const auto synthetic = ow::db::DbcFile::load(createSyntheticDbc());
+    REQUIRE(synthetic.has_value());
+    CHECK(ow::db::inferColumnTypes(*synthetic) == std::vector{Int, Float, String});
+
+    constexpr std::string_view kBlock{"\0Ab\0Second line\nthird\0", 23};
+    // A flag that is always 1 points at "Ab" by accident; one repeated small value is not evidence.
+    CHECK(inferSingle(std::array<std::uint32_t, 3>{0, 1, 1}, kBlock) == Int);
+    // Two different string starts are, even when both are small; newlines are allowed in text.
+    CHECK(inferSingle(std::array<std::uint32_t, 3>{1, 0, 4}, kBlock) == String);
+    // 2 is inside "Ab", so the column is not strings even though 1 and 4 are.
+    CHECK(inferSingle(std::array<std::uint32_t, 3>{1, 2, 4}, kBlock) == Int);
+    CHECK(inferSingle(std::array<std::uint32_t, 2>{0xFFFFFFFF, 3}, kBlock) == Int);            // -1 and a count
+    CHECK(inferSingle(std::array<std::uint32_t, 2>{0x3F800000, 0xC2C80000}, kBlock) == Float); // 1.0, -100.0
+    CHECK(inferSingle(std::array<std::uint32_t, 2>{0, 0}, kBlock) == Int);
+    // Out-of-block offsets are integers.
+    CHECK(inferSingle(std::array<std::uint32_t, 2>{1, 400}, kBlock) == Int);
+}
+
+TEST_CASE("dbc: inferred column types on real client data" * doctest::skip(!ow::test::clientDir())) {
+    using enum ow::db::ColumnType;
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto types = [&](std::string_view name) {
+        auto data = fs.read(std::string("DBFilesClient\\") + std::string(name));
+        REQUIRE(data.has_value());
+        auto dbc = ow::db::DbcFile::load(std::move(*data));
+        REQUIRE(dbc.has_value());
+        return ow::db::inferColumnTypes(*dbc);
+    };
+    namespace schema = ow::db::schema;
+
+    CHECK(types("Item.dbc") == std::vector<ow::db::ColumnType>(8, Int)); // T-0094's acceptance case
+
+    const auto area = types("AreaTable.dbc");
+    REQUIRE(area.size() == schema::AreaTable::kFieldCount);
+    CHECK(area[schema::AreaTable::kAreaName / 4] == String);
+    CHECK(area[schema::AreaTable::kMinElevation / 4] == Float);
+    CHECK(area[schema::AreaTable::kAmbientMultiplier / 4] == Float);
+    CHECK(area[schema::AreaTable::kLightId / 4] == Int);
+
+    const auto map = types("Map.dbc");
+    CHECK(map[schema::Map::kDirectory / 4] == String);
+    CHECK(map[schema::Map::kMapName / 4] == String);
+    CHECK(map[23] == String); // the Alliance description: multi-line text
+
+    // Spell: speed, then name, rank, description and tooltip (enUS slots; 3.3.5 layout).
+    const auto spell = types("Spell.dbc");
+    CHECK(spell[47] == Float);
+    for (const std::size_t field : {136u, 153u, 170u, 187u}) CHECK(spell[field] == String);
 }

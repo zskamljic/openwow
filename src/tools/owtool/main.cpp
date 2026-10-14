@@ -11,7 +11,8 @@
 //   owtool blp info <mpq-path>
 //   owtool blp topng <mpq-path> <out.png> [--level N]
 //   owtool blp scan <mask> [--limit N]
-//   owtool [--client DIR] dbc dump <name> [--csv]   dump a DBC (schema-aware)
+//   owtool [--client DIR] dbc dump <name> [--csv]   dump a DBC (index + tab-separated fields; --csv: fields only)
+//   owtool [--client DIR] dbc columns <name>        inferred type of each column (index, byte offset, type)
 //   owtool [--client DIR] dbc headers              list every DBC with record/field counts
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
@@ -21,6 +22,7 @@
 #include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/dbc.hpp"
+#include "ow/db/dbc_columns.hpp"
 #include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/opcodes.hpp"
@@ -36,6 +38,7 @@
 #include <cstring>
 #include <optional>
 #include <print>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -52,7 +55,8 @@ int usage() {
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
                  "       owtool blp scan <mask> [--limit N]\n"
                  "       owtool m2 (particles <mpq-path> | scan <mask>)\n"
-                 "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | headers)");
+                 "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | columns <name> | info <name>\n"
+                 "                               | headers)");
     return 2;
 }
 
@@ -329,56 +333,89 @@ int dbcInfo(const ow::vfs::FileSystem& fs, std::string_view name) {
     return 0;
 }
 
-// The dump guesses which 4-byte fields are strings: a value that is a valid offset into the string
-// block pointing at printable text (field 0 is always the row id). T-0094 replaces the guess.
-std::optional<std::string_view> guessedString(const ow::db::RecordView& rec, std::uint32_t field,
-                                              std::uint32_t stringBlockSize) {
-    const uint32_t val = rec.getUInt32(field * 4);
-    if (field == 0 || val == 0 || val >= stringBlockSize) return std::nullopt;
-    const std::string_view str = rec.getString(field * 4);
-    const bool printable = !str.empty() && std::ranges::none_of(str, [](char c) {
-        return static_cast<unsigned char>(c) < 32 && c != '\t';
-    });
-    return printable ? std::optional(str) : std::nullopt;
+// A string field, quoted, with C escapes for quotes, backslashes and the characters that would split
+// a line or a tab-separated field (descriptions contain newlines).
+void printQuoted(std::string_view text) {
+    std::string out = "\"";
+    for (const char c : text) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default: out += c;
+        }
+    }
+    out += '"';
+    std::print("{}", out);
 }
 
-// One record: CSV (comma-separated, strings quoted) or text (space-prefixed fields after the index).
-void dumpRecord(const ow::db::DbcFile& dbc, uint32_t i, bool csv) {
+// One field as text: strings quoted, ints signed (-1 rather than 4294967295).
+void printField(const ow::db::RecordView& rec, std::uint32_t field, ow::db::ColumnType type) {
+    switch (type) {
+    case ow::db::ColumnType::String: printQuoted(rec.getString(field * 4)); return;
+    case ow::db::ColumnType::Float: std::print("{}", rec.getFloat(field * 4)); return;
+    case ow::db::ColumnType::Int: std::print("{}", rec.getInt32(field * 4)); return;
+    }
+}
+
+// One record per line. Text: the record index, then the fields, all tab-separated, so `cut -f` and
+// `awk -F'\t'` address field N as column N+2 whatever the index width. CSV: only the fields.
+// Files that are not uniformly 4-byte fields print hex bytes.
+void dumpRecord(const ow::db::DbcFile& dbc, std::span<const ow::db::ColumnType> types, uint32_t i, bool csv) {
     const auto rec = dbc.record(i);
-    const uint32_t fCount = dbc.fieldCount();
-    const bool uniform32 = fCount > 0 && dbc.recordSize() == fCount * 4; // uniformly 4-byte fields
-    if (!csv) std::print("[{:>4}] ", i);
-    const auto separator = [&](std::size_t n) { return csv ? (n > 0 ? "," : "") : " "; };
-    if (uniform32) {
-        for (uint32_t f = 0; f < fCount; ++f) {
-            if (const auto str = guessedString(rec, f, dbc.stringBlockSize()))
-                std::print("{}\"{}\"", separator(f), *str);
-            else
-                std::print("{}{}", separator(f), rec.getUInt32(f * 4));
-        }
-    } else { // non-uniform: hex bytes
-        for (size_t b = 0; b < rec.size(); ++b) std::print("{}{:02x}", separator(b), rec.raw()[b]);
+    const char* separator = csv ? "," : "\t";
+    if (!csv) std::print("{}", i);
+    const auto fields = types.empty() ? rec.size() : types.size();
+    for (std::size_t f = 0; f < fields; ++f) {
+        if (!csv || f > 0) std::print("{}", separator);
+        if (types.empty())
+            std::print("{:02x}", rec.raw()[f]);
+        else
+            printField(rec, static_cast<std::uint32_t>(f), types[f]);
     }
     std::println("");
 }
 
-int dbcDump(const ow::vfs::FileSystem& fs, std::string_view name, bool csv) {
+std::optional<ow::db::DbcFile> loadDbc(const ow::vfs::FileSystem& fs, std::string_view name) {
     const std::string path = normalizeDbcPath(name);
     auto data = fs.read(path);
     if (!data) {
         ow::log::error("cannot read {}", path);
-        return 1;
+        return std::nullopt;
     }
     auto dbc = ow::db::DbcFile::load(std::move(*data));
     if (!dbc) {
-        ow::log::error("cannot parse DBC {}", path);
-        return 1;
+        ow::log::error("cannot parse DBC {}: {}", path, dbcErrorName(dbc.error()));
+        return std::nullopt;
     }
+    return std::move(*dbc);
+}
+
+int dbcDump(const ow::vfs::FileSystem& fs, std::string_view name, bool csv) {
+    const auto dbc = loadDbc(fs, name);
+    if (!dbc) return 1;
+    const auto types = ow::db::inferColumnTypes(*dbc);
     if (!csv) {
-        std::println("Loaded {}: {} records, {} fields, {} bytes/record, {} string block", path, dbc->recordCount(),
-                     dbc->fieldCount(), dbc->recordSize(), dbc->stringBlockSize());
+        std::println("# {}: {} records, {} fields, {} bytes/record, {} string block", normalizeDbcPath(name),
+                     dbc->recordCount(), dbc->fieldCount(), dbc->recordSize(), dbc->stringBlockSize());
     }
-    for (uint32_t i = 0; i < dbc->recordCount(); ++i) dumpRecord(*dbc, i, csv);
+    for (uint32_t i = 0; i < dbc->recordCount(); ++i) dumpRecord(*dbc, types, i, csv);
+    return 0;
+}
+
+// The inferred type of each column with its byte offset (what `db::schema` constants are).
+int dbcColumns(const ow::vfs::FileSystem& fs, std::string_view name) {
+    const auto dbc = loadDbc(fs, name);
+    if (!dbc) return 1;
+    const auto types = ow::db::inferColumnTypes(*dbc);
+    if (types.empty()) {
+        std::println("{}: records are not {} 4-byte fields", normalizeDbcPath(name), dbc->fieldCount());
+        return 0;
+    }
+    for (std::size_t f = 0; f < types.size(); ++f)
+        std::println("{}\t{}\t{}", f, f * 4, ow::db::columnTypeName(types[f]));
     return 0;
 }
 
@@ -387,6 +424,7 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
     const auto& cmd = args[0];
     if (cmd == "headers") return dbcHeaders(fs);
     if (cmd == "info" && args.size() == 2) return dbcInfo(fs, args[1]);
+    if (cmd == "columns" && args.size() == 2) return dbcColumns(fs, args[1]);
     if (cmd == "dump" && (args.size() == 2 || (args.size() == 3 && args[2] == "--csv")))
         return dbcDump(fs, args[1], args.size() == 3);
     return usage();

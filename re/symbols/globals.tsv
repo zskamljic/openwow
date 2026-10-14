@@ -628,6 +628,7 @@ address	name	status	type	notes
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2
 0x00C5D638	g_netMessagesProcessed	guess	uint32_t	incremented in NetClient::ProcessMessage
+0x00C5DE9C	g_dbLocale	guess	int		locale index the generated DBC record readers use to pick one of a locstring's 16 offsets (AreaTableRec_Read 0x008A9C60). docs/formats/dbc.md
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
