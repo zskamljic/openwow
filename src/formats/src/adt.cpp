@@ -187,6 +187,124 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
     return out;
 }
 
+// The texture layers' alpha maps (layer 0 is opaque; a layer without its 0x100 flag has none).
+void readAlphaMaps(AdtChunk& chunk, std::span<const std::uint8_t> mcal, bool bigAlpha) {
+    const bool fixAlpha = (chunk.flags & 0x8000) == 0;
+    chunk.alpha.resize(chunk.layers.size());
+    for (std::size_t l = 0; l < chunk.layers.size(); ++l) {
+        if (l == 0 || !(chunk.layers[l].flags & 0x100))
+            chunk.alpha[l].fill(l == 0 ? 255 : 0);
+        else
+            decodeAlpha(mcal, chunk.layers[l], bigAlpha, fixAlpha, chunk.alpha[l]);
+    }
+}
+
+// MCSH: one bit per texel of the 64x64 shadow map, present when the chunk's flag 0x1 is set.
+std::optional<std::array<std::uint8_t, 64 * 64>> readShadow(const std::optional<Chunk>& mcsh) {
+    if (!mcsh || mcsh->magic != fourcc("MCSH") || mcsh->data.size() < 512) return std::nullopt;
+    std::array<std::uint8_t, 64 * 64> sh{};
+    for (std::size_t i = 0; i < 64 * 64; ++i) sh[i] = (mcsh->data[i / 8] >> (i % 8)) & 1 ? 255 : 0;
+    return sh;
+}
+
+// One MCNK: a 0x80-byte header, then sub-chunks addressed by offsets from the MCNK header start.
+std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> bytes, const Chunk& c, bool bigAlpha) {
+    const auto d = c.data;
+    if (d.size() < 0x80) return std::unexpected("truncated MCNK header");
+    const auto whole = bytes.subspan(c.offset, 8 + d.size());
+    AdtChunk chunk;
+    chunk.flags = core::readAt<std::uint32_t>(d, 0x00);
+    chunk.indexX = core::readAt<std::uint32_t>(d, 0x04);
+    chunk.indexY = core::readAt<std::uint32_t>(d, 0x08);
+    const auto layerCount = core::readAt<std::uint32_t>(d, 0x0C);
+    const auto ofsHeight = core::readAt<std::uint32_t>(d, 0x14);
+    const auto ofsNormal = core::readAt<std::uint32_t>(d, 0x18);
+    const auto ofsLayer = core::readAt<std::uint32_t>(d, 0x1C);
+    const auto ofsAlpha = core::readAt<std::uint32_t>(d, 0x24);
+    const auto ofsShadow = core::readAt<std::uint32_t>(d, 0x2C);
+    chunk.areaId = core::readAt<std::uint32_t>(d, 0x34);
+    chunk.holes = core::readAt<std::uint16_t>(d, 0x3C);
+    for (std::size_t y = 0; y < 8; ++y) {
+        chunk.lowQualityLayer[y] = core::readAt<std::uint16_t>(d, 0x40 + y * 2);
+        chunk.noEffect[y] = core::readAt<std::uint8_t>(d, 0x50 + y);
+    }
+    const auto ofsVertexColor = core::readAt<std::uint32_t>(d, 0x74);
+    chunk.position = {core::readAt<float>(d, 0x68), core::readAt<float>(d, 0x6C), core::readAt<float>(d, 0x70)};
+
+    const auto mcvt = chunkAt(whole, ofsHeight);
+    if (!mcvt || mcvt->magic != fourcc("MCVT"))
+        return std::unexpected(std::format("MCNK {},{}: missing MCVT", chunk.indexX, chunk.indexY));
+    for (int i = 0; i < kChunkVertices; ++i)
+        chunk.heights[static_cast<std::size_t>(i)] = core::readAt<float>(mcvt->data, static_cast<std::size_t>(i) * 4);
+    if (auto mcnr = chunkAt(whole, ofsNormal); mcnr && mcnr->magic == fourcc("MCNR")) {
+        for (int i = 0; i < kChunkVertices; ++i)
+            for (int k = 0; k < 3; ++k)
+                chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
+                    core::readAt<std::int8_t>(mcnr->data, static_cast<std::size_t>(i * 3 + k));
+    }
+    if (auto mccv = chunkAt(whole, ofsVertexColor);
+        ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4) {
+        auto& colors = chunk.vertexColors.emplace();
+        for (std::size_t i = 0; i < colors.size(); ++i)
+            for (std::size_t k = 0; k < 4; ++k) colors[i][k] = mccv->data[i * 4 + k];
+    }
+    if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
+        for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {
+            const std::size_t o = l * 16;
+            chunk.layers.push_back(
+                {core::readAt<std::uint32_t>(mcly->data, o), core::readAt<std::uint32_t>(mcly->data, o + 4),
+                 core::readAt<std::uint32_t>(mcly->data, o + 8), core::readAt<std::uint32_t>(mcly->data, o + 12)});
+        }
+    }
+    std::span<const std::uint8_t> mcalData;
+    if (auto mcal = chunkAt(whole, ofsAlpha); ofsAlpha && mcal && mcal->magic == fourcc("MCAL")) mcalData = mcal->data;
+    readAlphaMaps(chunk, mcalData, bigAlpha);
+    if (chunk.flags & 0x1) chunk.shadow = readShadow(chunkAt(whole, ofsShadow));
+    return chunk;
+}
+
+// MODF placements, their names through MWID into MWMO.
+std::expected<std::vector<AdtWmoPlacement>, std::string> readWmoPlacements(std::span<const std::uint8_t> modf,
+                                                                           std::span<const std::uint8_t> mwid,
+                                                                           std::span<const std::uint8_t> mwmo) {
+    std::vector<AdtWmoPlacement> out;
+    for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
+        AdtWmoPlacement p;
+        const auto nameId = core::readAt<std::uint32_t>(modf, o);
+        if (nameId * 4 + 4 > mwid.size()) return std::unexpected("MODF references a missing MWID entry");
+        p.model = stringAt(mwmo, core::readAt<std::uint32_t>(mwid, nameId * 4));
+        p.uniqueId = core::readAt<std::uint32_t>(modf, o + 4);
+        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(modf, o + 8 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(modf, o + 20 + k * 4);
+        for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = core::readAt<float>(modf, o + 32 + k * 4);
+        p.flags = core::readAt<std::uint16_t>(modf, o + 56);
+        p.doodadSet = core::readAt<std::uint16_t>(modf, o + 58);
+        p.nameSet = core::readAt<std::uint16_t>(modf, o + 60);
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
+// MDDF placements, their names through MMID into MMDX.
+std::expected<std::vector<AdtDoodadPlacement>, std::string> readDoodadPlacements(std::span<const std::uint8_t> mddf,
+                                                                                 std::span<const std::uint8_t> mmid,
+                                                                                 std::span<const std::uint8_t> mmdx) {
+    std::vector<AdtDoodadPlacement> out;
+    for (std::size_t o = 0; o + 36 <= mddf.size(); o += 36) {
+        AdtDoodadPlacement p;
+        const auto nameId = core::readAt<std::uint32_t>(mddf, o);
+        if (nameId * 4 + 4 > mmid.size()) return std::unexpected("MDDF references a missing MMID entry");
+        p.model = stringAt(mmdx, core::readAt<std::uint32_t>(mmid, nameId * 4));
+        p.uniqueId = core::readAt<std::uint32_t>(mddf, o + 4);
+        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(mddf, o + 8 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(mddf, o + 20 + k * 4);
+        p.scale = static_cast<float>(core::readAt<std::uint16_t>(mddf, o + 32)) / 1024.0f;
+        p.flags = core::readAt<std::uint16_t>(mddf, o + 34);
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
 } // namespace
 
 std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha) {
@@ -207,79 +325,12 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
             modf = c.data;
         else if (c.magic == fourcc("MH2O"))
             mh2o = c.data;
-        else if (c.magic == fourcc("MTEX")) {
+        else if (c.magic == fourcc("MTEX"))
             adt.textures = splitStrings(c.data);
-        } else if (c.magic == fourcc("MCNK")) {
-            const auto d = c.data; // 0x80-byte header, sub-chunks addressed by offsets from the MCNK header start
-            if (d.size() < 0x80) return std::unexpected("truncated MCNK header");
-            const auto whole = bytes.subspan(c.offset, 8 + d.size());
-            AdtChunk chunk;
-            chunk.flags = core::readAt<std::uint32_t>(d, 0x00);
-            chunk.indexX = core::readAt<std::uint32_t>(d, 0x04);
-            chunk.indexY = core::readAt<std::uint32_t>(d, 0x08);
-            const auto layerCount = core::readAt<std::uint32_t>(d, 0x0C);
-            const auto ofsHeight = core::readAt<std::uint32_t>(d, 0x14);
-            const auto ofsNormal = core::readAt<std::uint32_t>(d, 0x18);
-            const auto ofsLayer = core::readAt<std::uint32_t>(d, 0x1C);
-            const auto ofsAlpha = core::readAt<std::uint32_t>(d, 0x24);
-            const auto ofsShadow = core::readAt<std::uint32_t>(d, 0x2C);
-            chunk.areaId = core::readAt<std::uint32_t>(d, 0x34);
-            chunk.holes = core::readAt<std::uint16_t>(d, 0x3C);
-            for (std::size_t y = 0; y < 8; ++y) {
-                chunk.lowQualityLayer[y] = core::readAt<std::uint16_t>(d, 0x40 + y * 2);
-                chunk.noEffect[y] = core::readAt<std::uint8_t>(d, 0x50 + y);
-            }
-            const auto ofsVertexColor = core::readAt<std::uint32_t>(d, 0x74);
-            chunk.position = {core::readAt<float>(d, 0x68), core::readAt<float>(d, 0x6C), core::readAt<float>(d, 0x70)};
-
-            if (auto mcvt = chunkAt(whole, ofsHeight); mcvt && mcvt->magic == fourcc("MCVT")) {
-                for (int i = 0; i < kChunkVertices; ++i)
-                    chunk.heights[static_cast<std::size_t>(i)] =
-                        core::readAt<float>(mcvt->data, static_cast<std::size_t>(i) * 4);
-            } else {
-                return std::unexpected(std::format("MCNK {},{}: missing MCVT", chunk.indexX, chunk.indexY));
-            }
-            if (auto mcnr = chunkAt(whole, ofsNormal); mcnr && mcnr->magic == fourcc("MCNR")) {
-                for (int i = 0; i < kChunkVertices; ++i)
-                    for (int k = 0; k < 3; ++k)
-                        chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
-                            core::readAt<std::int8_t>(mcnr->data, static_cast<std::size_t>(i * 3 + k));
-            }
-            if (auto mccv = chunkAt(whole, ofsVertexColor);
-                ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4) {
-                auto& colors = chunk.vertexColors.emplace();
-                for (std::size_t i = 0; i < colors.size(); ++i)
-                    for (std::size_t k = 0; k < 4; ++k) colors[i][k] = mccv->data[i * 4 + k];
-            }
-            if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
-                for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {
-                    const std::size_t o = l * 16;
-                    chunk.layers.push_back({core::readAt<std::uint32_t>(mcly->data, o),
-                                            core::readAt<std::uint32_t>(mcly->data, o + 4),
-                                            core::readAt<std::uint32_t>(mcly->data, o + 8),
-                                            core::readAt<std::uint32_t>(mcly->data, o + 12)});
-                }
-            }
-            std::span<const std::uint8_t> mcalData;
-            if (auto mcal = chunkAt(whole, ofsAlpha); ofsAlpha && mcal && mcal->magic == fourcc("MCAL"))
-                mcalData = mcal->data;
-            const bool fixAlpha = (chunk.flags & 0x8000) == 0;
-            chunk.alpha.resize(chunk.layers.size());
-            for (std::size_t l = 0; l < chunk.layers.size(); ++l) {
-                if (l == 0 || !(chunk.layers[l].flags & 0x100))
-                    chunk.alpha[l].fill(l == 0 ? 255 : 0);
-                else
-                    decodeAlpha(mcalData, chunk.layers[l], bigAlpha, fixAlpha, chunk.alpha[l]);
-            }
-            if (chunk.flags & 0x1) {
-                if (auto mcsh = chunkAt(whole, ofsShadow);
-                    mcsh && mcsh->magic == fourcc("MCSH") && mcsh->data.size() >= 512) {
-                    std::array<std::uint8_t, 64 * 64> sh{};
-                    for (std::size_t i = 0; i < 64 * 64; ++i) sh[i] = (mcsh->data[i / 8] >> (i % 8)) & 1 ? 255 : 0;
-                    chunk.shadow = sh;
-                }
-            }
-            adt.chunks.push_back(std::move(chunk));
+        else if (c.magic == fourcc("MCNK")) {
+            auto chunk = parseMcnk(bytes, c, bigAlpha);
+            if (!chunk) return std::unexpected(chunk.error());
+            adt.chunks.push_back(std::move(*chunk));
         }
     }
     if (adt.chunks.size() != 256)
@@ -289,32 +340,12 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         if (!liquids) return std::unexpected(liquids.error());
         adt.liquids = std::move(*liquids);
     }
-    for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
-        AdtWmoPlacement p;
-        const auto nameId = core::readAt<std::uint32_t>(modf, o);
-        if (nameId * 4 + 4 > mwid.size()) return std::unexpected("MODF references a missing MWID entry");
-        p.model = stringAt(mwmo, core::readAt<std::uint32_t>(mwid, nameId * 4));
-        p.uniqueId = core::readAt<std::uint32_t>(modf, o + 4);
-        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(modf, o + 8 + k * 4);
-        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(modf, o + 20 + k * 4);
-        for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = core::readAt<float>(modf, o + 32 + k * 4);
-        p.flags = core::readAt<std::uint16_t>(modf, o + 56);
-        p.doodadSet = core::readAt<std::uint16_t>(modf, o + 58);
-        p.nameSet = core::readAt<std::uint16_t>(modf, o + 60);
-        adt.wmos.push_back(std::move(p));
-    }
-    for (std::size_t o = 0; o + 36 <= mddf.size(); o += 36) {
-        AdtDoodadPlacement p;
-        const auto nameId = core::readAt<std::uint32_t>(mddf, o);
-        if (nameId * 4 + 4 > mmid.size()) return std::unexpected("MDDF references a missing MMID entry");
-        p.model = stringAt(mmdx, core::readAt<std::uint32_t>(mmid, nameId * 4));
-        p.uniqueId = core::readAt<std::uint32_t>(mddf, o + 4);
-        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(mddf, o + 8 + k * 4);
-        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(mddf, o + 20 + k * 4);
-        p.scale = static_cast<float>(core::readAt<std::uint16_t>(mddf, o + 32)) / 1024.0f;
-        p.flags = core::readAt<std::uint16_t>(mddf, o + 34);
-        adt.doodads.push_back(std::move(p));
-    }
+    auto wmos = readWmoPlacements(modf, mwid, mwmo);
+    if (!wmos) return std::unexpected(wmos.error());
+    adt.wmos = std::move(*wmos);
+    auto doodads = readDoodadPlacements(mddf, mmid, mmdx);
+    if (!doodads) return std::unexpected(doodads.error());
+    adt.doodads = std::move(*doodads);
     return adt;
 }
 
