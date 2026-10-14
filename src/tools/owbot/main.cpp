@@ -18,6 +18,7 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <expected>
 #include <print>
 #include <string>
 #include <thread>
@@ -44,9 +45,7 @@ std::string opcodeName(const ow::net::OpcodeNames* names, std::uint32_t op) {
     return std::format("0x{:03X}", op);
 }
 
-} // namespace
-
-int main(int argc, char** argv) {
+std::expected<Args, std::string> parseArgs(int argc, char** argv) {
     Args a;
     ow::core::ArgParser args(argc, argv);
     while (args.next()) {
@@ -76,10 +75,83 @@ int main(int argc, char** argv) {
         else
             args.fail("unknown option");
     }
-    if (args.failed()) {
-        ow::log::error("{}", args.what());
+    if (args.failed()) return std::unexpected(args.what());
+    return a;
+}
+
+bool listCharacters(ow::client::Session& s) {
+    auto characters = s.characters();
+    if (!characters) {
+        ow::log::error("{}", characters.error());
+        return false;
+    }
+    std::println("{} character(s):", characters->size());
+    for (const auto& c : *characters) {
+        std::println("  {:<12} guid={:#x} level {} race {} class {} map {} zone {} ({:.1f}, {:.1f}, {:.1f})", c.name,
+                     c.guid, c.level, c.race, c.cls, c.map, c.zone, c.x, c.y, c.z);
+        std::string worn;
+        constexpr std::size_t kWornSlots = 19; // CHAR_ENUM's equipment slots, not the 4 bags after them
+        for (std::size_t slot = 0; slot < kWornSlots; ++slot)
+            if (c.equipment[slot].displayId != 0) worn += std::format(" {}:{}", slot, c.equipment[slot].displayId);
+        if (!worn.empty()) std::println("    wears (slot:display){}", worn);
+    }
+    return true;
+}
+
+void printWorldSummary(const ow::client::Session& s, int seconds) {
+    namespace uf = ow::net::uf;
+    const auto& objects = s.objects();
+    const auto& st = objects.stats();
+    std::println("received {} packets in {} s; {} parse failures", s.stats().received, seconds, s.stats().parseErrors);
+    std::println("objects: {} live ({} created, {} value updates, {} moves, {} destroyed, {} unknown guid)",
+                 objects.size(), st.created, st.updated, st.moved, st.destroyed, st.unknownGuid);
+    std::array<int, 8> byType{};
+    objects.forEach([&](const ow::object::Object& o) { ++byType[std::to_underlying(o.type()) & 7]; });
+    std::println("  items {} containers {} units {} players {} gameobjects {} dynobjects {} corpses {}", byType[1],
+                 byType[2], byType[3], byType[4], byType[5], byType[6], byType[7]);
+    if (const auto* me = objects.find(objects.activePlayer())) {
+        std::println("  me: guid {:#x} level {} health {}/{} at ({:.1f}, {:.1f}, {:.1f}) money {}c", me->guid(),
+                     me->u32(uf::UNIT_FIELD_LEVEL), me->u32(uf::UNIT_FIELD_HEALTH), me->u32(uf::UNIT_FIELD_MAXHEALTH),
+                     me->position().x, me->position().y, me->position().z, me->u32(uf::PLAYER_FIELD_COINAGE));
+    }
+}
+
+// Enters the world as `a.enter`, handles the traffic for `a.seconds` (printing every received
+// packet unless -q), logs out and prints the summary.
+int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeNames* opNames) {
+    if (auto entered = s.enterWorld(a.enter); !entered) {
+        ow::log::error("{}", entered.error());
+        return 1;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    if (!a.quiet) {
+        s.setPacketObserver([&](const ow::net::WorldPacket& p) {
+            const auto t = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            std::println("{:>8.3f}s S>C {:<40} {:>6} bytes", t, opcodeName(opNames, p.opcode), p.payload.size());
+        });
+    }
+    const auto deadline = start + std::chrono::seconds(a.seconds);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (!s.update()) {
+            ow::log::error("disconnected: {}", s.disconnectReason());
+            return 1;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    s.logout();
+    printWorldSummary(s, a.seconds);
+    return s.stats().parseErrors == 0 ? 0 : 1;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const auto parsed = parseArgs(argc, argv);
+    if (!parsed) {
+        ow::log::error("{}", parsed.error());
         return usage();
     }
+    const Args& a = *parsed;
     if (a.user.empty()) return usage();
 
     const char* home = std::getenv("HOME");
@@ -109,59 +181,7 @@ int main(int argc, char** argv) {
         }
         std::println("created character '{}'", a.create);
     }
-    auto characters = (*session)->characters();
-    if (!characters) {
-        ow::log::error("{}", characters.error());
-        return 1;
-    }
-    std::println("{} character(s):", characters->size());
-    for (const auto& c : *characters) {
-        std::println("  {:<12} guid={:#x} level {} race {} class {} map {} zone {} ({:.1f}, {:.1f}, {:.1f})", c.name,
-                     c.guid, c.level, c.race, c.cls, c.map, c.zone, c.x, c.y, c.z);
-        std::string worn;
-        for (std::size_t slot = 0; slot < 19; ++slot)
-            if (c.equipment[slot].displayId != 0) worn += std::format(" {}:{}", slot, c.equipment[slot].displayId);
-        if (!worn.empty()) std::println("    wears (slot:display){}", worn);
-    }
+    if (!listCharacters(**session)) return 1;
     if (a.enter.empty()) return 0;
-
-    auto& s = **session;
-    if (auto entered = s.enterWorld(a.enter); !entered) {
-        ow::log::error("{}", entered.error());
-        return 1;
-    }
-    const auto start = std::chrono::steady_clock::now();
-    if (!a.quiet) {
-        s.setPacketObserver([&](const ow::net::WorldPacket& p) {
-            const auto t = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-            std::println("{:>8.3f}s S>C {:<40} {:>6} bytes", t, opcodeName(opNames, p.opcode), p.payload.size());
-        });
-    }
-    const auto deadline = start + std::chrono::seconds(a.seconds);
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (!s.update()) {
-            ow::log::error("disconnected: {}", s.disconnectReason());
-            return 1;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    s.logout();
-
-    namespace uf = ow::net::uf;
-    const auto& objects = s.objects();
-    const auto& st = objects.stats();
-    std::println("received {} packets in {} s; {} parse failures", s.stats().received, a.seconds,
-                 s.stats().parseErrors);
-    std::println("objects: {} live ({} created, {} value updates, {} moves, {} destroyed, {} unknown guid)",
-                 objects.size(), st.created, st.updated, st.moved, st.destroyed, st.unknownGuid);
-    std::array<int, 8> byType{};
-    objects.forEach([&](const ow::object::Object& o) { ++byType[std::to_underlying(o.type()) & 7]; });
-    std::println("  items {} containers {} units {} players {} gameobjects {} dynobjects {} corpses {}", byType[1],
-                 byType[2], byType[3], byType[4], byType[5], byType[6], byType[7]);
-    if (const auto* me = objects.find(objects.activePlayer())) {
-        std::println("  me: guid {:#x} level {} health {}/{} at ({:.1f}, {:.1f}, {:.1f}) money {}c", me->guid(),
-                     me->u32(uf::UNIT_FIELD_LEVEL), me->u32(uf::UNIT_FIELD_HEALTH), me->u32(uf::UNIT_FIELD_MAXHEALTH),
-                     me->position().x, me->position().y, me->position().z, me->u32(uf::PLAYER_FIELD_COINAGE));
-    }
-    return s.stats().parseErrors == 0 ? 0 : 1;
+    return playInWorld(**session, a, opNames);
 }
