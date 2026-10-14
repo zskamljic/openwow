@@ -1,4 +1,5 @@
 #include "ow/vfs/filesystem.hpp"
+#include "ow/core/bytes.hpp"
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -80,7 +81,7 @@ public:
         std::vector<std::string> names;
         auto data = read("(listfile)");
         if (!data) return names;
-        std::string_view text(reinterpret_cast<const char*>(data->data()), data->size());
+        const std::string_view text = core::asChars(*data);
         for (auto line : text | std::views::split(std::string_view("\n"))) {
             std::string_view name(line.begin(), line.end());
             while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) name.remove_suffix(1);

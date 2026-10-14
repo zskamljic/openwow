@@ -1,4 +1,5 @@
 #include "ow/gx/renderer.hpp"
+#include "ow/core/file.hpp"
 
 #include "ow/core/log.hpp"
 
@@ -310,7 +311,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
                 row[x * 3 + 1] = p[1];
                 row[x * 3 + 2] = bgr ? p[0] : p[2];
             }
-            out.write(reinterpret_cast<const char*>(row.data()), static_cast<std::streamsize>(row.size()));
+            core::writeBytes(out, row);
         }
         log::info("gx: screenshot written to {}", m_screenshotPath->string());
         m_screenshotPath.reset();

@@ -1,10 +1,11 @@
 #include "ow/formats/png.hpp"
 
+#include "ow/core/file.hpp"
+#include "ow/core/log.hpp"
+
 #include <zlib.h>
 
 #include <array>
-#include <cstring>
-#include <fstream>
 #include <vector>
 
 namespace ow::formats {
@@ -86,10 +87,10 @@ std::expected<void, PngError> writePng(std::span<const std::uint8_t> rgba, std::
     writeChunk(png, "IDAT", compressed, table);
     writeChunk(png, "IEND", {}, table);
 
-    std::ofstream file(out, std::ios::binary);
-    if (!file) return std::unexpected(PngError::WriteFailed);
-    file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
-    if (!file) return std::unexpected(PngError::WriteFailed);
+    if (auto written = core::writeFile(out, png); !written) {
+        log::error("png: {}", written.error());
+        return std::unexpected(PngError::WriteFailed);
+    }
     return {};
 }
 

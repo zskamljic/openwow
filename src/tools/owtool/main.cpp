@@ -18,6 +18,7 @@
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).
 
 #include "ow/core/args.hpp"
+#include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/dbc.hpp"
 #include "ow/net/auth_client.hpp"
@@ -32,7 +33,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
 #include <print>
 #include <string>
 #include <vector>
@@ -73,8 +73,10 @@ int runMpq(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
         if (cmd == "cat") {
             std::fwrite(data->data(), 1, data->size(), stdout);
         } else {
-            std::ofstream out(args[2], std::ios::binary);
-            out.write(reinterpret_cast<const char*>(data->data()), static_cast<std::streamsize>(data->size()));
+            if (auto written = ow::core::writeFile(args[2], *data); !written) {
+                std::println(stderr, "{}", written.error());
+                return 1;
+            }
         }
         return 0;
     }

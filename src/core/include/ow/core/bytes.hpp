@@ -15,6 +15,9 @@
 // read<T>, and a private Reader in net/capture.cpp) plus three copies of readVec3. The
 // "poison + check ok() at the end" contract is the point of ByteReader; keep it.
 //
+// asBytes / asChars view text as bytes and bytes as text: the one place in the tree that
+// reinterprets between the two.
+//
 // Everything is little-endian, matching both the wire formats and Blizzard's files. This is
 // host-native on every platform we build for; the static_assert below says so rather than
 // silently byteswapping.
@@ -35,6 +38,15 @@
 namespace ow::core {
 
 static_assert(std::endian::native == std::endian::little, "byte helpers assume a little-endian host");
+
+// The bytes of `s` (hashing, sending text on the wire).
+[[nodiscard]] inline std::span<const std::uint8_t> asBytes(std::string_view s) noexcept {
+    return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
+}
+// `b` as text (string blocks, listfiles, writing to a char stream).
+[[nodiscard]] inline std::string_view asChars(std::span<const std::uint8_t> b) noexcept {
+    return {reinterpret_cast<const char*>(b.data()), b.size()};
+}
 
 class ByteWriter {
 public:

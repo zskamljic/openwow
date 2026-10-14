@@ -3,6 +3,8 @@
 
 #include "ow/db/dbc.hpp"
 
+#include "ow/core/bytes.hpp"
+
 #include <cstring>
 
 namespace ow::db {
@@ -36,7 +38,8 @@ RecordView DbcFile::record(std::uint32_t i) const noexcept {
 }
 
 std::span<const char> DbcFile::stringBlock() const noexcept {
-    return {reinterpret_cast<const char*>(m_data.data() + m_stringBlockOffset), m_header.stringBlockSize};
+    const auto text = core::asChars(std::span(m_data).subspan(m_stringBlockOffset, m_header.stringBlockSize));
+    return {text.data(), text.size()};
 }
 
 } // namespace ow::db

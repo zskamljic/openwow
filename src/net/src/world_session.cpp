@@ -18,10 +18,6 @@ constexpr std::array<std::uint8_t, 16> kClientToServerSeed = {0xC2, 0xB3, 0x72, 
                                                               0x34, 0x3C, 0x53, 0xEE, 0x2F, 0x43, 0x67, 0xCE};
 constexpr std::size_t kRc4Drop = 1024;
 
-std::span<const std::uint8_t> bytesOf(std::string_view s) {
-    return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
-}
-
 std::expected<std::pair<std::string, std::uint16_t>, std::string> splitAddress(const std::string& address) {
     const auto colon = address.rfind(':');
     if (colon == std::string::npos) return std::unexpected(std::format("bad realm address '{}'", address));
@@ -156,7 +152,7 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     std::array<std::uint8_t, 4> clientSeed{};
     if (auto r = randomBytes(clientSeed); !r) return std::unexpected(std::format("world: client seed: {}", r.error()));
     const std::array<std::uint8_t, 4> zero{};
-    auto digest = sha1({bytesOf(account), zero, clientSeed, *serverSeed, key});
+    auto digest = sha1({core::asBytes(account), zero, clientSeed, *serverSeed, key});
     if (!digest) return std::unexpected(std::format("world: auth digest: {}", digest.error()));
 
     core::ByteWriter auth;

@@ -1,4 +1,5 @@
 #include "ow/net/capture.hpp"
+#include "ow/core/file.hpp"
 
 #include "ow/core/bytes.hpp"
 
@@ -97,7 +98,7 @@ std::expected<CaptureFileWriter, std::string> CaptureFileWriter::create(const st
     header.build = build;
     header.startUnixTime = static_cast<std::uint32_t>(std::time(nullptr));
     const auto bytes = serializeCapture(header);
-    impl->out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    core::writeBytes(impl->out, bytes);
     impl->out.flush();
     return CaptureFileWriter(std::move(impl));
 }
@@ -113,7 +114,7 @@ void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::s
     record.put(static_cast<std::uint32_t>(payload.size()));
     record.bytes(payload);
     const auto& bytes = record.data();
-    m_impl->out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    core::writeBytes(m_impl->out, bytes);
     m_impl->out.flush();
 }
 

@@ -47,7 +47,7 @@ inline std::vector<std::string> splitStrings(std::span<const std::uint8_t> d) {
     std::size_t start = 0;
     for (std::size_t i = 0; i < d.size(); ++i) {
         if (d[i] == 0) {
-            if (i > start) out.emplace_back(reinterpret_cast<const char*>(d.data() + start), i - start);
+            if (i > start) out.emplace_back(core::asChars(d.subspan(start, i - start)));
             start = i + 1;
         }
     }
@@ -57,8 +57,8 @@ inline std::vector<std::string> splitStrings(std::span<const std::uint8_t> d) {
 // Null-terminated string at `offset` inside a string block (MOTX, MODN, ...).
 inline std::string stringAt(std::span<const std::uint8_t> block, std::size_t offset) {
     if (offset >= block.size()) return {};
-    const auto* begin = reinterpret_cast<const char*>(block.data() + offset);
-    return std::string(begin, ::strnlen(begin, block.size() - offset));
+    const auto rest = core::asChars(block.subspan(offset));
+    return std::string(rest.substr(0, rest.find('\0')));
 }
 
 } // namespace chunks_detail
