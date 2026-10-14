@@ -34,6 +34,8 @@ Implementation: `src/world/src/lighting.cpp` (light selection and keyframes), `s
   weighted sum the Northshire road (Azeroth_32_48, chunks (3,12)/(3,13): dirt 15 + cobble 8 on one side, cobble
   15 + dirt 8 on the other) showed all-dirt next to all-cobble along a straight line.
   (An even earlier openwow version did use `mix()`; T-0039 replaced it and is where the seam came from.)
+  Checked against the original client at the same spot (2026-10-14): continuous road, same layout as ours; its
+  colours are warmer and more saturated, which is a separate gap (MCCV vertex colours and specular, T-0103).
 - Shadows dim the result to about 70%: the client's shader does `0.7 + 0.3 × light` from the shadow channel.
 - Lighting is clamped to 1 per channel (D3D9 fixed function); without the clamp, direct #ff8800 + ambient overexposes.
 
