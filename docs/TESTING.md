@@ -97,12 +97,23 @@ build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --serve
     # estimated position. --autorun/--autojump [--autorun-delay S] and --capture FILE.owpk for automation.
 ```
 
-Test accounts: `openwow`/`openwow` (GM 3, character **Owbot**) and `owtest`/`owtest` (character **Owtwo**,
-human warrior, made with `owbot --create`). Two accounts let the original client watch `openwow`: log the
+Test accounts: `openwow`/`openwow` (GM 3, characters **Owbot**, a rogue, and **Owshield**, a human warrior with the
+starting sword and shield) and `owtest`/`owtest` (character **Owtwo**, human warrior, made with `owbot --create`). Two accounts let the original client watch `openwow`: log the
 original in as Owbot (see below), put both characters together with `tools/server.sh cmd "tele name <char>
 NorthshireValley"` (works offline too), then compare what each side draws and what the original's capture
 received (`MSG_MOVE_*` with Owtwo's GUID 0x3EB). Drive the original's own movement with
 `tools/orig-lua.sh 'MoveForwardStart()'` etc. (docs/protocol/movement.md).
+
+**Seeing another player online** (T-0087): keep one character in the world headless and look at it from
+openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north, and
+`tele name Owshield NorthshireValley` puts Owshield about 32 yards ahead of it (both work offline); then
+`owbot --user openwow --pass openwow --enter Owshield --seconds 120 &`, and
+`openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
+road, left of centre: crop and enlarge it. The window is clamped to the screen size.
+
+**`authserver` exits right after `start` with "No valid realms specified"** when it starts before the
+worldserver has marked the realm online (seen 2026-10-14; `realmlist.flag` was already 0 afterwards). Run
+`tools/server.sh start` again once port 8085 is open: it starts only what isn't running.
 
 On exit openwow asks for a logout, but outside rest areas that is a 20 s countdown it doesn't wait for, and
 AzerothCore keeps a disconnected character in the world for a while (docs/re/server-quirks.md); logging in

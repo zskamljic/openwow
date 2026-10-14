@@ -44,7 +44,7 @@ The original client is our **specification**. We use it in two ways:
 | script | `src/script` | Lua 5.1 (WoW-patched) VM, Lua API bindings, events, taint/secure | `FrameScript_*` |
 | audio | `src/audio` | sound kits, music, ambience, 3D positional mixing | `SI3` (FMOD wrapper) |
 | game | `src/game` | spells, movement, camera, input bindings, combat log, chat … | `CGGameUI`, `CGPlayer_C`, `Spell_C`, … |
-| app | `src/app` | the `openwow` executable: glue screens → world | `ClientServices`, `CGlueMgr` |
+| app | `src/app` | the `openwow` executable: glue screens → world; its testable parts (`ow::app::LookResolver`: what an object in the object manager looks like) are the `ow_app` library | `ClientServices`, `CGlueMgr` |
 | tools | `src/tools` | `owtool` and other developer tools | |
 
 Each module is a static library `ow_<module>`, alias `ow::<module>`, with public headers in
