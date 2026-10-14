@@ -17,6 +17,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <expected>
 #include <memory>
 #include <optional>
 #include <span>
@@ -46,8 +47,11 @@ constexpr std::uint64_t wmoDoodadOwner(std::uint32_t wmoUniqueId) { return (std:
 
 class M2Renderer {
 public:
-    M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
-               const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat);
+    // The per-frame bone buffers allocate GPU memory and can fail, so the renderer has a factory and
+    // no public constructor (docs/ARCHITECTURE.md, error policy).
+    [[nodiscard]] static std::expected<std::unique_ptr<M2Renderer>, std::string>
+    create(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures, const FrameUniforms& uniforms,
+           vk::Format colorFormat, vk::Format depthFormat);
     ~M2Renderer();
 
     void addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader);
@@ -122,6 +126,10 @@ private:
         gx::Buffer buffer;
         vk::raii::DescriptorSet set{nullptr};
     };
+    M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
+               const FrameUniforms& uniforms);
+    // Creates the bone buffers and the pipelines; called once by create().
+    std::expected<void, std::string> init(vk::Format colorFormat, vk::Format depthFormat);
     Model* model(const std::string& path, gx::Uploader& uploader);
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
     // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.

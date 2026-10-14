@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <format>
+#include <utility>
 
 namespace ow::world {
 namespace {
@@ -112,9 +114,22 @@ struct M2Renderer::Model {
     }
 };
 
+// Defined here, not in the header: Model is only forward-declared there, and a constructor needs the
+// member's destructor (for unwinding), which needs the complete type.
 M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
-                       const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat)
-    : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms) {
+                       const FrameUniforms& uniforms)
+    : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms) {}
+
+std::expected<std::unique_ptr<M2Renderer>, std::string>
+M2Renderer::create(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
+                   const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat) {
+    auto renderer = std::unique_ptr<M2Renderer>(new M2Renderer(device, fs, textures, uniforms));
+    if (auto ok = renderer->init(colorFormat, depthFormat); !ok) return std::unexpected(std::move(ok.error()));
+    return renderer;
+}
+
+std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Format depthFormat) {
+    const auto& device = m_device;
     const vk::PushConstantRange push{.stageFlags =
                                          vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
@@ -132,10 +147,7 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
         BoneFrame f;
         auto boneBuf = gx::Buffer::create(device, kMaxBoneMatrices * sizeof(glm::mat4),
                                           vk::BufferUsageFlagBits::eStorageBuffer, true);
-        if (!boneBuf) {
-            log::error("m2: bone buffer allocation failed: {}", boneBuf.error());
-            return;
-        }
+        if (!boneBuf) return std::unexpected(std::format("bone buffer (frame {}): {}", i, boneBuf.error()));
         f.buffer = std::move(*boneBuf);
         const vk::DescriptorSetLayout layout = *m_boneLayout;
         f.set = std::move(vk::raii::DescriptorSets(
@@ -174,6 +186,7 @@ M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, Text
                                                               .depthFormat = depthFormat,
                                                               .blend = kinds[i]});
     }
+    return {};
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.

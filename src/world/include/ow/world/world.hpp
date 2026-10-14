@@ -58,7 +58,9 @@ struct SceneUniformData {
 
 class FrameUniforms {
 public:
-    explicit FrameUniforms(const gx::Device& device);
+    // One uniform buffer per frame in flight: allocation can fail, so the class has a factory and
+    // no public constructor (docs/ARCHITECTURE.md, error policy).
+    [[nodiscard]] static std::expected<std::unique_ptr<FrameUniforms>, std::string> create(const gx::Device& device);
     ~FrameUniforms();
     void update(std::uint32_t frameSlot, const SceneUniformData& data);
     vk::DescriptorSetLayout layout() const { return *m_layout; }
@@ -69,6 +71,7 @@ private:
         gx::Buffer buffer;
         vk::raii::DescriptorSet set{nullptr};
     };
+    explicit FrameUniforms(const gx::Device& device) : m_device(device) {}
     const gx::Device& m_device;
     vk::raii::DescriptorSetLayout m_layout{nullptr};
     vk::raii::DescriptorPool m_pool{nullptr};
@@ -77,10 +80,14 @@ private:
 
 class World {
 public:
-    // `randomTable` drives ground clutter placement (core::loadRandomTable, or the fallback).
-    // `db` provides the DBC tables (lighting, liquids, ground effects, characters) and must outlive the World.
-    World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
-          vk::Format depthFormat, const core::RandomTable& randomTable = core::fallbackRandomTable());
+    // Factory: the bindless texture table, the scene uniforms and the M2 bone buffers allocate GPU
+    // memory and can fail, so a World either comes into existence complete or not at all (error
+    // policy, docs/ARCHITECTURE.md). `randomTable` drives ground clutter placement
+    // (core::loadRandomTable, or the fallback); `db` provides the DBC tables (lighting, liquids,
+    // ground effects, characters) and must outlive the World.
+    [[nodiscard]] static std::expected<std::unique_ptr<World>, std::string>
+    create(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
+           vk::Format depthFormat, const core::RandomTable& randomTable = core::fallbackRandomTable());
     ~World();
 
     // Opens `mapDirectory` and loads every tile within the stream distance of world (x, y) before
@@ -126,6 +133,11 @@ public:
     float timeOfDay = 0.5f;
 
 private:
+    // Builds everything downstream of the three fallible GPU resources, which create() has already
+    // made: from here on the renderers only create pipelines (Vulkan errors are caught in the app).
+    World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
+          vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
+          std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s);
     struct Streamer;
     struct ChunkHeights {
         std::array<float, 3> position;
@@ -143,8 +155,8 @@ private:
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
-    TextureCache m_textures;
-    FrameUniforms m_uniforms;
+    std::unique_ptr<TextureCache> m_textures;
+    std::unique_ptr<FrameUniforms> m_uniforms;
     std::unique_ptr<LightSystem> m_lights;
     std::uint32_t m_mapId = 0;
     std::unique_ptr<SkyRenderer> m_sky;

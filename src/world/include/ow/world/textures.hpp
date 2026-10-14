@@ -9,6 +9,7 @@
 #include "ow/gx/resources.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <string>
@@ -34,7 +35,11 @@ public:
     static constexpr std::uint32_t kSlots = 4096;
     static constexpr std::uint32_t kFallbackSlot = 0; // 1x1 magenta: missing or broken textures
 
-    TextureCache(const gx::Device& device, const vfs::FileSystem& fs);
+    // The fallback image in slot 0 is allocated and uploaded here, so a cache either exists with a
+    // usable slot 0 or does not exist at all. The constructor this replaces logged and returned,
+    // leaving the fallback that every lookup relies on unwritten (docs/ARCHITECTURE.md, error policy).
+    [[nodiscard]] static std::expected<std::unique_ptr<TextureCache>, std::string> create(const gx::Device& device,
+                                                                                          const vfs::FileSystem& fs);
     ~TextureCache();
 
     // Slot of the texture at `path` with `mode` addressing, loading it on first use. Uploads are
@@ -51,6 +56,7 @@ public:
     std::size_t textureCount() const { return m_images.size(); }
 
 private:
+    TextureCache(const gx::Device& device, const vfs::FileSystem& fs) : m_device(device), m_fs(fs) {}
     std::uint32_t addSlot(const gx::Image& image, SamplerMode mode);
     const gx::Image* load(const std::string& key, gx::Uploader& uploader);
     std::uint32_t slotFor(const std::string& key, const gx::Image* image, SamplerMode mode);

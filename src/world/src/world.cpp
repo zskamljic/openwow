@@ -22,40 +22,54 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <format>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stop_token>
+#include <string_view>
 #include <thread>
 #include <unordered_set>
 
 namespace ow::world {
 
+namespace {
+// Test seam for the error policy: OW_FORCE_WORLD_FAILURE=<stage> (textures, uniforms or m2) makes
+// World::create fail at that stage without allocating GPU memory, so the path from a failed factory
+// through Scene::load's report to the app's clean exit can be exercised on any machine, including
+// one with plenty of VRAM. Documented in docs/TESTING.md; unset in normal use.
+std::optional<std::string> testForcedFailure(std::string_view stage) {
+    const char* wanted = std::getenv("OW_FORCE_WORLD_FAILURE");
+    if (wanted == nullptr || *wanted == '\0' || std::string_view(wanted) != stage) return std::nullopt;
+    return std::format("forced failure at '{}' (OW_FORCE_WORLD_FAILURE)", stage);
+}
+} // namespace
+
 // --- FrameUniforms ------------------------------------------------------------------
 
-FrameUniforms::FrameUniforms(const gx::Device& device) : m_device(device) {
+std::expected<std::unique_ptr<FrameUniforms>, std::string> FrameUniforms::create(const gx::Device& device) {
+    auto uniforms = std::unique_ptr<FrameUniforms>(new FrameUniforms(device));
     const auto& dev = device.device();
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eUniformBuffer, 1,
                                                  vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment};
-    m_layout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
+    uniforms->m_layout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
     const vk::DescriptorPoolSize size{vk::DescriptorType::eUniformBuffer, gx::Renderer::kFramesInFlight};
-    m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                            .maxSets = gx::Renderer::kFramesInFlight,
-                                            .poolSizeCount = 1,
-                                            .pPoolSizes = &size});
+    uniforms->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                      .maxSets = gx::Renderer::kFramesInFlight,
+                                                      .poolSizeCount = 1,
+                                                      .pPoolSizes = &size});
     for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
         Frame f;
         auto uniform =
             gx::Buffer::create(device, sizeof(SceneUniformData), vk::BufferUsageFlagBits::eUniformBuffer, true);
-        if (!uniform) {
-            log::error("world: frame uniform buffer allocation failed: {}", uniform.error());
-            return;
-        }
+        if (!uniform) return std::unexpected(std::format("frame {} uniform buffer: {}", i, uniform.error()));
         f.buffer = std::move(*uniform);
-        const vk::DescriptorSetLayout layout = *m_layout;
+        const vk::DescriptorSetLayout layout = *uniforms->m_layout;
         f.set = std::move(vk::raii::DescriptorSets(
-            dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
+            dev, {.descriptorPool = *uniforms->m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
         const vk::DescriptorBufferInfo info{f.buffer.handle(), 0, sizeof(SceneUniformData)};
         dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *f.set,
                                                         .dstBinding = 0,
@@ -63,8 +77,9 @@ FrameUniforms::FrameUniforms(const gx::Device& device) : m_device(device) {
                                                         .descriptorType = vk::DescriptorType::eUniformBuffer,
                                                         .pBufferInfo = &info},
                                  {});
-        m_frames.push_back(std::move(f));
+        uniforms->m_frames.push_back(std::move(f));
     }
+    return uniforms;
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
@@ -78,24 +93,42 @@ void FrameUniforms::update(std::uint32_t frameSlot, const SceneUniformData& data
 
 // --- World ----------------------------------------------------------------------------
 
+std::expected<std::unique_ptr<World>, std::string> World::create(const gx::Device& device, const vfs::FileSystem& fs,
+                                                                 const db::Database& db, vk::Format colorFormat,
+                                                                 vk::Format depthFormat,
+                                                                 const core::RandomTable& randomTable) {
+    if (auto forced = testForcedFailure("textures")) return std::unexpected(std::format("texture cache: {}", *forced));
+    auto textures = TextureCache::create(device, fs);
+    if (!textures) return std::unexpected(std::format("texture cache: {}", textures.error()));
+    if (auto forced = testForcedFailure("uniforms")) return std::unexpected(std::format("frame uniforms: {}", *forced));
+    auto uniforms = FrameUniforms::create(device);
+    if (!uniforms) return std::unexpected(std::format("frame uniforms: {}", uniforms.error()));
+    if (auto forced = testForcedFailure("m2")) return std::unexpected(std::format("m2: {}", *forced));
+    auto m2s = M2Renderer::create(device, fs, **textures, **uniforms, colorFormat, depthFormat);
+    if (!m2s) return std::unexpected(std::format("m2: {}", m2s.error()));
+    return std::unique_ptr<World>(new World(device, fs, db, colorFormat, depthFormat, randomTable, std::move(*textures),
+                                            std::move(*uniforms), std::move(*m2s)));
+}
+
 World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
-             vk::Format depthFormat, const core::RandomTable& randomTable)
-    : m_device(device), m_fs(fs), m_textures(device, fs), m_uniforms(device) {
+             vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
+             std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s)
+    : m_device(device), m_fs(fs), m_textures(std::move(textures)), m_uniforms(std::move(uniforms)),
+      m_m2s(std::move(m2s)) {
     if (auto lights = LightSystem::load(db))
         m_lights = std::make_unique<LightSystem>(std::move(*lights));
     else
         log::warn("world: {}; using fallback lighting", lights.error());
-    m_sky = std::make_unique<SkyRenderer>(device, m_uniforms, colorFormat, depthFormat);
-    m_terrain = std::make_unique<TerrainRenderer>(device, m_textures, m_uniforms, colorFormat, depthFormat);
-    m_wmos = std::make_unique<WmoRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
-    m_m2s = std::make_unique<M2Renderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat);
+    m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, colorFormat, depthFormat);
+    m_terrain = std::make_unique<TerrainRenderer>(device, *m_textures, *m_uniforms, colorFormat, depthFormat);
+    m_wmos = std::make_unique<WmoRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat);
     if (auto effects = GroundEffects::load(db))
-        m_details = std::make_unique<DetailDoodadRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
-                                                           std::move(*effects), randomTable);
+        m_details = std::make_unique<DetailDoodadRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat,
+                                                           depthFormat, std::move(*effects), randomTable);
     else
         log::warn("world: {}; no ground clutter", effects.error());
     if (auto types = LiquidTypes::load(db))
-        m_liquids = std::make_unique<LiquidRenderer>(device, fs, m_textures, m_uniforms, colorFormat, depthFormat,
+        m_liquids = std::make_unique<LiquidRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat,
                                                      std::move(*types));
     else
         log::warn("world: {}; no liquids", types.error());
@@ -263,13 +296,13 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     }
     log::info("world: loaded {} tiles of {} around ({:.1f}, {:.1f}): {} WMOs, {} doodads ({} models), {} textures",
               m_tiles.size(), mapDirectory, x, y, m_wmos->instanceCount(), m_m2s->instanceCount(), m_m2s->modelCount(),
-              m_textures.textureCount());
+              m_textures->textureCount());
     return m_tiles.size();
 }
 
 std::uint32_t World::addUnit(const CharacterLook& look) {
     gx::Uploader uploader(m_device);
-    auto appearance = std::make_shared<ModelAppearance>(realizeLook(look, m_fs, m_textures, uploader));
+    auto appearance = std::make_shared<ModelAppearance>(realizeLook(look, m_fs, *m_textures, uploader));
     const auto id = m_m2s->addUnit(look.model, std::move(appearance), uploader);
     if (id != 0) {
         m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
@@ -277,7 +310,7 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
             auto skin = std::make_shared<ModelAppearance>();
             if (!item.texture.empty())
                 skin->textures[static_cast<std::size_t>(TextureType::ObjectSkin)] =
-                    m_textures.slot(item.texture, uploader);
+                    m_textures->slot(item.texture, uploader);
             if (m_m2s->attachUnit(id, item.attachment, item.model, std::move(skin), uploader) == 0)
                 log::debug("world: {} not attached (point {})", item.model, item.attachment);
         }
@@ -519,7 +552,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         u.sunColor = u.fogColor;
         u.sunHaloColor = glm::vec4(0.0f);
     }
-    m_uniforms.update(frame.frameSlot, u);
+    m_uniforms->update(frame.frameSlot, u);
 
     m_sky->draw(frame);
     if (outdoor) m_terrain->draw(frame, camera);

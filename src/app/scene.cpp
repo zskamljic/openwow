@@ -26,8 +26,13 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
             m_randomTable = core::fallbackRandomTable();
         }
     }
-    m_world = std::make_unique<world::World>(m_renderer.device(), m_fs, m_db, m_renderer.colorFormat(),
-                                             gx::Renderer::kDepthFormat, *m_randomTable);
+    auto world = world::World::create(m_renderer.device(), m_fs, m_db, m_renderer.colorFormat(),
+                                      gx::Renderer::kDepthFormat, *m_randomTable);
+    if (!world) {
+        log::error("{}", world.error());
+        return false;
+    }
+    m_world = std::move(*world);
     m_world->timeOfDay = m_options.timeOfDay;
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
                               m_options.groundDistance);

@@ -8,6 +8,7 @@
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
+#include <format>
 
 namespace ow::world {
 namespace {
@@ -25,21 +26,24 @@ vk::Format bcFormat(const formats::BlpFile& blp) {
 
 } // namespace
 
-TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) : m_device(device), m_fs(fs) {
+std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(const gx::Device& device,
+                                                                               const vfs::FileSystem& fs) {
+    auto cache = std::unique_ptr<TextureCache>(new TextureCache(device, fs));
     const auto& dev = device.device();
     const bool aniso = device.physicalDevice().getFeatures().samplerAnisotropy;
-    for (std::size_t m = 0; m < m_samplers.size(); ++m) {
+    for (std::size_t m = 0; m < cache->m_samplers.size(); ++m) {
         const auto u = (m & 1) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
         const auto v = (m & 2) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
-        m_samplers[m] = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
-                                                                     .minFilter = vk::Filter::eLinear,
-                                                                     .mipmapMode = vk::SamplerMipmapMode::eLinear,
-                                                                     .addressModeU = u,
-                                                                     .addressModeV = v,
-                                                                     .addressModeW = vk::SamplerAddressMode::eRepeat,
-                                                                     .anisotropyEnable = aniso,
-                                                                     .maxAnisotropy = aniso ? 16.0f : 1.0f,
-                                                                     .maxLod = vk::LodClampNone});
+        cache->m_samplers[m] =
+            vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
+                                                         .minFilter = vk::Filter::eLinear,
+                                                         .mipmapMode = vk::SamplerMipmapMode::eLinear,
+                                                         .addressModeU = u,
+                                                         .addressModeV = v,
+                                                         .addressModeW = vk::SamplerAddressMode::eRepeat,
+                                                         .anisotropyEnable = aniso,
+                                                         .maxAnisotropy = aniso ? 16.0f : 1.0f,
+                                                         .maxLod = vk::LodClampNone});
     }
 
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, kSlots,
@@ -47,35 +51,34 @@ TextureCache::TextureCache(const gx::Device& device, const vfs::FileSystem& fs) 
     const vk::DescriptorBindingFlags bindingFlags =
         vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind;
     const vk::DescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{.bindingCount = 1, .pBindingFlags = &bindingFlags};
-    m_layout = vk::raii::DescriptorSetLayout(dev, {.pNext = &flagsInfo,
-                                                   .flags = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
-                                                   .bindingCount = 1,
-                                                   .pBindings = &binding});
+    cache->m_layout =
+        vk::raii::DescriptorSetLayout(dev, {.pNext = &flagsInfo,
+                                            .flags = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
+                                            .bindingCount = 1,
+                                            .pBindings = &binding});
     const vk::DescriptorPoolSize size{vk::DescriptorType::eCombinedImageSampler, kSlots};
-    m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind |
-                                                     vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                            .maxSets = 1,
-                                            .poolSizeCount = 1,
-                                            .pPoolSizes = &size});
-    const vk::DescriptorSetLayout layout = *m_layout;
-    m_set = std::move(
-        vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
+    cache->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind |
+                                                            vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                   .maxSets = 1,
+                                                   .poolSizeCount = 1,
+                                                   .pPoolSizes = &size});
+    const vk::DescriptorSetLayout layout = *cache->m_layout;
+    cache->m_set = std::move(vk::raii::DescriptorSets(
+        dev, {.descriptorPool = *cache->m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
 
     // Slot 0: 1x1 magenta fallback (uploaded synchronously so slot 0 is always valid).
     auto fallback = gx::Image::create(device, gx::ImageDesc{.format = vk::Format::eR8G8B8A8Unorm});
-    if (!fallback) {
-        log::error("texture: fallback image allocation failed: {}", fallback.error());
-        return;
-    }
+    if (!fallback) return std::unexpected(std::format("fallback image: {}", fallback.error()));
     auto fallbackOwned = std::make_unique<gx::Image>(std::move(*fallback));
     gx::Uploader uploader(device);
     static constexpr std::uint8_t magenta[4] = {255, 0, 255, 255};
     const gx::Uploader::Region region{0, 0, 0, 4};
     uploader.upload(*fallbackOwned, magenta, std::span(&region, 1));
-    if (!uploader.ok()) log::error("texture: fallback upload failed: {}", uploader.error());
+    if (!uploader.ok()) return std::unexpected(std::format("fallback upload: {}", uploader.error()));
     uploader.flush();
-    addSlot(*fallbackOwned, SamplerMode::Repeat);
-    m_images.emplace("", std::move(fallbackOwned));
+    cache->addSlot(*fallbackOwned, SamplerMode::Repeat);
+    cache->m_images.emplace("", std::move(fallbackOwned));
+    return cache;
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
