@@ -73,8 +73,8 @@
 #define dummynode		(&dummynode_)
 
 static const Node dummynode_ = {
-  {{NULL}, LUA_TNIL},  /* value */
-  {{{NULL}, LUA_TNIL, NULL}}  /* key */
+  {{NULL}, LUA_TNIL},  /* value; (openwow: the taint word defaults to 0 = secure) */
+  {{{NULL}, LUA_TNIL, 0, NULL}}  /* key; (openwow: 0 is the taint, between tt and next) */
 };
 
 
@@ -423,6 +423,7 @@ static TValue *newkey (lua_State *L, Table *t, const TValue *key) {
     }
   }
   gkey(mp)->value = key->value; gkey(mp)->tt = key->tt;
+  gkey(mp)->ow_taint = 0;  /* openwow: only values carry taint, never keys (lobject.h, T-0083) */
   luaC_barriert(L, t, key);
   lua_assert(ttisnil(gval(mp)));
   return gval(mp);

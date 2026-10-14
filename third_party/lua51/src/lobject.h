@@ -66,9 +66,23 @@ typedef union {
 
 /*
 ** Tagged Values
+**
+** openwow: Wow.exe carries a taint source next to every value - a word at offset 0xC of its
+** 16-byte TValue (value, then tt, then the taint), which is why the copy rule below shows up
+** inlined in the client's decompiled VM. 0 means "secure"; anything else names the source of the
+** taint, and issecurevariable() hands that name back to Lua.
+**
+** We store the same word as a small integer id (ow_taint.c keeps the id -> name table), which
+** also keeps a 64-bit TValue at 16 bytes: the field lands in the padding that stock Lua 5.1
+** already has after `tt`. The client's 32-bit build is 12 bytes + the same word = 16.
+**
+** This is the ONE deliberate deviation from upstream lua-5.1.5 in this directory: a per-value
+** field cannot be added from outside the struct. Keep it to this block and to the OW_TAINT_*
+** lines in the setters below, so a re-vendor stays a mechanical re-apply. Everything else of ours
+** lives in the ow_*.c files. See docs/re/lua.md and T-0083.
 */
 
-#define TValuefields	Value value; int tt
+#define TValuefields	Value value; int tt; int ow_taint
 
 typedef struct lua_TValue {
   TValuefields;
@@ -113,47 +127,100 @@ typedef struct lua_TValue {
   ((ttype(obj) == (obj)->value.gc->gch.tt) && !isdead(g, (obj)->value.gc)))
 
 
-/* Macros to set values */
-#define setnilvalue(obj) ((obj)->tt=LUA_TNIL)
+/*
+** openwow: the two pieces of taint state the value copies below need (docs/re/lua.md).
+**
+** `ow_taint_current` is the current context's taint id (0 = secure) - Wow.exe's DAT_00d4139c.
+** `ow_taint_section` is the nesting depth of the taint-tracking sections (the client's
+** DAT_00d413a0): FrameScript_Execute brackets every script with it, the secure helpers bump it
+** around a lookup or a call, and outside a section the value -> context direction is off. The
+** client also has a second flag, DAT_00d413a4, that suppresses the value -> context direction
+** while the VM shuffles values; we do not model it (it was not observable from the API).
+**
+** The rule, read off the client's own copy sites (lua_insert, lua_remove, ...):
+**
+**   copying an untainted value in  -> the target takes the *current* context's taint
+**   copying a tainted value        -> the target keeps it, and (in a section) the context
+**                                     becomes tainted as well
+**
+** That first direction is what makes a value read out of a table in a tainted context tainted,
+** and the second is what makes issecurevariable() able to *see* a stored value's taint: it zeroes
+** the context, does the lookup, and reads the context back.
+**
+** Known divergence from the client: writing a bare constant (`x = 1`) into a table while the
+** context is tainted leaves that value secure in Wow.exe but tainted here - their constant-load
+** path does not run the rule, and a value copy cannot tell a constant from a read. Ours is the
+** conservative direction (more taint, never less). Measured, recorded in docs/re/lua.md.
+*/
+extern int ow_taint_current;
+extern int ow_taint_section;
+
+#define OW_TAINT_COPY(o1, o2) \
+  { int i_ot=(o2)->ow_taint; \
+    (o1)->ow_taint = i_ot ? i_ot : ow_taint_current; \
+    if (i_ot && ow_taint_section) ow_taint_current = i_ot; }
+
+/* A value that is being created from nothing (pushnil, a new table, a C return, ...) is as
+** tainted as the context that created it. */
+#define OW_TAINT_NEW(o1) ((o1)->ow_taint = ow_taint_current)
+
+
+/* Macros to set values.
+** openwow: upstream's setnilvalue is an *expression* and is used as an unbraced if/while body
+** (ldebug.c, lcode.c), so it has to stay one - but it must also evaluate its argument exactly
+** once, because three call sites pass `L->top++` or `&f->k[oldsize++]`. A macro that mentions its
+** argument twice (the obvious comma expression) increments those twice and leaves uninitialised
+** constant slots behind for the GC to trip over. Hence a function.
+**
+** It takes a void* because ltable.c passes the node key, an anonymous struct whose first fields
+** are TValuefields (upstream's macro writes through whatever pointer it is given). */
+static inline void ow_setnilvalue(void *p)
+{
+  TValue *o = (TValue *)p;
+  o->tt = LUA_TNIL;
+  OW_TAINT_NEW(o);
+}
+
+#define setnilvalue(obj)	ow_setnilvalue(obj)
 
 #define setnvalue(obj,x) \
-  { TValue *i_o=(obj); i_o->value.n=(x); i_o->tt=LUA_TNUMBER; }
+  { TValue *i_o=(obj); i_o->value.n=(x); i_o->tt=LUA_TNUMBER; OW_TAINT_NEW(i_o); }
 
 #define setpvalue(obj,x) \
-  { TValue *i_o=(obj); i_o->value.p=(x); i_o->tt=LUA_TLIGHTUSERDATA; }
+  { TValue *i_o=(obj); i_o->value.p=(x); i_o->tt=LUA_TLIGHTUSERDATA; OW_TAINT_NEW(i_o); }
 
 #define setbvalue(obj,x) \
-  { TValue *i_o=(obj); i_o->value.b=(x); i_o->tt=LUA_TBOOLEAN; }
+  { TValue *i_o=(obj); i_o->value.b=(x); i_o->tt=LUA_TBOOLEAN; OW_TAINT_NEW(i_o); }
 
 #define setsvalue(L,obj,x) \
   { TValue *i_o=(obj); \
     i_o->value.gc=cast(GCObject *, (x)); i_o->tt=LUA_TSTRING; \
-    checkliveness(G(L),i_o); }
+    checkliveness(G(L),i_o); OW_TAINT_NEW(i_o); }
 
 #define setuvalue(L,obj,x) \
   { TValue *i_o=(obj); \
     i_o->value.gc=cast(GCObject *, (x)); i_o->tt=LUA_TUSERDATA; \
-    checkliveness(G(L),i_o); }
+    checkliveness(G(L),i_o); OW_TAINT_NEW(i_o); }
 
 #define setthvalue(L,obj,x) \
   { TValue *i_o=(obj); \
     i_o->value.gc=cast(GCObject *, (x)); i_o->tt=LUA_TTHREAD; \
-    checkliveness(G(L),i_o); }
+    checkliveness(G(L),i_o); OW_TAINT_NEW(i_o); }
 
 #define setclvalue(L,obj,x) \
   { TValue *i_o=(obj); \
     i_o->value.gc=cast(GCObject *, (x)); i_o->tt=LUA_TFUNCTION; \
-    checkliveness(G(L),i_o); }
+    checkliveness(G(L),i_o); OW_TAINT_NEW(i_o); }
 
 #define sethvalue(L,obj,x) \
   { TValue *i_o=(obj); \
     i_o->value.gc=cast(GCObject *, (x)); i_o->tt=LUA_TTABLE; \
-    checkliveness(G(L),i_o); }
+    checkliveness(G(L),i_o); OW_TAINT_NEW(i_o); }
 
 #define setptvalue(L,obj,x) \
   { TValue *i_o=(obj); \
     i_o->value.gc=cast(GCObject *, (x)); i_o->tt=LUA_TPROTO; \
-    checkliveness(G(L),i_o); }
+    checkliveness(G(L),i_o); OW_TAINT_NEW(i_o); }
 
 
 
@@ -161,6 +228,7 @@ typedef struct lua_TValue {
 #define setobj(L,obj1,obj2) \
   { const TValue *o2=(obj2); TValue *o1=(obj1); \
     o1->value = o2->value; o1->tt=o2->tt; \
+    OW_TAINT_COPY(o1, o2); \
     checkliveness(G(L),o1); }
 
 

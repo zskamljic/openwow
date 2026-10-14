@@ -9,6 +9,7 @@ add_executable(ow_tests
     lua_test.cpp
     lua_str_test.cpp
     lua_table_test.cpp
+    lua_taint_test.cpp
     cvar_test.cpp
     strings_test.cpp
     bytes_test.cpp
