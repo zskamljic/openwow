@@ -33,6 +33,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <optional>
 #include <print>
 #include <string>
 #include <vector>
@@ -261,167 +263,131 @@ std::string normalizeDbcPath(std::string_view name) {
     return path;
 }
 
-int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.empty()) return usage();
-    const auto& cmd = args[0];
-
-    if (cmd == "headers") {
-        std::vector<std::string> dbcFiles;
-        fs.list("DBFilesClient\\*.dbc", [&](std::string_view name) { dbcFiles.emplace_back(name); });
-        std::ranges::sort(dbcFiles);
-
-        std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", "Name", "records", "fields", "rec_size", "str_block");
-        std::println("{}", std::string(82, '-'));
-
-        for (const auto& path : dbcFiles) {
-            auto data = fs.read(path);
-            if (!data) {
-                std::println("{:<45} ERROR (read)", path);
-                continue;
-            }
-            auto dbc = ow::db::DbcFile::load(std::move(*data));
-            if (!dbc) {
-                std::string errStr;
-                switch (dbc.error()) {
-                case ow::db::DbcError::TooSmall: errStr = "TooSmall"; break;
-                case ow::db::DbcError::BadMagic: errStr = "BadMagic"; break;
-                case ow::db::DbcError::SizeMismatch: errStr = "SizeMismatch"; break;
-                case ow::db::DbcError::BadStringOffset: errStr = "BadStringOffset"; break;
-                }
-                std::println("{:<45} ERROR ({}) size={}", path, errStr, data ? data->size() : 0);
-                continue;
-            }
-            std::string shortName = path;
-            if (shortName.starts_with("DBFilesClient\\")) {
-                shortName = shortName.substr(14);
-            }
-            std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", shortName, dbc->recordCount(), dbc->fieldCount(),
-                         dbc->recordSize(), dbc->stringBlockSize());
-        }
-        return 0;
+std::string_view dbcErrorName(ow::db::DbcError e) {
+    switch (e) {
+    case ow::db::DbcError::TooSmall: return "TooSmall";
+    case ow::db::DbcError::BadMagic: return "BadMagic";
+    case ow::db::DbcError::SizeMismatch: return "SizeMismatch";
+    case ow::db::DbcError::BadStringOffset: return "BadStringOffset";
     }
+    return "";
+}
 
-    if (cmd == "info" && args.size() == 2) {
-        std::string path = normalizeDbcPath(args[1]);
+int dbcHeaders(const ow::vfs::FileSystem& fs) {
+    std::vector<std::string> dbcFiles;
+    fs.list("DBFilesClient\\*.dbc", [&](std::string_view name) { dbcFiles.emplace_back(name); });
+    std::ranges::sort(dbcFiles);
+
+    std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", "Name", "records", "fields", "rec_size", "str_block");
+    std::println("{}", std::string(82, '-'));
+
+    for (const auto& path : dbcFiles) {
         auto data = fs.read(path);
         if (!data) {
-            ow::log::error("cannot read {}", path);
-            return 1;
-        }
-        std::println("File: {}, size: {} bytes", path, data->size());
-        if (data->size() >= 20) {
-            uint32_t magic, recCount, fCount, rSize, strSize;
-            std::memcpy(&magic, data->data(), 4);
-            std::memcpy(&recCount, data->data() + 4, 4);
-            std::memcpy(&fCount, data->data() + 8, 4);
-            std::memcpy(&rSize, data->data() + 12, 4);
-            std::memcpy(&strSize, data->data() + 16, 4);
-            char magicStr[5] = {0};
-            std::memcpy(magicStr, &magic, 4);
-            std::println("  magic: '{}' (0x{:08x})", magicStr, magic);
-            std::println("  records: {}", recCount);
-            std::println("  fields: {}", fCount);
-            std::println("  record_size: {}", rSize);
-            std::println("  string_block_size: {}", strSize);
-            size_t expected = 20 + static_cast<size_t>(recCount) * rSize + strSize;
-            std::println("  expected total size: {}", expected);
-            std::println("  size delta: {}", static_cast<int64_t>(data->size()) - static_cast<int64_t>(expected));
-        }
-        return 0;
-    }
-
-    if (cmd == "dump" && (args.size() == 2 || (args.size() == 3 && args[2] == "--csv"))) {
-        bool csv = (args.size() == 3 && args[2] == "--csv");
-        std::string path = normalizeDbcPath(args[1]);
-        auto data = fs.read(path);
-        if (!data) {
-            ow::log::error("cannot read {}", path);
-            return 1;
+            std::println("{:<45} ERROR (read)", path);
+            continue;
         }
         auto dbc = ow::db::DbcFile::load(std::move(*data));
         if (!dbc) {
-            ow::log::error("cannot parse DBC {}", path);
-            return 1;
+            std::println("{:<45} ERROR ({}) size={}", path, dbcErrorName(dbc.error()), data ? data->size() : 0);
+            continue;
         }
-
-        const uint32_t recCount = dbc->recordCount();
-        const uint32_t fCount = dbc->fieldCount();
-        const uint32_t rSize = dbc->recordSize();
-
-        if (!csv) {
-            std::println("Loaded {}: {} records, {} fields, {} bytes/record, {} string block", path, recCount, fCount,
-                         rSize, dbc->stringBlockSize());
-        }
-
-        // Check if records are uniformly 4-byte fields
-        const bool uniform32 = (fCount > 0 && rSize == fCount * 4);
-
-        for (uint32_t i = 0; i < recCount; ++i) {
-            auto rec = dbc->record(i);
-            if (csv) {
-                if (uniform32) {
-                    for (uint32_t f = 0; f < fCount; ++f) {
-                        uint32_t val = rec.getUInt32(f * 4);
-                        // Check if it's a valid string in the string block (field 0 is always row ID)
-                        if (f > 0 && val > 0 && val < dbc->stringBlockSize()) {
-                            std::string_view str = rec.getString(f * 4);
-                            bool printable = !str.empty();
-                            for (char c : str) {
-                                if (static_cast<unsigned char>(c) < 32 && c != '\t') {
-                                    printable = false;
-                                    break;
-                                }
-                            }
-                            if (printable) {
-                                if (f > 0) std::print(",");
-                                std::print("\"{}\"", str);
-                                continue;
-                            }
-                        }
-                        if (f > 0) std::print(",");
-                        std::print("{}", val);
-                    }
-                    std::println("");
-                } else {
-                    // Non-uniform: print hex bytes
-                    for (size_t b = 0; b < rec.size(); ++b) {
-                        if (b > 0) std::print(",");
-                        std::print("{:02x}", rec.raw()[b]);
-                    }
-                    std::println("");
-                }
-            } else {
-                std::print("[{:>4}] ", i);
-                if (uniform32) {
-                    for (uint32_t f = 0; f < fCount; ++f) {
-                        uint32_t val = rec.getUInt32(f * 4);
-                        if (f > 0 && val > 0 && val < dbc->stringBlockSize()) {
-                            std::string_view str = rec.getString(f * 4);
-                            bool printable = !str.empty();
-                            for (char c : str) {
-                                if (static_cast<unsigned char>(c) < 32 && c != '\t') {
-                                    printable = false;
-                                    break;
-                                }
-                            }
-                            if (printable) {
-                                std::print(" \"{}\"", str);
-                                continue;
-                            }
-                        }
-                        std::print(" {}", val);
-                    }
-                } else {
-                    for (size_t b = 0; b < rec.size(); ++b) {
-                        std::print(" {:02x}", rec.raw()[b]);
-                    }
-                }
-                std::println("");
-            }
-        }
-        return 0;
+        std::string shortName = path;
+        if (shortName.starts_with("DBFilesClient\\")) shortName = shortName.substr(14);
+        std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", shortName, dbc->recordCount(), dbc->fieldCount(),
+                     dbc->recordSize(), dbc->stringBlockSize());
     }
+    return 0;
+}
 
+int dbcInfo(const ow::vfs::FileSystem& fs, std::string_view name) {
+    const std::string path = normalizeDbcPath(name);
+    auto data = fs.read(path);
+    if (!data) {
+        ow::log::error("cannot read {}", path);
+        return 1;
+    }
+    std::println("File: {}, size: {} bytes", path, data->size());
+    if (data->size() < 20) return 0;
+    uint32_t magic, recCount, fCount, rSize, strSize;
+    std::memcpy(&magic, data->data(), 4);
+    std::memcpy(&recCount, data->data() + 4, 4);
+    std::memcpy(&fCount, data->data() + 8, 4);
+    std::memcpy(&rSize, data->data() + 12, 4);
+    std::memcpy(&strSize, data->data() + 16, 4);
+    char magicStr[5] = {0};
+    std::memcpy(magicStr, &magic, 4);
+    std::println("  magic: '{}' (0x{:08x})", magicStr, magic);
+    std::println("  records: {}", recCount);
+    std::println("  fields: {}", fCount);
+    std::println("  record_size: {}", rSize);
+    std::println("  string_block_size: {}", strSize);
+    size_t expected = 20 + static_cast<size_t>(recCount) * rSize + strSize;
+    std::println("  expected total size: {}", expected);
+    std::println("  size delta: {}", static_cast<int64_t>(data->size()) - static_cast<int64_t>(expected));
+    return 0;
+}
+
+// The dump guesses which 4-byte fields are strings: a value that is a valid offset into the string
+// block pointing at printable text (field 0 is always the row id). T-0094 replaces the guess.
+std::optional<std::string_view> guessedString(const ow::db::RecordView& rec, std::uint32_t field,
+                                              std::uint32_t stringBlockSize) {
+    const uint32_t val = rec.getUInt32(field * 4);
+    if (field == 0 || val == 0 || val >= stringBlockSize) return std::nullopt;
+    const std::string_view str = rec.getString(field * 4);
+    const bool printable = !str.empty() && std::ranges::none_of(str, [](char c) {
+        return static_cast<unsigned char>(c) < 32 && c != '\t';
+    });
+    return printable ? std::optional(str) : std::nullopt;
+}
+
+// One record: CSV (comma-separated, strings quoted) or text (space-prefixed fields after the index).
+void dumpRecord(const ow::db::DbcFile& dbc, uint32_t i, bool csv) {
+    const auto rec = dbc.record(i);
+    const uint32_t fCount = dbc.fieldCount();
+    const bool uniform32 = fCount > 0 && dbc.recordSize() == fCount * 4; // uniformly 4-byte fields
+    if (!csv) std::print("[{:>4}] ", i);
+    const auto separator = [&](std::size_t n) { return csv ? (n > 0 ? "," : "") : " "; };
+    if (uniform32) {
+        for (uint32_t f = 0; f < fCount; ++f) {
+            if (const auto str = guessedString(rec, f, dbc.stringBlockSize()))
+                std::print("{}\"{}\"", separator(f), *str);
+            else
+                std::print("{}{}", separator(f), rec.getUInt32(f * 4));
+        }
+    } else { // non-uniform: hex bytes
+        for (size_t b = 0; b < rec.size(); ++b) std::print("{}{:02x}", separator(b), rec.raw()[b]);
+    }
+    std::println("");
+}
+
+int dbcDump(const ow::vfs::FileSystem& fs, std::string_view name, bool csv) {
+    const std::string path = normalizeDbcPath(name);
+    auto data = fs.read(path);
+    if (!data) {
+        ow::log::error("cannot read {}", path);
+        return 1;
+    }
+    auto dbc = ow::db::DbcFile::load(std::move(*data));
+    if (!dbc) {
+        ow::log::error("cannot parse DBC {}", path);
+        return 1;
+    }
+    if (!csv) {
+        std::println("Loaded {}: {} records, {} fields, {} bytes/record, {} string block", path, dbc->recordCount(),
+                     dbc->fieldCount(), dbc->recordSize(), dbc->stringBlockSize());
+    }
+    for (uint32_t i = 0; i < dbc->recordCount(); ++i) dumpRecord(*dbc, i, csv);
+    return 0;
+}
+
+int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
+    if (args.empty()) return usage();
+    const auto& cmd = args[0];
+    if (cmd == "headers") return dbcHeaders(fs);
+    if (cmd == "info" && args.size() == 2) return dbcInfo(fs, args[1]);
+    if (cmd == "dump" && (args.size() == 2 || (args.size() == 3 && args[2] == "--csv")))
+        return dbcDump(fs, args[1], args.size() == 3);
     return usage();
 }
 
