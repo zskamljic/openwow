@@ -90,7 +90,7 @@ Concretely:
 
 | Case | Rule |
 |---|---|
-| Our own failures (allocation, parse, malformed input) | `std::expected`. A constructor that can fail becomes `static create(...) -> std::expected<Self, std::string>`. |
+| Our own failures (allocation, parse, malformed input) | `std::expected`. A constructor that can fail becomes `static create(...) -> std::expected<Self, std::string>`. **A failing constructor is a factory, never a `log::error` + `return`**: the object would survive half-built and be indexed out of bounds on the next frame (that was T-0086). |
 | Bad command-line or config text | `std::from_chars` via the `ow::core` argument helpers. **Never `std::stoi`/`stof`/`sscanf`/`atoi`**: they throw on bad input, and a typo in `--pos` should print usage, not abort. |
 | Vulkan (`vk::raii::*`, driver errors) | Still throws `vk::SystemError` — the exception carries the full `VkResult` and the alternative is a checked result at every Vulkan call, which is a far larger and riskier change. Caught at the **documented boundaries** below. |
 | Unrecoverable | `std::abort` with a message is better than unwinding through a frame. Reserve it for invariant violations. |

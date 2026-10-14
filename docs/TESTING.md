@@ -74,6 +74,20 @@ than 200 yards beyond that are dropped. Screenshots stay deterministic as long a
 
 Exit code 3 = Vulkan validation issues (debug builds validate by default). RenderDoc is installed (`qrenderdoc`).
 
+### Forcing a world-creation failure
+
+The bindless texture table, the scene uniforms and the M2 bone buffers allocate GPU memory in
+`world::World::create`; a real failure needs VRAM exhaustion, so the error path is exercised with
+`OW_FORCE_WORLD_FAILURE=<stage>` instead (`textures`, `uniforms` or `m2`): the factory then returns the
+same kind of error without allocating, which must end in a logged error and exit 1, with nothing drawn.
+
+```sh
+OW_FORCE_WORLD_FAILURE=m2 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 95
+# [ERROR] m2: forced failure at 'm2' (OW_FORCE_WORLD_FAILURE)   -> exit 1
+```
+
+Unset, the seam is inert (any other value is ignored), so it costs one `getenv` per world creation.
+
 ## Playing online (openwow --login)
 
 ```sh
