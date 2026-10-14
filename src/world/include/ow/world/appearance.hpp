@@ -6,14 +6,40 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace ow::world {
+
+// Character geoset groups (a skin section id is group * 100 + value). The names follow what each
+// group is used for in CCharacterComponent (docs/re/character.md, "Geosets").
+enum class GeosetGroup : std::uint8_t {
+    Body = 0,        // 0 plus the hair geoset (GeosetSelection::hair)
+    FacialHair1 = 1, // CharacterFacialHairStyles geoset 0
+    FacialHair2 = 2, // ... geoset 2
+    FacialHair3 = 3, // ... geoset 1
+    Gloves = 4,
+    Boots = 5,
+    Ears = 7,
+    Sleeves = 8,
+    Kneepads = 9,
+    Undershirt = 10, // the shirt's second geoset group, under a doublet
+    Pants = 11,
+    Tabard = 12,
+    Robe = 13, // the skirt of a robe or kilt
+    Cape = 15,
+    FacialExtra1 = 16, // CharacterFacialHairStyles geoset 3
+    FacialExtra2 = 17, // ... geoset 4
+    Belt = 18,
+};
 
 // Visible geosets of a character. A skin section id is group * 100 + value; per group one value
 // is shown. Group 0 always shows 0 (the body) plus the hair geoset.
 struct GeosetSelection {
     std::array<std::uint16_t, 32> values{}; // by group; 0 = nothing from that group
     std::uint16_t hair = 1;
+
+    std::uint16_t& operator[](GeosetGroup g) { return values[std::to_underlying(g)]; }
+    std::uint16_t operator[](GeosetGroup g) const { return values[std::to_underlying(g)]; }
 
     bool visible(std::uint16_t sectionId) const {
         const auto group = sectionId / 100u, value = sectionId % 100u;

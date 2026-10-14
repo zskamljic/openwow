@@ -15,23 +15,23 @@ ItemDisplay item(std::array<std::uint32_t, 3> groups, std::array<std::string, 8>
 }
 
 Dressed wearing(std::initializer_list<std::pair<ComponentSlot, const ItemDisplay*>> items) {
-    Dressed d{};
-    for (const auto& [slot, it] : items) d[static_cast<std::size_t>(slot)] = it;
+    Dressed d;
+    for (const auto& [slot, it] : items) d[slot] = it;
     return d;
 }
 
 } // namespace
 
 TEST_CASE("equipment: equipment slots map to the client's component slots") {
-    CHECK(componentSlot(0) == ComponentSlot::Head);
-    CHECK(componentSlot(2) == ComponentSlot::Shoulder);
-    CHECK(componentSlot(4) == ComponentSlot::Chest);
-    CHECK(componentSlot(9) == ComponentSlot::Hands);
-    CHECK(componentSlot(14) == ComponentSlot::Cape);
-    CHECK(componentSlot(18) == ComponentSlot::Tabard);
-    CHECK_FALSE(componentSlot(1).has_value());  // neck
-    CHECK_FALSE(componentSlot(10).has_value()); // finger
-    CHECK_FALSE(componentSlot(15).has_value()); // main hand: an attachment, not a component
+    CHECK(componentSlot(EquipmentSlot::Head) == ComponentSlot::Head);
+    CHECK(componentSlot(EquipmentSlot::Shoulders) == ComponentSlot::Shoulder);
+    CHECK(componentSlot(EquipmentSlot::Chest) == ComponentSlot::Chest);
+    CHECK(componentSlot(EquipmentSlot::Hands) == ComponentSlot::Hands);
+    CHECK(componentSlot(EquipmentSlot::Back) == ComponentSlot::Cape);
+    CHECK(componentSlot(EquipmentSlot::Tabard) == ComponentSlot::Tabard);
+    CHECK_FALSE(componentSlot(EquipmentSlot::Neck).has_value());     // neck
+    CHECK_FALSE(componentSlot(EquipmentSlot::Finger1).has_value());  // finger
+    CHECK_FALSE(componentSlot(EquipmentSlot::MainHand).has_value()); // main hand: an attachment, not a component
 }
 
 TEST_CASE("equipment: gloves, sleeves, boots and the plain kneepads") {
@@ -128,15 +128,15 @@ TEST_CASE("equipment: helm, shoulder and weapon models") {
     const auto models = equipmentModels(wearing({{ComponentSlot::Head, &helm}, {ComponentSlot::Shoulder, &shoulders}}),
                                         {&dagger, &shield, true}, "Hu", 1);
     REQUIRE(models.size() == 5);
-    CHECK(models[0].attachment == 11);
+    CHECK(models[0].attachment == AttachmentPoint::Helm);
     CHECK(models[0].model == "Item\\ObjectComponents\\Head\\Helm_Plate_A_01_HuF.mdx");
     CHECK(models[0].texture == "Item\\ObjectComponents\\Head\\Helm_Plate_A_01Blue.blp");
-    CHECK(models[1].attachment == 6); // model 0 on the left shoulder point
+    CHECK(models[1].attachment == AttachmentPoint::ShoulderLeft); // model 0 on the left shoulder point
     CHECK(models[1].model.ends_with("LShoulder_Plate_A_01.mdx"));
-    CHECK(models[2].attachment == 5);
-    CHECK(models[3].attachment == 1); // main hand
+    CHECK(models[2].attachment == AttachmentPoint::ShoulderRight);
+    CHECK(models[3].attachment == AttachmentPoint::HandRight); // main hand
     CHECK(models[3].model == "Item\\ObjectComponents\\Weapon\\Knife_1H_Dagger_A_01.mdx");
-    CHECK(models[4].attachment == 0); // a shield
+    CHECK(models[4].attachment == AttachmentPoint::Shield); // a shield
     CHECK(models[4].model.starts_with("Item\\ObjectComponents\\Shield\\"));
     CHECK(models[4].texture.empty());
 }

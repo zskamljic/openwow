@@ -16,21 +16,44 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ow::world {
 
 struct BodyLayer;
 
-// Equipment slots as the protocol numbers them (CHAR_ENUM, PLAYER_VISIBLE_ITEM_n): 0 head, 1 neck,
-// 2 shoulders, 3 shirt, 4 chest, 5 waist, 6 legs, 7 feet, 8 wrists, 9 hands, 10/11 fingers,
-// 12/13 trinkets, 14 back, 15 main hand, 16 off hand, 17 ranged, 18 tabard.
+// Equipment slots as the protocol numbers them (CHAR_ENUM, PLAYER_VISIBLE_ITEM_n).
+enum class EquipmentSlot : std::uint8_t {
+    Head,
+    Neck,
+    Shoulders,
+    Shirt,
+    Chest,
+    Waist,
+    Legs,
+    Feet,
+    Wrists,
+    Hands,
+    Finger1,
+    Finger2,
+    Trinket1,
+    Trinket2,
+    Back,
+    MainHand,
+    OffHand,
+    Ranged,
+    Tabard,
+};
 inline constexpr std::size_t kEquipmentSlots = 19;
 
 // ItemDisplayInfo.dbc display id worn in each equipment slot (0 = nothing).
 struct Equipment {
     std::array<std::uint32_t, kEquipmentSlots> displayIds{};
     std::array<std::uint8_t, kEquipmentSlots> inventoryTypes{}; // 14 = shield (off hand)
+
+    std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
+    std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
 
     bool operator==(const Equipment&) const = default;
 };
@@ -41,7 +64,7 @@ enum class ComponentSlot : std::uint8_t { Head, Shoulder, Shirt, Chest, Belt, Le
 inline constexpr std::size_t kComponentSlots = 11;
 
 // orig: FUN_004EE6D0 - neck, rings, trinkets and weapons have no component slot.
-std::optional<ComponentSlot> componentSlot(std::size_t equipmentSlot);
+std::optional<ComponentSlot> componentSlot(EquipmentSlot slot);
 
 // The fields of an ItemDisplayInfo row the character component uses.
 struct ItemDisplay {
@@ -53,7 +76,12 @@ struct ItemDisplay {
 };
 
 // The items worn, by component slot (null = nothing). Non-owning.
-using Dressed = std::array<const ItemDisplay*, kComponentSlots>;
+struct Dressed {
+    std::array<const ItemDisplay*, kComponentSlots> items{};
+
+    const ItemDisplay*& operator[](ComponentSlot s) { return items[std::to_underlying(s)]; }
+    const ItemDisplay* operator[](ComponentSlot s) const { return items[std::to_underlying(s)]; }
+};
 
 // orig: FUN_004ED900 (the item part; the defaults come from GeosetSelection::naked and the
 // customisation). Component flags 0x20 and 0x40 are taken as clear (their meaning is not RE'd).
@@ -71,9 +99,20 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& dressed, std::uint8_t 
 // Texture of the cape (texture type 2), empty without one.
 std::string capeTexture(const Dressed& dressed);
 
+// M2 attachment point ids (the M2 attachment table's `id`; wowdev names). The sheathed points by
+// sheathe type are in docs/re/character.md (not drawn yet, T-0076).
+enum class AttachmentPoint : std::uint32_t {
+    Shield = 0,
+    HandRight = 1, // main hand
+    HandLeft = 2,  // off hand
+    ShoulderRight = 5,
+    ShoulderLeft = 6,
+    Helm = 11,
+};
+
 // A model hung on the character: M2 attachment point, model path, its texture (type 2).
 struct ItemModel {
-    std::uint32_t attachment = 0;
+    AttachmentPoint attachment = AttachmentPoint::Shield;
     std::string model;
     std::string texture;
 };
@@ -85,8 +124,8 @@ struct HeldItems {
     bool offHandIsShield = false;
 };
 
-// The helm (attachment 11), shoulders (6 = model 0, 5 = model 1) and weapons in the hands (1 main, 2
-// off, 0 shield) as the character select shows them. `racePrefix` is ChrRaces' client prefix ("Hu").
+// The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands
+// (a shield on its own point) as the character select shows them. `racePrefix` is ChrRaces' client prefix ("Hu").
 // orig: helm path FUN_004E7800, shoulders FUN_004EF4B0/FUN_004EF840, weapons FUN_004EACD0 (whose
 // sheathed attachment ids by sheathe type are documented in docs/re/character.md, not used yet).
 std::vector<ItemModel> equipmentModels(const Dressed& dressed, const HeldItems& held, std::string_view racePrefix,

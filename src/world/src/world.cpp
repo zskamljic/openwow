@@ -309,10 +309,10 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
         for (const auto& item : look.attachments) { // helm, shoulders, weapons: texture type 2
             auto skin = std::make_shared<ModelAppearance>();
             if (!item.texture.empty())
-                skin->textures[static_cast<std::size_t>(TextureType::ObjectSkin)] =
-                    m_textures->slot(item.texture, uploader);
-            if (m_m2s->attachUnit(id, item.attachment, item.model, std::move(skin), uploader) == 0)
-                log::debug("world: {} not attached (point {})", item.model, item.attachment);
+                skin->textures[std::to_underlying(TextureType::ObjectSkin)] = m_textures->slot(item.texture, uploader);
+            const auto point = std::to_underlying(item.attachment);
+            if (m_m2s->attachUnit(id, point, item.model, std::move(skin), uploader) == 0)
+                log::debug("world: {} not attached (point {})", item.model, point);
         }
     }
     uploader.flush();
@@ -530,8 +530,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);
     u.fogRange = glm::vec4(light.fogStart, light.fogEnd, 0, 0);
     for (int i = 0; i < 5; ++i)
-        u.sky[i] =
-            glm::vec4(light.colors[static_cast<std::size_t>(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
+        u.sky[i] = glm::vec4(light.colors[std::to_underlying(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
     u.sunColor = glm::vec4(light.color(LightColor::Sun), 0);
     u.sunHaloColor = glm::vec4(light.color(LightColor::SunHalo), 0);
     // Inside a WMO with no portal to the outside, the original draws no terrain, sky or outdoor

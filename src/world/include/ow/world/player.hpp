@@ -91,6 +91,14 @@ public:
     float cameraDistance = 6.0f;
 
 private:
+    // The steps of update().
+    void steer(float dt, const PlayerInput& in);
+    glm::vec2 groundVelocity(float fwd, float side, bool walk) const;
+    void move(float dt, const glm::vec2& step, const CollisionFn& collide);
+    void updateMoveState(const PlayerInput& in, float fwd, float side, const glm::vec2& velocity, bool wasAirborne,
+                         float dt);
+    void updateAnimation(float fwd, float side, bool moving, bool walk);
+
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
     void moveOnGround(glm::vec3& p, const glm::vec2& step);
     bool stepUp(glm::vec3& p, const glm::vec2& step) const;

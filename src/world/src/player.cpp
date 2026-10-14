@@ -24,40 +24,37 @@ void PlayerController::setShape(const UnitShape& shape) {
     m_convex = ConvexShape::unit(shape);
 }
 
+namespace {
+
+// Mouse look: radians per pixel of mouse movement, and how far the camera may pitch up or down.
+constexpr float kMouseRadiansPerPixel = 0.005f;
+constexpr float kMaxCameraPitch = 1.45f;
+// Mouse wheel: yards per step, and the orbit distance range.
+constexpr float kZoomPerStep = 1.0f;
+constexpr float kMinCameraDistance = 1.5f, kMaxCameraDistance = 35.0f;
+// A frame longer than this is simulated as this long (a hitch must not tunnel through walls).
+constexpr float kMaxFrameTime = 0.1f;
+// How long the JumpStart and JumpEnd one-shots play before Jump / Stand take over.
+constexpr float kJumpStartTime = 0.35f, kLandingTime = 0.3f;
+// Extra room around the frame's motion when gathering collision triangles.
+constexpr float kGatherMargin = 0.5f;
+
+float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (negative ? 1.0f : 0.0f); }
+
+} // namespace
+
 void PlayerController::update(float dt, const PlayerInput& input, const CollisionFn& collide) {
-    dt = std::clamp(dt, 0.0f, 0.1f);
+    dt = std::clamp(dt, 0.0f, kMaxFrameTime);
     PlayerInput in = input;
     if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
 
-    // Mouse: left drag orbits the camera, right drag also turns the character.
-    m_cameraYaw -= in.lookX * 0.005f;
-    m_cameraPitch = std::clamp(m_cameraPitch - in.lookY * 0.005f, -1.45f, 1.45f);
-    cameraDistance = std::clamp(cameraDistance - in.zoom * 1.0f, 1.5f, 35.0f);
-    if (in.steer) m_orientation = m_cameraYaw;
+    steer(dt, in);
+    // A/D strafe instead of turning while steering with the mouse.
+    const float fwd = axis(in.forward, in.backward);
+    const float side = axis(in.strafeLeft || (in.steer && in.turnLeft), in.strafeRight || (in.steer && in.turnRight));
+    const glm::vec2 velocity = groundVelocity(fwd, side, in.walk);
+    const bool moving = fwd != 0.0f || side != 0.0f;
 
-    // Keyboard turning (A/D strafe instead while steering).
-    const bool strafeLeft = in.strafeLeft || (in.steer && in.turnLeft);
-    const bool strafeRight = in.strafeRight || (in.steer && in.turnRight);
-    if (!in.steer) {
-        const float turn = (in.turnLeft ? 1.0f : 0.0f) - (in.turnRight ? 1.0f : 0.0f);
-        m_orientation += turn * turnRate * dt;
-        if (turn != 0.0f) m_cameraYaw += turn * turnRate * dt; // the camera follows keyboard turns
-    }
-
-    // Horizontal movement relative to the facing.
-    const float fwd = (in.forward ? 1.0f : 0.0f) - (in.backward ? 1.0f : 0.0f);
-    const float side = (strafeLeft ? 1.0f : 0.0f) - (strafeRight ? 1.0f : 0.0f);
-    glm::vec2 dir(fwd, side);
-    const bool moving = glm::length(dir) > 0.0f;
-    float speed = in.walk ? walkSpeed : runSpeed;
-    if (fwd < 0.0f) speed = in.walk ? walkSpeed : backwardSpeed;
-    if (moving) dir = glm::normalize(dir);
-    glm::vec2 velocity(0.0f);
-    if (moving) {
-        const float c = std::cos(m_orientation), s = std::sin(m_orientation);
-        // facing +x is forward, +y (left) is strafe left
-        velocity = glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;
-    }
     const bool wasAirborne = m_airborne;
     m_stateTime += dt;
     if (!m_airborne && in.jump) {
@@ -65,16 +62,47 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_verticalSpeed = kJumpVelocity;
         m_stateTime = 0.0f;
     }
+    move(dt, velocity * dt, collide);
+    updateMoveState(in, fwd, side, velocity, wasAirborne, dt);
+    updateAnimation(fwd, side, moving, in.walk);
+}
 
-    // The triangles this frame can reach, relative to the start position (the client gathers them
-    // the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
-    const glm::vec2 step = velocity * dt;
-    const float reach = glm::length(step) + m_shape.radius + 0.5f;
+// Mouse: left drag orbits the camera, right drag also turns the character; keyboard turning when not
+// steering (the camera follows it).
+void PlayerController::steer(float dt, const PlayerInput& in) {
+    m_cameraYaw -= in.lookX * kMouseRadiansPerPixel;
+    m_cameraPitch = std::clamp(m_cameraPitch - in.lookY * kMouseRadiansPerPixel, -kMaxCameraPitch, kMaxCameraPitch);
+    cameraDistance = std::clamp(cameraDistance - in.zoom * kZoomPerStep, kMinCameraDistance, kMaxCameraDistance);
+    if (in.steer) {
+        m_orientation = m_cameraYaw;
+        return;
+    }
+    const float turn = axis(in.turnLeft, in.turnRight) * turnRate * dt;
+    m_orientation += turn;
+    m_cameraYaw += turn;
+}
+
+// World-space horizontal velocity (yards/s) for the movement axes, relative to the facing: +x of the
+// facing is forward, +y (left) strafes left.
+glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) const {
+    glm::vec2 dir(fwd, side);
+    if (dir == glm::vec2(0.0f)) return dir;
+    dir = glm::normalize(dir);
+    const float speed = walk ? walkSpeed : fwd < 0.0f ? backwardSpeed : runSpeed;
+    const float c = std::cos(m_orientation), s = std::sin(m_orientation);
+    return glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;
+}
+
+// The frame's movement against the triangles it can reach, gathered relative to the start position
+// (the client gathers them the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
+void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& collide) {
+    const float reach = glm::length(step) + m_shape.radius + kGatherMargin;
     const float fall = std::abs(m_verticalSpeed) * dt + kGravity * dt * dt;
-    const float below = glm::length(step) * kPyramidHeight + fall + 0.5f;
+    const float below = glm::length(step) * kPyramidHeight + fall + kGatherMargin;
     m_triangles.clear();
-    const bool loaded = collide(m_position, {-reach, -reach, -below},
-                                {reach, reach, m_shape.height + m_shape.stepHeight + fall + 0.5f}, m_triangles);
+    const bool loaded =
+        collide(m_position, {-reach, -reach, -below},
+                {reach, reach, m_shape.height + m_shape.stepHeight + fall + kGatherMargin}, m_triangles);
 
     glm::vec3 p(0.0f);
     if (!loaded) {
@@ -88,14 +116,17 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         moveOnGround(p, step);
     }
     if (m_airborne) {
-        // Simplified air control: input still steers while airborne (the client keeps momentum).
+        // Simplified air control: input still steers while airborne (the client keeps momentum, T-0082).
         const float vz = m_verticalSpeed;
         m_verticalSpeed -= kGravity * dt;
         moveInAir(p, glm::vec3(step, 0.5f * (vz + m_verticalSpeed) * dt));
     }
     m_position += glm::dvec3(p);
+}
 
-    // Movement state for the network layer.
+// Movement state for the network layer.
+void PlayerController::updateMoveState(const PlayerInput& in, float fwd, float side, const glm::vec2& velocity,
+                                       bool wasAirborne, float dt) {
     m_move.forward = fwd > 0.0f;
     m_move.backward = fwd < 0.0f;
     m_move.strafeLeft = side > 0.0f;
@@ -105,28 +136,29 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     m_move.walking = in.walk;
     if (m_airborne && !wasAirborne) {
         m_move.takeoffVelocity = velocity;
-        m_move.takeoffAngle = moving ? std::atan2(velocity.y, velocity.x) : m_orientation;
+        m_move.takeoffAngle = fwd != 0.0f || side != 0.0f ? std::atan2(velocity.y, velocity.x) : m_orientation;
         m_move.airTime = 0.0f;
     } else if (wasAirborne) {
         m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
     }
     m_move.airborne = m_airborne;
     m_move.jumped = m_airborne && m_jumped;
+}
 
-    // Animation.
+void PlayerController::updateAnimation(float fwd, float side, bool moving, bool walk) {
     if (m_airborne) {
         if (m_jumped)
-            m_animation = m_stateTime < 0.35f ? anim::kJumpStart : anim::kJump;
+            m_animation = m_stateTime < kJumpStartTime ? anim::kJumpStart : anim::kJump;
         else
             m_animation = anim::kFall;
     } else if (moving) {
         if (fwd > 0.0f)
-            m_animation = in.walk ? anim::kWalk : anim::kRun;
+            m_animation = walk ? anim::kWalk : anim::kRun;
         else if (fwd < 0.0f)
             m_animation = anim::kWalkBackwards;
         else
             m_animation = side > 0.0f ? anim::kShuffleLeft : anim::kShuffleRight;
-    } else if (m_animation == anim::kJumpEnd && m_stateTime < 0.3f) {
+    } else if (m_animation == anim::kJumpEnd && m_stateTime < kLandingTime) {
         // landing
     } else {
         m_animation = anim::kStand;
