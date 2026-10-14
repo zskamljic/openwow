@@ -173,6 +173,34 @@ TEST_CASE("args: HH:MM clocks, range-checked") {
     CHECK_FALSE(c.asClock().has_value());
 }
 
+TEST_CASE("args: HOST[:PORT] in one argument") {
+    // The port used to be read from the *next* argument, so "--server h:3724 --char X" failed on
+    // "--char" (T-0092).
+    Argv v({"prog", "--server", "127.0.0.1:8086", "--char", "Owtwo"});
+    core::ArgParser args(static_cast<int>(v.owned.size()), v);
+    CHECK(args.next());
+    const auto server = args.asHostPort(3724);
+    REQUIRE(server.has_value());
+    CHECK(server->first == "127.0.0.1");
+    CHECK(server->second == 8086);
+    CHECK(args.next());
+    CHECK(args.flag() == "--char"); // the next option is untouched
+    CHECK_FALSE(args.failed());
+
+    Argv plain({"prog", "--server", "example.org"});
+    core::ArgParser p(static_cast<int>(plain.owned.size()), plain);
+    CHECK(p.next());
+    CHECK(p.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"example.org", 3724});
+
+    for (const char* bad : {"host:", "host:0", "host:70000", "host:x", ":3724"}) {
+        Argv b({"prog", "--server", bad});
+        core::ArgParser parser(static_cast<int>(b.owned.size()), b);
+        CHECK(parser.next());
+        CHECK_FALSE(parser.asHostPort(3724).has_value());
+        CHECK(parser.failed());
+    }
+}
+
 TEST_CASE("args: comma-separated lists of an exact length") {
     Argv v({"prog", "--character", "1,0,2,3,4,2,3"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);

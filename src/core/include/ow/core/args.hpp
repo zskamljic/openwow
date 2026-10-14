@@ -91,6 +91,20 @@ public:
         return out;
     }
 
+    // "HOST" or "HOST:PORT" in one argument, e.g. --server 127.0.0.1:3724; the port defaults to
+    // `defaultPort`.
+    [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> asHostPort(std::uint16_t defaultPort) {
+        const std::string s = text();
+        const auto colon = s.rfind(':');
+        if (colon == std::string::npos) return std::pair{s, defaultPort};
+        std::uint32_t port = 0;
+        if (colon == 0 || !parse(s.substr(colon + 1), port) || port == 0 || port > 65535) {
+            record("expected HOST or HOST:PORT (port 1..65535)");
+            return std::nullopt;
+        }
+        return std::pair{s.substr(0, colon), static_cast<std::uint16_t>(port)};
+    }
+
     // "HH:MM", e.g. --time 19:30.
     [[nodiscard]] std::optional<std::pair<int, int>> asClock() {
         const std::string s = text();

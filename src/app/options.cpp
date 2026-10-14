@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <print>
+#include <tuple>
 
 namespace ow::app {
 
@@ -114,15 +115,8 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
             o.login->user = credentials.substr(0, colon);
             o.login->password = credentials.substr(colon + 1);
         } else if (a == "--server") {
-            const auto server = args.text();
-            const auto colon = server.rfind(':');
             if (!o.login) o.login.emplace();
-            if (colon == std::string::npos) {
-                o.login->host = server;
-            } else {
-                o.login->host = server.substr(0, colon);
-                o.login->port = args.asPort(o.login->port);
-            }
+            if (const auto server = args.asHostPort(o.login->port)) std::tie(o.login->host, o.login->port) = *server;
         } else if (a == "--realm") {
             if (!o.login) o.login.emplace();
             o.login->realm = args.text();
