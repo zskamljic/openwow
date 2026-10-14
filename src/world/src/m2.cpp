@@ -112,6 +112,34 @@ struct M2Renderer::Model {
             }
         }
     }
+
+    // Takes over what the renderer keeps of the parsed model: the data sequence it plays (and
+    // whether its keys are loaded), the animation tracks, and the collision mesh. The vertex
+    // arrays are dropped; they are on the GPU by now.
+    void adopt(formats::M2Model&& m2, std::size_t dataSequence, bool sequenceKeysLoaded) {
+        sequence = dataSequence;
+        skinned = !m2.bones.empty() && hasAnimatedBones(m2, sequence);
+        billboards = skinned && hasBillboards(m2);
+        const auto animated = [](const auto& track) { return !track.empty(); };
+        animatedBatches = std::ranges::any_of(batches, [&](const Batch& b) {
+            return (b.color >= 0 && (animated(m2.colors[static_cast<std::size_t>(b.color)].color) ||
+                                     animated(m2.colors[static_cast<std::size_t>(b.color)].alpha))) ||
+                   b.transparency >= 0 || b.transform >= 0;
+        });
+        state.resize(batches.size());
+        sequenceLoaded.resize(m2.sequences.size());
+        for (std::size_t i = 0; i < m2.sequences.size(); ++i) sequenceLoaded[i] = !m2.isExternal(i);
+        if (sequence < sequenceLoaded.size()) sequenceLoaded[sequence] = sequenceKeysLoaded;
+        for (auto i : m2.collisionIndices) {
+            const auto& p = m2.collisionPositions[i];
+            collision.emplace_back(p[0], p[1], p[2]);
+        }
+        m2.collisionIndices = {};
+        m2.collisionPositions = {};
+        m2.vertices = {};
+        anim = std::move(m2);
+        updateState(timeAt(0));
+    }
 };
 
 // Defined here, not in the header: Model is only forward-declared there, and a constructor needs the
@@ -194,57 +222,37 @@ M2Renderer::~M2Renderer() {
     m_boneFrames.clear(); // sets before their pool
 }
 
-M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
-    const auto key = core::toLowerAscii(formats::m2Path(path));
-    if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
-    auto& slot = m_models[key];
+namespace {
 
-    auto bytes = m_fs.read(key);
-    if (!bytes) {
-        log::warn("m2: {} not found", key);
-        return nullptr;
+// Doodads play Stand (animation 0), or their first sequence if they have none. Returns its data
+// sequence and whether its keys are loaded (an external sequence needs its .anim file).
+std::pair<std::size_t, bool> loadStandSequence(formats::M2Model& m2, std::span<const std::uint8_t> bytes,
+                                               const std::string& key, const vfs::FileSystem& fs) {
+    const std::size_t sequence = m2.dataSequence(m2.findSequence(0).value_or(0));
+    if (!m2.isExternal(sequence)) return {sequence, true};
+    const auto& seq = m2.sequences[sequence];
+    const auto animPath = formats::m2AnimPath(key, seq.id, seq.variation);
+    auto anim = fs.read(animPath);
+    if (!anim) {
+        log::warn("m2: {} not found", animPath);
+        return {sequence, false};
     }
-    auto m2 = formats::parseM2(*bytes);
-    if (!m2) {
-        log::warn("m2: {}: {}", key, m2.error());
-        return nullptr;
+    if (auto r = formats::loadM2Anim(m2, bytes, sequence, *anim); !r) {
+        log::warn("m2: {}: {}", animPath, r.error());
+        return {sequence, false};
     }
-    auto skinBytes = m_fs.read(formats::m2SkinPath(key, 0));
-    if (!skinBytes) {
-        log::warn("m2: {} not found", formats::m2SkinPath(key, 0));
-        return nullptr;
-    }
-    auto skin = formats::parseM2Skin(*skinBytes);
-    if (!skin) {
-        log::warn("m2: {}: {}", formats::m2SkinPath(key, 0), skin.error());
-        return nullptr;
-    }
-    // Doodads play Stand (animation 0), or their first sequence if they have none.
-    std::size_t sequence = m2->dataSequence(m2->findSequence(0).value_or(0));
-    bool standLoaded = true;
-    if (m2->isExternal(sequence)) {
-        standLoaded = false;
-        const auto& seq = m2->sequences[sequence];
-        const auto animPath = formats::m2AnimPath(key, seq.id, seq.variation);
-        auto anim = m_fs.read(animPath);
-        if (!anim)
-            log::warn("m2: {} not found", animPath);
-        else if (auto r = formats::loadM2Anim(*m2, *bytes, sequence, *anim); !r)
-            log::warn("m2: {}: {}", animPath, r.error());
-        else
-            standLoaded = true;
-    }
+    return {sequence, true};
+}
 
-    // Vertices in skin order, so skin indices can be used directly.
+// Vertices in skin order, so skin indices can be used directly. Bone references past the
+// skeleton are dropped. nullopt when the skin points past the model's vertices.
+std::optional<std::vector<Vertex>> skinVertices(const formats::M2Model& m2, const formats::M2Skin& skin) {
     std::vector<Vertex> vertices;
-    vertices.reserve(skin->vertices.size());
-    auto model = std::make_unique<Model>();
-    model->boundsMin = glm::vec3(m2->bounds[0], m2->bounds[1], m2->bounds[2]);
-    model->boundsMax = glm::vec3(m2->bounds[3], m2->bounds[4], m2->bounds[5]);
-    const std::size_t boneCount = m2->bones.size();
-    for (auto vi : skin->vertices) {
-        if (vi >= m2->vertices.size()) return nullptr;
-        const auto& v = m2->vertices[vi];
+    vertices.reserve(skin.vertices.size());
+    const std::size_t boneCount = m2.bones.size();
+    for (auto vi : skin.vertices) {
+        if (vi >= m2.vertices.size()) return std::nullopt;
+        const auto& v = m2.vertices[vi];
         Vertex out{{v.position[0], v.position[1], v.position[2]},
                    {v.normal[0], v.normal[1], v.normal[2]},
                    {v.uv0[0], v.uv0[1]},
@@ -257,73 +265,93 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
         }
         vertices.push_back(out);
     }
-    std::vector<std::uint16_t> indices = skin->indices;
+    return vertices;
+}
 
-    for (const auto& b : skin->batches) {
-        if (b.skinSectionIndex >= skin->sections.size()) continue;
-        const auto& section = skin->sections[b.skinSectionIndex];
+// An index into one of the model's tables through its lookup table, or -1.
+int lookupIndex(const std::vector<std::int16_t>& table, std::size_t i, std::size_t count) {
+    if (i >= table.size() || table[i] < 0 || static_cast<std::size_t>(table[i]) >= count) return -1;
+    return static_cast<int>(table[i]);
+}
+
+} // namespace
+
+// One draw batch per skin batch, sorted by pass: opaque first, then alpha, then additive; within a
+// pass the file order is kept (priority planes later).
+void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const formats::M2Skin& skin,
+                            gx::Uploader& uploader) {
+    for (const auto& b : skin.batches) {
+        if (b.skinSectionIndex >= skin.sections.size()) continue;
+        const auto& section = skin.sections[b.skinSectionIndex];
         Model::Batch batch;
         batch.firstIndex = section.indexStart;
         batch.indexCount = section.indexCount;
         const auto& material =
-            b.materialIndex < m2->materials.size() ? m2->materials[b.materialIndex] : formats::M2Material{};
+            b.materialIndex < m2.materials.size() ? m2.materials[b.materialIndex] : formats::M2Material{};
         batch.blendMode = material.blendMode;
         batch.flags = material.flags;
         batch.pass = passOf(material.blendMode);
         batch.texture = static_cast<int>(TextureCache::kFallbackSlot);
         batch.section = section.id;
-        if (b.textureComboIndex < m2->textureLookup.size()) {
-            const auto texIndex = m2->textureLookup[b.textureComboIndex];
-            if (texIndex >= 0 && static_cast<std::size_t>(texIndex) < m2->textures.size()) {
-                const auto& tex = m2->textures[static_cast<std::size_t>(texIndex)];
-                batch.textureType = tex.type;
-                if (tex.type == 0) { // replaceable textures come from the instance's ModelAppearance
-                    const auto mode = static_cast<SamplerMode>(((tex.flags & 1) ? 0 : 1) | ((tex.flags & 2) ? 0 : 2));
-                    batch.texture = static_cast<int>(m_textures.slot(tex.filename, uploader, mode));
-                }
+        if (const int texIndex = lookupIndex(m2.textureLookup, b.textureComboIndex, m2.textures.size());
+            texIndex >= 0) {
+            const auto& tex = m2.textures[static_cast<std::size_t>(texIndex)];
+            batch.textureType = tex.type;
+            if (tex.type == 0) { // replaceable textures come from the instance's ModelAppearance
+                const auto mode = static_cast<SamplerMode>(((tex.flags & 1) ? 0 : 1) | ((tex.flags & 2) ? 0 : 2));
+                batch.texture = static_cast<int>(m_textures.slot(tex.filename, uploader, mode));
             }
         }
-        const auto lookup = [](const std::vector<std::int16_t>& table, std::size_t i, std::size_t count) {
-            if (i >= table.size() || table[i] < 0 || static_cast<std::size_t>(table[i]) >= count) return -1;
-            return static_cast<int>(table[i]);
-        };
         batch.color =
-            b.colorIndex >= 0 && static_cast<std::size_t>(b.colorIndex) < m2->colors.size() ? b.colorIndex : -1;
-        batch.transparency = lookup(m2->transparencyLookup, b.transparencyComboIndex, m2->transparency.size());
+            b.colorIndex >= 0 && static_cast<std::size_t>(b.colorIndex) < m2.colors.size() ? b.colorIndex : -1;
+        batch.transparency = lookupIndex(m2.transparencyLookup, b.transparencyComboIndex, m2.transparency.size());
         batch.transform =
-            lookup(m2->textureTransformLookup, b.textureTransformComboIndex, m2->textureTransforms.size());
-        model->batches.push_back(batch);
+            lookupIndex(m2.textureTransformLookup, b.textureTransformComboIndex, m2.textureTransforms.size());
+        model.batches.push_back(batch);
     }
-    // Opaque first, then alpha, then additive; within a pass keep the file order (priority planes later).
-    std::ranges::stable_sort(model->batches, {}, &Model::Batch::pass);
+    std::ranges::stable_sort(model.batches, {}, &Model::Batch::pass);
+}
 
-    model->sequence = sequence;
-    model->skinned = boneCount > 0 && hasAnimatedBones(*m2, sequence);
-    model->billboards = model->skinned && hasBillboards(*m2);
-    const auto animated = [&](const auto& track) { return !track.empty(); };
-    model->animatedBatches = std::ranges::any_of(model->batches, [&](const Model::Batch& b) {
-        return (b.color >= 0 && (animated(m2->colors[static_cast<std::size_t>(b.color)].color) ||
-                                 animated(m2->colors[static_cast<std::size_t>(b.color)].alpha))) ||
-               b.transparency >= 0 || b.transform >= 0;
-    });
-    model->state.resize(model->batches.size());
+M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
+    const auto key = core::toLowerAscii(formats::m2Path(path));
+    if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
+    auto& slot = m_models[key]; // a model that fails stays null: it is not retried
+
+    auto bytes = m_fs.read(key);
+    if (!bytes) {
+        log::warn("m2: {} not found", key);
+        return nullptr;
+    }
+    auto m2 = formats::parseM2(*bytes);
+    if (!m2) {
+        log::warn("m2: {}: {}", key, m2.error());
+        return nullptr;
+    }
+    const auto skinPath = formats::m2SkinPath(key, 0);
+    auto skinBytes = m_fs.read(skinPath);
+    if (!skinBytes) {
+        log::warn("m2: {} not found", skinPath);
+        return nullptr;
+    }
+    auto skin = formats::parseM2Skin(*skinBytes);
+    if (!skin) {
+        log::warn("m2: {}: {}", skinPath, skin.error());
+        return nullptr;
+    }
+    const auto [sequence, standLoaded] = loadStandSequence(*m2, *bytes, key, m_fs);
+    const auto vertices = skinVertices(*m2, *skin);
+    if (!vertices) return nullptr;
+
+    auto model = std::make_unique<Model>();
+    model->boundsMin = glm::vec3(m2->bounds[0], m2->bounds[1], m2->bounds[2]);
+    model->boundsMax = glm::vec3(m2->bounds[3], m2->bounds[4], m2->bounds[5]);
     model->path = key;
-    model->sequenceLoaded.resize(m2->sequences.size());
-    for (std::size_t i = 0; i < m2->sequences.size(); ++i) model->sequenceLoaded[i] = !m2->isExternal(i);
-    if (sequence < model->sequenceLoaded.size()) model->sequenceLoaded[sequence] = standLoaded;
-    for (auto i : m2->collisionIndices) {
-        const auto& p = m2->collisionPositions[i];
-        model->collision.emplace_back(p[0], p[1], p[2]);
-    }
-    m2->collisionIndices = {};
-    m2->collisionPositions = {};
-    m2->vertices = {};
-    model->anim = std::move(*m2);
-    model->updateState(model->timeAt(0));
+    addBatches(*model, *m2, *skin, uploader);
+    model->adopt(std::move(*m2), sequence, standLoaded);
 
-    if (vertices.empty() || indices.empty()) return nullptr;
-    auto mesh =
-        gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)), std::span(std::as_const(indices)));
+    const std::span<const std::uint16_t> indices = skin->indices;
+    if (vertices->empty() || indices.empty()) return nullptr;
+    auto mesh = gx::createMesh(m_device, uploader, std::span(*vertices), indices);
     if (!mesh) {
         log::error("m2: {}", mesh.error());
         return nullptr;

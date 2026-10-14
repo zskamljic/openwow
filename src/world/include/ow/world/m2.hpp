@@ -29,6 +29,10 @@
 namespace ow::vfs {
 class FileSystem;
 }
+namespace ow::formats {
+struct M2Model;
+struct M2Skin;
+} // namespace ow::formats
 
 namespace ow::world {
 
@@ -131,6 +135,7 @@ private:
     // Creates the bone buffers and the pipelines; called once by create().
     std::expected<void, std::string> init(vk::Format colorFormat, vk::Format depthFormat);
     Model* model(const std::string& path, gx::Uploader& uploader);
+    void addBatches(Model& model, const formats::M2Model& m2, const formats::M2Skin& skin, gx::Uploader& uploader);
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
     // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.
     std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
