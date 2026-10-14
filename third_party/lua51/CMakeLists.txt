@@ -40,7 +40,8 @@ add_library(lua51 STATIC
     src/ltablib.c
     # openwow extensions - WoW's added Lua helpers, recovered from Wow.exe
     src/ow_bit.c
-    src/ow_strlib.c)
+    src/ow_strlib.c
+    src/ow_table.c)
 add_library(ow::lua51 ALIAS lua51)
 
 target_include_directories(lua51 PUBLIC src)

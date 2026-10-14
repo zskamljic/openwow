@@ -23,9 +23,13 @@ int ow_open_bit(lua_State *L);
 /* Same table, registered as the global `bit`, the way the client does (FUN_00851010). */
 void ow_open_bit_lib(lua_State *L);
 
-/* String helpers the client adds: strsplit, strtrim. */
+/* String helpers the client adds: strsplit, strtrim, strjoin, strreplace, strconcat, strlenutf8. */
 int ow_open_str(lua_State *L);
 void ow_open_str_lib(lua_State *L);
+
+/* The single entry the client adds to the standard `table` library: wipe. */
+int ow_open_table(lua_State *L);
+void ow_open_table_lib(lua_State *L);
 
 #ifdef __cplusplus
 }
