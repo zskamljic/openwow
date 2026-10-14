@@ -6,3 +6,9 @@ byte-cast	src/gx/src/renderer.cpp	1
 byte-cast	src/net/src/capture.cpp	2
 byte-cast	src/net/src/srp6.cpp	1
 byte-cast	src/net/src/world_session.cpp	1
+enum-cast	src/formats/src/blp.cpp	3
+enum-cast	src/world/src/character.cpp	2
+enum-cast	src/world/src/world.cpp	2
+pi-literal	src/app/online.cpp	2
+pi-literal	src/world/include/ow/world/player.hpp	1
+pi-literal	tests/movement_sender_test.cpp	1

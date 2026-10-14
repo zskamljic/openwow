@@ -25,7 +25,8 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
 1. **`tools/lint.py`**: project rules the compiler can't check (owning `new`/`delete`, C allocation, throwing or
    unchecked number parsing, `throw` in engine code, unscoped enums, `typedef`, `NULL`, macros, DBC loading
    outside `ow::db`, private case-folding helpers, byte views via `reinterpret_cast`, `waitIdle()` stalls,
-   movement speeds by array index). Violations that existed when a rule was added are listed in
+   movement speeds by array index, hand-written π, `static_cast` of a scoped enumerator instead of
+   `std::to_underlying`). Violations that existed when a rule was added are listed in
    `tools/lint-baseline.tsv`, which **may only shrink**: a file can't gain violations, and fixing some
    requires lowering the baseline in the same commit (`tools/lint.py --update-baseline`). A deliberate
    exception gets `// lint: allow(rule) reason` on the line or the line above.

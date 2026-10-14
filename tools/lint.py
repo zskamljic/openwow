@@ -77,6 +77,10 @@ RULES = [
          dirs=("src",)),
     Rule("speed-index", rx(r"[sS]peeds\[\d\]"), "use named movement speeds, not array indices (see T-0066)",
          dirs=("src",)),
+    Rule("pi-literal", rx(r"\b3\.141592\d*"), "use std::numbers::pi_v<float> / std::numbers::pi (see T-0085)",
+         dirs=("src", "hook", "tests")),
+    Rule("enum-cast", rx(r"static_cast<\s*(std::)?(size_t|u?int(8|16|32|64)_t|int|unsigned)\s*>\s*\(\s*[A-Z]\w*::[A-Z]\w*\s*\)"),
+         "a scoped enumerator's value: use std::to_underlying (see T-0085)", dirs=("src", "tests")),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")
