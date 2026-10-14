@@ -99,7 +99,7 @@ std::string checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
     return {};
 }
 
-int runScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
+int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::size_t models = 0, failed = 0, emitters = 0, ribbons = 0, bad = 0;
     std::map<std::string, std::size_t> histogram;
     fs.list(
@@ -145,7 +145,7 @@ int runScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
 
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "particles") return runParticles(fs, args[1]);
-    if (args.size() == 2 && args[0] == "scan") return runScan(fs, args[1]);
+    if (args.size() == 2 && args[0] == "scan") return runModelScan(fs, args[1]);
     std::println(stderr, "usage: owtool m2 (particles <mpq-path> | scan <mask>)");
     return 2;
 }

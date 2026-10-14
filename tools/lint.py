@@ -85,6 +85,12 @@ RULES = [
          "std::expected (docs/ARCHITECTURE.md error policy, T-0086)", dirs=("src",)),
     Rule("enum-cast", rx(r"static_cast<\s*(std::)?(size_t|u?int(8|16|32|64)_t|int|unsigned)\s*>\s*\(\s*[A-Z]\w*::[A-Z]\w*\s*\)"),
          "a scoped enumerator's value: use std::to_underlying (see T-0085)", dirs=("src", "tests")),
+    Rule("pipeline-boilerplate", rx(r"\bvk::GraphicsPipelineCreateInfo\b"),
+         "build graphics pipelines with gx::createMeshPipeline (one copy of the boilerplate, see T-0111)",
+         dirs=("src",), exempt=("src/gx/src/pipelines.cpp",)),
+    Rule("address-key", rx(r"reinterpret_cast<\s*(std::)?uintptr_t\s*>\s*\(\s*&"),
+         "an object's address is not a stable identity (containers move their elements): give it an id "
+         "(see T-0111)", dirs=("src",)),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")

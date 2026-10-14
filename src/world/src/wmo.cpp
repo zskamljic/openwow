@@ -5,8 +5,8 @@
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/gx/device.hpp"
+#include "ow/gx/pipelines.hpp"
 #include "ow/vfs/filesystem.hpp"
-#include "ow/world/pipelines.hpp"
 
 #include "shaders/wmo_frag.hpp"
 #include "shaders/wmo_vert.hpp"
@@ -112,14 +112,62 @@ vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Forma
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{3, 0, vk::Format::eB8G8R8A8Unorm, offsetof(Vertex, color)},
     };
-    return createMeshPipeline(m_device.device(), {.vertexShader = kWmoVert,
-                                                  .fragmentShader = kWmoFrag,
-                                                  .bindings = bindings,
-                                                  .attributes = attributes,
-                                                  .layout = *m_layout,
-                                                  .colorFormat = colorFormat,
-                                                  .depthFormat = depthFormat,
-                                                  .blend = blended ? BlendKind::Alpha : BlendKind::Opaque});
+    return gx::createMeshPipeline(m_device.device(), {.vertexShader = kWmoVert,
+                                                      .fragmentShader = kWmoFrag,
+                                                      .bindings = bindings,
+                                                      .attributes = attributes,
+                                                      .layout = *m_layout,
+                                                      .colorFormat = colorFormat,
+                                                      .depthFormat = depthFormat,
+                                                      .blend = blended ? gx::BlendKind::Alpha : gx::BlendKind::Opaque});
+}
+
+// One parsed group as GPU buffers, batches (texture slots from `materialTextures`) and collision
+// data; extends the model's bounds and liquids.
+bool WmoRenderer::addGroup(const formats::WmoRoot& root, formats::WmoGroup& group, std::uint32_t index,
+                           std::span<const int> materialTextures, Model& model, gx::Uploader& uploader) {
+    std::vector<Vertex> vertices(group.positions.size());
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        auto& v = vertices[i];
+        std::copy_n(group.positions[i].data(), 3, v.pos);
+        std::copy_n(group.normals[i].data(), 3, v.normal);
+        std::copy_n(group.uvs[i].data(), 2, v.uv);
+        v.color = i < group.colors.size() ? group.colors[i] : 0xFFFFFFFFu;
+        model.boundsMin = glm::min(model.boundsMin, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
+        model.boundsMax = glm::max(model.boundsMax, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
+    }
+    if (group.liquid) model.liquids.push_back({*group.liquid, formats::wmoLiquidType(root.flags, group)});
+    Model::Group g;
+    g.flags = group.flags;
+    for (const auto& b : group.batches) {
+        const auto& mat = b.material < root.materials.size() ? root.materials[b.material] : formats::WmoMaterial{};
+        g.batches.push_back({b.startIndex, b.indexCount,
+                             b.material < materialTextures.size() ? materialTextures[b.material]
+                                                                  : static_cast<int>(TextureCache::kFallbackSlot),
+                             mat.blendMode, mat.flags});
+    }
+    // A group may have no triangles (collision only); createMesh then makes a minimal index buffer.
+    auto mesh =
+        gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)), std::span(std::as_const(group.indices)));
+    if (!mesh) {
+        log::error("wmo: group mesh: {}", mesh.error());
+        return false;
+    }
+    g.vertices = std::move(mesh->vertices);
+    g.indices = std::move(mesh->indices);
+    auto& c = g.collision;
+    c.flags = group.flags;
+    c.bounds = group.bounds;
+    c.portalStart = group.portalStart;
+    c.portalCount = group.portalCount;
+    c.positions = std::move(group.positions);
+    c.indices = std::move(group.indices);
+    c.bspNodes = std::move(group.bspNodes);
+    c.bspFaces = std::move(group.bspFaces);
+    c.faceFlags = std::move(group.faceFlags);
+    model.groupSlot[index] = static_cast<int>(model.groups.size());
+    model.groups.push_back(std::move(g));
+    return true;
 }
 
 const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Uploader& uploader) {
@@ -158,48 +206,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
             log::warn("wmo: {}: {}", groupPath, group.error());
             continue;
         }
-        std::vector<Vertex> vertices(group->positions.size());
-        for (std::size_t i = 0; i < vertices.size(); ++i) {
-            auto& v = vertices[i];
-            std::copy_n(group->positions[i].data(), 3, v.pos);
-            std::copy_n(group->normals[i].data(), 3, v.normal);
-            std::copy_n(group->uvs[i].data(), 2, v.uv);
-            v.color = i < group->colors.size() ? group->colors[i] : 0xFFFFFFFFu;
-            model->boundsMin = glm::min(model->boundsMin, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
-            model->boundsMax = glm::max(model->boundsMax, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
-        }
-        if (group->liquid) model->liquids.push_back({*group->liquid, formats::wmoLiquidType(root->flags, *group)});
-        Model::Group g;
-        g.flags = group->flags;
-        for (const auto& b : group->batches) {
-            const auto& mat =
-                b.material < root->materials.size() ? root->materials[b.material] : formats::WmoMaterial{};
-            g.batches.push_back({b.startIndex, b.indexCount,
-                                 b.material < materialTextures.size() ? materialTextures[b.material]
-                                                                      : static_cast<int>(TextureCache::kFallbackSlot),
-                                 mat.blendMode, mat.flags});
-        }
-        // A group may have no triangles (collision only); createMesh then makes a minimal index buffer.
-        auto mesh = gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)),
-                                   std::span(std::as_const(group->indices)));
-        if (!mesh) {
-            log::error("wmo: group mesh: {}", mesh.error());
-            return nullptr;
-        }
-        g.vertices = std::move(mesh->vertices);
-        g.indices = std::move(mesh->indices);
-        auto& c = g.collision;
-        c.flags = group->flags;
-        c.bounds = group->bounds;
-        c.portalStart = group->portalStart;
-        c.portalCount = group->portalCount;
-        c.positions = std::move(group->positions);
-        c.indices = std::move(group->indices);
-        c.bspNodes = std::move(group->bspNodes);
-        c.bspFaces = std::move(group->bspFaces);
-        c.faceFlags = std::move(group->faceFlags);
-        model->groupSlot[gi] = static_cast<int>(model->groups.size());
-        model->groups.push_back(std::move(g));
+        if (!addGroup(*root, *group, gi, materialTextures, *model, uploader)) return nullptr;
     }
     for (const auto& set : root->doodadSets) {
         auto& out = model->doodadSets.emplace_back();

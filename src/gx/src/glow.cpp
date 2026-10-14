@@ -1,5 +1,7 @@
 #include "ow/gx/glow.hpp"
 
+#include "ow/gx/pipelines.hpp"
+
 #include "shaders/glowBox_frag.hpp"
 #include "shaders/glowComposite_frag.hpp"
 #include "shaders/glowGauss_frag.hpp"
@@ -19,43 +21,13 @@ using Access = vk::AccessFlagBits2;
 
 vk::raii::Pipeline createPostPipeline(const vk::raii::Device& dev, vk::PipelineLayout layout, vk::Format format,
                                       std::span<const std::uint32_t> fragment) {
-    const vk::raii::ShaderModule vert(dev, {.codeSize = sizeof(kPostVert), .pCode = kPostVert});
-    const vk::raii::ShaderModule frag(dev, {.codeSize = fragment.size_bytes(), .pCode = fragment.data()});
-    const std::array stages = {
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{
-            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
-    };
-    const vk::PipelineVertexInputStateCreateInfo vertexInput{};
-    const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
-    const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
-    const vk::PipelineRasterizationStateCreateInfo raster{
-        .polygonMode = vk::PolygonMode::eFill, .cullMode = vk::CullModeFlagBits::eNone, .lineWidth = 1.0f};
-    const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const vk::PipelineColorBlendAttachmentState blendAttachment{
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
-    const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1, .pAttachments = &blendAttachment};
-    const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
-    const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
-                                                     .pDynamicStates = dynamicStates.data()};
-    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1, .pColorAttachmentFormats = &format};
-    const vk::PipelineDepthStencilStateCreateInfo depth{};
-    return vk::raii::Pipeline(dev, nullptr,
-                              vk::GraphicsPipelineCreateInfo{
-                                  .pNext = &rendering,
-                                  .stageCount = stages.size(),
-                                  .pStages = stages.data(),
-                                  .pVertexInputState = &vertexInput,
-                                  .pInputAssemblyState = &inputAssembly,
-                                  .pViewportState = &viewport,
-                                  .pRasterizationState = &raster,
-                                  .pMultisampleState = &multisample,
-                                  .pDepthStencilState = &depth,
-                                  .pColorBlendState = &blend,
-                                  .pDynamicState = &dynamic,
-                                  .layout = layout,
-                              });
+    return createMeshPipeline(dev, {.vertexShader = kPostVert,
+                                    .fragmentShader = fragment,
+                                    .bindings = {},
+                                    .attributes = {},
+                                    .layout = layout,
+                                    .colorFormat = format,
+                                    .depthTest = false});
 }
 
 // Draws one full-screen triangle into `target` (colour-attachment layout, contents discarded).

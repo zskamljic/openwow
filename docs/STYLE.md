@@ -14,7 +14,8 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
   No exceptions escaping a module's API. Parse numbers with `std::from_chars`, never `std::sto*`/`sscanf`.
 - **Modern C++ where it makes code clearer or faster:** `std::span`, `std::format`/`std::print`, ranges,
   `std::to_underlying`, `std::bit_cast`, `std::byteswap`, `std::flat_map`, `std::as_bytes`, deducing `this`.
-- **One home per helper.** Before writing a small helper (case folding, byte reading, DBC loading, mesh upload),
+- **One home per helper.** Before writing a small helper (case folding, byte reading, DBC loading, mesh upload,
+  graphics pipelines: `gx::createMeshPipeline`),
   look in `ow::core` and the owning module; if it isn't there, add it there rather than in your file.
 - Reimplemented client functions carry `// orig: Name @ 0xADDRESS (docs/re/<file>.md)`.
 
@@ -27,7 +28,9 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    outside `ow::db`, private case-folding helpers, byte views via `reinterpret_cast`, `waitIdle()` stalls,
    movement speeds by array index, hand-written π, `static_cast` of a scoped enumerator instead of
    `std::to_underlying`, and a constructor whose body has a `return;` - a failing constructor is a
-   `static create() -> std::expected`, never a log + return that leaves a half-built object, T-0086). Violations that existed when a rule was added are listed in
+   `static create() -> std::expected`, never a log + return that leaves a half-built object, T-0086; an object's
+   address used as a map key - containers move their elements, give it an id; and graphics pipelines built by
+   hand instead of with `gx::createMeshPipeline`, T-0111). Violations that existed when a rule was added are listed in
    `tools/lint-baseline.tsv`, which **may only shrink**: a file can't gain violations, and fixing some
    requires lowering the baseline in the same commit (`tools/lint.py --update-baseline`). A deliberate
    exception gets `// lint: allow(rule) reason` on the line or the line above.

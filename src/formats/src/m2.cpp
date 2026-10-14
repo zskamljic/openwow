@@ -206,7 +206,39 @@ void readRibbonStatic(M2Ribbon& r, std::span<const std::uint8_t> d, std::size_t 
     r.priorityPlane = core::readAt<std::int16_t>(d, o + 0xAC);
 }
 
-// Walks every animated block of the model: bones, colours, transparency, texture transforms.
+// Ribbons and particle emitters: their static fields on the initial walk, their tracks always.
+void readEmitters(M2Model& m, std::span<const std::uint8_t> d, TrackReader& tracks, Array ribbons, Array particles) {
+    for (std::size_t i = 0; i < ribbons.count; ++i) {
+        const std::size_t o = ribbons.offset + i * kRibbonSize;
+        auto& r = m.ribbons[i];
+        if (tracks.initial()) readRibbonStatic(r, d, o);
+        tracks.vec3(o + 0x24, r.color);
+        tracks.fixed16(o + 0x38, r.alpha);
+        tracks.real(o + 0x4C, r.heightAbove);
+        tracks.real(o + 0x60, r.heightBelow);
+        tracks.integer(o + 0x84, r.textureSlot);
+        tracks.integer(o + 0x98, r.visible);
+    }
+    for (std::size_t i = 0; i < particles.count; ++i) {
+        const std::size_t o = particles.offset + i * kParticleSize;
+        auto& p = m.particleEmitters[i];
+        if (tracks.initial()) readParticleStatic(p, d, o);
+        tracks.real(o + 0x34, p.speed);
+        tracks.real(o + 0x48, p.speedVariation);
+        tracks.real(o + 0x5C, p.verticalRange);
+        tracks.real(o + 0x70, p.horizontalRange);
+        tracks.real(o + 0x84, p.gravity);
+        tracks.real(o + 0x98, p.lifespan);
+        tracks.real(o + 0xB0, p.emissionRate);
+        tracks.real(o + 0xC8, p.areaLength);
+        tracks.real(o + 0xDC, p.areaWidth);
+        tracks.real(o + 0xF0, p.zSource);
+        tracks.integer(o + 0x1C8, p.enabled);
+    }
+}
+
+// Walks every animated block of the model: bones, colours, transparency, texture transforms,
+// ribbons and particle emitters.
 // The initial walk also sizes the vectors and reads the static fields.
 std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::uint8_t> d, TrackReader& tracks) {
     const auto bones = arrayAt(d, 0x2C);
@@ -267,33 +299,7 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         });
         tracks.vec3(o + 40, t.scale);
     }
-    for (std::size_t i = 0; i < ribbons.count; ++i) {
-        const std::size_t o = ribbons.offset + i * kRibbonSize;
-        auto& r = m.ribbons[i];
-        if (tracks.initial()) readRibbonStatic(r, d, o);
-        tracks.vec3(o + 0x24, r.color);
-        tracks.fixed16(o + 0x38, r.alpha);
-        tracks.real(o + 0x4C, r.heightAbove);
-        tracks.real(o + 0x60, r.heightBelow);
-        tracks.integer(o + 0x84, r.textureSlot);
-        tracks.integer(o + 0x98, r.visible);
-    }
-    for (std::size_t i = 0; i < particles.count; ++i) {
-        const std::size_t o = particles.offset + i * kParticleSize;
-        auto& p = m.particleEmitters[i];
-        if (tracks.initial()) readParticleStatic(p, d, o);
-        tracks.real(o + 0x34, p.speed);
-        tracks.real(o + 0x48, p.speedVariation);
-        tracks.real(o + 0x5C, p.verticalRange);
-        tracks.real(o + 0x70, p.horizontalRange);
-        tracks.real(o + 0x84, p.gravity);
-        tracks.real(o + 0x98, p.lifespan);
-        tracks.real(o + 0xB0, p.emissionRate);
-        tracks.real(o + 0xC8, p.areaLength);
-        tracks.real(o + 0xDC, p.areaWidth);
-        tracks.real(o + 0xF0, p.zSource);
-        tracks.integer(o + 0x1C8, p.enabled);
-    }
+    readEmitters(m, d, tracks, ribbons, particles);
     if (tracks.errors() > 0) return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
     return {};
 }

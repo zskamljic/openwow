@@ -1,5 +1,1 @@
 # tools/lint.py baseline: existing violations per rule and file. May only shrink (see tools/lint.py).
-enum-cast	src/formats/src/blp.cpp	3
-pi-literal	src/app/online.cpp	2
-pi-literal	src/world/include/ow/world/player.hpp	1
-pi-literal	tests/movement_sender_test.cpp	1

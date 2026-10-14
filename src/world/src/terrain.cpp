@@ -1,5 +1,7 @@
 #include "ow/world/terrain.hpp"
 
+#include "ow/gx/pipelines.hpp"
+
 #include "ow/core/log.hpp"
 #include <format>
 
@@ -73,13 +75,6 @@ TerrainRenderer::~TerrainRenderer() {
 
 void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFormat) {
     const auto& dev = m_device.device();
-    vk::raii::ShaderModule vert(dev, {.codeSize = sizeof(kTerrainVert), .pCode = kTerrainVert});
-    vk::raii::ShaderModule frag(dev, {.codeSize = sizeof(kTerrainFrag), .pCode = kTerrainFrag});
-    const std::array stages = {
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{
-            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
-    };
     const vk::PushConstantRange push{.stageFlags =
                                          vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                                      .offset = 0,
@@ -90,48 +85,20 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
                                               .pushConstantRangeCount = 1,
                                               .pPushConstantRanges = &push});
 
-    const vk::VertexInputBindingDescription binding{0, sizeof(Vertex), vk::VertexInputRate::eVertex};
+    const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
     const std::array attributes = {
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
     };
-    const vk::PipelineVertexInputStateCreateInfo vertexInput{.vertexBindingDescriptionCount = 1,
-                                                             .pVertexBindingDescriptions = &binding,
-                                                             .vertexAttributeDescriptionCount =
-                                                                 static_cast<std::uint32_t>(attributes.size()),
-                                                             .pVertexAttributeDescriptions = attributes.data()};
-    const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
-    const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
-    const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
-                                                          .cullMode =
-                                                              vk::CullModeFlagBits::eNone, // TODO: back-face culling
-                                                          .lineWidth = 1.0f};
-    const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const vk::PipelineDepthStencilStateCreateInfo depth{
-        .depthTestEnable = vk::True, .depthWriteEnable = vk::True, .depthCompareOp = vk::CompareOp::eLessOrEqual};
-    const vk::PipelineColorBlendAttachmentState blendAttachment{
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
-    const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1, .pAttachments = &blendAttachment};
-    const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
-    const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
-                                                     .pDynamicStates = dynamicStates.data()};
-    const vk::PipelineRenderingCreateInfo rendering{
-        .colorAttachmentCount = 1, .pColorAttachmentFormats = &colorFormat, .depthAttachmentFormat = depthFormat};
-    m_pipeline = vk::raii::Pipeline(dev, nullptr,
-                                    vk::GraphicsPipelineCreateInfo{.pNext = &rendering,
-                                                                   .stageCount = stages.size(),
-                                                                   .pStages = stages.data(),
-                                                                   .pVertexInputState = &vertexInput,
-                                                                   .pInputAssemblyState = &inputAssembly,
-                                                                   .pViewportState = &viewport,
-                                                                   .pRasterizationState = &raster,
-                                                                   .pMultisampleState = &multisample,
-                                                                   .pDepthStencilState = &depth,
-                                                                   .pColorBlendState = &blend,
-                                                                   .pDynamicState = &dynamic,
-                                                                   .layout = *m_layout});
+    m_pipeline = gx::createMeshPipeline(dev, {.vertexShader = kTerrainVert,
+                                              .fragmentShader = kTerrainFrag,
+                                              .bindings = bindings,
+                                              .attributes = attributes,
+                                              .layout = *m_layout,
+                                              .colorFormat = colorFormat,
+                                              .depthFormat = depthFormat,
+                                              .blend = gx::BlendKind::Opaque}); // TODO: back-face culling
 }
 
 void TerrainRenderer::removeTile(int tx, int ty) {

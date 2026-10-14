@@ -9,6 +9,7 @@
 #include "ow/world/world.hpp"
 
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 namespace ow::app {
@@ -30,8 +31,8 @@ client::MoverState moverState(const world::PlayerController& player) {
     client::MoverState s;
     s.position = {static_cast<float>(player.position().x), static_cast<float>(player.position().y),
                   static_cast<float>(player.position().z)};
-    s.orientation = std::remainder(player.orientation(), 2.0f * 3.14159265f);
-    if (s.orientation < 0) s.orientation += 2.0f * 3.14159265f; // the server keeps [0, 2pi)
+    s.orientation = std::remainder(player.orientation(), 2.0f * std::numbers::pi_v<float>);
+    if (s.orientation < 0) s.orientation += 2.0f * std::numbers::pi_v<float>; // the server keeps [0, 2pi)
     s.forward = m.forward;
     s.backward = m.backward;
     s.strafeLeft = m.strafeLeft;

@@ -4,8 +4,8 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/gx/device.hpp"
+#include "ow/gx/pipelines.hpp"
 #include "ow/vfs/filesystem.hpp"
-#include "ow/world/pipelines.hpp"
 
 #include "shaders/liquid_frag.hpp"
 #include "shaders/liquid_vert.hpp"
@@ -108,14 +108,14 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32Sfloat, offsetof(Vertex, depth)},
     };
-    m_pipeline = createMeshPipeline(device.device(), {.vertexShader = kLiquidVert,
-                                                      .fragmentShader = kLiquidFrag,
-                                                      .bindings = bindings,
-                                                      .attributes = attributes,
-                                                      .layout = *m_layout,
-                                                      .colorFormat = colorFormat,
-                                                      .depthFormat = depthFormat,
-                                                      .blend = BlendKind::Alpha});
+    m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kLiquidVert,
+                                                          .fragmentShader = kLiquidFrag,
+                                                          .bindings = bindings,
+                                                          .attributes = attributes,
+                                                          .layout = *m_layout,
+                                                          .colorFormat = colorFormat,
+                                                          .depthFormat = depthFormat,
+                                                          .blend = gx::BlendKind::Alpha});
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.

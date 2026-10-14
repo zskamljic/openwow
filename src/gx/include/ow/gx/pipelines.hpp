@@ -1,15 +1,16 @@
 #pragma once
 
-// Shared graphics-pipeline construction for the world's mesh renderers (WMO, M2, ...):
-// dynamic rendering, dynamic viewport/scissor, depth test, and one of the blend setups
-// the original client's materials need.
+// Shared graphics-pipeline construction for every renderer (world meshes, full-screen passes):
+// dynamic rendering, dynamic viewport/scissor, depth test, and one of the blend setups the
+// original client's materials need. A pass without a depth attachment uses depthTest = false and
+// depthFormat = eUndefined.
 
 #include "ow/gx/vk.hpp"
 
 #include <cstdint>
 #include <span>
 
-namespace ow::world {
+namespace ow::gx {
 
 enum class BlendKind : std::uint8_t {
     Opaque,   // depth write on, no blending (alpha keying happens in the shader)
@@ -32,4 +33,4 @@ struct MeshPipelineDesc {
 
 vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& device, const MeshPipelineDesc& desc);
 
-} // namespace ow::world
+} // namespace ow::gx

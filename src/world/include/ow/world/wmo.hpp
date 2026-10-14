@@ -18,6 +18,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -90,6 +91,9 @@ private:
         std::uint32_t uniqueId;
     };
     const Model* model(const std::string& path, gx::Uploader& uploader);
+    // Appends group `index` as GPU buffers, batches and collision data; false if the upload fails.
+    bool addGroup(const formats::WmoRoot& root, formats::WmoGroup& group, std::uint32_t index,
+                  std::span<const int> materialTextures, Model& model, gx::Uploader& uploader);
     vk::raii::Pipeline createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended);
     void drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const;
 

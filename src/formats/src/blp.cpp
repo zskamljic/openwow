@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <utility>
 
 namespace ow::formats {
 namespace {
@@ -77,7 +78,7 @@ std::expected<BlpFile, BlpError> BlpFile::parse(std::span<const std::uint8_t> by
     if (blp.m_version != 1) return std::unexpected(BlpError::UnsupportedVersion);
 
     const auto enc = bytes[8];
-    if (enc > static_cast<std::uint8_t>(BlpEncoding::BgraDup)) return std::unexpected(BlpError::UnsupportedEncoding);
+    if (enc > std::to_underlying(BlpEncoding::BgraDup)) return std::unexpected(BlpError::UnsupportedEncoding);
     blp.m_encoding = static_cast<BlpEncoding>(enc);
 
     blp.m_alphaBits = bytes[9];
@@ -86,9 +87,9 @@ std::expected<BlpFile, BlpError> BlpFile::parse(std::span<const std::uint8_t> by
     }
 
     const auto pf = bytes[10];
-    if (pf != 2 && pf != 8 && pf <= static_cast<std::uint8_t>(BlpPixelFormat::Bc5)) {
+    if (pf != 2 && pf != 8 && pf <= std::to_underlying(BlpPixelFormat::Bc5)) {
         blp.m_pixelFormat = static_cast<BlpPixelFormat>(pf);
-    } else if (pf > static_cast<std::uint8_t>(BlpPixelFormat::Bc5)) {
+    } else if (pf > std::to_underlying(BlpPixelFormat::Bc5)) {
         return std::unexpected(BlpError::UnsupportedDxt);
     } else {
         blp.m_pixelFormat = BlpPixelFormat::Unspecified;

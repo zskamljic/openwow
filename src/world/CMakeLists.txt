@@ -12,7 +12,6 @@ add_library(ow_world STATIC
     src/m2_animation.cpp
     src/particles.cpp
     src/player.cpp
-    src/pipelines.cpp
     src/sky.cpp
     src/terrain.cpp
     src/textures.cpp

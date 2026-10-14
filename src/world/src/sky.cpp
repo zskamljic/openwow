@@ -1,7 +1,7 @@
 #include "ow/world/sky.hpp"
 
 #include "ow/gx/device.hpp"
-#include "ow/world/pipelines.hpp"
+#include "ow/gx/pipelines.hpp"
 #include "ow/world/textures.hpp"
 
 #include "shaders/sky_frag.hpp"
@@ -31,15 +31,15 @@ SkyRenderer::SkyRenderer(const gx::Device& device, const FrameUniforms& uniforms
                                                           .pSetLayouts = setLayouts.data(),
                                                           .pushConstantRangeCount = 1,
                                                           .pPushConstantRanges = &push});
-    m_pipeline = createMeshPipeline(device.device(), {.vertexShader = kSkyVert,
-                                                      .fragmentShader = kSkyFrag,
-                                                      .bindings = {},
-                                                      .attributes = {},
-                                                      .layout = *m_layout,
-                                                      .colorFormat = colorFormat,
-                                                      .depthFormat = depthFormat,
-                                                      .blend = BlendKind::Opaque,
-                                                      .depthTest = false});
+    m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kSkyVert,
+                                                          .fragmentShader = kSkyFrag,
+                                                          .bindings = {},
+                                                          .attributes = {},
+                                                          .layout = *m_layout,
+                                                          .colorFormat = colorFormat,
+                                                          .depthFormat = depthFormat,
+                                                          .blend = gx::BlendKind::Opaque,
+                                                          .depthTest = false});
 }
 
 void SkyRenderer::draw(const gx::FrameContext& frame, const LightState& light) const {

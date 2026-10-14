@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <numbers>
 
 using namespace ow;
 using client::MovementSender;
@@ -200,6 +201,6 @@ TEST_CASE("movement sender: mouse turns while standing send SET_FACING, throttle
     s.orientation = 0.6f + 0.01f; // below the threshold
     CHECK(h.step(s, 400).empty());
     // A full turn is no turn.
-    s.orientation = 0.61f + 2.0f * 3.14159265f;
+    s.orientation = 0.61f + 2.0f * std::numbers::pi_v<float>;
     CHECK(h.step(s, 600).empty());
 }

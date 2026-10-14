@@ -1,7 +1,7 @@
 #include "ow/world/particles.hpp"
 
 #include "ow/core/log.hpp"
-#include "ow/world/pipelines.hpp"
+#include "ow/gx/pipelines.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
@@ -36,12 +36,6 @@ constexpr float kMinLife = 1e-4f;
 constexpr float kMinScale = 1e-4f;         // orig: 0x009E8CD0
 constexpr std::uint32_t kMaxQuads = 65536; // per frame
 constexpr std::uint64_t kForgetAfterFrames = 600;
-
-struct Vertex {
-    glm::vec3 position; // camera-relative
-    glm::vec2 uv;
-    std::uint32_t color; // RGBA8
-};
 
 struct PushConstants {
     std::int32_t texture;
@@ -244,6 +238,12 @@ ParticleLook particleLook(const formats::M2ParticleEmitter& e, const Particle& p
 
 // ---- ParticleSystem -----------------------------------------------------------------------
 
+struct ParticleSystem::Vertex {
+    glm::vec3 position; // camera-relative
+    glm::vec2 uv;
+    std::uint32_t color; // RGBA8
+};
+
 ParticleSystem::ParticleSystem(const gx::Device& device, TextureCache& textures, const FrameUniforms& uniforms)
     : m_device(device), m_textures(textures), m_uniforms(uniforms) {}
 
@@ -287,17 +287,17 @@ std::expected<void, std::string> ParticleSystem::init(vk::Format colorFormat, vk
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR8G8B8A8Unorm, offsetof(Vertex, color)},
     };
-    MeshPipelineDesc desc{.vertexShader = kParticleVert,
-                          .fragmentShader = kParticleFrag,
-                          .bindings = bindings,
-                          .attributes = attributes,
-                          .layout = *m_layout,
-                          .colorFormat = colorFormat,
-                          .depthFormat = depthFormat,
-                          .blend = BlendKind::Alpha};
-    m_alpha = createMeshPipeline(m_device.device(), desc);
-    desc.blend = BlendKind::Additive;
-    m_additive = createMeshPipeline(m_device.device(), desc);
+    gx::MeshPipelineDesc desc{.vertexShader = kParticleVert,
+                              .fragmentShader = kParticleFrag,
+                              .bindings = bindings,
+                              .attributes = attributes,
+                              .layout = *m_layout,
+                              .colorFormat = colorFormat,
+                              .depthFormat = depthFormat,
+                              .blend = gx::BlendKind::Alpha};
+    m_alpha = gx::createMeshPipeline(m_device.device(), desc);
+    desc.blend = gx::BlendKind::Additive;
+    m_additive = gx::createMeshPipeline(m_device.device(), desc);
     return {};
 } catch (const vk::SystemError& e) {
     return std::unexpected(std::format("particles: {}", e.what()));
@@ -329,91 +329,86 @@ void ParticleSystem::update(std::uint64_t key, const formats::M2Model& model, st
     }
 }
 
-void ParticleSystem::prepare(const gx::FrameContext& frame, const Camera& camera) {
-    std::erase_if(m_instances, [&](const auto& kv) { return kv.second.lastFrame + kForgetAfterFrames < m_frame; });
-    m_batches.clear();
-    m_quadCount = 0;
-    const auto vertices = m_vertices[frame.frameSlot].mappedAs<Vertex>();
-    const glm::vec3 right = camera.right();
-    const glm::vec3 up = glm::cross(right, camera.forward());
-
-    // Emitters far to near, so overlapping clouds blend roughly in order.
-    struct Item {
-        const Instance* inst;
-        std::size_t emitter;
-        float distance;
-    };
-    std::vector<Item> items;
+void ParticleSystem::sortEmitters(const Camera& camera) {
+    // Far to near, so overlapping clouds blend roughly in order.
+    m_drawOrder.clear();
     for (const auto& [key, inst] : m_instances) {
         if (inst.lastFrame != m_frame) continue; // not visible this frame
         for (std::size_t i = 0; i < inst.emitters.size(); ++i) {
             if (inst.emitters[i].state.particles().empty()) continue;
             const glm::vec3 at = glm::vec3(inst.origin - camera.position) + glm::vec3(inst.emitters[i].toOrigin[3]);
-            items.push_back({&inst, i, glm::dot(at, at)});
+            m_drawOrder.push_back({&inst, i, glm::dot(at, at)});
         }
     }
-    std::ranges::sort(items, std::greater{}, &Item::distance);
+    std::ranges::sort(m_drawOrder, std::greater{}, &DrawItem::distanceSquared);
+}
 
-    std::vector<const Particle*> order;
-    for (const auto& item : items) {
-        const auto& e = item.inst->model->particleEmitters[item.emitter];
-        const auto& em = item.inst->emitters[item.emitter];
-        if ((e.flags & (kHead | kTail)) == 0) continue; // the client draws neither quad
-        const glm::vec3 originToCamera = glm::vec3(item.inst->origin - camera.position);
-        const auto toCamera = [&](const glm::vec3& p) {
-            return originToCamera + (em.state.modelSpace() ? glm::vec3(em.toOrigin * glm::vec4(p, 1.0f)) : p);
+void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, std::span<Vertex> vertices) {
+    const auto& e = item.instance->model->particleEmitters[item.emitter];
+    const auto& em = item.instance->emitters[item.emitter];
+    if ((e.flags & (kHead | kTail)) == 0) return; // the client draws neither quad
+    const glm::vec3 right = camera.right();
+    const glm::vec3 up = glm::cross(right, camera.forward());
+    const glm::vec3 originToCamera = glm::vec3(item.instance->origin - camera.position);
+    const auto toCamera = [&](const glm::vec3& p) {
+        return originToCamera + (em.state.modelSpace() ? glm::vec3(em.toOrigin * glm::vec4(p, 1.0f)) : p);
+    };
+    const auto velocityWorld = [&](const glm::vec3& v) {
+        return em.state.modelSpace() ? glm::mat3(em.toOrigin) * v : v;
+    };
+    m_particleOrder.clear();
+    for (const auto& p : em.state.particles()) m_particleOrder.push_back(&p);
+    if ((e.flags & kSortParticles) != 0)
+        std::ranges::sort(m_particleOrder, std::greater{}, [&](const Particle* p) {
+            const glm::vec3 c = toCamera(p->position);
+            return glm::dot(c, c);
+        });
+    const auto columns = std::max<std::uint16_t>(1, e.tileColumns);
+    const auto rows = std::max<std::uint16_t>(1, e.tileRows);
+    const auto cellUv = [&](std::uint16_t cell, glm::vec2 corner) {
+        const glm::vec2 at(static_cast<float>(cell % columns), static_cast<float>(cell / columns));
+        return (at + corner) / glm::vec2(columns, rows);
+    };
+    Batch batch{.firstIndex = m_quadCount * 6, .texture = em.texture, .blendMode = e.blendMode};
+    for (const Particle* p : m_particleOrder) {
+        const auto look = particleLook(e, *p, em.modelScale);
+        if (!look.visible || look.color.a <= 0.0f) continue;
+        const glm::vec3 centre = toCamera(p->position);
+        const std::uint32_t color = packColor(look.color);
+        const auto emit = [&](const std::array<glm::vec3, 4>& corners, std::uint16_t cell) {
+            if (m_quadCount >= kMaxQuads) return;
+            static constexpr std::array<glm::vec2, 4> kUv{glm::vec2(0, 1), glm::vec2(1, 1), glm::vec2(1, 0),
+                                                          glm::vec2(0, 0)};
+            for (std::size_t k = 0; k < 4; ++k)
+                vertices[m_quadCount * 4 + k] = {corners[k], cellUv(cell, kUv[k]), color};
+            ++m_quadCount;
         };
-        const auto velocityWorld = [&](const glm::vec3& v) {
-            return em.state.modelSpace() ? glm::mat3(em.toOrigin) * v : v;
-        };
-        order.clear();
-        for (const auto& p : em.state.particles()) order.push_back(&p);
-        if ((e.flags & kSortParticles) != 0)
-            std::ranges::sort(order, std::greater{}, [&](const Particle* p) {
-                const glm::vec3 c = toCamera(p->position);
-                return glm::dot(c, c);
-            });
-        const float cols = std::max<float>(1.0f, e.tileColumns), rows = std::max<float>(1.0f, e.tileRows);
-        const auto cellUv = [&](std::uint16_t cell, float u, float v) {
-            const auto c = static_cast<float>(cell % std::max<std::uint16_t>(1, e.tileColumns));
-            const auto r = static_cast<float>(cell / std::max<std::uint16_t>(1, e.tileColumns));
-            return glm::vec2((c + u) / cols, (r + v) / rows);
-        };
-        Batch batch{.firstIndex = m_quadCount * 6, .texture = em.texture, .blendMode = e.blendMode};
-        for (const Particle* p : order) {
-            const auto look = particleLook(e, *p, em.modelScale);
-            if (!look.visible || look.color.a <= 0.0f) continue;
-            const glm::vec3 centre = toCamera(p->position);
-            const std::uint32_t color = packColor(look.color);
-            const auto emit = [&](const std::array<glm::vec3, 4>& corners, std::uint16_t cell) {
-                if (m_quadCount >= kMaxQuads) return;
-                static constexpr std::array<glm::vec2, 4> kUv{glm::vec2(0, 1), glm::vec2(1, 1), glm::vec2(1, 0),
-                                                              glm::vec2(0, 0)};
-                for (std::size_t k = 0; k < 4; ++k)
-                    vertices[m_quadCount * 4 + k] = {corners[k], cellUv(cell, kUv[k].x, kUv[k].y), color};
-                ++m_quadCount;
-            };
-            if ((e.flags & kHead) != 0) {
-                const float c = std::cos(look.spin), s = std::sin(look.spin);
-                const glm::vec3 ax = (right * c + up * s) * look.size.x;
-                const glm::vec3 ay = (up * c - right * s) * look.size.y;
-                emit({centre - ax - ay, centre + ax - ay, centre + ax + ay, centre - ax + ay}, look.headCell);
-            }
-            if ((e.flags & kTail) != 0) {
-                const glm::vec3 v = velocityWorld(p->velocity);
-                const glm::vec3 end = centre - v * e.tailLength;
-                const glm::vec3 axis = end - centre;
-                glm::vec3 side = glm::cross(axis, centre);
-                const float len = glm::length(side);
-                if (len > 1e-6f) {
-                    side *= look.size.x / len;
-                    emit({centre - side, centre + side, end + side, end - side}, look.tailCell);
-                }
+        if ((e.flags & kHead) != 0) {
+            const float c = std::cos(look.spin), s = std::sin(look.spin);
+            const glm::vec3 ax = (right * c + up * s) * look.size.x;
+            const glm::vec3 ay = (up * c - right * s) * look.size.y;
+            emit({centre - ax - ay, centre + ax - ay, centre + ax + ay, centre - ax + ay}, look.headCell);
+        }
+        if ((e.flags & kTail) != 0) {
+            const glm::vec3 end = centre - velocityWorld(p->velocity) * e.tailLength;
+            glm::vec3 side = glm::cross(end - centre, centre);
+            if (const float len = glm::length(side); len > 1e-6f) {
+                side *= look.size.x / len;
+                emit({centre - side, centre + side, end + side, end - side}, look.tailCell);
             }
         }
-        batch.indexCount = m_quadCount * 6 - batch.firstIndex;
-        if (batch.indexCount > 0) m_batches.push_back(batch);
     }
+    batch.indexCount = m_quadCount * 6 - batch.firstIndex;
+    if (batch.indexCount > 0) m_batches.push_back(batch);
+}
+
+void ParticleSystem::prepare(const gx::FrameContext& frame, const Camera& camera) {
+    std::erase_if(m_instances, [&](const auto& kv) { return kv.second.lastFrame + kForgetAfterFrames < m_frame; });
+    m_batches.clear();
+    m_quadCount = 0;
+    sortEmitters(camera);
+    const auto vertices = m_vertices[frame.frameSlot].mappedAs<Vertex>();
+    for (const auto& item : m_drawOrder) writeEmitter(item, camera, vertices);
     ++m_frame;
 }
 

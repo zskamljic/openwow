@@ -1,5 +1,6 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/core/file.hpp"
+#include "ow/gx/pipelines.hpp"
 
 #include "ow/core/log.hpp"
 
@@ -100,10 +101,14 @@ std::expected<void, std::string> Renderer::recreateSwapchain() {
                                                     .aspect = vk::ImageAspectFlagBits::eDepth});
     if (!depth) return std::unexpected("swapchain: depth image allocation failed: " + depth.error());
     m_depth = std::make_unique<Image>(std::move(*depth));
+    m_glow.reset();
     if (m_options.glow) {
-        auto glow = Glow::create(*m_device, m_swapchain->format(), m_swapchain->extent());
-        if (!glow) return std::unexpected(glow.error());
-        m_glow = std::move(*glow);
+        // The glow is an effect, not a requirement: without its images the scene renders straight to
+        // the swapchain as with --no-glow.
+        if (auto glow = Glow::create(*m_device, m_swapchain->format(), m_swapchain->extent()))
+            m_glow = std::move(*glow);
+        else
+            log::warn("gx: glow disabled: {}", glow.error());
     }
     m_renderFinished.clear();
     for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
@@ -116,50 +121,17 @@ std::expected<void, std::string> Renderer::recreateSwapchain() {
 
 void Renderer::createPipeline() {
     const auto& dev = m_device->device();
-    vk::raii::ShaderModule vert(dev, {.codeSize = sizeof(kTriangleVert), .pCode = kTriangleVert});
-    vk::raii::ShaderModule frag(dev, {.codeSize = sizeof(kTriangleFrag), .pCode = kTriangleFrag});
-    const std::array stages = {
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{
-            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
-    };
     const vk::PushConstantRange push{
         .stageFlags = vk::ShaderStageFlagBits::eVertex, .offset = 0, .size = sizeof(float)};
     m_pipelineLayout = vk::raii::PipelineLayout(dev, {.pushConstantRangeCount = 1, .pPushConstantRanges = &push});
-
-    const vk::PipelineVertexInputStateCreateInfo vertexInput{};
-    const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
-    const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
-    const vk::PipelineRasterizationStateCreateInfo raster{
-        .polygonMode = vk::PolygonMode::eFill, .cullMode = vk::CullModeFlagBits::eNone, .lineWidth = 1.0f};
-    const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const vk::PipelineColorBlendAttachmentState blendAttachment{
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
-    const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1, .pAttachments = &blendAttachment};
-    const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
-    const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = dynamicStates.size(),
-                                                     .pDynamicStates = dynamicStates.data()};
-    const auto colorFormat = m_swapchain->format();
-    const vk::PipelineRenderingCreateInfo rendering{
-        .colorAttachmentCount = 1, .pColorAttachmentFormats = &colorFormat, .depthAttachmentFormat = kDepthFormat};
-    const vk::PipelineDepthStencilStateCreateInfo depth{}; // test triangle: no depth test
-
-    m_pipeline = vk::raii::Pipeline(dev, nullptr,
-                                    vk::GraphicsPipelineCreateInfo{
-                                        .pNext = &rendering,
-                                        .stageCount = stages.size(),
-                                        .pStages = stages.data(),
-                                        .pVertexInputState = &vertexInput,
-                                        .pInputAssemblyState = &inputAssembly,
-                                        .pViewportState = &viewport,
-                                        .pRasterizationState = &raster,
-                                        .pMultisampleState = &multisample,
-                                        .pDepthStencilState = &depth,
-                                        .pColorBlendState = &blend,
-                                        .pDynamicState = &dynamic,
-                                        .layout = *m_pipelineLayout,
-                                    });
+    m_pipeline = createMeshPipeline(dev, {.vertexShader = kTriangleVert,
+                                          .fragmentShader = kTriangleFrag,
+                                          .bindings = {},
+                                          .attributes = {},
+                                          .layout = *m_pipelineLayout,
+                                          .colorFormat = m_swapchain->format(),
+                                          .depthFormat = kDepthFormat,
+                                          .depthTest = false}); // test triangle: no depth test
 }
 
 std::expected<void, std::string> Renderer::renderFrame(float time, const RecordFn& record) try {

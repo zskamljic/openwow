@@ -131,9 +131,19 @@ private:
         std::uint32_t texture = 0;
         std::uint8_t blendMode = 0;
     };
+    struct DrawItem { // an emitter with live particles, in draw order
+        const Instance* instance;
+        std::size_t emitter;
+        float distanceSquared;
+    };
+    struct Vertex;
 
     ParticleSystem(const gx::Device& device, TextureCache& textures, const FrameUniforms& uniforms);
     std::expected<void, std::string> init(vk::Format colorFormat, vk::Format depthFormat);
+    // The visible emitters with particles, far to near, into m_drawOrder.
+    void sortEmitters(const Camera& camera);
+    // Appends one emitter's head/tail quads to `vertices` and records its batch.
+    void writeEmitter(const DrawItem& item, const Camera& camera, std::span<Vertex> vertices);
 
     const gx::Device& m_device;
     TextureCache& m_textures;
@@ -144,6 +154,8 @@ private:
     gx::Buffer m_indices;               // static quad indices, host-visible
     std::unordered_map<std::uint64_t, Instance> m_instances;
     std::vector<Batch> m_batches;
+    std::vector<DrawItem> m_drawOrder;            // per frame; kept to avoid reallocating
+    std::vector<const Particle*> m_particleOrder; // per emitter; likewise
     std::uint32_t m_quadCount = 0;
     std::uint64_t m_frame = 0;
 };

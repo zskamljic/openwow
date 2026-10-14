@@ -1,8 +1,8 @@
-#include "ow/world/pipelines.hpp"
+#include "ow/gx/pipelines.hpp"
 
 #include <array>
 
-namespace ow::world {
+namespace ow::gx {
 
 vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPipelineDesc& d) {
     vk::raii::ShaderModule vert(dev, {.codeSize = d.vertexShader.size_bytes(), .pCode = d.vertexShader.data()});
@@ -63,4 +63,4 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
                                                              .layout = d.layout});
 }
 
-} // namespace ow::world
+} // namespace ow::gx

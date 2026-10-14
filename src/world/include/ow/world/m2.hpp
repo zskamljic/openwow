@@ -123,6 +123,7 @@ private:
             float blendLeft = 0.0f, blendTotal = 0.0f; // ms
         };
         std::optional<Anim> anim; // units only; doodads share their model's Stand pose
+        std::uint64_t id = 0;     // stable identity (keys per-instance state such as particles)
     };
     struct Visible {
         const Instance* instance;
@@ -145,6 +146,9 @@ private:
     // Makes sure the keys of data sequence `sequence` are loaded (reads its .anim file if needed).
     bool ensureSequence(Model& model, std::size_t sequence);
     void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
+    void advanceUnitAnimations(double dtMs);
+    void updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
+                         float dtSeconds);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
@@ -165,6 +169,7 @@ private:
     std::unordered_map<UnitId, std::vector<UnitId>> m_children; // parent -> children
     void placeChildren(UnitId parent, const Instance& parentInst);
     UnitId m_nextUnit = 1;
+    std::uint64_t m_nextInstanceId = 1; // Instance::id: instances move inside m_instances
 
     vk::raii::DescriptorSetLayout m_boneLayout{nullptr};
     vk::raii::DescriptorPool m_bonePool{nullptr};

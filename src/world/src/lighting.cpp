@@ -116,18 +116,10 @@ SkyBodies skyBodies(float t) {
 // every key. The client stores the direction the light travels, (cos θ sin φ, sin θ sin φ, cos φ);
 // this returns the opposite, towards the light.
 glm::vec3 lightDirection(float t) {
-    constexpr float kHigh = 2.2165682f;  // 0x00A41C4C: keys 0.00 and 0.50
-    constexpr float kLow = 1.9198623f;   // 0x00A41C48: keys 0.25 and 0.75
-    constexpr float kTheta = 3.9269910f; // 0x00A41C44
-    constexpr float kQuarter = 0.25f;
-    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
-    t = std::clamp(t, 0.0f, 1.0f);
-    const float into = std::fmod(t, kQuarter) / kQuarter; // keys alternate high, low every quarter day
-    const bool fromHigh = static_cast<int>(t / kQuarter) % 2 == 0;
-    const float phi = fromHigh ? kHigh + (kLow - kHigh) * into : kLow + (kHigh - kLow) * into;
-    const float sinPhi = clientCos(phi - kHalfPi);
-    const glm::vec3 travel(clientCos(kTheta) * sinPhi, sinPhi * clientCos(kTheta - kHalfPi), clientCos(phi));
-    return -glm::normalize(travel);
+    static constexpr Key kPhi[] = {
+        {0.0f, 2.2165682f}, {0.25f, 1.9198623f}, {0.5f, 2.2165682f}, {0.75f, 1.9198623f}}; // 0x00A41C4C/0x00A41C48
+    constexpr float kTheta = 3.9269910f;                                                   // 0x00A41C44
+    return -glm::normalize(spherical(sampleDay(kPhi, t), kTheta));
 }
 
 std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db) {

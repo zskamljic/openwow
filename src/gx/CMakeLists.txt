@@ -1,6 +1,7 @@
 add_library(ow_gx STATIC
     src/device.cpp
     src/glow.cpp
+    src/pipelines.cpp
     src/renderer.cpp
     src/resources.cpp
     src/swapchain.cpp

@@ -4,9 +4,9 @@
 #include "ow/core/strings.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/gx/device.hpp"
+#include "ow/gx/pipelines.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/m2_animation.hpp"
-#include "ow/world/pipelines.hpp"
 #include "ow/world/wmo.hpp"
 
 #include "shaders/m2_frag.hpp"
@@ -205,16 +205,16 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
         vk::VertexInputAttributeDescription{3, 0, vk::Format::eR8G8B8A8Uint, offsetof(Vertex, bones)},
         vk::VertexInputAttributeDescription{4, 0, vk::Format::eR8G8B8A8Unorm, offsetof(Vertex, weights)},
     };
-    const BlendKind kinds[3] = {BlendKind::Opaque, BlendKind::Alpha, BlendKind::Additive};
+    const gx::BlendKind kinds[3] = {gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
     for (std::size_t i = 0; i < 3; ++i) {
-        m_pipelines[i] = createMeshPipeline(device.device(), {.vertexShader = kM2Vert,
-                                                              .fragmentShader = kM2Frag,
-                                                              .bindings = bindings,
-                                                              .attributes = attributes,
-                                                              .layout = *m_layout,
-                                                              .colorFormat = colorFormat,
-                                                              .depthFormat = depthFormat,
-                                                              .blend = kinds[i]});
+        m_pipelines[i] = gx::createMeshPipeline(device.device(), {.vertexShader = kM2Vert,
+                                                                  .fragmentShader = kM2Frag,
+                                                                  .bindings = bindings,
+                                                                  .attributes = attributes,
+                                                                  .layout = *m_layout,
+                                                                  .colorFormat = colorFormat,
+                                                                  .depthFormat = depthFormat,
+                                                                  .blend = kinds[i]});
     }
     if (auto particles = ParticleSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); particles)
         m_particles = std::move(*particles);
@@ -377,7 +377,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     Model* m = model(d.model, uploader);
     if (!m) return;
-    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner, nullptr, {}};
+    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner, nullptr, {}, m_nextInstanceId++};
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
@@ -452,7 +452,9 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
     Model* m = model(path, uploader);
     if (!m) return 0;
     const UnitId id = m_nextUnit++;
-    m_units.emplace(id, Instance{m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance), {}});
+    m_units.emplace(
+        id, Instance{
+                m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance), {}, m_nextInstanceId++});
     setUnitTransform(id, glm::dvec3(0.0), 0.0f);
     setUnitAnimation(id, 0);
     return id;
@@ -610,63 +612,19 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
     return offset;
 }
 
-void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor) {
-    ++m_frameId;
-    m_boneCursor = 0;
-    m_visible.clear();
-    const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
-    // Billboards face the camera: towards the camera, its left and its up, in world space.
-    const glm::vec3 forward = camera.forward();
-    const glm::vec3 right = camera.right();
-    const glm::mat3 cameraBasis(-forward, -right, glm::cross(right, forward));
-    // Small doodads fade out long before the far plane in the original (doodad distance setting).
-    const double doodadDistance = camera.farPlane * 0.6;
-    const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
-    m_lastTime = frame.time;
-    const auto visit = [&](const Instance& inst) {
-        if (inst.outdoor && !outdoor) return;
-        if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) return;
-        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
-            return;
-        Model& m = *inst.model;
-        std::int32_t offset = -1;
-        if (inst.anim) {
-            const glm::mat3 cameraToModel = glm::inverse(inst.rotationScale) * cameraBasis;
-            const glm::mat3 basis(glm::normalize(cameraToModel[0]), glm::normalize(cameraToModel[1]),
-                                  glm::normalize(cameraToModel[2]));
-            offset = writeBones(frame, m, m.billboards ? &basis : nullptr, &*inst.anim);
-        } else if (m.billboards) {
-            const glm::mat3 cameraToModel = glm::inverse(inst.rotationScale) * cameraBasis;
-            glm::mat3 basis(glm::normalize(cameraToModel[0]), glm::normalize(cameraToModel[1]),
-                            glm::normalize(cameraToModel[2]));
-            offset = writeBones(frame, m, &basis);
-        } else if (m.skinned) {
-            if (m.poseFrame != m_frameId) {
-                m.boneOffset = writeBones(frame, m, nullptr);
-                m.poseFrame = m_frameId;
-                if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0)
-                    m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
-            }
-            offset = m.boneOffset;
-        }
-        if (m_particles && !m.anim.particleEmitters.empty()) {
-            // Per-instance poses (units, billboards) are still in m_boneScratch; shared doodad
-            // poses were copied to the model. Bind pose: identity bones.
-            std::span<const glm::mat4> bones;
-            if (offset >= 0) bones = (inst.anim || m.billboards) ? std::span<const glm::mat4>(m_boneScratch) : m.pose;
-            const AnimTime t =
-                inst.anim ? AnimTime{inst.anim->sequence, static_cast<std::uint32_t>(inst.anim->time), globalMs}
-                          : m.timeAt(globalMs);
-            m_particles->update(reinterpret_cast<std::uintptr_t>(&inst), m.anim, m.emitterTextures, t, bones,
-                                inst.rotationScale, inst.position, camera, static_cast<float>(dtMs / 1000.0));
-        }
-        if (m.animatedBatches && m.stateFrame != m_frameId) {
-            m.updateState(m.timeAt(globalMs));
-            m.stateFrame = m_frameId;
-        }
-        m_visible.push_back({&inst, offset});
-    };
-    // Advance unit animations (also off screen, so they stay in step).
+namespace {
+
+// Camera-facing axes (towards the camera, its left, its up) in the model space of an instance with
+// this world transform: what billboard bones turn towards.
+glm::mat3 billboardBasis(const glm::mat3& rotationScale, const glm::mat3& cameraBasis) {
+    const glm::mat3 cameraToModel = glm::inverse(rotationScale) * cameraBasis;
+    return {glm::normalize(cameraToModel[0]), glm::normalize(cameraToModel[1]), glm::normalize(cameraToModel[2])};
+}
+
+} // namespace
+
+// Units animate also off screen, so they stay in step.
+void M2Renderer::advanceUnitAnimations(double dtMs) {
     for (auto& [id, inst] : m_units) {
         if (!inst.anim) continue;
         auto& a = *inst.anim;
@@ -688,6 +646,65 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             a.blendLeft = std::max(0.0f, a.blendLeft - static_cast<float>(dtMs));
         }
     }
+}
+
+// Advances a visible instance's particle emitters. Per-instance poses (units, billboards) are still
+// in m_boneScratch; shared doodad poses were copied to the model; bind pose: identity bones.
+void M2Renderer::updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera,
+                                 std::uint64_t globalMs, float dtSeconds) {
+    const Model& m = *inst.model;
+    std::span<const glm::mat4> bones;
+    if (boneOffset >= 0) bones = (inst.anim || m.billboards) ? std::span<const glm::mat4>(m_boneScratch) : m.pose;
+    const AnimTime t = inst.anim ? AnimTime{inst.anim->sequence, static_cast<std::uint32_t>(inst.anim->time), globalMs}
+                                 : m.timeAt(globalMs);
+    m_particles->update(inst.id, m.anim, m.emitterTextures, t, bones, inst.rotationScale, inst.position, camera,
+                        dtSeconds);
+}
+
+void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor) {
+    ++m_frameId;
+    m_boneCursor = 0;
+    m_visible.clear();
+    const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
+    // Billboards face the camera: towards the camera, its left and its up, in world space.
+    const glm::vec3 forward = camera.forward();
+    const glm::vec3 right = camera.right();
+    const glm::mat3 cameraBasis(-forward, -right, glm::cross(right, forward));
+    // Small doodads fade out long before the far plane in the original (doodad distance setting).
+    const double doodadDistance = camera.farPlane * 0.6;
+    const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
+    m_lastTime = frame.time;
+    const auto visit = [&](const Instance& inst) {
+        if (inst.outdoor && !outdoor) return;
+        if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) return;
+        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
+            return;
+        Model& m = *inst.model;
+        std::int32_t offset = -1;
+        if (inst.anim) {
+            const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
+            offset = writeBones(frame, m, m.billboards ? &basis : nullptr, &*inst.anim);
+        } else if (m.billboards) {
+            const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
+            offset = writeBones(frame, m, &basis);
+        } else if (m.skinned) {
+            if (m.poseFrame != m_frameId) {
+                m.boneOffset = writeBones(frame, m, nullptr);
+                m.poseFrame = m_frameId;
+                if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0)
+                    m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
+            }
+            offset = m.boneOffset;
+        }
+        if (m_particles && !m.anim.particleEmitters.empty())
+            updateParticles(inst, offset, camera, globalMs, static_cast<float>(dtMs / 1000.0));
+        if (m.animatedBatches && m.stateFrame != m_frameId) {
+            m.updateState(m.timeAt(globalMs));
+            m.stateFrame = m_frameId;
+        }
+        m_visible.push_back({&inst, offset});
+    };
+    advanceUnitAnimations(dtMs);
     for (const auto& inst : m_instances) visit(inst);
     // Units, then what is attached to them: a parent's bones are in m_boneScratch right after its
     // visit, which is when its children are placed.

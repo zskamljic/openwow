@@ -5,8 +5,8 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/gx/device.hpp"
+#include "ow/gx/pipelines.hpp"
 #include "ow/vfs/filesystem.hpp"
-#include "ow/world/pipelines.hpp"
 
 #include "shaders/detail_frag.hpp"
 #include "shaders/detail_vert.hpp"
@@ -243,14 +243,14 @@ DetailDoodadRenderer::DetailDoodadRenderer(const gx::Device& device, const vfs::
         vk::VertexInputAttributeDescription{3, 1, vk::Format::eR32G32B32A32Sfloat, offsetof(InstanceData, normal)},
         vk::VertexInputAttributeDescription{4, 1, vk::Format::eR8G8B8A8Unorm, offsetof(InstanceData, color)},
     };
-    m_pipeline = createMeshPipeline(device.device(), {.vertexShader = kDetailVert,
-                                                      .fragmentShader = kDetailFrag,
-                                                      .bindings = bindings,
-                                                      .attributes = attributes,
-                                                      .layout = *m_layout,
-                                                      .colorFormat = colorFormat,
-                                                      .depthFormat = depthFormat,
-                                                      .blend = BlendKind::Opaque});
+    m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kDetailVert,
+                                                          .fragmentShader = kDetailFrag,
+                                                          .bindings = bindings,
+                                                          .attributes = attributes,
+                                                          .layout = *m_layout,
+                                                          .colorFormat = colorFormat,
+                                                          .depthFormat = depthFormat,
+                                                          .blend = gx::BlendKind::Opaque});
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.

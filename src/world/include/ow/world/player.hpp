@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -53,7 +54,7 @@ public:
     // same values as net::kDefaultMoveSpeeds, kept as literals so ow_world does not have to
     // depend on ow/net for four numbers; tests/player_test.cpp pins them to that one copy.
     static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f;
-    static constexpr float kTurnRate = 3.14159265f;
+    static constexpr float kTurnRate = std::numbers::pi_v<float>;
     static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f; // yards/s, yards/s^2
 
     // Appends the collision triangles inside the box [lo, hi] to `out`, positions relative to
