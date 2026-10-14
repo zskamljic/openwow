@@ -549,6 +549,7 @@ address	name	status	type	notes
 0x00AF56F8	typeid_FrameFactoryNode	named	struct TypeDescriptor	RTTI type descriptor .?AUFrameFactoryNode@@
 0x00AF5734	typeid_XMLNode	named	class TypeDescriptor	RTTI type descriptor .?AVXMLNode@@
 0x00AF574C	typeid_CXMLAttribute	named	class TypeDescriptor	RTTI type descriptor .?AVCXMLAttribute@@
+0x00AF576C	Script_securecallErrorHandlerKey	understood	int	Registry key (0xffffffff = -1) holding securecall's error handler; the client pushes it with lua_rawgeti 0x0084e670 before lua_pcall 0x0084ec50. We use our own C handler, with the same measured effect (0 results on error). docs/re/lua.md
 0x00AF57A8	typeid_?AV?$TSExplicitList@UFrameScript_EventObject@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFrameScript_EventObject@@$0?CCCCCCCD@@@ (not demangled)
 0x00AF57FC	typeid_EVENTLISTENERNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUEVENTLISTENERNODE@@
 0x00AF581C	typeid_FrameScript_EventObject	named	struct TypeDescriptor	RTTI type descriptor .?AUFrameScript_EventObject@@
@@ -630,3 +631,6 @@ address	name	status	type	notes
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize
 0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init
+0x00D4139C	Script_taintCurrent	understood	int	The current Lua taint source (0 = secure, otherwise a pointer to a source name such as "*** TaintForced ***"). Set by forceinsecure 0x00816f00; saved and restored by FrameScript_Execute 0x00819210, securecall 0x00816f30 and issecurevariable 0x00816de0. Modelled as ow_taint_current (third_party/lua51/src/ow_taint.c, T-0083); ours holds a small id rather than a pointer.
+0x00D413A0	Script_taintSectionDepth	understood	int	Nesting depth of the taint-tracking sections. Copying a tainted value writes its source back into DAT_00d4139c only while this is non-zero. Modelled as ow_taint_section (ow_taint.c, T-0083).
+0x00D413A4	Script_taintSuppressValueToContext	named	int	Suppresses the value -> context copy direction while the interpreter moves values around. Not modelled: it was never observable through the Lua API. docs/re/lua.md

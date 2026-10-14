@@ -6,14 +6,18 @@ from the client itself; no behaviour was taken from another project.
 
 ## What we ship
 
-`third_party/lua51` is stock **Lua 5.1.5**, byte for byte, from <https://www.lua.org/ftp/lua-5.1.5.tar.gz>
-(SHA-256 `2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333`). It is vendored
-because `cmake/Dependencies.cmake` puts anything we patch in `third_party/`. Our additions are in
-`src/ow_*.c` next to the untouched sources, so re-vendoring upstream is a clean overwrite.
+`third_party/lua51` is stock **Lua 5.1.5**, essentially byte for byte, from
+<https://www.lua.org/ftp/lua-5.1.5.tar.gz> (SHA-256
+`2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333`). It is vendored because
+`cmake/Dependencies.cmake` puts anything we patch in `third_party/`. Our additions are in
+`src/ow_*.c` next to the untouched sources, so re-vendoring upstream is a clean overwrite — with the
+one deliberate exception described under taint tracking below (a per-value field cannot be added from
+outside the struct).
 
 Implemented so far: the `bit` library, all six string helpers (`strsplit`, `strtrim`, `strjoin`,
-`strreplace`, `strconcat`, `strlenutf8`) and `table.wipe`. Not yet: the taint-tracking surface,
-which needs a change to the VM's own value representation (T-0083).
+`strreplace`, `strconcat`, `strlenutf8`), `table.wipe`, and the whole taint-tracking surface
+(`issecure`, `issecurevariable`, `forceinsecure`, `securecall`, `hooksecurefunc`) with the VM's
+per-value taint behind it.
 
 ## How the behaviour was settled
 
@@ -319,7 +323,7 @@ Also absent, and worth knowing before assuming a helper is there: there is **no 
 (`tostring(print)` is `"nil"`) and no `debug` table exposed.
 
 
-## Taint tracking — located, understood, not implemented (T-0083)
+## Taint tracking — implemented (T-0083)
 
 Same table, at `0x00A443E8`:
 
@@ -330,37 +334,93 @@ Same table, at `0x00A443E8`:
 | `forceinsecure` | `Script_forceinsecure` | 0x00816F00 |
 | `securecall` | `Script_securecall` | 0x00816F30 |
 | `hooksecurefunc` | `Script_hooksecurefunc` | 0x00817170 |
+| (the wrapper `hooksecurefunc` installs) | — | 0x00817050 |
 
-**This is not a front end that can be reimplemented in C, which is why it is not done.** The taint
-lives in the VM's value representation:
+This is the machinery behind protected addon code: insecure code marks what it produced, every script
+starts with a clean context, and `issecurevariable()` tells a later script whether a value it is
+about to trust was touched. It is not a C front end that can sit on top of stock Lua — the taint
+lives in the VM's own value representation — so it is the one place we deviate from the vendored
+upstream:
 
-- `DAT_00d4139c` is the *current* taint value, and `0` means secure. `Script_issecure` is literally
-  `if (taint == 0) lua_pushnumber(L, 1.0); else lua_pushnil(L);` — which is why `issecure()` returns
-  the **number** `1` (or `nil`), and why `forceinsecure()` makes a later `issecure()` in the same
-  call chain return nil. `forceinsecure` also prints `*** TaintForced ***` in debug builds.
-- Value-copy code carries the taint *with the value*, in a word of the `TValue` itself. A `TValue` is
-  16 bytes: the value union at `+0x0`, the 4-byte type tag at `+0x8`, and **the taint at `+0xC`**.
-  The `n == 0` branch of `lua_concat` is the clearest proof - it stores `DAT_00d4139c` at `+0xC`, the
-  tag `4` (`LUA_TSTRING`) at `+0x8` and the new string at `+0x0`, then advances `L->top` by `0x10`.
-  In `lua_insert` a copied value with no GC object takes the *current* taint, while a GC value's own
-  taint can be written back into `DAT_00d4139c`, guarded by the counters `DAT_00d413a0`/
-  `DAT_00d413a4` (which switch propagation off while the interpreter moves values around). Measured
-  behaviour matches: `forceinsecure()` taints the rest of the current execution *including nested Lua
-  functions it goes on to call*.
-- `Script_securecall` saves the current taint, `lua_pcall`s the function with an error handler pushed
-  from `DAT_00af576c`, restores the taint onto the results, and **swallows errors**: a function that
-  raises returns no values at all rather than propagating (measured). A non-function returns no
-  values either.
-- `Script_hooksecurefunc` replaces `table[name]` with a wrapper that calls the original, then the
-  hook, and returns the original's results (measured: arguments forwarded, the hook's own return
-  value ignored, two hooks on one function both fire). Its messages are
-  `hooksecurefunc(): %s is not a function` and `Usage: hooksecurefunc([table,] "function", hookfunc)`.
-  It is the usual suspect for having altered the client's own `hookfunction`.
+| where | what |
+|---|---|
+| `src/ow_taint.c` | the five functions, the execution bracket, the id → name table, the C API |
+| `src/lobject.h` | **one marked block**: the word in `TValue`, the two globals, and the copy rule in the value setters |
+| `src/ltable.c` | **one marked line**: keys never carry a taint |
+| `tests/lua_taint_test.cpp` | the measured behaviour, case by case |
 
-Reproducing this faithfully means adding a field to `TValue` and propagating it through the VM
-(`lvm.c`, `lapi.c`, the copy macros), which is a large change to vendored upstream code with no
-consumer yet. Filed as T-0083 with this note. `issecurevariable` needs more work than the others:
-it returned `(1, nil)` for both an existing and a missing name in a secure context.
+### The model
+
+- **Where it lives.** A `TValue` in the client is 16 bytes: the value union at `+0x0`, the 4-byte
+  type tag at `+0x8`, and **the taint at `+0xC`**. The client keeps a pointer to the taint *source*
+  (a name) there; we keep a small id and hold the names in `ow_taint.c`. `0` is secure, and the id
+  lands in padding stock Lua already has on a 64-bit build, so `TValue` stays 16 bytes.
+  `Script_forceinsecure`'s source is the literal `"*** TaintForced ***"` (id 1).
+- **Two pieces of state** (`lobject.h`): `DAT_00d4139c` is the *current context* taint, `0` meaning
+  secure; `DAT_00d413a0` is the nesting depth of the tracking sections (our `ow_taint_section`). The
+  client has a second flag, `DAT_00d413a4`, that suppresses the value → context direction while the
+  VM shuffles values around; we do not model it (it was never observable through the API).
+- **The copy rule**, read off the client's own copy sites and inlined in every value setter:
+
+  ```
+  copying an untainted value -> the target takes the current context's taint
+  copying a tainted value    -> the target keeps it, and in a section the context becomes tainted too
+  ```
+
+  Both directions are measured. The first is why a value read out of a table in a tainted context is
+  itself tainted; the second is why `issecurevariable` can *see* a stored value's taint at all: it
+  zeroes the context, does the lookup, and reads the context back.
+- **Keys are never tainted** (the one `ltable.c` line). Otherwise a stale key taint would leak into a
+  *value* through `luaH_next` and taint an unrelated execution.
+- **The execution bracket.** `FrameScript_Execute(code, chunkName, taint)` @ `0x00819210` wraps every
+  script: it saves the caller's context, zeroes it, runs the chunk, and restores it. That is why
+  `forceinsecure()` only lasts for the current execution (nested Lua calls included) while the taints
+  of the *values* it stored outlive it — and that persistence is the whole point.
+  `ow_taint_begin()` / `ow_taint_end()` are that bracket; the frame-script executor must call them.
+- **`lua_nilobject`/fresh values.** A value created from nothing (a push, a new table, the result of a
+  C function) is as tainted as the context that created it.
+
+### Measured behaviour, function by function
+
+Settled by asking the running client (`tools/orig-lua.sh -f`, one execution per invocation; the
+globals of one invocation survive into the next because it is the same process).
+
+- **`issecure()`** → the *number* `1`, or `nil` when the context is tainted. Exactly one value.
+  A new execution starts secure again.
+- **`forceinsecure()`** → no values. Taints the rest of the current execution, nested Lua functions
+  included; the taint is gone in the next execution.
+- **`issecurevariable([table,] "name")`** → 2 values: `(1, nil)`, or `(nil, "<source>")`. It reports
+  the **value's** taint, not the context's: a value stored while secure stays secure, a missing name
+  is always secure, and numbers are accepted as names (Lua string coercion). A table first argument is
+  used as-is; any non-table first argument gets the globals table inserted at 1. Otherwise
+  `Usage: issecurevariable([table,] "variable")`.
+- **`securecall([name,] f, ...)`** → all of `f`'s results, in order, or **nothing** on error (the
+  error is swallowed). The `[name,]` form resolves a global function *name*; a missing name gives no
+  results. It makes the *caller* secure, not the callee: `issecure()` inside a `securecall` in tainted
+  code is still `nil`. The client pushes its error handler from `DAT_00af576c`; ours is an equivalent
+  C handler. Two implementation traps: `lua_pcall` leaves the handler **on the stack below the
+  results** (remove it), and the pcall arguments are counted as `top - 2`.
+- **`hooksecurefunc([table,] "name", hook)`** → no values. Replaces `table[name]` with a C closure
+  over (original, hook): the original runs first with the caller's arguments, the hook runs afterwards
+  with the same arguments, the hook's result is dropped and the original's are returned unchanged.
+  Hooking twice runs both, in installation order (the second wraps the first). Errors:
+  `Usage: hooksecurefunc([table,] "function", hookfunc)` (name not string-like, or hook not a
+  function) and `hooksecurefunc(): <name> is not a function`. Numbers are stringified in the message,
+  e.g. `hooksecurefunc(): 7 is not a function`.
+- **The wrapper spreads the taint.** The client looks the original up with the context **zeroed**,
+  stamps the original with its own taint, the hook with the *caller's* saved taint and the wrapper
+  with the original's. That is observable: an addon that hooks a Blizzard function while tainted leaves
+  a wrapper that taints whoever calls it later — a fresh, secure execution that calls the hooked
+  function ends up insecure (measured), while the original itself stays as secure as it was.
+
+### The one knowing divergence
+
+The client does **not** taint a value written from a bare constant: `x = 1` in a tainted context
+leaves `x` secure (`issecurevariable` → `(1, nil)`), while `y = x` (a read) is tainted
+(`(nil, "*** TaintForced ***")`). Their constant-load path does not run the copy rule, and a value
+copy cannot tell a constant from a read. Ours is tainted, which is the conservative direction — more
+taint, never less. Measured both ways; the case is pinned in a test with this comment.
+
 
 ## Things that are *not* client modifications
 
