@@ -127,7 +127,7 @@ now refreshes `g_lastInputEventTime` on every poll. It was found by logging a st
 |---|---|
 | `OW_HOOK_DISABLE=a,b` | skip hook groups (`file_io`, `packets`, `capture`, `command`) |
 | `OW_TRACE_OPCODES=4B,…` | log a stack scan whenever these client opcodes are sent. This is the cheap way to find *who* sends a packet — see the pitfall below |
-| `OW_SEND_LOG=1` | log every `ClientServices::SendPacket` call: opcode, body size, `CDataStore` fields and the connection state. A hex list (`OW_SEND_LOG=4FF`) narrows it to those opcodes |
+| `OW_SEND_LOG=1` | log every `ClientServices::SendPacket` call: opcode, body size, `CDataStore` fields and the connection state. A hex list (`OW_SEND_LOG=4B,95`) narrows it to those opcodes (before T-0091 only the list's *first* entry was honoured). Not every send goes through `SendPacket`: `CMSG_CHAR_ENUM`, `CMSG_PLAYER_LOGIN` and `CMSG_LOGOUT_REQUEST` go straight to `NetClient::Send` (seen 2026-10-14; they are in the capture but never in this log), `CMSG_MESSAGECHAT` does pass it. Both variables are read once, when the first packet passes the hook |
 | `OW_ALLOW_IDLE=1` | let the client idle-logout normally |
 | `OW_CAPTURE_DIR` | where `.owpk` captures go (run-original.sh sets `<repo>/captures`) |
 | `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) |

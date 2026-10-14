@@ -24,9 +24,13 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <format>
+#include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace owhook {
 
@@ -105,38 +109,56 @@ constexpr int kStateAuthenticated = 5;
 using SendFn = int(__fastcall*)(void* self, void* edx, CDataStore* msg); // == __thiscall(self, msg)
 SendFn s_send = nullptr;
 
-// Opcodes whose sender we want to identify: logs a return-address backtrace when sent.
-// Comma-separated hex list in $OW_TRACE_OPCODES (e.g. "4B" for CMSG_LOGOUT_REQUEST).
-bool traced(std::uint32_t opcode) {
-    const char* env = std::getenv("OW_TRACE_OPCODES");
-    if (!env) return false;
-    for (const char* p = env; *p;) {
-        char* end = nullptr;
-        const auto v = std::strtoul(p, &end, 16);
-        if (end == p) break;
-        if (v == opcode) return true;
-        p = *end ? end + 1 : end;
-    }
-    return false;
+// The opcode at the read position of a message (u32 for sends, u16 for received ones), if the
+// store holds one.
+template <typename T> std::optional<T> peekOpcode(const CDataStore* msg) {
+    if (!msg || msg->size < msg->read + sizeof(T)) return std::nullopt;
+    T opcode = 0;
+    std::memcpy(&opcode, dataAt(*msg, msg->read), sizeof(T));
+    return opcode;
 }
 
-bool tracedOpcode(const CDataStore* msg) {
-    if (!msg || msg->size < msg->read + 4) return false;
-    std::uint32_t opcode = 0;
-    std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
-    return traced(opcode);
+// A set of opcodes from a comma-separated hex list in the environment. Parsed once, on first
+// use: the hooks run for every packet.
+class OpcodeFilter {
+public:
+    // `oneMeansAll`: the value "1" selects every opcode instead of opcode 0x1.
+    static OpcodeFilter fromEnv(const char* name, bool oneMeansAll) {
+        OpcodeFilter f;
+        const char* env = std::getenv(name);
+        if (!env || !*env) return f;
+        if (oneMeansAll && std::strcmp(env, "1") == 0) {
+            f.m_all = true;
+            return f;
+        }
+        for (const char* p = env; *p;) {
+            char* end = nullptr;
+            const auto v = std::strtoul(p, &end, 16);
+            if (end == p) break;
+            f.m_opcodes.push_back(static_cast<std::uint32_t>(v));
+            p = *end ? end + 1 : end;
+        }
+        return f;
+    }
+    bool matches(std::uint32_t opcode) const { return m_all || std::ranges::contains(m_opcodes, opcode); }
+
+private:
+    bool m_all = false;
+    std::vector<std::uint32_t> m_opcodes;
+};
+
+// Opcodes whose sender we want to identify: logs a return-address backtrace when sent.
+// $OW_TRACE_OPCODES, e.g. "4B" for CMSG_LOGOUT_REQUEST.
+const OpcodeFilter& tracedOpcodes() {
+    static const OpcodeFilter filter = OpcodeFilter::fromEnv("OW_TRACE_OPCODES", false);
+    return filter;
 }
 
 // $OW_SEND_LOG=1 taps every send; a hex list taps only those opcodes. Off by default: a full
 // session sends thousands of packets.
-bool envEnabled(const char* name, const CDataStore* msg) {
-    const char* env = std::getenv(name);
-    if (!env || !*env) return false;
-    if (std::strcmp(env, "1") == 0) return true;
-    if (!msg || msg->size < msg->read + 4) return false;
-    std::uint32_t opcode = 0;
-    std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
-    return traced(opcode) || std::strtoul(env, nullptr, 16) == opcode;
+const OpcodeFilter& loggedSends() {
+    static const OpcodeFilter filter = OpcodeFilter::fromEnv("OW_SEND_LOG", true);
+    return filter;
 }
 
 // ClientServices::s_currentConnection (0x00C79CF4) - the NetClient the world socket lives on.
@@ -150,11 +172,7 @@ int connectionState() {
 
 std::string hexBody(const std::uint8_t* data, std::uint32_t size, std::uint32_t limit) {
     std::string out;
-    char buf[4];
-    for (std::uint32_t i = 0; i < size && i < limit; ++i) {
-        std::snprintf(buf, sizeof(buf), "%02x", data[i]);
-        out += buf;
-    }
+    for (std::uint32_t i = 0; i < size && i < limit; ++i) std::format_to(std::back_inserter(out), "{:02x}", data[i]);
     if (size > limit) out += "...";
     return out;
 }
@@ -188,11 +206,9 @@ void logBacktrace(std::uint32_t opcode) {
 
 int __fastcall send(void* self, void* /*edx*/, CDataStore* msg) {
     const int state = *reinterpret_cast<const int*>(static_cast<const std::uint8_t*>(self) + kNetClientStateOffset);
-    if (state == kStateAuthenticated && msg && msg->size >= msg->read + 4) {
-        std::uint32_t opcode = 0;
-        std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
-        g_capture.write(0, opcode, dataAt(*msg, msg->read + 4), msg->size - msg->read - 4);
-        if (traced(opcode)) logBacktrace(opcode);
+    if (const auto opcode = peekOpcode<std::uint32_t>(msg); state == kStateAuthenticated && opcode) {
+        g_capture.write(0, *opcode, dataAt(*msg, msg->read + 4), msg->size - msg->read - 4);
+        if (tracedOpcodes().matches(*opcode)) logBacktrace(*opcode);
     }
     return s_send(self, nullptr, msg);
 }
@@ -202,11 +218,8 @@ using ProcessMessageFn = int(__fastcall*)(void* self, void* edx, std::uint32_t a
 ProcessMessageFn s_processMessage = nullptr;
 
 int __fastcall processMessage(void* self, void* /*edx*/, std::uint32_t a, CDataStore* msg, int b) {
-    if (msg && msg->size >= msg->read + 2) {
-        std::uint16_t opcode = 0;
-        std::memcpy(&opcode, dataAt(*msg, msg->read), 2);
-        g_capture.write(1, opcode, dataAt(*msg, msg->read + 2), msg->size - msg->read - 2);
-    }
+    if (const auto opcode = peekOpcode<std::uint16_t>(msg))
+        g_capture.write(1, *opcode, dataAt(*msg, msg->read + 2), msg->size - msg->read - 2);
     return s_processMessage(self, nullptr, a, msg, b);
 }
 
@@ -224,19 +237,18 @@ int __fastcall processMessage(void* self, void* /*edx*/, std::uint32_t a, CDataS
 using SendPacketFn = void(__cdecl*)(CDataStore*);
 SendPacketFn s_sendPacket = nullptr;
 
+void logSend(const CDataStore& msg, std::uint32_t opcode) {
+    const bool trace = tracedOpcodes().matches(opcode);
+    if (!trace && !loggedSends().matches(opcode)) return;
+    const std::uint32_t bodySize = msg.size - msg.read - 4;
+    log::print("packets: sendPacket {:#x} body={} store[base={:#x} alloc={} size={} read={}] state={} body={}", opcode,
+               bodySize, msg.base, msg.alloc, msg.size, msg.read, connectionState(),
+               hexBody(dataAt(msg, msg.read + 4), bodySize, trace ? 512 : 64));
+    if (trace) logBacktrace(opcode);
+}
+
 void __cdecl sendPacket(CDataStore* msg) {
-    const bool trace = tracedOpcode(msg);
-    const bool tap = envEnabled("OW_SEND_LOG", msg);
-    if ((trace || tap) && msg && msg->size >= msg->read + 4) {
-        std::uint32_t opcode = 0;
-        std::memcpy(&opcode, dataAt(*msg, msg->read), 4);
-        const std::uint32_t bodySize = msg->size - msg->read - 4;
-        const std::uint8_t* body = dataAt(*msg, msg->read + 4);
-        log::print("packets: sendPacket {:#x} body={} store[base={:#x} alloc={} size={} read={}] state={} body={}",
-                   opcode, bodySize, msg->base, msg->alloc, msg->size, msg->read, connectionState(),
-                   hexBody(body, bodySize, trace ? 512 : 64));
-        if (trace) logBacktrace(opcode);
-    }
+    if (const auto opcode = peekOpcode<std::uint32_t>(msg)) logSend(*msg, *opcode);
     s_sendPacket(msg);
 }
 
