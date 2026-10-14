@@ -29,7 +29,8 @@ alpha maps. Azeroth uses 4-bit maps.
 - MCSH: 512 bytes, 64×64 bits, LSB first. Present when MCNK flag 0x1 is set.
 
 ## Rendering (openwow)
-One draw per chunk. Layers combine as a weighted sum (base = 1 − Σ alphas), as the original does (0x007B8B80).
+One draw per chunk. Each layer is lerped over the ones below it by its alpha, `mix(mix(mix(t0, t1, a1), t2, a2), t3, a3)`,
+as the original's terrain pixel shader does (docs/re/lighting.md, T-0045). Not a weighted sum.
 
 ### The 0x8000 "fix alpha" polarity — verified (T-0045)
 

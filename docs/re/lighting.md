@@ -20,10 +20,21 @@ Implementation: `src/world/src/lighting.cpp` (light selection and keyframes), `s
 - `CMapChunk_ParseSubchunks` (0x007C3A10) walks MCNK sub-chunks **sequentially** from header+0x80. It doesn't use
   the header offsets (openwow uses the offsets; both agree on the 12340 data).
 - MCSH: bits are LSB-first, and a **set bit = shadowed** (0x007B7930 maps bits through `{0x0000, 0xFFFF}` at 0x00AEE214).
-  `CMapChunk_BuildBaseAlphaTexels` (0x007B8B80) computes the base layer's weight as `255 − a1 − a2 − a3` and
-  multiplies shadowed texels by **0xB2/256 ≈ 0.695**.
-- So texture layers combine as a **weighted sum** (base = 1 − Σ other alphas), and shadows dim the result to about 70%.
-  An earlier openwow version used sequential `mix()` and removed all direct light in shadow. Both were wrong.
+  `CMapChunk_BuildBaseAlphaTexels` (0x007B8B80) computes `255 − a1 − a2 − a3` and multiplies shadowed texels by
+  **0xB2/256 ≈ 0.695**; `0x007B88D0` bakes the same factor into each layer's 8-bit alpha texture.
+- **Texture layers blend in order, each lerped over the ones below it** (T-0045, 2026-10-14):
+  `c = mix(mix(mix(t0, t1, a1), t2, a2), t3, a3)`. The evidence is the client's own terrain pixel shader: the
+  OpenGL variants are ARB assembly text in `Shaders\Pixel\arbfp1\Terrain3.bls` (96 programs; the four-layer
+  ones do `ADD R2, t1, -t0; MAD R2, a.x, R2, t0`, then the same with t2/a.y and t3/a.z; shadow in a.w).
+  **Not a weighted sum.** 0x007B8B80 was read as proof of one (T-0039), but it only builds a per-layer texture for
+  one of `CMapChunk_BuildAlphaTexture`'s (0x007B8E20) generation formats: genformat 3 → 0x007B75B0/0x007B76F0
+  (A4R4G4B4, 4-bit alpha per layer), genformat 2 → 0x007B88D0 (ARGB8 per layer, shadow applied) or 0x007B8B80.
+  The data agrees: neighbouring chunks often list the same textures in a different slot order, and their alpha
+  *values* continue across the border slot by slot. Only in-order blending makes that continuous. With a
+  weighted sum the Northshire road (Azeroth_32_48, chunks (3,12)/(3,13): dirt 15 + cobble 8 on one side, cobble
+  15 + dirt 8 on the other) showed all-dirt next to all-cobble along a straight line.
+  (An even earlier openwow version did use `mix()`; T-0039 replaced it and is where the seam came from.)
+- Shadows dim the result to about 70%: the client's shader does `0.7 + 0.3 × light` from the shadow channel.
 - Lighting is clamped to 1 per channel (D3D9 fixed function); without the clamp, direct #ff8800 + ambient overexposes.
 
 ## WMO group lighting
