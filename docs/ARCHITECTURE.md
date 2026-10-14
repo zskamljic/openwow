@@ -60,6 +60,7 @@ roughly speaking. Keep the graph acyclic.
 | StormLib | MPQ reading | FetchContent (pinned) |
 | Lua 5.1.5 | UI scripting; WoW modifies it (taint, `bit` lib, extra string functions) | vendored in `third_party/lua51` (patched) |
 | FreeType | font rendering (the original also uses FreeType) | system |
+| Expat | UI XML (FrameXML/GlueXML); the original parses with Expat too, so XML errors match | system |
 | zlib, bzip2 | MPQ decompression | system |
 | OpenSSL (libcrypto) | SRP6 bignums, SHA1, HMAC, RC4 | system |
 | doctest | unit tests | FetchContent |

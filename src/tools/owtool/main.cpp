@@ -13,6 +13,7 @@
 //   owtool blp scan <mask> [--limit N]
 //   owtool [--client DIR] dbc dump <name> [--csv]   dump a DBC (index + tab-separated fields; --csv: fields only)
 //   owtool [--client DIR] dbc columns <name>        inferred type of each column (index, byte offset, type)
+//   owtool [--client DIR] ui load <toc> [--debug N] [--game]   load a UI, print the client-format load log
 //   owtool [--client DIR] dbc headers              list every DBC with record/field counts
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
@@ -55,6 +56,7 @@ int usage() {
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
                  "       owtool blp scan <mask> [--limit N]\n"
                  "       owtool m2 (particles <mpq-path> | scan <mask>)\n"
+                 "       owtool ui load <toc> [--debug N] [--game]\n"
                  "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | columns <name> | info <name>\n"
                  "                               | headers)");
     return 2;
@@ -434,6 +436,7 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
+int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
 int main(int argc, char** argv) {
     std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
@@ -462,5 +465,6 @@ int main(int argc, char** argv) {
     if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
     if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
     if (args[0] == "m2") return runM2(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "ui") return runUi(fs, {args.begin() + 1, args.end()});
     return usage();
 }

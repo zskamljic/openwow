@@ -317,7 +317,7 @@ The exe embeds Lua source, visible with `strings Wow.exe` around the entries `st
 `str.join = strjoin`, `str.replace = strreplace`, `trim = strtrim` and `wipe = tab.wipe`. That shim,
 not any C code, is what creates the `str` table and the global `wipe`. It is an input to the UI work
 (T-0041), and it is the thing to check when a name exists in the client but has no entry in a C
-registration table.
+registration table. `ow::ui::ScriptVm` registers the same aliases (list in docs/re/ui.md).
 
 Also absent, and worth knowing before assuming a helper is there: there is **no global `print`**
 (`tostring(print)` is `"nil"`) and no `debug` table exposed.

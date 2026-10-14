@@ -640,6 +640,7 @@ address	name	status	type	notes
 0x00D38E28	g_sunPosition	understood	float[3]	xyz; written by Sky_UpdateSunMoonPosition as g_sunAnchor + normalised direction. Mirrored to g_sunDirection at 0x00D38EB4
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize
+0x00D3F6BC	g_frameXmlDebugLevel	understood	int	FrameXML debug level: >0 makes Logs/GlueXML.log / FrameXML.log list every file, template and frame. Set by FrameXML_Debug(n) in game, or by the hook's OW_FRAMEXML_DEBUG at startup. docs/re/ui.md
 0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init
 0x00D4139C	Script_taintCurrent	understood	int	The current Lua taint source (0 = secure, otherwise a pointer to a source name such as "*** TaintForced ***"). Set by forceinsecure 0x00816f00; saved and restored by FrameScript_Execute 0x00819210, securecall 0x00816f30 and issecurevariable 0x00816de0. Modelled as ow_taint_current (third_party/lua51/src/ow_taint.c, T-0083); ours holds a small id rather than a pointer.
 0x00D413A0	Script_taintSectionDepth	understood	int	Nesting depth of the taint-tracking sections. Copying a tainted value writes its source back into DAT_00d4139c only while this is non-zero. Modelled as ow_taint_section (ow_taint.c, T-0083).

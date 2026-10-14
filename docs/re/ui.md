@@ -1,0 +1,127 @@
+# The UI loader (FrameXML / GlueXML)
+
+How the original client (12340) loads its interface from `.toc`, `.xml` and `.lua` files, and how
+`ow::ui` (`src/ui`) does the same. Everything here comes from the binary (addresses below) and was
+checked against logs the original client wrote about its own loading. No other project's code or
+description was used.
+
+## Verification: the client's own load log
+
+The client writes what it loads to `Logs/GlueXML.log` (glue screens) and `Logs/FrameXML.log` (in
+game). Normally the file only holds problems. At a **FrameXML debug level above 0** it lists every
+file, every template and every frame created, in order. That makes it an exact oracle:
+
+```sh
+OW_FRAMEXML_DEBUG=1 tools/run-original.sh --hook     # glue: Logs/GlueXML.log in the overlay dir
+# in game: tools/orig-lua.sh 'FrameXML_Debug(1)' then tools/orig-lua.sh 'ReloadUI()'
+owtool ui load 'Interface\GlueXML\GlueXML.toc' --debug 1          > ours.log
+owtool ui load 'Interface\FrameXML\FrameXML.toc' --debug 1 --game > ours.log
+sed -e 's/\r$//' -e 's/^[0-9/]* [0-9:.]*  //' GlueXML.log | diff - ours.log
+```
+
+The level lives at `0x00D3F6BC`. In game, the Lua function `FrameXML_Debug(n)`
+(`Script_FrameXML_Debug` 0x0050F830) sets it, but only the in-game Lua table registers that
+function, so glue loading can't be switched on that way. The hook's `OW_FRAMEXML_DEBUG` writes the
+level before the client starts (docs/re/hook.md).
+
+Results on 2026-10-14 (T-0041). Our logs are not committed, because they list Blizzard's frame
+names. Keep them in `.re-cache/ui-oracle/`.
+
+| UI | original | ours |
+|---|---|---|
+| GlueXML.toc | 683 lines: 31 files, 71 templates, 580 frames, no problems | **identical, byte for byte** |
+| FrameXML.toc | 5390 lines: 133 files, 311 templates, 4945 frames | identical, apart from our 17 Lua errors from game API functions we don't have yet (`CreateFrame`, `UnitName`, …) |
+
+Line format: `MM/DD HH:MM:SS.mmm  <message>`, CRLF line endings. Do not log out while a `ReloadUI()` is
+still loading. On 2026-10-14 that crashed the client (ACCESS_VIOLATION at 0x00749EEB).
+
+## The load, step by step
+
+**TOC** (`0x00814340`). Skip a UTF-8 BOM, split on `"\r\n"` with empty lines dropped, skip any line
+starting with `#` (`## Key: Value` lines are metadata), trim trailing spaces, and load each entry
+relative to the TOC's directory (everything up to its last `\`). At the end the block gets its
+header, `** Loading table of contents %s`, and goes into the caller's log.
+
+**File** (`0x00813EE0`). Collapse each `dir\..\` (`".."` at `0x00A43DA4`). A `.lua` file
+(case-insensitive) runs (`0x00818F60`). Anything else is parsed as XML (`0x00812530`, which logs
+`Couldn't open %s` or `Couldn't parse XML in %s` into the *caller's* log). Then the root's children:
+
+| element | what happens |
+|---|---|
+| `Include file=` | load that file, relative to this one; without `file`: `Element 'Include' without file attribute` |
+| `Script file=` / text | run the file (relative), then the element's text as a chunk named `"<path>:<Scripts>"` |
+| `Font` | a named font object; without a name: `Unnamed font node at top level` |
+| `virtual="true"` (exactly "true", any case) | register a template (`0x00813BE0`): `-- Added virtual frame %s`; `Virtual object named %s already exists`; `Unnamed virtual node at top level` |
+| anything else | create a frame (`0x00812FA0`) |
+
+The file's block gets the header `++ Loading file %s`. `.lua` files get no header. Their compile and
+run errors go into the log at level 2. Inline `<Script>` errors go to the Lua error handler and never
+reach the log. Lua chunks are named `@<path>` (format at `0x00A44880`), so errors read
+`Interface\GlueXML\GlueDialog.lua:102: …`.
+
+**Log blocks.** Each TOC and each file collects its own messages: level 0 notes, 1 warnings, 2
+errors. When it finishes, the header goes in front and the block is passed up, but only if the
+debug level is above 0 **or** the block holds a warning or an error. The `-- Creating` / `-- Added`
+lines are only produced at debug > 0. So a normal log shows exactly the files that had problems.
+
+**Creating a frame** (`0x00812FA0`):
+
+1. At debug > 0, log `-- Creating <Element> named <name>` with the name **as written** (`$parentButton`),
+   or `-- Creating unnamed <Element>`.
+2. Look up the frame type by element name (case-insensitive). If it's unknown: `Unknown frame type: %s`.
+3. Parent: the `parent` attribute, or else the first template in the `inherits` chain that has one
+   (depth first, with the template recursion guard). An unknown name gives `Couldn't find frame parent: %s`.
+   A frame inside `<Frames>` otherwise gets the enclosing frame.
+4. Create it, then call its load steps through the vtable (+0x54, then +0x5C; a third call goes through
+   the object at +0x20). From what they do:
+   - **LoadXML** (`CSimpleFrame` 0x004932C0, ScrollFrame 0x0096B920): apply each `inherits` template
+     in order (`Couldn't find inherited node: %s`, `Recursively inherited node: %s`), then the node's
+     own attributes and regions. A ScrollFrame creates the first child of its `<ScrollChild>` **here**
+     (or warns `Frame %s: Scroll frame created without scroll child`), so the scroll child is logged
+     before any `<Frames>` child.
+   - **Post-load** (0x00490410, the only caller of 0x0048F400 besides itself): create the child frames (0x0048F400): every template's `<Frames>`
+     first (unknown or recursive templates are skipped silently at this step), then the node's own.
+     **Then OnLoad**. So children are created, and get their OnLoad, before their parent's OnLoad runs.
+
+`inherits` is a list split on `" ,"` (`0x009EB7EC`). Templates are looked up by name (`0x00812CE0`),
+and each one has an "in use" flag that catches recursion (released by `0x00812D20`). Children
+inside `<Frames>` are created even when they say `virtual="true"`. Only top-level elements become
+templates.
+
+**`$parent`** (`0x0048B540`): a name that *starts with* `$parent` (case-insensitive) gets the name
+of the nearest **named** ancestor in place of those 7 characters, or nothing if no ancestor has a
+name. Nowhere else in the name is substituted.
+
+**Frame types** are registered by name with a factory. The 13 every UI has come from `0x00813DF0`:
+Button, CheckButton, EditBox, Frame, MessageFrame, Model, ScrollFrame, ScrollingMessageFrame, Slider,
+SimpleHTML, StatusBar, ColorSelect and MovieFrame. Glue adds ModelFFX (`0x004DB9F0`). The game adds
+WorldFrame, GameTooltip, Cooldown, Minimap, PlayerModel, DressUpModel, TabardModel and QuestPOIFrame
+(`0x00521040`).
+
+**The parser is Expat** (its error strings are in the exe), so we use Expat too
+(`find_package(EXPAT)`). Well-formedness errors then match.
+
+## The Lua shim
+
+Right after the C libraries, the client runs a Lua shim embedded as source in the exe (the
+`compat.lua` named in docs/re/lua.md). It defines global aliases: `tinsert`, `tremove`, `sort`,
+`wipe`, `getn`, `foreach`, `foreachi` from `table`; `abs`, `ceil`, `floor`, `max`, `min`, `mod`
+(`math.fmod`), `sqrt`, `random`, … from `math`; `format`, `strfind`, `strsub`, `gsub`, `strlower`, …
+from `string`; `PI`; and **degree-based** `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`. It
+also adds `string.trim`/`split`/`join`/`replace` (the client's `strtrim`, … helpers). `ScriptVm`
+registers the same names with its own code (`src/ui/src/script_vm.cpp`). `GlueDialog.lua` already
+calls `format` at load time, so the GlueXML log does not match without it.
+
+`foreach`, `foreachi`, `getn`, `maxn` and `setn` are **stock Lua 5.1.5** (`ltablib.c` still has
+them), so of T-0084's "5.0 names" only `removemulti` is actually missing.
+
+## What `ow::ui` does not do yet
+
+The frame tree has structure only: type, resolved name and parent/children. Still missing:
+
+- Lua objects for frames (named globals, `parentKey`), widget methods, and the OnLoad/OnEvent
+  handlers. That is why the inline script in `GlueBasicControls.xml` fails on `seterrorhandler`.
+- Fonts, regions (textures, font strings), layout and anchors, rendering, and input.
+- The glue and game Lua APIs (`CreateFrame`, `GetCVar`, …).
+- Addons (`Interface\AddOns`, `## Dependencies`, SavedVariables) and taint on templates (the
+  client lets a secure template replace a tainted one of the same name).

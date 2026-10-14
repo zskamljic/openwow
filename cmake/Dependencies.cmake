@@ -15,6 +15,10 @@ set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps" CACHE PATH "FetchContent b
 find_package(ZLIB REQUIRED)
 find_package(BZip2 REQUIRED)
 
+# --- Expat: UI XML (system). The original client parses FrameXML/GlueXML with Expat too, so
+# well-formedness errors match ("Couldn't parse XML in %s", docs/re/ui.md).
+find_package(EXPAT REQUIRED)
+
 # --- StormLib: MPQ archive reading ------------------------------------------
 # Built against the system zlib/bzip2. Unicode off: MPQ paths are ASCII.
 set(STORM_BUILD_TESTS OFF CACHE BOOL "" FORCE)

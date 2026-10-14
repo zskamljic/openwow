@@ -67,7 +67,7 @@ when a component changes status.
 | Component | Status | Notes |
 |---|---|---|
 | Lua 5.1 (WoW-patched) | basic | Lua 5.1.5 vendored (`third_party/lua51`); WoW's additions in `ow_*.c`: the `bit` library, `strsplit`/`strtrim`/`strjoin`/`strreplace`/`strconcat`/`strlenutf8`, `table.wipe` and the whole taint surface (`issecure`, `issecurevariable`, `forceinsecure`, `securecall`, `hooksecurefunc`) with the VM's per-value taint behind it, all unit-tested against behaviour observed in the running client. The one knowing divergence (a bare constant written in a tainted context) is recorded. The Lua 5.0 table names (`getn`, `foreach`, …) the client still carries are T-0084. `docs/re/lua.md` |
-| FrameXML/GlueXML loader, templates, inheritance, virtual frames | — | |
+| FrameXML/GlueXML loader, templates, inheritance, virtual frames | basic | `ow::ui` (T-0041): TOC, Expat XML, templates/inherits/`$parent`/ScrollChild, the client's load log. GlueXML's log is byte-identical to the original's (683 lines, 580 frames), FrameXML's matches apart from missing API (4945 frames). No frame Lua objects, handlers, regions or layout yet. `owtool ui load`, docs/re/ui.md |
 | Widget types (Frame, Button, Texture, FontString, EditBox, ScrollFrame, Slider, StatusBar, Model …) | — | |
 | Layout engine (anchors, scale, strata/levels), input routing | — | |
 | Fonts (FreeType, outlines, shadows) | — | |

@@ -8,6 +8,7 @@
 
 #include <windows.h>
 
+#include <charconv>
 #include <cstdint>
 #include <cstdlib>
 #include <string_view>
@@ -46,6 +47,23 @@ bool disabled(const char* name) {
     return false;
 }
 
+// OW_FRAMEXML_DEBUG=<n>: start with the client's FrameXML debug level at n, so Logs/FrameXML.log also
+// lists every file, virtual frame and frame of the GlueXML load (the in-game FrameXML_Debug(n) comes
+// too late for that). The level lives at 0x00D3F6BC (read by FrameXML_GetDebugLevel 0x008125D0).
+void applyFrameXmlDebug() {
+    const char* env = std::getenv("OW_FRAMEXML_DEBUG");
+    if (env == nullptr || *env == '\0') return;
+    constexpr std::uintptr_t kFrameXmlDebugLevel = 0x00D3F6BC;
+    const std::string_view text(env);
+    int level = 0;
+    if (std::from_chars(text.data(), text.data() + text.size(), level).ec != std::errc{}) {
+        owhook::log::print("OW_FRAMEXML_DEBUG={} is not a number, ignored", text);
+        return;
+    }
+    *reinterpret_cast<volatile int*>(kFrameXmlDebugLevel) = level;
+    owhook::log::print("FrameXML debug level set to {}", level);
+}
+
 } // namespace
 
 // `param` carries the game's main thread id (still suspended). Returns 0 on success;
@@ -66,6 +84,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI OwHookInit(void* param) {
     }
     if (!disabled("command") && !installCommandHooks(mainThreadId)) return 4;
     if (!hooks::enableAll()) return 5;
+    applyFrameXmlDebug();
     log::print("init complete, resuming game");
     return 0;
 }
