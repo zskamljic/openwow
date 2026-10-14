@@ -39,19 +39,25 @@ int ow_open_taint(lua_State *L);
 void ow_open_taint_lib(lua_State *L);
 
 /* The taint state itself, for the rest of openwow and for tests. A taint is a small id naming its
- * source; 0 is "secure" and OW_TAINT_* sources are interned by ow_taint_intern().
+ * source; 0 is "secure", 1 is the forced taint, and other sources are interned per state by
+ * ow_taint_intern(). Every lua_State has its own context and its own names.
  *
  * The frame-script executor has to wrap every script in ow_taint_begin()/ow_taint_end(), the way
  * the client's FrameScript_Execute does: a script starts secure and the caller's taint comes back
  * when it returns. Values a script left tainted stay tainted - that is the whole point of the
- * mechanism, and it is what issecurevariable() reads. */
+ * mechanism, and it is what issecurevariable() reads. The bracket also selects whose context the
+ * VM uses, so every script of a state runs inside one (and a state is not closed inside one). */
 #define OW_TAINT_SECURE 0
-int ow_taint_begin(void);   /* enter a script; returns the taint to hand back to ow_taint_end() */
-void ow_taint_end(int saved);
-int ow_taint_get(void);
-void ow_taint_set(int taint);
-int ow_taint_intern(const char *name);   /* the name has to outlive the state */
-const char *ow_taint_name(int taint);    /* NULL for 0 or an unknown id */
+typedef struct ow_TaintScope {
+  void *previous; /* the context that was active before */
+  int current;    /* the state's taint before the script */
+} ow_TaintScope;
+ow_TaintScope ow_taint_begin(lua_State *L);   /* enter a script of L */
+void ow_taint_end(lua_State *L, ow_TaintScope scope);
+int ow_taint_get(lua_State *L);
+void ow_taint_set(lua_State *L, int taint);
+int ow_taint_intern(lua_State *L, const char *name);   /* copies the name into the state */
+const char *ow_taint_name(lua_State *L, int taint);    /* NULL for 0 or an unknown id; valid while L lives */
 
 #ifdef __cplusplus
 }

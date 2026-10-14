@@ -23,22 +23,78 @@
 
 #include "lua.h"
 #include "lauxlib.h"
+#include "ow_lua.h"
 
 #include "lstate.h"   /* lua_State's stack pointers: the taint setters work on raw slots */
 #include "lobject.h"  /* TValue.ow_taint, and the two globals this file defines */
 
-/* The client's forced-taint source, byte for byte (Script_forceinsecure @ 0x00816F00). */
+/* The client's forced-taint source, byte for byte (Script_forceinsecure @ 0x00816F00). Every state
+ * has it as id 1. */
 #define OW_TAINT_FORCED 1
+static const char ow_taint_forced_name[] = "*** TaintForced ***";
 
-/* How many distinct sources we keep names for. The client has no such limit (it points at
- * whatever string the caller passed); ours is only a guard against runaway interning. */
-#define OW_TAINT_MAX 64
+/* ---------------------------------------------------------------- per-state taint
 
-int ow_taint_current = 0;
-int ow_taint_section = 0;
+ * The client keeps its context in two globals (it has one Lua state). Each of our states has its
+ * own context and its own source names, kept in its registry so that they live and die with it:
+ *
+ *   registry[&ow_context_key] = full userdata holding the state's ow_TaintContext
+ *   registry[&ow_names_key]   = { [1] = "*** TaintForced ***", [id] = name, [name] = id }
+ *
+ * The VM's value setters reach the context through `ow_taint_active` (lobject.h), which the
+ * execution bracket points at the running state's context.
+ */
 
-static const char *ow_taint_names[OW_TAINT_MAX] = {NULL, "*** TaintForced ***"};
-static int ow_taint_used = 2;
+static ow_TaintContext ow_taint_default = {0, 0};
+ow_TaintContext *ow_taint_active = &ow_taint_default;
+
+static const char ow_context_key = 0;
+static const char ow_names_key = 0;
+
+/* Registry bookkeeping must neither be tainted nor taint anything: run it with a context of its
+ * own that is secure and outside any section, so the copy rule leaves every value at 0. */
+#define OW_QUIET_BEGIN { ow_TaintContext ow_quiet = {0, 0}; ow_TaintContext *ow_loud = ow_taint_active; \
+                         ow_taint_active = &ow_quiet;
+#define OW_QUIET_END     ow_taint_active = ow_loud; }
+
+/* The state's names table on the stack top (created with the forced source on first use). Quiet. */
+static void ow_push_names(lua_State *L)
+{
+    lua_pushlightuserdata(L, (void *)&ow_names_key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    if (lua_istable(L, -1))
+        return;
+    lua_pop(L, 1);
+    lua_newtable(L);
+    lua_pushstring(L, ow_taint_forced_name);
+    lua_rawseti(L, -2, OW_TAINT_FORCED);
+    lua_pushstring(L, ow_taint_forced_name);
+    lua_pushinteger(L, OW_TAINT_FORCED);
+    lua_rawset(L, -3);
+    lua_pushlightuserdata(L, (void *)&ow_names_key);
+    lua_pushvalue(L, -2);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+}
+
+/* The state's context, created secure on first use. */
+static ow_TaintContext *ow_context_of(lua_State *L)
+{
+    ow_TaintContext *context;
+    OW_QUIET_BEGIN
+    lua_pushlightuserdata(L, (void *)&ow_context_key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    context = (ow_TaintContext *)lua_touserdata(L, -1);
+    lua_pop(L, 1);
+    if (context == NULL) {
+        lua_pushlightuserdata(L, (void *)&ow_context_key);
+        context = (ow_TaintContext *)lua_newuserdata(L, sizeof(ow_TaintContext));
+        context->current = 0;
+        context->section = 0;
+        lua_rawset(L, LUA_REGISTRYINDEX);
+    }
+    OW_QUIET_END
+    return context;
+}
 
 /* ---------------------------------------------------------------- the small C surface
 
@@ -46,61 +102,79 @@ static int ow_taint_used = 2;
  * loader, tests). None of it exists in the client under these names.
  */
 
-int ow_taint_intern(const char *name)
+int ow_taint_intern(lua_State *L, const char *name)
 {
-    int i;
+    int id;
     if (name == NULL)
         return 0;
-    for (i = 1; i < ow_taint_used; i++) {
-        if (ow_taint_names[i] != NULL && strcmp(ow_taint_names[i], name) == 0)
-            return i;
+    OW_QUIET_BEGIN
+    ow_push_names(L);
+    lua_getfield(L, -1, name);
+    id = (int)lua_tointeger(L, -1);
+    lua_pop(L, 1);
+    if (id == 0) {
+        /* The names table holds both directions, so its length counts the ids handed out. */
+        id = (int)lua_objlen(L, -1) + 1;
+        lua_pushstring(L, name);   /* the state's own copy: the caller's string may go away */
+        lua_rawseti(L, -2, id);
+        lua_pushinteger(L, id);
+        lua_setfield(L, -2, name);
     }
-    if (ow_taint_used < OW_TAINT_MAX) {
-        /* As in the client, the caller's string has to outlive the state (the client's own
-         * sources are static strings). We keep the pointer, not a copy. */
-        ow_taint_names[ow_taint_used] = name;
-        return ow_taint_used++;
-    }
-    /* Out of slots: report the forced taint rather than lose the taint altogether. */
-    return OW_TAINT_FORCED;
+    lua_pop(L, 1);
+    OW_QUIET_END
+    return id;
 }
 
-const char *ow_taint_name(int taint)
+const char *ow_taint_name(lua_State *L, int taint)
 {
-    if (taint <= 0 || taint >= ow_taint_used)
+    const char *name;
+    if (taint <= 0)
         return NULL;
-    return ow_taint_names[taint];
+    OW_QUIET_BEGIN
+    ow_push_names(L);
+    lua_rawgeti(L, -1, taint);
+    name = lua_tostring(L, -1);   /* anchored in the names table, so valid while the state lives */
+    lua_pop(L, 2);
+    OW_QUIET_END
+    return name;
 }
 
-int ow_taint_get(void)
+int ow_taint_get(lua_State *L)
 {
-    return ow_taint_current;
+    return ow_context_of(L)->current;
 }
 
-void ow_taint_set(int taint)
+void ow_taint_set(lua_State *L, int taint)
 {
-    ow_taint_current = taint;
+    ow_context_of(L)->current = taint;
 }
 
 /* FrameScript_Execute's bracket: a script starts with no taint at all and the caller's context
  * comes back when it returns. That is why forceinsecure() only lasts for the current execution,
- * while the taints of the *values* a script stored stay behind for later scripts to find. */
-int ow_taint_begin(void)
+ * while the taints of the *values* a script stored stay behind for later scripts to find. It also
+ * makes `L`'s context the one the VM uses until the matching ow_taint_end(). */
+ow_TaintScope ow_taint_begin(lua_State *L)
 {
-    int saved = ow_taint_current;
-    ow_taint_section++;
-    if (ow_taint_section != 0)
-        ow_taint_current = 0;
-    return saved;
+    ow_TaintContext *context = ow_context_of(L);
+    ow_TaintScope scope;
+    scope.previous = ow_taint_active;
+    scope.current = context->current;
+    ow_taint_active = context;
+    context->section++;
+    if (context->section != 0)
+        context->current = 0;
+    return scope;
 }
 
-void ow_taint_end(int saved)
+void ow_taint_end(lua_State *L, ow_TaintScope scope)
 {
-    if (ow_taint_section != 0)
-        ow_taint_current = saved;
-    ow_taint_section--;
-    if (ow_taint_section < 1)
-        ow_taint_section = 0;
+    ow_TaintContext *context = ow_context_of(L);
+    if (context->section != 0)
+        context->current = scope.current;
+    context->section--;
+    if (context->section < 1)
+        context->section = 0;
+    ow_taint_active = (ow_TaintContext *)scope.previous;
 }
 
 /* Set the taint of a stack slot - the client's FUN_0084F0D0 (index2adr(L, idx), then the word at
@@ -130,7 +204,7 @@ static void ow_taint_set_slot(lua_State *L, int idx, int taint)
  * global), and a later execution starts secure again. */
 static int ow_lua_issecure(lua_State *L)
 {
-    if (ow_taint_current == 0)
+    if (ow_taint_active->current == 0)
         lua_pushnumber(L, 1.0);
     else
         lua_pushnil(L);
@@ -143,7 +217,7 @@ static int ow_lua_issecure(lua_State *L)
 static int ow_lua_forceinsecure(lua_State *L)
 {
     (void)L;
-    ow_taint_current = OW_TAINT_FORCED;
+    ow_taint_active->current = OW_TAINT_FORCED;
     return 0;
 }
 
@@ -170,21 +244,21 @@ static int ow_lua_issecurevariable(lua_State *L)
         return luaL_error(L, "Usage: issecurevariable([table,] \"variable\")");
     name = lua_tolstring(L, 2, NULL);
 
-    saved = ow_taint_current;
-    ow_taint_section++;
-    if (ow_taint_section != 0)
-        ow_taint_current = 0;
+    saved = ow_taint_active->current;
+    ow_taint_active->section++;
+    if (ow_taint_active->section != 0)
+        ow_taint_active->current = 0;
 
     lua_pushstring(L, name);
     lua_rawget(L, 1);
-    taint = ow_taint_current;   /* whatever the copy rule saw when the value was fetched */
+    taint = ow_taint_active->current;   /* whatever the copy rule saw when the value was fetched */
     lua_settop(L, -3);          /* drop the fetched value (the client does the same) */
 
-    if (ow_taint_section != 0)
-        ow_taint_current = saved;
-    ow_taint_section--;
-    if (ow_taint_section < 1)
-        ow_taint_section = 0;
+    if (ow_taint_active->section != 0)
+        ow_taint_active->current = saved;
+    ow_taint_active->section--;
+    if (ow_taint_active->section < 1)
+        ow_taint_active->section = 0;
 
     if (taint == 0) {
         lua_pushnumber(L, 1.0);
@@ -192,7 +266,7 @@ static int ow_lua_issecurevariable(lua_State *L)
     }
     else {
         lua_pushnil(L);
-        lua_pushstring(L, ow_taint_name(taint));
+        lua_pushstring(L, ow_taint_name(L, taint));
     }
     return 2;
 }
@@ -214,10 +288,10 @@ static int ow_securecall_error(lua_State *L)
  * nil, measured): this protects the caller, not the callee. */
 static int ow_lua_securecall(lua_State *L)
 {
-    int saved = ow_taint_current;
+    int saved = ow_taint_active->current;
     int i, n, status;
 
-    ow_taint_section++;
+    ow_taint_active->section++;
     if (lua_isstring(L, 1)) {
         /* The "[name,]" form: the name of a global function to call. The client pushes the name,
          * looks it up, removes the argument and moves the function to slot 1. */
@@ -246,11 +320,11 @@ static int ow_lua_securecall(lua_State *L)
             ow_taint_set_slot(L, i, saved);   /* the caller's taint, not the callee's */
     }
 
-    if (ow_taint_section != 0)
-        ow_taint_current = saved;
-    ow_taint_section--;
-    if (ow_taint_section < 1)
-        ow_taint_section = 0;
+    if (ow_taint_active->section != 0)
+        ow_taint_active->current = saved;
+    ow_taint_active->section--;
+    if (ow_taint_active->section < 1)
+        ow_taint_active->section = 0;
     return n;
 }
 
@@ -306,20 +380,20 @@ static int ow_lua_hooksecurefunc(lua_State *L)
         return luaL_error(L, "Usage: hooksecurefunc([table,] \"function\", hookfunc)");
     name = lua_tolstring(L, 2, NULL);
 
-    saved = ow_taint_current;
-    ow_taint_section++;
-    if (ow_taint_section != 0)
-        ow_taint_current = 0;
+    saved = ow_taint_active->current;
+    ow_taint_active->section++;
+    if (ow_taint_active->section != 0)
+        ow_taint_active->current = 0;
 
     lua_settop(L, 3);
     lua_getfield(L, 1, name);          /* the original, with its own taint and not ours */
-    original_taint = ow_taint_current;
+    original_taint = ow_taint_active->current;
 
-    if (ow_taint_section != 0)
-        ow_taint_current = saved;
-    ow_taint_section--;
-    if (ow_taint_section < 1)
-        ow_taint_section = 0;
+    if (ow_taint_active->section != 0)
+        ow_taint_active->current = saved;
+    ow_taint_active->section--;
+    if (ow_taint_active->section < 1)
+        ow_taint_active->section = 0;
 
     if (!lua_isfunction(L, -1))
         return luaL_error(L, "hooksecurefunc(): %s is not a function", name);

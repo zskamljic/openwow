@@ -130,8 +130,8 @@ typedef struct lua_TValue {
 /*
 ** openwow: the two pieces of taint state the value copies below need (docs/re/lua.md).
 **
-** `ow_taint_current` is the current context's taint id (0 = secure) - Wow.exe's DAT_00d4139c.
-** `ow_taint_section` is the nesting depth of the taint-tracking sections (the client's
+** `current` is the current context's taint id (0 = secure) - Wow.exe's DAT_00d4139c.
+** `section` is the nesting depth of the taint-tracking sections (the client's
 ** DAT_00d413a0): FrameScript_Execute brackets every script with it, the secure helpers bump it
 ** around a lookup or a call, and outside a section the value -> context direction is off. The
 ** client also has a second flag, DAT_00d413a4, that suppresses the value -> context direction
@@ -151,18 +151,28 @@ typedef struct lua_TValue {
 ** context is tainted leaves that value secure in Wow.exe but tainted here - their constant-load
 ** path does not run the rule, and a value copy cannot tell a constant from a read. Ours is the
 ** conservative direction (more taint, never less). Measured, recorded in docs/re/lua.md.
+**
+** The client has one Lua state, so its two words are globals. Ours belong to each lua_State
+** (ow_taint.c keeps them in the state's registry); `ow_taint_active` points at the context of the
+** state that is running a script, switched by ow_taint_begin()/ow_taint_end() - the bracket every
+** script runs in, as FrameScript_Execute does in the client. Outside any bracket it points at a
+** shared default context. One thread runs Lua at a time.
 */
-extern int ow_taint_current;
-extern int ow_taint_section;
+typedef struct ow_TaintContext {
+  int current;
+  int section;
+} ow_TaintContext;
+
+extern ow_TaintContext *ow_taint_active;
 
 #define OW_TAINT_COPY(o1, o2) \
   { int i_ot=(o2)->ow_taint; \
-    (o1)->ow_taint = i_ot ? i_ot : ow_taint_current; \
-    if (i_ot && ow_taint_section) ow_taint_current = i_ot; }
+    (o1)->ow_taint = i_ot ? i_ot : ow_taint_active->current; \
+    if (i_ot && ow_taint_active->section) ow_taint_active->current = i_ot; }
 
 /* A value that is being created from nothing (pushnil, a new table, a C return, ...) is as
 ** tainted as the context that created it. */
-#define OW_TAINT_NEW(o1) ((o1)->ow_taint = ow_taint_current)
+#define OW_TAINT_NEW(o1) ((o1)->ow_taint = ow_taint_active->current)
 
 
 /* Macros to set values.

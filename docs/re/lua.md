@@ -344,8 +344,8 @@ upstream:
 
 | where | what |
 |---|---|
-| `src/ow_taint.c` | the five functions, the execution bracket, the id → name table, the C API |
-| `src/lobject.h` | **one marked block**: the word in `TValue`, the two globals, and the copy rule in the value setters |
+| `src/ow_taint.c` | the five functions, the execution bracket, each state's context and id → name table (in its registry), the C API |
+| `src/lobject.h` | **one marked block**: the word in `TValue`, the context type and the pointer to the active one, and the copy rule in the value setters |
 | `src/ltable.c` | **one marked line**: keys never carry a taint |
 | `tests/lua_taint_test.cpp` | the measured behaviour, case by case |
 
@@ -353,11 +353,11 @@ upstream:
 
 - **Where it lives.** A `TValue` in the client is 16 bytes: the value union at `+0x0`, the 4-byte
   type tag at `+0x8`, and **the taint at `+0xC`**. The client keeps a pointer to the taint *source*
-  (a name) there; we keep a small id and hold the names in `ow_taint.c`. `0` is secure, and the id
+  (a name) there; we keep a small id, and each state holds its own copies of the names in its registry (T-0090: no fixed limit, and an addon name built in a temporary string stays valid). `0` is secure, and the id
   lands in padding stock Lua already has on a 64-bit build, so `TValue` stays 16 bytes.
   `Script_forceinsecure`'s source is the literal `"*** TaintForced ***"` (id 1).
 - **Two pieces of state** (`lobject.h`): `DAT_00d4139c` is the *current context* taint, `0` meaning
-  secure; `DAT_00d413a0` is the nesting depth of the tracking sections (our `ow_taint_section`). The
+  secure; `DAT_00d413a0` is the nesting depth of the tracking sections (`ow_TaintContext::section`). The
   client has a second flag, `DAT_00d413a4`, that suppresses the value → context direction while the
   VM shuffles values around; we do not model it (it was never observable through the API).
 - **The copy rule**, read off the client's own copy sites and inlined in every value setter:
@@ -376,7 +376,10 @@ upstream:
   script: it saves the caller's context, zeroes it, runs the chunk, and restores it. That is why
   `forceinsecure()` only lasts for the current execution (nested Lua calls included) while the taints
   of the *values* it stored outlive it — and that persistence is the whole point.
-  `ow_taint_begin()` / `ow_taint_end()` are that bracket; the frame-script executor must call them.
+  `ow_taint_begin(L)` / `ow_taint_end(L, scope)` are that bracket; the frame-script executor must call them.
+  The client's two words are globals because it has one Lua state. Ours are per `lua_State`
+  (`ow_TaintContext`), and the bracket also points the VM's setters at the running state's context
+  (`ow_taint_active`), so two states never share a context (T-0090).
 - **`lua_nilobject`/fresh values.** A value created from nothing (a push, a new table, the result of a
   C function) is as tainted as the context that created it.
 
