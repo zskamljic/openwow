@@ -2614,6 +2614,7 @@ address	name	status	signature	reimpl	notes
 0x0076DC20	CDataStore_ReadPackedGuid	understood	int __cdecl(void* ds, void* out)		reads a packed GUID: u8 mask then one byte per set bit, low byte first. Used by every update block. docs/protocol/update-object.md
 0x0076ED20	ConsoleVar_StrCopyBounded	understood	int __cdecl(char* dst, char* src, int maxlen)		strlcpy-style bounded copy; 0x7fffffff means unbounded
 0x0076EE30	CStrLen	understood	uint32_t __cdecl(const char* s)	std::strlen	plain strlen. Gives the length of the account name for Sha1_Update and for PutCString.
+0x0076EEA0	String_Utf8Length	understood	int __cdecl(const unsigned char* s)	ow_strlenutf8	Counts bytes whose top two bits are not 10 (i.e. not UTF-8 continuation bytes), stopping at NUL: an invalid lead byte counts, a stray continuation byte does not. The counter behind strlenutf8 (Script_strlenutf8); also called from BNet and the letter APIs.
 0x00783910	World_QueryCollision	named	bool(const C3Vector* centre, const CAaBox* box, CollisionCache* out, uint flags, int*)	ow::world::World::collisionTriangles	clears and fills a triangle cache (0x34-byte entries: plane, 3 vertices) from FUN_007A5F20; flag 0x4000 keeps only triangles with normal z >= cos 50
 0x00793D20	CMapObj_UpdateGroupLiquids	named	void __cdecl()		per visible group: resolves LiquidType (unknown → 1, "WMO: Liquid type [%d] not found"), interior water → 17 unless LiquidType flag 0x200, builds CMeshGeomFactory_Liquid + CClientEnvironment_Liquid; docs/re/liquids.md#wmo-liquids-mliq
 0x0079B870	Liquid_GetDepthTable	named	uint8_t* __cdecl(int liquidType)		depth lookup table (0x00ADFBB4[LiquidType int 0]) for LiquidMaterial vertex format 0/2, else null
@@ -2680,16 +2681,16 @@ address	name	status	signature	reimpl	notes
 0x0080DC00	Script_SpellTargetUnit	named	void __cdecl(void* L)		Lua registration entry "SpellTargetUnit"; table 0x00af51c8
 0x008168D0	Script_setglobal	named	void __cdecl(void* L)		Lua registration entry "setglobal"; table 0x00a443a8
 0x00816910	Script_getglobal	named	void __cdecl(void* L)		Lua registration entry "getglobal"; table 0x00a443a8
-0x00816960	Script_strtrim	named	void __cdecl(void* L)		Lua registration entry "strtrim"; table 0x00a443a8
-0x00816A60	Script_strsplit	named	void __cdecl(void* L)		Lua registration entry "strsplit"; table 0x00a443a8
-0x00816B60	Script_strjoin	named	void __cdecl(void* L)		Lua registration entry "strjoin"; table 0x00a443a8
-0x00816C40	Script_strreplace	named	void __cdecl(void* L)		Lua registration entry "strreplace"; table 0x00a443a8
-0x00816D80	Script_strconcat	named	void __cdecl(void* L)		Lua registration entry "strconcat"; table 0x00a443a8
-0x00816DA0	Script_issecure	named	void __cdecl(void* L)		Lua registration entry "issecure"; table 0x00a443a8
-0x00816DE0	Script_issecurevariable	named	void __cdecl(void* L)		Lua registration entry "issecurevariable"; table 0x00a443a8
-0x00816F00	Script_forceinsecure	named	void __cdecl(void* L)		Lua registration entry "forceinsecure"; table 0x00a443a8
-0x00816F30	Script_securecall	named	void __cdecl(void* L)		Lua registration entry "securecall"; table 0x00a443a8
-0x00817170	Script_hooksecurefunc	named	void __cdecl(void* L)		Lua registration entry "hooksecurefunc"; table 0x00a443a8
+0x00816960	Script_strtrim	reimpl	void __cdecl(void* L)	ow_strtrim	Lua registration entry "strtrim"; table 0x00a443a8; implemented in third_party/lua51/src/ow_strlib.c (T-0040)
+0x00816A60	Script_strsplit	reimpl	void __cdecl(void* L)	ow_strsplit	Lua registration entry "strsplit"; table 0x00a443a8; implemented in third_party/lua51/src/ow_strlib.c (T-0040)
+0x00816B60	Script_strjoin	verified	void __cdecl(void* L)	ow_strjoin	Lua registration entry "strjoin"; table 0x00a443a8; semantics observed in the running client and reimplemented (T-0050); tests/lua_str_test.cpp. Inserts the separator with lua_insert 0x0084dcc0 then lua_concat 0x0084ef90.
+0x00816C40	Script_strreplace	reimpl	void __cdecl(void* L)	ow_strreplace	Lua registration entry "strreplace"; table 0x00a443a8; reimplemented (T-0050) but deliberately differs: the original assembles into a fixed 4096-byte stack buffer, truncates silently, and copies the replacement unclamped so oversized or empty-needle input overruns it. See docs/re/lua.md.
+0x00816D80	Script_strconcat	verified	void __cdecl(void* L)	ow_strconcat	Lua registration entry "strconcat"; table 0x00a443a8; it is exactly lua_concat(L, lua_gettop(L)) (T-0050); tests/lua_str_test.cpp.
+0x00816DA0	Script_issecure	understood	void __cdecl(void* L)		Lua registration entry "issecure"; table 0x00a443a8; pushes 1.0 when the current taint (DAT_00d4139c) is 0, else nil; taint machinery documented in docs/re/lua.md, not implemented (T-0083).
+0x00816DE0	Script_issecurevariable	understood	void __cdecl(void* L)		Lua registration entry "issecurevariable"; table 0x00a443a8; returns 2 values, (1, nil) for an existing and a missing name alike in a secure context; details in docs/re/lua.md, not implemented (T-0083).
+0x00816F00	Script_forceinsecure	understood	void __cdecl(void* L)		Lua registration entry "forceinsecure"; table 0x00a443a8; sets the current taint for the rest of the execution, including nested Lua functions; details in docs/re/lua.md, not implemented (T-0083).
+0x00816F30	Script_securecall	understood	void __cdecl(void* L)		Lua registration entry "securecall"; table 0x00a443a8; lua_pcall 0x0084ec50 under a handler from DAT_00af576c, restores the taint on the results, swallows errors (0 values); details in docs/re/lua.md, not implemented (T-0083).
+0x00817170	Script_hooksecurefunc	understood	void __cdecl(void* L)		Lua registration entry "hooksecurefunc"; table 0x00a443a8; wraps an existing function so the hook runs after it and the original result is returned; details in docs/re/lua.md, not implemented (T-0083).
 0x00817350	Script_debugprofilestart	named	void __cdecl(void* L)		Lua registration entry "debugprofilestart"; table 0x00a443a8
 0x00817370	Script_debugprofilestop	named	void __cdecl(void* L)		Lua registration entry "debugprofilestop"; table 0x00a443a8
 0x008173C0	Script_seterrorhandler	named	void __cdecl(void* L)		Lua registration entry "seterrorhandler"; table 0x00a443a8
@@ -2699,7 +2700,7 @@ address	name	status	signature	reimpl	notes
 0x008178A0	Script_difftime	named	void __cdecl(void* L)		Lua registration entry "difftime"; table 0x00a443a8
 0x008178F0	Script_debugstack	named	void __cdecl(void* L)		Lua registration entry "debugstack"; table 0x00a443a8
 0x00817BF0	Script_scrub	named	void __cdecl(void* L)		Lua registration entry "scrub"; table 0x00a443a8
-0x00817C70	Script_strlenutf8	named	void __cdecl(void* L)		Lua registration entry "strlenutf8"; table 0x00a443a8
+0x00817C70	Script_strlenutf8	verified	void __cdecl(void* L)	ow_strlenutf8	Lua registration entry "strlenutf8"; table 0x00a443a8; counts bytes that are not UTF-8 continuation bytes via String_Utf8Length 0x0076eea0, stopping at NUL; matches the running client on malformed input (T-0050).
 0x00817FD0	FrameScript_RegisterNative	understood	void __cdecl(const char* name)		registers one native Lua binding: FUN_0084E280(L), FUN_0084E350(L,name) (strlen + FUN_0084E300=lua_pushlstring), FUN_0084DCC0(L,-2), FUN_0084E970(L,0xFFFFD8EE=LUA_GLOBALSINDEX). The last two are the closure/set-field pair; Ghidra mis-decompiles their arity so they are not identified to API level. Called per entry by FUN_00614FD0. docs/re/hook.md
 0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel
 0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8
@@ -2712,6 +2713,15 @@ address	name	status	signature	reimpl	notes
 0x0081BE70	Script_GetFramesRegisteredForEvent	named	void __cdecl(void* L)		Lua registration entry "GetFramesRegisteredForEvent"; table 0x00af5848
 0x00835A20	CM2Shared_BuildAnimPath	understood	void __cdecl(const char* modelPath, int id, int variation, char* out)	ow::formats::m2AnimPath	copies the model path, cuts at the last '.', appends sprintf "%04d-%02d.anim" (string 0x00A45654)
 0x0083DA10	CM2Shared_LoadSequence	named	CM2SequenceLoad* __thiscall(CM2Shared* this, uint16_t sequence)	ow::formats::loadM2Anim	async load of an external sequence: follows the alias chain (seq flags 0x40, aliasNext @+0x3E, 64-byte M2Sequence at header+0x20 of the shared data @this+0x150) to pick the .anim, sets flag 0x10 on the sequence and its aliases while loading; 'Model2: File not found: %s'
+0x0084DAB0	lua_checkstack	understood	int __cdecl(void* L, int n)		Bails out (returns 0) when (L->top - L->base)/16 + n > 0x800, i.e. 2048 slots - the client lowered the limit from stock Lua's LUAI_MAXCSTACK (8000); otherwise luaD_checkstack and ci->top. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084DBD0	lua_gettop	understood	int __cdecl(void* L)		(L->top - L->base) >> 4; the shift is why a TValue is 16 bytes. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084DCC0	lua_insert	understood	void __cdecl(void* L, int idx)		Shifts values up out of the way then copies into idx - the insert shape, not remove. Also the clearest view of the per-value taint at TValue+0xC. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084DF60	lua_isstring	understood	int __cdecl(void* L, int idx)		True for tt == LUA_TSTRING (4) or tt == LUA_TNUMBER (3), with an &luaO_nilobject check first - which is why strlenutf8 accepts numbers. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084EF50	lua_next	understood	int __cdecl(void* L, int idx)		Pops the key, pushes the next key and value (top += 0x10) or nothing at all when the table is exhausted (top -= 0x10); table.wipe's loop. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084EF90	lua_concat	understood	void __cdecl(void* L, int n)		n >= 2 concatenates and pops n-1; n == 0 pushes "" with the current taint; n == 1 does nothing. Previously recorded in docs/re/lua.md as lua_remove, which made Script_strjoin look unimplementable. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084F960	luaL_checktype	understood	void __cdecl(void* L, int narg, int t)		lua_type(L, narg) != t, then the "%s expected, got %s" error. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084F9F0	luaL_checklstring	understood	const char* __cdecl(void* L, int narg, size_t* len)		Same "%s expected, got %s" error path; the third argument is the length out-parameter (may be NULL). stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084FBD0	luaL_optint	understood	int __cdecl(void* L, int narg, int d)		Returns d when the argument is absent or nil, otherwise luaL_checkint. strreplace's maxcount default. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x00850CC0	Script_bnot	named	void __cdecl(void* L)		Lua registration entry "bnot"; table 0x00a475a0
 0x00850D00	Script_band	named	void __cdecl(void* L)		Lua registration entry "band"; table 0x00a475a0
 0x00850D80	Script_bor	named	void __cdecl(void* L)		Lua registration entry "bor"; table 0x00a475a0
@@ -2757,7 +2767,7 @@ address	name	status	signature	reimpl	notes
 0x00851B20	Script_removemulti	named	void __cdecl(void* L)		Lua registration entry "removemulti"; table 0x00a47798
 0x00851C30	Script_concat	named	void __cdecl(void* L)		Lua registration entry "concat"; table 0x00a47798
 0x00852120	Script_sort	named	void __cdecl(void* L)		Lua registration entry "sort"; table 0x00a47798
-0x00852180	Script_wipe	named	void __cdecl(void* L)		Lua registration entry "wipe"; table 0x00a47798
+0x00852180	Script_wipe	verified	void __cdecl(void* L)	ow_wipe	Lua registration entry "wipe"; table 0x00a47798 (the standard table library, not a table of its own); empties the table in place and returns it; the global wipe is the client Lua shim (wipe = tab.wipe), not C. third_party/lua51/src/ow_table.c (T-0050).
 0x00852400	Script_len	named	void __cdecl(void* L)		Lua registration entry "len"; table 0x00a478e0
 0x00852430	Script_sub	named	void __cdecl(void* L)		Lua registration entry "sub"; table 0x00a478e0
 0x008524E0	Script_reverse	named	void __cdecl(void* L)		Lua registration entry "reverse"; table 0x00a478e0
