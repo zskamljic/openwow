@@ -3,7 +3,8 @@
 layout(set = 0, binding = 0) uniform Scene {
     mat4 viewProj;     // camera at the origin: positions are camera-relative
     mat4 invViewProj;
-    vec4 sunDirection; // towards the sun
+    vec4 sunDirection;   // towards the sun disc (sky)
+    vec4 lightDirection; // towards the world light
     vec4 directColor;
     vec4 ambientColor;
     vec4 fogColor;
@@ -23,5 +24,5 @@ vec3 applyFog(vec3 color, float distance) {
 // Diffuse lighting with the zone light: ambient + direct * max(n.l, 0), clamped to 1 per channel
 // like the original's D3D9 fixed-function lighting (no overbright).
 vec3 sceneLight(vec3 n) {
-    return min(scene.ambientColor.rgb + scene.directColor.rgb * max(dot(n, scene.sunDirection.xyz), 0.0), vec3(1.0));
+    return min(scene.ambientColor.rgb + scene.directColor.rgb * max(dot(n, scene.lightDirection.xyz), 0.0), vec3(1.0));
 }

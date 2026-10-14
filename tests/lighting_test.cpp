@@ -13,6 +13,27 @@ TEST_CASE("lighting: sun is up at noon and down at midnight") {
     CHECK(approximateSunDirection(0.0f).z < 0.0f);
 }
 
+TEST_CASE("lighting: world light direction matches the original") {
+    // Read from the running original (hook OWPEEK, 2026-10-14): at DayNight time 0.5255567 the
+    // client's light travels along (-0.549869, -0.549869, -0.557630) (0x00D38C9C, unnormalised).
+    const glm::vec3 expected = -glm::normalize(glm::vec3(-0.549869f, -0.549869f, -0.557630f));
+    const glm::vec3 d = lightDirection(0.5255567f);
+    CHECK(d.x == doctest::Approx(expected.x).epsilon(1e-5));
+    CHECK(d.y == doctest::Approx(expected.y).epsilon(1e-5));
+    CHECK(d.z == doctest::Approx(expected.z).epsilon(1e-5));
+    // Always from the north-west and above the horizon, also at night; the day wraps.
+    for (float t : {0.0f, 0.1f, 0.25f, 0.6f, 0.75f, 0.9f, 1.0f}) {
+        const glm::vec3 v = lightDirection(t);
+        CHECK(v.x == doctest::Approx(v.y));
+        CHECK(v.x > 0.0f);
+        CHECK(v.z > 0.3f);
+        CHECK(glm::length(v) == doctest::Approx(1.0f));
+    }
+    CHECK(lightDirection(0.0f).z == doctest::Approx(lightDirection(1.0f).z));
+    CHECK(lightDirection(0.0f).z == doctest::Approx(lightDirection(0.5f).z)); // highest at 00:00 and 12:00
+    CHECK(lightDirection(0.25f).z < lightDirection(0.5f).z);                  // lowest at 06:00 and 18:00
+}
+
 TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);

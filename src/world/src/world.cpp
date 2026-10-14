@@ -518,6 +518,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     } else { // fallback: neutral daylight
         light.colors.fill(glm::vec3(0.6f));
         light.sunDirection = approximateSunDirection(timeOfDay);
+        light.lightDirection = lightDirection(timeOfDay);
     }
     const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
     SceneUniformData u{};
@@ -525,6 +526,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     camera.frustum = Frustum::fromViewProjection(u.viewProj);
     u.invViewProj = glm::inverse(u.viewProj);
     u.sunDirection = glm::vec4(light.sunDirection, 0);
+    u.lightDirection = glm::vec4(light.lightDirection, 0);
     u.directColor = glm::vec4(light.color(LightColor::Direct), 0);
     u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);

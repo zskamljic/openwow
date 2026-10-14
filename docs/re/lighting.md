@@ -48,12 +48,47 @@ MOGP flags: 0x4 has vertex colours (MOCV), 0x8 exterior, 0x40 exterior-lit, 0x20
 ## Side-by-side status (2026-10-11, game time 11:36–11:42)
 Northshire road and Stormwind Trade District match the original closely in brightness and hue. Remaining: the
 original is slightly warmer/browner (likely the sun direction), and it has ground clutter (grass tufts) that
-openwow doesn't draw yet.
+openwow doesn't draw yet. (2026-10-14: the warmth was the light direction and the glow post-process, see
+[World light direction](#world-light-direction-verified-t-0103).)
 
 ## Evaluation (openwow)
 Local lights get full weight inside their inner radius and fade linearly to 0 at the outer radius. Weights are
 capped so they sum to ≤ 1, and the default light takes the remainder. Keyframes interpolate linearly around a
 circular day. Shading: `tex × min(ambient + direct × max(n·l, 0), 1)`. Shadowed terrain × 0.695.
+
+## World light direction (verified, T-0103)
+
+The direction that lights terrain, models and WMO exteriors is **not the sun the sky draws**.
+`DayNight_UpdateLightDirection` (`0x007EEA90`) computes it every frame from the DayNight time of day
+(`0x00D38B04`, 0..1) and stores the direction the light *travels* at `0x00D38C9C` (DayNight `0x00D38B00`
++ 0x19C); `World_ApplyDayNightLight` (`0x007816F0`) copies it into the world light through
+`CGxLight_SetDirection` (`0x00834AE0`, which normalises it).
+
+```
+phi(t)  = keyframes {0.00: 2.2165682, 0.25: 1.9198623, 0.50: 2.2165682, 0.75: 1.9198623}
+          (linear, wrapping at midnight; LightBand_Interpolate 0x007ED3B0 on a table built at 0x00D390E4)
+theta   = 3.926991 (5π/4) at every key (table at 0x00D390C4)
+cos(a) ≈ c = 1 − (6 − 4f)·f²  with  x = a/π (0x00A1E8D4), f = frac(x), negated when ⌊x⌋ is odd
+sin(a) = cos(a − π/2)
+travel  = (cos θ · sin φ,  sin θ · sin φ,  cos φ)
+```
+
+So the light always comes from the north-west (azimuth 225°: +x is north, +y west), never sets, and only
+its elevation moves: about 37° at 00:00 and 12:00, about 20° at 06:00 and 18:00. The cubic cosine is off by
+up to ~2%; openwow reproduces it (`ow::world::lightDirection`, `src/world/src/lighting.cpp`).
+
+**Verified against the running client** (hook `OWPEEK`, docs/re/hook.md): at time 0.5255567 the client held
+travel = (−0.549869, −0.549869, −0.557630); the formula gives the same to 6 decimals
+(`tests/lighting_test.cpp`). The terrain vertex shader gets it, rotated to view space, as `c24`; `c25` is
+ambient, `c26` diffuse, `c27` specular (rgb, exponent 20.0 in w), from `Terrain_SetLightConstants`
+(`0x007CFBE0`) into the constant block at `0x00D250A0`. At 12:30 in Northshire the client's ambient
+(0.408, 0.502, 0.596) and diffuse (1.0, 0.525, 0.0) equal openwow's, so after this fix the remaining
+difference on the ground is post-processing (below).
+
+**Full-screen glow.** The original's frame is brightened by its `ffxGlow` post-process (CVar default `1`).
+With `SetCVar("ffxGlow", "0")` a sunlit Elwynn grass patch reads (96.6, 86.3, 7.6) in the original and
+(96.6, 86.2, 6.7) in openwow; with glow on the original reads (120.7, 105.3, 7.7). Compare with glow off
+until openwow has the effect.
 
 ## Sun and moon direction
 
@@ -88,9 +123,9 @@ values. The disassembly does, and shows `sincosf` writing sin to `[EBP-0x14]` an
 for the first call and to `[EBP-0x14]`/`[EBP-0x8]` for the second. Do not trust the decompiler here.
 
 ## Not yet verified (T-0039)
-- **Sun direction**: `approximateSunDirection()` is still a guess, but it is no longer a blind one — see
-  [Sun and moon direction](#sun-and-moon-direction) below for the function, the constants and the one
-  step that is left.
+- **Sun disc direction** (sky only): `approximateSunDirection()` is still a guess — see
+  [Sun and moon direction](#sun-and-moon-direction) for the function, the constants and the one step that is
+  left. The *lighting* direction is solved: [World light direction](#world-light-direction-verified-t-0103).
 - How the original combines overlapping lights (ordering, caps).
 - The sky dome's band elevations (`sky.frag` stops), clouds, the LightSkybox M2 skyboxes, stars, and the moon.
 - Exact first-person camera matching (the original's first-person camera looked straight down; `MoveViewUpStart`

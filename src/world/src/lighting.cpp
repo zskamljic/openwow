@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 
@@ -48,6 +49,39 @@ glm::vec3 approximateSunDirection(float t) {
     // East is -y (y points west), south is -x; the sun arcs east -> south -> west.
     const glm::vec3 horizontal = glm::normalize(glm::vec3(-std::sin(angle) * 0.5f, -std::cos(angle), 0.0f));
     return glm::normalize(glm::vec3(horizontal * std::cos(elevation)) + glm::vec3(0, 0, std::sin(elevation)));
+}
+
+namespace {
+
+// The client's cheap cosine (0x007EEA90): a = x·π with f = frac(x), cos ≈ 1 − 6f² + 4f³, negated
+// for odd whole parts. Its error is up to ~2%; it is reproduced because it sets the light's angle.
+float clientCos(float angle) {
+    constexpr float kInvPi = 0.31830987f; // 0x00A1E8D4
+    float whole = 0;
+    const float f = std::modf(angle * kInvPi, &whole);
+    const float c = 1.0f - (6.0f - 4.0f * f) * f * f;
+    return (static_cast<std::int64_t>(whole) & 1) != 0 ? -c : c;
+}
+
+} // namespace
+
+// orig: FUN_007EEA90 (DayNight light direction, see docs/re/lighting.md). The polar angle phi is
+// keyframed over the day, linearly and wrapping at midnight; the azimuth theta is the same at
+// every key. The client stores the direction the light travels, (cos θ sin φ, sin θ sin φ, cos φ);
+// this returns the opposite, towards the light.
+glm::vec3 lightDirection(float t) {
+    constexpr float kHigh = 2.2165682f;  // 0x00A41C4C: keys 0.00 and 0.50
+    constexpr float kLow = 1.9198623f;   // 0x00A41C48: keys 0.25 and 0.75
+    constexpr float kTheta = 3.9269910f; // 0x00A41C44
+    constexpr float kQuarter = 0.25f;
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float into = std::fmod(t, kQuarter) / kQuarter; // keys alternate high, low every quarter day
+    const bool fromHigh = static_cast<int>(t / kQuarter) % 2 == 0;
+    const float phi = fromHigh ? kHigh + (kLow - kHigh) * into : kLow + (kHigh - kLow) * into;
+    const float sinPhi = clientCos(phi - kHalfPi);
+    const glm::vec3 travel(clientCos(kTheta) * sinPhi, sinPhi * clientCos(kTheta - kHalfPi), clientCos(phi));
+    return -glm::normalize(travel);
 }
 
 std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db) {
@@ -172,6 +206,7 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) out.waterAlpha[k] += s.waterAlpha[k] * w;
     }
     out.sunDirection = approximateSunDirection(timeOfDay);
+    out.lightDirection = lightDirection(timeOfDay);
     return out;
 }
 

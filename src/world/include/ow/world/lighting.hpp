@@ -64,7 +64,8 @@ struct LightState {
     float cloudDensity = 1.0f;
     // LightParams: river shallow/deep and ocean shallow/deep surface opacity.
     std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
-    glm::vec3 sunDirection{0, 0, 1}; // towards the sun
+    glm::vec3 sunDirection{0, 0, 1};   // towards the sun disc (sky only)
+    glm::vec3 lightDirection{0, 0, 1}; // towards the light that shades the world (lightDirection())
 
     glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
 };
@@ -106,6 +107,13 @@ private:
 
 // Sun direction for a time of day. TODO(re): the original's sun path (T-0039); this is an
 // approximation: rises in the east at 06:00, highest (~60°) at noon towards the south, sets west.
+// Only the sky uses it: the world is lit from lightDirection(), which is not the sun disc.
 glm::vec3 approximateSunDirection(float timeOfDay);
+
+// Direction towards the world's directional light (terrain, models, WMO exteriors), unit length.
+// It is not the sun: the light stays above the horizon all day, always from the north-west
+// (azimuth 225°), and only its elevation moves, between about 37° (00:00, 12:00) and 20° (06:00,
+// 18:00). Matches the original exactly, including its cubic cosine (docs/re/lighting.md).
+glm::vec3 lightDirection(float timeOfDay);
 
 } // namespace ow::world

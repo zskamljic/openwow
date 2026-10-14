@@ -58,7 +58,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 |---|---|---|
 | file_io | `kernel32!CreateFileA` | logs every file the client opens (MPQs, WTF, Cache, logs) |
 | packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0`, `ClientServices::SendPacket` `0x6B0B50` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md). The `SendPacket` detour logs opcode, `CDataStore` layout and connection state when `$OW_SEND_LOG` is set; it is *not* on the auth-session path — see docs/re/network.md |
-| command | `user32!PeekMessageA` (main thread only), `ConsoleExec` @ `0x007658A0` | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`, which also collects results via `OwPrint` (see below). Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
+| command | `user32!PeekMessageA` (main thread only), `ConsoleExec` @ `0x007658A0` | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`, which also collects results via `OwPrint` (see below), and reads memory with `OWPEEK` (see below). Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
 | capture | `IDirect3DDevice9::Present` (vtable slot 17 of a throwaway device; DXVK 1.10.3 in the prefix) | on `ow-capture.req`, writes the back buffer as PPM. Use `tools/orig-capture.sh out.png` |
 
 ## Driving the original client without a GUI
@@ -90,6 +90,24 @@ detours that function; any line beginning with `OWRES ` is appended to `ow-resul
 dir and **not** passed on, so the console does not print an "unknown command" error to the chat
 frame. The hook deletes `ow-result.txt` when it picks a command up, and `tools/orig-lua.sh` deletes
 it before queueing one, so a run can never read the previous run's output.
+
+### Reading memory (`OWPEEK`)
+
+The same detour also answers `OWPEEK <address> [count]`: it appends `count` dwords from that address to
+`ow-result.txt`, one per line as `address  hex  float`, after checking with `VirtualQuery` that every page
+is committed and readable. It is the way to check static RE against live values; reading
+`/proc/<pid>/mem` from outside is blocked by Yama (`ptrace_scope` 1).
+
+```sh
+tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xD38B04 1")'    # DayNight time of day
+tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xD250A0 32")'   # terrain VS constants c0..c7: view, projection
+```
+
+**Matching openwow's camera to the original** (T-0103): `c0..c3` at `0x00D250A0` are the world-to-view
+rows (view = x·c0 + y·c1 + z·c2 + c3) and `c4..c7` the projection. With `A` = the 3×3 of c0..c2 and `t` = c3:
+camera = −A·t, forward = A's third column, yaw = atan2(fwd.y, fwd.x), pitch = asin(fwd.z),
+fovY = 2·atan(1 / c5.y). Then `openwow --pos X Y Z --yaw Y --pitch P --fov F --time HH:MM`. The
+third-person default measured 54° at 1920×1200.
 
 This was chosen over registering a new native Lua function (the original plan for T-0009), which
 would have meant locating `lua_pushcclosure` and `lua_setfield`. For reference, the client's own

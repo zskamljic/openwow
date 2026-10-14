@@ -15,16 +15,23 @@
 // "unknown command" error to the chat frame. Registering a native function instead would
 // mean locating lua_pushcclosure/lua_setfield, which is not needed for this (see
 // docs/re/hook.md for how the client's own registration table is laid out).
+//
+// The same bridge reads memory: `ConsoleExec("OWPEEK 0xD25220 16")` appends 16 dwords from
+// that address to `ow-result.txt`, one per line as `address hex float`. It is how static RE
+// gets checked against live values (e.g. shader constants) without a debugger: Yama
+// (ptrace_scope 1) stops other processes from reading the client's memory.
 
 #include "hooks.hpp"
 #include "log.hpp"
 
 #include <windows.h>
 
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -55,6 +62,8 @@ constexpr const char* kResultFile = "ow-result.txt";
 // Marker a Lua snippet uses to hand a string back to the shell. Kept in sync with
 // tools/orig-lua.sh, which wraps the snippet and defines the OwPrint() helper.
 constexpr std::string_view kResultMarker = "OWRES ";
+constexpr std::string_view kPeekMarker = "OWPEEK ";
+constexpr unsigned long kMaxPeekDwords = 1024;
 constexpr DWORD kPollIntervalMs = 200;
 
 using PeekMessageAFn = BOOL(WINAPI*)(LPMSG, HWND, UINT, UINT, UINT);
@@ -67,6 +76,44 @@ DWORD s_lastPoll = 0;
 using ConsoleExecFn = void(__cdecl*)(const char* command);
 ConsoleExecFn s_consoleExec = nullptr;
 
+void appendResult(std::string_view body) {
+    if (std::ofstream out(kResultFile, std::ios::binary | std::ios::app); out) out << body << '\n';
+}
+
+// True if [address, address + size) lies in committed, readable pages.
+bool readable(std::uintptr_t address, std::size_t size) {
+    constexpr DWORD kReadable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    const std::uintptr_t end = address + size;
+    while (address < end) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof info) == 0) return false;
+        if (info.State != MEM_COMMIT || (info.Protect & kReadable) == 0 || (info.Protect & PAGE_GUARD) != 0)
+            return false;
+        address = reinterpret_cast<std::uintptr_t>(info.BaseAddress) + info.RegionSize;
+    }
+    return true;
+}
+
+// "OWPEEK <address> [count]": address in any strtoul base (0x… for hex), count in dwords.
+void peek(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uintptr_t address = std::strtoul(text.c_str(), &rest, 0);
+    unsigned long count = std::strtoul(rest, nullptr, 0);
+    if (count == 0) count = 1;
+    if (count > kMaxPeekDwords || !readable(address, count * 4)) {
+        appendResult(std::format("ERROR: cannot read {} dwords at {:#010x}", count, address));
+        return;
+    }
+    for (unsigned long i = 0; i < count; ++i) {
+        const std::uintptr_t at = address + i * 4;
+        std::uint32_t raw = 0;
+        std::memcpy(&raw, reinterpret_cast<const void*>(at), sizeof raw);
+        appendResult(std::format("{:#010x}\t{:08x}\t{}", at, raw, std::bit_cast<float>(raw)));
+    }
+}
+
 void __cdecl consoleExec(const char* command) {
     if (command == nullptr) {
         s_consoleExec(command);
@@ -75,11 +122,13 @@ void __cdecl consoleExec(const char* command) {
     const std::string_view line(command);
     if (line.starts_with(kResultMarker)) {
         const std::string_view body = line.substr(kResultMarker.size());
-        if (std::ofstream out(kResultFile, std::ios::binary | std::ios::app); out) {
-            out << body << '\n';
-        }
+        appendResult(body);
         log::print("command: result {}", body);
         return; // swallowed: the client would report an unknown console command
+    }
+    if (line.starts_with(kPeekMarker)) {
+        peek(line.substr(kPeekMarker.size()));
+        return;
     }
     s_consoleExec(command);
 }

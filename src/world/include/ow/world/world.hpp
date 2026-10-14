@@ -45,15 +45,16 @@ struct CharacterLook;
 // Matches the `Scene` uniform block in src/world/shaders/scene.glsl (std140).
 struct SceneUniformData {
     glm::mat4 viewProj;
-    glm::mat4 invViewProj;  // for the sky pass (camera-relative, so no translation)
-    glm::vec4 sunDirection; // towards the sun
-    glm::vec4 directColor;  // LightIntBand 0
-    glm::vec4 ambientColor; // LightIntBand 1
-    glm::vec4 fogColor;     // LightIntBand 7
-    glm::vec4 fogRange;     // x start, y end (yards)
-    glm::vec4 sky[5];       // top, middle, band1, band2, smog (LightIntBand 2..6)
-    glm::vec4 sunColor;     // LightIntBand 9
-    glm::vec4 sunHaloColor; // LightIntBand 10
+    glm::mat4 invViewProj;    // for the sky pass (camera-relative, so no translation)
+    glm::vec4 sunDirection;   // towards the sun disc (sky)
+    glm::vec4 lightDirection; // towards the world light (LightState::lightDirection)
+    glm::vec4 directColor;    // LightIntBand 0
+    glm::vec4 ambientColor;   // LightIntBand 1
+    glm::vec4 fogColor;       // LightIntBand 7
+    glm::vec4 fogRange;       // x start, y end (yards)
+    glm::vec4 sky[5];         // top, middle, band1, band2, smog (LightIntBand 2..6)
+    glm::vec4 sunColor;       // LightIntBand 9
+    glm::vec4 sunHaloColor;   // LightIntBand 10
 };
 
 class FrameUniforms {
