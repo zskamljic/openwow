@@ -106,43 +106,36 @@ With `SetCVar("ffxGlow", "0")` a sunlit Elwynn grass patch reads (96.6, 86.3, 7.
 (96.6, 86.2, 6.7) in openwow; with glow on the original reads (120.7, 105.3, 7.7). Compare with glow off
 until openwow has the effect. **Done in T-0104**: docs/re/glow.md.
 
-## Sun and moon direction
+## Sun and moon (verified, T-0039)
 
-The per-frame sun/moon update is **`Sky_UpdateSunMoonPosition` (`FUN_007EECC0`)**. It runs every frame
-(it is the reader of the `sunCenter.blp` / `moon.blp` globals) and does this:
+`Sky_UpdateSunMoonPosition` (`0x007EECC0`) places three sky bodies each frame, 12 units from the camera
+(`g_sunAnchor` is the camera position), with the same construction as the world light direction:
+`dir = (cos θ·sin φ, sin θ·sin φ, cos φ)` from keyframed angles (`LightBand_Interpolate` `0x007ED3B0`, EDI =
+table, ESI = key count; the decompiler hides these, read them from the raw disassembly) and the client's
+cubic cosine. Angles are radians, times fractions of the day:
 
-```
-angle = 0.32f * LightBand_Interpolate()          // 0x00A1E8D4 = 0.32
-shape(s) = 1 - (6.0f - 4.0f*s) * s * s           // 0x009E8CF8 = 6.0, 0x009E8D2C = 4.0
-h(t) = shape(sin(t)), negated when cos(t) < 0    // the sign test is TEST byte [cos],BL / JZ / FCHS
+| Body | Polar φ from the zenith | Azimuth θ | Size × base |
+|---|---|---|---|
+| Sun (`0x00D38E28`) | 05:30 100°, 11:55–12:05 5°, 21:30 100° (`0x00D391E0`) | 45° (`0x00D391C8`) | 1 × `g_sunSize` 1.0 |
+| Moon (`0x00D38E48`) | 23:55–00:05 35°, 04:00 100°, 22:00 100° (`0x00D391A0`) | 45° (`0x00D39188`) | 1 → 1.5 near the horizon × `g_moonSize` 1.75 |
+| Second moon (`0x00D38E68`) | as the moon (`0x00D39160`) | 135°→150°→165° (`0x00D39148`) | moon's × 1.0; own clock from a day counter, period 1.7 |
 
-dir = (h1, h2*T, h3)                             // component order not yet settled
-g_sunPosition = g_sunAnchor + dir * (12.0f / |dir|)   // 0x00A1047C = 12.0
-```
-
-**The angle is not read from the clock.** `LightBand_Interpolate` (`FUN_007ED3B0`) is the
-LightIntBand/LightFloatBand keyframe evaluator: it clamps its input to [0,1] and binary-searches a
-sorted key table (16 keys, 16 values per band — exactly the LightIntBand record shape). So the sun's
-position is driven by a **light-band component**, i.e. the client's sun direction is a function of the
-very colours in LightIntBand. That is the single most useful thing learned here: any change to the
-sun's apparent path has to be driven by band data, not by a clock, and openwow's
-`approximateSunDirection(t)` — a pure function of time — is structurally the wrong shape.
-
-Three angles are evaluated, at `a`, `a - 0.5` and a second `a'` (the moon's), each producing an `h`,
-and the three are combined into one normalised vector.
-
-**Left to do (one disassembly range):** read `0x007EF080`–`0x007EF170` and settle which `h` is which
-component and what `T` (the value at `[EBP-0x4]`) is. The Ghidra decompilation of this region is
-**wrong** — it reuses four stack slots (`[EBP-0x14]`, `[-0x10]`, `[-0xC]`, `[-0x8]`) across the sun and
-moon halves, so the named locals in the decompilation do not correspond one-to-one with the real
-values. The disassembly does, and shows `sincosf` writing sin to `[EBP-0x14]` and cos to `[EBP-0x10]`
-for the first call and to `[EBP-0x14]`/`[EBP-0x8]` for the second. Do not trust the decompiler here.
+- The azimuth 45° is north-west (+x north, +y west), the same as the world light's; the sun moves in one
+  vertical plane and nearly reaches the zenith at noon.
+- The angle split helper `0x005FE800` is **floor-based** (`f = x − floor(x)`, the FPU runs in truncation mode);
+  it was misnamed `Math_Sincosf`. With negative angles (the sun near the zenith) a truncating split is wrong.
+- Sprites: `Textures\sunCenter.blp` (sun, with its glow) and `Textures\moon.blp`, `moon02.blp` (Sky_Init
+  `0x007F2790`).
+- **Verified live:** at time 0.6272525 the original's sun sat at camera + (4.7247, 4.7247, 9.9701);
+  `ow::world::skyBodies` gives the same direction to 1e-3 (`tests/lighting_test.cpp`).
+- openwow draws the sun (added, tinted by the Sun light colour) and the moon (alpha) as camera-facing squares of
+  side `size` at 12 units; the exact sprite size and blending are not yet compared (the capture had the
+  character in front of the sun). The second moon is not drawn yet (its clock is not decoded).
 
 ## Not yet verified (T-0039)
-- **Sun disc direction** (sky only): `approximateSunDirection()` is still a guess — see
-  [Sun and moon direction](#sun-and-moon-direction) for the function, the constants and the one step that is
-  left. The *lighting* direction is solved: [World light direction](#world-light-direction-verified-t-0103).
+- Sun and moon directions are solved ([Sun and moon](#sun-and-moon-verified-t-0039)); sprite sizes and the second
+  moon are not compared yet.
 - How the original combines overlapping lights (ordering, caps).
-- The sky dome's band elevations (`sky.frag` stops), clouds, the LightSkybox M2 skyboxes, stars, and the moon.
+- The sky dome's band elevations (`sky.frag` stops), clouds (T-0109), the LightSkybox M2 skyboxes (T-0110), stars.
 - Exact first-person camera matching (the original's first-person camera looked straight down; `MoveViewUpStart`
   had no effect; the third-person default was used instead).

@@ -8,9 +8,21 @@
 
 using namespace ow::world;
 
-TEST_CASE("lighting: sun is up at noon and down at midnight") {
-    CHECK(approximateSunDirection(0.5f).z > 0.5f);
-    CHECK(approximateSunDirection(0.0f).z < 0.0f);
+TEST_CASE("lighting: sun and moon follow the client's tables") {
+    const auto noon = skyBodies(0.5f), midnight = skyBodies(0.0f);
+    CHECK(noon.sun.z > 0.99f);     // 5 degrees from the zenith (polar 0.0873 rad)
+    CHECK(midnight.sun.z < 0.0f);  // 100 degrees: below the horizon
+    CHECK(midnight.moon.z > 0.8f); // 35 degrees from the zenith
+    CHECK(noon.moon.z < 0.0f);
+    CHECK(noon.sun.x == doctest::Approx(noon.sun.y));                       // azimuth 45 degrees
+    CHECK(skyBodies(0.1666667f).moonSize == doctest::Approx(1.75f * 1.5f)); // larger near the horizon
+    CHECK(midnight.moonSize == doctest::Approx(1.75f).epsilon(0.02));
+    // Read from the running original (hook OWPEEK, 2026-10-14): at DayNight time 0.6272525 the sun
+    // sprite sat at camera + (4.7247, 4.7247, 9.9701), 12 units away (0x00D38E28).
+    const glm::vec3 expected = glm::normalize(glm::vec3(4.7247f, 4.7247f, 9.9701f));
+    const auto t = skyBodies(0.6272525f);
+    CHECK(t.sun.x == doctest::Approx(expected.x).epsilon(1e-3));
+    CHECK(t.sun.z == doctest::Approx(expected.z).epsilon(1e-3));
 }
 
 TEST_CASE("lighting: world light direction matches the original") {

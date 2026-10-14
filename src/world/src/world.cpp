@@ -119,7 +119,7 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
         m_lights = std::make_unique<LightSystem>(std::move(*lights));
     else
         log::warn("world: {}; using fallback lighting", lights.error());
-    m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, colorFormat, depthFormat);
+    m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, *m_textures, colorFormat, depthFormat);
     m_terrain = std::make_unique<TerrainRenderer>(device, *m_textures, *m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat);
     if (auto effects = GroundEffects::load(db))
@@ -517,7 +517,9 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         light = m_lights->evaluate(m_mapId, camera.position, timeOfDay);
     } else { // fallback: neutral daylight
         light.colors.fill(glm::vec3(0.6f));
-        light.sunDirection = approximateSunDirection(timeOfDay);
+        const auto bodies = skyBodies(timeOfDay);
+        light.sunDirection = bodies.sun;
+        light.moonDirection = bodies.moon;
         light.lightDirection = lightDirection(timeOfDay);
     }
     const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
@@ -556,7 +558,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     }
     m_uniforms->update(frame.frameSlot, u);
 
-    m_sky->draw(frame);
+    m_sky->draw(frame, light);
     if (outdoor) m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
     m_m2s->prepare(frame, camera, outdoor);

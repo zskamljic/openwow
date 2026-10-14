@@ -43,27 +43,73 @@ Lerp keyframes(const std::vector<std::uint32_t>& times, std::uint32_t now) {
 
 } // namespace
 
-glm::vec3 approximateSunDirection(float t) {
-    const float angle = (t - 0.25f) * 2.0f * std::numbers::pi_v<float>; // 0 at 06:00, pi/2 at noon
-    const float elevation = std::sin(angle) * glm::radians(60.0f);
-    // East is -y (y points west), south is -x; the sun arcs east -> south -> west.
-    const glm::vec3 horizontal = glm::normalize(glm::vec3(-std::sin(angle) * 0.5f, -std::cos(angle), 0.0f));
-    return glm::normalize(glm::vec3(horizontal * std::cos(elevation)) + glm::vec3(0, 0, std::sin(elevation)));
-}
-
 namespace {
 
-// The client's cheap cosine (0x007EEA90): a = x·π with f = frac(x), cos ≈ 1 − 6f² + 4f³, negated
+// The client's cheap cosine (0x007EEA90): a = x·π with f = x − floor(x), cos ≈ 1 − 6f² + 4f³, negated
 // for odd whole parts. Its error is up to ~2%; it is reproduced because it sets the light's angle.
 float clientCos(float angle) {
     constexpr float kInvPi = 0.31830987f; // 0x00A1E8D4
-    float whole = 0;
-    const float f = std::modf(angle * kInvPi, &whole);
+    // The split (0x005FE800) is floor-based: f in [0, 1) also for negative angles.
+    const float x = angle * kInvPi;
+    const float whole = std::floor(x);
+    const float f = x - whole;
     const float c = 1.0f - (6.0f - 4.0f * f) * f * f;
     return (static_cast<std::int64_t>(whole) & 1) != 0 ? -c : c;
 }
 
+// A keyframe table the way LightBand_Interpolate (0x007ED3B0) reads it: linear between keys,
+// wrapping from the last key to the first across midnight.
+struct Key {
+    float time, value;
+};
+float sampleDay(std::span<const Key> keys, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    std::size_t next = 0;
+    while (next < keys.size() && keys[next].time <= t) ++next;
+    const std::size_t a = (next + keys.size() - 1) % keys.size();
+    const std::size_t b = next % keys.size();
+    float span = keys[b].time - keys[a].time;
+    if (span < 0.0f) span += 1.0f;
+    float into = t - keys[a].time;
+    if (into < 0.0f) into += 1.0f;
+    return span > 1e-6f ? keys[a].value + (keys[b].value - keys[a].value) * (into / span) : keys[a].value;
+}
+
+// (cos θ sin φ, sin θ sin φ, cos φ) with the client's cosine: the shape both the light direction
+// and the sky bodies use.
+glm::vec3 spherical(float phi, float theta) {
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+    const float sinPhi = clientCos(phi - kHalfPi);
+    return {clientCos(theta) * sinPhi, sinPhi * clientCos(theta - kHalfPi), clientCos(phi)};
+}
+
 } // namespace
+
+// orig: Sky_UpdateSunMoonPosition 0x007EECC0 (docs/re/lighting.md "Sun and moon"): keyframed polar
+// angles, a fixed azimuth of 45° (north-west), positions 12 units from the camera.
+SkyBodies skyBodies(float t) {
+    static constexpr Key kSunPhi[] = {{0.2291667f, 1.7453293f},
+                                      {0.4965278f, 0.0872665f},
+                                      {0.5f, 0.0872665f},
+                                      {0.5034722f, 0.0872665f},
+                                      {0.8958333f, 1.7453293f}};
+    static constexpr Key kMoonPhi[] = {{0.0f, 0.6108652f},
+                                       {0.0034722f, 0.6108652f},
+                                       {0.1666667f, 1.7453293f},
+                                       {0.9166667f, 1.7453293f},
+                                       {0.9965278f, 0.6108652f}};
+    static constexpr Key kMoonSizeKeys[] = {
+        {0.0416667f, 1.0f}, {0.1666667f, 1.5f}, {0.9166667f, 1.5f}, {0.9993056f, 1.0f}};
+    constexpr float kTheta = 0.7853982f; // 0x009EA28C, every key of both azimuth tables
+    constexpr float kSunSize = 1.0f;     // g_sunSize, Sky_Init 0x007F2790
+    constexpr float kMoonSize = 1.75f;   // g_moonSize (0x00A1EA74)
+    SkyBodies b;
+    b.sun = glm::normalize(spherical(sampleDay(kSunPhi, t), kTheta));
+    b.moon = glm::normalize(spherical(sampleDay(kMoonPhi, t), kTheta));
+    b.sunSize = kSunSize;
+    b.moonSize = kMoonSize * sampleDay(kMoonSizeKeys, t);
+    return b;
+}
 
 // orig: FUN_007EEA90 (DayNight light direction, see docs/re/lighting.md). The polar angle phi is
 // keyframed over the day, linearly and wrapping at midnight; the azimuth theta is the same at
@@ -208,7 +254,11 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) out.waterAlpha[k] += s.waterAlpha[k] * w;
         out.glow += s.glow * w;
     }
-    out.sunDirection = approximateSunDirection(timeOfDay);
+    const auto bodies = skyBodies(timeOfDay);
+    out.sunDirection = bodies.sun;
+    out.moonDirection = bodies.moon;
+    out.sunSize = bodies.sunSize;
+    out.moonSize = bodies.moonSize;
     out.lightDirection = lightDirection(timeOfDay);
     return out;
 }

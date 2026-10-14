@@ -64,9 +64,11 @@ struct LightState {
     float cloudDensity = 1.0f;
     // LightParams: river shallow/deep and ocean shallow/deep surface opacity.
     std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
-    float glow = 0.0f;                 // LightParams glow: strength of the full-screen glow (gx::Glow)
-    glm::vec3 sunDirection{0, 0, 1};   // towards the sun disc (sky only)
-    glm::vec3 lightDirection{0, 0, 1}; // towards the light that shades the world (lightDirection())
+    float glow = 0.0f;                      // LightParams glow: strength of the full-screen glow (gx::Glow)
+    glm::vec3 sunDirection{0, 0, 1};        // towards the sun disc (sky only)
+    glm::vec3 moonDirection{0, 0, -1};      // towards the moon
+    float sunSize = 1.0f, moonSize = 1.75f; // sprite sizes at 12 units from the camera
+    glm::vec3 lightDirection{0, 0, 1};      // towards the light that shades the world (lightDirection())
 
     glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
 };
@@ -107,10 +109,14 @@ private:
     std::unordered_map<std::string, std::uint32_t> m_mapIds; // lower-case directory -> id
 };
 
-// Sun direction for a time of day. TODO(re): the original's sun path (T-0039); this is an
-// approximation: rises in the east at 06:00, highest (~60°) at noon towards the south, sets west.
-// Only the sky uses it: the world is lit from lightDirection(), which is not the sun disc.
-glm::vec3 approximateSunDirection(float timeOfDay);
+// Where the sky draws the sun and the moon at a time of day (0..1), as the original computes them:
+// directions from the camera and sprite sizes at 12 units. Only the sky uses these; the world is
+// lit from lightDirection(), which is not the sun.
+struct SkyBodies {
+    glm::vec3 sun{0, 0, 1}, moon{0, 0, -1};
+    float sunSize = 1.0f, moonSize = 1.75f;
+};
+SkyBodies skyBodies(float timeOfDay);
 
 // Direction towards the world's directional light (terrain, models, WMO exteriors), unit length.
 // It is not the sun: the light stays above the horizon all day, always from the north-west
