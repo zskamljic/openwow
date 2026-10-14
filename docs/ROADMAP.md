@@ -66,7 +66,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Lua 5.1 (WoW-patched) | — | |
+| Lua 5.1 (WoW-patched) | basic | Lua 5.1.5 vendored (`third_party/lua51`); WoW's additions in `ow_*.c`: the `bit` library, `strsplit`/`strtrim`/`strjoin`/`strreplace`/`strconcat`/`strlenutf8` and `table.wipe`, all unit-tested against behaviour observed in the running client. Taint is located and documented but not implemented (T-0083); the Lua 5.0 table names (`getn`, `foreach`, …) the client still carries are T-0084. `docs/re/lua.md` |
 | FrameXML/GlueXML loader, templates, inheritance, virtual frames | — | |
 | Widget types (Frame, Button, Texture, FontString, EditBox, ScrollFrame, Slider, StatusBar, Model …) | — | |
 | Layout engine (anchors, scale, strata/levels), input routing | — | |
@@ -74,7 +74,7 @@ when a component changes status.
 | Glue screens: login, realm list, character select/create | — | |
 | Lua API: glue | — | |
 | Lua API: in-game (~2000 functions) and events | — | track coverage in `docs/re/lua-api.md` |
-| Addon loading, SavedVariables, taint/secure templates | — | |
+| Addon loading, SavedVariables, taint/secure templates | — | taint/secure is T-0083 (the VM's per-value taint, `TValue + 0xC` — design note in `docs/re/lua.md`); the client's own `compat.lua` shim (`str.*`, global `wipe`, `mod`) is already known and documented there |
 
 ## M5: World and gameplay
 
