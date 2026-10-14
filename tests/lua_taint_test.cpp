@@ -71,7 +71,7 @@ struct TaintFixture {
     }
 };
 
-}  // namespace
+} // namespace
 
 TEST_CASE("lua taint: a fresh execution is secure") {
     TaintFixture fx;
@@ -105,8 +105,7 @@ TEST_CASE("lua taint: issecurevariable reports the value, not the context") {
                  "_G.OWCopied = _G.OWSecure\n"
                  "return tostring(select(1, issecurevariable('OWCopied'))) .. '/' ..\n"
                  "       tostring(select(2, issecurevariable('OWCopied'))) .. '/' ..\n"
-                 "       tostring(select(1, issecurevariable('OWSecure')))") ==
-          "nil/*** TaintForced ***/1");
+                 "       tostring(select(1, issecurevariable('OWSecure')))") == "nil/*** TaintForced ***/1");
     // The [table,] form, with a field stored while secure and read while tainted.
     CHECK(fx.str("local t = { x = 1 }\n"
                  "forceinsecure()\n"
@@ -121,8 +120,7 @@ TEST_CASE("lua taint: taint survives the execution, in the values") {
     CHECK(fx.str("_G.OWBase = 1\n"
                  "forceinsecure()\n"
                  "_G.OWKept = _G.OWBase\n"
-                 "return tostring(select(2, issecurevariable('OWKept')))") ==
-          "*** TaintForced ***");
+                 "return tostring(select(2, issecurevariable('OWKept')))") == "*** TaintForced ***");
     // The next execution starts secure, but the stored value is still tainted - this is the
     // mechanism that lets a later, secure script notice what insecure code touched.
     CHECK(fx.str("return tostring(issecure())") == "1");
@@ -139,19 +137,19 @@ TEST_CASE("lua taint: the C surface and the execution bracket") {
     CHECK(ow_taint_get() == OW_TAINT_SECURE);
 
     const int saved = ow_taint_begin();
-    CHECK(ow_taint_get() == OW_TAINT_SECURE);   // a script always starts secure
+    CHECK(ow_taint_get() == OW_TAINT_SECURE); // a script always starts secure
     const int source = ow_taint_intern("T-0083 test source");
     CHECK(source != OW_TAINT_SECURE);
-    CHECK(ow_taint_intern("T-0083 test source") == source);   // interning is idempotent
+    CHECK(ow_taint_intern("T-0083 test source") == source); // interning is idempotent
     ow_taint_set(source);
     CHECK(ow_taint_get() == source);
     CHECK(std::string(ow_taint_name(source)) == "T-0083 test source");
     CHECK(ow_taint_name(OW_TAINT_SECURE) == nullptr);
     // A chunk run inside the bracket is tainted by it, and sees the taint through the Lua API.
-    CHECK(fx.str("return tostring(issecure())") == "1");   // str() brackets its own chunk
+    CHECK(fx.str("return tostring(issecure())") == "1"); // str() brackets its own chunk
     CHECK(fx.str("forceinsecure() return tostring(issecure())") == "nil");
     ow_taint_end(saved);
-    CHECK(ow_taint_get() == OW_TAINT_SECURE);   // the caller's context is back
+    CHECK(ow_taint_get() == OW_TAINT_SECURE); // the caller's context is back
 }
 
 TEST_CASE("lua taint: securecall protects the caller, not the callee") {
@@ -213,25 +211,26 @@ TEST_CASE("lua taint: hooksecurefunc runs the original, then the hook") {
 
 TEST_CASE("lua taint: hooksecurefunc's errors") {
     TaintFixture fx;
-    CHECK(fx.error("return hooksecurefunc({})").find(
-              "Usage: hooksecurefunc([table,] \"function\", hookfunc)") != std::string::npos);
+    CHECK(fx.error("return hooksecurefunc({})").find("Usage: hooksecurefunc([table,] \"function\", hookfunc)") !=
+          std::string::npos);
     // A hook that is not a function is the same usage error.
-    CHECK(fx.error("return hooksecurefunc({}, 'f', 5)").find(
-              "Usage: hooksecurefunc([table,] \"function\", hookfunc)") != std::string::npos);
+    CHECK(
+        fx.error("return hooksecurefunc({}, 'f', 5)").find("Usage: hooksecurefunc([table,] \"function\", hookfunc)") !=
+        std::string::npos);
     // A name that is not a function names itself.
-    CHECK(fx.error("return hooksecurefunc({}, 'nope', function() end)").find(
-              "hooksecurefunc(): nope is not a function") != std::string::npos);
+    CHECK(fx.error("return hooksecurefunc({}, 'nope', function() end)")
+              .find("hooksecurefunc(): nope is not a function") != std::string::npos);
     // Numbers are accepted as names, and the message shows the stringified name.
-    CHECK(fx.error("return hooksecurefunc({}, 7, function() end)").find(
-              "hooksecurefunc(): 7 is not a function") != std::string::npos);
+    CHECK(fx.error("return hooksecurefunc({}, 7, function() end)").find("hooksecurefunc(): 7 is not a function") !=
+          std::string::npos);
 }
 
 TEST_CASE("lua taint: issecurevariable's usage errors") {
     TaintFixture fx;
-    CHECK(fx.error("return issecurevariable({}, {})").find(
-              "Usage: issecurevariable([table,] \"variable\")") != std::string::npos);
-    CHECK(fx.error("return issecurevariable()").find(
-              "Usage: issecurevariable([table,] \"variable\")") != std::string::npos);
+    CHECK(fx.error("return issecurevariable({}, {})").find("Usage: issecurevariable([table,] \"variable\")") !=
+          std::string::npos);
+    CHECK(fx.error("return issecurevariable()").find("Usage: issecurevariable([table,] \"variable\")") !=
+          std::string::npos);
 }
 
 TEST_CASE("lua taint: a hooked function spreads the taint to its caller") {
@@ -249,8 +248,7 @@ TEST_CASE("lua taint: a hooked function spreads the taint to its caller") {
     CHECK(fx.str("return tostring(issecure())") == "1");
     CHECK(fx.str("_G.OWSeen = nil\n"
                  "local r = _G.OWTT.f('z')\n"
-                 "return tostring(r) .. '/' .. tostring(_G.OWSeen) .. '/' .. tostring(issecure())") ==
-          "Rz/z/nil");
+                 "return tostring(r) .. '/' .. tostring(_G.OWSeen) .. '/' .. tostring(issecure())") == "Rz/z/nil");
 }
 
 TEST_CASE("lua taint: known divergence - a bare constant written in a tainted context") {
