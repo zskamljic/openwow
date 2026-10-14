@@ -80,21 +80,6 @@ void appendResult(std::string_view body) {
     if (std::ofstream out(kResultFile, std::ios::binary | std::ios::app); out) out << body << '\n';
 }
 
-// True if [address, address + size) lies in committed, readable pages.
-bool readable(std::uintptr_t address, std::size_t size) {
-    constexpr DWORD kReadable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
-                                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    const std::uintptr_t end = address + size;
-    while (address < end) {
-        MEMORY_BASIC_INFORMATION info{};
-        if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof info) == 0) return false;
-        if (info.State != MEM_COMMIT || (info.Protect & kReadable) == 0 || (info.Protect & PAGE_GUARD) != 0)
-            return false;
-        address = reinterpret_cast<std::uintptr_t>(info.BaseAddress) + info.RegionSize;
-    }
-    return true;
-}
-
 // "OWPEEK <address> [count]": address in any strtoul base (0x… for hex), count in dwords.
 void peek(std::string_view args) {
     const std::string text(args);
@@ -102,7 +87,7 @@ void peek(std::string_view args) {
     const std::uintptr_t address = std::strtoul(text.c_str(), &rest, 0);
     unsigned long count = std::strtoul(rest, nullptr, 0);
     if (count == 0) count = 1;
-    if (count > kMaxPeekDwords || !readable(address, count * 4)) {
+    if (count > kMaxPeekDwords || !hooks::readableMemory(address, count * 4)) {
         appendResult(std::format("ERROR: cannot read {} dwords at {:#010x}", count, address));
         return;
     }

@@ -34,6 +34,21 @@ TEST_CASE("vfs: reads from the real client" * doctest::skip(!ow::test::clientDir
     CHECK(fs.read("no\\such\\file.txt").error() == ow::vfs::ReadError::NotFound);
 }
 
+TEST_CASE("vfs: the archive that wins is the one the original reads" * doctest::skip(!ow::test::clientDir())) {
+    // Observed in the original client (T-0026, hook OW_TRACE_FILE): of 8566 files present in more
+    // than one archive, every one was served from the archive clientArchiveOrder() ranks highest.
+    // These files differ in size between the archives that hold them, so the size names the winner.
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto size = [&](std::string_view path) { return fs.read(path).value_or(std::vector<std::uint8_t>{}).size(); };
+    // patch 1523936, patch-2 1518800, patch-3 1518736: patch-3 wins
+    CHECK(size("Character\\Human\\Female\\HumanFemale.m2") == 1518736u);
+    // patch 22592, patch-2 22496: patch-2 wins over patch.MPQ
+    CHECK(size("Character\\Draenei\\Female\\DraeneiFemale0062-00.anim") == 22496u);
+    // locale-enUS 465049, patch-enUS 974946, -2 1020924, -3 1045678: patch-enUS-3 wins
+    CHECK(size("DBFilesClient\\Achievement_Criteria.dbc") == 1045678u);
+}
+
 TEST_CASE("vfs: wildcard masks") {
     using ow::vfs::FileSystem;
     CHECK(FileSystem::matchMask("DBFilesClient\\*.dbc", "dbfilesclient\\map.dbc"));

@@ -91,6 +91,19 @@ dir and **not** passed on, so the console does not print an "unknown command" er
 frame. The hook deletes `ow-result.txt` when it picks a command up, and `tools/orig-lua.sh` deletes
 it before queueing one, so a run can never read the previous run's output.
 
+### Which archive serves a file (`OW_TRACE_FILE`)
+
+Start the client with `OW_TRACE_FILE=<substring>` (case-insensitive; `.` matches everything) and the
+`file_io` group also detours `SFile_LookupFile` (`0x0045FA10`), logging one line per lookup:
+
+```
+file: lookup CHARACTER\HUMAN\Female\HumanFemale.M2 -> 1 archive 0xf1fb80 Data\patch-3.MPQ (inline +0x84)
+```
+
+Each name is usually looked up twice; the first lookup reports `archive 0x0 ?` (a different scope), the
+second the MPQ that serves it. Some callers pass a non-pointer (−1) as the name; the detour checks the
+pointer before reading it. This is how T-0026 settled the archive order (docs/re/vfs.md).
+
 ### Reading memory (`OWPEEK`)
 
 The same detour also answers `OWPEEK <address> [count]`: it appends `count` dwords from that address to

@@ -2,16 +2,33 @@
 
 ## Archive load order
 
-Status: **partially resolved (T-0026)**. `ow::vfs::clientArchiveOrder()` uses the commonly documented
-3.3.5a order (common → common-2 → expansion → lichking → locale/speech → patch → patch-2 → patch-3 →
-patch-4 → locale patches). The patch table in the binary is decoded and the *mechanism* that orders it
-is now known; what is still missing is confirmation of which end of that order wins. See
-[Why the order is still unconfirmed](#why-the-order-is-still-unconfirmed). Open questions:
+Status: **resolved (T-0026, 2026-10-14)**. `ow::vfs::clientArchiveOrder()` — common → common-2 →
+expansion → lichking → locale/speech → patch → patch-2 → patch-3 → patch-4 → locale patches, later wins —
+is what the original does. Verified by direct observation:
+
+- **Which archive serves a file.** `SFileOpenFileEx` (`0x004609B0`) resolves names through
+  `SFile_LookupFile` (`0x0045FA10`, cdecl, 9 arguments; the 6th receives the archive it picked; the
+  archive's path is stored inline at archive `+0x84`). The hook logs that archive for every name matching
+  `OW_TRACE_FILE` (docs/re/hook.md). Through login, character select and entering the world, the client
+  served **8566 files that exist in more than one archive, every one from the archive this order ranks
+  highest — 0 mismatches**. Observed pairs (files): patch-2 > patch (1045), patch-3 > patch (421),
+  patch-3 > patch-2 (477), patch* > common/common-2/expansion/lichking, patch-enUS > locale-enUS (199),
+  patch-enUS-2 > patch-enUS (170), patch-enUS-3 > patch-enUS-2 (194), and so on.
+- **Visible confirmation.** `Azeroth_36_48.adt` chunk (1,5): ground at (−8730, −2175) is 207 in
+  patch.MPQ (= common-2) and 239 in patch-2/patch-3. From the original's exact camera (view matrix via
+  `OWPEEK`), the original matches openwow's render and not one with patch.MPQ forced on top.
+- Pairs that never overlap in this install (base archives among themselves, locale vs non-locale) can't
+  change any lookup. The locale base archives (speech, expansion-locale, …) vs patch-enUS do overlap and
+  were not exercised separately; they follow the same "patch above its base" rule.
+- `tests/vfs_test.cpp` ("the archive that wins…") pins three of the observed winners by file size.
+
+The `-stricmp` qsort described below is real, but it is **not** the lookup priority (it would put
+patch.MPQ on top). How the sorted table feeds the archive chain is still undecoded and no longer matters.
+Open questions:
 - Are `base-enUS.MPQ` and `backup-enUS.MPQ` loaded at all? **Answered: no** (hook log — never opened).
 - How are MPQ "delete marker" files handled?
-- Does `patch.MPQ` outrank `patch-2.MPQ`, or the other way round? This is the one thing left.
 
-### Why the order is still unconfirmed
+### History: why the order looked unconfirmed (superseded)
 
 Two pieces of evidence disagree, and neither can be dismissed:
 
@@ -36,9 +53,10 @@ calls `FUN_00427660`, which dispatches method slot `+0x18` through the vtable of
 **pooled allocator** with free sub-lists at `+8`/`+0xC`/`+0x10`/`+0x14`, so "the list" is an allocation
 pool, not the archive chain. Reading the real chain means decoding the pooled object's own members.
 
-To settle it: log, inside the original, which archive a lookup actually resolves to for a filename
-that exists in **both** `patch.MPQ` and `patch-3.MPQ`. That is a direct observation and needs no
-address.
+Settled on 2026-10-14 by exactly that kind of direct observation (see the status above).
+Trap found on the way: a doodad near a tile border is listed by *every* tile it overlaps (same uid), so
+an object present in only one archive's copy of a tile can still appear via the neighbouring tile;
+terrain heights are tile-local and make a clean discriminator.
 
 ## Evidence
 

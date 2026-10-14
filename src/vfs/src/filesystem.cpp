@@ -150,11 +150,9 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
     // Custom patches matching the client's wildcard entries patch-?.MPQ / patch-<locale>-?.MPQ
     // (any single letter or digit; case-insensitive) sit on top of the chain, alphabetically.
     // The numbered official patches (2, 3, 4) are mounted above and skipped here.
-    // UNRESOLVED (T-0026): the original sorts its patch table by archive name in *reverse* string
-    // order (qsort with comparator -stricmp, FUN_0047B800 / FUN_00401200, called from
-    // FUN_00405AB0), which would put patch.MPQ above patch-?.MPQ above patch-4 > patch-3 > patch-2.
-    // The hook's open log instead shows patch, patch-2, patch-3 ascending. The two disagree, so the
-    // ascending order used here is left alone rather than flipped on one unconfirmed reading.
+    // The whole chain is verified against the original (T-0026): it served each of 8566 files that
+    // exist in several archives from the archive ranked highest here, including patch-3 > patch-2 >
+    // patch.MPQ. (The -stricmp qsort of the client's patch table is not this priority order.)
     // See docs/re/vfs.md.
     for (const auto& [dir, prefix] :
          {std::pair{clientDir / "Data", std::string("patch-")},

@@ -1,10 +1,23 @@
 // Logs every file the client opens through kernel32!CreateFileA: shows the MPQ load
 // order, config/cache files and anything else read from disk.
+//
+// With OW_TRACE_FILE=<substring> it also reports which MPQ archive serves a matching file:
+// SFileOpenFileEx (0x004609B0) resolves names through FUN_0045FA10, which hands back the
+// archive it picked; the detour logs that archive's path (docs/re/vfs.md, T-0026).
 
 #include "hooks.hpp"
 #include "log.hpp"
 
 #include <windows.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <format>
+#include <string>
+#include <string_view>
 
 namespace owhook {
 namespace {
@@ -20,9 +33,65 @@ HANDLE WINAPI createFileA(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATT
     return h;
 }
 
+// SFile lookup (FUN_0045FA10, cdecl, 9 arguments; both callers pop 13 dwords including a
+// 4-argument profiling call). Returns 1 when found; `archiveOut` receives the archive.
+using SFileLookupFn = int(__cdecl*)(void* mpq, const char* name, int a3, std::uint32_t a4, int a5, void** archiveOut,
+                                    void* entryOut, int a8, char* scratch);
+SFileLookupFn s_sfileLookup = nullptr;
+std::string s_traceFile; // lower case; empty = off
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+// The archive object's path: a ".mpq" string stored inline or behind a pointer in its first 1 KB.
+std::string archivePath(const void* archive) {
+    constexpr std::size_t kScan = 1024, kMaxPath = 260;
+    const auto base = reinterpret_cast<std::uintptr_t>(archive);
+    if (base == 0 || !hooks::readableMemory(base, kScan)) return "?";
+    const auto* bytes = static_cast<const char*>(archive);
+    const auto pathAt = [](const char* p, std::size_t room) -> std::string {
+        const std::size_t n = strnlen(p, room);
+        const std::string s(p, n);
+        return n < room && lower(s).find(".mpq") != std::string::npos ? s : std::string();
+    };
+    for (std::size_t off = 0; off + 4 <= kScan; off += 4) {
+        if (auto s = pathAt(bytes + off, kScan - off); !s.empty()) return std::format("{} (inline +{:#x})", s, off);
+        std::uint32_t ptr = 0;
+        std::memcpy(&ptr, bytes + off, sizeof ptr);
+        if (ptr > 0x10000 && hooks::readableMemory(ptr, kMaxPath)) {
+            if (auto s = pathAt(reinterpret_cast<const char*>(ptr), kMaxPath); !s.empty())
+                return std::format("{} (via +{:#x})", s, off);
+        }
+    }
+    return "?";
+}
+
+int __cdecl sfileLookup(void* mpq, const char* name, int a3, std::uint32_t a4, int a5, void** archiveOut,
+                        void* entryOut, int a8, char* scratch) {
+    const int result = s_sfileLookup(mpq, name, a3, a4, a5, archiveOut, entryOut, a8, scratch);
+    // Some callers (FUN_00461180) pass a non-pointer such as -1 here: check before reading.
+    constexpr std::size_t kMaxName = 260;
+    const auto at = reinterpret_cast<std::uintptr_t>(name);
+    if (at < 0x10000 || !hooks::readableMemory(at, 1)) return result;
+    const std::size_t room = hooks::readableMemory(at, kMaxName) ? kMaxName : 0x1000 - (at & 0xFFF);
+    const std::string_view text(name, strnlen(name, room));
+    if (lower(text).find(s_traceFile) != std::string::npos) {
+        void* archive = archiveOut != nullptr ? *archiveOut : nullptr;
+        log::print("file: lookup {} -> {} archive {} {}", text, result, archive, archivePath(archive));
+    }
+    return result;
+}
+
 } // namespace
 
 bool installFileIoHooks() {
+    if (const char* env = std::getenv("OW_TRACE_FILE"); env != nullptr && *env != '\0') {
+        s_traceFile = lower(env);
+        if (!hooks::attach("SFile_LookupFile", 0x0045FA10, &sfileLookup, &s_sfileLookup)) return false;
+    }
     return hooks::attachApi("kernel32!CreateFileA", L"kernel32", "CreateFileA", &createFileA, &s_createFileA);
 }
 

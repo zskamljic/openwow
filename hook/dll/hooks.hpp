@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -23,6 +24,9 @@ void shutdown();
 // Creates (but does not enable) a detour. `original` receives the trampoline.
 bool attachRaw(std::string_view name, void* target, void* detour, void** original);
 bool attachApiRaw(std::string_view name, const wchar_t* module, const char* proc, void* detour, void** original);
+
+// True if [address, address + size) lies in committed, readable, non-guard pages.
+bool readableMemory(std::uintptr_t address, std::size_t size);
 
 // Enables every attached detour at once (call while the game's threads are suspended).
 bool enableAll();
