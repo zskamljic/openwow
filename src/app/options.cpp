@@ -12,7 +12,8 @@ namespace ow::app {
 int usage() {
     std::println(
         stderr,
-        "usage: openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--stats] [--fly "
+        "usage: openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] "
+        "[--stats] [--fly "
         "SPEED]\n"
         "               [--size WxH] [-v] [--client DIR]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
@@ -35,6 +36,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.renderer.device.validation = false;
     else if (a == "--novsync")
         o.renderer.vsync = false;
+    else if (a == "--no-glow") // the original's ffxGlow 0
+        o.renderer.glow = false;
     else if (a == "--frames")
         o.maxFrames = args.asUInt();
     else if (a == "--screenshot")

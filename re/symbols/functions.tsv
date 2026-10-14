@@ -512,6 +512,7 @@ address	name	status	signature	reimpl	notes
 0x004F4D40	ClntObjMgr_ReadMovementInfoFull	named	void __cdecl(void* ds, void* out)		reads a MovementInfo into a 96-byte local for the MSG_MOVE path. docs/protocol/update-object.md
 0x004F5050	ClntObjMgr_ReadMovementInfoBlock	understood	void __cdecl(void* ds)		MOVEMENT block reader: calls ClntObjMgr_ReadMovementInfo, zeroes a 0x24-byte (nine f32) local for the speeds, then reads the spline if movementFlags & 0x08000000. docs/protocol/update-object.md
 0x004F5720	ClntObjMgr_InitUnknownFieldTables	named	void __cdecl(void*)		builds a 30-dword 'unknown field' template via FUN_004F56C0 and copies it into each class's table
+0x004F8770	CGWorldFrame_UpdateGlow	named	void __cdecl(void)		per frame: SetParams(3,{mode, floor(DayNight+0x12C*255), drunk blur}) on the world EffectGlow *0x00B74364 (docs/re/glow.md, T-0104)
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
 0x004FBD20	Script_LoggingCombat	named	void __cdecl(void* L)		Lua registration entry "LoggingCombat"; table 0x00ac7a58
 0x004FBD40	Script_GetActiveVoiceChannel	named	void __cdecl(void* L)		Lua registration entry "GetActiveVoiceChannel"; table 0x00ac7a58
@@ -2829,6 +2830,13 @@ address	name	status	signature	reimpl	notes
 0x008A31B0	Liquid_CMh2oVertices_GetUv	understood	uint16_t* __thiscall(void* v, int i)		format 1 only
 0x008A3F70	Liquid_CMaterialWater_ctor	named	void* __fastcall(void* this)		vtable 0x00A59544; loads Shaders\\{Vertex,Pixel} vsLiquidWater/psLiquidWater
 0x008A5590	Liquid_CMaterialWater_Render	named	void __thiscall(...)		texture slot 0 period from LiquidType int 1, slot 1 period 1250; texture matrix from floats 0 (scale) and 1 (rotation)
+0x008BFDE0	EffectGlow_SetParams	understood	void __thiscall(void* effect, int count, uint32_t* params)	ow::gx::Glow	params {mode, p1, p2}: mode picks the pass list; glow quad colour a = p1 (blur^2 weight), rgb = p2 (lerp to blur) (T-0104)
+0x008BFE80	EffectGlow_Create	named	void* __fastcall(void* effect)	ow::gx::Glow::create	registers CVar ffxGlow (default 1, cb 0x008C02A0); builds Box4 -> Gauss4 -> Glow pass lists (docs/re/glow.md, T-0104)
+0x008C1B40	PassGauss4_Create	named	void* __thiscall(void* pass, ...)		FFXGauss4 pass; render 0x008C1C20: H then V, taps -2.5/-0.5/0.5/2.5 texels weights 1/8,3/8,3/8,1/8 (T-0104)
+0x008C1C20	PassGauss4_Render	understood	void __fastcall(void* pass)	glowGauss.frag	separable 4-tap gauss at half-texel offsets = (1,1,3,6,3,1,1)/16 (T-0104)
+0x008C1F70	PassBox4_Create	named	void* __thiscall(void* pass, ...)		FFXBox4 pass; render 0x008C2040 (not a Ghidra function): 4 bilinear taps = 4x4 average into the quarter-size target (T-0104)
+0x008C21E0	PassGlow_Create	named	void* __thiscall(void* pass, ...)		FFXGlow pass, vtable 0x00A94294 (T-0104)
+0x008C27B0	PassGlow_Render	understood	void __fastcall(void* pass)	glowComposite.frag	quad with vertex colour pass+0x30: out = mix(scene, blur, c.b) + blur^2 * c.a (T-0104)
 0x008E5250	Script_debugload	named	void __cdecl(void* L)		Lua registration entry "debugload"; also registered as "debuginfo", "debugprint", "debugdump", "debugbreak", "debughook", "debugtimestamp", "TogglePerformanceDisplay", "TogglePerformancePause", "TogglePerformanceValues", "ResetPerformanceValues", "GetDebugStats", "ToggleTris", "TogglePortals", "ToggleCollision", "ToggleCollisionDisplay", "TogglePlayerBounds", "GetExtendedItemInfo", "GetMapDebugObjectInfo", "TeleportToDebugObject", "HasDebugZoneMap", "GetDebugZoneMap", "CloseArenaTeamRoster", "CloseGuildRoster", "QuestPOIUpdateTexture"; table 0x00a443a8
 0x00960530	Script_SetModel	named	void __cdecl(void* L)		Lua registration entry "SetModel"; table 0x00b2cb10
 0x009605D0	Script_GetModel	named	void __cdecl(void* L)		Lua registration entry "GetModel"; table 0x00b2cb10

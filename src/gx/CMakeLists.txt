@@ -1,5 +1,6 @@
 add_library(ow_gx STATIC
     src/device.cpp
+    src/glow.cpp
     src/renderer.cpp
     src/resources.cpp
     src/swapchain.cpp
@@ -10,4 +11,8 @@ target_link_libraries(ow_gx PUBLIC ow::core Vulkan::Headers SDL3::SDL3 PRIVATE v
 openwow_target_warnings(ow_gx)
 openwow_add_shaders(ow_gx
     shaders/triangle.vert
-    shaders/triangle.frag)
+    shaders/triangle.frag
+    shaders/post.vert
+    shaders/glowBox.frag
+    shaders/glowGauss.frag
+    shaders/glowComposite.frag)

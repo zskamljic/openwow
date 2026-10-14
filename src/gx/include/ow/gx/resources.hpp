@@ -87,6 +87,11 @@ private:
     ImageDesc m_desc;
 };
 
+// Records a layout transition of the colour image's first mip and layer.
+void transitionImage(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageLayout from, vk::ImageLayout to,
+                     vk::PipelineStageFlags2 srcStage, vk::AccessFlags2 srcAccess, vk::PipelineStageFlags2 dstStage,
+                     vk::AccessFlags2 dstAccess);
+
 // Collects uploads into one command buffer and submits them synchronously in flush().
 class Uploader {
 public:

@@ -49,6 +49,8 @@ TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test
     CHECK(noon.color(LightColor::Direct).g == doctest::Approx(0x88 / 255.0f));
     CHECK(noon.color(LightColor::Ambient).b == doctest::Approx(0x9a / 255.0f));
     CHECK(noon.fogEnd == doctest::Approx(500.0f));
+    // LightParams 12 glow 0.65: the strength of the full-screen glow (docs/re/glow.md).
+    CHECK(noon.glow == doctest::Approx(0.65f));
     CHECK(noon.fogStart == doctest::Approx(125.0f));
 
     // Inside light 51 (Stormwind, inner radius 66 yd, params 62) its own ambient #2d5a87 applies.

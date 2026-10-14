@@ -16,24 +16,6 @@
 namespace ow::gx {
 namespace {
 
-void transition(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageLayout from, vk::ImageLayout to,
-                vk::PipelineStageFlags2 srcStage, vk::AccessFlags2 srcAccess, vk::PipelineStageFlags2 dstStage,
-                vk::AccessFlags2 dstAccess) {
-    const vk::ImageMemoryBarrier2 barrier{
-        .srcStageMask = srcStage,
-        .srcAccessMask = srcAccess,
-        .dstStageMask = dstStage,
-        .dstAccessMask = dstAccess,
-        .oldLayout = from,
-        .newLayout = to,
-        .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
-        .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
-        .image = image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-    };
-    cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
-}
-
 // Host-visible readback buffer owned through VMA.
 class ReadbackBuffer {
 public:
@@ -118,6 +100,11 @@ std::expected<void, std::string> Renderer::recreateSwapchain() {
                                                     .aspect = vk::ImageAspectFlagBits::eDepth});
     if (!depth) return std::unexpected("swapchain: depth image allocation failed: " + depth.error());
     m_depth = std::make_unique<Image>(std::move(*depth));
+    if (m_options.glow) {
+        auto glow = Glow::create(*m_device, m_swapchain->format(), m_swapchain->extent());
+        if (!glow) return std::unexpected(glow.error());
+        m_glow = std::move(*glow);
+    }
     m_renderFinished.clear();
     for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
         m_renderFinished.emplace_back(m_device->device(), vk::SemaphoreCreateInfo{});
@@ -214,8 +201,8 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
     using Stage = vk::PipelineStageFlagBits2;
     using Access = vk::AccessFlagBits2;
-    transition(cmd, image, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
-               Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite);
+    transitionImage(cmd, image, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
+                    Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite);
     {
         const vk::ImageMemoryBarrier2 depthBarrier{
             .srcStageMask = Stage::eLateFragmentTests,
@@ -229,11 +216,17 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &depthBarrier});
     }
 
+    GlowParams glow; // filled in by the scene's record callback
     auto clear = m_options.clearColor;
     if (!record)
         clear[1] += 0.05f * (0.5f + 0.5f * std::sin(time * 0.5f)); // test scene: pulsing, so a frozen frame shows
+    if (m_glow) // the scene goes to the glow's input; the swapchain image is written by the composite
+        transitionImage(cmd, m_glow->sceneImage().handle(), vk::ImageLayout::eUndefined,
+                        vk::ImageLayout::eColorAttachmentOptimal,
+                        Stage::eFragmentShader | Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput,
+                        Access::eColorAttachmentWrite);
     const vk::RenderingAttachmentInfo color{
-        .imageView = *m_swapchain->view(imageIndex),
+        .imageView = m_glow ? m_glow->sceneImage().view() : *m_swapchain->view(imageIndex),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
@@ -254,25 +247,27 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     cmd.setViewport(0, vk::Viewport{0, 0, static_cast<float>(extent.width), static_cast<float>(extent.height), 0, 1});
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});
     if (record) {
-        record(FrameContext{cmd, extent, static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight), time});
+        record(FrameContext{cmd, extent, static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight), time, &glow});
     } else {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
         cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
         cmd.draw(3, 1, 0, 0);
     }
     cmd.endRendering();
+    if (m_glow) m_glow->record(cmd, *m_swapchain->view(imageIndex), glow);
 
     if (readback) {
-        transition(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
-                   Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy, Access::eTransferRead);
+        transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
+                        Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy,
+                        Access::eTransferRead);
         const vk::BufferImageCopy region{.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
                                          .imageExtent = {extent.width, extent.height, 1}};
         cmd.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, readback->buffer(), region);
-        transition(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
-                   Access::eTransferRead, Stage::eBottomOfPipe, {});
+        transitionImage(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
+                        Access::eTransferRead, Stage::eBottomOfPipe, {});
     } else {
-        transition(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR,
-                   Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eBottomOfPipe, {});
+        transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR,
+                        Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eBottomOfPipe, {});
     }
     cmd.end();
 

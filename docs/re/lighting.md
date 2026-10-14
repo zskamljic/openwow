@@ -88,7 +88,7 @@ difference on the ground is post-processing (below).
 **Full-screen glow.** The original's frame is brightened by its `ffxGlow` post-process (CVar default `1`).
 With `SetCVar("ffxGlow", "0")` a sunlit Elwynn grass patch reads (96.6, 86.3, 7.6) in the original and
 (96.6, 86.2, 6.7) in openwow; with glow on the original reads (120.7, 105.3, 7.7). Compare with glow off
-until openwow has the effect.
+until openwow has the effect. **Done in T-0104**: docs/re/glow.md.
 
 ## Sun and moon direction
 

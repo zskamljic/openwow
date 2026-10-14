@@ -132,6 +132,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
         using P = db::schema::LightParams;
         p.waterAlpha = {row.getFloat(P::kWaterShallowAlpha), row.getFloat(P::kWaterDeepAlpha),
                         row.getFloat(P::kOceanShallowAlpha), row.getFloat(P::kOceanDeepAlpha)};
+        p.glow = row.getFloat(P::kGlow);
         sys.m_params.emplace(id, std::move(p));
     }
     log::debug("lighting: {} lights, {} parameter sets", lights.size(), sys.m_params.size());
@@ -165,6 +166,7 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now
     s.fogStart = s.fogEnd * value(LightFloat::FogStartScalar, 0.25f);
     s.cloudDensity = value(LightFloat::CloudDensity, 1.0f);
     s.waterAlpha = p.waterAlpha;
+    s.glow = p.glow;
     return s;
 }
 
@@ -204,6 +206,7 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         out.fogStart += s.fogStart * w;
         out.cloudDensity += s.cloudDensity * w;
         for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) out.waterAlpha[k] += s.waterAlpha[k] * w;
+        out.glow += s.glow * w;
     }
     out.sunDirection = approximateSunDirection(timeOfDay);
     out.lightDirection = lightDirection(timeOfDay);

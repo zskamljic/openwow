@@ -527,6 +527,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.invViewProj = glm::inverse(u.viewProj);
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.lightDirection = glm::vec4(light.lightDirection, 0);
+    if (frame.glow) frame.glow->glow = light.glow;
     u.directColor = glm::vec4(light.color(LightColor::Direct), 0);
     u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);

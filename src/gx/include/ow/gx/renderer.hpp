@@ -5,6 +5,7 @@
 // through the record callback.
 
 #include "ow/gx/device.hpp"
+#include "ow/gx/glow.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/gx/swapchain.hpp"
 
@@ -23,6 +24,7 @@ namespace ow::gx {
 struct RendererOptions {
     DeviceOptions device;
     bool vsync = true;
+    bool glow = true; // full-screen glow post-process (the original's ffxGlow, on by default)
     std::array<float, 4> clearColor{0.02f, 0.05f, 0.08f, 1.0f};
 };
 
@@ -34,6 +36,7 @@ struct FrameContext {
     vk::Extent2D extent;
     std::uint32_t frameSlot; // 0..kFramesInFlight-1, for per-frame resources
     float time;
+    GlowParams* glow; // the scene sets this frame's glow here (starts at "no glow")
 };
 using RecordFn = std::function<void(const FrameContext&)>;
 
@@ -87,6 +90,7 @@ private:
     std::unique_ptr<Device> m_device;
     std::unique_ptr<Swapchain> m_swapchain;
     std::unique_ptr<Image> m_depth;
+    std::unique_ptr<Glow> m_glow;                      // the scene renders into its image when set
     std::vector<vk::raii::Semaphore> m_renderFinished; // per swapchain image
     std::array<Frame, kFramesInFlight> m_frames;
     vk::raii::PipelineLayout m_pipelineLayout{nullptr};

@@ -1,6 +1,6 @@
 // openwow — the client executable.
 //
-//   openwow [--validate|--no-validate] [--novsync] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
+//   openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
 //           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]]
 //
 // Without --map: the bootstrap test scene. With --map: renders that map's terrain around the

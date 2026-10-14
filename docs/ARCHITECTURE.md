@@ -114,6 +114,9 @@ returns an error to the tile loader, which logs it and leaves the tile unloaded;
 - World pipelines share descriptor sets: set 0 = scene uniforms (`world::FrameUniforms`: viewProj, sun, fog),
   set 1 = the bindless texture table (`world::TextureCache`, 4096 slots, update-after-bind). Draws pass texture
   *slots* in push constants. Geometry is camera-relative (double-precision offsets on the CPU).
+- Post-processing: with `RendererOptions::glow` (default; `openwow --no-glow` turns it off) the scene renders
+  into `gx::Glow`'s offscreen image instead of the swapchain, and the glow passes write the swapchain image
+  (docs/re/glow.md). The scene sets the frame's strength through `FrameContext::glow`.
 - Shaders are GLSL in each module's `shaders/` (shared code in `src/world/shaders/scene.glsl`), compiled with `glslc` at build time and embedded as `kName<Stage>` arrays
   (`#include "shaders/<name>_<stage>.hpp"`).
 - Debug builds enable the Khronos validation layer. `openwow` exits with code 3 if any validation warning or error occurred,

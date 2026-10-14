@@ -64,6 +64,7 @@ struct LightState {
     float cloudDensity = 1.0f;
     // LightParams: river shallow/deep and ocean shallow/deep surface opacity.
     std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
+    float glow = 0.0f;                 // LightParams glow: strength of the full-screen glow (gx::Glow)
     glm::vec3 sunDirection{0, 0, 1};   // towards the sun disc (sky only)
     glm::vec3 lightDirection{0, 0, 1}; // towards the light that shades the world (lightDirection())
 
@@ -90,6 +91,7 @@ private:
         std::array<Band, kLightColorCount> colors;
         std::array<Band, kLightFloatCount> floats;
         std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
+        float glow = 0.0f;
     };
     struct Light {
         std::uint32_t id;
