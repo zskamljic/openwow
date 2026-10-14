@@ -22,6 +22,7 @@ add_executable(ow_tests
     collision_test.cpp
     equipment_test.cpp
     m2_test.cpp
+    particles_test.cpp
     player_test.cpp
     dbc_test.cpp
     movement_test.cpp

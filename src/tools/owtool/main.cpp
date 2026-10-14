@@ -51,6 +51,7 @@ int usage() {
                  "       owtool blp info <mpq-path>\n"
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
                  "       owtool blp scan <mask> [--limit N]\n"
+                 "       owtool m2 (particles <mpq-path> | scan <mask>)\n"
                  "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | headers)");
     return 2;
 }
@@ -394,6 +395,7 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 } // namespace
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
+int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
 int main(int argc, char** argv) {
     std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
@@ -421,5 +423,6 @@ int main(int argc, char** argv) {
     if (args[0] == "mpq") return runMpq(fs, {args.begin() + 1, args.end()});
     if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
     if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "m2") return runM2(fs, {args.begin() + 1, args.end()});
     return usage();
 }

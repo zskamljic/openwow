@@ -99,6 +99,70 @@ struct M2Attachment {
     M2Vec3 position{};
 };
 
+// A curve over each particle's own life (the file's "fake track"): key times are fractions of the
+// lifespan (fixed16 in the file, 0..1 here). Not tied to sequences.
+template <typename T> struct M2LifeCurve {
+    std::vector<float> times;
+    std::vector<T> values;
+};
+
+using M2Vec2 = std::array<float, 2>;
+
+// Particle emitter (header 0x128, 476 bytes each; orig: CParticleEmitter2, docs/formats/m2.md).
+struct M2ParticleEmitter {
+    std::int32_t id = -1;
+    std::uint32_t flags = 0;
+    M2Vec3 position{}; // in the bone's space
+    std::uint16_t bone = 0;
+    std::uint16_t texture = 0; // into M2Model::textures
+    std::string geometryModel, recursionModel;
+    std::uint8_t blendMode = 0;   // like M2Material::blendMode
+    std::uint8_t emitterType = 0; // 1 plane, 2 sphere, 3 spline (the client allocates a different emitter each)
+    std::uint16_t colorIndex = 0; // ParticleColor.dbc override slot (11..13), 0 = none
+    std::uint8_t particleType = 0;
+    std::uint8_t headOrTail = 0; // 0 head, 1 tail, 2 both
+    std::int16_t tileRotation = 0;
+    std::uint16_t tileRows = 1, tileColumns = 1;
+    M2Track<float> speed, speedVariation, verticalRange, horizontalRange, gravity, lifespan;
+    float lifespanVariation = 0;
+    M2Track<float> emissionRate;
+    float emissionRateVariation = 0;
+    M2Track<float> areaLength, areaWidth, zSource;
+    M2LifeCurve<M2Vec3> color; // 0..255
+    M2LifeCurve<float> alpha;  // 0..1
+    M2LifeCurve<M2Vec2> scale;
+    M2Vec2 scaleVariation{};
+    M2LifeCurve<std::uint16_t> headCell, tailCell;
+    // Neutral defaults as the files use them: always visible, size unchanged.
+    float tailLength = 0, twinkleSpeed = 0, twinklePercent = 1;
+    M2Vec2 twinkleScale{1.0f, 1.0f}; // min, max size factor
+    float burstMultiplier = 1, drag = 0;
+    float baseSpin = 0, baseSpinVariation = 0, spin = 0, spinVariation = 0;
+    std::array<float, 6> tumble{}; // min xyz, max xyz
+    M2Vec3 wind{};
+    float windTime = 0;
+    std::array<float, 4> follow{}; // speed1, scale1, speed2, scale2
+    std::vector<M2Vec3> splinePoints;
+    M2Track<std::uint8_t> enabled;
+};
+
+// Ribbon emitter (header 0x120, 176 bytes each; orig: CRibbonEmitter).
+struct M2Ribbon {
+    std::int32_t id = -1;
+    std::uint32_t bone = 0;
+    M2Vec3 position{};
+    std::vector<std::uint16_t> textures;  // into M2Model::textures
+    std::vector<std::uint16_t> materials; // into M2Model::materials
+    M2Track<M2Vec3> color;
+    M2Track<float> alpha; // fixed16 in the file, 0..1 here
+    M2Track<float> heightAbove, heightBelow;
+    float edgesPerSecond = 0, edgeLifetime = 0, gravity = 0;
+    std::uint16_t tileRows = 1, tileColumns = 1;
+    M2Track<std::uint16_t> textureSlot;
+    M2Track<std::uint8_t> visible;
+    std::int16_t priorityPlane = 0;
+};
+
 struct M2Model {
     std::uint32_t version = 0;
     std::string name;
@@ -132,7 +196,9 @@ struct M2Model {
     std::vector<M2Vec3> collisionPositions;
     std::vector<std::uint16_t> collisionIndices;
     std::vector<M2Attachment> attachments;
-    std::vector<std::int16_t> attachmentLookup; // 0xF8: attachment id -> index, -1 if absent
+    std::vector<std::int16_t> attachmentLookup;      // 0xF8: attachment id -> index, -1 if absent
+    std::vector<M2Ribbon> ribbons;                   // 0x120
+    std::vector<M2ParticleEmitter> particleEmitters; // 0x128
     // The attachment with this id, or null.
     const M2Attachment* findAttachment(std::uint32_t id) const;
 };

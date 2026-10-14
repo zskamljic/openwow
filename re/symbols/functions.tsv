@@ -2722,6 +2722,7 @@ address	name	status	signature	reimpl	notes
 0x0081BAB0	Script_GetNumFrames	named	void __cdecl(void* L)		Lua registration entry "GetNumFrames"; table 0x00af5848
 0x0081BB20	Script_CreateFrame	named	void __cdecl(void* L)		Lua registration entry "CreateFrame"; table 0x00af5848
 0x0081BE70	Script_GetFramesRegisteredForEvent	named	void __cdecl(void* L)		Lua registration entry "GetFramesRegisteredForEvent"; table 0x00af5848
+0x00832EA0	CM2Model_InitParticleEmitters	named	int __thiscall(void* model)		creates one CParticleEmitter2 per M2 emitter by record byte 0x29 (plane/sphere/spline) and remaps the file flags into runtime flags +0x134 (docs/re/particles.md, T-0055)
 0x00834AE0	CGxLight_SetDirection	named	void __thiscall(void* light, const float* dir)		stores and normalises the light direction at light+0x24 (T-0103)
 0x00834F60	CGxLightSet_AddLight	named	void __thiscall(void* set, void* light)		accumulates a light: directional (type != 1) adds ambient +0x30, diffuse +0x3C (with dir +0x24), specular +0x48; point lights kept in a nearest-4 list (T-0103)
 0x008355D0	CGxLightSet_GetResult	named	int __thiscall(void* set, float* dir, float* ambient, float* diffuse, float* specular)		finalises (0x00835280) then returns dir +0x78, ambient +0x54, diffuse +0x60, specular +0x6C (T-0103)
@@ -3108,6 +3109,17 @@ address	name	status	signature	reimpl	notes
 0x00978320	Script_UnlockHighlight	named	void __cdecl(void* L)		Lua registration entry "UnlockHighlight"; table 0x00b2d418
 0x00978360	Script_GetMotionScriptsWhileDisabled	named	void __cdecl(void* L)		Lua registration entry "GetMotionScriptsWhileDisabled"; table 0x00b2d418
 0x009783B0	Script_SetMotionScriptsWhileDisabled	named	void __cdecl(void* L)		Lua registration entry "SetMotionScriptsWhileDisabled"; table 0x00b2d418
+0x00978D00	CParticleEmitter2_SetQuadMode	named	void __thiscall(void* e, int head, int tail, float tailLength, int x)		head = file flag 0x20000 -> runtime 0x4, tail = 0x40000 -> 0x8; vertices per particle 4/6 each (T-0055)
+0x009792D0	CParticleEmitter2_RandomSpeed	understood	float __fastcall(void* e)	ow::world::ParticleEmitterState	speed[0xB0] * (1 + randSigned * speedVariation[0xB8]) (T-0055)
+0x00979BB0	CParticleEmitter2_MoveParticle	understood	int __thiscall(void* e, float* p, float dt)	ow::world::ParticleEmitterState	wind while age < windTime, pos += v dt, gravity exact (z -= g dt^2/2), drag, die-on-plane flag (T-0055)
+0x00979E90	CParticleEmitter2_EvalLife	understood	void __thiscall(void* e, float* p, uint* color, float* size, uint* head, uint* tail)	ow::world::particleLook	re-seeds with the particle seed; life curves (piecewise linear), size variation, random cell (T-0055)
+0x0097ACB0	CParticleEmitter2_Update	understood	void __thiscall(void* e, float dt, int)	ow::world::ParticleEmitterState::update	splits dt into 0.1 s sub-steps (0x009E3004) -> 0x0097DD20 (T-0055)
+0x0097BE80	CParticleEmitter2_BuildQuads	understood	int __thiscall(void* e, float* p, int* writer)	ow::world::ParticleSystem::prepare	twinkle table 0x00DCE690, spin, cells, head billboard and tail quads (T-0055)
+0x0097D8C0	CParticleEmitter2_Emit	understood	void __thiscall(void* e, float dt, void* matrix)	ow::world::ParticleEmitterState	rate*(1+var)*distance falloff clamp(1-(d-50)*0.02, 0.25, 1); burst; accumulator round(acc+0.5) (T-0055)
+0x0097DD20	CParticleEmitter2_Step	understood	void __thiscall(void* e, float dt, float)	ow::world::ParticleEmitterState	emit, then age every particle (lifespan + s16 seed * variation) and move or remove it (T-0055)
+0x0097E580	CParticleEmitter2_Render	named	void __thiscall(void* e, int writer, uint count, void*)		loops particles (back-to-front sort with runtime 0x20) into 0x0097BE80 (T-0055)
+0x009815C0	CPlaneParticleEmitter_Spawn	understood	void __thiscall(void* e, float* p, float dt, float* matrix)	ow::world::ParticleEmitterState	pos (+-L/2, +-W/2, 0), dir polar/azimuth, zSource, world transform unless model space (T-0055)
+0x00981950	CSphereParticleEmitter_Spawn	understood	void __thiscall(void* e, float* p, float dt, float* matrix)	ow::world::ParticleEmitterState	radius min..max, latitude/longitude ranges, outward (or +z) velocity (T-0055)
 0x009858B0	Script_PlaySound	named	void __cdecl(void* L)		Lua registration entry "PlaySound"; table 0x00b2d928
 0x00985950	Script_PlayMusic	named	void __cdecl(void* L)		Lua registration entry "PlayMusic"; table 0x00b2d928
 0x009859B0	Script_PlaySoundFile	named	void __cdecl(void* L)		Lua registration entry "PlaySoundFile"; table 0x00b2d928

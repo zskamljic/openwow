@@ -28,6 +28,9 @@ glm::quat sampleTrack(const formats::M2Track<formats::M2Quat>& track, const Anim
                       std::span<const std::uint32_t> globalLoops, glm::quat fallback);
 float sampleTrack(const formats::M2Track<float>& track, const AnimTime& t, std::span<const std::uint32_t> globalLoops,
                   float fallback);
+// Byte tracks (emitter on/off): the earlier key holds until the next.
+std::uint8_t sampleTrack(const formats::M2Track<std::uint8_t>& track, const AnimTime& t,
+                         std::span<const std::uint32_t> globalLoops, std::uint8_t fallback);
 
 // True if any bone has keys for `sequence` (or a global sequence) or is a billboard.
 bool hasAnimatedBones(const formats::M2Model& model, std::size_t sequence);

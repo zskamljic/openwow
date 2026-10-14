@@ -10,6 +10,7 @@ add_library(ow_world STATIC
     src/liquid.cpp
     src/m2.cpp
     src/m2_animation.cpp
+    src/particles.cpp
     src/player.cpp
     src/pipelines.cpp
     src/sky.cpp
@@ -34,4 +35,6 @@ openwow_add_shaders(ow_world
     shaders/liquid.frag
     shaders/detail.vert
     shaders/detail.frag
+    shaders/particle.vert
+    shaders/particle.frag
     DEPENDS shaders/scene.glsl)

@@ -84,6 +84,8 @@ struct M2Renderer::Model {
     bool skinned = false;                     // bones move (or billboard): bind pose otherwise
     bool billboards = false;                  // bone matrices depend on the viewer: computed per instance
     bool animatedBatches = false;
+    std::vector<std::uint32_t> emitterTextures; // texture slot per particle emitter
+    std::vector<glm::mat4> pose;                // CPU copy of the shared pose (particle emitters' bones)
     std::uint64_t poseFrame = ~std::uint64_t{0}, stateFrame = ~std::uint64_t{0};
     std::int32_t boneOffset = -1;
 
@@ -214,6 +216,10 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
                                                               .depthFormat = depthFormat,
                                                               .blend = kinds[i]});
     }
+    if (auto particles = ParticleSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); particles)
+        m_particles = std::move(*particles);
+    else
+        log::warn("m2: particles disabled: {}", particles.error());
     return {};
 }
 
@@ -347,6 +353,12 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     model->boundsMax = glm::vec3(m2->bounds[3], m2->bounds[4], m2->bounds[5]);
     model->path = key;
     addBatches(*model, *m2, *skin, uploader);
+    for (const auto& e : m2->particleEmitters) {
+        std::uint32_t texture = TextureCache::kFallbackSlot;
+        if (e.texture < m2->textures.size() && m2->textures[e.texture].type == 0)
+            texture = m_textures.slot(m2->textures[e.texture].filename, uploader, SamplerMode::Clamp);
+        model->emitterTextures.push_back(texture);
+    }
     model->adopt(std::move(*m2), sequence, standLoaded);
 
     const std::span<const std::uint16_t> indices = skin->indices;
@@ -609,6 +621,8 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     const glm::mat3 cameraBasis(-forward, -right, glm::cross(right, forward));
     // Small doodads fade out long before the far plane in the original (doodad distance setting).
     const double doodadDistance = camera.farPlane * 0.6;
+    const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
+    m_lastTime = frame.time;
     const auto visit = [&](const Instance& inst) {
         if (inst.outdoor && !outdoor) return;
         if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) return;
@@ -630,8 +644,21 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             if (m.poseFrame != m_frameId) {
                 m.boneOffset = writeBones(frame, m, nullptr);
                 m.poseFrame = m_frameId;
+                if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0)
+                    m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
             }
             offset = m.boneOffset;
+        }
+        if (m_particles && !m.anim.particleEmitters.empty()) {
+            // Per-instance poses (units, billboards) are still in m_boneScratch; shared doodad
+            // poses were copied to the model. Bind pose: identity bones.
+            std::span<const glm::mat4> bones;
+            if (offset >= 0) bones = (inst.anim || m.billboards) ? std::span<const glm::mat4>(m_boneScratch) : m.pose;
+            const AnimTime t =
+                inst.anim ? AnimTime{inst.anim->sequence, static_cast<std::uint32_t>(inst.anim->time), globalMs}
+                          : m.timeAt(globalMs);
+            m_particles->update(reinterpret_cast<std::uintptr_t>(&inst), m.anim, m.emitterTextures, t, bones,
+                                inst.rotationScale, inst.position, camera, static_cast<float>(dtMs / 1000.0));
         }
         if (m.animatedBatches && m.stateFrame != m_frameId) {
             m.updateState(m.timeAt(globalMs));
@@ -640,8 +667,6 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         m_visible.push_back({&inst, offset});
     };
     // Advance unit animations (also off screen, so they stay in step).
-    const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
-    m_lastTime = frame.time;
     for (auto& [id, inst] : m_units) {
         if (!inst.anim) continue;
         auto& a = *inst.anim;
@@ -674,6 +699,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     }
     for (const auto& [id, attached] : m_attached)
         if (attached.placedFrame == m_frameId) visit(m_units.at(id));
+    if (m_particles) m_particles->prepare(frame, camera);
 }
 
 void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const {
@@ -720,6 +746,7 @@ void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool 
     } else {
         drawPass(frame, camera, 1);
         drawPass(frame, camera, 2);
+        if (m_particles) m_particles->draw(frame);
     }
 }
 

@@ -12,10 +12,12 @@ using formats::M2Track;
 glm::vec3 toGlm(const formats::M2Vec3& v) { return {v[0], v[1], v[2]}; }
 glm::quat toGlm(const formats::M2Quat& q) { return glm::quat(q[3], q[0], q[1], q[2]); }
 float toGlm(float v) { return v; }
+std::uint8_t toGlm(std::uint8_t v) { return v; }
 
 glm::vec3 mix(const glm::vec3& a, const glm::vec3& b, float f) { return glm::mix(a, b, f); }
 glm::quat mix(const glm::quat& a, const glm::quat& b, float f) { return glm::slerp(a, b, f); }
 float mix(float a, float b, float f) { return a + (b - a) * f; }
+std::uint8_t mix(std::uint8_t a, std::uint8_t /*b*/, float /*f*/) { return a; } // flags: hold the earlier key
 
 // Picks the key list and the time within it: global-sequence tracks run on the global clock modulo
 // their loop and keep their keys in the first sub-array; others use the model's sequence.
@@ -69,6 +71,11 @@ glm::quat sampleTrack(const M2Track<formats::M2Quat>& track, const AnimTime& t, 
 
 float sampleTrack(const M2Track<float>& track, const AnimTime& t, std::span<const std::uint32_t> loops,
                   float fallback) {
+    return sample(track, t, loops, fallback);
+}
+
+std::uint8_t sampleTrack(const M2Track<std::uint8_t>& track, const AnimTime& t, std::span<const std::uint32_t> loops,
+                         std::uint8_t fallback) {
     return sample(track, t, loops, fallback);
 }
 

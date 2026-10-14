@@ -1,0 +1,140 @@
+#include "ow/world/particles.hpp"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+
+using namespace ow::world;
+using ow::formats::M2ParticleEmitter;
+using ow::formats::M2Track;
+
+namespace {
+
+// A track with one constant key in sequence 0.
+template <typename T> M2Track<T> constant(T v) {
+    M2Track<T> t;
+    t.sequences.push_back({{0}, {v}});
+    return t;
+}
+
+M2ParticleEmitter fountain() {
+    M2ParticleEmitter e;
+    e.emitterType = 1; // plane
+    e.flags = 0x20000; // head quads
+    e.speed = constant(0.0f);
+    e.lifespan = constant(100.0f);
+    e.emissionRate = constant(10.0f);
+    return e;
+}
+
+const AnimTime kTime{};
+
+} // namespace
+
+TEST_CASE("particles: the emission rate over time") {
+    const auto e = fountain();
+    ParticleEmitterState s;
+    const auto params = sampleEmitter(e, kTime, {});
+    for (int i = 0; i < 100; ++i) s.update(e, params, glm::mat4(1.0f), 0.1f, 0.0f);
+    // 10 per second for 10 s; the accumulator may run one ahead.
+    CHECK(s.particles().size() >= 99);
+    CHECK(s.particles().size() <= 101);
+}
+
+TEST_CASE("particles: emission stops with file flag 0x8000 and when the track says off") {
+    auto e = fountain();
+    e.flags |= 0x8000;
+    ParticleEmitterState s;
+    s.update(e, sampleEmitter(e, kTime, {}), glm::mat4(1.0f), 1.0f, 0.0f);
+    CHECK(s.particles().empty());
+
+    auto f = fountain();
+    f.enabled = constant<std::uint8_t>(0);
+    ParticleEmitterState t;
+    t.update(f, sampleEmitter(f, kTime, {}), glm::mat4(1.0f), 1.0f, 0.0f);
+    CHECK(t.particles().empty());
+}
+
+TEST_CASE("particles: they die at the end of their life") {
+    auto e = fountain();
+    e.lifespan = constant(0.5f);
+    ParticleEmitterState s;
+    const auto params = sampleEmitter(e, kTime, {});
+    for (int i = 0; i < 20; ++i) s.update(e, params, glm::mat4(1.0f), 0.1f, 0.0f);
+    for (const auto& p : s.particles()) CHECK(p.age < p.life);
+    CHECK(s.particles().size() <= 6); // 10/s alive for 0.5 s
+}
+
+TEST_CASE("particles: gravity is integrated exactly") {
+    auto e = fountain();
+    e.emissionRate = constant(1.0f);
+    e.gravity = constant(10.0f);
+    ParticleEmitterState s;
+    const auto params = sampleEmitter(e, kTime, {});
+    s.update(e, params, glm::mat4(1.0f), 0.05f, 0.0f); // the first particle
+    REQUIRE(s.particles().size() == 1);
+    const float age0 = s.particles()[0].age;
+    e.emissionRate = constant(0.0f);
+    const auto quiet = sampleEmitter(e, kTime, {});
+    s.update(e, quiet, glm::mat4(1.0f), 0.95f, 0.0f); // several sub-steps of <= 0.1 s
+    REQUIRE(s.particles().size() == 1);
+    const auto& p = s.particles()[0];
+    // It spawned with a random age a0 inside the first step and has been moved for (age - a0)
+    // seconds; the sub-steps integrate gravity exactly: z = -g T^2 / 2, vz = -g T.
+    const float simulated = p.age - (age0 - 0.05f);
+    CHECK(p.position.z == doctest::Approx(-0.5f * 10.0f * simulated * simulated).epsilon(1e-4));
+    CHECK(p.velocity.z == doctest::Approx(-10.0f * simulated).epsilon(1e-4));
+}
+
+TEST_CASE("particles: a plane emitter with no vertical range shoots straight up") {
+    auto e = fountain();
+    e.speed = constant(5.0f);
+    e.verticalRange = constant(0.0f);
+    e.horizontalRange = constant(6.28f);
+    ParticleEmitterState s;
+    s.update(e, sampleEmitter(e, kTime, {}), glm::mat4(1.0f), 1.0f, 0.0f);
+    REQUIRE_FALSE(s.particles().empty());
+    for (const auto& p : s.particles()) {
+        CHECK(p.velocity.x == doctest::Approx(0.0f).epsilon(1e-4));
+        CHECK(p.velocity.y == doctest::Approx(0.0f).epsilon(1e-4));
+        CHECK(p.velocity.z == doctest::Approx(5.0f));
+    }
+}
+
+TEST_CASE("particles: distant emitters thin out to a quarter") {
+    const auto e = fountain();
+    const auto params = sampleEmitter(e, kTime, {});
+    ParticleEmitterState near, far;
+    for (int i = 0; i < 100; ++i) {
+        near.update(e, params, glm::mat4(1.0f), 0.1f, 10.0f);
+        far.update(e, params, glm::mat4(1.0f), 0.1f, 500.0f);
+    }
+    CHECK(far.particles().size() == doctest::Approx(near.particles().size() / 4.0).epsilon(0.1));
+}
+
+TEST_CASE("particles: life curves interpolate linearly over the particle's life") {
+    auto e = fountain();
+    e.color = {{0.0f, 0.5f, 1.0f}, {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}};
+    e.alpha = {{0.0f, 1.0f}, {1.0f, 0.0f}};
+    e.scale = {{0.0f, 1.0f}, {{1.0f, 1.0f}, {3.0f, 3.0f}}};
+    e.headCell = {{0.0f, 1.0f}, {0, 16}};
+    Particle p;
+    p.life = 2.0f;
+    p.age = 0.5f; // a quarter of its life
+    const auto look = particleLook(e, p);
+    CHECK(look.color.r == doctest::Approx(0.5f));
+    CHECK(look.color.g == doctest::Approx(0.5f));
+    CHECK(look.color.b == doctest::Approx(0.0f));
+    CHECK(look.color.a == doctest::Approx(0.75f));
+    CHECK(look.size.x == doctest::Approx(1.5f));
+    CHECK(look.headCell == 4);
+}
+
+TEST_CASE("particles: file flag 0x20 scales the size with the model") {
+    auto e = fountain();
+    e.scale = {{0.0f}, {{2.0f, 2.0f}}};
+    Particle p;
+    CHECK(particleLook(e, p, 1.5f).size.x == doctest::Approx(2.0f));
+    e.flags |= 0x20;
+    CHECK(particleLook(e, p, 1.5f).size.x == doctest::Approx(3.0f));
+}

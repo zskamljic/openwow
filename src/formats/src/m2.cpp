@@ -35,6 +35,8 @@ template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, 
 float decompress(std::int16_t v) { return static_cast<float>(v < 0 ? v + 32768 : v - 32767) / 32767.0f; }
 
 constexpr std::uint32_t kSequenceInM2 = 0x20;
+// Record sizes; 0x1DC is confirmed by the client's loader (IMUL 0x1DC at 0x008309EE).
+constexpr std::size_t kParticleSize = 0x1DC, kRibbonSize = 0xB0;
 constexpr std::uint32_t kSequenceAlias = 0x40;
 
 // Reads M2Track headers from the .m2 and their per-sequence keys from the .m2 or an .anim file.
@@ -94,6 +96,12 @@ public:
     static M2Vec3 readVec3At(std::span<const std::uint8_t> d, std::size_t o) { return core::readVec3At<M2Vec3>(d, o); }
 
     void vec3(std::size_t header, M2Track<M2Vec3>& t) { (*this)(header, t, 12, readVec3At); }
+    void real(std::size_t header, M2Track<float>& t) {
+        (*this)(header, t, 4, [](auto d, std::size_t o) { return core::readAt<float>(d, o); });
+    }
+    template <typename T> void integer(std::size_t header, M2Track<T>& t) {
+        (*this)(header, t, sizeof(T), [](auto d, std::size_t o) { return core::readAt<T>(d, o); });
+    }
     void fixed16(std::size_t header, M2Track<float>& t) {
         (*this)(header, t, 2, [](auto d, std::size_t o) { return core::readAt<std::int16_t>(d, o) / 32767.0f; });
     }
@@ -112,6 +120,92 @@ private:
     std::size_t m_errors = 0;
 };
 
+// A life curve (16 bytes): M2Array<fixed16> times (fraction of the particle's life), M2Array<T> values.
+template <typename T, typename Decode>
+M2LifeCurve<T> readLifeCurve(std::span<const std::uint8_t> d, std::size_t o, std::size_t elementSize, Decode decode) {
+    M2LifeCurve<T> c;
+    const auto times = arrayAt(d, o), values = arrayAt(d, o + 8);
+    if (!fits(d, times, 2) || !fits(d, values, elementSize)) return c;
+    const std::size_t n = std::min(times.count, values.count);
+    for (std::size_t i = 0; i < n; ++i) {
+        c.times.push_back(core::readAt<std::uint16_t>(d, times.offset + i * 2) / 32767.0f);
+        c.values.push_back(decode(d, values.offset + i * elementSize));
+    }
+    return c;
+}
+
+std::string stringArray(std::span<const std::uint8_t> d, std::size_t o) {
+    const auto a = arrayAt(d, o);
+    return a.count > 0 && fits(d, a, 1) ? stringAt(d.subspan(a.offset, a.count), 0) : std::string();
+}
+
+M2Vec2 readVec2At(std::span<const std::uint8_t> d, std::size_t o) {
+    return {core::readAt<float>(d, o), core::readAt<float>(d, o + 4)};
+}
+
+// M2Particle (476 bytes; layout in docs/formats/m2.md): the static fields.
+void readParticleStatic(M2ParticleEmitter& p, std::span<const std::uint8_t> d, std::size_t o) {
+    p.id = core::readAt<std::int32_t>(d, o);
+    p.flags = core::readAt<std::uint32_t>(d, o + 0x04);
+    p.position = core::readVec3At<M2Vec3>(d, o + 0x08);
+    p.bone = core::readAt<std::uint16_t>(d, o + 0x14);
+    p.texture = core::readAt<std::uint16_t>(d, o + 0x16);
+    p.geometryModel = stringArray(d, o + 0x18);
+    p.recursionModel = stringArray(d, o + 0x20);
+    p.blendMode = core::readAt<std::uint8_t>(d, o + 0x28);
+    p.emitterType = core::readAt<std::uint8_t>(d, o + 0x29);
+    p.colorIndex = core::readAt<std::uint16_t>(d, o + 0x2A);
+    p.particleType = core::readAt<std::uint8_t>(d, o + 0x2C);
+    p.headOrTail = core::readAt<std::uint8_t>(d, o + 0x2D);
+    p.tileRotation = core::readAt<std::int16_t>(d, o + 0x2E);
+    p.tileRows = core::readAt<std::uint16_t>(d, o + 0x30);
+    p.tileColumns = core::readAt<std::uint16_t>(d, o + 0x32);
+    p.lifespanVariation = core::readAt<float>(d, o + 0xAC);
+    p.emissionRateVariation = core::readAt<float>(d, o + 0xC4);
+    const auto u16 = [](auto src, std::size_t q) { return core::readAt<std::uint16_t>(src, q); };
+    p.color = readLifeCurve<M2Vec3>(d, o + 0x104, 12,
+                                    [](auto src, std::size_t q) { return core::readVec3At<M2Vec3>(src, q); });
+    p.alpha = readLifeCurve<float>(
+        d, o + 0x114, 2, [](auto src, std::size_t q) { return core::readAt<std::int16_t>(src, q) / 32767.0f; });
+    p.scale = readLifeCurve<M2Vec2>(d, o + 0x124, 8, readVec2At);
+    p.scaleVariation = readVec2At(d, o + 0x134);
+    p.headCell = readLifeCurve<std::uint16_t>(d, o + 0x13C, 2, u16);
+    p.tailCell = readLifeCurve<std::uint16_t>(d, o + 0x14C, 2, u16);
+    p.tailLength = core::readAt<float>(d, o + 0x15C);
+    p.twinkleSpeed = core::readAt<float>(d, o + 0x160);
+    p.twinklePercent = core::readAt<float>(d, o + 0x164);
+    p.twinkleScale = readVec2At(d, o + 0x168);
+    p.burstMultiplier = core::readAt<float>(d, o + 0x170);
+    p.drag = core::readAt<float>(d, o + 0x174);
+    p.baseSpin = core::readAt<float>(d, o + 0x178);
+    p.baseSpinVariation = core::readAt<float>(d, o + 0x17C);
+    p.spin = core::readAt<float>(d, o + 0x180);
+    p.spinVariation = core::readAt<float>(d, o + 0x184);
+    for (std::size_t k = 0; k < 6; ++k) p.tumble[k] = core::readAt<float>(d, o + 0x188 + k * 4);
+    p.wind = core::readVec3At<M2Vec3>(d, o + 0x1A0);
+    p.windTime = core::readAt<float>(d, o + 0x1AC);
+    for (std::size_t k = 0; k < 4; ++k) p.follow[k] = core::readAt<float>(d, o + 0x1B0 + k * 4);
+    const auto spline = arrayAt(d, o + 0x1C0);
+    if (fits(d, spline, 12))
+        for (std::size_t i = 0; i < spline.count; ++i)
+            p.splinePoints.push_back(core::readVec3At<M2Vec3>(d, spline.offset + i * 12));
+}
+
+// M2Ribbon (176 bytes): the static fields.
+void readRibbonStatic(M2Ribbon& r, std::span<const std::uint8_t> d, std::size_t o) {
+    r.id = core::readAt<std::int32_t>(d, o);
+    r.bone = core::readAt<std::uint32_t>(d, o + 0x04);
+    r.position = core::readVec3At<M2Vec3>(d, o + 0x08);
+    r.textures = readArray<std::uint16_t>(d, arrayAt(d, o + 0x14));
+    r.materials = readArray<std::uint16_t>(d, arrayAt(d, o + 0x1C));
+    r.edgesPerSecond = core::readAt<float>(d, o + 0x74);
+    r.edgeLifetime = core::readAt<float>(d, o + 0x78);
+    r.gravity = core::readAt<float>(d, o + 0x7C);
+    r.tileRows = core::readAt<std::uint16_t>(d, o + 0x80);
+    r.tileColumns = core::readAt<std::uint16_t>(d, o + 0x82);
+    r.priorityPlane = core::readAt<std::int16_t>(d, o + 0xAC);
+}
+
 // Walks every animated block of the model: bones, colours, transparency, texture transforms.
 // The initial walk also sizes the vectors and reads the static fields.
 std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::uint8_t> d, TrackReader& tracks) {
@@ -119,15 +213,21 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
     const auto colors = arrayAt(d, 0x48);
     const auto transparency = arrayAt(d, 0x58);
     const auto transforms = arrayAt(d, 0x60);
-    if (!fits(d, bones, 88) || !fits(d, colors, 40) || !fits(d, transparency, 20) || !fits(d, transforms, 60))
+    const auto ribbons = arrayAt(d, 0x120);
+    const auto particles = arrayAt(d, 0x128);
+    if (!fits(d, bones, 88) || !fits(d, colors, 40) || !fits(d, transparency, 20) || !fits(d, transforms, 60) ||
+        !fits(d, ribbons, kRibbonSize) || !fits(d, particles, kParticleSize))
         return std::unexpected("M2 animation block out of range");
     if (tracks.initial()) {
         m.bones.resize(bones.count);
         m.colors.resize(colors.count);
         m.transparency.resize(transparency.count);
         m.textureTransforms.resize(transforms.count);
+        m.ribbons.resize(ribbons.count);
+        m.particleEmitters.resize(particles.count);
     } else if (m.bones.size() != bones.count || m.colors.size() != colors.count ||
-               m.transparency.size() != transparency.count || m.textureTransforms.size() != transforms.count) {
+               m.transparency.size() != transparency.count || m.textureTransforms.size() != transforms.count ||
+               m.ribbons.size() != ribbons.count || m.particleEmitters.size() != particles.count) {
         return std::unexpected("M2 does not match the parsed model");
     }
 
@@ -166,6 +266,33 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
                           core::readAt<float>(src, q + 12)};
         });
         tracks.vec3(o + 40, t.scale);
+    }
+    for (std::size_t i = 0; i < ribbons.count; ++i) {
+        const std::size_t o = ribbons.offset + i * kRibbonSize;
+        auto& r = m.ribbons[i];
+        if (tracks.initial()) readRibbonStatic(r, d, o);
+        tracks.vec3(o + 0x24, r.color);
+        tracks.fixed16(o + 0x38, r.alpha);
+        tracks.real(o + 0x4C, r.heightAbove);
+        tracks.real(o + 0x60, r.heightBelow);
+        tracks.integer(o + 0x84, r.textureSlot);
+        tracks.integer(o + 0x98, r.visible);
+    }
+    for (std::size_t i = 0; i < particles.count; ++i) {
+        const std::size_t o = particles.offset + i * kParticleSize;
+        auto& p = m.particleEmitters[i];
+        if (tracks.initial()) readParticleStatic(p, d, o);
+        tracks.real(o + 0x34, p.speed);
+        tracks.real(o + 0x48, p.speedVariation);
+        tracks.real(o + 0x5C, p.verticalRange);
+        tracks.real(o + 0x70, p.horizontalRange);
+        tracks.real(o + 0x84, p.gravity);
+        tracks.real(o + 0x98, p.lifespan);
+        tracks.real(o + 0xB0, p.emissionRate);
+        tracks.real(o + 0xC8, p.areaLength);
+        tracks.real(o + 0xDC, p.areaWidth);
+        tracks.real(o + 0xF0, p.zSource);
+        tracks.integer(o + 0x1C8, p.enabled);
     }
     if (tracks.errors() > 0) return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
     return {};

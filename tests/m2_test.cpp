@@ -197,3 +197,33 @@ TEST_CASE("m2: attachment points of HumanFemale" * doctest::skip(!ow::test::clie
     CHECK(right->position[1] * left->position[1] < 0.0f); // opposite sides
     CHECK(helm->position[2] > 1.5f);
 }
+
+TEST_CASE("m2: particle emitters of the Stormwind brazier" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto bytes = fs.read("World\\GENERIC\\DWARF\\PASSIVE DOODADS\\Braziers\\StormwindDwarfBrazier.m2");
+    REQUIRE(bytes.has_value());
+    const auto m = parseM2(*bytes);
+    REQUIRE(m.has_value());
+    REQUIRE(m->particleEmitters.size() >= 2);
+    // Smoke: a plane emitter on an 8x8 sprite sheet, alpha-blended, 6 per second for 3.77 s.
+    const auto& smoke = m->particleEmitters[0];
+    CHECK(smoke.emitterType == 1);
+    CHECK(smoke.blendMode == 2);
+    CHECK(smoke.tileRows == 8);
+    CHECK(smoke.tileColumns == 8);
+    REQUIRE(smoke.texture < m->textures.size());
+    CHECK(m->textures[smoke.texture].filename == "SPELLS\\TOONSMOKE16.BLP");
+    REQUIRE_FALSE(smoke.emissionRate.sequences.empty());
+    REQUIRE_FALSE(smoke.emissionRate.sequences[0].values.empty());
+    CHECK(smoke.emissionRate.sequences[0].values[0] == doctest::Approx(6.0f));
+    CHECK(smoke.lifespan.sequences[0].values[0] == doctest::Approx(3.77f));
+    // Life curves: three keys at 0, 0.5 and 1; the smoke fades out at the end.
+    REQUIRE(smoke.alpha.times.size() == 3);
+    CHECK(smoke.alpha.times[1] == doctest::Approx(0.5f).epsilon(0.001));
+    CHECK(smoke.alpha.values[2] == doctest::Approx(0.0f));
+    // Embers: additive, with drag.
+    const auto& embers = m->particleEmitters[1];
+    CHECK(embers.blendMode == 4);
+    CHECK(embers.drag == doctest::Approx(0.25f));
+}

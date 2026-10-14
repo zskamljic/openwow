@@ -11,6 +11,7 @@
 #include "ow/world/appearance.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/particles.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
@@ -97,6 +98,7 @@ public:
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
+    std::size_t particleCount() const { return m_particles ? m_particles->particleCount() : 0; }
     std::size_t modelCount() const { return m_models.size(); }
 
 private:
@@ -173,6 +175,7 @@ private:
     std::uint64_t m_frameId = 0;
     double m_lastTime = -1.0; // frame.time of the previous prepare(), seconds
     bool m_boneOverflowLogged = false;
+    std::unique_ptr<ParticleSystem> m_particles; // particle emitters of the visible instances
 };
 
 } // namespace ow::world
