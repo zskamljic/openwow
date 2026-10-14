@@ -3,7 +3,6 @@
 #include "scene.hpp"
 
 #include "ow/core/log.hpp"
-#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/update_fields.hpp"
@@ -50,92 +49,12 @@ client::MoverState moverState(const world::PlayerController& player) {
 
 namespace {
 
-// What an object looks like, as a key that changes whenever its model must be rebuilt. Key 0: show
-// nothing (no display id yet, or not drawn).
-struct LookSource {
-    std::uint64_t key = 0;
-    std::optional<world::CharacterAppearance> character; // players in their own form
-    world::Equipment equipment;                          // ... and what they wear
-    std::uint32_t displayId = 0;                         // creatures and other units
-    std::string model;                                   // gameobjects
-};
-
 // AnimationData.dbc ids of the gameobject state animations.
 namespace go_anim {
 constexpr std::uint16_t kClose = 146, kClosed = 147, kOpen = 148, kOpened = 149, kDestroy = 150, kDestroyed = 151;
 }
-// GAMEOBJECT_BYTES_1: byte 0 the state (0 open/active, 1 closed/ready, 2 destroyed), byte 1 the type.
+// GAMEOBJECT_BYTES_1 byte 0: the state (0 open/active, 1 closed/ready, 2 destroyed).
 constexpr std::uint8_t kGoStateOpen = 0, kGoStateDestroyed = 2;
-constexpr std::uint8_t kGoTypeMoTransport = 15;
-
-// A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries; Item.dbc gives
-// their display ids. Items the client's Item.dbc lacks would need an item query (not done yet).
-world::Equipment visibleEquipment(const object::Object& o, const db::Database& db) {
-    namespace uf = net::uf;
-    world::Equipment equipment;
-    const auto items = db.table<db::schema::Item>();
-    if (!items) return equipment;
-    constexpr std::uint16_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
-    for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
-        const auto entry = o.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + slot * kStride));
-        if (entry == 0) continue;
-        if (const auto row = items->get().find(entry))
-            equipment.displayIds[slot] = row->getUInt32(db::schema::Item::kDisplayInfoId);
-    }
-    return equipment;
-}
-
-LookSource unitLook(const object::Object& o, const db::Database& db) {
-    namespace uf = net::uf;
-    LookSource l;
-    const auto display = o.u32(uf::UNIT_FIELD_DISPLAYID);
-    if (o.type() == net::ObjectTypeId::Player && display == o.u32(uf::UNIT_FIELD_NATIVEDISPLAYID)) {
-        const world::CharacterAppearance a{o.byte(uf::UNIT_FIELD_BYTES_0, 0), o.byte(uf::UNIT_FIELD_BYTES_0, 2),
-                                           o.byte(uf::PLAYER_BYTES, 0),       o.byte(uf::PLAYER_BYTES, 1),
-                                           o.byte(uf::PLAYER_BYTES, 2),       o.byte(uf::PLAYER_BYTES, 3),
-                                           o.byte(uf::PLAYER_BYTES_2, 0)};
-        l.character = a;
-        l.equipment = visibleEquipment(o, db);
-        // bit 63 | race | gender | PLAYER_BYTES (skin, face, hair style, hair colour) | facial hair,
-        // mixed with the equipment so that a gear change rebuilds the model.
-        std::uint64_t worn = 0;
-        for (const auto id : l.equipment.displayIds) worn = (worn ^ id) * 0x100000001B3ull; // FNV-style mix
-        l.key = ((1ull << 63) | (std::uint64_t{a.race} << 48) | (std::uint64_t{a.gender} << 40) |
-                 (std::uint64_t{o.u32(uf::PLAYER_BYTES)} << 8) | a.facialHair) ^
-                (worn & 0x0000FFFFFFFFFFFFull);
-    } else {
-        l.displayId = display;
-        l.key = display;
-    }
-    return l;
-}
-
-LookSource gameObjectLook(const object::Object& o, const db::Database& db) {
-    namespace uf = net::uf;
-    LookSource l;
-    if (o.byte(uf::GAMEOBJECT_BYTES_1, 1) == kGoTypeMoTransport) return l; // moving WMOs: T-0061
-    const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
-    const auto table = db.table<db::schema::GameObjectDisplayInfo>();
-    if (!table) return l;
-    const auto row = table->get().find(display);
-    if (!row) return l;
-    l.model = std::string(row->getString(db::schema::GameObjectDisplayInfo::kModel));
-    if (l.model.empty() || core::iendsWith(l.model, ".wmo")) return {}; // WMO gameobjects: only transports seen
-    l.key = (1ull << 62) | display;
-    return l;
-}
-
-// The model, textures and geosets to draw for a look.
-std::expected<world::CharacterLook, std::string> resolve(const LookSource& look,
-                                                         const world::CharacterLibrary& library) {
-    if (look.character) return library.character(*look.character, look.equipment);
-    if (!look.model.empty()) { // a gameobject: its textures come with the model
-        world::CharacterLook model;
-        model.model = look.model;
-        return model;
-    }
-    return library.creature(look.displayId);
-}
 
 } // namespace
 
@@ -205,21 +124,24 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         const bool isUnit = o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
         const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
         if (!isUnit && !isGameObject) return;
-        const auto look = isUnit ? unitLook(o, m_db) : gameObjectLook(o, m_db);
-        if (look.key == 0) return;
         auto [it, inserted] = m_shown.try_emplace(o.guid());
         Shown& shown = it->second;
         shown.seen = true;
-        if (inserted || shown.lookKey != look.key) {
-            if (shown.unit) world.removeUnit(shown.unit);
-            shown = Shown{.lookKey = look.key, .seen = true};
-            auto resolved = resolve(look, *world.characters());
-            if (!resolved) {
-                log::debug("object {:#x}: {}", o.guid(), resolved.error());
-                return;
+        // The look is read from the update fields, so only after they changed.
+        if (inserted || shown.valuesVersion != o.valuesVersion()) {
+            shown.valuesVersion = o.valuesVersion();
+            if (auto look = m_looks.of(o); inserted || look != shown.look) {
+                if (shown.unit) world.removeUnit(shown.unit);
+                shown = Shown{.look = std::move(look), .valuesVersion = o.valuesVersion(), .seen = true};
+                if (shown.look.kind != Look::Kind::None) {
+                    if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
+                        shown.unit = world.addUnit(*resolved);
+                        shown.lookScale = resolved->scale;
+                    } else {
+                        log::debug("object {:#x}: {}", o.guid(), resolved.error());
+                    }
+                }
             }
-            shown.unit = world.addUnit(*resolved);
-            shown.lookScale = resolved->scale;
         }
         if (!shown.unit) return;
 

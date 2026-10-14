@@ -39,6 +39,9 @@ public:
         return static_cast<std::uint8_t>(u32(index) >> (8 * which));
     }
     std::span<const std::uint32_t> fields() const { return m_fields; }
+    // Bumped by every applyValues(): observers that derive state from the update fields (the
+    // model a unit is drawn with) recompute only when this changed.
+    std::uint32_t valuesVersion() const { return m_valuesVersion; }
 
     // Last known movement state (create/movement blocks).
     const net::Vec3& position() const { return m_position; }
@@ -78,6 +81,7 @@ private:
     std::uint64_t m_guid;
     ObjectTypeId m_type;
     std::vector<std::uint32_t> m_fields;
+    std::uint32_t m_valuesVersion = 0;
     net::Vec3 m_position;
     float m_orientation = 0;
     std::optional<net::MovementInfo> m_movement;

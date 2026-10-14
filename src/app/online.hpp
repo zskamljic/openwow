@@ -4,6 +4,7 @@
 // load, what our character looks like, and keeping a world unit for every unit and player the
 // object manager knows about.
 
+#include "ow/app/look.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/session.hpp"
 #include "ow/net/char_enum.hpp"
@@ -45,7 +46,7 @@ class Scene;
 // move) are left out for T-0061.
 class ObjectPresenter {
 public:
-    explicit ObjectPresenter(const db::Database& db) : m_db(db) {}
+    explicit ObjectPresenter(const db::Database& db) : m_looks(db) {}
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now);
     // The world was recreated (map change): every unit id is gone.
     void clear() { m_shown.clear(); }
@@ -53,8 +54,9 @@ public:
 
 private:
     struct Shown {
-        std::uint32_t unit = 0; // 0: the model failed; don't retry until the look changes
-        std::uint64_t lookKey = 0;
+        std::uint32_t unit = 0; // 0: nothing drawn (no look, or the model failed until the look changes)
+        Look look;
+        std::uint32_t valuesVersion = 0; // the object's update fields `look` was read from
         float lookScale = 1.0f;
         std::uint16_t animation = 0xFFFF;
         std::uint8_t state = 0xFF;       // gameobjects: the last GAMEOBJECT_BYTES_1 state
@@ -71,7 +73,7 @@ private:
     Pose unitPose(const object::Object& o, const world::World& world, std::uint32_t now) const;
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
-    const db::Database& m_db;
+    LookResolver m_looks;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
 };
 

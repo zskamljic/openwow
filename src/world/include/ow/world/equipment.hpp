@@ -31,6 +31,8 @@ inline constexpr std::size_t kEquipmentSlots = 19;
 struct Equipment {
     std::array<std::uint32_t, kEquipmentSlots> displayIds{};
     std::array<std::uint8_t, kEquipmentSlots> inventoryTypes{}; // 14 = shield (off hand)
+
+    bool operator==(const Equipment&) const = default;
 };
 inline constexpr std::uint8_t kInventoryTypeShield = 14;
 

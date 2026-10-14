@@ -26,6 +26,7 @@ std::uint16_t fieldCount(ObjectTypeId type) {
 Object::Object(std::uint64_t guid, ObjectTypeId type) : m_guid(guid), m_type(type), m_fields(fieldCount(type), 0) {}
 
 void Object::applyValues(const net::ValuesUpdate& values) {
+    ++m_valuesVersion;
     for (const auto& [index, value] : values) {
         if (index >= m_fields.size()) {
             log::warn("object {:#x}: field {:#x} beyond {} fields of type {}", m_guid, index, m_fields.size(),

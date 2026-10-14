@@ -1,3 +1,10 @@
+# The app's testable parts (public headers under include/ow/app/); the rest is the executable.
+add_library(ow_app STATIC look.cpp)
+add_library(ow::app ALIAS ow_app)
+target_include_directories(ow_app PUBLIC include)
+target_link_libraries(ow_app PUBLIC ow::core ow::db ow::net ow::object ow::world)
+openwow_target_warnings(ow_app)
+
 add_executable(openwow main.cpp input.cpp online.cpp options.cpp scene.cpp)
-target_link_libraries(openwow PRIVATE ow::core ow::gx ow::vfs ow::db ow::world ow::client SDL3::SDL3)
+target_link_libraries(openwow PRIVATE ow::app ow::core ow::gx ow::vfs ow::db ow::world ow::client SDL3::SDL3)
 openwow_target_warnings(openwow)

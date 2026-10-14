@@ -37,6 +37,8 @@ struct CharacterAppearance {
     std::uint8_t race = 1;   // ChrRaces id
     std::uint8_t gender = 0; // 0 male, 1 female
     std::uint8_t skin = 0, face = 0, hairStyle = 0, hairColor = 0, facialHair = 0;
+
+    bool operator==(const CharacterAppearance&) const = default;
 };
 
 // Regions of the 512x512 composited body texture (orig: table initialised at 0x9C8F30).
