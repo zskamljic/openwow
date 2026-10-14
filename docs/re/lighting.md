@@ -39,6 +39,22 @@ Implementation: `src/world/src/lighting.cpp` (light selection and keyframes), `s
 - Shadows dim the result to about 70%: the client's shader does `0.7 + 0.3 × light` from the shadow channel.
 - Lighting is clamped to 1 per channel (D3D9 fixed function); without the clamp, direct #ff8800 + ambient overexposes.
 
+## Terrain shadows: baked MCSH vs dynamic shadow maps (T-0105)
+
+- `CMapChunk_CreateLayerAlpha` (`0x007B9890`) bakes MCSH into the alpha texture when render flag 0x40 of
+  `0x00CD774C` is set (it is in the default configuration: the flag word read 0x1F104F73), otherwise
+  `CMapChunk_CreateShadowTexture` (`0x007B9950`) builds a separate texture. Both read MCSH row-major,
+  LSB-first (`CMapChunk_BuildShadowTexels` `0x007B7930`; `0x007B79A0` is a variant chosen by a chunk bit) —
+  exactly as openwow does.
+- **The original's default `extShadowQuality 5` replaces the baked shadows with real-time shadow maps**
+  (the terrain pixel programs' `texture[5]` comparisons): trees cast shadows for the current light direction.
+  From one fixed camera above the Northshire road (2026-10-14, 14:45), `SetCVar("extShadowQuality", "0")`
+  shows the baked MCSH pattern and `"5"` a different, tree-shaped one in which the baked shadow is gone.
+- openwow (baked MCSH) against those captures: RMSE 0.035 to `extShadowQuality 0`, 0.047 to `5`; the shapes
+  match the 0 capture. So the "shadows in the wrong place" seen in T-0103 were the original's dynamic shadows,
+  not an MCSH bug. Dynamic shadows are not implemented (T-0108). Compare terrain with `extShadowQuality 0`
+  until then.
+
 ## WMO group lighting
 MOGP flags: 0x4 has vertex colours (MOCV), 0x8 exterior, 0x40 exterior-lit, 0x2000 interior. Stormwind's groups are
 `0x2841` (interior | exterior-lit, **no MOCV**) and must use the zone light. Treating every interior group as
