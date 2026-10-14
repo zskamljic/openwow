@@ -80,6 +80,9 @@ RULES = [
          dirs=("src",)),
     Rule("pi-literal", rx(r"\b3\.141592\d*"), "use std::numbers::pi_v<float> / std::numbers::pi (see T-0085)",
          dirs=("src", "hook", "tests")),
+    Rule("ctor-return", rx(r"(?!x)x"),
+         "a constructor that returns early leaves a half-built object: make it a static create() -> "
+         "std::expected (docs/ARCHITECTURE.md error policy, T-0086)", dirs=("src",)),
     Rule("enum-cast", rx(r"static_cast<\s*(std::)?(size_t|u?int(8|16|32|64)_t|int|unsigned)\s*>\s*\(\s*[A-Z]\w*::[A-Z]\w*\s*\)"),
          "a scoped enumerator's value: use std::to_underlying (see T-0085)", dirs=("src", "tests")),
 ]
@@ -134,6 +137,74 @@ def strip_line(line: str, in_block: bool) -> tuple[str, str, bool]:
     return "".join(code), "".join(nostr), in_block
 
 
+def _match(code: str, i: int, open_c: str, close_c: str) -> int:
+    """Index just past the bracket that closes the one at code[i] (len(code) if unbalanced)."""
+    depth = 0
+    for j in range(i, len(code)):
+        if code[j] == open_c:
+            depth += 1
+        elif code[j] == close_c:
+            depth -= 1
+            if depth == 0:
+                return j + 1
+    return len(code)
+
+
+_LAMBDA = re.compile(r"\[[^\[\]]*\]\s*(\([^()]*\))?\s*(mutable\s*)?(noexcept\s*)?(->\s*[\w:<>,\s*&]+?)?\s*\{")
+
+
+def _body_after_params(code: str, i: int) -> tuple[int, int] | None:
+    """`i` is at the '(' of a constructor's parameter list. Returns the [start, end) of its body
+    braces, skipping noexcept and the member-initializer list; None for a declaration."""
+    j = _match(code, i, "(", ")")
+    m = re.compile(r"\s*(noexcept(\s*\([^)]*\))?)?\s*").match(code, j)
+    j = m.end()
+    if j < len(code) and code[j] == ":" and not code.startswith("::", j):
+        j += 1
+        while j < len(code):  # name(args) or name{args}, separated by commas
+            m = re.compile(r"\s*[\w:<>]+\s*").match(code, j)
+            if not m or m.end() >= len(code) or code[m.end()] not in "({":
+                return None
+            j = m.end()
+            j = _match(code, j, code[j], ")" if code[j] == "(" else "}")
+            m = re.compile(r"\s*").match(code, j)
+            j = m.end()
+            if j < len(code) and code[j] == ",":
+                j += 1
+                continue
+            break
+    if j >= len(code) or code[j] != "{":
+        return None  # a declaration, `= default` or `= delete`
+    return j, _match(code, j, "{", "}")
+
+
+def ctor_early_returns(code: str) -> list[int]:
+    """Offsets of constructors (in comment- and string-free `code`) whose body contains a
+    `return;` outside a nested lambda. Out-of-line `C::C(` and in-class `C(` inside `class C`."""
+    starts: list[tuple[int, int]] = []  # (offset of the name, offset of its '(')
+    for m in re.finditer(r"(?<![\w~])(\w+)::\1\s*\(", code):
+        starts.append((m.start(), m.end() - 1))
+    for c in re.finditer(r"\b(?:class|struct)\s+(\w+)[^;{(]*\{", code):
+        name, open_brace = c.group(1), c.end() - 1
+        end = _match(code, open_brace, "{", "}")
+        for m in re.finditer(rf"(?:^|[;{{}}:]|\bexplicit|\bconstexpr|\binline)\s*({name})\s*\(", code[open_brace:end],
+                             re.M):
+            starts.append((open_brace + m.start(1), open_brace + m.end() - 1))
+    hits = []
+    for name_at, paren in sorted(set(starts)):
+        body = _body_after_params(code, paren)
+        if not body:
+            continue
+        text = code[body[0] + 1 : body[1] - 1]
+        for lam in _LAMBDA.finditer(text):  # blank out lambda bodies: their return is their own
+            b0 = lam.end() - 1
+            b1 = _match(text, b0, "{", "}")
+            text = text[:b0] + " " * (b1 - b0) + text[b1:]
+        if re.search(r"\breturn\s*;", text):
+            hits.append(name_at)
+    return hits
+
+
 @dataclass
 class Finding:
     rule: str
@@ -165,6 +236,25 @@ def scan(path: Path) -> list[Finding]:
             if r.name == "naked-delete" and re.search(r"=\s*delete\b", text):
                 continue
             out.append(Finding(r.name, rel, no, raw.strip()))
+    if any(r.name == "ctor-return" for r in rules):
+        out += ctor_findings(rel, lines)
+    return out
+
+
+def ctor_findings(rel: str, lines: list[str]) -> list[Finding]:
+    """The structural `ctor-return` rule over one file (comments and string contents removed)."""
+    in_block, code_lines = False, []
+    for raw in lines:
+        code, _, in_block = strip_line(raw, in_block)
+        code_lines.append(code)
+    code = "\n".join(code_lines)
+    out = []
+    for offset in ctor_early_returns(code):
+        no = code.count("\n", 0, offset) + 1
+        allow_src = lines[no - 1] + (lines[no - 2] if no > 1 else "")
+        if any("ctor-return" in m.group(1) for m in ALLOW.finditer(allow_src)):
+            continue
+        out.append(Finding("ctor-return", rel, no, lines[no - 1].strip()))
     return out
 
 
