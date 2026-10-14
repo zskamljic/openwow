@@ -201,13 +201,11 @@ TEST_CASE("strjoin: raises concatenation errors from its values") {
     const std::string table_mid = fx.error("return strjoin(',', 'a', {}, 'b')");
     CHECK(table_mid.find("attempt to concatenate a table value") != std::string::npos);
     // A trailing nil fails too: a separator is inserted before it.
-    CHECK(fx.error("return strjoin(',', 'a', nil)").find("attempt to concatenate") !=
-          std::string::npos);
+    CHECK(fx.error("return strjoin(',', 'a', nil)").find("attempt to concatenate") != std::string::npos);
     // Even with an empty separator, because that path concatenates everything.
     CHECK(fx.error("return strjoin('', nil)").find("attempt to concatenate") != std::string::npos);
     // A non-string separator is the usual argument error.
-    CHECK(fx.error("return strjoin(nil, 'a')").find("string expected, got nil") !=
-          std::string::npos);
+    CHECK(fx.error("return strjoin(nil, 'a')").find("string expected, got nil") != std::string::npos);
 }
 
 TEST_CASE("strconcat: is lua_concat over the arguments") {
@@ -221,10 +219,8 @@ TEST_CASE("strconcat: is lua_concat over the arguments") {
     CHECK(fx.str("return tostring(strconcat(nil))") == "nil");
     CHECK(fx.str("local t = {} return tostring(tostring(strconcat(t)) == tostring(t))") == "true");
     // Two arguments go through the normal paths, so they do check.
-    CHECK(fx.error("return strconcat('a', nil)").find("attempt to concatenate") !=
-          std::string::npos);
-    CHECK(fx.error("return strconcat('x', {}, 'y')").find("attempt to concatenate a table value") !=
-          std::string::npos);
+    CHECK(fx.error("return strconcat('a', nil)").find("attempt to concatenate") != std::string::npos);
+    CHECK(fx.error("return strconcat('x', {}, 'y')").find("attempt to concatenate a table value") != std::string::npos);
 }
 
 TEST_CASE("strlenutf8: counts characters, not bytes") {
@@ -233,11 +229,11 @@ TEST_CASE("strlenutf8: counts characters, not bytes") {
     // Lua 5.1 has no \x escape of its own - it would turn "\xc3" into the literal text "xc3".
     CHECK(fx.str("return strlenutf8('hello')") == "5");
     CHECK(fx.str("return strlenutf8('')") == "0");
-    CHECK(fx.str("return strlenutf8('\xc3\xa9')") == "1");      // U+00E9, 2 bytes
-    CHECK(fx.str("return strlenutf8('h\xc3\xa9llo')") == "5");  // mixed, 6 bytes
-    CHECK(fx.str("return strlenutf8('\xe2\x82\xac')") == "1");  // U+20AC, 3 bytes
+    CHECK(fx.str("return strlenutf8('\xc3\xa9')") == "1");                 // U+00E9, 2 bytes
+    CHECK(fx.str("return strlenutf8('h\xc3\xa9llo')") == "5");             // mixed, 6 bytes
+    CHECK(fx.str("return strlenutf8('\xe2\x82\xac')") == "1");             // U+20AC, 3 bytes
     CHECK(fx.str("return strlenutf8('\xe4\xbd\xa0\xe5\xa5\xbd')") == "2"); // two 3-byte chars
-    CHECK(fx.str("return strlenutf8(12345)") == "5"); // numbers are accepted
+    CHECK(fx.str("return strlenutf8(12345)") == "5");                      // numbers are accepted
 }
 
 TEST_CASE("strlenutf8: malformed bytes follow the client's rules") {
@@ -247,11 +243,12 @@ TEST_CASE("strlenutf8: malformed bytes follow the client's rules") {
     CHECK(fx.str("return strlenutf8('a\xff b')") == "4");
     CHECK(fx.str("return strlenutf8('\xff\xff')") == "2");
     CHECK(fx.str("return strlenutf8('\x80\x80\x80')") == "0");
-    CHECK(fx.str("return strlenutf8('\xa9')") == "0");   // lone continuation byte
-    CHECK(fx.str("return strlenutf8('\xc3')") == "1");   // lone lead byte
+    CHECK(fx.str("return strlenutf8('\xa9')") == "0"); // lone continuation byte
+    CHECK(fx.str("return strlenutf8('\xc3')") == "1"); // lone lead byte
     CHECK(fx.str("return strlenutf8('\xc3\xc3')") == "2");
     // Split so the C++ hex escape stops at \xe2 and does not swallow "abc".
-    CHECK(fx.str("return strlenutf8('\xe2" "abc')") == "4");
+    CHECK(fx.str("return strlenutf8('\xe2"
+                 "abc')") == "4");
     CHECK(fx.str("return strlenutf8('\xc0\x80')") == "1");
     // It walks a C string, so it stops at a NUL (\"\\0\" is Lua's own decimal escape).
     CHECK(fx.str("return strlenutf8('ab\\0cd')") == "2");
@@ -259,8 +256,8 @@ TEST_CASE("strlenutf8: malformed bytes follow the client's rules") {
 
 TEST_CASE("strlenutf8: rejects what is not string-like with the client's message") {
     StrFixture fx;
-    for (const char* code : {"return strlenutf8()", "return strlenutf8(nil)",
-                             "return strlenutf8({})", "return strlenutf8(true)"}) {
+    for (const char* code :
+         {"return strlenutf8()", "return strlenutf8(nil)", "return strlenutf8({})", "return strlenutf8(true)"}) {
         const std::string msg = fx.error(code);
         CHECK(msg.find("Usage: strlenutf8(string)") != std::string::npos);
         CHECK(msg.find("bad argument") == std::string::npos);
@@ -330,10 +327,7 @@ TEST_CASE("strreplace: differs from the client where the client is unsafe") {
 TEST_CASE("strreplace: coerces number arguments and checks the required ones") {
     StrFixture fx;
     CHECK(fx.str("return (strreplace(123, '2', '9'))") == "193");
-    const std::string missing =
-        fx.error("return strreplace('abc', 'b')");
-    CHECK(missing.find("bad argument #3 to 'strreplace' (string expected, got no value)") !=
-          std::string::npos);
-    CHECK(fx.error("return strreplace()").find("bad argument #1 to 'strreplace'") !=
-          std::string::npos);
+    const std::string missing = fx.error("return strreplace('abc', 'b')");
+    CHECK(missing.find("bad argument #3 to 'strreplace' (string expected, got no value)") != std::string::npos);
+    CHECK(fx.error("return strreplace()").find("bad argument #1 to 'strreplace'") != std::string::npos);
 }

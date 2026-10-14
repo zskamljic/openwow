@@ -53,8 +53,7 @@ struct TableFixture {
 TEST_CASE("table.wipe: clears every key and returns the table") {
     TableFixture fx;
     CHECK(fx.str("local t = {1, 2, 3, a = 4, b = 'x'} local r = table.wipe(t) "
-                 "return tostring(next(t)) .. '/' .. #t .. '/' .. tostring(r == t)") ==
-          "nil/0/true");
+                 "return tostring(next(t)) .. '/' .. #t .. '/' .. tostring(r == t)") == "nil/0/true");
     CHECK(fx.str("local t = {} return tostring(table.wipe(t) == t)") == "true");
     // Arrays and hash parts both go.
     CHECK(fx.str("local t = {x = 1} table.wipe(t) return tostring(t.x)") == "nil");
@@ -72,8 +71,7 @@ TEST_CASE("table.wipe: a non-table is the usual argument error") {
     const std::string msg = fx.error("return table.wipe(5)");
     CHECK(msg.find("bad argument #1 to 'wipe' (table expected, got number)") != std::string::npos);
     CHECK(fx.error("return table.wipe()").find("table expected, got no value") != std::string::npos);
-    CHECK(fx.error("return table.wipe('s')").find("table expected, got string") !=
-          std::string::npos);
+    CHECK(fx.error("return table.wipe('s')").find("table expected, got string") != std::string::npos);
 }
 
 TEST_CASE("table.wipe: is registered in the standard table library") {
