@@ -29,6 +29,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <expected>
+#include <format>
 #include <memory>
 #include <vector>
 
@@ -75,6 +77,92 @@ void logFrameTimes(std::vector<float> ms) {
     ow::log::info("frame time over {} frames: avg {:.2f} ms, p50 {:.2f}, p99 {:.2f}, max {:.2f}", ms.size(),
                   sum / static_cast<double>(ms.size()), pct(0.5), pct(0.99), ms.back());
 }
+
+// Window events; false once the user asked to quit (window closed or Escape).
+bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel) {
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
+    bool running = true;
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
+            running = false;
+        else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+            gpu.notifyResized();
+        else if (e.type == SDL_EVENT_MOUSE_WHEEL)
+            wheel += e.wheel.y;
+    }
+    return running;
+}
+
+struct Frame {
+    float t = 0.0f;  // seconds since start
+    float dt = 0.0f; // seconds since the last frame
+};
+
+// What happens in the world this frame: the server's part, then the player (or the free camera).
+std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Options& o, SDL_Window* window,
+                                           ow::app::Scene& scene, ow::client::Session* session,
+                                           ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
+                                           ow::world::Camera& camera, float& wheel) {
+    if (session) {
+        if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) return r;
+    }
+    if (scene.player()) {
+        const bool automate = f.t >= o.autoDelay;
+        scene.updatePlayer(f.dt, ow::app::playerInput(window, o.autorun && automate, o.autojump && automate, wheel),
+                           camera);
+        wheel = 0.0f;
+        if (session) ow::app::publishPlayer(*session, scene, presenter);
+    } else if (auto* world = scene.world()) {
+        ow::app::updateFreeCamera(camera, f.dt, window);
+        if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
+        world->update(camera.position);
+    }
+    return {};
+}
+
+// Draws the frame (and takes the --screenshot on the last one).
+std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::world::Camera& camera,
+                                        const ow::app::Options& o, float t) {
+    if (o.maxFrames && !o.screenshot.empty() && gpu.frameIndex() + 1 == *o.maxFrames)
+        gpu.requestScreenshot(o.screenshot);
+    ow::gx::RecordFn record;
+    if (auto* world = scene.world())
+        record = [world, &camera](const ow::gx::FrameContext& frame) { world->draw(frame, camera); };
+    // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
+    // (vk::SystemError from anywhere under here) ends the run with a message instead of
+    // unwinding out of main. Everything below returns std::expected.
+    try {
+        return gpu.renderFrame(t, record);
+    } catch (const vk::SystemError& vkErr) {
+        return std::unexpected(std::format("vulkan: {}", vkErr.what()));
+    }
+}
+
+// The debug status line every two seconds: fps, the online state and the player.
+class StatusReport {
+public:
+    explicit StatusReport(std::chrono::steady_clock::time_point start) : m_last(start) {}
+
+    void frame(std::chrono::steady_clock::time_point now, ow::app::Scene& scene, const ow::client::Session* session,
+               const ow::app::ObjectPresenter& presenter) {
+        ++m_frames;
+        if (now - m_last < std::chrono::seconds(2)) return;
+        const double secs = std::chrono::duration<double>(now - m_last).count();
+        ow::log::debug("{:.1f} fps", m_frames / secs);
+        if (session) ow::app::logOnlineStatus(*session, presenter);
+        if (const auto* player = scene.player())
+            ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}", player->position().x,
+                           player->position().y, player->position().z, glm::degrees(player->orientation()),
+                           player->animation(), player->airborne() ? " (airborne)" : "");
+        m_last = now;
+        m_frames = 0;
+    }
+
+private:
+    std::chrono::steady_clock::time_point m_last;
+    std::uint64_t m_frames = 0;
+};
 
 } // namespace
 
@@ -126,79 +214,26 @@ int main(int argc, char** argv) {
     ow::app::ObjectPresenter presenter(db);
     if (session && scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
 
-    auto& camera = o.camera;
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
-    auto last = start, lastReport = start;
-    std::uint64_t framesSinceReport = 0;
+    auto last = start;
+    StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
-    bool running = true;
-    while (running) {
-        SDL_Event e;
-        if (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
-                running = false;
-            else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
-                gpu.notifyResized();
-            else if (e.type == SDL_EVENT_MOUSE_WHEEL)
-                wheel += e.wheel.y;
-        }
+    while (pumpEvents(window.get(), gpu, wheel)) {
         const auto now = std::chrono::steady_clock::now();
-        const float t = std::chrono::duration<float>(now - start).count();
-        const float dt = std::chrono::duration<float>(now - last).count();
+        const Frame f{std::chrono::duration<float>(now - start).count(),
+                      std::chrono::duration<float>(now - last).count()};
         last = now;
-        if (o.stats && gpu.frameIndex() >= 10) frameTimes.push_back(dt * 1000.0f); // skip warm-up
+        if (o.stats && gpu.frameIndex() >= 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
 
-        if (session) {
-            if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) {
-                ow::log::error("{}", r.error());
-                return 1;
-            }
-        }
-        if (scene.player()) {
-            const bool automate = t >= o.autoDelay;
-            scene.updatePlayer(
-                dt, ow::app::playerInput(window.get(), o.autorun && automate, o.autojump && automate, wheel), camera);
-            wheel = 0.0f;
-            if (session) ow::app::publishPlayer(*session, scene, presenter);
-        } else if (auto* world = scene.world()) {
-            ow::app::updateFreeCamera(camera, dt, window.get());
-            if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * dt);
-            world->update(camera.position);
-        }
-
-        if (o.maxFrames && !o.screenshot.empty() && gpu.frameIndex() + 1 == *o.maxFrames)
-            gpu.requestScreenshot(o.screenshot);
-        ow::gx::RecordFn record;
-        if (auto* world = scene.world())
-            record = [world, &camera](const ow::gx::FrameContext& frame) { world->draw(frame, camera); };
-        // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
-        // (vk::SystemError from anywhere under here) ends the run with a message instead of
-        // unwinding out of main. Everything below returns std::expected.
-        try {
-            if (auto r = gpu.renderFrame(t, record); !r) {
-                ow::log::error("{}", r.error());
-                return 1;
-            }
-        } catch (const vk::SystemError& vkErr) {
-            ow::log::error("vulkan: {}", vkErr.what());
+        auto step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel);
+        if (step) step = render(gpu, scene, o.camera, o, f.t);
+        if (!step) {
+            ow::log::error("{}", step.error());
             return 1;
         }
-        ++framesSinceReport;
-        if (now - lastReport >= std::chrono::seconds(2)) {
-            const double secs = std::chrono::duration<double>(now - lastReport).count();
-            ow::log::debug("{:.1f} fps", framesSinceReport / secs);
-            if (session) ow::app::logOnlineStatus(*session, presenter);
-            if (const auto* player = scene.player())
-                ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}",
-                               player->position().x, player->position().y, player->position().z,
-                               glm::degrees(player->orientation()), player->animation(),
-                               player->airborne() ? " (airborne)" : "");
-            lastReport = now;
-            framesSinceReport = 0;
-        }
-        if (o.maxFrames && gpu.frameIndex() >= *o.maxFrames) running = false;
+        report.frame(now, scene, session.get(), presenter);
+        if (o.maxFrames && gpu.frameIndex() >= *o.maxFrames) break;
     }
     if (session) session->logout();
     if (o.stats) logFrameTimes(std::move(frameTimes));
