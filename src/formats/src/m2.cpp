@@ -203,17 +203,10 @@ bool M2Model::isExternal(std::size_t index) const {
     return index < sequences.size() && (sequences[index].flags & (kSequenceInM2 | kSequenceAlias)) == 0;
 }
 
-std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
-    if (d.size() < 0x130 || core::readAt<std::uint32_t>(d, 0) != 0x3032444D) // "MD20"
-        return std::unexpected("not an M2 (MD20) file");
-    M2Model m;
-    m.version = core::readAt<std::uint32_t>(d, 0x04);
-    if (m.version != 264) return std::unexpected(std::format("unsupported M2 version {}", m.version));
+namespace {
 
-    const auto name = arrayAt(d, 0x08);
-    if (fits(d, name, 1) && name.count > 0) m.name = stringAt(d.subspan(name.offset, name.count), 0);
-    m.globalFlags = core::readAt<std::uint32_t>(d, 0x10);
-
+// M2Vertex (48 bytes): position, 4 bone weights, 4 bone indices, normal, two uv sets.
+std::expected<void, std::string> readVertices(M2Model& m, std::span<const std::uint8_t> d) {
     const auto vertices = arrayAt(d, 0x3C);
     if (!fits(d, vertices, 48)) return std::unexpected("M2 vertex array out of range");
     m.vertices.resize(vertices.count);
@@ -227,8 +220,11 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
         for (std::size_t k = 0; k < 2; ++k) v.uv0[k] = core::readAt<float>(d, o + 32 + k * 4);
         for (std::size_t k = 0; k < 2; ++k) v.uv1[k] = core::readAt<float>(d, o + 40 + k * 4);
     }
-    m.skinCount = core::readAt<std::uint32_t>(d, 0x44);
+    return {};
+}
 
+// Textures (16 bytes: type, flags, filename array), render flags/blend modes, the texture lookup.
+std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<const std::uint8_t> d) {
     const auto textures = arrayAt(d, 0x50);
     if (!fits(d, textures, 16)) return std::unexpected("M2 texture array out of range");
     for (std::uint32_t i = 0; i < textures.count; ++i) {
@@ -252,35 +248,37 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
     if (!fits(d, texLookup, 2)) return std::unexpected("M2 texture lookup out of range");
     for (std::uint32_t i = 0; i < texLookup.count; ++i)
         m.textureLookup.push_back(core::readAt<std::int16_t>(d, texLookup.offset + std::size_t(i) * 2));
+    return {};
+}
 
-    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = core::readAt<float>(d, 0xA0 + k * 4);
-    m.boundsRadius = core::readAt<float>(d, 0xB8);
-    {
-        const auto idx = arrayAt(d, 0xD8), pos = arrayAt(d, 0xE0);
-        if (fits(d, pos, 12)) {
-            for (std::uint32_t i = 0; i < pos.count; ++i)
-                m.collisionPositions.push_back(core::readVec3At<M2Vec3>(d, pos.offset + i * 12));
-            const auto raw = readArray<std::uint16_t>(d, idx);
-            for (std::size_t i = 0; i + 2 < raw.size(); i += 3) // drop triangles with out-of-range indices
-                if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
-                    m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + i, raw.begin() + i + 3);
+// The collision mesh; triangles with out-of-range indices are dropped.
+void readCollision(M2Model& m, std::span<const std::uint8_t> d) {
+    const auto idx = arrayAt(d, 0xD8), pos = arrayAt(d, 0xE0);
+    if (!fits(d, pos, 12)) return;
+    for (std::uint32_t i = 0; i < pos.count; ++i)
+        m.collisionPositions.push_back(core::readVec3At<M2Vec3>(d, pos.offset + i * 12));
+    const auto raw = readArray<std::uint16_t>(d, idx);
+    for (std::size_t i = 0; i + 2 < raw.size(); i += 3)
+        if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
+            m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + i, raw.begin() + i + 3);
+}
+
+// Attachment points (40 bytes: id, bone, unknown, position, animated track) and their lookup.
+void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
+    const auto att = arrayAt(d, 0xF0);
+    if (fits(d, att, 40)) {
+        for (std::uint32_t i = 0; i < att.count; ++i) {
+            const auto o = att.offset + std::size_t(i) * 40;
+            m.attachments.push_back({core::readAt<std::uint32_t>(d, o), core::readAt<std::uint16_t>(d, o + 4),
+                                     core::readVec3At<M2Vec3>(d, o + 8)});
         }
     }
+    m.attachmentLookup = readArray<std::int16_t>(d, arrayAt(d, 0xF8));
+}
 
-    {
-        const auto att = arrayAt(d, 0xF0);
-        if (fits(d, att, 40)) {
-            for (std::uint32_t i = 0; i < att.count; ++i) {
-                const auto o = att.offset + std::size_t(i) * 40;
-                m.attachments.push_back({core::readAt<std::uint32_t>(d, o), core::readAt<std::uint16_t>(d, o + 4),
-                                         core::readVec3At<M2Vec3>(d, o + 8)});
-            }
-        }
-        m.attachmentLookup = readArray<std::int16_t>(d, arrayAt(d, 0xF8));
-    }
-
-    // Animation. M2Sequence (64 bytes): id, variation, duration, moveSpeed, flags, frequency, pad,
-    // replay min/max, blendTime, bounds (6 floats), radius, variationNext, aliasNext.
+// M2Sequence (64 bytes): id, variation, duration, moveSpeed, flags, frequency, pad, replay
+// min/max, blendTime, bounds (6 floats), radius, variationNext, aliasNext.
+std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::uint8_t> d) {
     m.globalLoops = readArray<std::uint32_t>(d, arrayAt(d, 0x14));
     const auto sequences = arrayAt(d, 0x1C);
     if (!fits(d, sequences, 64)) return std::unexpected("M2 sequence array out of range");
@@ -302,6 +300,30 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
         m.sequences.push_back(q);
     }
     m.sequenceLookup = readArray<std::int16_t>(d, arrayAt(d, 0x24));
+    return {};
+}
+
+} // namespace
+
+std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
+    if (d.size() < 0x130 || core::readAt<std::uint32_t>(d, 0) != 0x3032444D) // "MD20"
+        return std::unexpected("not an M2 (MD20) file");
+    M2Model m;
+    m.version = core::readAt<std::uint32_t>(d, 0x04);
+    if (m.version != 264) return std::unexpected(std::format("unsupported M2 version {}", m.version));
+
+    const auto name = arrayAt(d, 0x08);
+    if (fits(d, name, 1) && name.count > 0) m.name = stringAt(d.subspan(name.offset, name.count), 0);
+    m.globalFlags = core::readAt<std::uint32_t>(d, 0x10);
+    if (auto r = readVertices(m, d); !r) return std::unexpected(r.error());
+    m.skinCount = core::readAt<std::uint32_t>(d, 0x44);
+    if (auto r = readTexturesAndMaterials(m, d); !r) return std::unexpected(r.error());
+    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = core::readAt<float>(d, 0xA0 + k * 4);
+    m.boundsRadius = core::readAt<float>(d, 0xB8);
+    readCollision(m, d);
+    readAttachments(m, d);
+
+    if (auto r = readSequences(m, d); !r) return std::unexpected(r.error());
     m.texCoordLookup = readArray<std::int16_t>(d, arrayAt(d, 0x88));
     m.transparencyLookup = readArray<std::int16_t>(d, arrayAt(d, 0x90));
     m.textureTransformLookup = readArray<std::int16_t>(d, arrayAt(d, 0x98));
