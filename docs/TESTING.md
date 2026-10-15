@@ -57,6 +57,9 @@ build/debug/src/app/openwow                                   # no flags: login 
 build/debug/src/app/openwow --ui-step 1 --login openwow --server 127.0.0.1
                                                               # walk the front end unattended: 1 = +realm list,
                                                               # 2 = +character list, 3 = +enter the world (T-0117)
+build/debug/src/app/openwow -v --login openwow:openwow --char Owshield --tab-after 4 --frames 300 --screenshot t.ppm
+                                                              # in the world: press Tab once after 4 s (the HUD,
+                                                              # T-0122); -v logs the target and the server's copy
 build/debug/src/app/openwow --bootstrap                       # no client data: the gx test triangle
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quits
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm

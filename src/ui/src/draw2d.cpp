@@ -234,6 +234,14 @@ void Draw2d::border(Rect r, float thickness, glm::vec4 color) {
     rect({r.x + r.w - thickness, r.y + thickness, thickness, r.h - 2 * thickness}, color);
 }
 
+void Draw2d::line(glm::vec2 a, glm::vec2 b, float thickness, glm::vec4 color) {
+    const glm::vec2 along = b - a;
+    const float length = glm::length(along);
+    if (length <= 0.0f) return;
+    const glm::vec2 side = glm::vec2(-along.y, along.x) * (thickness * 0.5f / length);
+    quad({a + side, b + side, b - side, a - side}, pack(color));
+}
+
 void Draw2d::text(const Font& font, float x, float y, std::string_view text, glm::vec4 color, float scale) {
     const std::uint32_t packed = pack(color);
     const float baseline = y + font.m_ascent * scale;
@@ -266,6 +274,16 @@ void Draw2d::quad(float x, float y, float w, float h, float u, float v, float uw
     const Vertex c{{x + w, y + h}, {u + uw, v + vh}, color};
     const Vertex d{{x, y + h}, {u, v + vh}, color};
     for (const Vertex* v4 : {&a, &b, &c, &a, &c, &d}) m_vertices.push_back(*v4);
+}
+
+void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) {
+    if (m_vertices.size() + 6 > kMaxVertices) {
+        if (!m_overflowed) log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        m_overflowed = true;
+        return;
+    }
+    const glm::vec2 solid(0.5f / static_cast<float>(m_width), 0.5f / static_cast<float>(m_height)); // see rect()
+    for (const std::size_t i : {0u, 1u, 2u, 0u, 2u, 3u}) m_vertices.push_back(Vertex{corners[i], solid, color});
 }
 
 void Draw2d::end() {

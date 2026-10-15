@@ -90,6 +90,7 @@ public:
     bool setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     // Duration in ms of the unit's current sequence (0 if unknown).
     std::uint32_t unitAnimationDuration(UnitId id) const;
+    std::optional<UnitBounds> unitBounds(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true);

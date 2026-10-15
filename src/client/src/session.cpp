@@ -234,6 +234,8 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
                               SMSG_SPLINE_SET_WALK_SPEED, SMSG_SPLINE_SET_RUN_SPEED, SMSG_SPLINE_SET_RUN_BACK_SPEED,
                               SMSG_SPLINE_SET_SWIM_SPEED, SMSG_SPLINE_SET_SWIM_BACK_SPEED, SMSG_SPLINE_SET_TURN_RATE})
             t.emplace(op, &Session::onUnitSpeed);
+        t.emplace(SMSG_NAME_QUERY_RESPONSE, &Session::onNameQueryResponse);
+        t.emplace(SMSG_CREATURE_QUERY_RESPONSE, &Session::onCreatureQueryResponse);
         return t;
     }();
     return table;
@@ -285,6 +287,34 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     auto destroyed = net::parseDestroyObject(p.payload);
     if (!destroyed) return parseError(p, "destroy object", destroyed.error());
     m_objects.destroy(destroyed->guid);
+}
+
+const net::PlayerName* Session::playerName(std::uint64_t guid) {
+    if (guid == 0) return nullptr;
+    const auto [it, inserted] = m_playerNames.try_emplace(guid);
+    if (inserted) send(opcode::CMSG_NAME_QUERY, net::buildNameQuery(guid));
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+const net::CreatureName* Session::creatureName(std::uint32_t entry, std::uint64_t guid) {
+    if (entry == 0) return nullptr;
+    const auto [it, inserted] = m_creatureNames.try_emplace(entry);
+    if (inserted) send(opcode::CMSG_CREATURE_QUERY, net::buildCreatureQuery(entry, guid));
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+void Session::setSelection(std::uint64_t guid) { send(opcode::CMSG_SET_SELECTION, net::buildSetSelection(guid)); }
+
+void Session::onNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto name = net::parseNameQueryResponse(p.payload);
+    if (!name) return parseError(p, "name query", name.error());
+    m_playerNames[name->guid] = std::move(*name);
+}
+
+void Session::onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto creature = net::parseCreatureQueryResponse(p.payload);
+    if (!creature) return parseError(p, "creature query", creature.error());
+    m_creatureNames[creature->entry] = std::move(*creature);
 }
 
 void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {

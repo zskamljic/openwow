@@ -1,6 +1,8 @@
 #include "ow/core/bytes.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/crypto.hpp"
+#include "ow/net/movement.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/srp6.hpp"
 
 #include <doctest/doctest.h>
@@ -116,4 +118,54 @@ TEST_CASE("net: CMSG_CHAR_CREATE layout") {
     CHECK(ow::net::buildCharCreate({.name = "Owtwo"}) == expected);
     const auto troll = ow::net::buildCharCreate({.name = "X", .race = 8, .cls = 3, .gender = 1, .outfit = 0});
     CHECK(troll == std::vector<std::uint8_t>{'X', 0, 8, 3, 1, 0, 0, 0, 0, 0, 0});
+}
+
+TEST_CASE("net: name and creature query responses") {
+    ow::core::ByteWriter w;
+    writePackedGuid(w, 0x2A);
+    w.put<std::uint8_t>(0)
+        .cstring("Owshield")
+        .cstring("")
+        .put<std::uint8_t>(1)
+        .put<std::uint8_t>(0)
+        .put<std::uint8_t>(1);
+    w.put<std::uint8_t>(0);
+    const auto name = parseNameQueryResponse(w.data());
+    REQUIRE(name);
+    CHECK(name->guid == 0x2A);
+    CHECK(name->found);
+    CHECK(name->name == "Owshield");
+    CHECK(name->race == 1);
+    CHECK(name->cls == 1);
+
+    ow::core::ByteWriter unknown;
+    writePackedGuid(unknown, 7);
+    unknown.put<std::uint8_t>(1);
+    const auto missing = parseNameQueryResponse(unknown.data());
+    REQUIRE(missing);
+    CHECK_FALSE(missing->found);
+
+    ow::core::ByteWriter c;
+    c.put<std::uint32_t>(299).cstring("Young Wolf").cstring("").cstring("").cstring("").cstring("").cstring("");
+    c.put<std::uint32_t>(0).put<std::uint32_t>(1).put<std::uint32_t>(1).put<std::uint32_t>(0);
+    c.put<std::uint32_t>(0).put<std::uint32_t>(0); // kill credit: the reader stops before it
+    const auto wolf = parseCreatureQueryResponse(c.data());
+    REQUIRE(wolf);
+    CHECK(wolf->found);
+    CHECK(wolf->entry == 299);
+    CHECK(wolf->name == "Young Wolf");
+    CHECK(wolf->type == 1);
+    CHECK(wolf->rank == 0);
+
+    ow::core::ByteWriter none;
+    none.put<std::uint32_t>(0x80000000u | 12345);
+    const auto absent = parseCreatureQueryResponse(none.data());
+    REQUIRE(absent);
+    CHECK_FALSE(absent->found);
+    CHECK(absent->entry == 12345);
+
+    const std::vector<std::uint8_t> truncated = {0x10, 0, 0, 0, 'W'};
+    CHECK_FALSE(parseCreatureQueryResponse(truncated));
+    CHECK(buildCreatureQuery(299, 0x0102).size() == 12);
+    CHECK(buildSetSelection(0).size() == 8);
 }

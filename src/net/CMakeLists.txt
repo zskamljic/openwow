@@ -8,6 +8,7 @@ add_library(ow_net STATIC
     src/srp6.cpp
     src/tcp.cpp
     src/movement.cpp
+    src/query.cpp
     src/update_object.cpp
     src/world_session.cpp)
 add_library(ow::net ALIAS ow_net)

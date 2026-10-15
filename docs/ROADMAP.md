@@ -80,7 +80,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Object manager, units, players, gameobjects, items, containers | wip | `ow::object` (fields plus movement); `openwow --login` draws every unit and player (creature display ids, player appearance bytes, death pose) and M2 gameobjects (GameObjectDisplayInfo, packed rotation, state animations; T-0059). Transports (moving WMOs) and ghost/death states of our own player to do |
+| Object manager, units, players, gameobjects, items, containers | wip | `ow::object` (fields plus movement); `openwow --login` draws every unit and player (creature display ids, player appearance bytes, death pose) and M2 gameobjects (GameObjectDisplayInfo, packed rotation, state animations; T-0059). Transports (moving WMOs) and ghost/death states of our own player to do. Targeting as the client's (click, Tab's cone and cycle, faction-template reactions, `CMSG_SET_SELECTION`) and the name/creature queries, shown by an interim HUD - our frame, the target's, a selection ring, unit names (T-0122, docs/re/targeting.md); reputation/forced reactions and duel/group PvP rules not yet |
 | Movement (local plus remote interpolation, splines, transports) | wip | remote units follow monster splines and dead-reckon from MSG_MOVE flags and speeds (T-0058); transports, vehicles, the client's catmull-rom evaluator to do |
 | Collision (terrain/WMO/M2), camera, click-to-move | wip | unit movement collision and a simple camera sweep (T-0057, docs/re/collision.md); not yet: the client's camera collision, swimming/flying, transports, click-to-move |
 | Character models: customisation, equipment, mounts | — | |

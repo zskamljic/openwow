@@ -1,0 +1,125 @@
+#pragma once
+
+// Targeting for the interim HUD (T-0122): how a unit relates to us (the faction-template part of
+// the client's reaction), the client's Tab cycle, and the screen <-> world maths behind clicking a
+// unit and drawing its name. The rules and constants are the client's (docs/re/targeting.md);
+// what is approximated is said where it is.
+
+#include "ow/world/camera.hpp"
+#include "ow/world/world.hpp"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+namespace ow::db {
+class Database;
+}
+
+namespace ow::app {
+
+// --- reaction ----------------------------------------------------------------------------------
+
+// The client's reaction levels (Lua's UnitReaction returns these plus one). The faction-template
+// test only ever gives kHostile, kNeutral or kFriendly; the others come from reputation.
+inline constexpr int kReactionHostile = 1, kReactionUnfriendly = 2, kReactionNeutral = 3, kReactionFriendly = 4;
+
+// One FactionTemplate.dbc row, as the reaction test reads it.
+struct FactionTemplateInfo {
+    std::uint32_t faction = 0, flags = 0;
+    std::uint32_t factionGroup = 0, friendGroup = 0, enemyGroup = 0;
+    std::array<std::uint32_t, 4> enemies{}, friends{}; // Faction ids; a 0 ends the list
+};
+
+// How `a` reacts to `b`. orig: 0x00715440 (FactionTemplate_Reaction).
+int factionReaction(const FactionTemplateInfo& a, const FactionTemplateInfo& b);
+
+class Factions {
+public:
+    // Empty (everything neutral) when FactionTemplate.dbc is missing.
+    static Factions load(const db::Database& db);
+    void add(std::uint32_t id, const FactionTemplateInfo& info) { m_templates[id] = info; }
+    // How a unit with template `viewer` reacts to one with `other` (UNIT_FIELD_FACTIONTEMPLATE).
+    // The client asks from the viewer's side: CanAttack (0x00729740) is the player's reaction to
+    // the target, so a monster template that names no enemies is still hostile to a player whose
+    // template counts monsters among its enemy groups. An unknown template is neutral, as in the
+    // client (orig: 0x0071F770). Reputation (at war, the player's standings, forced reactions) and
+    // the PvP rules of CGUnit_C's reaction (0x007251C0) are not applied.
+    [[nodiscard]] int reaction(std::uint32_t viewer, std::uint32_t other) const;
+
+private:
+    std::unordered_map<std::uint32_t, FactionTemplateInfo> m_templates;
+};
+
+// --- Tab ---------------------------------------------------------------------------------------
+
+struct TabCandidate {
+    std::uint64_t guid = 0;
+    float distanceSq = 0; // 3D, yards squared
+    bool inFront = false; // within the cone ahead of us
+};
+
+// Tab's reach (orig: 0x00524440): units within kTabConeHalfAngle of where we face out to
+// kTabFrontRange yards, anything else within kTabNearRange yards.
+inline constexpr float kTabConeHalfAngle = 0.52359879f; // pi/6, 0x00A02D20
+inline constexpr float kTabFrontRange = 41.0f;          // 1681 = 41^2 at 0x009FE7F8
+inline constexpr float kTabNearRange = 10.0f;           // 100 at 0x009FE7FC
+// The candidate list lives this long after the last Tab (ms), and is rebuilt after a full turn
+// once it is this old (orig: 0x00524FC0).
+inline constexpr std::uint32_t kTabListLifetime = 3000, kTabRebuildAfterWrap = 1000;
+
+// The direction from `from` to `to` in the horizontal plane, radians (orig: 0x004F5130).
+float angleTo(const glm::vec3& from, const glm::vec3& to);
+// `at` as seen from `from` facing `facing` (radians, WoW orientation); nullopt when out of reach.
+std::optional<TabCandidate> tabCandidate(std::uint64_t guid, const glm::vec3& from, float facing, const glm::vec3& at);
+// In-front candidates first, then by distance (orig: the qsort comparator 0x005131D0).
+void sortTabCandidates(std::span<TabCandidate> candidates);
+
+// The Tab cycle (orig: 0x00524FC0). Repeated presses walk one sorted list - built on the first
+// press and kept while presses come within kTabListLifetime - so Tab visits every unit in reach
+// instead of bouncing between the nearest two.
+class TabTargeting {
+public:
+    // The candidates in reach now (unsorted; the filter - attackable, alive - already applied).
+    using Collect = std::function<std::vector<TabCandidate>()>;
+    // Whether a listed unit can still be targeted (it may have died or left since the list was built).
+    using Valid = std::function<bool(std::uint64_t)>;
+
+    // The unit Tab (or Shift-Tab, `reverse`) selects; nullopt leaves the target as it is.
+    // `now` is a millisecond clock, `target` the current target (0 = none).
+    std::optional<std::uint64_t> next(bool reverse, std::uint32_t now, std::uint64_t target, const Collect& collect,
+                                      const Valid& valid);
+
+private:
+    void rebuild(std::uint32_t now, const Collect& collect);
+
+    std::vector<TabCandidate> m_list;
+    std::size_t m_index = 0;
+    std::uint32_t m_builtAt = 0, m_lastTab = 0; // 0 = never
+};
+
+// --- screen <-> world --------------------------------------------------------------------------
+
+struct Ray {
+    glm::dvec3 origin{0.0};
+    glm::dvec3 direction{1.0, 0.0, 0.0}; // unit length
+};
+
+// The ray from the camera through pixel (x, y) of a `width` x `height` frame.
+Ray screenRay(const world::Camera& camera, float x, float y, float width, float height);
+// Where `point` lands on the frame, in pixels; nullopt when it is behind the camera.
+std::optional<glm::vec2> projectToScreen(const world::Camera& camera, const glm::dvec3& point, float width,
+                                         float height);
+// The distance along `ray` at which it enters the box; nullopt if it misses (or the box is behind).
+std::optional<double> rayBoxDistance(const Ray& ray, const world::UnitBounds& box);
+// The box's top centre in the world: where a name plate hangs.
+glm::dvec3 boundsTop(const world::UnitBounds& box);
+
+} // namespace ow::app

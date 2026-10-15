@@ -728,6 +728,14 @@ struct FactionTemplate {
     static constexpr std::uint32_t kRecordSize = 56;
 
     static constexpr std::uint32_t kId = 0;
+    // The record as the client's reaction test reads it (orig: 0x00715440).
+    static constexpr std::uint32_t kFaction = 4;       // Faction.dbc id
+    static constexpr std::uint32_t kFlags = 8;         // 0x1000: hostile to everyone it isn't friends with
+    static constexpr std::uint32_t kFactionGroup = 12; // the groups this template belongs to (mask)
+    static constexpr std::uint32_t kFriendGroup = 16;  // groups it is friendly to
+    static constexpr std::uint32_t kEnemyGroup = 20;   // groups it is hostile to
+    static constexpr std::uint32_t kEnemies = 24;      // 4 Faction ids, 0-terminated
+    static constexpr std::uint32_t kFriends = 40;      // 4 Faction ids, 0-terminated
 };
 
 /// FileData.dbc — 10 records, 3 fields, 12 bytes/record.

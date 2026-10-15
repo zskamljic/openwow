@@ -45,6 +45,7 @@ struct Options {
     bool autojump = false;                               // --autojump: hold jump (automated tests)
     float autoDelay = 0.0f;                              // --autorun-delay: seconds before --autorun/--autojump start
     std::optional<client::LoginOptions> login;           // --login: play online
+    std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
 
     bool online() const { return login.has_value(); }
     // The glue screens (screens.hpp): what a bare `openwow` shows. --map, --login and --bootstrap

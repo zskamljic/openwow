@@ -67,6 +67,10 @@ TEST_CASE("m2: external .anim sequences of HumanMale" * doctest::skip(!ow::test:
     const auto stand = m->findSequence(0);
     REQUIRE(stand.has_value());
     CHECK_FALSE(m->isExternal(*stand));
+    // Stand's own box is the man (2.13 yards tall); the header's covers every animation (3.38).
+    CHECK(m->sequences[*stand].bounds[5] == doctest::Approx(2.1292f));
+    CHECK(m->sequences[*stand].bounds[2] == doctest::Approx(-0.0007f).epsilon(0.01));
+    CHECK(m->bounds[5] == doctest::Approx(3.3836f));
 
     // Walk (4) is in the .m2; EmoteBow (66) lives in HumanMale0066-00.anim: no keys until it is loaded.
     REQUIRE(m->findSequence(4).has_value());

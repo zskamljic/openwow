@@ -39,6 +39,10 @@ class FileSystem;
 
 namespace ow::app {
 
+// The 2D layer's font: the client's Fonts\FRIZQT__.TTF from the archives, else an installed
+// sans-serif. Empty when neither can be read.
+std::vector<std::uint8_t> loadScreenFont(const vfs::FileSystem& fs);
+
 class FrontEnd {
 public:
     // Loads the screens' font (the client's Fonts\FRIZQT__.TTF from the archives when they are

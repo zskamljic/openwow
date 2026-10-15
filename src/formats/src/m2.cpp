@@ -427,6 +427,7 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
         q.replayMin = core::readAt<std::uint32_t>(d, o + 20);
         q.replayMax = core::readAt<std::uint32_t>(d, o + 24);
         q.blendTime = core::readAt<std::uint32_t>(d, o + 28);
+        for (std::size_t k = 0; k < 6; ++k) q.bounds[k] = core::readAt<float>(d, o + 32 + k * 4);
         q.boundsRadius = core::readAt<float>(d, o + 56);
         q.variationNext = core::readAt<std::int16_t>(d, o + 60);
         q.aliasNext = core::readAt<std::uint16_t>(d, o + 62);

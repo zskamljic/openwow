@@ -9,6 +9,7 @@
 
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/world_session.hpp"
 #include "ow/object/object_manager.hpp"
 
@@ -26,6 +27,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace ow::client {
@@ -105,6 +107,14 @@ public:
     const net::MoveSpeeds& moverSpeeds() const { return m_moverSpeeds; }
     bool moverRooted() const { return m_rooted; }
 
+    // Names, as the client's DBCache keeps them: the first call for a guid (players) or an entry
+    // (creatures) asks the server (CMSG_NAME_QUERY / CMSG_CREATURE_QUERY), later calls return the
+    // answer once it arrived. Null until then, and for what the server doesn't know.
+    const net::PlayerName* playerName(std::uint64_t guid);
+    const net::CreatureName* creatureName(std::uint32_t entry, std::uint64_t guid);
+    // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
+    void setSelection(std::uint64_t guid);
+
     object::ObjectManager& objects() { return m_objects; }
     const object::ObjectManager& objects() const { return m_objects; }
 
@@ -146,6 +156,8 @@ private:
     void onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now);
     void onForcedRoot(const net::WorldPacket& p, std::uint32_t now);
     void onUnitSpeed(const net::WorldPacket& p, std::uint32_t now);
+    void onNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t now);
 
     std::chrono::milliseconds m_timeout;
     std::optional<net::WorldSession> m_world;
@@ -163,6 +175,9 @@ private:
     bool m_rooted = false;
     std::optional<Teleport> m_teleport;
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;
+    // The name caches; an entry without a value is a query still in flight.
+    std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;
+    std::unordered_map<std::uint32_t, std::optional<net::CreatureName>> m_creatureNames;
 
     // Network thread -> main thread.
     std::mutex m_inboxMutex;

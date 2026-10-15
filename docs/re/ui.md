@@ -151,6 +151,14 @@ Input is ordinary SDL keyboard/mouse: Tab/Shift-Tab cycle the fields, Enter subm
 screen (login exits). Text arrives from `SDL_EVENT_TEXT_INPUT`, so the field contents are the IME/`xkb`
 result, not raw key codes.
 
+**In-world HUD (T-0122):** `ow::app::Hud` (`src/app/hud.{hpp,cpp}`) uses the same layer once we are in the
+world online: our frame and the target's (name, level with `+` for elites and `??` for bosses, health, power),
+a ring at the target's feet, and unit names as the client's default CVars choose them. Left or right click
+targets the unit under the cursor (a press that didn't drag; a click on nothing clears), Tab / Shift-Tab cycle
+the enemies in reach as the client does, Escape clears the target before it quits. `--tab-after S` presses Tab
+once for unattended captures. The rules are in docs/re/targeting.md; the frames themselves are stand-ins for
+FrameXML's PlayerFrame/TargetFrame (T-0113/T-0114). `Draw2d::line` was added for the ring.
+
 ## What `ow::ui` does not do yet
 
 The frame tree has structure only: type, resolved name and parent/children. Still missing:

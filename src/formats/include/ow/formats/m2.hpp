@@ -45,6 +45,7 @@ struct M2Sequence {
     std::int16_t frequency = 0;
     std::uint32_t replayMin = 0, replayMax = 0;
     std::uint32_t blendTime = 0;
+    std::array<float, 6> bounds{}; // min xyz, max xyz: the model's extent over this sequence
     float boundsRadius = 0;
     std::int16_t variationNext = -1;
     std::uint16_t aliasNext = 0;

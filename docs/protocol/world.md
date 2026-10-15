@@ -76,6 +76,19 @@ u32 petDisplayId, u32 petLevel, u32 petFamily`, then 23 × `{u32 displayId, u8 i
 itself is placed by its own create block in `SMSG_UPDATE_OBJECT`. openwow does the same (`ow::client::Session`
 turns our create block into a placement). See the re-login quirk in docs/re/server-quirks.md.
 
+## Names and the target
+
+- `CMSG_NAME_QUERY {u64 guid}` → `SMSG_NAME_QUERY_RESPONSE {packedGuid, u8 status (0 = found), cstring name,
+  cstring realm (empty unless cross-realm), u8 race, u8 gender, u8 class, u8 declined [+ 5 cstrings]}`
+  (handler `0x006357D0`; nothing follows a non-zero status).
+- `CMSG_CREATURE_QUERY {u32 entry, u64 guid}` → `SMSG_CREATURE_QUERY_RESPONSE {u32 entry (bit 31 = unknown,
+  nothing follows), 4 × cstring name (only the first used), cstring subName, cstring cursorIcon, u32 typeFlags,
+  u32 type, u32 family, u32 rank, u32 killCredit[2], u32 displayId[4], f32 healthMod, f32 powerMod,
+  u8 racialLeader, u32 questItems[6], u32 movementId}` (handler `0x00635190` → reader `0x0098D4C0`).
+  AzerothCore leaves out the six quest items (docs/re/server-quirks.md); openwow reads up to `rank`.
+- `CMSG_SET_SELECTION {u64 guid}` (0x13D): our target, 0 when cleared. The server reflects it in our own
+  `UNIT_FIELD_TARGET`. See docs/re/targeting.md.
+
 ## Open questions
 
 - The exact client-side meaning of the u64 "DoS response" and of the realm/region/battlegroup ids (RE the

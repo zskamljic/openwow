@@ -19,6 +19,7 @@
 #include <expected>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -83,6 +84,15 @@ private:
     std::vector<Frame> m_frames;
 };
 
+// A unit's model box (its current animation's bounds, else the M2 header's 0xA0 box, which covers
+// every animation) where the unit stands now:
+// world = position + axes * local, for every local point in [min, max]. Clicks and name plates use it.
+struct UnitBounds {
+    glm::dvec3 position{0.0};
+    glm::mat3 axes{1.0f}; // rotation times scale
+    glm::vec3 min{0.0f}, max{0.0f};
+};
+
 class World {
 public:
     // Factory: the bindless texture table, the scene uniforms and the M2 bone buffers allocate GPU
@@ -130,6 +140,8 @@ public:
     void removeUnit(std::uint32_t id);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
+    // nullopt for an unknown id.
+    std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
 
     // Height of the ground (terrain or WMO floor) under world (x, y): the highest surface at most
     // `stepUp` yards above `position.z`. nullopt where nothing is loaded below.

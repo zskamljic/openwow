@@ -475,6 +475,21 @@ void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, const g
     inst.radius = std::max(1.0, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5 * scale);
 }
 
+std::optional<UnitBounds> M2Renderer::unitBounds(UnitId id) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) return std::nullopt;
+    const Instance& inst = it->second;
+    // The current sequence's box: the header's covers every animation (a human's is 4 yards tall).
+    const auto& sequences = inst.model->anim.sequences;
+    if (inst.anim && inst.anim->sequence < sequences.size()) {
+        const auto& b = sequences[inst.anim->sequence].bounds;
+        if (b[3] > b[0] && b[5] > b[2])
+            return UnitBounds{inst.position, inst.rotationScale, glm::vec3(b[0], b[1], b[2]),
+                              glm::vec3(b[3], b[4], b[5])};
+    }
+    return UnitBounds{inst.position, inst.rotationScale, inst.model->boundsMin, inst.model->boundsMax};
+}
+
 void M2Renderer::removeUnit(UnitId id) {
     if (const auto it = m_children.find(id); it != m_children.end()) {
         const auto children = std::move(it->second);

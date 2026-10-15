@@ -18,6 +18,7 @@
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 // All options: options.cpp (usage()).
 
+#include "hud.hpp"
 #include "input.hpp"
 #include "online.hpp"
 #include "options.hpp"
@@ -88,13 +89,15 @@ void logFrameTimes(std::vector<float> ms) {
 }
 
 // Window events; false once the user asked to quit (window closed, or Escape outside the front
-// end). While the front end is up it owns the keyboard and mouse: Escape means "one screen back".
-bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui) {
+// end with nothing targeted). While the front end is up it owns the keyboard and mouse: Escape
+// means "one screen back". In the world the HUD takes clicks, Tab and the first Escape.
+bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud) {
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) {
+            ow::log::debug("quit: the window was closed");
             running = false;
         } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
@@ -102,7 +105,10 @@ bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app
             if (!ui->handle(e)) running = false;
         } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
             wheel += e.wheel.y;
+        } else if (hud != nullptr && hud->handle(e)) {
+            continue;
         } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
+            ow::log::debug("quit: Escape");
             running = false;
         }
     }
@@ -118,7 +124,7 @@ struct Frame {
 std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
                                            ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
-                                           ow::world::Camera& camera, float& wheel) {
+                                           ow::world::Camera& camera, float& wheel, ow::app::Hud* hud) {
     if (session) {
         if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) return r;
     }
@@ -128,6 +134,7 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
                            camera);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
+        if (session && hud) hud->update(*session, *scene.world(), presenter, camera);
     } else if (auto* world = scene.world()) {
         ow::app::updateFreeCamera(camera, f.dt, window);
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
@@ -136,14 +143,25 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
     return {};
 }
 
-// Draws the frame: the front end's 2D overlay while it is up, the world otherwise.
+// What the HUD draws over the world: the session's objects as the presenter shows them.
+struct HudView {
+    ow::app::Hud* hud = nullptr;
+    ow::client::Session* session = nullptr;
+    const ow::app::ObjectPresenter* presenter = nullptr;
+};
+
+// Draws the frame: the front end's 2D overlay while it is up, the world (and the HUD) otherwise.
 std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::world::Camera& camera,
-                                        float t, ow::app::FrontEnd* ui) {
+                                        float t, ow::app::FrontEnd* ui, HudView hud = {}) {
     ow::gx::RecordFn record;
     if (ui != nullptr)
         record = [ui](const ow::gx::FrameContext& frame) { ui->draw(frame); };
     else if (auto* world = scene.world())
-        record = [world, &camera](const ow::gx::FrameContext& frame) { world->draw(frame, camera); };
+        record = [world, &camera, hud](const ow::gx::FrameContext& frame) {
+            world->draw(frame, camera);
+            if (hud.hud && hud.session && hud.presenter)
+                hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
+        };
     // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
     // (vk::SystemError from anywhere under here) ends the run with a message instead of
     // unwinding out of main. Everything below returns std::expected.
@@ -244,13 +262,29 @@ int main(int argc, char** argv) {
         ui = std::move(*created);
     }
 
+    // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
+    std::unique_ptr<ow::app::Hud> hud;
+    float hudSince = 0.0f; // when it came up, for --tab-after
+    bool tabbed = false;
+    const auto startHud = [&](float now) -> bool {
+        auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
+        if (!created) {
+            ow::log::error("{}", created.error());
+            return false;
+        }
+        hud = std::move(*created);
+        hudSince = now;
+        return true;
+    };
+    if (session && !startHud(0.0f)) return 1;
+
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
     auto last = start;
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
-    while (pumpEvents(window.get(), gpu, wheel, ui.get())) {
+    while (pumpEvents(window.get(), gpu, wheel, ui.get(), hud.get())) {
         const auto now = std::chrono::steady_clock::now();
         const Frame f{std::chrono::duration<float>(now - start).count(),
                       std::chrono::duration<float>(now - last).count()};
@@ -270,6 +304,7 @@ int main(int argc, char** argv) {
                 if (!scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera)) return 1;
                 if (scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
                 ow::log::info("front end: in the world as '{}' on map {}", session->character().name, o.mapName);
+                if (!startHud(f.t)) return 1;
             }
         }
 
@@ -283,8 +318,12 @@ int main(int argc, char** argv) {
         if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
-            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel);
-            if (step) step = render(gpu, scene, o.camera, f.t, nullptr);
+            if (hud && o.tabAfter && !tabbed && f.t - hudSince >= *o.tabAfter) {
+                hud->pressTab();
+                tabbed = true;
+            }
+            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
+            if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});
         }
         if (!step) {
             ow::log::error("{}", step.error());

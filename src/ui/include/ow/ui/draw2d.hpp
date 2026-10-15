@@ -85,6 +85,8 @@ public:
     void rect(Rect r, glm::vec4 color);
     // An outline of `thickness` pixels just inside `r`.
     void border(Rect r, float thickness, glm::vec4 color);
+    // A straight segment `thickness` pixels wide, centred on a..b.
+    void line(glm::vec2 a, glm::vec2 b, float thickness, glm::vec4 color);
     // `x` is the left edge and `y` the top of the line.
     void text(const Font& font, float x, float y, std::string_view text, glm::vec4 color, float scale = 1.0f);
     // One line, centred in `box`.
@@ -109,6 +111,8 @@ private:
     // Places one glyph's bitmap in the atlas; false when it no longer fits.
     bool packGlyph(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY);
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);
+    // Any four corners (in order around the quad), solid.
+    void quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color);
 
     gx::Image m_atlas; // R8: every font's glyphs, plus an opaque texel at (0,0) for solid rects
     vk::raii::Sampler m_sampler{nullptr};

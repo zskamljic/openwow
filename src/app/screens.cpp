@@ -90,6 +90,19 @@ std::string locName(const db::RecordView& record, std::uint32_t plain, std::uint
 
 } // namespace
 
+std::vector<std::uint8_t> loadScreenFont(const vfs::FileSystem& fs) {
+    if (auto fromClient = fs.read("Fonts\\FRIZQT__.TTF"); fromClient && !fromClient->empty())
+        return std::move(*fromClient);
+    for (const char* path : kSystemFonts) {
+        auto ttf = readFile(path);
+        if (!ttf.empty()) {
+            log::warn("screens: the client's Fonts\\FRIZQT__.TTF is not available; using {}", path);
+            return ttf;
+        }
+    }
+    return {};
+}
+
 std::string FrontEnd::populationName(float population) {
     if (population < 0.25f) return "low";
     if (population < 0.5f) return "medium";
@@ -107,17 +120,7 @@ std::expected<std::unique_ptr<FrontEnd>, std::string> FrontEnd::create(SDL_Windo
     if (!draw) return std::unexpected(draw.error());
     ui->m_draw = std::move(*draw);
 
-    std::vector<std::uint8_t> ttf;
-    if (const auto fromClient = fs.read("Fonts\\FRIZQT__.TTF"); fromClient) ttf = *fromClient;
-    if (ttf.empty()) {
-        for (const char* path : kSystemFonts) {
-            ttf = readFile(path);
-            if (!ttf.empty()) {
-                log::warn("screens: the client's Fonts\\FRIZQT__.TTF is not available; using {}", path);
-                break;
-            }
-        }
-    }
+    const std::vector<std::uint8_t> ttf = loadScreenFont(fs);
     if (ttf.empty())
         return std::unexpected("no font: neither the client's Fonts\\FRIZQT__.TTF nor a system font could be read");
 

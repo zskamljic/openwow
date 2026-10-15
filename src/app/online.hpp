@@ -53,6 +53,11 @@ public:
     // The world was recreated (map change): every unit id is gone.
     void clear() { m_shown.clear(); }
     std::size_t count() const { return m_shown.size(); }
+    // The world unit drawing `guid`; 0 when it has none.
+    std::uint32_t unitOf(std::uint64_t guid) const {
+        const auto it = m_shown.find(guid);
+        return it == m_shown.end() ? 0 : it->second.unit;
+    }
 
 private:
     struct Shown {
