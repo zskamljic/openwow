@@ -71,7 +71,7 @@ when a component changes status.
 | Widget types (Frame, Button, Texture, FontString, EditBox, ScrollFrame, Slider, StatusBar, Model …) | — | |
 | Layout engine (anchors, scale, strata/levels), input routing | — | |
 | Fonts (FreeType, outlines, shadows) | — | |
-| Glue screens: login, realm list, character select/create | — | |
+| Glue screens: login, realm list, character select/create | basic | **Interim native stand-in (T-0117)**, not GlueXML: `ow::ui::Draw2d`/`Font`/`TextField` (one 2D pipeline, FreeType glyph atlas) plus `ow::app::FrontEnd` — login → realm list → character list → world, keyboard/mouse, `--ui-step` for automation. The real GlueXML screens need T-0113/T-0114. No character 3D preview yet (T-0119). docs/re/ui.md |
 | Lua API: glue | — | |
 | Lua API: in-game (~2000 functions) and events | — | track coverage in `docs/re/lua-api.md` |
 | Addon loading, SavedVariables, taint/secure templates | — | the VM's per-value taint (`TValue + 0xC`) and the five taint functions are implemented (T-0083, `docs/re/lua.md`); what is left for addon loading is the FrameXML/addon loader that *consumes* them (T-0041); the client's own `compat.lua` shim (`str.*`, global `wipe`, `mod`) is already known and documented there |

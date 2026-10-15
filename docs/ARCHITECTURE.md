@@ -40,7 +40,7 @@ The original client is our **specification**. We use it in two ways:
 | world | `src/world` | map streaming, terrain, liquids, sky/lighting, culling | `CWorld`, `CMap`, `CMapArea`, `CMapChunk` |
 | model | `src/model` | M2 animation, particles, ribbons, attachments | `CM2Model`, `CM2Shared` |
 | object | `src/object` | object manager, update fields, units/players/gameobjects | `ClntObjMgr`, `CGObject_C`, `CGUnit_C`, … |
-| ui | `src/ui` | widget engine (frames, textures, fontstrings …), FrameXML/GlueXML loader, layout | `CSimpleFrame`, `CLayoutFrame`, `CSimpleTop` |
+| ui | `src/ui` | widget engine (frames, textures, fontstrings …), FrameXML/GlueXML loader, layout; plus the interim `Draw2d`/`Font`/`TextField` 2D layer (`ow::gx` + FreeType) the front end uses | `CSimpleFrame`, `CLayoutFrame`, `CSimpleTop` |
 | script | `src/script` | Lua 5.1 (WoW-patched) VM, Lua API bindings, events, taint/secure | `FrameScript_*` |
 | audio | `src/audio` | sound kits, music, ambience, 3D positional mixing | `SI3` (FMOD wrapper) |
 | game | `src/game` | spells, movement, camera, input bindings, combat log, chat … | `CGGameUI`, `CGPlayer_C`, `Spell_C`, … |

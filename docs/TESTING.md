@@ -53,7 +53,10 @@ tools/server.sh testing off                       # Warden and playerbots back o
 ## Native client (openwow)
 
 ```sh
-build/debug/src/app/openwow                                   # no flags: prints the usage and exits 2
+build/debug/src/app/openwow                                   # no flags: login screen (type, Tab, Enter)
+build/debug/src/app/openwow --ui-step 1 --login openwow --server 127.0.0.1
+                                                              # walk the front end unattended: 1 = +realm list,
+                                                              # 2 = +character list, 3 = +enter the world (T-0117)
 build/debug/src/app/openwow --bootstrap                       # no client data: the gx test triangle
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quits
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm

@@ -115,6 +115,34 @@ calls `format` at load time, so the GlueXML log does not match without it.
 `foreach`, `foreachi`, `getn`, `maxn` and `setn` are **stock Lua 5.1.5** (`ltablib.c` still has
 them), so of T-0084's "5.0 names" only `removemulti` is actually missing.
 
+## The native 2D layer and the interim front end (T-0117)
+
+Alongside the FrameXML road there is a small hand-built 2D layer in `ow::ui`, so the client can draw
+something before the real widget engine (T-0113/T-0114) exists:
+
+| piece | what it is |
+|---|---|
+| `ow::ui::Draw2d` | one pipeline/batch for solid boxes, blended textures and text: a growable vertex buffer, a 1×1 white texel plus a VFS-backed texture in a shared atlas-less set, and a single draw call per flush |
+| `ow::ui::Font` | FreeType-backed glyph atlas for a TTF from the VFS (`Fonts\FRIZQT__.TTF`), white glyphs, tinted by vertex colour; `measure()`/`lineHeight()` |
+| `ow::ui::TextField` | text buffer with an optional mask, a max length and control-byte filtering (Tab/Enter belong to the screen, not the field) |
+
+`ow::ui` therefore links `ow::gx` publicly and FreeType privately (`find_package(Freetype)`), see
+docs/ARCHITECTURE.md. It is deliberately input-agnostic: the caller feeds it SDL events.
+
+`ow::app::FrontEnd` (`src/app/screens.{hpp,cpp}`) is the interim stand-in for the GlueXML screens
+(roadmap M4 "Glue screens"): login → realm list → character list → world, drawn with the layer above.
+It **deviates from the spec in one place on purpose**: the realm list is always shown, even with a single
+realm, because the original always shows it and it makes each screen capturable against the one-realm
+test server. Character select has no 3D preview yet (that needs a map and is a follow-up task).
+
+`--ui-step N` drives it unattended (0 = interactive, 1 = login + realm list, 2 = + character list,
+3 = + enter the world); `--login`/`--realm`/`--char` also prefill the fields. `--frames` only starts
+counting once the front end has settled, so a capture always shows the screen that was reached.
+
+Input is ordinary SDL keyboard/mouse: Tab/Shift-Tab cycle the fields, Enter submits, Escape goes back one
+screen (login exits). Text arrives from `SDL_EVENT_TEXT_INPUT`, so the field contents are the IME/`xkb`
+result, not raw key codes.
+
 ## What `ow::ui` does not do yet
 
 The frame tree has structure only: type, resolved name and parent/children. Still missing:
