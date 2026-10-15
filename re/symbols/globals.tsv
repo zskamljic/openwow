@@ -8,6 +8,7 @@ address	name	status	type	notes
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
+0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
@@ -25,6 +26,7 @@ address	name	status	type	notes
 0x00A4002C	g_bitShifts8	named	uint32_t[8]	i; companion of g_bitMasks8
 0x00A403A0	g_wmoLiquidCellSize2	understood	float	4.1666665, used by 0x7C8C60
 0x00A4040C	g_defaultStepHeight	understood	float	2.0: step height of units the client doesn't control
+0x00A40410	kLiquidUvPerYard	understood	float	0.06: ADT water ripple uv per yard, one repeat per 4 cells (0x7CE390) (T-0098)
 0x00A404D4	CMeshGeomFactory_Liquid_vftable	named	void*[]	build 0x7D43F0
 0x00A404E8	CClientEnvironment_Liquid_vftable	named	void*[]	
 0x00A41C44	kLightTheta	named	float	3.926991 (5pi/4): azimuth of the world light, all keys (DayNight_UpdateLightDirection, T-0103)
@@ -464,7 +466,7 @@ address	name	status	type	notes
 0x00ADF790	typeid_CWFrustum	named	class TypeDescriptor	RTTI type descriptor .?AVCWFrustum@@
 0x00ADFB64	typeid_Water0Ripple	named	class TypeDescriptor	RTTI type descriptor .?AVWater0Ripple@@
 0x00ADFB80	typeid_?AULiquidChunkAndDistance@?A0x7a765e31@@	named	TypeDescriptor	RTTI type descriptor .?AULiquidChunkAndDistance@?A0x7a765e31@@ (not demangled)
-0x00ADFBB4	g_liquidDepthTables	named	uint8_t*[]	indexed by LiquidType int 0; see 0x79B870
+0x00ADFBB4	g_liquidDepthTables	understood	float*[2]	{0x00CDF7D0, 0x00CDFBD0}, indexed by LiquidType int 0; see 0x79B870 (T-0098)
 0x00ADFCA0	typeid_CMapRenderChunk	named	class TypeDescriptor	RTTI type descriptor .?AVCMapRenderChunk@@
 0x00ADFCC0	typeid_CDestructibleProxy	named	class TypeDescriptor	RTTI type descriptor .?AVCDestructibleProxy@@
 0x00ADFCE4	typeid_CMapChunkBuf	named	class TypeDescriptor	RTTI type descriptor .?AVCMapChunkBuf@@
@@ -632,6 +634,8 @@ address	name	status	type	notes
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
+0x00CDF7D0	g_liquidDepthTable0	understood	float[256]	min(1, i/42), built at startup by 0x79E3C0 (in .data's uninitialised tail) (T-0098)
+0x00CDFBD0	g_liquidDepthTable1	understood	float[256]	min(1, i/255), built by 0x79E3C0 (T-0098)
 0x00CE049D	g_terrainSpecular	named	uint8_t	terrain specular enabled (_s.blp textures, specular shader variants); written by 0x007BD8A0 (T-0103)
 0x00D250A0	g_terrainVsConstants	named	float[37][4]	terrain vertex-shader constants uploaded each frame (0x25 registers): c0..c3 view, c4..c7 projection, c12 fog (z*x+y)^z, c24 light dir (view space), c25 ambient, c26 diffuse, c27 specular+exponent (T-0103)
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
@@ -645,3 +649,6 @@ address	name	status	type	notes
 0x00D4139C	Script_taintCurrent	understood	int	The current Lua taint source (0 = secure, otherwise a pointer to a source name such as "*** TaintForced ***"). Set by forceinsecure 0x00816f00; saved and restored by FrameScript_Execute 0x00819210, securecall 0x00816f30 and issecurevariable 0x00816de0. Modelled as ow_taint_current (third_party/lua51/src/ow_taint.c, T-0083); ours holds a small id rather than a pointer.
 0x00D413A0	Script_taintSectionDepth	understood	int	Nesting depth of the taint-tracking sections. Copying a tainted value writes its source back into DAT_00d4139c only while this is non-zero. Modelled as ow_taint_section (ow_taint.c, T-0083).
 0x00D413A4	Script_taintSuppressValueToContext	named	int	Suppresses the value -> context copy direction while the interpreter moves values around. Not modelled: it was never observable through the Lua API. docs/re/lua.md
+0x00D43BD0	g_proceduralWmoWaterTex	named	CGxTex*	proceduralWmoWaterTex (0x8A2E20) (T-0098)
+0x00D43BD4	g_proceduralOceanDepthTex	named	CGxTex*	proceduralOceanDepthTex (0x8A2E20) (T-0098)
+0x00D43BD8	g_proceduralRiverDepthTex	named	CGxTex*	proceduralRiverDepthTex (0x8A2E20) (T-0098)

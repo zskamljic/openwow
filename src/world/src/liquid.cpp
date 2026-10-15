@@ -18,19 +18,29 @@ namespace ow::world {
 namespace {
 
 constexpr std::uint32_t kMaxFrames = 64;
-constexpr float kCellsPerRepeat = 4.0f; // TODO(T-0047): RE the client's ADT texture matrix base
-constexpr float kAdtUvPerYard = 1.0f / (formats::kUnitSize * kCellsPerRepeat);
+// One repeat per 4 cells (0x00A40410 in 0x7CE390), before LiquidType's texture matrix.
+constexpr float kAdtUvPerYard = 0.06f;
 constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0047): the client base is 0.24 (0x7A7B00), before its texture matrix
 
 struct PushConstants {
-    glm::vec4 offset;  // xyz: mesh origin - camera
-    glm::ivec4 params; // x: texture slot, y: lit/coloured (water, ocean) or plain (magma, slime), z: WMO
+    glm::vec4 offset;  // xyz: mesh origin - camera, w: depth scale (LiquidType float 2)
+    glm::ivec4 params; // x: texture slot, y: LiquidTypes::Ramp, z: depth table
     glm::vec4 close;   // rgb: close colour, a: shallow alpha
     glm::vec4 far;     // rgb: far colour, a: deep alpha
 };
 static_assert(sizeof(PushConstants) <= 128);
 
-const LiquidTypes::Type kDefaultWater{LiquidTypes::Kind::Water, "XTextures\\river\\lake_a.%d.blp", 1.0f, 0.0f, 1250};
+const LiquidTypes::Type kDefaultWater{.kind = LiquidTypes::Kind::Water,
+                                      .ramp = LiquidTypes::Ramp::River,
+                                      .texture = "XTextures\\river\\lake_a.%d.blp"};
+
+// LiquidType texture 1 names the procedural depth texture (0x8A2E20 registers these three).
+LiquidTypes::Ramp rampFor(std::string_view name) {
+    if (name == "proceduralRiverDepthTex") return LiquidTypes::Ramp::River;
+    if (name == "proceduralOceanDepthTex") return LiquidTypes::Ramp::Ocean;
+    if (name == "proceduralWmoWaterTex") return LiquidTypes::Ramp::Wmo;
+    return LiquidTypes::Ramp::None;
+}
 
 } // namespace
 
@@ -43,8 +53,15 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
         Type t;
         t.kind = static_cast<Kind>(std::min<std::uint32_t>(row.getUInt32(T::kKind), 3));
         t.texture = std::string(row.getString(T::kTexture0));
+        // Magma and slime have no procedural texture; "Basic Procedural Water" (100) names a file
+        // there and is drawn as plain water here.
+        t.ramp = t.kind == Kind::Magma || t.kind == Kind::Slime ? Ramp::None : rampFor(row.getString(T::kTexture0 + 4));
+        if (t.ramp == Ramp::None && t.kind == Kind::Ocean) t.ramp = Ramp::Ocean;
+        if (t.ramp == Ramp::None && t.kind == Kind::Water) t.ramp = Ramp::River;
         t.textureScale = row.getFloat(T::kFloat0);
         t.textureRotation = row.getFloat(T::kFloat0 + 4);
+        t.depthScale = row.getFloat(T::kFloat0 + 8);
+        t.depthTable = row.getUInt32(T::kInt0);
         t.periodMs = row.getUInt32(T::kInt0 + 4);
         out.types.emplace(row.getUInt32(T::kId), std::move(t));
     }
@@ -54,6 +71,19 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
 const LiquidTypes::Type& LiquidTypes::find(std::uint32_t id) const {
     auto it = types.find(id);
     return it != types.end() ? it->second : kDefaultWater;
+}
+
+float liquidDepthCoord(std::uint32_t table, std::uint8_t depth) {
+    return std::min(1.0f, static_cast<float>(depth) / (table == 0 ? 42.0f : 255.0f));
+}
+
+glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, bool ocean) {
+    constexpr int kRows = 64;
+    const glm::vec4 c = close + (far - close) * (static_cast<float>(row) / kRows);
+    // orig: the ocean's last row goes through RGB -> HSV, V * 0.9 (0x00A02A34), back to RGB, and
+    // C3Vector -> CImVector (0x9851A0) sets alpha 0xFF.
+    if (ocean && row == kRows - 1) return {glm::vec3(c) * 0.9f, 1.0f};
+    return c;
 }
 
 struct LiquidRenderer::Vertex {
@@ -82,7 +112,7 @@ struct LiquidRenderer::Mesh {
         std::uint32_t firstIndex = 0, indexCount = 0;
     };
     glm::dvec3 origin{0.0};
-    bool wmo = false;        // drawn as WMO water (see liquid.frag)
+    bool wmo = false;        // a WMO group's liquid: removeWmo(), and drawn indoors too
     std::uint32_t owner = 0; // tile (ty * 64 + tx) for ADT meshes, WMO uniqueId for WMO meshes
     gx::Buffer vertices, indices;
     std::vector<Draw> draws;
@@ -283,7 +313,7 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
     PushConstants pc{};
     for (const auto& mesh : m_meshes) {
         if (!mesh->wmo && !outdoor) continue;
-        pc.offset = glm::vec4(glm::vec3(mesh->origin - camera.position), 0.0f);
+        pc.offset = glm::vec4(glm::vec3(mesh->origin - camera.position), 1.0f);
         cmd.bindVertexBuffers(0, {mesh->vertices.handle()}, {0});
         cmd.bindIndexBuffer(mesh->indices.handle(), 0, vk::IndexType::eUint32);
         for (const auto& d : mesh->draws) {
@@ -294,9 +324,12 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
             const auto frameIndex = std::min<std::size_t>(
                 static_cast<std::size_t>(std::max(0.0, std::nearbyint(anim.frames.size() * phase - 0.5))),
                 anim.frames.size() - 1);
-            const bool ocean = type.kind == LiquidTypes::Kind::Ocean;
-            const bool coloured = type.kind == LiquidTypes::Kind::Water || ocean;
-            pc.params = glm::ivec4(static_cast<int>(anim.frames[frameIndex]), coloured ? 1 : 0, mesh->wmo ? 1 : 0, 0);
+            // orig: the ramps read DayNight +0x10C..+0x118 (bands 14..17) and +0x140..+0x14C (LightParams
+            // alphas); the WMO ramp uses the river's far colour and alphas (0x8A2AC0).
+            const bool ocean = type.ramp == LiquidTypes::Ramp::Ocean;
+            pc.offset.w = type.depthScale;
+            pc.params = glm::ivec4(static_cast<int>(anim.frames[frameIndex]), static_cast<int>(type.ramp),
+                                   static_cast<int>(type.depthTable), 0);
             pc.close = glm::vec4(light.color(ocean ? LightColor::OceanClose : LightColor::RiverClose),
                                  light.waterAlpha[ocean ? 2 : 0]);
             pc.far = glm::vec4(light.color(ocean ? LightColor::OceanFar : LightColor::RiverFar),

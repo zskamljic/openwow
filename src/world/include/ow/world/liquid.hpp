@@ -5,9 +5,10 @@
 // CMaterialMagma (docs/re/liquids.md).
 //
 // Per ADT tile or placed WMO group: one mesh with positions relative to its origin and one draw
-// per liquid type. Water is coloured by the zone light's river/ocean
-// close/far colours and LightParams' shallow/deep alpha, blended by the per-vertex depth;
-// magma and slime are their texture only. Textures are LiquidType's animated "%d" sequence.
+// per liquid type. Water follows the client's psLiquidWater: the animated ripple texture (its alpha is
+// the opacity) plus a procedural depth ramp built from the zone light's river/ocean close/far colours and
+// LightParams' shallow/deep alpha (see liquidRampRow). Magma and slime are their texture only.
+// Textures are LiquidType's animated "%d" sequence.
 
 #include "ow/formats/adt.hpp"
 #include "ow/formats/wmo.hpp"
@@ -42,11 +43,16 @@ namespace ow::world {
 // LiquidType.dbc, the parts we use.
 struct LiquidTypes {
     enum class Kind : std::uint8_t { Water = 0, Ocean = 1, Magma = 2, Slime = 3 };
+    // The procedural texture named by texture 1 (built by 0x8A2E20); None for magma and slime.
+    enum class Ramp : std::uint8_t { None = 0, River = 1, Ocean = 2, Wmo = 3 };
     struct Type {
         Kind kind = Kind::Water;
+        Ramp ramp = Ramp::River;
         std::string texture;           // printf pattern, e.g. XTextures\river\lake_a.%d.blp
         float textureScale = 1.0f;     // float 0
         float textureRotation = 0.0f;  // float 1 (degrees)
+        float depthScale = 1.0f;       // float 2: the ramp's texture matrix scales v by it
+        std::uint32_t depthTable = 0;  // int 0: liquidDepthCoord's table
         std::uint32_t periodMs = 1250; // int 1: one pass through the animation frames
     };
     std::unordered_map<std::uint32_t, Type> types;
@@ -55,6 +61,17 @@ struct LiquidTypes {
     // The client falls back to water for unknown types ("Liquid type [%d] not found").
     const Type& find(std::uint32_t id) const;
 };
+
+// The depth ramp's v coordinate for a vertex's depth byte (MH2O depth, MLIQ data byte 0). Table 0
+// saturates at 42, table 1 at 255.
+// orig: tables built by 0x79E3C0, picked by LiquidType int 0 in Liquid_GetDepthTable @ 0x79B870
+float liquidDepthCoord(std::uint32_t table, std::uint8_t depth);
+
+// Row `row` (0..63) of the procedural river/ocean depth texture, from the close colour and shallow alpha
+// (`close`) towards the far colour and deep alpha (`far`): row y = close + (far - close) * y / 64. The
+// ocean ramp's last row is 10% darker and opaque. liquid.frag computes the same thing.
+// orig: proceduralRiverDepthTex / proceduralOceanDepthTex fill @ 0x8A2BF0 (docs/re/liquids.md)
+glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, bool ocean);
 
 class LiquidRenderer {
 public:

@@ -38,37 +38,68 @@ at 0xA594B8: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0.
   - 14: LiquidMaterial
   - 15..20: textures. `"%d"` is the 1-based animation frame. Most have 30 frames; `fast_a` has 16.
   - 23..40: floats. 0 = texture scale, 1 = texture rotation.
-  - 41..44: ints. 1 = animation period in ms (1250 for water).
+  - 23..40: float 2 = the depth ramp's v scale (1 for water).
+  - 41..44: ints. 0 = depth table (see Rendering), 1 = animation period in ms (1250 for water).
 - **LiquidMaterial:** `{id, vertexFormat, flags}`. Material 1 → format 0 (water), 2 → format 1
   (magma and slime).
 - **Unknown types:** the client falls back to water ("Liquid type [%d] not found, defaulting to water!").
 
 ## Rendering
 
-- `Liquid::CMaterialWater` (vtable 0xA59544, render 0x8A5590) uses `vsLiquidWater` and
-  `psLiquidWater`. They are ARB text in the MPQs:
-  - **Vertex colour:** `(ambient + sat(n·l) * direct) * vertexColour`, with a specular term in
-    the secondary colour.
-  - **Pixel colour:** `tex0 * colour + tex1.rgb + (spec + 0.25) * tex1.a * tex1.rgb`.
-  - **Pixel alpha:** `colour.a * tex0.a`.
-  - `tex0` is the animated texture: RGB near black, with the ripple pattern in **alpha**.
-    `tex1` is a procedural texture ("proceduralRiverDepthTex").
-- **Animation frame** (0x8A1D60): `round(frames * (timeMs % period) / period - 0.5)`.
-- **Zone light:** close and far colours come from LightIntBand 14/15 (ocean) and 16/17 (river).
-  Shallow and deep alpha come from LightParams (river 0.5/1.0, ocean 0.75/1.0 for Azeroth's default).
+`Liquid::CMaterialWater` (vtable 0xA59544, render 0x8A5590) draws water and ocean with `vsLiquidWater` and
+`psLiquidWater`, which are ARB text in the MPQs (`shaders\vertex\arbvp1_cg12\`, `shaders\pixel\arbfp1\`).
+openwow: `liquid.vert` / `liquid.frag`. Reverse-engineered in T-0098.
 
-**Our approximation, not yet reverse-engineered:**
-- The colour is the close/far colour blended by `depth / 32`.
-- Alpha is `mix(veil × waterAlpha, 1, ripple)`, where `ripple = sat(tex.a × 1.6)`.
-- Ripples are tinted toward a pale sun colour, standing in for the reflection/specular term.
-- One texture repeat per 4 cells.
+**Textures.** LiquidType texture 1 (the procedural depth ramp) goes to stage 0x15 = `tex0`, through the matrix
+`diag(1, float 2)`. Texture 0 (the animated ripple, `"%d"` frames) goes to stage 0x16 = `tex1`, through
+`rotation(float 1) * scale(float 0)`. Blend mode 2 (alpha).
 
-Compared side by side with the original at Crystal Lake (-9400, -180) at 07:18
-(`.re-cache/screenshots/compare-crystal-lake-water.png`), the ripple size, density and
-see-through gaps match. Still to reverse-engineer:
-- the depth → colour/alpha mapping and the procedural `tex1` (CChunkGeomFactory);
-- the texture matrix base;
-- magma's and slime's own materials (CMaterialMagma).
+**Pixel program** (exact):
+
+    rgb = primary.rgb * tex0.rgb + tex1.rgb + tex1.a * (secondary.rgb + 0.25)
+    a   = primary.a * tex0.a
+
+- `primary` = `(ambient + diffuse * sat(n·l)) * vertexColour` (+ up to 3 point lights; the program variant is
+  picked by count). Terrain water's vertex colour is white and its normal (0, 0, 1) (0x7CE390), so primary.a = 1
+  and **the opacity is the ramp's alpha**, i.e. LightParams' shallow → deep alpha by depth.
+- `secondary` = Blinn-Phong specular, `pow(max(n·h, 0), 6) * specularColour`. Constants from 0x8A38B0: c33[3].rgb
+  is the light block's +0x6C..+0x74 (assumed to be the Sun band like the terrain's c27, not checked), w =
+  `kSkyShapeA` (6.0, 0x9E8CF8).
+- The ripple textures are nearly black in RGB with the pattern in alpha (lake_a alpha median 0.20), so the ripple
+  shows as `tex1.a * (spec + 0.25)`: white flecks on the depth colour.
+
+**Depth → ramp coordinate.** Each vertex stores `(0, table[depthByte])`. `Liquid_GetDepthTable` (0x79B870) picks
+`g_liquidDepthTables[LiquidType int 0]` (0xADFBB4), built at startup by 0x79E3C0:
+table 0 = `min(1, d / 42)` (Water, Slow/Fast Water and the other river types), table 1 = `min(1, d / 255)` (Ocean*,
+WMO Water, WMO Ocean, WMO Interior). Magma/slime (vertex format 1) have no table. Note int 0 is this table index
+and int 1 the animation period (1250); an earlier version of this file called int 1 the first int.
+
+**Procedural ramps** (0x8A2E20 creates three 8 × 64 textures; LiquidType texture 1 names them):
+- `proceduralRiverDepthTex` / `proceduralOceanDepthTex` (fill 0x8A2BF0): row `y = close + (far - close) * y / 64`
+  in RGB and alpha (8.8 fixed point), so the last row stops one step short of `far`. River: DayNight +0x114/+0x118
+  (LightIntBand 16/17) and alphas +0x140/+0x144; ocean: +0x10C/+0x110 (bands 14/15) and +0x148/+0x14C. DayNight
+  colours are at `+0xD4 + 4 * band` (defaults written by 0x7F3230). **The ocean's last row** goes RGB → HSV,
+  V × 0.9 (0xA02A34), back to RGB (= RGB × 0.9), with alpha forced to 0xFF (0x9851A0), so deep ocean is opaque.
+- `proceduralWmoWaterTex` (fill 0x8A2AC0): left 4 columns = the river far colour (+0x118), right 4 = white, alpha
+  from the river shallow to deep alpha by row. Which u the WMO vertices use (0x7A7B00's `param_7`, passed in by
+  0x7A7CC0's caller) is not traced; openwow uses the coloured half.
+- The ramps are re-filled when the light changes; openwow evaluates the same rows in the shader from push
+  constants (`ow::world::liquidRampRow`, `ramp()` in liquid.frag) with linear filtering, clamped at the edges
+  (the sampler state of the procedural textures was not checked).
+
+**Animation frame** (0x8A1D60): `round(frames * (timeMs % period) / period - 0.5)`.
+**UVs:** ADT water `position * 0.06` per yard (0xA40410, one repeat per 4 cells), magma/slime `s16 * 3 / 256`
+(0xA40414), then the texture matrix.
+
+Compared with the original at Crystal Lake (-9400, -180, 07:18) and in the Stormwind canals (-8740, 740, 08:20),
+`.re-cache/screenshots/compare-crystal-lake-water.png` / `compare-stormwind-canal.png` (top = original): opacity,
+ripple flecks and the deep/shallow look match; ours is slightly bluer, like the rest of the scene (T-0042).
+
+**Still open:**
+- `CMaterialMagma` (magma/slime): openwow draws the texture lit and opaque.
+- The MCLQ path (0x7C5690), interior water type 17 with the group's light, and portal clipping of 0x80 WMO cells
+  (T-0051).
+- Point lights in the vertex program; the specular colour's source (+0x6C).
 
 ## WMO liquids (MLIQ)
 
@@ -101,12 +132,11 @@ group's light instead of the zone's.
 **openwow:** `formats::wmoLiquidType` is 0x82E0 + 0x7310 + 0x8D80. `LiquidRenderer::addWmoLiquid` builds one
 mesh per placed group with the WMO's transform. Approximations:
 - 0x80 cells are drawn whole, not portal-clipped.
-- WMO water is drawn opaque in the far (deep) colour with faint ripples (`liquid.frag`, `params.z`), since the
-  depth table isn't RE'd; `data[0]` still goes into the vertex. In the Stormwind canals it is 86 on every wet
-  vertex.
+- WMO water uses the WMO ramp like the client (above): `data[0]` through depth table 1. In the Stormwind canals it
+  is 86 on every wet vertex, so v = 0.34 and the alpha is about 0.67.
 - Interior water keeps type 13 and the zone's river colours (no switch to 17, no group light).
-- Water UVs are 0.12 per yard, half the client's 0.24 base: the client's own scale looked too fine without its
-  texture matrix (still to be RE'd, T-0047).
+- Water UVs are 0.12 per yard, half the client's 0.24 base, which looked too fine; the texture matrix is the same
+  as for ADT water (rotation and scale from LiquidType), so this difference is still unexplained.
 
 Compared with the original in the Stormwind canals (-8740, 740, eye at 109.7, facing south, 08:20;
 `.re-cache/screenshots/compare-stormwind-canal.png`): the canal outlines, docks and opacity match, and so do the
