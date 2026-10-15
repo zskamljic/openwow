@@ -21,7 +21,9 @@ int usage() {
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
-        "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]");
+        "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]\n"
+        "               [--bootstrap]\n"
+        "one of --map, --login or --bootstrap is required (--bootstrap draws the gx test triangle, no client data)");
     return 2;
 }
 
@@ -49,6 +51,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         }
     } else if (a == "--stats")
         o.stats = true;
+    else if (a == "--bootstrap") // the gx test triangle, no map
+        o.bootstrap = true;
     else if (a == "-v")
         log::setLevel(log::Level::Debug);
     else

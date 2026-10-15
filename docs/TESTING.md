@@ -53,8 +53,11 @@ tools/server.sh testing off                       # Warden and playerbots back o
 ## Native client (openwow)
 
 ```sh
-build/debug/src/app/openwow                                   # window; Esc quits
-build/debug/src/app/openwow --frames 120 --screenshot out.ppm # automation: save frame 120 and exit
+build/debug/src/app/openwow                                   # no flags: prints the usage and exits 2
+build/debug/src/app/openwow --bootstrap                       # no client data: the gx test triangle
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quits
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm
+                                                              # automation: save frame 120 and exit
 magick out.ppm out.png                                        # PNG for viewing (ImageMagick is installed)
 build/release/src/app/openwow --map Azeroth --pos X Y Z --novsync --no-validate --stats --frames 600
                                                               # frame time avg/p50/p99/max at exit

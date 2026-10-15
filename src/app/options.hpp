@@ -28,6 +28,9 @@ struct Options {
     float groundDistance = 70.0f;
     bool specular = true; // the original's `specular` CVar; --no-specular = `specular 0`
     bool stats = false;
+    // --bootstrap: the developer smoke test (the gx test triangle) when no map is loaded. Without
+    // --map/--login/--bootstrap there is nothing to play, so the app explains that and exits.
+    bool bootstrap = false;
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;
     std::optional<world::CharacterAppearance> character; // --character: preview a character

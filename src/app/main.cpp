@@ -1,11 +1,13 @@
 // openwow — the client executable.
 //
 //   openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
-//           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]]
+//           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]] [--bootstrap]
 //
-// Without --map: the bootstrap test scene. With --map: renders that map's terrain around the
-// given world position (WoW coordinates: x north, y west, z up; yaw 0 = north, like the
-// server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
+// Without --map, --login or --bootstrap there is nothing to play: the app prints what the flags
+// are and exits. --bootstrap draws the gx test triangle (no client data needed). With --map:
+// renders that map's terrain around the given world position (WoW coordinates: x north, y west,
+// z up; yaw 0 = north, like the server's orientation). Fly with WASD/QE, look with the right mouse
+// button, Shift = fast.
 // With --login: logs in to a server (default 127.0.0.1:3724), enters the world with the
 // character (--char NAME, default the first) and plays it: our movement goes to the server and
 // every unit and player around is drawn where the server says it is.
@@ -173,6 +175,13 @@ int main(int argc, char** argv) {
         return ow::app::usage();
     }
     ow::app::Options o = std::move(*parsed);
+
+    // Nothing to play: say what the flags are instead of rendering a test triangle nobody asked for.
+    if (o.mapName.empty() && !o.login && !o.bootstrap) {
+        ow::log::error("nothing to play: pass --map NAME [--pos X Y Z] to explore a map, "
+                       "--login USER:PASS to play online, or --bootstrap for the gx test triangle");
+        return ow::app::usage();
+    }
 
     ow::vfs::FileSystem fs;
     const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the scene
