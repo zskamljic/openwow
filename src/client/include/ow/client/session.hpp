@@ -50,6 +50,8 @@ struct Teleport {
     bool newMap = false;
 };
 
+class Logon;
+
 class Session {
 public:
     // Blocks until we are in the world (SMSG_LOGIN_VERIFY_WORLD) or something fails: connect(), then
@@ -116,6 +118,8 @@ public:
     void setPacketObserver(PacketObserver observer) { m_observer = std::move(observer); }
 
 private:
+    friend class Logon; // creates a Session from a completed logon (logon.cpp)
+
     explicit Session(std::chrono::milliseconds timeout) : m_timeout(timeout) {}
     std::expected<net::WorldPacket, std::string> receiveUntil(std::uint32_t opcode,
                                                               std::vector<net::WorldPacket>* others = nullptr);

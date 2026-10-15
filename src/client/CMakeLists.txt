@@ -1,4 +1,5 @@
 add_library(ow_client STATIC
+    src/logon.cpp
     src/movement_sender.cpp
     src/session.cpp)
 add_library(ow::client ALIAS ow_client)

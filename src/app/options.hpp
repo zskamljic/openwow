@@ -28,9 +28,12 @@ struct Options {
     float groundDistance = 70.0f;
     bool specular = true; // the original's `specular` CVar; --no-specular = `specular 0`
     bool stats = false;
-    // --bootstrap: the developer smoke test (the gx test triangle) when no map is loaded. Without
-    // --map/--login/--bootstrap there is nothing to play, so the app explains that and exits.
+    // --bootstrap: the developer smoke test (the gx test triangle) when no map is loaded.
     bool bootstrap = false;
+    // --ui-step N: run N steps of the front end (login, realm, character) on its own and then hold
+    // the frame, for scripted captures. 0 (the default) drives it from the keyboard and mouse, and
+    // --map/--login/--bootstrap skip the front end altogether.
+    int uiStep = 0;
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;
     std::optional<world::CharacterAppearance> character; // --character: preview a character
@@ -44,6 +47,9 @@ struct Options {
     std::optional<client::LoginOptions> login;           // --login: play online
 
     bool online() const { return login.has_value(); }
+    // The glue screens (screens.hpp): what a bare `openwow` shows. --map, --login and --bootstrap
+    // bypass them, and --ui-step forces them for scripted captures.
+    bool frontEnd() const { return uiStep > 0 || (mapName.empty() && !login && !bootstrap); }
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.

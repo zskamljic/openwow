@@ -338,6 +338,9 @@ struct ChatProfanity {
 };
 
 /// ChrClasses.dbc — 10 records, 60 fields, 240 bytes/record.
+/// NB: kNameFemale/kNameMale are **zero in the 3.3.5a data** (every language slot empty); kName is the
+/// only string the client can use. Same for ChrRaces below. Found while drawing the front end (T-0117);
+/// read kName and ignore the gendered ones.
 struct ChrClasses {
     static constexpr const char* kDbcFile = "ChrClasses.dbc";
     static constexpr const char* kDbcName = "ChrClasses.dbc";

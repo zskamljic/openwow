@@ -30,6 +30,11 @@ openwow_fetch(stormlib https://github.com/ladislav-zezula/StormLib.git v9.31)
 # --- SDL3: window, input, audio device (system) -----------------------------
 find_package(SDL3 REQUIRED CONFIG)
 
+# --- FreeType: TrueType rasterising for the UI's fonts (system) -------------
+# The original client has its own rasteriser (docs/re/ui.md); we use FreeType, the way the plan in
+# Dependencies.cmake's policy lists it, and read the same Fonts\*.TTF files from the archives.
+find_package(Freetype REQUIRED)
+
 # --- Vulkan: headers incl. Vulkan-Hpp RAII wrappers (loader is dlopen'ed at runtime)
 openwow_fetch(vulkan_headers https://github.com/KhronosGroup/Vulkan-Headers.git vulkan-sdk-1.4.357.0)
 

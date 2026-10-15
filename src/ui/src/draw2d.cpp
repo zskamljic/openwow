@@ -1,0 +1,288 @@
+#include "ow/ui/draw2d.hpp"
+
+#include "ow/core/log.hpp"
+#include "ow/gx/device.hpp"
+#include "ow/gx/pipelines.hpp"
+
+#include "shaders/ui_frag.hpp"
+#include "shaders/ui_vert.hpp"
+
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <format>
+
+namespace ow::ui {
+namespace {
+
+// The atlas and the per-frame vertex buffers: one frame of the glue screens is a few hundred
+// glyphs, so 4096 quads is a hard ceiling we never reach (extra draws are dropped, not corrupt).
+constexpr std::uint32_t kAtlasSize = 512;
+constexpr std::uint32_t kGlyphPadding = 1;
+constexpr std::size_t kMaxVertices = 4096 * 6;
+
+// FreeType handles, wrapped so no path leaks them (docs/STYLE.md: no naked resources).
+struct FtLibrary {
+    FT_Library handle = nullptr;
+    FtLibrary() { FT_Init_FreeType(&handle); }
+    ~FtLibrary() {
+        if (handle) FT_Done_FreeType(handle);
+    }
+    FtLibrary(const FtLibrary&) = delete;
+    FtLibrary& operator=(const FtLibrary&) = delete;
+};
+
+struct FtFace {
+    FT_Face handle = nullptr;
+    FtFace() = default;
+    ~FtFace() {
+        if (handle) FT_Done_Face(handle);
+    }
+    FtFace(const FtFace&) = delete;
+    FtFace& operator=(const FtFace&) = delete;
+};
+
+} // namespace
+
+std::uint32_t Draw2d::pack(glm::vec4 color) {
+    const auto byte = [](float v) {
+        return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+    };
+    return byte(color.r) | byte(color.g) << 8 | byte(color.b) << 16 | byte(color.a) << 24;
+}
+
+float Font::width(std::string_view text, float scale) const {
+    float total = 0.0f;
+    for (const char c : text) {
+        if (static_cast<unsigned char>(c) >= m_glyphs.size()) continue;
+        total += m_glyphs[static_cast<unsigned char>(c)].advance;
+    }
+    return total * scale;
+}
+
+std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Device& device,
+                                                                   vk::Format colorFormat) try {
+    std::unique_ptr<Draw2d> draw(new Draw2d());
+    draw->m_width = draw->m_height = kAtlasSize;
+    draw->m_pixels.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize, 0);
+    draw->m_pixels[0] = 0xFF; // the opaque texel solid rects sample
+    draw->m_penX = 1;
+    draw->m_rowHeight = 1;
+
+    auto atlas = gx::Image::create(device, {.format = vk::Format::eR8Unorm, .width = kAtlasSize, .height = kAtlasSize});
+    if (!atlas) return std::unexpected("draw2d: atlas: " + atlas.error());
+    draw->m_atlas = std::move(*atlas);
+
+    const auto& dev = device.device();
+    draw->m_sampler =
+        vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
+                                                     .minFilter = vk::Filter::eLinear,
+                                                     .mipmapMode = vk::SamplerMipmapMode::eNearest,
+                                                     .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+                                                     .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+                                                     .addressModeW = vk::SamplerAddressMode::eClampToEdge});
+    const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, 1,
+                                                 vk::ShaderStageFlagBits::eFragment};
+    draw->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
+    const vk::DescriptorPoolSize size{vk::DescriptorType::eCombinedImageSampler, 1};
+    draw->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                  .maxSets = 1,
+                                                  .poolSizeCount = 1,
+                                                  .pPoolSizes = &size});
+    const vk::DescriptorSetLayout layout = *draw->m_setLayout;
+    draw->m_set = std::move(vk::raii::DescriptorSets(
+        dev, {.descriptorPool = *draw->m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
+    const vk::DescriptorImageInfo info{*draw->m_sampler, draw->m_atlas.view(), vk::ImageLayout::eShaderReadOnlyOptimal};
+    dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *draw->m_set,
+                                                    .dstBinding = 0,
+                                                    .descriptorCount = 1,
+                                                    .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                                                    .pImageInfo = &info},
+                             {});
+
+    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex, .size = sizeof(PushConstants)};
+    draw->m_layout = vk::raii::PipelineLayout(
+        dev, {.setLayoutCount = 1, .pSetLayouts = &layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push});
+    const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
+    const std::array attributes = {
+        vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, position)},
+        vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{2, 0, vk::Format::eR8G8B8A8Unorm, offsetof(Vertex, color)},
+    };
+    // With the scene's depth attachment but no depth test or write: the overlay always wins.
+    draw->m_pipeline = gx::createMeshPipeline(dev, {.vertexShader = kUiVert,
+                                                    .fragmentShader = kUiFrag,
+                                                    .bindings = bindings,
+                                                    .attributes = attributes,
+                                                    .layout = *draw->m_layout,
+                                                    .colorFormat = colorFormat,
+                                                    .depthFormat = gx::Renderer::kDepthFormat,
+                                                    .blend = gx::BlendKind::Alpha,
+                                                    .depthTest = false});
+    for (auto& buffer : draw->m_buffers) {
+        auto created =
+            gx::Buffer::create(device, kMaxVertices * sizeof(Vertex), vk::BufferUsageFlagBits::eVertexBuffer, true);
+        if (!created) return std::unexpected("draw2d: vertex buffer: " + created.error());
+        buffer = std::move(*created);
+    }
+    return draw;
+} catch (const vk::SystemError& e) {
+    return std::unexpected(std::format("draw2d: {}", e.what()));
+}
+
+bool Draw2d::packGlyph(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY) {
+    const std::uint32_t paddedW = w + kGlyphPadding, paddedH = h + kGlyphPadding;
+    if (m_penX + paddedW > m_width) { // next shelf
+        m_penX = 0;
+        m_penY += m_rowHeight;
+        m_rowHeight = 0;
+    }
+    if (m_penY + paddedH > m_height) return false;
+    outX = m_penX;
+    outY = m_penY;
+    m_penX += paddedW;
+    m_rowHeight = std::max(m_rowHeight, paddedH);
+    return true;
+}
+
+std::expected<Font, std::string> Draw2d::addFont(std::span<const std::byte> ttf, float pixelSize) {
+    if (m_built) return std::unexpected("draw2d: the atlas is already built");
+    if (ttf.empty()) return std::unexpected("draw2d: the font file is empty");
+    FtLibrary library;
+    if (!library.handle) return std::unexpected("draw2d: FT_Init_FreeType failed");
+    FtFace face;
+    if (FT_New_Memory_Face(library.handle, reinterpret_cast<const FT_Byte*>(ttf.data()),
+                           static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0)
+        return std::unexpected("draw2d: FreeType cannot read the font");
+    if (FT_Set_Pixel_Sizes(face.handle, 0, static_cast<FT_UInt>(std::lround(pixelSize))) != 0)
+        return std::unexpected("draw2d: FreeType cannot set the pixel size");
+
+    Font font;
+    font.m_pixelSize = pixelSize;
+    font.m_ascent = static_cast<float>(face.handle->size->metrics.ascender) / 64.0f;
+    font.m_lineHeight = static_cast<float>(face.handle->size->metrics.height) / 64.0f;
+    for (std::uint32_t c = 32; c < font.m_glyphs.size(); ++c) {
+        if (FT_Load_Char(face.handle, c, FT_LOAD_RENDER) != 0) continue;
+        const FT_GlyphSlot slot = face.handle->glyph;
+        Font::Glyph& glyph = font.m_glyphs[c];
+        glyph.advance = static_cast<float>(slot->advance.x) / 64.0f;
+        if (slot->bitmap.pixel_mode != FT_PIXEL_MODE_GRAY || slot->bitmap.width == 0 || slot->bitmap.rows == 0)
+            continue;
+        std::uint32_t x = 0, y = 0;
+        if (!packGlyph(slot->bitmap.width, slot->bitmap.rows, x, y)) {
+            m_overflowed = true;
+            return std::unexpected(
+                std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, m_width, m_height));
+        }
+        for (std::uint32_t row = 0; row < slot->bitmap.rows; ++row) {
+            std::memcpy(m_pixels.data() + (y + row) * m_width + x, slot->bitmap.buffer + row * slot->bitmap.pitch,
+                        slot->bitmap.width);
+        }
+        glyph.x = static_cast<float>(slot->bitmap_left);
+        glyph.y = -static_cast<float>(slot->bitmap_top); // the pen sits on the baseline
+        glyph.w = static_cast<float>(slot->bitmap.width);
+        glyph.h = static_cast<float>(slot->bitmap.rows);
+        glyph.u = static_cast<float>(x) / static_cast<float>(m_width);
+        glyph.v = static_cast<float>(y) / static_cast<float>(m_height);
+        glyph.uw = glyph.w / static_cast<float>(m_width);
+        glyph.vh = glyph.h / static_cast<float>(m_height);
+    }
+    return font;
+}
+
+std::expected<void, std::string> Draw2d::build(gx::Uploader& uploader) {
+    if (m_built) return {};
+    const gx::Uploader::Region region{.offset = 0, .size = m_pixels.size()};
+    uploader.upload(m_atlas, m_pixels, std::span(&region, 1));
+    uploader.flush();
+    if (!uploader.ok()) return std::unexpected("draw2d: atlas upload: " + uploader.error());
+    m_built = true;
+    return {};
+}
+
+void Draw2d::release(const gx::Device& device) {
+    m_built = false;
+    if (!m_atlas) return;            // never built
+    device.retire(std::move(m_set)); // refers to the pool and the layout: first
+    device.retire(std::move(m_pool));
+    device.retire(std::move(m_pipeline)); // refers to the layout
+    device.retire(std::move(m_layout));
+    device.retire(std::move(m_setLayout));
+    device.retire(std::move(m_sampler));
+    for (auto& buffer : m_buffers) device.retire(std::move(buffer));
+    device.retire(std::move(m_atlas));
+}
+
+void Draw2d::begin(const gx::FrameContext& frame) {
+    m_frame = &frame;
+    m_vertices.clear();
+}
+
+void Draw2d::rect(Rect r, glm::vec4 color) {
+    // A zero-size UV rect samples one texel everywhere: the opaque texel at (0,0) of the atlas.
+    quad(r.x, r.y, r.w, r.h, 0.5f / static_cast<float>(m_width), 0.5f / static_cast<float>(m_height), 0.0f, 0.0f,
+         pack(color));
+}
+
+void Draw2d::border(Rect r, float thickness, glm::vec4 color) {
+    rect({r.x, r.y, r.w, thickness}, color);
+    rect({r.x, r.y + r.h - thickness, r.w, thickness}, color);
+    rect({r.x, r.y + thickness, thickness, r.h - 2 * thickness}, color);
+    rect({r.x + r.w - thickness, r.y + thickness, thickness, r.h - 2 * thickness}, color);
+}
+
+void Draw2d::text(const Font& font, float x, float y, std::string_view text, glm::vec4 color, float scale) {
+    const std::uint32_t packed = pack(color);
+    const float baseline = y + font.m_ascent * scale;
+    for (const char c : text) {
+        const auto index = static_cast<unsigned char>(c);
+        if (index >= font.m_glyphs.size()) continue;
+        const Font::Glyph& glyph = font.m_glyphs[index];
+        if (glyph.w > 0.0f) {
+            quad(x + glyph.x * scale, baseline + glyph.y * scale, glyph.w * scale, glyph.h * scale, glyph.u, glyph.v,
+                 glyph.uw, glyph.vh, packed);
+        }
+        x += glyph.advance * scale;
+    }
+}
+
+void Draw2d::centred(const Font& font, Rect box, std::string_view text, glm::vec4 color, float scale) {
+    const float x = box.x + (box.w - font.width(text, scale)) * 0.5f;
+    const float y = box.y + (box.h - font.lineHeight() * scale) * 0.5f;
+    this->text(font, x, y, text, color, scale);
+}
+
+void Draw2d::quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color) {
+    if (m_vertices.size() + 6 > kMaxVertices) {
+        if (!m_overflowed) log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        m_overflowed = true;
+        return;
+    }
+    const Vertex a{{x, y}, {u, v}, color};
+    const Vertex b{{x + w, y}, {u + uw, v}, color};
+    const Vertex c{{x + w, y + h}, {u + uw, v + vh}, color};
+    const Vertex d{{x, y + h}, {u, v + vh}, color};
+    for (const Vertex* v4 : {&a, &b, &c, &a, &c, &d}) m_vertices.push_back(*v4);
+}
+
+void Draw2d::end() {
+    if (!m_built || m_frame == nullptr || m_vertices.empty()) return;
+    const gx::FrameContext& frame = *m_frame;
+    auto& buffer = m_buffers[frame.frameSlot];
+    if (buffer.size() < m_vertices.size() * sizeof(Vertex)) return; // create() sizes it; never smaller
+    std::memcpy(buffer.mapped().data(), m_vertices.data(), m_vertices.size() * sizeof(Vertex));
+
+    const auto& cmd = frame.cmd;
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {*m_set}, {});
+    cmd.bindVertexBuffers(0, {buffer.handle()}, {0});
+    const PushConstants push{
+        glm::vec2(static_cast<float>(frame.extent.width), static_cast<float>(frame.extent.height))};
+    cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eVertex, 0, push);
+    cmd.draw(static_cast<std::uint32_t>(m_vertices.size()), 1, 0, 0);
+}
+
+} // namespace ow::ui

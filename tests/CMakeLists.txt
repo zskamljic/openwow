@@ -32,6 +32,7 @@ add_executable(ow_tests
     update_object_test.cpp
     world_session_test.cpp
     look_test.cpp
+    text_field_test.cpp
     ui_test.cpp)
 target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::client ow::formats ow::world ow::app ow::ui ow::lua51 doctest::doctest ZLIB::ZLIB)
 openwow_target_warnings(ow_tests)

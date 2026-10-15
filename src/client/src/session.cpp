@@ -1,9 +1,9 @@
 #include "ow/client/session.hpp"
 
+#include "ow/client/logon.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
-#include "ow/net/auth_client.hpp"
 #include "ow/net/movement.hpp"
 #include "ow/net/update_object.hpp"
 
@@ -71,29 +71,11 @@ std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginO
 }
 
 std::expected<std::unique_ptr<Session>, std::string> Session::connect(const LoginOptions& o) {
-    auto auth = net::AuthClient::login(o.host, o.port, o.user, o.password);
-    if (!auth) return std::unexpected(std::format("logon: {}", auth.error().message));
-    auto realms = auth->requestRealmList();
-    if (!realms) return std::unexpected(std::format("realm list: {}", realms.error().message));
-    if (realms->empty()) return std::unexpected("the realm list is empty");
-    const net::Realm* realm = &realms->front();
-    if (!o.realm.empty()) {
-        const auto it = std::ranges::find(*realms, o.realm, &net::Realm::name);
-        if (it == realms->end()) return std::unexpected(std::format("no realm named '{}'", o.realm));
-        realm = &*it;
-    }
-    log::info("session: realm '{}' at {}", realm->name, realm->address);
-
-    net::WorldSession::Options worldOptions;
-    worldOptions.realmId = realm->id;
-    worldOptions.timeout = o.timeout;
-    worldOptions.capturePath = o.capturePath;
-    auto world = net::WorldSession::connect(realm->address, auth->username(), auth->sessionKey(), worldOptions);
-    if (!world) return std::unexpected(std::format("world: {}", world.error()));
-
-    std::unique_ptr<Session> s(new Session(o.timeout)); // private constructor
-    s->m_world.emplace(std::move(*world));
-    return s;
+    auto logon = Logon::login(o);
+    if (!logon) return std::unexpected(logon.error());
+    const auto index = logon->defaultRealm(o);
+    if (!index) return std::unexpected(index.error());
+    return logon->connectTo(*index, o);
 }
 
 std::expected<std::vector<net::CharacterInfo>, std::string> Session::characters() {

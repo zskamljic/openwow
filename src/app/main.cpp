@@ -1,13 +1,16 @@
 // openwow — the client executable.
 //
+//   openwow [--client DIR]                      # the login, realm and character screens
 //   openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
-//           [--client DIR] [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--radius N] [--time HH:MM]] [--bootstrap]
+//           [--ui-step N] ...
 //
-// Without --map, --login or --bootstrap there is nothing to play: the app prints what the flags
-// are and exits. --bootstrap draws the gx test triangle (no client data needed). With --map:
-// renders that map's terrain around the given world position (WoW coordinates: x north, y west,
-// z up; yaw 0 = north, like the server's orientation). Fly with WASD/QE, look with the right mouse
-// button, Shift = fast.
+// With none of --map, --login or --bootstrap the app shows the glue front end (screens.hpp):
+// log in (--login USER:PASS and --server prefill the fields), pick a realm, pick a character and
+// enter the world. --ui-step N performs N of those steps without input and then holds the screen,
+// so --frames/--screenshot capture each one deterministically.
+// --bootstrap draws the gx test triangle (no client data needed). With --map: renders that map's
+// terrain around the given world position (WoW coordinates: x north, y west, z up; yaw 0 = north,
+// like the server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
 // With --login: logs in to a server (default 127.0.0.1:3724), enters the world with the
 // character (--char NAME, default the first) and plays it: our movement goes to the server and
 // every unit and player around is drawn where the server says it is.
@@ -19,6 +22,7 @@
 #include "online.hpp"
 #include "options.hpp"
 #include "scene.hpp"
+#include "screens.hpp"
 
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
@@ -47,13 +51,10 @@ struct SdlSession {
     ~SdlSession() { SDL_Quit(); }
 };
 
-// Logs in and points the options at what the server decided: the map, the position and the
-// character we play. Done before the window opens, so a bad password fails without one.
-std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::app::Options& o,
-                                                                          const ow::db::Database& db) {
-    auto session = ow::client::Session::login(*o.login);
-    if (!session) return std::unexpected(session.error());
-    const auto& s = **session;
+// Points the options at what the server decided about the character we play: the map, the position
+// and the look. The tail of goOnline, also used after the front end (screens.hpp) logged us in.
+std::expected<void, std::string> applyLogin(ow::app::Options& o, const ow::client::Session& s,
+                                            const ow::db::Database& db) {
     const auto directory = ow::app::mapDirectory(db, s.mapId());
     if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", s.mapId()));
     o.mapName = *directory;
@@ -67,6 +68,15 @@ std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::ap
     }
     o.creatureDisplay.reset();
     o.playerMode = true;
+    return {};
+}
+
+// Logs in and applies it. Done before the window opens, so a bad password fails without one.
+std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::app::Options& o,
+                                                                          const ow::db::Database& db) {
+    auto session = ow::client::Session::login(*o.login);
+    if (!session) return std::unexpected(session.error());
+    if (auto applied = applyLogin(o, **session, db); !applied) return std::unexpected(applied.error());
     return session;
 }
 
@@ -80,18 +90,24 @@ void logFrameTimes(std::vector<float> ms) {
                   sum / static_cast<double>(ms.size()), pct(0.5), pct(0.99), ms.back());
 }
 
-// Window events; false once the user asked to quit (window closed or Escape).
-bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel) {
+// Window events; false once the user asked to quit (window closed, or Escape outside the front
+// end). While the front end is up it owns the keyboard and mouse: Escape means "one screen back".
+bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui) {
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
+        if (e.type == SDL_EVENT_QUIT) {
             running = false;
-        else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+        } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
-        else if (e.type == SDL_EVENT_MOUSE_WHEEL)
+        } else if (ui != nullptr) {
+            if (!ui->handle(e)) running = false;
+        } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
             wheel += e.wheel.y;
+        } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
+            running = false;
+        }
     }
     return running;
 }
@@ -123,13 +139,13 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
     return {};
 }
 
-// Draws the frame (and takes the --screenshot on the last one).
+// Draws the frame: the front end's 2D overlay while it is up, the world otherwise.
 std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::world::Camera& camera,
-                                        const ow::app::Options& o, float t) {
-    if (o.maxFrames && !o.screenshot.empty() && gpu.frameIndex() + 1 == *o.maxFrames)
-        gpu.requestScreenshot(o.screenshot);
+                                        float t, ow::app::FrontEnd* ui) {
     ow::gx::RecordFn record;
-    if (auto* world = scene.world())
+    if (ui != nullptr)
+        record = [ui](const ow::gx::FrameContext& frame) { ui->draw(frame); };
+    else if (auto* world = scene.world())
         record = [world, &camera](const ow::gx::FrameContext& frame) { world->draw(frame, camera); };
     // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
     // (vk::SystemError from anywhere under here) ends the run with a message instead of
@@ -176,21 +192,18 @@ int main(int argc, char** argv) {
     }
     ow::app::Options o = std::move(*parsed);
 
-    // Nothing to play: say what the flags are instead of rendering a test triangle nobody asked for.
-    if (o.mapName.empty() && !o.login && !o.bootstrap) {
-        ow::log::error("nothing to play: pass --map NAME [--pos X Y Z] to explore a map, "
-                       "--login USER:PASS to play online, or --bootstrap for the gx test triangle");
-        return ow::app::usage();
-    }
-
     ow::vfs::FileSystem fs;
     const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the scene
-    if ((o.login || !o.mapName.empty()) && (o.clientDir.empty() || fs.mountClient(o.clientDir) == 0)) {
+    const bool mounted = !o.clientDir.empty() && fs.mountClient(o.clientDir) > 0;
+    if ((o.login || !o.mapName.empty()) && !mounted) {
         ow::log::error("--map and --login need the client data: pass --client or set OPENWOW_CLIENT_DIR");
         return 1;
     }
+    if (o.frontEnd() && !mounted)
+        ow::log::warn("no client data: the screens work, but entering the world will fail "
+                      "(pass --client or set OPENWOW_CLIENT_DIR)");
     std::unique_ptr<ow::client::Session> session;
-    if (o.login) {
+    if (o.login && !o.frontEnd()) {
         auto online = goOnline(o, db);
         if (!online) {
             ow::log::error("{}", online.error());
@@ -223,26 +236,65 @@ int main(int argc, char** argv) {
     ow::app::ObjectPresenter presenter(db);
     if (session && scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
 
+    // The glue front end (screens.hpp): login, realm and character select before the world.
+    std::unique_ptr<ow::app::FrontEnd> ui;
+    if (o.frontEnd()) {
+        auto created = ow::app::FrontEnd::create(window.get(), gpu.device(), gpu.colorFormat(), fs, db, o);
+        if (!created) {
+            ow::log::error("{}", created.error());
+            return 1;
+        }
+        ui = std::move(*created);
+    }
+
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
     auto last = start;
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
-    while (pumpEvents(window.get(), gpu, wheel)) {
+    std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
+    while (pumpEvents(window.get(), gpu, wheel, ui.get())) {
         const auto now = std::chrono::steady_clock::now();
         const Frame f{std::chrono::duration<float>(now - start).count(),
                       std::chrono::duration<float>(now - last).count()};
         last = now;
-        if (o.stats && gpu.frameIndex() >= 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
 
-        auto step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel);
-        if (step) step = render(gpu, scene, o.camera, o, f.t);
+        // The front end keeps the frames (it shows each screen for as long as its step takes) and
+        // hands the session over the moment the character is in the world.
+        if (ui != nullptr) {
+            ui->update();
+            if (ui->finished()) {
+                session = ui->takeSession();
+                ui.reset(); // text input off; the 2D layer's GPU resources are dropped with it
+                if (auto applied = applyLogin(o, *session, db); !applied) {
+                    ow::log::error("{}", applied.error());
+                    return 1;
+                }
+                if (!scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera)) return 1;
+                if (scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
+                ow::log::info("front end: in the world as '{}' on map {}", session->character().name, o.mapName);
+            }
+        }
+
+        // --frames N with --ui-step N: start counting once the steps are done (see FrontEnd::settled).
+        const bool settled = ui == nullptr || ui->settled();
+        if (settled) ++frames;
+        if (o.stats && settled && frames > 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
+
+        if (o.maxFrames && !o.screenshot.empty() && frames == *o.maxFrames) gpu.requestScreenshot(o.screenshot);
+        std::expected<void, std::string> step;
+        if (ui != nullptr) {
+            step = render(gpu, scene, o.camera, f.t, ui.get());
+        } else {
+            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel);
+            if (step) step = render(gpu, scene, o.camera, f.t, nullptr);
+        }
         if (!step) {
             ow::log::error("{}", step.error());
             return 1;
         }
         report.frame(now, scene, session.get(), presenter);
-        if (o.maxFrames && gpu.frameIndex() >= *o.maxFrames) break;
+        if (o.maxFrames && frames >= *o.maxFrames) break;
     }
     if (session) session->logout();
     if (o.stats) logFrameTimes(std::move(frameTimes));

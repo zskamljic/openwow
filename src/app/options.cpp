@@ -15,7 +15,7 @@ int usage() {
         "usage: openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
-        "               [--size WxH] [-v] [--client DIR]\n"
+        "               [--size WxH] [-v] [--client DIR] [--ui-step N]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
@@ -23,7 +23,9 @@ int usage() {
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]]\n"
         "               [--bootstrap]\n"
-        "one of --map, --login or --bootstrap is required (--bootstrap draws the gx test triangle, no client data)");
+        "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
+        "plays the character you pick (--login USER:PASS and --server prefill them; --ui-step N runs N steps\n"
+        "without input for captures). --bootstrap draws the gx test triangle and needs no client data.");
     return 2;
 }
 
@@ -53,6 +55,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.stats = true;
     else if (a == "--bootstrap") // the gx test triangle, no map
         o.bootstrap = true;
+    else if (a == "--ui-step") // run N front-end steps without input, then hold (scripted captures)
+        o.uiStep = args.asInt32();
     else if (a == "-v")
         log::setLevel(log::Level::Debug);
     else
@@ -169,6 +173,7 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
 
     // Report once, after the loop, so the message names the first thing the user got wrong.
     if (args.failed()) return std::unexpected(args.what());
+    if (o.uiStep < 0 || o.uiStep > 3) return std::unexpected("--ui-step must be 0..3 (login, realm, character)");
     if (!o.screenshot.empty() && !o.maxFrames) o.maxFrames = 60;
     if (o.login && o.login->user.empty()) return std::unexpected("--login needs USER:PASSWORD");
     return o;
