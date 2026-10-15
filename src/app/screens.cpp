@@ -132,7 +132,7 @@ std::expected<std::unique_ptr<FrontEnd>, std::string> FrontEnd::create(SDL_Windo
     gx::Uploader uploader(device);
     if (auto built = ui->m_draw->build(uploader); !built) return std::unexpected(built.error());
 
-    if (fs.exists("DBFilesClient\\ChrRaces.dbc")) {
+    if (db.table<db::schema::ChrRaces>()) { // without client data there is nothing to show
         if (auto preview = CharacterPreview::create(device, colorFormat, fs, db))
             ui->m_preview = std::move(*preview);
         else
