@@ -117,6 +117,9 @@ public:
     // and the Blinn-Phong highlight term is applied. On by default; off matches `specular 0`.
     // Tiles already loaded keep the textures they were built with, so set this before loadAround().
     void setSpecular(bool enabled);
+    // False leaves the sky undrawn, so the frame's clear colour shows behind the scene (the front
+    // end's character preview has no map around it).
+    void setSkyVisible(bool visible) { m_skyVisible = visible; }
 
     // Characters and creatures. characters() is null when the character DBCs are missing.
     const CharacterLibrary* characters() const { return m_characters.get(); }
@@ -178,6 +181,7 @@ private:
     std::unique_ptr<CharacterLibrary> m_characters;
     bool m_outdoor = true;  // last frame's indoor culling state (for logging)
     bool m_specular = true; // the client's `specular` CVar (setSpecular)
+    bool m_skyVisible = true;
 
     // Streaming state.
     std::string m_mapDirectory;

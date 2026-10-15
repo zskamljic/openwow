@@ -40,7 +40,9 @@ constexpr vec4 kError{0.95f, 0.36f, 0.30f, 1.0f};
 constexpr vec4 kLocked{0.62f, 0.32f, 0.30f, 1.0f};
 
 constexpr float kRowHeight = 54.0f, kRowGap = 8.0f;
-constexpr std::size_t kFieldCount = 3; // account, password, server
+constexpr float kCharacterMargin = 48.0f; // the character column's distance from the right edge
+constexpr float kTurnPerPixel = 0.01f;    // radians the model turns per pixel dragged
+constexpr std::size_t kFieldCount = 3;    // account, password, server
 
 // The client's Fonts\FRIZQT__.TTF comes from the archives; when there are none (a login screen
 // without client data), any installed sans-serif will do.
@@ -130,6 +132,13 @@ std::expected<std::unique_ptr<FrontEnd>, std::string> FrontEnd::create(SDL_Windo
     gx::Uploader uploader(device);
     if (auto built = ui->m_draw->build(uploader); !built) return std::unexpected(built.error());
 
+    if (fs.exists("DBFilesClient\\ChrRaces.dbc")) {
+        if (auto preview = CharacterPreview::create(device, colorFormat, fs, db))
+            ui->m_preview = std::move(*preview);
+        else
+            log::warn("front end: no character preview: {}", preview.error());
+    }
+
     // What the command line already knows fills the fields in, which is also what makes --ui-step
     // able to drive the screens without a keyboard.
     if (options.login) {
@@ -166,10 +175,15 @@ bool FrontEnd::handle(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_MOTION:
         m_mouseX = e.motion.x;
         m_mouseY = e.motion.y;
+        if (m_dragging && m_preview && (e.motion.state & SDL_BUTTON_LMASK))
+            m_preview->turn(e.motion.xrel * kTurnPerPixel);
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         m_autoBlocked = false; // the user is driving again
-        if (e.button.button == SDL_BUTTON_LEFT) click(e.button.x, e.button.y);
+        if (e.button.button == SDL_BUTTON_LEFT) click(e.button.x, e.button.y, e.button.clicks);
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (e.button.button == SDL_BUTTON_LEFT) m_dragging = false;
         return true;
     case SDL_EVENT_TEXT_INPUT:
         m_autoBlocked = false;
@@ -275,7 +289,7 @@ void FrontEnd::collectWork() {
         break;
     case Screen::Realms:
         m_screen = Screen::Characters;
-        m_charIndex = 0;
+        m_charIndex = namedCharacter().value_or(0); // --char preselects, like the client's last-played
         log::info("front end: {} character(s) on the realm", m_characters.size());
         for (const net::CharacterInfo& c : m_characters)
             log::info("front end:   '{}' level {} {} {}, area {}", c.name, c.level, raceName(c.race, c.gender),
@@ -287,6 +301,14 @@ void FrontEnd::collectWork() {
         break;
     case Screen::Done: break;
     }
+}
+
+std::optional<std::size_t> FrontEnd::namedCharacter() const {
+    if (m_loginOptions.character.empty()) return std::nullopt;
+    const auto it = std::ranges::find_if(
+        m_characters, [&](const net::CharacterInfo& c) { return core::iequals(c.name, m_loginOptions.character); });
+    if (it == m_characters.end()) return std::nullopt;
+    return static_cast<std::size_t>(std::distance(m_characters.begin(), it));
 }
 
 void FrontEnd::update() {
@@ -318,16 +340,14 @@ void FrontEnd::update() {
         }
         std::size_t index = 0;
         if (!m_loginOptions.character.empty()) {
-            const auto it = std::ranges::find_if(m_characters, [&](const net::CharacterInfo& c) {
-                return core::iequals(c.name, m_loginOptions.character);
-            });
-            if (it == m_characters.end()) {
+            const auto named = namedCharacter();
+            if (!named) {
                 m_message = std::format("no character named '{}'", m_loginOptions.character);
                 m_messageIsError = true;
                 m_autoBlocked = true;
                 break;
             }
-            index = static_cast<std::size_t>(std::distance(m_characters.begin(), it));
+            index = *named;
         }
         if (!pickCharacter(index)) m_autoBlocked = true;
         break;
@@ -431,11 +451,22 @@ FrontEnd::LoginLayout FrontEnd::loginLayout(float w, float h) const {
 }
 
 ui::Rect FrontEnd::rowRect(std::size_t index, float w, float h) const {
+    const float top = h * 0.26f + static_cast<float>(index) * (kRowHeight + kRowGap);
+    if (m_screen == Screen::Characters) { // a column on the right, the model to its left (like the original)
+        const float rowW = std::clamp(w * 0.36f, 300.0f, 520.0f);
+        return {w - rowW - kCharacterMargin, top, rowW, kRowHeight};
+    }
     const float rowW = std::min(660.0f, w - 120.0f);
-    return {(w - rowW) * 0.5f, h * 0.26f + static_cast<float>(index) * (kRowHeight + kRowGap), rowW, kRowHeight};
+    return {(w - rowW) * 0.5f, top, rowW, kRowHeight};
 }
 
-ui::Rect FrontEnd::bottomButton(float w, float h) const { return {(w - 210) * 0.5f, h - 104.0f, 210, 38}; }
+ui::Rect FrontEnd::bottomButton(float w, float h) const {
+    if (m_screen == Screen::Characters) { // under the column of characters
+        const ui::Rect column = rowRect(0, w, h);
+        return {column.x + (column.w - 210) * 0.5f, h - 104.0f, 210, 38};
+    }
+    return {(w - 210) * 0.5f, h - 104.0f, 210, 38};
+}
 
 std::optional<std::size_t> FrontEnd::rowAt(float x, float y, std::size_t count) const {
     for (std::size_t i = 0; i < count; ++i)
@@ -443,7 +474,7 @@ std::optional<std::size_t> FrontEnd::rowAt(float x, float y, std::size_t count) 
     return std::nullopt;
 }
 
-void FrontEnd::click(float x, float y) {
+void FrontEnd::click(float x, float y, int clicks) {
     if (m_busy || m_finished) return;
     if (m_screen == Screen::Login) {
         const LoginLayout layout = loginLayout(m_width, m_height);
@@ -466,8 +497,9 @@ void FrontEnd::click(float x, float y) {
             m_realmIndex = *index;
             pickRealm(*index);
         } else {
+            // One click shows the character, a double click enters the world with it.
             m_charIndex = *index;
-            pickCharacter(*index);
+            if (clicks >= 2) pickCharacter(*index);
         }
         return;
     }
@@ -476,7 +508,10 @@ void FrontEnd::click(float x, float y) {
             pickRealm(m_realmIndex);
         else
             pickCharacter(m_charIndex);
+        return;
     }
+    // Anywhere else on the character screen grabs the model to turn it.
+    m_dragging = m_screen == Screen::Characters;
 }
 
 // --- display names -----------------------------------------------------------------------------
@@ -528,8 +563,13 @@ std::string FrontEnd::realmDetail(const net::Realm& realm) const {
 void FrontEnd::draw(const gx::FrameContext& frame) {
     m_width = static_cast<float>(frame.extent.width);
     m_height = static_cast<float>(frame.extent.height);
+    if (m_screen == Screen::Characters && m_preview) {
+        // The model first; the 2D layer then draws over it without the opaque background.
+        m_preview->show(m_charIndex < m_characters.size() ? &m_characters[m_charIndex] : nullptr);
+        m_preview->draw(frame, 0.0f, rowRect(0, m_width, m_height).x / std::max(m_width, 1.0f));
+    }
     m_draw->begin(frame);
-    m_draw->rect({0, 0, m_width, m_height}, kBackground);
+    if (m_screen != Screen::Characters || !m_preview) m_draw->rect({0, 0, m_width, m_height}, kBackground);
     switch (m_screen) {
     case Screen::Login: drawLogin(m_width, m_height); break;
     case Screen::Realms: drawRealms(m_width, m_height); break;
@@ -543,7 +583,7 @@ void FrontEnd::draw(const gx::FrameContext& frame) {
     if (m_screen == Screen::Realms)
         hint = "Up/Down select · Enter or click connects · Esc back";
     else if (m_screen == Screen::Characters)
-        hint = "Up/Down select · Enter or click enters the world · Esc back";
+        hint = "Up/Down or click select · drag turns · Enter or double-click enters the world · Esc back";
     m_draw->centred(m_body, {0, m_height - 40.0f, m_width, 20}, hint, kDim);
     m_draw->end();
 }
@@ -605,10 +645,11 @@ void FrontEnd::drawRealms(float w, float h) {
 }
 
 void FrontEnd::drawCharacters(float w, float h) {
-    m_draw->centred(m_title, {0, h * 0.09f, w, 46}, "Choose a Character", kGold);
+    const ui::Rect column = rowRect(0, w, h); // the title sits over the list, the model takes the rest
+    m_draw->centred(m_title, {column.x, h * 0.09f, column.w, 46}, "Choose a Character", kGold);
     const std::string realm =
         (m_logon && m_realmIndex < m_logon->realms().size()) ? m_logon->realms()[m_realmIndex].name : std::string{};
-    m_draw->centred(m_body, {0, h * 0.09f + 50.0f, w, 22},
+    m_draw->centred(m_body, {column.x, h * 0.09f + 50.0f, column.w, 22},
                     m_characters.empty() ? std::format("{} — this account has no characters", realm)
                                          : std::format("{} — {} character{}", realm, m_characters.size(),
                                                        m_characters.size() == 1 ? "" : "s"),

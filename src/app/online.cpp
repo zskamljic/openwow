@@ -26,6 +26,15 @@ world::CharacterAppearance appearanceOf(const net::CharacterInfo& c) {
     return {c.race, c.gender, c.skin, c.face, c.hairStyle, c.hairColor, c.facialHair};
 }
 
+world::Equipment equipmentOf(const net::CharacterInfo& c) {
+    world::Equipment e;
+    for (std::size_t slot = 0; slot < e.displayIds.size(); ++slot) {
+        e.displayIds[slot] = c.equipment[slot].displayId;
+        e.inventoryTypes[slot] = c.equipment[slot].inventoryType;
+    }
+    return e;
+}
+
 client::MoverState moverState(const world::PlayerController& player) {
     const auto& m = player.moveState();
     client::MoverState s;

@@ -11,6 +11,7 @@
 // back to the main thread.
 
 #include "options.hpp"
+#include "preview.hpp"
 
 #include "ow/client/logon.hpp"
 #include "ow/client/session.hpp"
@@ -77,6 +78,8 @@ private:
     bool pickRealm(std::size_t index);     // the realm screen: connect and ask for the characters
     bool pickCharacter(std::size_t index); // the character screen: enter the world
     void back();                           // Escape: one screen backwards (the login screen quits)
+    // The index of the --char character in the list, if it is there.
+    [[nodiscard]] std::optional<std::size_t> namedCharacter() const;
 
     ui::TextField& focusField();
     // The layout of the login screen: shared by the drawing and the hit tests.
@@ -89,7 +92,7 @@ private:
     [[nodiscard]] ui::Rect rowRect(std::size_t index, float w, float h) const;
     [[nodiscard]] ui::Rect bottomButton(float w, float h) const;
     [[nodiscard]] std::optional<std::size_t> rowAt(float x, float y, std::size_t count) const;
-    void click(float x, float y);
+    void click(float x, float y, int clicks);
 
     // Display helpers, from the DBCs (falling back to the raw ids when a table is missing).
     [[nodiscard]] std::string raceName(std::uint8_t race, std::uint8_t gender) const;
@@ -129,7 +132,10 @@ private:
     SDL_Window* m_window = nullptr; // SDL text input is toggled on it
 
     float m_mouseX = 0, m_mouseY = 0; // for hover highlights and clicks
-    float m_width = 0, m_height = 0;  // the last frame's extent, for hit tests
+    // The character screen's model (null without client data); dragging on it turns it.
+    std::unique_ptr<CharacterPreview> m_preview;
+    bool m_dragging = false;
+    float m_width = 0, m_height = 0; // the last frame's extent, for hit tests
 };
 
 } // namespace ow::app

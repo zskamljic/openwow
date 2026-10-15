@@ -133,10 +133,18 @@ docs/ARCHITECTURE.md. It is deliberately input-agnostic: the caller feeds it SDL
 (roadmap M4 "Glue screens"): login → realm list → character list → world, drawn with the layer above.
 It **deviates from the spec in one place on purpose**: the realm list is always shown, even with a single
 realm, because the original always shows it and it makes each screen capturable against the one-realm
-test server. Character select has no 3D preview yet (that needs a map and is a follow-up task).
+test server.
+
+**Character preview (T-0119):** `ow::app::CharacterPreview` (`src/app/preview.{hpp,cpp}`) draws the selected
+character (appearance and equipment from SMSG_CHAR_ENUM, the same `CharacterLibrary` path as the world) in a
+`world::World` of its own: no map, `setSkyVisible(false)`, noon light, so the clear colour is the backdrop. The
+list moved to a column on the right, the model stands in the space to its left. One click selects (and shows)
+a character, a double click / Enter / the button enters the world, dragging elsewhere turns the model. The
+original instead stands the character in the race's glue background model (`Interface\Glues\Models\UI_<race>`)
+through a GlueXML model frame; that belongs to the real glue screens (T-0114).
 
 `--ui-step N` drives it unattended (0 = interactive, 1 = login + realm list, 2 = + character list,
-3 = + enter the world); `--login`/`--realm`/`--char` also prefill the fields. `--frames` only starts
+3 = + enter the world); `--login`/`--realm`/`--char` also prefill the fields (`--char` preselects the character). `--frames` only starts
 counting once the front end has settled, so a capture always shows the screen that was reached.
 
 Input is ordinary SDL keyboard/mouse: Tab/Shift-Tab cycle the fields, Enter submits, Escape goes back one

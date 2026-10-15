@@ -62,10 +62,7 @@ std::expected<void, std::string> applyLogin(ow::app::Options& o, const ow::clien
     o.camera.position = glm::dvec3(p.x, p.y, p.z);
     o.camera.yaw = s.loginOrientation();
     o.character = ow::app::appearanceOf(s.character());
-    for (std::size_t slot = 0; slot < o.equipment.displayIds.size(); ++slot) {
-        o.equipment.displayIds[slot] = s.character().equipment[slot].displayId;
-        o.equipment.inventoryTypes[slot] = s.character().equipment[slot].inventoryType;
-    }
+    o.equipment = ow::app::equipmentOf(s.character());
     o.creatureDisplay.reset();
     o.playerMode = true;
     return {};

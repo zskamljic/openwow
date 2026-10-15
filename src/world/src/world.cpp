@@ -566,7 +566,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     }
     m_uniforms->update(frame.frameSlot, u);
 
-    m_sky->draw(frame, light);
+    if (m_skyVisible) m_sky->draw(frame, light);
     if (outdoor) m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
     m_m2s->prepare(frame, camera, outdoor);
