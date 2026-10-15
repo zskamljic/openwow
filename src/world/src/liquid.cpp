@@ -30,9 +30,8 @@ struct PushConstants {
 };
 static_assert(sizeof(PushConstants) <= 128);
 
-const LiquidTypes::Type kDefaultWater{.kind = LiquidTypes::Kind::Water,
-                                      .ramp = LiquidTypes::Ramp::River,
-                                      .texture = "XTextures\\river\\lake_a.%d.blp"};
+const LiquidTypes::Type kDefaultWater{
+    .kind = LiquidTypes::Kind::Water, .ramp = LiquidTypes::Ramp::River, .texture = "XTextures\\river\\lake_a.%d.blp"};
 
 // LiquidType texture 1 names the procedural depth texture (0x8A2E20 registers these three).
 LiquidTypes::Ramp rampFor(std::string_view name) {
