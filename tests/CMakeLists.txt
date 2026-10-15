@@ -17,6 +17,7 @@ add_executable(ow_tests
     formats_overread_test.cpp
     lighting_test.cpp
     detail_test.cpp
+    textures_test.cpp
     camera_test.cpp
     character_test.cpp
     collision_test.cpp

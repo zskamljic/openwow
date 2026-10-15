@@ -12,6 +12,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 sky[5];       // top, middle, band1, band2, smog
     vec4 sunColor;
     vec4 sunHaloColor;
+    vec4 specular;     // rgb: specular colour (LightIntBand 9), w: exponent (20)
 } scene;
 
 layout(set = 1, binding = 0) uniform sampler2D textures[4096];

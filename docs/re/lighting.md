@@ -55,7 +55,50 @@ Implementation: `src/world/src/lighting.cpp` (light selection and keyframes), `s
   not an MCSH bug. Dynamic shadows are not implemented (T-0108). Compare terrain with `extShadowQuality 0`
   until then.
 
-## WMO group lighting
+## Terrain specular and MCCV vertex colours (T-0106)
+
+Both are decided by which *variant* of the terrain shader programs the client picks from the MPQs
+(`Shaders\Vertex\arbvp1\Terrain.bls`, `Shaders\Pixel\arbfp1\Terrain2.bls`/`Terrain3.bls`; 128 vertex and
+96 pixel programs, all plain text). openwow: `terrain.vert`/`terrain.frag` and `--no-specular`
+(the CVar `specular 0`).
+
+**Specular (Blinn-Phong, per vertex).** The specular variants write:
+`secondary.xyz = pow(max(N·H, 0), c27.w) × c27.rgb` with `H = normalize(light direction + direction to the
+eye)`; the pixel program then adds `shadowMask × blendedTexAlpha × secondary` to
+`primary × blendedRGB × shadow × 2`. So:
+- `c27.rgb` is the **Sun band (LightIntBand 9)** — a day/night colour, `sunColor` in
+  `SceneUniformData`; `c27.w` is the hardcoded exponent **20.0** (float at `0x00A3FFF0` = `0x41A00000`,
+  `Terrain_SetLightConstants` `0x007CFBE0`).
+- The **specular mask is the alpha channel of the layer textures**, blended with the same in-order lerp
+  chain as their RGB. It is *not* MCSH and not a separate texture.
+- The term is multiplied by the **raw 0/1 MCSH shadow mask**, not by the softened `0.7 + 0.3w` light the
+  diffuse term uses, so a shadowed texel loses its highlight completely.
+- **`_s.blp`**: with the CVar on, MTEX entry *i* is loaded as its `<name>_s.blp` sibling
+  (`CMapArea_LoadTileTexture` `0x007D6980`), same RGB with the specular mask in the alpha channel. The
+  plain texture is DXT1 (alpha reads 1.0), the `_s` sibling DXT3 (8-bit mask) — that is why the mask has
+  to come from the substituted texture. `MTXF[i] & 1` skips the substitution, but MTXF is absent from
+  every 12340 ADT sampled, so the flag is always 0. Substitution is gated twice: the `specular` CVar and
+  capability bits written to `g_terrainSpecular` (`0x00CE049D`) by `FUN_007bd8a0`.
+- Measured mask values (T-0103): dirt 13.3/255, cobble 48.3/255 — the road highlights, grass barely does.
+- openwow applies all of the above (`vSpecular` in `terrain.vert`, added as
+  `a.a × specularMask × vSpecular` in `terrain.frag`). Note the CVar *default* is `"0"`; the user's own
+  `WTF/Config.wtf` says `SET specular "1"`, which is the configuration the side-by-side captures show.
+
+**MCCV vertex colour.** Half the vertex programs multiply the lit colour by `attrib[4]`, the others by the
+constant `0.5`; the pixel programs double the result, so a chunk with MCCV is tinted (neutral `0x7F` ≈
+0.996 after `×2`) and a chunk without stays exactly 1.0. The bytes are stored **B,G,R,A** — the memory
+layout of a D3DCOLOR — which the client's own doodad-colour code confirms: in
+`CMapChunk_CreateDetailDoodads` (`0x007D3390`) the per-vertex colour channel that ends up as **R**
+(`CONCAT31(CONCAT21((short)R, (char)G), (char)B)` at +348) is loaded from **MCCV byte 2** (`+176`), with
+byte 1 → G and byte 0 → B. openwow's ground-clutter tint already read it that way (`detail.cpp`).
+openwow's terrain vertex build swaps the bytes into R,G,B,A for an `R8G8B8A8_UNORM` attribute and applies
+`vColor.rgb × 2` in the pixel shader only for chunks that have MCCV (a per-chunk flag in push constants);
+chunks without MCCV are left at exactly 1.0 on purpose, since interpolating a `0x7F` "neutral" would
+darken every tile by 0.4%.
+
+****MCCV is common in the 3.3.5a data.** T-0106 map sampling (31 of 65 maps) found MCCV in all WotLK-era maps (Northrend, Stormwind, every instance). Classic Kalimdor/Azeroth maps like `Azeroth_32_48` have none (T-0103). Most tiles are nearly neutral (RGB ~127); some are strongly tinted. The client parses MCCV (`CMapChunk_ParseSubchunks` `0x007C3A10`, chunk+0x120) and supports it; openwow implements it faithfully (see [Terrain specular and MCCV vertex colours](#terrain-specular-and-mccv-vertex-colours-t-0106)).
+
+
 MOGP flags: 0x4 has vertex colours (MOCV), 0x8 exterior, 0x40 exterior-lit, 0x2000 interior. Stormwind's groups are
 `0x2841` (interior | exterior-lit, **no MOCV**) and must use the zone light. Treating every interior group as
 `MOCV × 2` rendered them at double brightness (user report, 2026-10-11). Current rule: baked (`MOCV × 2`) only if

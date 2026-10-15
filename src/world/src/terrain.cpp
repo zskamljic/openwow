@@ -8,6 +8,7 @@
 #include "shaders/terrain_frag.hpp"
 #include "shaders/terrain_vert.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 
@@ -20,12 +21,18 @@ struct Vertex {
     float pos[3];
     float normal[3];
     float uv[2];
+    // MCCV vertex colour, R,G,B,A. The file stores B,G,R,A (D3DDECLTYPE_D3DCOLOR's memory layout,
+    // and the order our own ground-clutter tint already reads, src/world/src/detail.cpp); the build
+    // swaps it so the shader sees R,G,B,A like the client's terrain vertex program does.
+    // Chunks without MCCV leave it at 255 and the shader ignores it (pc.vertexColors).
+    std::uint8_t color[4];
 };
-static_assert(sizeof(Vertex) == 32);
+static_assert(sizeof(Vertex) == 36);
 
 struct PushConstants {
-    glm::vec4 offsetAndLayer; // xyz: tile origin - camera, w: alpha-array layer (chunk index)
-    glm::ivec4 textures;      // bindless slots of layers 0..3 (-1 = unused)
+    glm::vec4 offsetAndLayer;  // xyz: tile origin - camera, w: alpha-array layer (chunk index)
+    glm::ivec4 textures;       // bindless slots of layers 0..3 (-1 = unused)
+    float vertexColors = 0.0f; // 1: the chunk has MCCV, so the shader applies its vertex colour
 };
 
 } // namespace
@@ -41,6 +48,7 @@ struct TerrainRenderer::Tile {
         glm::ivec4 textures{-1};
         glm::vec3 centre{0.0f}; // bounding sphere, tile-relative
         float radius = 0.0f;
+        bool vertexColors = false; // the chunk has MCCV
     };
     std::vector<ChunkDraw> chunks;
 };
@@ -90,6 +98,7 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{3, 0, vk::Format::eR8G8B8A8Unorm, offsetof(Vertex, color)},
     };
     m_pipeline = gx::createMeshPipeline(dev, {.vertexShader = kTerrainVert,
                                               .fragmentShader = kTerrainFrag,
@@ -143,6 +152,15 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
             v.normal[2] = normal.z;
             v.uv[0] = col / 8.0f;
             v.uv[1] = row / 8.0f;
+            if (c.vertexColors) { // file order B,G,R,A -> the shader's R,G,B,A
+                const auto& mcvv = (*c.vertexColors)[static_cast<std::size_t>(i)];
+                v.color[0] = mcvv[2];
+                v.color[1] = mcvv[1];
+                v.color[2] = mcvv[0];
+                v.color[3] = mcvv[3];
+            } else {
+                std::fill(std::begin(v.color), std::end(v.color), 0xFF);
+            }
             vertices.push_back(v);
         }
         Tile::ChunkDraw draw;
@@ -165,6 +183,7 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
         draw.indexCount = static_cast<std::uint32_t>(indices.size()) - draw.firstIndex;
         for (std::size_t l = 0; l < c.layers.size() && l < 4; ++l)
             draw.textures[static_cast<int>(l)] = static_cast<int>(c.layers[l].textureId);
+        draw.vertexColors = c.vertexColors.has_value();
         tile->chunks.push_back(draw);
 
         // alpha array layer `ci`: RGB = alpha of layers 1..3, A = shadow
@@ -192,7 +211,9 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
 
     // --- textures (bindless slots) + alpha descriptor set ---
     std::vector<int> slots;
-    for (const auto& name : adt.textures) slots.push_back(static_cast<int>(m_textures.slot(name, uploader)));
+    for (const auto& name : adt.textures)
+        slots.push_back(
+            static_cast<int>(m_specular ? m_textures.specularSlot(name, uploader) : m_textures.slot(name, uploader)));
     for (auto& c : tile->chunks) {
         for (int l = 0; l < 4; ++l) {
             if (c.textures[l] >= 0)
@@ -236,6 +257,7 @@ void TerrainRenderer::draw(const gx::FrameContext& frame, const Camera& camera) 
             if (c.indexCount == 0 || !camera.frustum.intersectsSphere(glm::vec3(rel) + c.centre, c.radius)) continue;
             pc.offsetAndLayer = glm::vec4(glm::vec3(rel), static_cast<float>(ci));
             pc.textures = c.textures;
+            pc.vertexColors = c.vertexColors ? 1.0f : 0.0f;
             cmd.pushConstants<PushConstants>(
                 *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
             cmd.drawIndexed(c.indexCount, 1, c.firstIndex, 0, 0);

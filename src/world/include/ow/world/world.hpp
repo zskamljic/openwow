@@ -55,6 +55,10 @@ struct SceneUniformData {
     glm::vec4 sky[5];         // top, middle, band1, band2, smog (LightIntBand 2..6)
     glm::vec4 sunColor;       // LightIntBand 9
     glm::vec4 sunHaloColor;   // LightIntBand 10
+    // Terrain specular: rgb = the specular colour (LightIntBand 9, the same band as sunColor),
+    // w = the exponent (kTerrainSpecularExponent). Zero when the specular CVar is off, which is how
+    // the client disables the highlight (Terrain_SetLightConstants 0x007CFBE0, docs/re/lighting.md).
+    glm::vec4 specular;
 };
 
 class FrameUniforms {
@@ -108,6 +112,11 @@ public:
 
     // Ground clutter: the groundEffectDensity (0 = off, else 16..256) and groundEffectDist CVars.
     void setGroundEffects(std::uint32_t density, float distance);
+
+    // The client's `specular` CVar: terrain is loaded as `<name>_s.blp` (alpha = the specular mask)
+    // and the Blinn-Phong highlight term is applied. On by default; off matches `specular 0`.
+    // Tiles already loaded keep the textures they were built with, so set this before loadAround().
+    void setSpecular(bool enabled);
 
     // Characters and creatures. characters() is null when the character DBCs are missing.
     const CharacterLibrary* characters() const { return m_characters.get(); }
@@ -167,7 +176,8 @@ private:
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;       // null when LiquidType.dbc is missing
     std::unique_ptr<CharacterLibrary> m_characters;
-    bool m_outdoor = true; // last frame's indoor culling state (for logging)
+    bool m_outdoor = true;  // last frame's indoor culling state (for logging)
+    bool m_specular = true; // the client's `specular` CVar (setSpecular)
 
     // Streaming state.
     std::string m_mapDirectory;

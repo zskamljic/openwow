@@ -26,6 +26,14 @@ vk::Format bcFormat(const formats::BlpFile& blp) {
 
 } // namespace
 
+std::string specularPath(std::string_view path) {
+    constexpr std::string_view kExtension = ".blp";
+    if (path.size() >= kExtension.size() &&
+        core::toLowerAscii(path.substr(path.size() - kExtension.size())) == kExtension)
+        return std::string(path.substr(0, path.size() - kExtension.size())) + "_s.blp";
+    return std::string(path) + "_s.blp";
+}
+
 std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(const gx::Device& device,
                                                                                const vfs::FileSystem& fs) {
     auto cache = std::unique_ptr<TextureCache>(new TextureCache(device, fs));
@@ -159,6 +167,14 @@ std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, 
     const auto slotKey = key + '|' + static_cast<char>('0' + static_cast<int>(mode));
     if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
     return slotFor(slotKey, key.empty() ? nullptr : load(key, uploader), mode);
+}
+
+std::uint32_t TextureCache::specularSlot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
+    const std::string specular = specularPath(path);
+    // The client has no fallback: a missing _s map makes it draw nothing. Ours falls back to the
+    // plain texture (whose DXT1 alpha is 1.0, so the highlight would be full-strength there).
+    if (specular != path && m_fs.exists(specular)) return slot(specular, uploader, mode);
+    return slot(path, uploader, mode);
 }
 
 std::uint32_t TextureCache::slot(std::string_view key, const std::function<formats::Image()>& make,

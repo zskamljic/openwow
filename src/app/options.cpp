@@ -17,7 +17,7 @@ int usage() {
         "SPEED]\n"
         "               [--size WxH] [-v] [--client DIR]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
-        "                [--ground-density 0|16..256] [--ground-dist YARDS]\n"
+        "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
@@ -80,6 +80,8 @@ bool worldOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.groundDensity = static_cast<std::uint32_t>(args.asUInt(o.groundDensity));
     else if (a == "--ground-dist")
         o.groundDistance = args.asFloat(o.groundDistance);
+    else if (a == "--no-specular") // the original's `specular 0`
+        o.specular = false;
     else if (a == "--fly")
         o.flySpeed = args.asFloat();
     else

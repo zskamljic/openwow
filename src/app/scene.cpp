@@ -36,6 +36,7 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
     m_world->timeOfDay = m_options.timeOfDay;
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
                               m_options.groundDistance);
+    m_world->setSpecular(m_options.specular);
     m_world->setStreamDistance(m_options.radius * formats::kTileSize);
     auto loaded = m_world->loadAround(map, position.x, position.y);
     if (!loaded) {

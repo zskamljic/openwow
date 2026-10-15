@@ -33,6 +33,11 @@ public:
     void draw(const gx::FrameContext& frame, const Camera& camera) const;
     std::size_t tileCount() const { return m_tiles.size(); }
 
+    // The client's `specular` CVar: MTEX textures are loaded as their "<name>_s.blp" sibling (same
+    // RGB, alpha = the specular mask) and the highlight term is applied. Tiles already built keep
+    // their textures, so set this before addTile().
+    void setSpecular(bool enabled) { m_specular = enabled; }
+
 private:
     struct Tile;
     void createPipeline(vk::Format colorFormat, vk::Format depthFormat);
@@ -46,6 +51,7 @@ private:
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
     std::vector<std::unique_ptr<Tile>> m_tiles;
+    bool m_specular = true;
 };
 
 } // namespace ow::world

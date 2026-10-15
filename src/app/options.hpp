@@ -26,6 +26,7 @@ struct Options {
     float timeOfDay = 0.5f;
     std::uint32_t groundDensity = 16; // the client's CVar defaults
     float groundDistance = 70.0f;
+    bool specular = true; // the original's `specular` CVar; --no-specular = `specular 0`
     bool stats = false;
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;

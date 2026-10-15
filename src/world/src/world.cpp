@@ -510,6 +510,11 @@ void World::setGroundEffects(std::uint32_t density, float distance) {
     m_details->setDistance(distance);
 }
 
+void World::setSpecular(bool enabled) {
+    m_specular = enabled;
+    m_terrain->setSpecular(enabled);
+}
+
 void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     Camera camera = viewCamera;
     LightState light;
@@ -538,6 +543,9 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         u.sky[i] = glm::vec4(light.colors[std::to_underlying(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
     u.sunColor = glm::vec4(light.color(LightColor::Sun), 0);
     u.sunHaloColor = glm::vec4(light.color(LightColor::SunHalo), 0);
+    // Terrain specular: the client's c27 is the Sun band with a hardcoded exponent (T-0106). Zeroed
+    // when the specular CVar is off, like the client's non-specular path, which adds no term at all.
+    u.specular = m_specular ? glm::vec4(light.color(LightColor::Sun), kTerrainSpecularExponent) : glm::vec4(0.0f);
     // Inside a WMO with no portal to the outside, the original draws no terrain, sky or outdoor
     // doodads; whatever the WMO doesn't cover shows the fog colour.
     // The client locates the player; a free camera stands in for the player's eye, so look up the

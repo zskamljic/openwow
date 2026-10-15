@@ -23,6 +23,10 @@ class FileSystem;
 
 namespace ow::world {
 
+// Path of the specular sibling of a texture: "X.blp" -> "X_s.blp" (the extension is matched
+// case-insensitively, as MPQ paths are too; a path without ".blp" gets "_s.blp" appended).
+std::string specularPath(std::string_view path);
+
 enum class SamplerMode : std::uint8_t {
     Repeat = 0,
     ClampS = 1, // clamp U, repeat V
@@ -46,6 +50,11 @@ public:
     // recorded into `uploader`: flush it before the slot is sampled. Never fails: problems log a
     // warning and return kFallbackSlot.
     std::uint32_t slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
+    // Slot of the specular sibling of the texture at `path`: the client loads "<name>_s.blp" instead
+    // when the `specular` CVar is on (CMapArea_LoadTileTexture 0x007D6980) - the same RGB with the
+    // specular mask in the alpha channel (docs/re/lighting.md). Falls back to the plain texture when
+    // the map has no _s sibling, so a map without specular maps still renders.
+    std::uint32_t specularSlot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
     // Slot of a generated RGBA image (e.g. a composited character skin) cached under `key`; `make`
     // runs only on the first request. Mipmaps are box-filtered on the CPU.
     std::uint32_t slot(std::string_view key, const std::function<formats::Image()>& make, gx::Uploader& uploader,

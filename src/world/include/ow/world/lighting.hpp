@@ -46,6 +46,10 @@ enum class LightColor : std::uint8_t {
 };
 inline constexpr std::size_t kLightColorCount = 18;
 
+// The terrain specular exponent the client hardcodes: c27.w in `Terrain_SetLightConstants`
+// (0x007CFBE0), the float at 0x00A3FFF0 (0x41A00000 = 20.0). docs/re/lighting.md.
+inline constexpr float kTerrainSpecularExponent = 20.0f;
+
 // LightFloatBand slots (6 per parameter set).
 enum class LightFloat : std::uint8_t {
     FogEnd = 0,         // stored in yards * 36

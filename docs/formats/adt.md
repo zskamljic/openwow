@@ -27,6 +27,10 @@ alpha maps. Azeroth uses 4-bit maps.
   repeat the previous ones ("fix alpha"). 8-bit maps are 4096 bytes. Compressed maps use RLE (bit 7 = fill,
   low 7 bits = count).
 - MCSH: 512 bytes, 64×64 bits, LSB first. Present when MCNK flag 0x1 is set.
+- MCCV: 145 × 4 bytes, one per vertex, in **B,G,R,A** order (a D3DCOLOR in memory; byte 2 is R — the
+  client's doodad colour code reads it that way, docs/re/lighting.md). `0x7F` is the neutral value. Only
+  the terrain shader variant picked for a chunk that has MCCV uses it, and the pixel shader doubles it.
+  Rare in the 12340 data: not in `Azeroth_32_48`, and not in the 200 ADTs T-0106 sampled (docs/re/lighting.md).
 
 ## Rendering (openwow)
 One draw per chunk. Each layer is lerped over the ones below it by its alpha, `mix(mix(mix(t0, t1, a1), t2, a2), t3, a3)`,
