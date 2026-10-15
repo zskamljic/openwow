@@ -82,7 +82,10 @@ eye)`; the pixel program then adds `shadowMask × blendedTexAlpha × secondary` 
 - Measured mask values (T-0103): dirt 13.3/255, cobble 48.3/255 — the road highlights, grass barely does.
 - openwow applies all of the above (`vSpecular` in `terrain.vert`, added as
   `a.a × specularMask × vSpecular` in `terrain.frag`). Note the CVar *default* is `"0"`; the user's own
-  `WTF/Config.wtf` says `SET specular "1"`, which is the configuration the side-by-side captures show.
+  `WTF/Config.wtf` says `SET specular "1"`, and the T-0045 reference captures were taken with that config.
+  **Not yet compared against the original**: the A/B renders in T-0106 isolate the term (a compact
+  highlight of up to +46/255 on top of the lit colour, plus the DXT1→DXT3 texture swap), but no
+  side-by-side at an equivalent camera has been done with specular on.
 
 **MCCV vertex colour.** Half the vertex programs multiply the lit colour by `attrib[4]`, the others by the
 constant `0.5`; the pixel programs double the result, so a chunk with MCCV is tinted (neutral `0x7F` ≈
@@ -96,7 +99,7 @@ openwow's terrain vertex build swaps the bytes into R,G,B,A for an `R8G8B8A8_UNO
 chunks without MCCV are left at exactly 1.0 on purpose, since interpolating a `0x7F` "neutral" would
 darken every tile by 0.4%.
 
-****MCCV is common in the 3.3.5a data.** T-0106 map sampling (31 of 65 maps) found MCCV in all WotLK-era maps (Northrend, Stormwind, every instance). Classic Kalimdor/Azeroth maps like `Azeroth_32_48` have none (T-0103). Most tiles are nearly neutral (RGB ~127); some are strongly tinted. The client parses MCCV (`CMapChunk_ParseSubchunks` `0x007C3A10`, chunk+0x120) and supports it; openwow implements it faithfully (see [Terrain specular and MCCV vertex colours](#terrain-specular-and-mccv-vertex-colours-t-0106)).
+****MCCV is common in the 3.3.5a data.** T-0106 map sampling (31 of 65 maps) found MCCV in all WotLK-era maps (Northrend, Stormwind, every instance). Classic Kalimdor/Azeroth maps like `Azeroth_32_48` have none (T-0103). Most tiles are nearly neutral (RGB ~127, so the `×2` factor is ~0.996); some are strongly tinted (`Northrend_30_21` spans ×0.28..×1.10, `IcecrownCitadel5Man_28_21` reaches ×0.00). The client parses MCCV (`CMapChunk_ParseSubchunks` `0x007C3A10`, chunk+0x120) and supports it; openwow implements it faithfully with the byte order above, but **the tint has not been compared against the original at a tinted tile** — no Azeroth/Northshire tile has MCCV, so T-0045's side-by-side could not see it.
 
 
 MOGP flags: 0x4 has vertex colours (MOCV), 0x8 exterior, 0x40 exterior-lit, 0x2000 interior. Stormwind's groups are
@@ -178,6 +181,12 @@ cubic cosine. Angles are radians, times fractions of the day:
 ## Not yet verified (T-0039)
 - Sun and moon directions are solved ([Sun and moon](#sun-and-moon-verified-t-0039)); sprite sizes and the second
   moon are not compared yet.
+- **Terrain specular and MCCV (T-0106)**: both are implemented from the client's own programs and data, and
+  the specular term's shape/mask were measured in A/B renders, but neither has been compared against the
+  original at an equivalent camera — Northshire (where the side-by-sides were done) has neither MCCV nor an
+  obvious specular highlight, so a WotLK map with MCCV (Northrend, `Northrend_30_21`) is the tile to use.
+  Also unverified: whether the `_s.blp` fallback (a map without `_s` siblings) should leave the highlight at
+  full strength as it does now.
 - How the original combines overlapping lights (ordering, caps).
 - The sky dome's band elevations (`sky.frag` stops), clouds (T-0109), the LightSkybox M2 skyboxes (T-0110), stars.
 - Exact first-person camera matching (the original's first-person camera looked straight down; `MoveViewUpStart`
