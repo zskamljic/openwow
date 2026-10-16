@@ -91,13 +91,14 @@ void PlayerController::updateCombat(float dt) {
     if (!m_combat) return;
     m_nextSwing -= dt;
     m_swingHold = std::max(0.0f, m_swingHold - dt);
-    if (m_nextSwing <= 0.0f) {
+    if (m_nextSwing <= 0.0f) { // a new swing starts now
         m_nextSwing += m_swingInterval;
-        m_swing = m_swing == anim::kAttack1 ? anim::kAttack2 : anim::kAttack1;
         m_swingHold = std::clamp(m_swingInterval * 0.5f, 0.3f, 1.0f);
+        m_swingAnim = m_nextSwingAnim; // this swing starts now...
+        m_nextSwingAnim = m_swingAnim == anim::kAttack1 ? anim::kAttack2 : anim::kAttack1; // the other next
     }
     if (m_swingHold > 0.0f) {
-        m_animation = m_swing;
+        m_animation = m_swingAnim;
     } else if (isAttackSwing(m_animation)) {
         m_animation = anim::kStand; // back to our feet until the next swing
     }

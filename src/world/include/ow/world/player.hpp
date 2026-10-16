@@ -140,10 +140,11 @@ private:
     std::uint16_t m_animation = anim::kStand;
     MoveState m_move;
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
-    // seconds; `m_nextSwing` counts down to the next one and the animation alternates.
+    // seconds. `m_nextSwing` counts down to the next one, `m_swingAnim` is the one playing and
+    // `m_nextSwingAnim` the one it will be followed by (the two alternate).
     bool m_combat = false;
     float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
-    std::uint16_t m_swing = anim::kAttack1;
+    std::uint16_t m_swingAnim = anim::kAttack1, m_nextSwingAnim = anim::kAttack1;
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame

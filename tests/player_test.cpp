@@ -339,6 +339,95 @@ TEST_CASE("player: the controller's speed defaults are the client's") {
     CHECK(pc.turnRate == doctest::Approx(d.turnRate));
 }
 
+TEST_CASE("player: attacking alternates the two swings at the server's attack time") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    const PlayerInput idle{};
+
+    // Not attacking: nothing plays and the character stands.
+    run(pc, idle, ground, 0.5f);
+    CHECK(pc.animation() == anim::kStand);
+
+    // 2000 ms attack time (UNIT_FIELD_BASEATTACKTIME as a fresh character has it): the first swing
+    // comes at once and holds for at most half the interval, so the clock is: swing at 0-1 s,
+    // standing 1-2 s, swing at 2-3 s, ...
+    pc.setCombat(true, 2000);
+    pc.update(1.0f / 60.0f, idle, ground.collide());
+    CHECK(pc.animation() == anim::kAttack1);
+    CHECK_FALSE(pc.animationLoops()); // a swing plays once and holds its last frame
+    run(pc, idle, ground, 0.9f);
+    CHECK(pc.animation() == anim::kAttack1); // still inside the swing (half of 2 s)
+    run(pc, idle, ground, 0.3f);
+    CHECK(pc.animation() == anim::kStand); // and back on our feet
+
+    run(pc, idle, ground, 0.8f); // the next swing is at 2 s
+    CHECK(pc.animation() == anim::kAttack2);
+    run(pc, idle, ground, 0.9f);
+    CHECK(pc.animation() == anim::kAttack2);
+    run(pc, idle, ground, 1.0f);
+    CHECK(pc.animation() == anim::kStand);
+    run(pc, idle, ground, 1.0f);
+    CHECK(pc.animation() == anim::kAttack1); // alternating
+
+    // Leaving combat stands us back up.
+    pc.setCombat(false, 0);
+    pc.update(1.0f / 60.0f, idle, ground.collide());
+    CHECK(pc.animation() == anim::kStand);
+}
+
+TEST_CASE("player: walking while attacking moves, and the swing only wins the animation while it plays") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    pc.setCombat(true, 2000);
+    run(pc, forward(), ground, 0.05f);
+    CHECK(pc.animation() == anim::kAttack1); // the swing overrides the run for its duration
+    run(pc, forward(), ground, 1.1f);       // past the hold, still before the next swing
+    CHECK(pc.animation() == anim::kRun);
+    CHECK(pc.position().x > 0.0f); // and it really moved
+}
+
+TEST_CASE("player: faceToward turns the character and leaves the camera where it is") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    const auto cameraBefore = pc.camera(ground.collide()).yaw;
+    pc.faceToward(1.25f);
+    CHECK(pc.orientation() == doctest::Approx(1.25f));
+    CHECK(pc.camera(ground.collide()).yaw == doctest::Approx(cameraBefore));
+}
+
+TEST_CASE("player: a silly attack time cannot make the swings jitter or stop") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    const PlayerInput idle{};
+
+    // No attack time yet (the field has not arrived): bounded from below, so one swing plays and
+    // the character stands again instead of swinging every frame.
+    pc.setCombat(true, 0);
+    pc.update(1.0f / 60.0f, idle, ground.collide());
+    CHECK(pc.animation() == anim::kAttack1);
+    run(pc, idle, ground, 0.25f);
+    CHECK(pc.animation() == anim::kAttack1); // inside the hold
+    run(pc, idle, ground, 0.1f);
+    CHECK(pc.animation() == anim::kStand);
+
+    // Far too fast: clamped to the same 0.5 s minimum, so two seconds of frames give four swings -
+    // not one per frame.
+    pc.setCombat(true, 100);
+    int swings = 0;
+    std::uint16_t last = pc.animation();
+    for (int i = 0; i < 120; ++i) {
+        pc.update(1.0f / 60.0f, idle, ground.collide());
+        if (PlayerController::isAttackSwing(pc.animation()) && pc.animation() != last) ++swings;
+        last = pc.animation();
+    }
+    CHECK(swings >= 3);
+    CHECK(swings <= 5);
+}
+
 TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
     ow::net::MoveSpeeds s;
     const float values[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
