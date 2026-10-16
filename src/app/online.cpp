@@ -68,8 +68,8 @@ constexpr std::uint8_t kGoStateOpen = 0, kGoStateDestroyed = 2;
 
 } // namespace
 
-ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, const world::World& world,
-                                                std::uint32_t now) const {
+ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& shown, const world::World& world,
+                                                std::uint32_t now, bool attacking) const {
     namespace uf = net::uf;
     const auto e = o.estimate(now);
     Pose pose;
@@ -82,10 +82,37 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, const w
     if (o.u32(uf::UNIT_FIELD_HEALTH) == 0 && o.u32(uf::UNIT_FIELD_MAXHEALTH) != 0) {
         pose.animation = world::anim::kDeath;
         pose.loop = false;
+    } else if (swing(pose, o, shown, now, attacking)) {
+        // the swing animation is one-shot and keeps the last frame until the next one
     } else if (e.moving) {
         pose.animation = e.backward ? world::anim::kWalkBackwards : e.walking ? world::anim::kWalk : world::anim::kRun;
     }
     return pose;
+}
+
+// A unit that is swinging at something plays its two attack animations on its own clock, one per
+// attack time (UNIT_FIELD_BASEATTACKTIME, ms), as the client does: the packets never carry them.
+// A swing plays for at most half the interval and at least kMinSwingMs, so the unit stands in
+// between instead of jittering.
+bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now,
+                            bool attacking) const {
+    namespace uf = net::uf;
+    constexpr std::uint32_t kMinAttackMs = 500, kMaxAttackMs = 10000, kMinSwingMs = 300;
+    if (!attacking) {
+        shown.nextSwing = shown.swingEnd = 0;
+        return false;
+    }
+    if (shown.nextSwing == 0) shown.nextSwing = std::max(now, 1u); // the first swing comes at once
+    if (now >= shown.nextSwing) {
+        const auto attackMs = std::clamp(o.u32(uf::UNIT_FIELD_BASEATTACKTIME), kMinAttackMs, kMaxAttackMs);
+        shown.swing = shown.swing == world::anim::kAttack1 ? world::anim::kAttack2 : world::anim::kAttack1;
+        shown.nextSwing = now + attackMs;
+        shown.swingEnd = now + std::max(attackMs / 2, kMinSwingMs);
+    }
+    if (now >= shown.swingEnd) return false; // between swings
+    pose.animation = shown.swing;
+    pose.loop = false; // a one-shot: it holds its last frame until the next swing
+    return true;
 }
 
 ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const {
@@ -124,7 +151,7 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
 }
 
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
-                           std::uint32_t now) {
+                           std::uint32_t now, const client::AttackTargets& attacks) {
     namespace uf = net::uf;
     if (!world.characters()) return;
     for (auto& [guid, shown] : m_shown) shown.seen = false;
@@ -155,7 +182,8 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         }
         if (!shown.unit) return;
 
-        const auto pose = isUnit ? unitPose(o, world, now) : gameObjectPose(o, shown, now);
+        const auto pose = isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid()))
+                                 : gameObjectPose(o, shown, now);
         float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
         if (!(scale > 0.0f)) scale = 1.0f;
         world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
@@ -209,7 +237,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     auto* world = scene.world();
     if (!player || !world) return;
     session.updateMover(moverState(*player));
-    objects.sync(session.objects(), *world, session.playerGuid(), session.now());
+    objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks());
 }
 
 void logOnlineStatus(const client::Session& session, const ObjectPresenter& objects) {

@@ -49,7 +49,10 @@ class Scene;
 class ObjectPresenter {
 public:
     explicit ObjectPresenter(const db::Database& db) : m_looks(db) {}
-    void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now);
+    // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
+    // something animate their swings; the server never sends those animations.
+    void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
+              const client::AttackTargets& attacks = {});
     // The world was recreated (map change): every unit id is gone.
     void clear() { m_shown.clear(); }
     std::size_t count() const { return m_shown.size(); }
@@ -68,6 +71,9 @@ private:
         std::uint16_t animation = 0xFFFF;
         std::uint8_t state = 0xFF;       // gameobjects: the last GAMEOBJECT_BYTES_1 state
         std::uint32_t transitionEnd = 0; // gameobjects: when the open/close one-shot ends (our clock)
+        std::uint32_t nextSwing = 0;     // units: when this unit's next attack animation starts
+        std::uint32_t swingEnd = 0;      // ... and when the one that started plays out
+        std::uint16_t swing = 0;         // ... and which of the two it is
         bool seen = false;
     };
     struct Pose {
@@ -77,7 +83,10 @@ private:
         std::uint16_t animation = 0;
         bool loop = true;
     };
-    Pose unitPose(const object::Object& o, const world::World& world, std::uint32_t now) const;
+    Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now,
+                  bool attacking) const;
+    // The attack animation a swinging unit plays this frame; false when it is between swings.
+    bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
     LookResolver m_looks;

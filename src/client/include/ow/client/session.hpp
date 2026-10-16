@@ -9,6 +9,7 @@
 
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/combat.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/world_session.hpp"
 #include "ow/object/object_manager.hpp"
@@ -51,6 +52,20 @@ struct Teleport {
     float orientation = 0;
     bool newMap = false;
 };
+
+// One melee swing, as the server reported it. The app shows the numbers and the words over the
+// victim; `at` is the client clock (Session::now) so the two ends of a trade line up.
+struct CombatEvent {
+    std::uint64_t attacker = 0, target = 0;
+    std::uint32_t damage = 0;
+    std::uint32_t victimState = 0; // 2 dodged, 3 parried, 4/5 blocked, 6 missed (else hit)
+    bool crit = false;
+    std::uint32_t at = 0;
+};
+
+// What every unit is attacking, from SMSG_ATTACKSTART/STOP. The unit swings on its own clock, so
+// this is what the presenter needs to animate it; flat_map because it is read every frame.
+using AttackTargets = std::flat_map<std::uint64_t, std::uint64_t>;
 
 class Logon;
 
@@ -115,6 +130,27 @@ public:
     // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
     void setSelection(std::uint64_t guid);
 
+    // Melee: ask the server to start (CMSG_ATTACKSWING) or stop (CMSG_ATTACKSTOP) attacking. As in
+    // the client, the checks (range, facing, CanAttack) are ours to do before asking; the server
+    // refuses the swing it does not like with one of the SMSG_ATTACKSWING_* answers.
+    void attack(std::uint64_t target);
+    void stopAttack();
+    // What the server last told us we are attacking (0 when not).
+    std::uint64_t attackTarget() const { return attackTargetOf(playerGuid()); }
+    bool attacking() const { return attackTarget() != 0; }
+    // The swing errors (out of range, wrong facing, ...) since the last call, oldest first, and
+    // cleared by it: the client shows one message per refused swing (FUN_006CEE70).
+    std::vector<net::SwingError> takeSwingErrors();
+    // The swings reported since the last call, oldest first, cleared by it (the damage text).
+    std::vector<CombatEvent> takeCombatEvents();
+    // What `attacker` is attacking, or 0.
+    std::uint64_t attackTargetOf(std::uint64_t attacker) const {
+        const auto it = m_attacks.find(attacker);
+        return it == m_attacks.end() ? 0 : it->second;
+    }
+    // Every unit that is attacking something, and what: read by the presenter to animate swings.
+    const AttackTargets& attacks() const { return m_attacks; }
+
     object::ObjectManager& objects() { return m_objects; }
     const object::ObjectManager& objects() const { return m_objects; }
 
@@ -158,6 +194,10 @@ private:
     void onUnitSpeed(const net::WorldPacket& p, std::uint32_t now);
     void onNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onAttackStart(const net::WorldPacket& p, std::uint32_t now);
+    void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
+    void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onSwingError(const net::WorldPacket& p, std::uint32_t now);
 
     std::chrono::milliseconds m_timeout;
     std::optional<net::WorldSession> m_world;
@@ -178,6 +218,11 @@ private:
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;
     std::unordered_map<std::uint32_t, std::optional<net::CreatureName>> m_creatureNames;
+    // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
+    // refused swings, drained by the app.
+    AttackTargets m_attacks;
+    std::vector<CombatEvent> m_combatEvents;
+    std::vector<net::SwingError> m_swingErrors;
 
     // Network thread -> main thread.
     std::mutex m_inboxMutex;

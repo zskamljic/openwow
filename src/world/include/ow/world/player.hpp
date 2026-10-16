@@ -33,7 +33,10 @@ struct PlayerInput {
 namespace anim {
 inline constexpr std::uint16_t kStand = 0, kDeath = 1, kWalk = 4, kRun = 5, kWalkBackwards = 13, kShuffleLeft = 11,
                                kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
-}
+// The two melee swings of the common animation set (BattleAttack1H / BattleAttack2H), played in
+// turn while we are attacking; the client alternates them per swing as well.
+inline constexpr std::uint16_t kAttack1 = 19, kAttack2 = 20;
+} // namespace anim
 
 // What the controller did this frame, in the terms the movement packets use (MovementInfo flags,
 // fall time, jump velocity). Read by the network layer to decide which MSG_MOVE_* to send.
@@ -70,6 +73,15 @@ public:
     // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
     void teleport(const glm::dvec3& position, float orientation);
 
+    // Turn the character to `angle` (as orientation(), radians) and leave the camera where it is:
+    // what the client does when a swing starts (MSG_MOVE_SET_FACING goes out on the next frame).
+    void faceToward(float angle);
+
+    // Melee: the server has us attacking something (SMSG_ATTACKSTART) or not. While it is, the
+    // controller plays the two attack swings on its own clock, one every `intervalMs`
+    // (UNIT_FIELD_BASEATTACKTIME, ms), as the client does - the swings are not in the packets.
+    void setCombat(bool attacking, std::uint32_t intervalMs);
+
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
     bool rooted = false; // SMSG_FORCE_MOVE_ROOT: no walking or jumping
@@ -79,7 +91,15 @@ public:
     float orientation() const { return m_orientation; }
     bool airborne() const { return m_airborne; }
     std::uint16_t animation() const { return m_animation; }
-    bool animationLoops() const { return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd; }
+    // The one-shots that play once and hold their last frame until something else starts.
+    bool animationLoops() const {
+        return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
+    }
+    static constexpr bool isAttackSwing(std::uint16_t animation) {
+        return animation == anim::kAttack1 || animation == anim::kAttack2;
+    }
+    // The next swing this controller will play, in seconds from now (0 when it is not fighting).
+    float nextSwingIn() const { return m_nextSwing; }
 
     // The collision size (CreatureModelData of the player's model); defaults to a human's.
     void setShape(const UnitShape& shape);
@@ -106,6 +126,9 @@ private:
     void moveInAir(glm::vec3& p, glm::vec3 motion);
     void startFalling();
     void land();
+    // The swing timer: starts one immediately (the client resets the attacker's timer on the
+    // attack start) and then every `m_swingInterval`.
+    void updateCombat(float dt);
 
     glm::dvec3 m_position;
     float m_orientation;
@@ -116,6 +139,11 @@ private:
     bool m_jumped = false;
     std::uint16_t m_animation = anim::kStand;
     MoveState m_move;
+    // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
+    // seconds; `m_nextSwing` counts down to the next one and the animation alternates.
+    bool m_combat = false;
+    float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
+    std::uint16_t m_swing = anim::kAttack1;
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame

@@ -1,13 +1,15 @@
 #pragma once
 
-// The interim in-world HUD (T-0122): what we target and how it is doing. Click a unit (or Tab
-// through the enemies in reach) to target it; the server is told (CMSG_SET_SELECTION). Drawn over
-// the world with the front end's 2D layer: our own frame and the target's (name, level, health,
-// power), a ring at the target's feet, and names over the units the client names by default.
+// The interim in-world HUD (T-0122, T-0123): what we target, what we are fighting and how it is
+// doing. Click a unit (or Tab through the enemies in reach) to target it; the server is told
+// (CMSG_SET_SELECTION). Hold the right mouse button on a hostile unit to attack it (CMSG_ATTACKSWING
+// while held, CMSG_ATTACKSTOP on release). Drawn over the world with the front end's 2D layer: our
+// own frame and the target's (name, level, health, power), a ring at the target's feet, names over
+// the units the client names by default, and the damage text over whoever was hit.
 //
 // Like screens.hpp it is a stand-in for the client's own FrameXML (PlayerFrame, TargetFrame,
-// nameplates; T-0113/T-0114) and is meant to be deleted with it - keep it small. The targeting
-// rules themselves (ow/app/targeting.hpp) are the client's and stay.
+// CombatText, nameplates; T-0113/T-0114) and is meant to be deleted with it - keep it small. The
+// targeting rules themselves (ow/app/targeting.hpp) are the client's and stay.
 
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
@@ -21,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 union SDL_Event;
 
@@ -37,6 +40,7 @@ namespace ow::vfs {
 class FileSystem;
 }
 namespace ow::world {
+class PlayerController;
 class World;
 }
 
@@ -52,21 +56,31 @@ public:
     Hud(const Hud&) = delete;
     Hud& operator=(const Hud&) = delete;
 
-    // One SDL event while in the world: clicks and Tab target, Escape clears the target. False
-    // when the event is not the HUD's (Escape with nothing targeted: the app's own meaning).
+    // One SDL event while in the world: clicks and Tab target, the right button attacks, Escape
+    // clears the target. False when the event is not the HUD's (Escape with nothing targeted: the
+    // app's own meaning).
     bool handle(const SDL_Event& event);
     // Presses Tab once from the code (--tab-after, for unattended captures).
     void pressTab() { m_tabPressed = true; }
+    // Starts attacking `guid` from the code, and keeps attacking it (--attack-after, for
+    // unattended captures: kill a creature without a mouse).
+    void pressAttack(std::uint64_t guid) {
+        m_attackPressed = guid;
+        m_rightDown = true;
+    }
+    // Starts attacking the nearest attackable unit from the code.
+    void pressAttackNearest() { m_attackNearest = true; }
 
-    // Once per frame after the world moved: applies the frame's clicks and Tab presses, drops a
-    // target that is gone, and finds the unit under the mouse.
-    void update(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
-                const world::Camera& camera);
+    // Once per frame after the world moved: applies the frame's clicks and Tab presses, starts and
+    // stops the attack, drops a target that is gone, and finds the unit under the mouse.
+    void update(client::Session& session, world::PlayerController* player, const world::World& world,
+                const ObjectPresenter& presenter, const world::Camera& camera);
     // The overlay, after the world was drawn into `frame`.
     void draw(const gx::FrameContext& frame, client::Session& session, const world::World& world,
               const ObjectPresenter& presenter, const world::Camera& camera);
 
     [[nodiscard]] std::uint64_t target() const { return m_target; }
+    [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }
 
 private:
     explicit Hud(const gx::Device& device);
@@ -76,6 +90,16 @@ private:
     std::uint64_t unitAt(float x, float y, const client::Session& session, const world::World& world,
                          const ObjectPresenter& presenter, const world::Camera& camera) const;
     void tab(client::Session& session, bool reverse);
+    // Starts attacking (or stops): turns the character to face the target, as the client does
+    // before it asks the server for a swing.
+    void attack(client::Session& session, world::PlayerController* player, const object::Object& target);
+    void stopAttack(client::Session& session);
+    // The damage text over `guid` (ours when 0) and over us, from the session's swings.
+    void collectCombatText(client::Session& session);
+    // True when we may swing at `o`: the client's CanAttack, without duels and the finer PvP rules.
+    bool canAttack(const object::Object& o, const client::Session& session) const;
+    // The attackable unit nearest to us (for --attack-after); null when there is none in reach.
+    const object::Object* nearestAttackable(const client::Session& session) const;
 
     // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
     int reactionOf(const object::Object& o, const client::Session& session) const;
@@ -86,6 +110,8 @@ private:
                    const world::Camera& camera);
     void drawSelectionRing(const object::Object& target, const client::Session& session, const world::World& world,
                            const ObjectPresenter& presenter, const world::Camera& camera);
+    void drawCombatText(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
+                        const world::Camera& camera);
     void shadowed(const ui::Font& font, float x, float y, std::string_view text, glm::vec4 color, float scale = 1.0f);
 
     const gx::Device* m_device;
@@ -96,7 +122,18 @@ private:
 
     std::uint64_t m_target = 0, m_mouseOver = 0;
     std::uint64_t m_serverTarget = 0; // our UNIT_FIELD_TARGET as the server last sent it
+    std::uint64_t m_attacking = 0;    // the unit we asked the server to hit (ours)
     float m_width = 0, m_height = 0;  // the last frame's extent: clicks are picked against it
+
+    // A number or a word floating up from where a unit was hit.
+    struct FloatingText {
+        std::uint64_t guid = 0; // 0: over our own character
+        std::string text;
+        glm::vec4 color;
+        std::uint32_t born = 0; // client clock
+        float offset = 0.0f;   // pixels to start above the unit, so two numbers do not overlap
+    };
+    std::vector<FloatingText> m_floating;
 
     // Input collected by handle() for update(): a click is a press and release without dragging
     // (a drag turns the camera).
@@ -104,6 +141,10 @@ private:
     float m_pressX = 0, m_pressY = 0, m_dragged = 0;
     bool m_pressed = false;
     std::optional<std::pair<float, float>> m_click;
+    std::optional<std::pair<float, float>> m_rightClick; // a right press: start attacking
+    bool m_rightDown = false;
+    std::uint64_t m_attackPressed = 0;
+    bool m_attackNearest = false;
     bool m_tabPressed = false, m_tabReverse = false, m_clearPressed = false;
 };
 

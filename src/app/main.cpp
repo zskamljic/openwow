@@ -134,7 +134,7 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
                            camera);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
-        if (session && hud) hud->update(*session, *scene.world(), presenter, camera);
+        if (session && hud) hud->update(*session, scene.player(), *scene.world(), presenter, camera);
     } else if (auto* world = scene.world()) {
         ow::app::updateFreeCamera(camera, f.dt, window);
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
@@ -264,8 +264,8 @@ int main(int argc, char** argv) {
 
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;
-    float hudSince = 0.0f; // when it came up, for --tab-after
-    bool tabbed = false;
+    float hudSince = 0.0f; // when it came up, for --tab-after and --attack-after
+    bool tabbed = false, attacking = false;
     const auto startHud = [&](float now) -> bool {
         auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
         if (!created) {
@@ -321,6 +321,10 @@ int main(int argc, char** argv) {
             if (hud && o.tabAfter && !tabbed && f.t - hudSince >= *o.tabAfter) {
                 hud->pressTab();
                 tabbed = true;
+            }
+            if (hud && o.attackAfter && !attacking && f.t - hudSince >= *o.attackAfter) {
+                hud->pressAttackNearest();
+                attacking = true;
             }
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});

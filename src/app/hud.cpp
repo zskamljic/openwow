@@ -31,6 +31,13 @@ constexpr vec4 kText{0.94f, 0.92f, 0.84f, 1.0f};
 constexpr vec4 kBarBack{0.0f, 0.0f, 0.0f, 0.6f};
 constexpr vec4 kHealth{0.0f, 0.8f, 0.0f, 1.0f};
 constexpr vec4 kDead{0.5f, 0.5f, 0.5f, 1.0f};
+// Combat text: what we dealt, what we took, a crit, and the words for a refused swing. The client's
+// own colours (CombatText.lua) are yellow crits, white damage and grey/white miss words.
+constexpr vec4 kDamage{1.0f, 1.0f, 1.0f, 1.0f};
+constexpr vec4 kDamageTaken{1.0f, 0.35f, 0.3f, 1.0f};
+constexpr vec4 kCrit{1.0f, 0.82f, 0.0f, 1.0f};
+constexpr vec4 kMissWord{0.85f, 0.85f, 0.85f, 1.0f};
+constexpr vec4 kErrorWord{1.0f, 0.4f, 0.4f, 1.0f};
 // Name and ring colours by reaction: hostile, unfriendly, neutral, friendly; friendly players blue.
 constexpr vec4 kHostile{1.0f, 0.15f, 0.1f, 1.0f};
 constexpr vec4 kUnfriendly{1.0f, 0.5f, 0.0f, 1.0f};
@@ -49,6 +56,11 @@ constexpr bool powerInTenths(std::uint8_t type) { return type == 1 || type == 6;
 constexpr float kFrameW = 232, kFrameH = 64, kMargin = 16;
 constexpr float kClickSlop = 4.0f; // pixels a press may move and still be a click, not a drag
 constexpr int kRingSegments = 40;
+// How long a damage number stays up, how far it rises (pixels) and the fade at the end.
+constexpr std::uint32_t kFloatMs = 1400;
+constexpr float kFloatRise = 46.0f, kFadeStartMs = 700.0f;
+// Numbers of several swings on one unit are stacked instead of drawn on top of each other.
+constexpr float kFloatStack = 14.0f;
 
 // UNIT_FIELD_FLAGS that make a unit no target for Tab: 0x2 non-attackable, 0x80 / 0x10000 /
 // 0x100000 (the client's CanAttack rejects them too), 0x2000000 not selectable (orig: 0x00729740).
@@ -67,6 +79,31 @@ bool isUnit(const object::Object& o) {
 bool isDead(const object::Object& o) {
     return (o.u32(uf::UNIT_FIELD_HEALTH) == 0 && o.u32(uf::UNIT_FIELD_MAXHEALTH) != 0) ||
            (o.u32(uf::UNIT_DYNAMIC_FLAGS) & kDynamicFlagDead) != 0;
+}
+
+// The word for a swing that dealt nothing, from the victim state SMSG_ATTACKERSTATEUPDATE carries.
+// The client builds the same list from its own table (FUN_0074D4C0 / FUN_0074D4F0).
+std::string_view missWord(std::uint32_t victimState) {
+    switch (victimState) {
+    case 2: return "Dodge";
+    case 3: return "Parry";
+    case 4:
+    case 5: return "Block";
+    case 6: return "Miss";
+    default: return {};
+    }
+}
+
+// What a refused swing says (FUN_006CEE70). The client puts these in the chat frame; there is no
+// chat yet (T-0124), so they float over us instead.
+std::string_view swingErrorText(net::SwingError error) {
+    switch (error) {
+    case net::SwingError::NotInRange: return "Out of range";
+    case net::SwingError::BadFacing: return "Wrong facing";
+    case net::SwingError::DeadTarget: return "Target is dead";
+    case net::SwingError::CantAttack: return "Unable to attack";
+    }
+    return {};
 }
 
 vec4 reactionColor(int reaction, bool player) {
@@ -116,9 +153,17 @@ bool Hud::handle(const SDL_Event& e) {
         m_pressX = e.button.x;
         m_pressY = e.button.y;
         m_dragged = 0;
+        // The right button attacks: pressed on a hostile it starts, released it stops - the
+        // vanilla "hold the button to attack" (Script_StartAttack / Script_StopAttack).
+        if (e.button.button == SDL_BUTTON_RIGHT) {
+            m_rightDown = true;
+            m_rightClick = std::pair{e.button.x, e.button.y};
+        }
         return true;
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (m_pressed && m_dragged <= kClickSlop) m_click = std::pair{m_pressX, m_pressY};
+        if (e.button.button == SDL_BUTTON_RIGHT) m_rightDown = false;
+        if (m_pressed && m_dragged <= kClickSlop && e.button.button == SDL_BUTTON_LEFT)
+            m_click = std::pair{m_pressX, m_pressY};
         m_pressed = false;
         return true;
     case SDL_EVENT_KEY_DOWN:
@@ -162,29 +207,56 @@ std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, cons
     return best;
 }
 
-// The candidates: living units we can attack (the client's CanAttack, without duels and the
-// finer PvP rules), measured from where we stand and face.
+// The candidates: living units we can attack (the client's CanAttack, without duels and the finer
+// PvP rules), measured from where we stand and face.
+bool Hud::canAttack(const object::Object& o, const client::Session& session) const {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (!self || o.guid() == self->guid()) return false;
+    if (!isUnit(o) || isDead(o)) return false;
+    if (o.u32(uf::UNIT_FIELD_FLAGS) & kNoAttackFlags) return false;
+    if (o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kSanctuary) return false;
+    // Not friendly (or better): CGUnit_C::IsFriendlyTo is UnitReaction(other) >= 4, so a neutral
+    // unit is still attackable, exactly as in the client (orig: 0x00514050).
+    if (m_factions.reaction(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >=
+        kReactionFriendly)
+        return false;
+    // Another player (or a pet) only when it is flagged for PvP.
+    if ((o.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagPlayerControlled) && !(o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kPvpFlag))
+        return false;
+    return true;
+}
+
+// The attackable unit nearest to us, for --attack-after. The client's own pick would also need the
+// unit under the mouse; nearest-to-us is enough to make an unattended run fight something.
+const object::Object* Hud::nearestAttackable(const client::Session& session) const {
+    constexpr double kReach = 20.0; // yards: the server refuses beyond ~5, so pick a bit wider
+    const auto* self = session.objects().find(session.playerGuid());
+    if (!self) return nullptr;
+    const auto here = self->estimate(session.now()).position;
+    const object::Object* best = nullptr;
+    double bestSq = kReach * kReach;
+    session.objects().forEach([&](const object::Object& o) {
+        if (!canAttack(o, session)) return;
+        const auto p = o.estimate(session.now()).position;
+        const double dx = p.x - here.x, dy = p.y - here.y, dz = p.z - here.z;
+        if (const double sq = dx * dx + dy * dy + dz * dz; sq < bestSq) {
+            bestSq = sq;
+            best = &o;
+        }
+    });
+    return best;
+}
+
 void Hud::tab(client::Session& session, bool reverse) {
     const auto* self = session.objects().find(session.playerGuid());
     if (!self) return;
     const auto selfTemplate = self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
     const auto here = self->estimate(session.now());
     const glm::vec3 from(here.position.x, here.position.y, here.position.z);
-    const auto attackable = [&](const object::Object& o) {
-        if (!isUnit(o) || o.guid() == self->guid() || isDead(o)) return false;
-        if (o.u32(uf::UNIT_FIELD_FLAGS) & kNoAttackFlags) return false;
-        if (o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kSanctuary) return false;
-        if (m_factions.reaction(selfTemplate, o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >= kReactionFriendly) return false;
-        // Another player (or a pet) only when it is flagged for PvP.
-        if ((o.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagPlayerControlled) &&
-            !(o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kPvpFlag))
-            return false;
-        return true;
-    };
     const auto collect = [&] {
         std::vector<TabCandidate> out;
         session.objects().forEach([&](const object::Object& o) {
-            if (!attackable(o)) return;
+            if (!canAttack(o, session)) return;
             const auto p = o.estimate(session.now()).position;
             if (auto c = tabCandidate(o.guid(), from, here.orientation, glm::vec3(p.x, p.y, p.z))) out.push_back(*c);
         });
@@ -192,7 +264,7 @@ void Hud::tab(client::Session& session, bool reverse) {
     };
     const auto valid = [&](std::uint64_t guid) {
         const auto* o = session.objects().find(guid);
-        return o && attackable(*o);
+        return o && canAttack(*o, session);
     };
     if (const auto next = m_tab.next(reverse, session.now(), m_target, collect, valid)) {
         if (const auto* o = session.objects().find(*next))
@@ -203,9 +275,58 @@ void Hud::tab(client::Session& session, bool reverse) {
     }
 }
 
-void Hud::update(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
-                 const world::Camera& camera) {
+// Starting an attack: target it, turn to face it (the client sends MSG_MOVE_SET_FACING before the
+// swing, which our mover does on the next frame) and ask the server for a swing.
+void Hud::attack(client::Session& session, world::PlayerController* player, const object::Object& target) {
+    setTarget(session, target.guid());
+    if (player) {
+        const auto& self = player->position();
+        const auto at = target.estimate(session.now()).position;
+        // World orientation: 0 = north (+x), growing towards +y (west) - the same angle the
+        // movement packets carry, so atan2(y, x) is the facing.
+        player->faceToward(std::atan2(at.y - self.y, at.x - self.x));
+    }
+    m_attacking = target.guid();
+    session.attack(target.guid());
+    log::debug("hud: attacking {:#x}", target.guid());
+}
+
+void Hud::stopAttack(client::Session& session) {
+    if (m_attacking == 0) return;
+    m_attacking = 0;
+    session.stopAttack();
+    log::debug("hud: stopped attacking");
+}
+
+// The damage text. The client's CombatText floats up from the victim's middle for a moment; we do
+// the same, in the draw() pass, from what the session collected here.
+void Hud::collectCombatText(client::Session& session) {
+    const auto now = session.now();
+    std::erase_if(m_floating, [&](const FloatingText& f) { return now - f.born >= kFloatMs; });
+    const auto push = [&](std::uint64_t guid, std::string text, glm::vec4 color) {
+        float offset = 0.0f;
+        for (const auto& f : m_floating)
+            if (f.guid == guid && now - f.born < 400) offset += kFloatStack;
+        m_floating.push_back({guid, std::move(text), color, now, offset});
+    };
+    for (const auto& event : session.takeCombatEvents()) {
+        const auto word = missWord(event.victimState);
+        if (!word.empty() && event.damage == 0) {
+            push(event.target, std::string(word), kMissWord);
+            continue;
+        }
+        const bool taken = event.target == session.playerGuid();
+        const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : kDamage;
+        push(event.target, std::format("{}", event.damage), color);
+    }
+    for (const auto error : session.takeSwingErrors())
+        push(0, std::string(swingErrorText(error)), kErrorWord);
+}
+
+void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
+                 const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
+    if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) m_attacking = 0;
     if (m_clearPressed) setTarget(session, 0);
     if (m_tabPressed) tab(session, m_tabReverse);
     if (m_click) {
@@ -213,9 +334,35 @@ void Hud::update(client::Session& session, const world::World& world, const Obje
         // A click on nothing clears the target, as in the client.
         setTarget(session, unitAt(m_click->first, m_click->second, session, world, presenter, camera));
     }
+    // The right button: press on a hostile attacks it, release stops (vanilla auto-attack).
+    if (m_attackNearest) {
+        m_attackNearest = false;
+        m_rightDown = true;
+        if (const auto* o = nearestAttackable(session)) attack(session, player, *o);
+    }
+    if (m_rightClick || m_attackPressed != 0) {
+        const auto press = m_attackPressed != 0 ? m_attackPressed
+                                                : unitAt(m_rightClick->first, m_rightClick->second, session, world,
+                                                         presenter, camera);
+        if (const auto* o = session.objects().find(press)) {
+            if (canAttack(*o, session)) {
+                attack(session, player, *o);
+            } else {
+                setTarget(session, press); // friendly: the client targets it and swings at nothing
+            }
+        }
+    }
+    if (!m_rightDown && m_attacking != 0) stopAttack(session);
+    if (player) {
+        const auto* self = session.objects().find(session.playerGuid());
+        player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0);
+    }
     m_clearPressed = m_tabPressed = m_tabReverse = false;
     m_click.reset();
+    m_rightClick.reset();
+    m_attackPressed = 0;
     m_mouseOver = m_pressed ? 0 : unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+    collectCombatText(session);
 
     // What the server made of CMSG_SET_SELECTION: our own UNIT_FIELD_TARGET (debug output only).
     if (const auto* self = session.objects().find(session.playerGuid())) {
@@ -343,6 +490,40 @@ void Hud::drawSelectionRing(const object::Object& target, const client::Session&
     }
 }
 
+// The numbers and words that float up from whoever was hit, and vanish (the client's CombatText,
+// which fades and moves up over about a second and a half).
+void Hud::drawCombatText(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
+                         const world::Camera& camera) {
+    constexpr float kHeadHeight = 2.2f; // above our own feet, where our own text starts
+    const auto now = session.now();
+    for (const auto& f : m_floating) {
+        glm::dvec3 top;
+        if (f.guid == 0) {
+            // Our own character has no world unit (the player controller draws it), so take the
+            // position the server has for us.
+            const auto* self = session.objects().find(session.playerGuid());
+            if (!self) continue;
+            const auto p = self->estimate(now).position;
+            top = glm::dvec3(p.x, p.y, p.z + kHeadHeight);
+        } else {
+            const auto unit = presenter.unitOf(f.guid);
+            const auto bounds = unit ? world.unitBounds(unit) : std::nullopt;
+            if (!bounds) continue;
+            top = boundsTop(*bounds) + glm::dvec3(0.0, 0.0, 0.2);
+        }
+        const auto at = projectToScreen(camera, top, m_width, m_height);
+        if (!at) continue;
+        const float t = static_cast<float>(now - f.born) / kFloatMs;
+        const float rise = t * kFloatRise;
+        const auto age = now - f.born;
+        const float alpha = age < kFadeStartMs ? 1.0f : 1.0f - (age - kFadeStartMs) / (kFloatMs - kFadeStartMs);
+        const float y = at->y - m_body.lineHeight() - rise - f.offset;
+        const float w = m_body.width(f.text);
+        shadowed(m_body, at->x - w * 0.5f, y, f.text, vec4(f.color.r, f.color.g, f.color.b,
+                                                             f.color.a * std::clamp(alpha, 0.0f, 1.0f)));
+    }
+}
+
 void Hud::draw(const gx::FrameContext& frame, client::Session& session, const world::World& world,
                const ObjectPresenter& presenter, const world::Camera& camera) {
     m_width = static_cast<float>(frame.extent.width);
@@ -351,6 +532,7 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
     const auto* target = m_target ? session.objects().find(m_target) : nullptr;
     if (target) drawSelectionRing(*target, session, world, presenter, camera);
     drawNames(session, world, presenter, camera);
+    drawCombatText(session, world, presenter, camera);
     if (const auto* self = session.objects().find(session.playerGuid()))
         drawUnitFrame(kMargin, kMargin, *self, session, false);
     if (target) drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);

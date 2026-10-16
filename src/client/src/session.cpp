@@ -236,6 +236,12 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
             t.emplace(op, &Session::onUnitSpeed);
         t.emplace(SMSG_NAME_QUERY_RESPONSE, &Session::onNameQueryResponse);
         t.emplace(SMSG_CREATURE_QUERY_RESPONSE, &Session::onCreatureQueryResponse);
+        t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
+        t.emplace(SMSG_ATTACKSTOP, &Session::onAttackStop);
+        t.emplace(SMSG_ATTACKERSTATEUPDATE, &Session::onAttackerStateUpdate);
+        for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING,
+                              SMSG_ATTACKSWING_DEADTARGET, SMSG_ATTACKSWING_CANT_ATTACK})
+            t.emplace(op, &Session::onSwingError);
         return t;
     }();
     return table;
@@ -353,6 +359,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_mapId = tp.mapId;
     m_teleport = tp;
     m_objects.clear(); // the server sends everything again after the worldport ack
+    m_attacks.clear();
 }
 
 void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t t) {
@@ -390,6 +397,52 @@ void Session::onUnitSpeed(const net::WorldPacket& p, std::uint32_t) {
     if (auto* o = m_objects.find(guid))
         if (const auto field = speedChange(p.opcode)) o->setSpeed(*field, speed);
 }
+
+void Session::attack(std::uint64_t target) {
+    if (target == 0) return stopAttack();
+    send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
+}
+
+void Session::stopAttack() {
+    if (!attacking()) return; // as in the client: nothing to stop
+    send(opcode::CMSG_ATTACKSTOP);
+}
+
+void Session::onAttackStart(const net::WorldPacket& p, std::uint32_t) {
+    auto start = net::parseAttackStart(p.payload);
+    if (!start) return parseError(p, "attack start", start.error());
+    m_attacks[start->attacker] = start->target;
+    log::debug("session: {:#x} attacks {:#x}", start->attacker, start->target);
+}
+
+void Session::onAttackStop(const net::WorldPacket& p, std::uint32_t) {
+    auto stop = net::parseAttackStop(p.payload);
+    if (!stop) return parseError(p, "attack stop", stop.error());
+    m_attacks.erase(stop->attacker);
+    log::debug("session: {:#x} stops attacking {:#x}", stop->attacker, stop->target);
+}
+
+void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t t) {
+    auto swing = net::parseAttackerStateUpdate(p.payload);
+    if (!swing) return parseError(p, "attacker state update", swing.error());
+    // The swing tells us who is swinging, so the animation follows even without an attack start
+    // (an ongoing fight where the start went past while the object was out of range).
+    m_attacks.insert_or_assign(swing->attacker, swing->target);
+    if (swing->miss() && swing->damage == 0) return; // a refused swing is not an event to draw
+    m_combatEvents.push_back(
+        {swing->attacker, swing->target, swing->damage, swing->victimState, swing->crit(), t});
+}
+
+void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
+    const auto error = net::swingError(p.opcode);
+    if (!error) return;
+    m_swingErrors.push_back(*error);
+    log::debug("session: swing refused ({:#x})", p.opcode);
+}
+
+std::vector<net::SwingError> Session::takeSwingErrors() { return std::exchange(m_swingErrors, {}); }
+
+std::vector<CombatEvent> Session::takeCombatEvents() { return std::exchange(m_combatEvents, {}); }
 
 bool Session::logout(std::chrono::milliseconds wait) {
     if (m_disconnected) return false;

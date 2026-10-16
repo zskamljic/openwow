@@ -19,6 +19,21 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     m_move = {};
 }
 
+void PlayerController::faceToward(float angle) { m_orientation = angle; }
+
+void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs) {
+    if (attacking == m_combat && attacking) return;
+    m_combat = attacking;
+    if (!attacking) {
+        m_nextSwing = m_swingHold = 0.0f;
+        return;
+    }
+    // 2 s is the client's default attack time for a fresh character; keep the value in a sane
+    // range so a zero or silly field cannot make us swing every frame or never.
+    m_swingInterval = std::clamp(intervalMs / 1000.0f, 0.5f, 10.0f);
+    m_nextSwing = 0.0f; // the first swing comes at once, as in the client
+}
+
 void PlayerController::setShape(const UnitShape& shape) {
     m_shape = shape;
     m_convex = ConvexShape::unit(shape);
@@ -65,6 +80,27 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     move(dt, velocity * dt, collide);
     updateMoveState(in, fwd, side, velocity, wasAirborne, dt);
     updateAnimation(fwd, side, moving, in.walk);
+    updateCombat(dt);
+}
+
+// The swing clock. A swing plays for at most half the interval (and at least a third of a second),
+// so the character is back on its feet between swings. The swing takes precedence over the
+// movement animation while it plays: the client draws a swing there too, though it keeps walking
+// either way (only the animation is overridden here, not the movement).
+void PlayerController::updateCombat(float dt) {
+    if (!m_combat) return;
+    m_nextSwing -= dt;
+    m_swingHold = std::max(0.0f, m_swingHold - dt);
+    if (m_nextSwing <= 0.0f) {
+        m_nextSwing += m_swingInterval;
+        m_swing = m_swing == anim::kAttack1 ? anim::kAttack2 : anim::kAttack1;
+        m_swingHold = std::clamp(m_swingInterval * 0.5f, 0.3f, 1.0f);
+    }
+    if (m_swingHold > 0.0f) {
+        m_animation = m_swing;
+    } else if (isAttackSwing(m_animation)) {
+        m_animation = anim::kStand; // back to our feet until the next swing
+    }
 }
 
 // Mouse: left drag orbits the camera, right drag also turns the character; keyboard turning when not

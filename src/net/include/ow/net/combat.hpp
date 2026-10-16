@@ -1,0 +1,110 @@
+#pragma once
+
+// Melee combat: our own attack request (CMSG_ATTACKSWING / CMSG_ATTACKSTOP) and what the server
+// answers with (SMSG_ATTACKSTART, SMSG_ATTACKSTOP, SMSG_ATTACKERSTATEUPDATE and the swing errors).
+// Casts are T-0126 and do not go through here.
+//
+// Every layout below was read out of the original client, not from a protocol description:
+//
+//   * one handler for all of them, FUN_00756800 (".\\UnitCombat_C.cpp"), switching on the opcode;
+//   * SMSG_ATTACKERSTATEUPDATE is read by FUN_00755630 (the file/line arguments in its
+//     ObjectManager_FindByGuid calls say which part of the handler each read belongs to);
+//   * the damage text is built from the parsed struct by FUN_007512B0 ("UnitCombatLog_C.cpp").
+//
+// Cross-checked against AzerothCore's writers (Unit::SendAttackStateUpdate,
+// Unit::SendMeleeAttackStart/Stop, WorldSession::HandleAttackSwing/Stop), which agree field for
+// field; the original client wins where they would not. docs/protocol/combat.md.
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ow::net {
+
+// SMSG_ATTACKSTART: packed guid attacker, packed guid target. The attacker's own timer is reset to
+// zero, which is what makes it swing immediately (UnitCombat_C.cpp:0x58).
+struct AttackStart {
+    std::uint64_t attacker = 0, target = 0;
+};
+[[nodiscard]] std::expected<AttackStart, std::string> parseAttackStart(std::span<const std::uint8_t> payload);
+
+// SMSG_ATTACKSTOP: packed guid attacker, packed guid target, u32 nowDead (UnitCombat_C.cpp:0x6e).
+struct AttackStop {
+    std::uint64_t attacker = 0, target = 0;
+    std::uint32_t nowDead = 0;
+};
+[[nodiscard]] std::expected<AttackStop, std::string> parseAttackStop(std::span<const std::uint8_t> payload);
+
+// The swing errors, which carry no payload: the client shows the message and drops the swing
+// (FUN_006CEE70). DeadTarget and CantAttack are handled together (UnitCombat_C.cpp:0x66).
+enum class SwingError {
+    NotInRange,  // SMSG_ATTACKSWING_NOTINRANGE
+    BadFacing,   // SMSG_ATTACKSWING_BADFACING
+    DeadTarget,  // SMSG_ATTACKSWING_DEADTARGET
+    CantAttack,  // SMSG_ATTACKSWING_CANT_ATTACK
+};
+[[nodiscard]] std::optional<SwingError> swingError(std::uint32_t opcode);
+
+// The hit flags of SMSG_ATTACKERSTATEUPDATE (its first field). Named after what the client's
+// combat text does with them (FUN_007512B0) and the server's comments; "sub damage" is the
+// per-school split that follows the count.
+namespace hit_flag {
+inline constexpr std::uint32_t Debug = 0x00000001;          // the debug tail follows
+inline constexpr std::uint32_t Offhand = 0x00000004;         // the off-hand swing
+inline constexpr std::uint32_t Miss = 0x00000010;           // dodged, parried, blocked or missed
+inline constexpr std::uint32_t FullAbsorb = 0x00000020;      // the absorb list follows
+inline constexpr std::uint32_t PartialAbsorb = 0x00000040;  // ... and so does this one
+inline constexpr std::uint32_t FullResist = 0x00000080;      // the resist list follows
+inline constexpr std::uint32_t PartialResist = 0x00000100;  // ... and so does this one
+inline constexpr std::uint32_t CriticalHit = 0x00000200;     // crit
+inline constexpr std::uint32_t RolledDodge = 0x00000400;
+inline constexpr std::uint32_t RolledParry = 0x00000800;
+inline constexpr std::uint32_t RolledBlock = 0x00001000;
+inline constexpr std::uint32_t Block = 0x00002000;    // the blocked amount follows
+inline constexpr std::uint32_t NoAnimation = 0x00040000;
+inline constexpr std::uint32_t Glancing = 0x00010000;
+inline constexpr std::uint32_t Crushing = 0x00020000;
+inline constexpr std::uint32_t RageGain = 0x00800000; // an extra amount follows
+inline constexpr std::uint32_t FakeDamage = 0x01000000;
+} // namespace hit_flag
+
+// How many schools (sub damages) a single swing can carry. The client has room for six; the server
+// sends one (physical) plus one more when a spell school is involved.
+inline constexpr std::size_t kMaxSchools = 7;
+
+struct SchoolDamage {
+    std::uint32_t mask = 0;   // SpellSchoolMask bit
+    float damage = 0.0f;      // as sent (float)
+    std::uint32_t amount = 0; // the same damage as an integer, which is what the text shows
+};
+
+struct AttackerStateUpdate {
+    std::uint32_t hitInfo = 0;
+    std::uint64_t attacker = 0, target = 0;
+    std::uint32_t damage = 0,  // the full damage, all schools
+        overkill = 0;          // damage beyond the victim's remaining health
+    std::size_t schoolCount = 0;
+    std::array<SchoolDamage, kMaxSchools> schools{};
+    std::array<std::uint32_t, kMaxSchools> absorbed{}, resisted{};
+    std::uint8_t victimState = 0;    // 1 hurt, 2 dodged, 3 parried, 4 blocked, 5 blocked, 6 missed
+    std::uint32_t attackerState = 0; // never used by the client (FUN_007512B0 ignores it)
+    std::uint32_t meleeSpellId = 0;  // 0 for a plain swing, a spell id when a melee spell hit
+    std::uint32_t blocked = 0;       // hit_flag::Block
+    std::uint32_t rageGain = 0;      // hit_flag::RageGain
+
+    [[nodiscard]] bool hit(std::uint32_t flag) const { return (hitInfo & flag) != 0; }
+    [[nodiscard]] bool miss() const { return hit(hit_flag::Miss); }
+    [[nodiscard]] bool crit() const { return hit(hit_flag::CriticalHit); }
+};
+[[nodiscard]] std::expected<AttackerStateUpdate, std::string>
+parseAttackerStateUpdate(std::span<const std::uint8_t> payload);
+
+// CMSG_ATTACKSWING: the packed guid of the unit to hit. The client sends nothing else, and checks
+// range, facing and CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0).
+[[nodiscard]] std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target);
+
+} // namespace ow::net

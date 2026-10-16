@@ -4,6 +4,7 @@ add_library(ow_net STATIC
     src/auth_client.cpp
     src/capture.cpp
     src/char_enum.cpp
+    src/combat.cpp
     src/crypto.cpp
     src/srp6.cpp
     src/tcp.cpp
