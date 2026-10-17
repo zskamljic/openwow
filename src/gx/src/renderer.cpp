@@ -280,7 +280,8 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             }
             core::writeBytes(out, row);
         }
-        log::info("gx: screenshot written to {}", m_screenshotPath->string());
+        log::info("gx: screenshot written to {} (frame {}, {:.2f}s)", m_screenshotPath->string(), m_frameIndex,
+                  static_cast<double>(time));
         m_screenshotPath.reset();
     }
     ++m_frameIndex;

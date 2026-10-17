@@ -88,6 +88,11 @@ public:
     // defaults are the one-handed pair.
     void setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1 = anim::kAttack1,
                    std::uint16_t swing2 = anim::kAttack2);
+    // Where the unit we are attacking is (empty when we are not attacking one). While it is set the
+    // controller faces it and walks towards it while it is further away than the melee reach, which
+    // is what the client does when you attack something across a field: the server refuses the
+    // swing until you are close enough (SMSG_ATTACKSWING_NOTINRANGE), and the client keeps trying.
+    void setCombatTarget(std::optional<glm::dvec3> position);
 
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
@@ -151,9 +156,14 @@ private:
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
     // seconds. `m_nextSwing` counts down to the next one; the two animations the caller picked
     // (`m_swingNext`, `m_swingAnim`) alternate, the one in `m_swingAnim` being the one playing.
+    // `m_combatTarget` is where the attacked unit is; we walk towards it while it is out of reach.
     bool m_combat = false;
     float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
     std::uint16_t m_swingNext = anim::kAttack1, m_swingAnim = anim::kAttack2;
+    std::optional<glm::dvec3> m_combatTarget;
+    // How close we have to be before a swing is worth sending: the server refuses beyond the
+    // target's reach (about 5 yards), so stop just inside it.
+    static constexpr double kMeleeReach = 4.5;
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame

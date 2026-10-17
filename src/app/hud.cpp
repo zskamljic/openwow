@@ -61,6 +61,14 @@ constexpr std::uint32_t kFloatMs = 1400;
 constexpr float kFloatRise = 46.0f, kFadeStartMs = 700.0f;
 // Numbers of several swings on one unit are stacked instead of drawn on top of each other.
 constexpr float kFloatStack = 14.0f;
+// How often we ask for a swing again while the server refuses it (we are walking into reach), and
+// how long we keep asking while standing next to it before the server's silence counts.
+constexpr std::uint32_t kRetrySwingMs = 500, kServerRefusalMs = 1500;
+// Close enough to ask for a swing (the server's own melee reach is about 5 yards), and close enough
+// that the range cannot be the reason it will not fight (its reach grows with the target's size).
+constexpr double kAskSwingRange = 6.0, kInReachForRefusal = 5.0;
+// How long we keep after one target before deciding we cannot get at it (or that it will not let us).
+constexpr std::uint32_t kReachTimeoutMs = 15000;
 
 // UNIT_FIELD_FLAGS that make a unit no target for Tab: 0x2 non-attackable, 0x80 / 0x10000 /
 // 0x100000 (the client's CanAttack rejects them too), 0x2000000 not selectable (orig: 0x00729740).
@@ -229,13 +237,28 @@ bool Hud::canAttack(const object::Object& o, const client::Session& session) con
 // The attackable unit nearest to us, for --attack-after. The client's own pick would also need the
 // unit under the mouse; nearest-to-us is enough to make an unattended run fight something.
 const object::Object* Hud::nearestAttackable(const client::Session& session) const {
-    constexpr double kReach = 20.0; // yards: the server refuses beyond ~5, so pick a bit wider
+    // How far --attack-after looks for something to fight. It is generous on purpose: the point is
+    // an unattended run, so it takes the nearest hostile it knows about and walks to it (melee reach
+    // is about 5 yards, see PlayerController::setCombatTarget). Candidates the server has already
+    // refused are skipped: our faction reaction is not the server's (T-0122), so a rabbit or a
+    // turkey can look hostile here and be refused there, exactly as it would be in the client.
+    constexpr double kReach = 700.0;
     const auto* self = session.objects().find(session.playerGuid());
-    if (!self) return nullptr;
+    if (!self) {
+        log::debug("hud: --attack-after, but we are not in the object manager yet");
+        return nullptr;
+    }
     const auto here = self->estimate(session.now()).position;
     const object::Object* best = nullptr;
     double bestSq = kReach * kReach;
+    int units = 0, refused = 0;
     session.objects().forEach([&](const object::Object& o) {
+        if (!isUnit(o) || o.guid() == self->guid()) return;
+        ++units;
+        if (m_refused.contains(o.guid())) {
+            ++refused;
+            return;
+        }
         if (!canAttack(o, session)) return;
         const auto p = o.estimate(session.now()).position;
         const double dx = p.x - here.x, dy = p.y - here.y, dz = p.z - here.z;
@@ -244,6 +267,8 @@ const object::Object* Hud::nearestAttackable(const client::Session& session) con
             best = &o;
         }
     });
+    log::debug("hud: --attack-after: {} units in reach, {} refused by the server, nearest {:.1f} y", units, refused,
+               std::sqrt(bestSq));
     return best;
 }
 
@@ -276,7 +301,9 @@ void Hud::tab(client::Session& session, bool reverse) {
 }
 
 // Starting an attack: target it, turn to face it (the client sends MSG_MOVE_SET_FACING before the
-// swing, which our mover does on the next frame) and ask the server for a swing.
+// swing, which our mover does on the next frame) and ask the server for a swing. While we are out
+// of reach the server refuses it, and we ask again as we walk closer - the client's auto-attack
+// behaves the same way.
 void Hud::attack(client::Session& session, world::PlayerController* player, const object::Object& target) {
     setTarget(session, target.guid());
     if (player) {
@@ -285,10 +312,17 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
         // World orientation: 0 = north (+x), growing towards +y (west) - the same angle the
         // movement packets carry, so atan2(y, x) is the facing.
         player->faceToward(std::atan2(at.y - self.y, at.x - self.x));
+        player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
     }
     m_attacking = target.guid();
+    m_lastSwingAsk = 0;
+    m_attackStartedAt = session.now();
+    m_hitsOnTarget = 0;
     session.attack(target.guid());
-    log::debug("hud: attacking {:#x}", target.guid());
+    const auto at0 = target.estimate(session.now()).position;
+    const double away = player ? glm::distance(player->position(), glm::dvec3(at0.x, at0.y, at0.z)) : 0.0;
+    log::debug("hud: attacking {:#x} (entry {}, type {}, {:.1f} yards away)", target.guid(),
+               target.u32(uf::OBJECT_FIELD_ENTRY), static_cast<int>(std::to_underlying(target.type())), away);
 }
 
 void Hud::stopAttack(client::Session& session) {
@@ -296,6 +330,49 @@ void Hud::stopAttack(client::Session& session) {
     m_attacking = 0;
     session.stopAttack();
     log::debug("hud: stopped attacking");
+}
+
+// Asking again while we close the distance: the server refuses a swing it considers out of reach, so
+// an attack that starts far away only begins once we are close. We therefore walk towards the target
+// silently and only send swings once it is within kAskSwingRange - the client checks the same thing
+// locally (CGUnit_C::MeleeAttack) instead of asking and being refused. The walk itself is the player
+// controller's (setCombatTarget).
+void Hud::retryAttack(client::Session& session, world::PlayerController* player) {
+    if (m_attacking == 0) return;
+    const auto* target = session.objects().find(m_attacking);
+    if (!target) {
+        stopAttack(session);
+        if (player) player->setCombatTarget(std::nullopt);
+        return;
+    }
+    const auto now = session.now();
+    const auto at = target->estimate(now).position;
+    double away = 0.0;
+    if (player) {
+        player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
+        away = glm::distance(player->position(), glm::dvec3(at.x, at.y, at.z));
+    }
+    // Giving up. Two ways to be stuck: we cannot walk to it (a fence, a building, water we cannot
+    // swim in) or we are next to it and the server still will not let the swings land. Either way
+    // waiting longer helps nobody, so we pick the next one.
+    if (now - m_attackStartedAt > kReachTimeoutMs && (m_hitsOnTarget == 0 || away > kAskSwingRange)) {
+        log::debug("hud: giving up on {:#x} after {:.1f}s ({} swings landed, {:.1f} y away)", m_attacking,
+                   (now - m_attackStartedAt) / 1000.0, m_hitsOnTarget, away);
+        refuseTarget(session);
+        return;
+    }
+    // Standing next to it, we asked for a swing more than a second ago and the server has not started
+    // the fight: it answered SMSG_ATTACKSTOP, which is what it sends for a target it will not let us
+    // hit (see AC's Unit::_IsValidAttackTarget). Nothing about that target is going to change.
+    if (player && away <= kInReachForRefusal && now >= m_lastSwingAsk + kServerRefusalMs && !session.attacking()) {
+        refuseTarget(session);
+        return;
+    }
+    if (away > kAskSwingRange) return; // still walking over there; nothing to ask yet
+    if (now < m_lastSwingAsk + kRetrySwingMs) return;
+    m_lastSwingAsk = now;
+    session.attack(m_attacking);
+    log::debug("hud: asking for a swing at {:#x} ({:.1f} y)", m_attacking, away);
 }
 
 // The damage text. The client's CombatText floats up from the victim's middle for a moment; we do
@@ -310,16 +387,37 @@ void Hud::collectCombatText(client::Session& session) {
         m_floating.push_back({guid, std::move(text), color, now, offset});
     };
     for (const auto& event : session.takeCombatEvents()) {
+        if (event.target == m_attacking) ++m_hitsOnTarget; // it is being hit after all
         const auto word = missWord(event.victimState);
         if (!word.empty() && event.damage == 0) {
             push(event.target, std::string(word), kMissWord);
+            log::debug("hud: {:#x} -> {:#x}: {}", event.attacker, event.target, word);
             continue;
         }
         const bool taken = event.target == session.playerGuid();
         const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : kDamage;
         push(event.target, std::format("{}", event.damage), color);
+        log::debug("hud: {:#x} -> {:#x}: {}{} at {:.1f}s", event.attacker, event.target, event.crit ? "critical " : "",
+                   event.damage, event.at / 1000.0);
     }
-    for (const auto error : session.takeSwingErrors()) push(0, std::string(swingErrorText(error)), kErrorWord);
+    for (const auto error : session.takeSwingErrors()) {
+        push(0, std::string(swingErrorText(error)), kErrorWord);
+        // Out of range and wrong facing are not refusals of the target, only of the moment: we are
+        // walking towards it and asking again. "Cannot attack" and "dead target" are about the target.
+        if (error == net::SwingError::CantAttack || error == net::SwingError::DeadTarget) refuseTarget(session);
+    }
+}
+
+// The server will not have this one: stop asking and let the picker choose again. Our faction
+// reaction is not the server's (T-0122), so a rabbit or a turkey can look hostile here and be
+// refused there - exactly what happens in the client when you try to attack one.
+void Hud::refuseTarget(client::Session& session) {
+    if (m_attacking == 0 || m_refused.contains(m_attacking)) return;
+    const auto guid = m_attacking;
+    m_refused.insert(guid);
+    stopAttack(session);
+    log::debug("hud: the server refused {:#x}, not trying it again", guid);
+    if (m_rightDown) m_attackNearest = true; // keep looking while the button is still held
 }
 
 void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
@@ -352,6 +450,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         }
     }
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
+    if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
     m_clearPressed = m_tabPressed = m_tabReverse = false;
     m_click.reset();
     m_rightClick.reset();

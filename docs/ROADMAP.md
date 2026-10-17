@@ -85,7 +85,7 @@ when a component changes status.
 | Collision (terrain/WMO/M2), camera, click-to-move | wip | unit movement collision and a simple camera sweep (T-0057, docs/re/collision.md); not yet: the client's camera collision, swimming/flying, transports, click-to-move |
 | Character models: customisation, equipment, mounts | — | |
 | Spells: casting, auras, cooldowns, visuals (SpellVisualKit) | — | |
-| Combat, combat log, threat display | wip | melee only, and not verified live yet: `CMSG_ATTACKSWING`/`CMSG_ATTACKSTOP`, `SMSG_ATTACKSTART`/`STOP`/`ATTACKERSTATEUPDATE` and the four swing refusals, the attack animations of both sides on the attacker's own clock, and the interim HUD's right-button auto-attack with floating damage text (T-0123, docs/protocol/combat.md). Spells, ranged, threat, the combat log and the client's own CombatText are to do |
+| Combat, combat log, threat display | wip | melee only: `CMSG_ATTACKSWING`/`CMSG_ATTACKSTOP`, `SMSG_ATTACKSTART`/`STOP`/`ATTACKERSTATEUPDATE` and the four swing refusals (all verified against a live server - kills, xp and level ups agree), the attack animations of both sides on the attacker's own clock, walking to a target that is out of reach, and the interim HUD's right-button auto-attack with floating damage text (T-0123, docs/protocol/combat.md). Spells, ranged, threat, the combat log and the client's own CombatText are to do |
 | Chat, channels, social, guild, groups/raids | — | |
 | Quests, gossip, vendors, trainers, mail, auction house, bank | — | |
 | LFG, battlegrounds, arenas, calendar, achievements | — | |

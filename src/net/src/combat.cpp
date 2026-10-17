@@ -13,8 +13,8 @@ namespace ow::net {
 std::expected<AttackStart, std::string> parseAttackStart(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     AttackStart out;
-    out.attacker = readPackedGuid(r);
-    out.target = readPackedGuid(r);
+    out.attacker = r.getOr<std::uint64_t>(0); // full u64, not packed (orig: FUN_0047B400)
+    out.target = r.getOr<std::uint64_t>(0);
     if (!r.ok()) return std::unexpected("truncated attack start");
     if (r.remaining() != 0) return std::unexpected("trailing bytes after attack start");
     return out;
@@ -23,7 +23,7 @@ std::expected<AttackStart, std::string> parseAttackStart(std::span<const std::ui
 std::expected<AttackStop, std::string> parseAttackStop(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     AttackStop out;
-    out.attacker = readPackedGuid(r);
+    out.attacker = readPackedGuid(r); // packed here, unlike the attack start (orig: 0x144)
     out.target = readPackedGuid(r);
     out.nowDead = r.getOr<std::uint32_t>(0);
     if (!r.ok()) return std::unexpected("truncated attack stop");
@@ -86,7 +86,7 @@ std::expected<AttackerStateUpdate, std::string> parseAttackerStateUpdate(std::sp
 
 std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target) {
     core::ByteWriter w;
-    writePackedGuid(w, target);
+    w.put(target); // the full guid, not a packed one (orig: FUN_006E2610)
     return std::move(w).data();
 }
 

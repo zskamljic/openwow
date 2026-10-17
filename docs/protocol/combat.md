@@ -9,35 +9,51 @@ Our code: `src/net/combat.{hpp,cpp}` (packets), `src/client` (attack state), `sr
 
 ## The packets
 
+**The guids in these packets are not all the same kind** - `CMSG_ATTACKSWING` and `SMSG_ATTACKSTART`
+carry *full u64s* while `SMSG_ATTACKSTOP` and `SMSG_ATTACKERSTATEUPDATE` carry *packed* ones. All of it
+was read out of the client and then confirmed against a live capture; getting it wrong is not a small
+mistake, it makes the server throw `ByteBufferException` (for the request) or produce garbage guids
+(for the answers).
+
 | opcode | direction | payload |
 |---|---|---|
-| `0x141` `CMSG_ATTACKSWING` | C>S | packed guid of the unit to hit. Nothing else. |
+| `0x141` `CMSG_ATTACKSWING` | C>S | **u64** target guid. Nothing else. |
 | `0x142` `CMSG_ATTACKSTOP` | C>S | nothing at all |
-| `0x143` `SMSG_ATTACKSTART` | S>C | packed guid attacker, packed guid target |
-| `0x144` `SMSG_ATTACKSTOP` | S>C | packed guid attacker, packed guid target, u32 nowDead |
+| `0x143` `SMSG_ATTACKSTART` | S>C | **u64** attacker, **u64** target (16 bytes) |
+| `0x144` `SMSG_ATTACKSTOP` | S>C | packed attacker, packed target, u32 nowDead (13 bytes for a wolf and a player) |
 | `0x145` `SMSG_ATTACKSWING_NOTINRANGE` | S>C | none |
 | `0x146` `SMSG_ATTACKSWING_BADFACING` | S>C | none |
 | `0x147` `SMSG_ATTACKSWING_CANT_ATTACK` | S>C | none |
 | `0x148` `SMSG_ATTACKSWING_DEADTARGET` | S>C | none |
-| `0x14A` `SMSG_ATTACKERSTATEUPDATE` | S>C | see below |
+| `0x14A` `SMSG_ATTACKERSTATEUPDATE` | S>C | packed attacker, packed target, then see below |
 | `0x14E` `SMSG_CANCEL_COMBAT` | S>C | (not handled yet) |
 
 One handler serves all of them: **`FUN_00756800`**, whose assert strings name the file
 (`.\\UnitCombat_C.cpp`). It switches on the opcode:
 
 ```
-0x143: read packed guid; read packed guid; unit->[0xA28] = 0; set target
-0x144: read packed guid; read packed guid; read u32; Unit_AttackStop(target, type)
+0x143: FUN_0047B400  (read a full u64 guid)   x2 -> attacker, target
+       unit->[0xA28] = 0; FUN_00754FF0(target)      // set target
+0x144: CDataStore_ReadPackedGuid  x2             -> attacker, target
+       FUN_0047B3C0 (GetUInt32) -> attacker type; FUN_00756770(target, type)
 0x145: FUN_006CEE70(1)          // "out of range"
 0x146: FUN_006CEE70(2)          // "wrong facing"
 0x148, 0x149: FUN_006E1660()    // one case for both: dead target / cannot attack
 0x14A: FUN_007161C0(); FUN_00755630(packet); ... FUN_007512B0(&parsed)
 ```
 
+`FUN_0047B400` reads eight bytes into a two-dword guid (disassembly: `MOV EAX,[ECX+EDX]; MOV ECX,
+[ECX+EDX+4]`), which is what makes 0x143 and 0x144 different.
+
 `unit->[0xA28] = 0` on the attack start is the important line: it is the attacker's swing timer,
 reset to zero, which is why a unit that starts attacking swings **at once** and not one attack
 time later. No animation arrives in any packet - the unit animates itself from that timer (see
 "Animations" below).
+
+`CMSG_ATTACKSWING` is built by **`FUN_006E2610`** (`Player_C.cpp:0x2e10`, reached from the auto-attack
+path, not from `StartAttack`): `PutUInt32(0x141)` then **`CDataStore::PutUInt64(target)`**, then
+`ClientServices::SendPacket`. AzerothCore reads it with `recvData >> guid` on an `ObjectGuid`, which
+is the unpacked form as well - a packed guid there is the `ByteBufferException` above.
 
 The refusals carry no payload; the client only shows a message (`FUN_006CEE70`) and lets the
 swing drop. We do the same (`Session::takeSwingErrors`).
@@ -113,6 +129,47 @@ flag, dead), turns the character to face the target (`PlayerController::faceTowa
 come back as the four `SMSG_ATTACKSWING_*` opcodes. The holding of the right mouse button is
 vanilla auto-attack: `CMSG_ATTACKSTOP` on release.
 
+Out of reach is not a refusal of the target but of the moment, so `PlayerController::setCombatTarget`
+makes the character face the target and walk to it while it is further away than the melee reach
+(`kMeleeReach`, 4.5 yards - the server's own is `ATTACK_DISTANCE`, 5.0, `ObjectDefines.h:25`), and
+the HUD only asks for swings inside 6 yards. Approaching from far away is what the client does when
+you attack something across a field, and it is why a swing is not rejected in a loop.
+
+## Measured against a live server (2026-10-17)
+
+AzerothCore 3.3.5, `openwow --login owtest:owtest --char Owtwo --attack-after 2`, and
+`owtool pkt dump <capture> --hex`:
+
+```
+C>S 0x141 CMSG_ATTACKSWING            8 bytes    -> the u64 guid, nothing else
+S>C 0x145 SMSG_ATTACKSWING_NOTINRANGE 0 bytes    -> we were still walking to it
+S>C 0x143 SMSG_ATTACKSTART            16 bytes   -> u64 attacker + u64 target
+S>C 0x14A SMSG_ATTACKERSTATEUPDATE    43 bytes   -> damage 5-8, every ~2.0 s
+S>C 0x144 SMSG_ATTACKSTOP             13 bytes   -> packed attacker + packed target + u32
+```
+
+The 43-byte state update decodes as: `u32 hitInfo` (`0x10` swing, `0x02` affects victim), a 6-byte
+packed guid for the wolf and a 3-byte one for us, `u32 damage`, `u32 overkill`, `u8 schoolCount`,
+`u8 victimState`, `u32 attackerState`, `u32 meleeSpellId`, and one `u32 rageGain` because
+`hitInfo & 0x800000`.
+
+`pinfo Owtwo` on the server agrees: the character went from level 1 (310/400 xp) to level 2
+(420/900 xp) to level 3 (516/1400 xp) over three runs, so the kills really are kills.
+
+What the run *also* showed, and the three wire bugs it found on the way:
+
+1. `CMSG_ATTACKSWING` with a packed guid - the server threw `ByteBufferException` on opcode 321 for
+   every swing. It wants the full u64 (`FUN_006E2610`, see above).
+2. `SMSG_ATTACKSTART` read as packed - the payload is 16 bytes, so a packed reading consumed the
+   wrong number of bytes and left `trailing bytes after attack start`; the fight never started.
+3. `SMSG_ATTACKSTOP` read as a full u64 after (2) - it is 13 bytes, so it really is packed. The
+   two packets are genuinely different, which is easy to get wrong in both directions.
+
+And one thing that is *not* a wire bug: our faction reaction is more permissive than the
+server's (T-0122), so `--attack-after` picks a rabbit or a turkey that looks hostile here and is
+refused there. The client behaves the same way - it also sends the swing and is refused - so the
+HUD does what a player does: shows the refusal and moves on to the next one.
+
 ## Animations
 
 No packet carries an animation, so both sides animate a swinging unit from its own clock:
@@ -131,4 +188,6 @@ No packet carries an animation, so both sides animate a swinging unit from its o
 - `SMSG_CANCEL_COMBAT` (the target left combat, e.g. ran out of range) is not handled.
 - Sheathing, ranged attacks and the off-hand swing (`hitInfo & 0x4`) are T-0076/T-0078.
 - Spells are T-0126; they use `meleeSpellId` and much more of this packet.
-- Nothing here has been compared against the original client yet.
+- Our own death is T-0075: the HUD already says "Dead", but the character keeps playing.
+- Nothing here has been compared against the **original client** running against the same server yet
+  (only against AzerothCore, and the layouts read out of the binary).

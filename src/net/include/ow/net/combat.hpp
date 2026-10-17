@@ -25,14 +25,20 @@
 
 namespace ow::net {
 
-// SMSG_ATTACKSTART: packed guid attacker, packed guid target. The attacker's own timer is reset to
-// zero, which is what makes it swing immediately (UnitCombat_C.cpp:0x58).
+// SMSG_ATTACKSTART: u64 attacker, u64 target. The guids are **full u64s, not packed** - orig:
+// FUN_0047B400 (read 8 bytes into a 2-dword guid) twice in FUN_00756800's 0x143 case. Then the
+// attacker's swing timer at unit+0xA28 is set to zero, which is what makes it swing at once.
+// A packed guid here reads the rest of the packet as guid bytes and leaves 10 stray bytes
+// (measured live: the server sends 16-byte payloads, 2026-10-17).
 struct AttackStart {
     std::uint64_t attacker = 0, target = 0;
 };
 [[nodiscard]] std::expected<AttackStart, std::string> parseAttackStart(std::span<const std::uint8_t> payload);
 
-// SMSG_ATTACKSTOP: packed guid attacker, packed guid target, u32 nowDead (UnitCombat_C.cpp:0x6e).
+// SMSG_ATTACKSTOP: **packed** guid attacker, **packed** guid target, u32 nowDead - orig:
+// FUN_00756800's 0x144 case, which uses CDataStore_ReadPackedGuid twice and GetUInt32 (the 0x143
+// case above uses full u64s instead; the asymmetry is real, and a live capture shows 16-byte
+// ATTACKSTART and 13-byte ATTACKSTOP payloads).
 struct AttackStop {
     std::uint64_t attacker = 0, target = 0;
     std::uint32_t nowDead = 0;
@@ -103,8 +109,11 @@ struct AttackerStateUpdate {
 [[nodiscard]] std::expected<AttackerStateUpdate, std::string>
 parseAttackerStateUpdate(std::span<const std::uint8_t> payload);
 
-// CMSG_ATTACKSWING: the packed guid of the unit to hit. The client sends nothing else, and checks
-// range, facing and CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0).
+// CMSG_ATTACKSWING: the target's guid and nothing else. The client checks range, facing and
+// CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0), and the guid is a **full u64,
+// not packed** - orig: Player_C.cpp:0x2e10, FUN_006E2610, which does PutUInt32(0x141) followed by
+// CDataStore::PutUInt64(target). (AzerothCore reads it with `recvData >> guid` on an ObjectGuid,
+// which is the unpacked form too; a packed guid here makes the server throw a ByteBufferException.)
 [[nodiscard]] std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target);
 
 } // namespace ow::net

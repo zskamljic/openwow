@@ -91,33 +91,31 @@ private:
     bool m_debug = false;
 };
 
-// SMSG_ATTACKSTART's payload: the two packed guids and nothing else.
-std::vector<std::uint8_t> attackStartPayload(std::uint64_t attacker, std::uint64_t target) {
-    ow::core::ByteWriter w;
-    writePackedGuid(w, attacker);
-    writePackedGuid(w, target);
-    return std::move(w).data();
-}
-
 } // namespace
 
 TEST_CASE("net: SMSG_ATTACKSTART carries the attacker and the target") {
-    const auto payload = attackStartPayload(0x0000F1300000002A, 0x0000F13000000003);
+    // The real payloads from a live capture (2026-10-17) are 16 bytes: two full u64s.
+    const std::vector<std::uint8_t> payload = {0xeb, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, //
+                                               0xb7, 0x03, 0x00, 0x45, 0x00, 0x00, 0x30, 0xf1};
     const auto parsed = parseAttackStart(payload);
     REQUIRE(parsed);
-    CHECK(parsed->attacker == 0x0000F1300000002A);
-    CHECK(parsed->target == 0x0000F13000000003);
+    CHECK(parsed->attacker == 0x3EB);
+    CHECK(parsed->target == 0xF1300000450003B7);
+    CHECK(payload.size() == 16);
+    // A packed reading of the same bytes must fail rather than silently produce wrong guids.
+    CHECK_FALSE(parseAttackStart(std::vector<std::uint8_t>(payload.begin(), payload.begin() + 12)).has_value());
 }
 
-TEST_CASE("net: SMSG_ATTACKSTOP adds nowDead") {
-    ow::core::ByteWriter w;
-    writePackedGuid(w, 0xF1300000002A);
-    writePackedGuid(w, 0xF13000000003);
-    w.put(std::uint32_t{1}); // nowDead
-    const auto parsed = parseAttackStop(std::move(w).data());
+TEST_CASE("net: SMSG_ATTACKSTOP packs its guids and adds nowDead") {
+    // The real payloads from a live capture (2026-10-17): a 6-byte packed guid for the wolf, a
+    // 3-byte one for us, then the u32 - 13 bytes in all. The attack start above is full u64s.
+    const std::vector<std::uint8_t> payload = {0xcb, 0xb7, 0x03, 0x45, 0x30, 0xf1, //
+                                               0x03, 0xeb, 0x03,                   //
+                                               0x01, 0x00, 0x00, 0x00};
+    const auto parsed = parseAttackStop(payload);
     REQUIRE(parsed);
-    CHECK(parsed->attacker == 0xF1300000002A);
-    CHECK(parsed->target == 0xF13000000003);
+    CHECK(parsed->attacker == 0xF1300000450003B7);
+    CHECK(parsed->target == 0x3EB);
     CHECK(parsed->nowDead == 1);
 }
 
@@ -129,12 +127,14 @@ TEST_CASE("net: the swing refusals map to their opcodes") {
     CHECK_FALSE(swingError(opcode::SMSG_ATTACKSTART).has_value());
 }
 
-TEST_CASE("net: CMSG_ATTACKSWING is just the packed target guid") {
+TEST_CASE("net: CMSG_ATTACKSWING carries the target guid unpacked") {
     const auto payload = buildAttackSwing(0x0000F1300000002A);
-    // Packed guids are variable-length, so check it round-trips rather than its size.
+    // Eight bytes, little-endian, NOT packed: the server reads it with `recvData >> guid` on an
+    // ObjectGuid (AzerothCore) and the client writes PutUInt64 (FUN_006E2610). A packed guid here
+    // makes the server throw a ByteBufferException (measured live, 2026-10-17).
+    REQUIRE(payload.size() == 8);
     ow::core::ByteReader r(payload);
-    CHECK(readPackedGuid(r) == 0x0000F1300000002A);
-    CHECK(r.ok());
+    CHECK(r.get<std::uint64_t>() == 0x0000F1300000002A);
     CHECK(r.remaining() == 0);
 }
 

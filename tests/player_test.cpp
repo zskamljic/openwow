@@ -8,9 +8,13 @@
 
 #include <doctest/doctest.h>
 
+#include <glm/glm.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -386,6 +390,44 @@ TEST_CASE("player: walking while attacking moves, and the swing only wins the an
     run(pc, forward(), ground, 1.1f);        // past the hold, still before the next swing
     CHECK(pc.animation() == anim::kRun);
     CHECK(pc.position().x > 0.0f); // and it really moved
+}
+
+TEST_CASE("player: a target out of reach is walked to, and only until the melee reach") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    const PlayerInput idle{};
+    pc.setCombat(true, 2000);
+
+    // Something 30 yards to the north-east: the controller turns to it and walks there on its own,
+    // with no keys held - the client does the same when you attack across a field.
+    pc.setCombatTarget(glm::dvec3(21.0, 21.0, 5.0));
+    run(pc, idle, ground, 1.4f); // past the first swing, which lasts half of the 2 s attack time
+    CHECK(pc.orientation() == doctest::Approx(std::numbers::pi_v<float> / 4.0f));
+    CHECK(pc.position().x > 1.0f);
+    CHECK(pc.position().y > 1.0f);
+    CHECK(pc.animation() == anim::kRun); // and it walks rather than only swinging in place
+
+    // Close enough (inside the 4.5 yard melee reach): it stops instead of walking into the target,
+    // and stands there attacking.
+    pc.setCombatTarget(glm::dvec3(pc.position().x + 3.0, pc.position().y, 5.0));
+    run(pc, idle, ground, 2.0f);
+    const auto rest = pc.position();
+    run(pc, idle, ground, 2.0f);
+    CHECK(pc.position() == rest); // no creeping closer
+
+    // The steering is driven by the target alone, not by the server having accepted the attack: the
+    // server cannot accept a swing before we are in reach, which is the whole point.
+    pc.setCombat(false, 0); // as if the server had refused it
+    pc.setCombatTarget(glm::dvec3(rest.x + 20.0, rest.y, 5.0));
+    run(pc, idle, ground, 1.0f);
+    CHECK(pc.position().x > rest.x + 1.0f);
+
+    // Nothing to walk to any more: the character's own input is in charge again.
+    pc.setCombatTarget(std::nullopt);
+    const auto stopped = pc.position();
+    run(pc, idle, ground, 1.0f);
+    CHECK(pc.position() == stopped);
 }
 
 TEST_CASE("player: faceToward turns the character and leaves the camera where it is") {

@@ -122,16 +122,19 @@ road, left of centre: crop and enlarge it. The window is clamped to the screen s
 
 **Melee (T-0123)**: `--attack-after S` makes the client attack the nearest hostile after S seconds in
 the world (the right mouse button does it by hand, and releasing it stops again), so a fight can be
-recorded unattended:
+recorded unattended. It walks to what it picks, asks for swings when close enough, and moves on when
+the server refuses one (a rabbit or a turkey looks hostile to us but is not to the server, T-0122):
 
 ```sh
 build/debug/src/app/openwow --login owtest:owtest --char Owtwo --attack-after 3 \
     --frames 900 --screenshot fight.ppm -v
 ```
 
-Look for the target's health bar dropping, the damage numbers over it, and `hud: attacking <guid>` /
-`session: <guid> attacks <guid>` in the debug log. The server's own view: `tools/server.sh cmd "pinfo
-Owtwo"` shows the combat state, and the creature's health through `pinfo <name>` on a GM character.
+Look for `hud: attacking 0x…`, `session: 0x3eb attacks 0x…` (ours) and the other way round, then
+`hud: 0x3eb -> 0x…: 7 at 12.3s` for every swing. The server's own view: `tools/server.sh cmd "pinfo
+Owtwo"` shows the level and xp (a kill raises them), and
+`owtool pkt dump <capture> --hex | grep -A1 0x14` shows the state updates. Wolf packs can kill a
+fresh character within a minute, so `tools/server.sh cmd "revive Owtwo"` between runs.
 
 **`authserver` exits right after `start` with "No valid realms specified"** when it starts before the
 worldserver has marked the realm online (seen 2026-10-14; `realmlist.flag` was already 0 afterwards). Run

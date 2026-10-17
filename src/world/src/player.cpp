@@ -60,10 +60,26 @@ float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (ne
 
 } // namespace
 
+void PlayerController::setCombatTarget(std::optional<glm::dvec3> position) { m_combatTarget = position; }
+
 void PlayerController::update(float dt, const PlayerInput& input, const CollisionFn& collide) {
     dt = std::clamp(dt, 0.0f, kMaxFrameTime);
     PlayerInput in = input;
     if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
+    // Attacking something out of reach: face it and close the distance (the client does the same;
+    // the server refuses the swing with SMSG_ATTACKSWING_NOTINRANGE until we are close enough).
+    // Driven by the target alone, not by the server having accepted the attack: that is the one
+    // thing that cannot happen until we are in reach.
+    if (m_combatTarget && !m_airborne) {
+        const glm::dvec3 to = *m_combatTarget - m_position;
+        const float distance = std::hypot(static_cast<float>(to.x), static_cast<float>(to.y));
+        if (distance > kMeleeReach) {
+            m_orientation = std::atan2(static_cast<float>(to.y), static_cast<float>(to.x));
+            in.forward = true;
+            in.backward = in.turnLeft = in.turnRight = false;
+            in.strafeLeft = in.strafeRight = false;
+        }
+    }
 
     steer(dt, in);
     // A/D strafe instead of turning while steering with the mouse.

@@ -20,6 +20,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -94,6 +95,10 @@ private:
     // before it asks the server for a swing.
     void attack(client::Session& session, world::PlayerController* player, const object::Object& target);
     void stopAttack(client::Session& session);
+    // Asks for the swing again while the server refuses it (we are still walking into reach).
+    void retryAttack(client::Session& session, world::PlayerController* player);
+    // Gives up on the current target: the server will not let us hit it.
+    void refuseTarget(client::Session& session);
     // The damage text over `guid` (ours when 0) and over us, from the session's swings.
     void collectCombatText(client::Session& session);
     // True when we may swing at `o`: the client's CanAttack, without duels and the finer PvP rules.
@@ -123,7 +128,12 @@ private:
     std::uint64_t m_target = 0, m_mouseOver = 0;
     std::uint64_t m_serverTarget = 0; // our UNIT_FIELD_TARGET as the server last sent it
     std::uint64_t m_attacking = 0;    // the unit we asked the server to hit (ours)
-    float m_width = 0, m_height = 0;  // the last frame's extent: clicks are picked against it
+    std::uint32_t m_lastSwingAsk = 0; // client clock of the last CMSG_ATTACKSWING for it
+    // How long we have been after this one, and how many swings actually landed on it: a target we
+    // cannot reach (or that will not let us hit it) is given up on instead of chased for ever.
+    std::uint32_t m_attackStartedAt = 0;
+    std::uint32_t m_hitsOnTarget = 0;
+    float m_width = 0, m_height = 0; // the last frame's extent: clicks are picked against it
 
     // A number or a word floating up from where a unit was hit.
     struct FloatingText {
@@ -134,6 +144,8 @@ private:
         float offset = 0.0f;    // pixels to start above the unit, so two numbers do not overlap
     };
     std::vector<FloatingText> m_floating;
+    // Units the server refused a swing against (--attack-after skips them and takes the next).
+    std::set<std::uint64_t> m_refused;
 
     // Input collected by handle() for update(): a click is a press and release without dragging
     // (a drag turns the camera).

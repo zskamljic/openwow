@@ -243,7 +243,8 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     auto* world = scene.world();
     if (!player || !world) return;
     // Our own swings: the server says whether it has us attacking, and the swing interval and
-    // animations are ours (the model has them, and no packet ever carries an animation).
+    // animations are ours (the model has them, and no packet ever carries an animation). The
+    // controller closes the distance to whatever we are attacking (it gets that from the HUD).
     const auto* self = session.objects().find(session.playerGuid());
     const auto [swing1, swing2] = scene.swingAnimations();
     player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1, swing2);
