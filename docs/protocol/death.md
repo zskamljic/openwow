@@ -92,14 +92,39 @@ so 1 accepts, 0 declines.
 - **Resurrect**: `Session::takeResurrectRequest()` hands the request to the HUD, which shows who is
   offering and reads Y (accept) / N (decline) -> `answerResurrect`.
 
+## Verified live (2026-10-17, AzerothCore)
+
+`openwow --login owtest:owtest --char Owtwo --attack-after 3 --release-after 40`, in Westfall (a level
+3 character against level 13 Defias Trappers), with a capture:
+
+```
+[DEBUG] session: our own state at login: 98/98 health, PLAYER_FLAGS 0x0 (alive)
+[INFO ] session: we died                                      <- a hit emptied the bar
+[DEBUG] session: our corpse is 0xf101000000000005             <- a CORPSE object (guid type 0xF101)
+[DEBUG] session: released our spirit                          <- CMSG_REPOP_REQUEST, one byte
+[INFO ] session: our health is back (with ghost bit)
+[INFO ] session: we are a ghost (release spirit done, at the graveyard)
+[INFO ] session: the ghost bit is gone, we are back           <- after `revive` from the console
+```
+
+- We lie in the death pose (`anim::kDeath`; the HUD says "Dead" and "You are dead - press R to
+  release your spirit"), and our corpse object is drawn there too: `LookResolver::of` reads
+  `CORPSE_FIELD_DISPLAY_ID` as a creature display and the presenter holds it in the death pose where
+  the owner fell.
+- After the release we are at the graveyard (our position moves - the server teleports us) drawn
+  translucent, with "You are a spirit" on the HUD (capture `/tmp/opencode/ghost4.png`, corpse
+  `/tmp/opencode/corpse.png`).
+- `0xF101` in the corpse guid is `HIGHGUID_CORPSE`, and `CORPSE_FIELD_OWNER` is our own guid.
+
+`--release-after S` is the R key's stand-in for unattended runs, next to `--attack-after`; the
+client's own button lives on the unit frame (T-0114).
+
 ## Not done
 
-- **The corpse is not drawn.** The server creates it and `Session::corpseGuid()` finds it, but
-  `ObjectPresenter::sync` only handles units and gameobjects, so our corpse lies invisible where we
-  fell. Reclaiming it (`CMSG_ALTER_APPEARANCE`, 0x426) needs the corpse loot window (T-0116).
+- **Reclaiming the corpse** (`CMSG_ALTER_APPEARANCE`, 0x426) needs the corpse loot window (T-0116).
 - **No healer interaction**: `SMSG_RESURRECT_REQUEST` only arrives from a spirit healer's spell, and
-  gossip (using the healer) is T-0124/T-0114. Until then the packet is parsed and answered but
-  nothing can produce it in our own session.
+  gossip (using the healer) is T-0124/T-0114. The packet is parsed and answered (unit-tested with the
+  writer's exact bytes), but nothing in our own session can produce one yet.
 - **Death by falling, drowning, taxi and the other death kinds** are the same state as far as we are
   concerned; only the reason differs.
-- The ghost look is our approximation of the client's, verified by eye and not against captures.
+- The ghost look is our approximation of the client's (verified by eye, not against captures).

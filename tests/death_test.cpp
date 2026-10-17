@@ -19,7 +19,7 @@ TEST_CASE("net: SMSG_RESURRECT_REQUEST carries the healer and their name") {
     w.put(std::uint64_t{0x00000000000003EB}); // a player's guid is a plain number
     w.put(std::uint32_t{7});                  // "Chetta" plus its terminator: 7 bytes
     w.cstring("Chetta");
-    w.put(std::uint8_t{0});                   // a player heals us: no resurrection sickness
+    w.put(std::uint8_t{0}); // a player heals us: no resurrection sickness
     const auto payload = std::move(w).data();
 
     const auto parsed = parseResurrectRequest(payload);
@@ -63,8 +63,8 @@ TEST_CASE("net: SMSG_RESURRECT_REQUEST rejects a truncated packet") {
     CHECK_FALSE(parseResurrectRequest(empty).has_value());
     // A name longer than the rest of the packet.
     const std::vector<std::uint8_t> lying = {0xEB, 0x03, 0, 0, 0, 0, 0, 0, // the guid
-                                             0xFF, 0, 0, 0,             // says 255 bytes of name
-                                             'a', 'b'};               // two
+                                             0xFF, 0,    0, 0,             // says 255 bytes of name
+                                             'a',  'b'};                   // two
     CHECK_FALSE(parseResurrectRequest(lying).has_value());
 }
 

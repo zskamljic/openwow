@@ -79,6 +79,16 @@ Look LookResolver::of(const object::Object& o) const {
         look.model = std::move(model);
         return look;
     }
+    case net::ObjectTypeId::Corpse: {
+        // A corpse is a creature model lying where its owner fell: CORPSE_FIELD_DISPLAY_ID is the
+        // owner's CreatureDisplayInfo, which for a player is their native display (so the character
+        // model itself, drawn in the death pose).
+        const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
+        if (display == 0) return look;
+        look.kind = Look::Kind::Creature;
+        look.displayId = display;
+        return look;
+    }
     default: return look;
     }
 }

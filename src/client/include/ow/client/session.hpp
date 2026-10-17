@@ -143,9 +143,17 @@ public:
     // takeDeathState().
     bool dead() const;
     bool ghost() const;
-    // What happened to us since the last call: we died, we became a ghost, or we came back.
+    // What happened to us since the last call. Death and the ghost are separate things: a ghost has
+    // health (the server gives the spirit a body it cannot hurt) and its own flag, so coming back
+    // from a spirit healer clears the flag and health in two steps.
     struct LifeEvent {
-        enum class Kind { Died, Ghost, Alive } kind;
+        enum class Kind {
+            Died,     // our health reached 0
+            Health,   // our health is back (a released spirit counts too)
+            Ghost,    // PLAYER_FLAGS ghost bit set: we are a spirit at the graveyard
+            Resurrect // the ghost bit is gone: we are properly back
+        };
+        Kind kind;
         std::uint32_t at = 0; // the client clock
     };
     std::vector<LifeEvent> takeLifeEvents();
@@ -252,10 +260,11 @@ private:
     std::vector<net::SwingError> m_swingErrors;
     // Our own life: what we last saw (so a change is a change), the events for the app, and the
     // healer that wants us back.
-    bool m_wasDead = false, m_wasGhost = false;
+    bool m_wasDead = false, m_wasGhost = false, m_loggedLife = false;
     std::vector<LifeEvent> m_lifeEvents;
     std::optional<net::ResurrectRequest> m_resurrectRequest;
     std::uint64_t m_corpseGuid = 0;
+    bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
 
     // Network thread -> main thread.
     std::mutex m_inboxMutex;

@@ -60,6 +60,21 @@ TEST_CASE("look: units, players and morphs, from the update fields alone") {
     CHECK(looks.of(p) != own);
 }
 
+TEST_CASE("look: a corpse is its owner's model, lying where they fell") {
+    const ow::vfs::FileSystem empty;
+    const ow::db::Database db(empty);
+    const LookResolver looks(db);
+
+    Object corpse(0x3, ow::object::ObjectTypeId::Corpse);
+    CHECK(looks.of(corpse).kind == Look::Kind::None); // nothing yet
+    // CORPSE_FIELD_DISPLAY_ID is the owner's CreatureDisplayInfo (a player's own, so the character
+    // model); the death pose is the presenter's business, not the look's.
+    corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 49}});
+    const auto look = looks.of(corpse);
+    CHECK(look.kind == Look::Kind::Creature);
+    CHECK(look.displayId == 49);
+}
+
 TEST_CASE("look: every values update bumps the object's version") {
     Object o(0x3, ow::object::ObjectTypeId::Unit);
     const auto before = o.valuesVersion();

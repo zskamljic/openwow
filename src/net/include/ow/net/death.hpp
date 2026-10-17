@@ -25,14 +25,13 @@ namespace ow::net {
 // with CMSG_RESURRECT_RESPONSE. Orig: FUN_006DBD00 - GetGuid64, GetUInt32, then a string of that
 // length, then two bytes.
 struct ResurrectRequest {
-    std::uint64_t resurrector = 0;              // the healer's guid, a full u64
-    std::string resurrectorName;                // empty for an item or an NPC spell ("you will have
-                                                // resurrection sickness"); what the client shows
-    std::uint8_t resurrectionSickness = 0;       // 1 when the resurrector is not a player
-    std::uint32_t delayMs = 0;                   // only when the server sends it (an instant resurrection)
+    std::uint64_t resurrector = 0;         // the healer's guid, a full u64
+    std::string resurrectorName;           // empty for an item or an NPC spell ("you will have
+                                           // resurrection sickness"); what the client shows
+    std::uint8_t resurrectionSickness = 0; // 1 when the resurrector is not a player
+    std::uint32_t delayMs = 0;             // only when the server sends it (an instant resurrection)
 };
-[[nodiscard]] std::expected<ResurrectRequest, std::string>
-parseResurrectRequest(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<ResurrectRequest, std::string> parseResurrectRequest(std::span<const std::uint8_t> payload);
 
 // CMSG_RESURRECT_RESPONSE: the healer's guid as a **full u64** and one status byte (1 accept,
 // 0 decline). Orig: FUN_006D1D30 - PutUInt32(0x15C), PutUInt64(guid), PutUInt8(status), from the

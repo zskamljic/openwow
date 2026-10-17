@@ -461,33 +461,49 @@ bool Session::ghost() const {
 
 void Session::checkLifeState(std::uint32_t now) {
     const auto isDead = dead(), isGhost = ghost();
+    if (!m_loggedLife) {
+        m_loggedLife = true;
+        if (const auto* self = m_objects.find(playerGuid())) {
+            log::debug("session: our own state at login: {}/{} health, PLAYER_FLAGS {:#x} ({})",
+                       self->u32(net::uf::UNIT_FIELD_HEALTH), self->u32(net::uf::UNIT_FIELD_MAXHEALTH),
+                       self->u32(net::uf::PLAYER_FLAGS), isDead ? (isGhost ? "dead and a ghost" : "dead") : "alive");
+        }
+    }
     if (isDead != m_wasDead) {
         m_wasDead = isDead;
-        m_lifeEvents.push_back({isDead ? LifeEvent::Kind::Died : LifeEvent::Kind::Alive, now});
+        m_lifeEvents.push_back({isDead ? LifeEvent::Kind::Died : LifeEvent::Kind::Health, now});
         if (isDead) {
             log::info("session: we died");
             m_corpseGuid = 0; // the corpse is a new object; we find it below
         } else {
-            log::info("session: we are alive again");
+            // A released spirit gets health back before the ghost bit is set, so this is not
+            // "we are alive": the ghost line follows a moment later.
+            log::info("session: our health is back ({} ghost bit)", isGhost ? "with" : "no");
             m_corpseGuid = 0;
-            m_resurrectRequest.reset();
         }
     }
     if (isGhost != m_wasGhost) {
         m_wasGhost = isGhost;
+        m_lifeEvents.push_back({isGhost ? LifeEvent::Kind::Ghost : LifeEvent::Kind::Resurrect, now});
         if (isGhost) {
             log::info("session: we are a ghost (release spirit done, at the graveyard)");
-            m_lifeEvents.push_back({LifeEvent::Kind::Ghost, now});
+        } else {
+            log::info("session: the ghost bit is gone, we are back");
+            m_resurrectRequest.reset();
         }
     }
-    if (m_corpseGuid == 0 && isDead) {
+    if (m_corpseGuid == 0 && (isDead || isGhost)) {
         // The corpse is a CORPSE object whose CORPSE_FIELD_OWNER is us (the server creates it right
-        // where we fell). Our own corpse, not a player's: the guid type says which.
+        // where we fell and sends it to the owner - AzerothCore's Corpse::UpdateToPlayer). It can
+        // turn up a moment after either state, so this keeps looking until it arrives.
         m_objects.forEach([&](const object::Object& o) {
             if (m_corpseGuid != 0 || o.type() != net::ObjectTypeId::Corpse) return;
             if (o.u64(net::uf::CORPSE_FIELD_OWNER) == playerGuid()) {
                 m_corpseGuid = o.guid();
                 log::debug("session: our corpse is {:#x}", o.guid());
+            } else if (!m_sawForeignCorpse) {
+                m_sawForeignCorpse = true;
+                log::debug("session: a corpse {:#x} belonging to someone else", o.guid());
             }
         });
     }
@@ -505,12 +521,14 @@ void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
     auto request = net::parseResurrectRequest(p.payload);
     if (!request) return parseError(p, "resurrect request", request.error());
     m_resurrectRequest = *request;
-    log::debug("session: {} ({:#x}) wants to resurrect us{}", request->resurrectorName.empty() ? "someone"
-                                                                                               : request->resurrectorName,
-               request->resurrector, request->resurrectionSickness ? " (sickness)" : "");
+    log::debug("session: {} ({:#x}) wants to resurrect us{}",
+               request->resurrectorName.empty() ? "someone" : request->resurrectorName, request->resurrector,
+               request->resurrectionSickness ? " (sickness)" : "");
 }
 
-std::optional<net::ResurrectRequest> Session::takeResurrectRequest() { return std::exchange(m_resurrectRequest, std::nullopt); }
+std::optional<net::ResurrectRequest> Session::takeResurrectRequest() {
+    return std::exchange(m_resurrectRequest, std::nullopt);
+}
 
 void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
     if (resurrector == 0) return;

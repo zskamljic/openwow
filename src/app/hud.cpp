@@ -459,7 +459,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
             m_releasePressed = false;
             break;
         case client::Session::LifeEvent::Kind::Ghost: m_releasePressed = false; break;
-        case client::Session::LifeEvent::Kind::Alive: m_resurrectRequest.reset(); break;
+        case client::Session::LifeEvent::Kind::Resurrect: m_resurrectRequest.reset(); break;
+        case client::Session::LifeEvent::Kind::Health: break;
         }
     }
     if (const auto request = session.takeResurrectRequest()) {
@@ -700,7 +701,7 @@ void Hud::drawLifeState(const client::Session& session) {
         lines.push_back("You are a spirit");
     } else if (session.dead()) {
         lines.push_back(m_releasePressed ? "Releasing your spirit..."
-                                        : "You are dead - press R to release your spirit");
+                                         : "You are dead - press R to release your spirit");
     }
     if (m_resurrectRequest) {
         const auto& r = *m_resurrectRequest;

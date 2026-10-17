@@ -136,6 +136,16 @@ Owtwo"` shows the level and xp (a kill raises them), and
 `owtool pkt dump <capture> --hex | grep -A1 0x14` shows the state updates. Wolf packs can kill a
 fresh character within a minute, so `tools/server.sh cmd "revive Owtwo"` between runs.
 
+**Death and the ghost (T-0075)**: `--release-after S` presses R for you S seconds in
+(`CMSG_REPOP_REQUEST`), so an unattended run can walk its ghost out of the graveyard. Northshire
+is a safe zone, so the test character has to meet something: put it somewhere hostile first
+(`tools/server.sh cmd "tele name Owtwo WestfallLighthouse"`) and then
+`--attack-after 3 --release-after 40 --frames 3000 --screenshot ghost.ppm -v`. The log should say
+`session: we died`, `our corpse is 0xf101…`, `released our spirit` and `we are a ghost`, and the
+screenshot shows the translucent spirit with "You are a spirit" on the HUD. `tools/server.sh cmd
+"revive Owtwo"` brings the character back while the client runs, which the client reports as the
+ghost bit going away.
+
 **`authserver` exits right after `start` with "No valid realms specified"** when it starts before the
 worldserver has marked the realm online (seen 2026-10-14; `realmlist.flag` was already 0 afterwards). Run
 `tools/server.sh start` again once port 8085 is open: it starts only what isn't running.

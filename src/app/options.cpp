@@ -22,7 +22,7 @@ int usage() {
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
-        "                [--tab-after S]] [--attack-after S]\n"
+        "                [--tab-after S]] [--attack-after S] [--release-after S]\n"
         "               [--bootstrap]\n"
         "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
         "plays the character you pick (--login USER:PASS and --server prefill them; --ui-step N runs N steps\n"
@@ -125,6 +125,8 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.tabAfter = args.asFloat();
     else if (a == "--attack-after")
         o.attackAfter = args.asFloat();
+    else if (a == "--release-after") // release the spirit after S seconds (the R key, unattended)
+        o.releaseAfter = args.asFloat();
     else if (a == "--unit-at") { // x y z orientation(deg)
         glm::dvec4 at;
         for (int k = 0; k < 4; ++k) at[k] = args.asDouble();

@@ -161,7 +161,8 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         if (o.guid() == self) return;
         const bool isUnit = o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
         const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
-        if (!isUnit && !isGameObject) return;
+        const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
+        if (!isUnit && !isGameObject && !isCorpse) return;
         auto [it, inserted] = m_shown.try_emplace(o.guid());
         Shown& shown = it->second;
         shown.seen = true;
@@ -187,8 +188,16 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         }
         if (!shown.unit) return;
 
-        const auto pose =
-            isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid())) : gameObjectPose(o, shown, now);
+        // A corpse never moves: it is its owner's model in the death pose, where they fell.
+        Pose pose;
+        if (isCorpse) {
+            pose.position = glm::dvec3(o.position().x, o.position().y, o.position().z);
+            pose.rotation = glm::angleAxis(o.orientation(), glm::vec3(0.0f, 0.0f, 1.0f));
+            pose.animation = world::anim::kDeath;
+            pose.loop = false;
+        } else {
+            pose = isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid())) : gameObjectPose(o, shown, now);
+        }
         float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
         if (!(scale > 0.0f)) scale = 1.0f;
         world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);

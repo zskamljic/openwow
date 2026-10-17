@@ -72,6 +72,7 @@ public:
     }
     // Starts attacking the nearest attackable unit from the code.
     void pressAttackNearest() { m_attackNearest = true; }
+    void pressReleaseSpirit() { m_releaseSpirit = true; }
 
     // Once per frame after the world moved: applies the frame's clicks and Tab presses, starts and
     // stops the attack, drops a target that is gone, and finds the unit under the mouse.

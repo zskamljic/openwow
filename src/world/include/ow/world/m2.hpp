@@ -137,8 +137,8 @@ private:
             float blendLeft = 0.0f, blendTotal = 0.0f; // ms
         };
         std::optional<Anim> anim; // units only; doodads share their model's Stand pose
-        bool ghost = false;       // a spirit at the graveyard: drawn translucent (units only)
         std::uint64_t id = 0;     // stable identity (keys per-instance state such as particles)
+        bool ghost = false;       // a spirit at the graveyard: drawn translucent (units only)
     };
     struct Visible {
         const Instance* instance;

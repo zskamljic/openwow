@@ -265,7 +265,7 @@ int main(int argc, char** argv) {
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;
     float hudSince = 0.0f; // when it came up, for --tab-after and --attack-after
-    bool tabbed = false, attacking = false;
+    bool tabbed = false, attacking = false, released = false;
     const auto startHud = [&](float now) -> bool {
         auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
         if (!created) {
@@ -325,6 +325,12 @@ int main(int argc, char** argv) {
             if (hud && o.attackAfter && !attacking && f.t - hudSince >= *o.attackAfter) {
                 hud->pressAttackNearest();
                 attacking = true;
+            }
+            // --release-after fires once, S seconds after the attack did: the R key's stand-in, so an
+            // unattended run can walk its ghost out of the graveyard (T-0075).
+            if (hud && o.releaseAfter && !released && f.t - hudSince >= *o.releaseAfter) {
+                hud->pressReleaseSpirit();
+                released = true;
             }
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});
