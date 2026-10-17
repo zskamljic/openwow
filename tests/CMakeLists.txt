@@ -31,6 +31,7 @@ add_executable(ow_tests
     movement_sender_test.cpp
     net_test.cpp
     combat_test.cpp
+    death_test.cpp
     update_object_test.cpp
     world_session_test.cpp
     look_test.cpp

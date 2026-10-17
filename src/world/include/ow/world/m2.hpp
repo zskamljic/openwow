@@ -94,6 +94,10 @@ public:
     // Whether the unit's model has this animation (AnimationData.dbc id) at all. Not every model
     // carries every one: Kobold.m2 has Attack1H but no Attack2H.
     bool unitHasAnimation(UnitId id, std::uint16_t animationId) const;
+    // Draws a unit as a ghost: a bluish, translucent copy with no shadow. The client draws the
+    // ghost with the character's own model in a translucent state (there is no ghost model in the
+    // client data and no GhostModel.dbc in 3.3.5a), and the shader does the same with one flag bit.
+    void setUnitGhost(UnitId id, bool ghost);
     // The two attack animations to alternate for this unit: the two-handed swing if its model has
     // one, else the one-handed, else unarmed; {0, 0} when it has none of them (Kobold.m2 has
     // Attack1H, not Attack2H). The client picks by the equipped weapon, which we cannot read for
@@ -133,6 +137,7 @@ private:
             float blendLeft = 0.0f, blendTotal = 0.0f; // ms
         };
         std::optional<Anim> anim; // units only; doodads share their model's Stand pose
+        bool ghost = false;       // a spirit at the graveyard: drawn translucent (units only)
         std::uint64_t id = 0;     // stable identity (keys per-instance state such as particles)
     };
     struct Visible {

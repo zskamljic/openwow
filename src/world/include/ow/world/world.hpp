@@ -144,6 +144,8 @@ public:
     bool unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const;
     // The two attack animations to alternate for this unit (M2Renderer::unitSwingAnimations).
     std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(std::uint32_t id) const;
+    // Draws the unit as a spirit (M2Renderer::setUnitGhost).
+    void setUnitGhost(std::uint32_t id, bool ghost);
     // nullopt for an unknown id.
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
 

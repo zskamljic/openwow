@@ -10,6 +10,7 @@
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/combat.hpp"
+#include "ow/net/death.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/world_session.hpp"
 #include "ow/object/object_manager.hpp"
@@ -135,6 +136,28 @@ public:
     // refuses the swing it does not like with one of the SMSG_ATTACKSWING_* answers.
     void attack(std::uint64_t target);
     void stopAttack();
+
+    // Our own life state, straight out of our own object's fields, which is all the client has too:
+    // dead is UNIT_FIELD_HEALTH 0, ghost is the PLAYER_FLAGS ghost bit the server sets once it has
+    // moved us to a graveyard. update() logs both transitions and tells the app about them through
+    // takeDeathState().
+    bool dead() const;
+    bool ghost() const;
+    // What happened to us since the last call: we died, we became a ghost, or we came back.
+    struct LifeEvent {
+        enum class Kind { Died, Ghost, Alive } kind;
+        std::uint32_t at = 0; // the client clock
+    };
+    std::vector<LifeEvent> takeLifeEvents();
+    // Releases the spirit (CMSG_REPOP_REQUEST): the server creates our corpse where we fell and
+    // moves us to the graveyard as a ghost. Only while dead and not yet a ghost, as the client does.
+    void releaseSpirit();
+    // A spirit healer asked us to come back; takeResurrectRequest() hands it over (and clears it),
+    // answerResurrect(true) accepts it (CMSG_RESURRECT_RESPONSE).
+    std::optional<net::ResurrectRequest> takeResurrectRequest();
+    void answerResurrect(std::uint64_t resurrector, bool accept);
+    // Our own corpse, once the server has created it (CORPSE_FIELD_OWNER == our guid), 0 before.
+    std::uint64_t corpseGuid() const { return m_corpseGuid; }
     // What the server last told us we are attacking (0 when not).
     std::uint64_t attackTarget() const { return attackTargetOf(playerGuid()); }
     bool attacking() const { return attackTarget() != 0; }
@@ -198,6 +221,10 @@ private:
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
+    void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
+    // Compares our own health and PLAYER_FLAGS with what we last saw and queues a LifeEvent for
+    // each change; also notes our corpse when the server creates it. Called from update().
+    void checkLifeState(std::uint32_t now);
 
     std::chrono::milliseconds m_timeout;
     std::optional<net::WorldSession> m_world;
@@ -223,6 +250,12 @@ private:
     AttackTargets m_attacks;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
+    // Our own life: what we last saw (so a change is a change), the events for the app, and the
+    // healer that wants us back.
+    bool m_wasDead = false, m_wasGhost = false;
+    std::vector<LifeEvent> m_lifeEvents;
+    std::optional<net::ResurrectRequest> m_resurrectRequest;
+    std::uint64_t m_corpseGuid = 0;
 
     // Network thread -> main thread.
     std::mutex m_inboxMutex;

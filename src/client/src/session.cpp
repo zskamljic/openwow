@@ -5,6 +5,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/net/movement.hpp"
+#include "ow/net/update_fields.hpp" // net::uf:: the update field ids
 #include "ow/net/update_object.hpp"
 
 #include <algorithm>
@@ -197,6 +198,7 @@ bool Session::update() {
     }
     m_stats.received += m_draining.size();
     m_draining.clear();
+    checkLifeState(now());
 
     if (const auto t = now(); t - m_lastPing >= kPingIntervalMs) {
         core::ByteWriter w;
@@ -242,6 +244,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING, SMSG_ATTACKSWING_DEADTARGET,
                               SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
+        t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
         return t;
     }();
     return table;
@@ -437,6 +440,82 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     if (!error) return;
     m_swingErrors.push_back(*error);
     log::debug("session: swing refused ({:#x})", p.opcode);
+}
+
+// Our own life is not a packet: the server tells us through our own object's UNIT_FIELD_HEALTH and
+// PLAYER_FLAGS, in the ordinary update blocks. Dying is health 0; the ghost bit comes a moment later,
+// when the server has built the corpse and moved us to the graveyard.
+bool Session::dead() const {
+    const auto* self = m_objects.find(playerGuid());
+    return self && self->u32(net::uf::UNIT_FIELD_MAXHEALTH) != 0 && self->u32(net::uf::UNIT_FIELD_HEALTH) == 0;
+}
+
+// PLAYER_FLAGS_GHOST is 0x10 in the server (Player.h:463). The client reads the same bit out of the
+// same field - its own update handler compares PLAYER_FLAGS against 0x10 before it allows a release
+// or a resurrect.
+bool Session::ghost() const {
+    constexpr std::uint32_t kGhostFlag = 0x10;
+    const auto* self = m_objects.find(playerGuid());
+    return self && (self->u32(net::uf::PLAYER_FLAGS) & kGhostFlag) != 0;
+}
+
+void Session::checkLifeState(std::uint32_t now) {
+    const auto isDead = dead(), isGhost = ghost();
+    if (isDead != m_wasDead) {
+        m_wasDead = isDead;
+        m_lifeEvents.push_back({isDead ? LifeEvent::Kind::Died : LifeEvent::Kind::Alive, now});
+        if (isDead) {
+            log::info("session: we died");
+            m_corpseGuid = 0; // the corpse is a new object; we find it below
+        } else {
+            log::info("session: we are alive again");
+            m_corpseGuid = 0;
+            m_resurrectRequest.reset();
+        }
+    }
+    if (isGhost != m_wasGhost) {
+        m_wasGhost = isGhost;
+        if (isGhost) {
+            log::info("session: we are a ghost (release spirit done, at the graveyard)");
+            m_lifeEvents.push_back({LifeEvent::Kind::Ghost, now});
+        }
+    }
+    if (m_corpseGuid == 0 && isDead) {
+        // The corpse is a CORPSE object whose CORPSE_FIELD_OWNER is us (the server creates it right
+        // where we fell). Our own corpse, not a player's: the guid type says which.
+        m_objects.forEach([&](const object::Object& o) {
+            if (m_corpseGuid != 0 || o.type() != net::ObjectTypeId::Corpse) return;
+            if (o.u64(net::uf::CORPSE_FIELD_OWNER) == playerGuid()) {
+                m_corpseGuid = o.guid();
+                log::debug("session: our corpse is {:#x}", o.guid());
+            }
+        });
+    }
+}
+
+std::vector<Session::LifeEvent> Session::takeLifeEvents() { return std::exchange(m_lifeEvents, {}); }
+
+void Session::releaseSpirit() {
+    if (!dead() || ghost()) return; // the client checks the same (FUN_006D2950's two vtable calls)
+    send(opcode::CMSG_REPOP_REQUEST, net::buildReleaseSpirit());
+    log::debug("session: released our spirit");
+}
+
+void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
+    auto request = net::parseResurrectRequest(p.payload);
+    if (!request) return parseError(p, "resurrect request", request.error());
+    m_resurrectRequest = *request;
+    log::debug("session: {} ({:#x}) wants to resurrect us{}", request->resurrectorName.empty() ? "someone"
+                                                                                               : request->resurrectorName,
+               request->resurrector, request->resurrectionSickness ? " (sickness)" : "");
+}
+
+std::optional<net::ResurrectRequest> Session::takeResurrectRequest() { return std::exchange(m_resurrectRequest, std::nullopt); }
+
+void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
+    if (resurrector == 0) return;
+    send(opcode::CMSG_RESURRECT_RESPONSE, net::buildResurrectResponse(resurrector, accept ? 1 : 0));
+    log::debug("session: {} the resurrect request of {:#x}", accept ? "accepted" : "declined", resurrector);
 }
 
 std::vector<net::SwingError> Session::takeSwingErrors() { return std::exchange(m_swingErrors, {}); }

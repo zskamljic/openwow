@@ -242,10 +242,23 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     auto* player = scene.player();
     auto* world = scene.world();
     if (!player || !world) return;
+    const auto* self = session.objects().find(session.playerGuid());
+    // Death and the ghost the server turns us into afterwards: our own health and PLAYER_FLAGS say
+    // so (Session::dead/ghost). Dead we lie still; a ghost walks, in the server's (slower) speeds,
+    // and is drawn translucent. The server sends the ghost's speeds in the next update block.
+    player->setDead(session.dead());
+    player->setGhost(session.ghost());
+    if (session.ghost() && self) {
+        player->runSpeed = self->speeds().run;
+        player->walkSpeed = self->speeds().walk;
+        player->backwardSpeed = self->speeds().runBack;
+        player->turnRate = self->speeds().turnRate;
+    }
+    scene.setGhostLook(session.ghost());
+    if (!session.ghost() && session.dead()) player->setCombat(false, 0);
     // Our own swings: the server says whether it has us attacking, and the swing interval and
     // animations are ours (the model has them, and no packet ever carries an animation). The
     // controller closes the distance to whatever we are attacking (it gets that from the HUD).
-    const auto* self = session.objects().find(session.playerGuid());
     const auto [swing1, swing2] = scene.swingAnimations();
     player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1, swing2);
     session.updateMover(moverState(*player));

@@ -180,6 +180,21 @@ bool Hud::handle(const SDL_Event& e) {
             m_tabReverse = (e.key.mod & SDL_KMOD_SHIFT) != 0;
             return true;
         }
+        // Death and ghost: our own stand-ins for the client's buttons. The client puts "Release
+        // Spirit" on the unit frame and a spirit healer's "Accept"/"Decline" in a popup; there is no
+        // frame yet (T-0114), so R releases, Y accepts and N declines - each only when it applies.
+        if (e.key.key == SDLK_R) {
+            m_releaseSpirit = true;
+            return true;
+        }
+        if (e.key.key == SDLK_Y) {
+            m_acceptResurrect = true;
+            return true;
+        }
+        if (e.key.key == SDLK_N) {
+            m_declineResurrect = true;
+            return true;
+        }
         if (e.key.key == SDLK_ESCAPE && m_target != 0) { // the client's Escape clears the target first
             m_clearPressed = true;
             return true;
@@ -318,6 +333,7 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
     m_lastSwingAsk = 0;
     m_attackStartedAt = session.now();
     m_hitsOnTarget = 0;
+    m_inReachSince = 0;
     session.attack(target.guid());
     const auto at0 = target.estimate(session.now()).position;
     const double away = player ? glm::distance(player->position(), glm::dvec3(at0.x, at0.y, at0.z)) : 0.0;
@@ -361,12 +377,20 @@ void Hud::retryAttack(client::Session& session, world::PlayerController* player)
         refuseTarget(session);
         return;
     }
-    // Standing next to it, we asked for a swing more than a second ago and the server has not started
-    // the fight: it answered SMSG_ATTACKSTOP, which is what it sends for a target it will not let us
-    // hit (see AC's Unit::_IsValidAttackTarget). Nothing about that target is going to change.
-    if (player && away <= kInReachForRefusal && now >= m_lastSwingAsk + kServerRefusalMs && !session.attacking()) {
-        refuseTarget(session);
-        return;
+    // Standing next to it and the server has still not started the fight after a moment: it answered
+    // SMSG_ATTACKSTOP, which is what it sends for a target it will not let us hit (see AC's
+    // Unit::_IsValidAttackTarget). Nothing about that target is going to change. (Measured from when
+    // we *reached* it, not from the last ask - asking again every half second would keep pushing that
+    // moment away for ever, which is how this got stuck in the first place.)
+    if (away <= kInReachForRefusal) {
+        if (m_inReachSince == 0) m_inReachSince = now;
+        if (!session.attacking() && now - m_inReachSince >= kServerRefusalMs) {
+            log::debug("hud: the server will not fight {:#x} at {:.1f} y, moving on", m_attacking, away);
+            refuseTarget(session);
+            return;
+        }
+    } else {
+        m_inReachSince = 0;
     }
     if (away > kAskSwingRange) return; // still walking over there; nothing to ask yet
     if (now < m_lastSwingAsk + kRetrySwingMs) return;
@@ -424,20 +448,52 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
                  const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
     if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) m_attacking = 0;
+    // Death, ghost and the requests around them. Nothing else in the HUD applies while we are dead:
+    // no target, no attack, no picking - the client takes the input away the same way.
+    for (const auto event : session.takeLifeEvents()) {
+        switch (event.kind) {
+        case client::Session::LifeEvent::Kind::Died:
+            stopAttack(session);
+            m_refused.clear();
+            m_target = 0;
+            m_releasePressed = false;
+            break;
+        case client::Session::LifeEvent::Kind::Ghost: m_releasePressed = false; break;
+        case client::Session::LifeEvent::Kind::Alive: m_resurrectRequest.reset(); break;
+        }
+    }
+    if (const auto request = session.takeResurrectRequest()) {
+        m_resurrectRequest = *request;
+        log::debug("hud: {} wants to resurrect us", m_resurrectRequest->resurrectorName);
+    }
+    if (m_acceptResurrect && m_resurrectRequest) {
+        session.answerResurrect(m_resurrectRequest->resurrector, true);
+        m_resurrectRequest.reset();
+    }
+    if (m_declineResurrect && m_resurrectRequest) {
+        session.answerResurrect(m_resurrectRequest->resurrector, false);
+        m_resurrectRequest.reset();
+    }
+    if (m_releaseSpirit) {
+        m_releaseSpirit = false;
+        m_releasePressed = true; // so the prompt shows what we asked for
+        session.releaseSpirit();
+    }
     if (m_clearPressed) setTarget(session, 0);
-    if (m_tabPressed) tab(session, m_tabReverse);
-    if (m_click) {
+    if (m_tabPressed && !session.dead()) tab(session, m_tabReverse);
+    if (m_click && !session.dead()) {
         log::debug("hud: click at ({:.0f}, {:.0f})", m_click->first, m_click->second);
         // A click on nothing clears the target, as in the client.
         setTarget(session, unitAt(m_click->first, m_click->second, session, world, presenter, camera));
     }
-    // The right button: press on a hostile attacks it, release stops (vanilla auto-attack).
-    if (m_attackNearest) {
+    // The right button: press on a hostile attacks it, release stops (vanilla auto-attack). While we
+    // are dead or a spirit there is nothing to attack (the client refuses it the same way).
+    if (m_attackNearest && !session.dead()) {
         m_attackNearest = false;
         m_rightDown = true;
         if (const auto* o = nearestAttackable(session)) attack(session, player, *o);
     }
-    if (m_rightClick || m_attackPressed != 0) {
+    if ((m_rightClick || m_attackPressed != 0) && !session.dead()) {
         const auto press = m_attackPressed != 0
                                ? m_attackPressed
                                : unitAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
@@ -452,6 +508,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
     if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
     m_clearPressed = m_tabPressed = m_tabReverse = false;
+    m_acceptResurrect = m_declineResurrect = false;
     m_click.reset();
     m_rightClick.reset();
     m_attackPressed = 0;
@@ -630,7 +687,33 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
     if (const auto* self = session.objects().find(session.playerGuid()))
         drawUnitFrame(kMargin, kMargin, *self, session, false);
     if (target) drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
+    drawLifeState(session);
     m_draw->end();
+}
+
+// What the client's unit frame says about our own life. The client draws "Release Spirit" on our
+// frame while we lie dead, and a popup with the healer's name and Accept/Decline when someone offers
+// to bring us back; there is no frame yet (T-0114), so this is our own text in the same corner.
+void Hud::drawLifeState(const client::Session& session) {
+    std::vector<std::string> lines;
+    if (session.ghost()) {
+        lines.push_back("You are a spirit");
+    } else if (session.dead()) {
+        lines.push_back(m_releasePressed ? "Releasing your spirit..."
+                                        : "You are dead - press R to release your spirit");
+    }
+    if (m_resurrectRequest) {
+        const auto& r = *m_resurrectRequest;
+        const std::string who =
+            r.resurrectorName.empty() ? (r.resurrectionSickness ? "An NPC" : "Someone") : r.resurrectorName;
+        lines.push_back(std::format("{} offers to resurrect you", who));
+        lines.push_back("Y to accept, N to decline");
+    }
+    float y = kMargin + kFrameH + 8.0f;
+    for (const auto& line : lines) {
+        shadowed(m_body, kMargin, y, line, kDead);
+        y += m_body.lineHeight() + 2.0f;
+    }
 }
 
 } // namespace ow::app

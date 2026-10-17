@@ -392,6 +392,31 @@ TEST_CASE("player: walking while attacking moves, and the swing only wins the an
     CHECK(pc.position().x > 0.0f); // and it really moved
 }
 
+TEST_CASE("player: dead we lie where we fell, and nothing moves us") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    pc.setCombat(true, 2000); // a swing in flight when we die
+    pc.setDead(true);
+
+    CHECK(pc.dead());
+    CHECK(pc.animation() == anim::kDeath);
+    CHECK_FALSE(pc.animationLoops()); // the death is a one-shot that holds its last frame
+    run(pc, forward(), ground, 2.0f);
+    CHECK(pc.position() == glm::dvec3(0.0, 0.0, 5.0)); // the keys do nothing
+    CHECK(pc.animation() == anim::kDeath);
+    CHECK(pc.nextSwingIn() <= 0.0f); // and the swing is over with us
+
+    // A ghost is not dead: the server walks it round the graveyard, slowly.
+    pc.setDead(false);
+    pc.setGhost(true);
+    CHECK(pc.ghost());
+    pc.runSpeed = 4.0f;
+    run(pc, forward(), ground, 1.0f);
+    CHECK(pc.position().x > 0.0f);
+    CHECK(pc.animation() == anim::kRun);
+}
+
 TEST_CASE("player: a target out of reach is walked to, and only until the melee reach") {
     TestWorld ground;
     ground.floor(5.0);

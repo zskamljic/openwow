@@ -13,6 +13,7 @@
 
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/net/death.hpp" // net::ResurrectRequest
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/camera.hpp"
 
@@ -110,6 +111,10 @@ private:
     int reactionOf(const object::Object& o, const client::Session& session) const;
     std::string nameOf(const object::Object& o, client::Session& session) const;
 
+    // Our own life: "You are dead", the release prompt and a healer's offer.
+
+    void drawLifeState(const client::Session& session);
+
     void drawUnitFrame(float x, float y, const object::Object& o, client::Session& session, bool isTarget);
     void drawNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
                    const world::Camera& camera);
@@ -131,8 +136,11 @@ private:
     std::uint32_t m_lastSwingAsk = 0; // client clock of the last CMSG_ATTACKSWING for it
     // How long we have been after this one, and how many swings actually landed on it: a target we
     // cannot reach (or that will not let us hit it) is given up on instead of chased for ever.
+    // m_inReachSince is when we first got inside melee range, so the server's silence is measured
+    // from there (asking again every kRetrySwingMs would otherwise push that moment away for ever).
     std::uint32_t m_attackStartedAt = 0;
     std::uint32_t m_hitsOnTarget = 0;
+    std::uint32_t m_inReachSince = 0;
     float m_width = 0, m_height = 0; // the last frame's extent: clicks are picked against it
 
     // A number or a word floating up from where a unit was hit.
@@ -158,6 +166,10 @@ private:
     std::uint64_t m_attackPressed = 0;
     bool m_attackNearest = false;
     bool m_tabPressed = false, m_tabReverse = false, m_clearPressed = false;
+    // Death and ghost: the keys of the buttons the client puts on the unit frame (see handle()).
+    bool m_releaseSpirit = false, m_acceptResurrect = false, m_declineResurrect = false;
+    bool m_releasePressed = false; // we asked the server to release our spirit
+    std::optional<net::ResurrectRequest> m_resurrectRequest;
 };
 
 } // namespace ow::app

@@ -339,6 +339,8 @@ bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const 
     return m_m2s->unitHasAnimation(id, animationId);
 }
 
+void World::setUnitGhost(std::uint32_t id, bool ghost) { m_m2s->setUnitGhost(id, ghost); }
+
 std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id) const {
     return m_m2s->unitSwingAnimations(id);
 }

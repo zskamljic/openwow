@@ -66,6 +66,18 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     dt = std::clamp(dt, 0.0f, kMaxFrameTime);
     PlayerInput in = input;
     if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
+    // Dead: we lie where we fell and nothing moves us. The ghost the server makes of us afterwards
+    // is a different thing - it walks, slowly - so only the death itself takes the keys away.
+    if (m_dead) {
+        in.forward = in.backward = in.strafeLeft = in.strafeRight = false;
+        in.jump = false;
+        m_airborne = m_jumped = false;
+        m_verticalSpeed = 0.0f;
+        updateMoveState(in, 0.0f, 0.0f, glm::vec2(0.0f), false, dt);
+        // No updateAnimation() call: the death pose stays until we are back on our feet.
+        updateCombat(dt);
+        return;
+    }
     // Attacking something out of reach: face it and close the distance (the client does the same;
     // the server refuses the swing with SMSG_ATTACKSWING_NOTINRANGE until we are close enough).
     // Driven by the target alone, not by the server having accepted the attack: that is the one

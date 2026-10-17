@@ -19,6 +19,10 @@ layout(push_constant) uniform Push {
 
 layout(location = 0) out vec4 outColor;
 
+// The ghost tint of a spirit at the graveyard (M2Renderer::setUnitGhost).
+const vec3 kGhostTint = vec3(0.42, 0.52, 0.72);
+const float kGhostAlpha = 0.42;
+
 void main() {
     vec4 tex = texture(textures[pc.params.x], vUv);
     int blendMode = pc.params.y;
@@ -33,5 +37,11 @@ void main() {
         color *= sceneLight(n);
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
+    if ((flags & 0x1000) != 0) {
+        // A spirit at the graveyard (see M2Renderer::setUnitGhost): the character's own model, drawn
+        // in the client's ghost blue and translucent, in the alpha pass whatever its material says.
+        outColor = vec4(mix(color, kGhostTint, 0.75) * (0.5 + 0.5 * tex.a), kGhostAlpha);
+        return;
+    }
     outColor = vec4(color, blendMode >= 2 ? tex.a * pc.color.a : 1.0);
 }

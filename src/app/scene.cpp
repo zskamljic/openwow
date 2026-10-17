@@ -81,6 +81,12 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
     return true;
 }
 
+void Scene::setGhostLook(bool ghost) {
+    if (m_ghostLook == ghost) return;
+    m_ghostLook = ghost;
+    if (m_world) m_world->setUnitGhost(m_playerUnit, ghost);
+}
+
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera) {
     if (!m_world || !m_player) return;
     const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,

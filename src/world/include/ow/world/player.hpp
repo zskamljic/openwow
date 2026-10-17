@@ -98,6 +98,23 @@ public:
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
     bool rooted = false; // SMSG_FORCE_MOVE_ROOT: no walking or jumping
 
+    // Dead (our own UNIT_FIELD_HEALTH reached 0): we lie where we fell and no input moves us. The
+    // ghost the server turns us into afterwards is a separate thing and does walk - setDead(false)
+    // for it, with the server's (slower) speeds.
+    void setDead(bool dead) {
+        if (m_dead == dead) return;
+        m_dead = dead;
+        if (!dead) return;
+        m_combat = false;
+        m_combatTarget.reset();
+        m_animation = anim::kDeath; // a one-shot; animationLoops() knows it does not loop
+    }
+    bool dead() const { return m_dead; }
+    // A ghost, for the look: the client draws it with the model's ghost (GhostModel.dbc) instead of
+    // the character itself. Only the app's renderer cares.
+    void setGhost(bool ghost) { m_ghost = ghost; }
+    bool ghost() const { return m_ghost; }
+
     const MoveState& moveState() const { return m_move; }
     const glm::dvec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
@@ -105,6 +122,7 @@ public:
     std::uint16_t animation() const { return m_animation; }
     // The one-shots that play once and hold their last frame until something else starts.
     bool animationLoops() const {
+        if (m_dead) return false; // lying there is the end of the death animation
         return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
     }
     // Any of the common set's melee swings (they are one-shots, and only the two we are playing
@@ -151,6 +169,8 @@ private:
     float m_verticalSpeed = 0.0f;
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
+    // Dead or a ghost: see setDead()/setGhost().
+    bool m_dead = false, m_ghost = false;
     std::uint16_t m_animation = anim::kStand;
     MoveState m_move;
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`

@@ -44,6 +44,11 @@ static_assert(sizeof(PushConstants) == 128);
 // Bone matrices per frame in flight (mat4 each): 2 MiB.
 constexpr std::uint32_t kMaxBoneMatrices = 32768;
 
+// Batch flag bit we set for a ghost unit (the material's own flags use 0x1..0x4). The shader reads it
+// and draws the batch as a spirit: tinted towards the client's ghost blue and half transparent.
+constexpr std::int32_t kGhostFlag = 0x1000;
+// The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
+
 // Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
 int passOf(std::uint16_t blendMode) {
     switch (blendMode) {
@@ -591,6 +596,11 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     return found;
 }
 
+void M2Renderer::setUnitGhost(UnitId id, bool ghost) {
+    const auto it = m_units.find(id);
+    if (it != m_units.end()) it->second.ghost = ghost;
+}
+
 bool M2Renderer::unitHasAnimation(UnitId id, std::uint16_t animationId) const {
     const auto it = m_units.find(id);
     if (it == m_units.end() || !it->second.model) return false;
@@ -767,7 +777,9 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
         bool bound = false;
         for (std::size_t i = 0; i < inst.model->batches.size(); ++i) {
             const auto& b = inst.model->batches[i];
-            if (b.pass != pass || b.indexCount == 0) continue;
+            // A ghost is translucent, so even its opaque batches belong in the alpha-blend pass.
+            const auto batchPass = inst.ghost ? std::max(b.pass, 1) : b.pass;
+            if (batchPass != pass || b.indexCount == 0) continue;
             const auto* look = inst.appearance.get();
             if (look && look->geosets && !look->geosets->visible(b.section)) continue;
             const auto& st = inst.model->state[i];
@@ -781,7 +793,8 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
             if (b.textureType != 0 && look && b.textureType < look->textures.size() &&
                 look->textures[b.textureType] != 0)
                 texture = static_cast<int>(look->textures[b.textureType]);
-            pc.params = glm::ivec4(texture, b.blendMode, b.flags, boneOffset);
+            // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
+            pc.params = glm::ivec4(texture, b.blendMode, inst.ghost ? (b.flags | kGhostFlag) : b.flags, boneOffset);
             pc.color = st.color;
             pc.uvRow0 = st.uvRow0;
             pc.uvRow1 = st.uvRow1;
