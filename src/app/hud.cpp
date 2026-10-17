@@ -319,8 +319,7 @@ void Hud::collectCombatText(client::Session& session) {
         const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : kDamage;
         push(event.target, std::format("{}", event.damage), color);
     }
-    for (const auto error : session.takeSwingErrors())
-        push(0, std::string(swingErrorText(error)), kErrorWord);
+    for (const auto error : session.takeSwingErrors()) push(0, std::string(swingErrorText(error)), kErrorWord);
 }
 
 void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
@@ -341,9 +340,9 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         if (const auto* o = nearestAttackable(session)) attack(session, player, *o);
     }
     if (m_rightClick || m_attackPressed != 0) {
-        const auto press = m_attackPressed != 0 ? m_attackPressed
-                                                : unitAt(m_rightClick->first, m_rightClick->second, session, world,
-                                                         presenter, camera);
+        const auto press = m_attackPressed != 0
+                               ? m_attackPressed
+                               : unitAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
         if (const auto* o = session.objects().find(press)) {
             if (canAttack(*o, session)) {
                 attack(session, player, *o);
@@ -515,8 +514,8 @@ void Hud::drawCombatText(client::Session& session, const world::World& world, co
         const float alpha = age < kFadeStartMs ? 1.0f : 1.0f - (age - kFadeStartMs) / (kFloatMs - kFadeStartMs);
         const float y = at->y - m_body.lineHeight() - rise - f.offset;
         const float w = m_body.width(f.text);
-        shadowed(m_body, at->x - w * 0.5f, y, f.text, vec4(f.color.r, f.color.g, f.color.b,
-                                                             f.color.a * std::clamp(alpha, 0.0f, 1.0f)));
+        shadowed(m_body, at->x - w * 0.5f, y, f.text,
+                 vec4(f.color.r, f.color.g, f.color.b, f.color.a * std::clamp(alpha, 0.0f, 1.0f)));
     }
 }
 

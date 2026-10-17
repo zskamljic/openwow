@@ -602,9 +602,9 @@ std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId i
     // halves are that one, so the unit keeps swinging instead of standing still.
     for (const auto first : {anim::kAttack2, anim::kAttack1, anim::kAttackUnarmed}) {
         if (!unitHasAnimation(id, first)) continue;
-        const auto second = first == anim::kAttack2 ? anim::kAttack1
-                           : first == anim::kAttack1 ? anim::kAttackUnarmed
-                                                    : anim::kAttackUnarmed;
+        const auto second = first == anim::kAttack2   ? anim::kAttack1
+                            : first == anim::kAttack1 ? anim::kAttackUnarmed
+                                                      : anim::kAttackUnarmed;
         return {first, unitHasAnimation(id, second) ? second : first};
     }
     return {0, 0};

@@ -187,8 +187,8 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         }
         if (!shown.unit) return;
 
-        const auto pose = isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid()))
-                                 : gameObjectPose(o, shown, now);
+        const auto pose =
+            isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid())) : gameObjectPose(o, shown, now);
         float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
         if (!(scale > 0.0f)) scale = 1.0f;
         world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);

@@ -120,6 +120,19 @@ openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north
 `openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
 road, left of centre: crop and enlarge it. The window is clamped to the screen size.
 
+**Melee (T-0123)**: `--attack-after S` makes the client attack the nearest hostile after S seconds in
+the world (the right mouse button does it by hand, and releasing it stops again), so a fight can be
+recorded unattended:
+
+```sh
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo --attack-after 3 \
+    --frames 900 --screenshot fight.ppm -v
+```
+
+Look for the target's health bar dropping, the damage numbers over it, and `hud: attacking <guid>` /
+`session: <guid> attacks <guid>` in the debug log. The server's own view: `tools/server.sh cmd "pinfo
+Owtwo"` shows the combat state, and the creature's health through `pinfo <name>` on a GM character.
+
 **`authserver` exits right after `start` with "No valid realms specified"** when it starts before the
 worldserver has marked the realm online (seen 2026-10-14; `realmlist.flag` was already 0 afterwards). Run
 `tools/server.sh start` again once port 8085 is open: it starts only what isn't running.

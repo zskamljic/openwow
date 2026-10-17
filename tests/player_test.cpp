@@ -383,7 +383,7 @@ TEST_CASE("player: walking while attacking moves, and the swing only wins the an
     pc.setCombat(true, 2000);
     run(pc, forward(), ground, 0.05f);
     CHECK(pc.animation() == anim::kAttack1); // the swing overrides the run for its duration
-    run(pc, forward(), ground, 1.1f);       // past the hold, still before the next swing
+    run(pc, forward(), ground, 1.1f);        // past the hold, still before the next swing
     CHECK(pc.animation() == anim::kRun);
     CHECK(pc.position().x > 0.0f); // and it really moved
 }

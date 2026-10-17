@@ -21,11 +21,10 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
 
 void PlayerController::faceToward(float angle) { m_orientation = angle; }
 
-void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1,
-                                std::uint16_t swing2) {
+void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1, std::uint16_t swing2) {
     if (attacking == m_combat && attacking && swing1 == m_swingNext && swing2 == m_swingAnim) return;
     m_combat = attacking;
-    m_swingNext = swing1;  // the first swing played is swing1
+    m_swingNext = swing1; // the first swing played is swing1
     m_swingAnim = swing2;
     if (!attacking) {
         m_nextSwing = m_swingHold = 0.0f;

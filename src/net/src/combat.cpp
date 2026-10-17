@@ -1,9 +1,9 @@
 #include "ow/net/combat.hpp"
 
-#include "ow/net/update_object.hpp" // readPackedGuid
 #include "ow/core/bytes.hpp"
-#include "ow/net/movement.hpp"   // writePackedGuid
+#include "ow/net/movement.hpp" // writePackedGuid
 #include "ow/net/opcodes.hpp"
+#include "ow/net/update_object.hpp" // readPackedGuid
 
 #include <algorithm>
 #include <format>
@@ -42,8 +42,7 @@ std::optional<SwingError> swingError(std::uint32_t op) {
     }
 }
 
-std::expected<AttackerStateUpdate, std::string>
-parseAttackerStateUpdate(std::span<const std::uint8_t> payload) {
+std::expected<AttackerStateUpdate, std::string> parseAttackerStateUpdate(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     AttackerStateUpdate out;
     out.hitInfo = r.getOr<std::uint32_t>(0);

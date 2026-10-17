@@ -223,13 +223,13 @@ TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE rejects a hostile school count") {
     auto payload = w.done();
     // The count byte sits right after the two guids, the damage and the overkill.
     ow::core::ByteReader r(payload);
-    (void)r.get<std::uint32_t>();            // hitInfo
-    (void)readPackedGuid(r);                 // attacker
-    (void)readPackedGuid(r);                 // target
-    (void)r.get<std::uint32_t>();            // damage
-    (void)r.get<std::uint32_t>();            // overkill
+    (void)r.get<std::uint32_t>(); // hitInfo
+    (void)readPackedGuid(r);      // attacker
+    (void)readPackedGuid(r);      // target
+    (void)r.get<std::uint32_t>(); // damage
+    (void)r.get<std::uint32_t>(); // overkill
     const auto countAt = r.position();
     REQUIRE(r.ok());
-    payload[countAt] = 200;                   // more schools than any swing carries
+    payload[countAt] = 200; // more schools than any swing carries
     CHECK_FALSE(parseAttackerStateUpdate(payload).has_value());
 }

@@ -239,8 +239,8 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
         t.emplace(SMSG_ATTACKSTOP, &Session::onAttackStop);
         t.emplace(SMSG_ATTACKERSTATEUPDATE, &Session::onAttackerStateUpdate);
-        for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING,
-                              SMSG_ATTACKSWING_DEADTARGET, SMSG_ATTACKSWING_CANT_ATTACK})
+        for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING, SMSG_ATTACKSWING_DEADTARGET,
+                              SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
         return t;
     }();
@@ -429,8 +429,7 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t t) 
     // (an ongoing fight where the start went past while the object was out of range).
     m_attacks.insert_or_assign(swing->attacker, swing->target);
     if (swing->miss() && swing->damage == 0) return; // a refused swing is not an event to draw
-    m_combatEvents.push_back(
-        {swing->attacker, swing->target, swing->damage, swing->victimState, swing->crit(), t});
+    m_combatEvents.push_back({swing->attacker, swing->target, swing->damage, swing->victimState, swing->crit(), t});
 }
 
 void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {

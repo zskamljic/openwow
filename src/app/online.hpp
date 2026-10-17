@@ -70,11 +70,11 @@ private:
         std::uint32_t valuesVersion = 0; // the object's update fields `look` was read from
         float lookScale = 1.0f;
         std::uint16_t animation = 0xFFFF;
-        std::uint8_t state = 0xFF;       // gameobjects: the last GAMEOBJECT_BYTES_1 state
-        std::uint32_t transitionEnd = 0; // gameobjects: when the open/close one-shot ends (our clock)
-        std::uint32_t nextSwing = 0;     // units: when this unit's next attack animation starts
-        std::uint32_t swingEnd = 0;      // ... and when the one that started plays out
-        std::uint16_t swing = 0;         // ... and which of the two it is
+        std::uint8_t state = 0xFF;                // gameobjects: the last GAMEOBJECT_BYTES_1 state
+        std::uint32_t transitionEnd = 0;          // gameobjects: when the open/close one-shot ends (our clock)
+        std::uint32_t nextSwing = 0;              // units: when this unit's next attack animation starts
+        std::uint32_t swingEnd = 0;               // ... and when the one that started plays out
+        std::uint16_t swing = 0;                  // ... and which of the two it is
         std::array<std::uint16_t, 2> swingAnim{}; // the pair the model carries, alternating
         bool seen = false;
     };

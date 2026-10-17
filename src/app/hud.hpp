@@ -42,7 +42,7 @@ class FileSystem;
 namespace ow::world {
 class PlayerController;
 class World;
-}
+} // namespace ow::world
 
 namespace ow::app {
 
@@ -131,7 +131,7 @@ private:
         std::string text;
         glm::vec4 color;
         std::uint32_t born = 0; // client clock
-        float offset = 0.0f;   // pixels to start above the unit, so two numbers do not overlap
+        float offset = 0.0f;    // pixels to start above the unit, so two numbers do not overlap
     };
     std::vector<FloatingText> m_floating;
 
