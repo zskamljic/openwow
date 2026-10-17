@@ -46,6 +46,9 @@ public:
 
     world::World* world() { return m_world.get(); }                               // null before load()
     world::PlayerController* player() { return m_player ? &*m_player : nullptr; } // null unless player mode
+    // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);
+    // {0, 0} when it has none. Read once, at load().
+    std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
 
     // Player mode: moves the player by `input`, updates its unit and makes `camera` follow it
     // (keeping the camera's lens settings), then streams the world around the player.
@@ -60,6 +63,7 @@ private:
     std::unique_ptr<world::World> m_world;
     std::optional<world::PlayerController> m_player;
     std::uint32_t m_playerUnit = 0;
+    std::pair<std::uint16_t, std::uint16_t> m_swingAnimations{};
     float m_unitScale = 1.0f;
 };
 

@@ -105,11 +105,12 @@ bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, s
     if (shown.nextSwing == 0) shown.nextSwing = std::max(now, 1u); // the first swing comes at once
     if (now >= shown.nextSwing) {
         const auto attackMs = std::clamp(o.u32(uf::UNIT_FIELD_BASEATTACKTIME), kMinAttackMs, kMaxAttackMs);
-        shown.swing = shown.swing == world::anim::kAttack1 ? world::anim::kAttack2 : world::anim::kAttack1;
+        // The two animations the model carries, in turn; {0, 0} when it has neither.
+        shown.swing = shown.swing == shown.swingAnim[0] ? shown.swingAnim[1] : shown.swingAnim[0];
         shown.nextSwing = now + attackMs;
         shown.swingEnd = now + std::max(attackMs / 2, kMinSwingMs);
     }
-    if (now >= shown.swingEnd) return false; // between swings
+    if (now >= shown.swingEnd || shown.swing == 0) return false; // between swings, or no swing at all
     pose.animation = shown.swing;
     pose.loop = false; // a one-shot: it holds its last frame until the next swing
     return true;
@@ -174,6 +175,10 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
                         shown.unit = world.addUnit(*resolved);
                         shown.lookScale = resolved->scale;
+                        // Which attack animations this model can swing with (World, T-0078 will
+                        // make this depend on the weapon instead).
+                        const auto [a, b] = world.unitSwingAnimations(shown.unit);
+                        shown.swingAnim = {a, b};
                     } else {
                         log::debug("object {:#x}: {}", o.guid(), resolved.error());
                     }
@@ -233,9 +238,15 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
 }
 
 void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects) {
-    const auto* player = scene.player();
+    namespace uf = net::uf;
+    auto* player = scene.player();
     auto* world = scene.world();
     if (!player || !world) return;
+    // Our own swings: the server says whether it has us attacking, and the swing interval and
+    // animations are ours (the model has them, and no packet ever carries an animation).
+    const auto* self = session.objects().find(session.playerGuid());
+    const auto [swing1, swing2] = scene.swingAnimations();
+    player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1, swing2);
     session.updateMover(moverState(*player));
     objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks());
 }

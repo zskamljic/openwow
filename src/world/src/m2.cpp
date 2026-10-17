@@ -7,6 +7,7 @@
 #include "ow/gx/pipelines.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/m2_animation.hpp"
+#include "ow/world/player.hpp" // anim:: the AnimationData.dbc ids
 #include "ow/world/wmo.hpp"
 
 #include "shaders/m2_frag.hpp"
@@ -588,6 +589,25 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     }
     inst.anim = next;
     return found;
+}
+
+bool M2Renderer::unitHasAnimation(UnitId id, std::uint16_t animationId) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || !it->second.model) return false;
+    return it->second.model->anim.findSequence(animationId).has_value();
+}
+
+std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId id) const {
+    // Preferred order: two-handed, one-handed, unarmed. When only one of them is there, both
+    // halves are that one, so the unit keeps swinging instead of standing still.
+    for (const auto first : {anim::kAttack2, anim::kAttack1, anim::kAttackUnarmed}) {
+        if (!unitHasAnimation(id, first)) continue;
+        const auto second = first == anim::kAttack2 ? anim::kAttack1
+                           : first == anim::kAttack1 ? anim::kAttackUnarmed
+                                                    : anim::kAttackUnarmed;
+        return {first, unitHasAnimation(id, second) ? second : first};
+    }
+    return {0, 0};
 }
 
 std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {

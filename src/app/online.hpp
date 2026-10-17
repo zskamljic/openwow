@@ -12,6 +12,7 @@
 #include "ow/world/character.hpp"
 #include "ow/world/player.hpp"
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -74,6 +75,7 @@ private:
         std::uint32_t nextSwing = 0;     // units: when this unit's next attack animation starts
         std::uint32_t swingEnd = 0;      // ... and when the one that started plays out
         std::uint16_t swing = 0;         // ... and which of the two it is
+        std::array<std::uint16_t, 2> swingAnim{}; // the pair the model carries, alternating
         bool seen = false;
     };
     struct Pose {

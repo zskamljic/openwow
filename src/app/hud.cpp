@@ -353,10 +353,6 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         }
     }
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
-    if (player) {
-        const auto* self = session.objects().find(session.playerGuid());
-        player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0);
-    }
     m_clearPressed = m_tabPressed = m_tabReverse = false;
     m_click.reset();
     m_rightClick.reset();

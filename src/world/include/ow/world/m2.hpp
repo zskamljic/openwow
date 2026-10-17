@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -90,6 +91,14 @@ public:
     bool setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     // Duration in ms of the unit's current sequence (0 if unknown).
     std::uint32_t unitAnimationDuration(UnitId id) const;
+    // Whether the unit's model has this animation (AnimationData.dbc id) at all. Not every model
+    // carries every one: Kobold.m2 has Attack1H but no Attack2H.
+    bool unitHasAnimation(UnitId id, std::uint16_t animationId) const;
+    // The two attack animations to alternate for this unit: the two-handed swing if its model has
+    // one, else the one-handed, else unarmed; {0, 0} when it has none of them (Kobold.m2 has
+    // Attack1H, not Attack2H). The client picks by the equipped weapon, which we cannot read for
+    // another player yet (T-0078), so this is what the model itself says.
+    std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(UnitId id) const;
     std::optional<UnitBounds> unitBounds(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).

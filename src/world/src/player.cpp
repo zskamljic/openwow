@@ -21,9 +21,12 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
 
 void PlayerController::faceToward(float angle) { m_orientation = angle; }
 
-void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs) {
-    if (attacking == m_combat && attacking) return;
+void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1,
+                                std::uint16_t swing2) {
+    if (attacking == m_combat && attacking && swing1 == m_swingNext && swing2 == m_swingAnim) return;
     m_combat = attacking;
+    m_swingNext = swing1;  // the first swing played is swing1
+    m_swingAnim = swing2;
     if (!attacking) {
         m_nextSwing = m_swingHold = 0.0f;
         return;
@@ -94,13 +97,12 @@ void PlayerController::updateCombat(float dt) {
     if (m_nextSwing <= 0.0f) { // a new swing starts now
         m_nextSwing += m_swingInterval;
         m_swingHold = std::clamp(m_swingInterval * 0.5f, 0.3f, 1.0f);
-        m_swingAnim = m_nextSwingAnim; // this swing starts now...
-        m_nextSwingAnim = m_swingAnim == anim::kAttack1 ? anim::kAttack2 : anim::kAttack1; // the other next
+        std::swap(m_swingAnim, m_swingNext); // whichever of the two is next plays now
     }
     if (m_swingHold > 0.0f) {
         m_animation = m_swingAnim;
     } else if (isAttackSwing(m_animation)) {
-        m_animation = anim::kStand; // back to our feet until the next swing
+        m_animation = anim::kStand; // back on our feet until the next swing
     }
 }
 

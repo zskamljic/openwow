@@ -33,9 +33,13 @@ struct PlayerInput {
 namespace anim {
 inline constexpr std::uint16_t kStand = 0, kDeath = 1, kWalk = 4, kRun = 5, kWalkBackwards = 13, kShuffleLeft = 11,
                                kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
-// The two melee swings of the common animation set (BattleAttack1H / BattleAttack2H), played in
-// turn while we are attacking; the client alternates them per swing as well.
-inline constexpr std::uint16_t kAttack1 = 19, kAttack2 = 20;
+// The melee swings of the common animation set, played in turn while we are attacking; the client
+// alternates them per swing as well. The ids are AnimationData.dbc's (verified with
+// `owtool dbc dump AnimationData`: row 17 is "Attack1H", row 18 "Attack2H"; 16 is "AttackUnarmed",
+// 19 "Attack2HL", 46 "AttackBow"). Which one a unit uses depends on its weapon - the client reads
+// that from the equipped item, which we cannot for another player's gear yet (T-0078) - so
+// meleeSwingAnimations() picks the best one the model actually carries.
+inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18;
 } // namespace anim
 
 // What the controller did this frame, in the terms the movement packets use (MovementInfo flags,
@@ -80,7 +84,10 @@ public:
     // Melee: the server has us attacking something (SMSG_ATTACKSTART) or not. While it is, the
     // controller plays the two attack swings on its own clock, one every `intervalMs`
     // (UNIT_FIELD_BASEATTACKTIME, ms), as the client does - the swings are not in the packets.
-    void setCombat(bool attacking, std::uint32_t intervalMs);
+    // `swing1`/`swing2` are the animations to alternate (the caller's pick for our weapon); the
+    // defaults are the one-handed pair.
+    void setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1 = anim::kAttack1,
+                   std::uint16_t swing2 = anim::kAttack2);
 
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
@@ -95,8 +102,10 @@ public:
     bool animationLoops() const {
         return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
     }
+    // Any of the common set's melee swings (they are one-shots, and only the two we are playing
+    // can be current - a caller that passes a different pair still gets them treated as swings).
     static constexpr bool isAttackSwing(std::uint16_t animation) {
-        return animation == anim::kAttack1 || animation == anim::kAttack2;
+        return animation == anim::kAttackUnarmed || animation == anim::kAttack1 || animation == anim::kAttack2;
     }
     // The next swing this controller will play, in seconds from now (0 when it is not fighting).
     float nextSwingIn() const { return m_nextSwing; }
@@ -140,11 +149,11 @@ private:
     std::uint16_t m_animation = anim::kStand;
     MoveState m_move;
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
-    // seconds. `m_nextSwing` counts down to the next one, `m_swingAnim` is the one playing and
-    // `m_nextSwingAnim` the one it will be followed by (the two alternate).
+    // seconds. `m_nextSwing` counts down to the next one; the two animations the caller picked
+    // (`m_swingNext`, `m_swingAnim`) alternate, the one in `m_swingAnim` being the one playing.
     bool m_combat = false;
     float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
-    std::uint16_t m_swingAnim = anim::kAttack1, m_nextSwingAnim = anim::kAttack1;
+    std::uint16_t m_swingNext = anim::kAttack1, m_swingAnim = anim::kAttack2;
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame

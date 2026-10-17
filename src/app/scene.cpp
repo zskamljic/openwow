@@ -68,6 +68,7 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
         m_player.emplace(start, yaw);
         m_player->setShape(look->collision);
         m_playerUnit = id;
+        m_swingAnimations = m_world->unitSwingAnimations(id);
     } else {
         const glm::dvec4 at =
             m_options.unitAt

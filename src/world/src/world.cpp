@@ -335,6 +335,14 @@ bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool l
 
 std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
 
+bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const {
+    return m_m2s->unitHasAnimation(id, animationId);
+}
+
+std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id) const {
+    return m_m2s->unitSwingAnimations(id);
+}
+
 std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m2s->unitBounds(id); }
 
 std::optional<double> World::terrainHeight(double x, double y) const {
