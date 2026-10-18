@@ -67,6 +67,8 @@ constexpr float kUnswimHeight = 0.9f;
 constexpr float kSwimDepth = 1.6f;
 constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
 constexpr float kSwimUpSpeed = 3.0f, kSwimDownSpeed = 5.0f;
+// How far the camera is lifted above the head while swimming, so it stays out of the water.
+constexpr float kSwimCameraLift = 1.1f;
 
 float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (negative ? 1.0f : 0.0f); }
 
@@ -268,7 +270,7 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         m_triangles.clear();
         glm::vec3 p(0.0f);
         if (collide(m_position, {-reach, -reach, -m_shape.height}, {reach, reach, reach}, m_triangles))
-            moveOnGround(p, step);
+            moveOnGround(p, step, /*followGround=*/false);
         m_position += glm::dvec3(p);
         return;
     }
@@ -344,7 +346,9 @@ Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
     cam.pitch = m_cameraPitch;
-    const glm::dvec3 head = m_position + glm::dvec3(0.0, 0.0, eyeHeight);
+    // While swimming the character floats with its head at the surface, so the camera would sit in the
+    // water (and clip into the model); the client's lifts it above the surface instead.
+    const glm::dvec3 head = m_position + glm::dvec3(0.0, 0.0, eyeHeight + (swimming() ? kSwimCameraLift : 0.0f));
     const glm::vec3 back = -cam.forward();
     cam.position = head + glm::dvec3(back) * static_cast<double>(cameraDistance);
     // Pull the camera in to the first surface between the head and its orbit position.
@@ -376,7 +380,9 @@ void PlayerController::land() {
 // pyramid riding onto a low edge) turns the rest of the step up along it, a wall is stepped up or
 // slid along. Then the ground is followed down by the distance moved times kPyramidHeight; with nothing
 // walkable there, the player falls (CMovement_StartJump(0) in the client).
-void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
+// `followGround` is false while swimming: the water owns the height, so the sweep only slides us
+// sideways and never calls startFalling() (which would report a fall that never happens).
+void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, bool followGround) {
     constexpr int kMaxContacts = 5; // the client also gives up after 5 short moves
     glm::vec2 rest = step;
     float rise = 0.0f; // the climb that goes with `rest` along the last walkable contact
@@ -411,6 +417,7 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
         rest -= glm::dot(rest, w) * w;
         rise = 0.0f;
     }
+    if (!followGround) return;
     // Follow the ground down. Standing still still checks that there is ground below.
     const float down = std::max(moved * kPyramidHeight, 0.05f) + kCollisionSkin;
     const auto ground = sweep(m_convex, p, {0.0f, 0.0f, -1.0f}, down, m_triangles);

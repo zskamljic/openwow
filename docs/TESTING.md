@@ -167,6 +167,30 @@ server's own in gold and the whisper in purple. A whisper to a **GM** character 
 `openwow/openwow` with `--say ".whispers on"`), which the chat box then shows as "Player Owshield
 not found.". Channel joins are dropped by this server, see docs/re/server-quirks.md.
 
+### Swimming (T-0125)
+
+SDL runs offscreen here, so a run cannot be steered with the keyboard. `--face DEG` points the
+character that way once (the mouse's stand-in) and `--autorun` holds forward, which is enough to walk
+a character into water and back out:
+
+```sh
+# A lake with a bank: the game_tele is on the shore, the surface is ~15 yards below it.
+tools/server.sh cmd "tele name Owtwo LakeEverstill"
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo \
+    --face -25 --autorun --frames 1500 --capture swim.owpk -v
+owtool pkt dump swim.owpk | grep -E '0x0CA|0x0CB'    # MSG_MOVE_START_SWIM / STOP_SWIM
+```
+
+The status line names the state, so a capture's log is enough:
+`player at (-9362.8, -2275.2, 54.56) facing -25 deg, animation 42, water at 56.2, swimming under`
+(`animation 42` is `Swim`, `water at` is the surface under the feet). Walking the other way
+(`--face 105`) sends `MSG_MOVE_STOP_SWIM` and puts us back on the bank.
+
+Which water is where: `--login -v` logs one `liquid: tile X,Y instance type T at chunk (x, y),
+heights lo..hi` line per MH2O instance in the loaded tiles, so the nearest chunk to the character's
+position is where to face. `tools/server.sh cmd "tele name <char> <game_tele>"` only takes one word,
+and `SELECT name, position_x, position_y, position_z FROM game_tele` (read-only) finds one in a lake.
+
 **`authserver` exits right after `start` with "No valid realms specified"** when it starts before the
 worldserver has marked the realm online (seen 2026-10-14; `realmlist.flag` was already 0 afterwards). Run
 `tools/server.sh start` again once port 8085 is open: it starts only what isn't running.

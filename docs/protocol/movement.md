@@ -127,6 +127,52 @@ The client doesn't wait for packets to move things (`ow::object::Object::estimat
   every 500 ms correct it.
 - The app snaps walking units to the ground it draws (`openwow`'s `UnitPresenter`).
 
+## Swimming (T-0125)
+
+Verified live on 2026-10-18 against the live server: walking into a lake sends
+`MSG_MOVE_START_SWIM` (0x0CA) and walking out of it sends `MSG_MOVE_STOP_SWIM` (0x0CB), with
+`SwimIdle`/`Swim`/`SwimBackwards` (AnimationData rows 41, 42, 45) playing in between.
+
+**Where the water is.** `LiquidGrid` (`src/world/liquid_grid.{hpp,cpp}`) keeps what
+`LiquidRenderer` throws away - the ADT MH2O instances of the loaded tiles (chunk origin, cell mask,
+the height grid) and the WMO MLIQ grids with their placement. `surfaceAt(x, y)` answers with the
+higher of the two candidates, interpolated bilinearly between the four vertices around the point -
+the same interpolation the renderer builds its mesh from, so the two cannot disagree. The geometry
+is the client's own: an MH2O vertex (r, c) sits at
+`(chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize)` with `kUnitSize` 4.1667 yards
+(`CMapChunk_CreateLiquids` @ 0x7C5690 for the ADT side, `CMapObjGroup_InitLiquidPositions` @
+0x7C8C60 for the WMO side; see docs/re/liquids.md).
+
+**The state machine** (`PlayerController::updateSwim`) is ours, from what the client does with the
+answer:
+
+| State | When |
+|---|---|
+| `Land` | no liquid under the feet |
+| `Wade` | liquid under the feet, the surface less than 1.9 yards above them (slower the deeper it is) |
+| `Surface` | deeper: swimming, the body held `kSwimDepth` 1.6 yards below the surface so the head is out, plus a small bob |
+| `Under` | swimming deeper (Space rises 3 y/s, the crouch key sinks 5 y/s) |
+
+Entering and leaving swimming use **two** thresholds (1.9 and 0.9 yards): a floating player has
+their feet 1.6 yards below the surface, which is shallower than the wading threshold, so a single
+threshold pops them out of swimming every frame.
+
+**The packets.** `MovementInfo` carries `Swimming` (0x200000), `PitchUp` (0x40), `PitchDown`
+(0x80), `Ascending` (0x400000) and `Descending` (0x800000) - AC's bits, `UnitDefines.h:378`.
+The swim state and the pitch have start/stop packets of their own, sent on the transition like
+every other direction: `MSG_MOVE_START_SWIM` 0x0CA / `MSG_MOVE_STOP_SWIM` 0x0CB, and
+`MSG_MOVE_START_PITCH_UP` 0x0BF / `START_PITCH_DOWN` 0x0C0 / `STOP_PITCH` 0x0C1. Rising and
+sinking are *not* packets: they ride along in the next heartbeat. Swimming counts as "moving" for
+the heartbeat rule - without that the server never learns our depth.
+
+**What we did not RE.** The client's own liquid test (`Script_IsSwimming` @ 0x006124A0 reads a bit
+on the player object, `Player_C + 0xA30 & 0x200000`, which we did not map to a named field) and
+its swim physics (`CMovement_SwimStep` @ 0x00760B40 is a swept move with the same slide-and-fall
+handling as the walk step). Ours are a plain state machine with collision; the walking physics are
+ours too, and the two agree on the packets, which is what the server sees. The server side is
+`UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_FIELD_FLAGS` (AC's `Unit::SetSwim`), which we do not read
+yet - our depth is computed locally.
+
 ## Open items
 
 - Mouse steering (`SET_FACING` cadence) and long falls (`FallingFar`, 0x2000) are not compared
@@ -134,5 +180,7 @@ The client doesn't wait for packets to move things (`ow::object::Object::estimat
 - Air momentum and the pending-stop flag (above).
 - `CMSG_MOVE_TIME_SKIPPED` (0x2CE): the original sends it every second under Wine (frame hitches);
   we don't.
-- Swimming, flying, transports, vehicles, knockback (`SMSG_MOVE_KNOCK_BACK`), our own mover
-  following a server spline (taxi, charge).
+- Swimming is in (see above): what is left is comparing the *animation choice* and the surface
+  bob against the original under Wine.
+- Flying, transports, vehicles, knockback (`SMSG_MOVE_KNOCK_BACK`), our own mover following a
+  server spline (taxi, charge).

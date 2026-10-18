@@ -188,10 +188,23 @@ public:
         const double secs = std::chrono::duration<double>(now - m_last).count();
         ow::log::debug("{:.1f} fps", m_frames / secs);
         if (session) ow::app::logOnlineStatus(*session, presenter);
-        if (const auto* player = scene.player())
-            ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}", player->position().x,
+        if (const auto* player = scene.player()) {
+            // Water: the surface under us and the state it puts us in (T-0125), so a capture's log says
+            // whether we are wading, floating or diving without needing the screenshot.
+            const char* water = "";
+            switch (player->swimState()) {
+            case ow::world::SwimState::Land: water = ", on land"; break;
+            case ow::world::SwimState::Wade: water = ", wading"; break;
+            case ow::world::SwimState::Surface: water = ", swimming at the surface"; break;
+            case ow::world::SwimState::Under: water = ", swimming under"; break;
+            }
+            ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}", player->position().x,
                            player->position().y, player->position().z, glm::degrees(player->orientation()),
-                           player->animation(), player->airborne() ? " (airborne)" : "");
+                           player->animation(), player->airborne() ? " (airborne)" : "",
+                           player->liquidHeight() == player->liquidHeight() ? std::format(", water at {:.1f}{}",
+                                                                                player->liquidHeight(), water)
+                                                                            : "");
+        }
         m_last = now;
         m_frames = 0;
     }
@@ -269,7 +282,7 @@ int main(int argc, char** argv) {
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;
     float hudSince = 0.0f; // when it came up, for --tab-after and --attack-after
-    bool tabbed = false, attacking = false, released = false, spoken = false;
+    bool tabbed = false, attacking = false, released = false, spoken = false, faced = false;
     const auto startHud = [&](float now) -> bool {
         auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
         if (!created) {
@@ -344,6 +357,14 @@ int main(int argc, char** argv) {
                 if (!o.whisperTo.first.empty()) session->whisper(o.whisperTo.first, o.whisperTo.second);
             }
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
+            // --face DEG points the character that way once, the mouse's stand-in: with --autorun the
+            // run then walks in that direction, which is how it reaches water it cannot steer into. It
+            // goes after stepWorld, because the login teleport puts the server's own facing there.
+            if (o.face && !faced && scene.player()) {
+                ow::log::debug("--face {} deg (was {:.0f})", *o.face, glm::degrees(scene.player()->orientation()));
+                scene.player()->faceToward(glm::radians(*o.face));
+                faced = true;
+            }
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});
         }
         if (!step) {

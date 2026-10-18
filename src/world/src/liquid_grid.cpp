@@ -1,5 +1,7 @@
 #include "ow/world/liquid_grid.hpp"
 
+#include "ow/core/log.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -39,6 +41,17 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
         copy.cells = l.cells;
         copy.heights = l.heights; // format 2 has no heights: the surface is flat at minHeight
         liquids.push_back(std::move(copy));
+    }
+    if (!liquids.empty()) {
+        // One line per tile with water, so a log says where the water is when the client is loaded.
+        for (const auto& l : liquids) {
+            const auto low = l.heights.empty() ? l.minHeight
+                                               : *std::min_element(l.heights.begin(), l.heights.end());
+            const auto high = l.heights.empty() ? l.minHeight
+                                                : *std::max_element(l.heights.begin(), l.heights.end());
+            log::debug("liquid: tile {},{} instance type {} at chunk ({:.0f}, {:.0f}), heights {:.1f}..{:.1f}", tx, ty,
+                       l.type, l.chunkOrigin.x, l.chunkOrigin.y, low, high);
+        }
     }
     if (liquids.empty())
         m_tiles.erase(tileKey(tx, ty));

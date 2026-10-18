@@ -22,7 +22,7 @@ int usage() {
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
-        "                [--tab-after S]] [--attack-after S] [--release-after S]\n"
+        "                [--tab-after S]] [--attack-after S] [--release-after S] [--face DEG]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--bootstrap]\n"
         "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
@@ -128,6 +128,8 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.attackAfter = args.asFloat();
     else if (a == "--release-after") // release the spirit after S seconds (the R key, unattended)
         o.releaseAfter = args.asFloat();
+    else if (a == "--face") // point the character somewhere once, degrees
+        o.face = args.asFloat();
     else if (a == "--say") // the chat box without a keyboard, for unattended runs
         o.sayText = args.text();
     else if (a == "--yell")

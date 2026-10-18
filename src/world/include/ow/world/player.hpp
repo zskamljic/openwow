@@ -188,7 +188,7 @@ private:
     void updateSwimAnimation(float fwd, float side, bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
-    void moveOnGround(glm::vec3& p, const glm::vec2& step);
+    void moveOnGround(glm::vec3& p, const glm::vec2& step, bool followGround = true);
     bool stepUp(glm::vec3& p, const glm::vec2& step) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion);
     void startFalling();

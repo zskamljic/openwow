@@ -1,4 +1,3 @@
-address	name	status	signature	reimpl	notes
 0x00401200	PatchTable_CompareDesc	understood	int __cdecl(const char* a, const char* b)		qsort comparator for the patch table: returns -FUN_0076E780(a,b,0x7fffffff), i.e. NEGATIVE of a case-insensitive string compare, so FUN_00405AB0's table ends up in REVERSE string order. '.',0x2E < '-',0x2D so patch.MPQ sorts above patch-N.MPQ. docs/re/vfs.md
 0x00403B70	World_LoadPending	guess	void __cdecl(int, int)		called only by the LOGIN_VERIFY_WORLD handler after it set the pending world (0x00B2F048 map, 0x00B2FA1C/20/24 position); starts loading it. Not decompiled in depth
 0x00403D10	NetClient_HandleNewWorld	named	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onNewWorld	SMSG_NEW_WORLD (0x03E) handler (opcode table); writes the pending-world globals like 0x00403DE0
@@ -2422,7 +2421,7 @@ address	name	status	signature	reimpl	notes
 0x00612360	Script_IsOutdoors	named	void __cdecl(void* L)		Lua registration entry "IsOutdoors"; table 0x00ad21d8
 0x006123C0	Script_IsOutOfBounds	named	void __cdecl(void* L)		Lua registration entry "IsOutOfBounds"; table 0x00ad21d8
 0x00612430	Script_IsFalling	named	void __cdecl(void* L)		Lua registration entry "IsFalling"; table 0x00ad21d8
-0x006124A0	Script_IsSwimming	named	void __cdecl(void* L)		Lua registration entry "IsSwimming"; table 0x00ad21d8
+0x006124A0	Script_IsSwimming	named	void __cdecl(void* L)		Lua registration entry "IsSwimming"; table 0x00ad21d8; the player's own object + 0xA30, bit 0x200000 means swimming (the field is not mapped yet; the server's own hint is UNIT_FLAG_SWIMMING 0x8000 in UNIT_FIELD_FLAGS)
 0x00612500	Script_IsFlying	named	void __cdecl(void* L)		Lua registration entry "IsFlying"; table 0x00ad21d8
 0x006125A0	Script_IsMounted	named	void __cdecl(void* L)		Lua registration entry "IsMounted"; table 0x00ad21d8
 0x00612610	Script_IsStealthed	named	void __cdecl(void* L)		Lua registration entry "IsStealthed"; table 0x00ad21d8
@@ -2641,7 +2640,7 @@ address	name	status	signature	reimpl	notes
 0x0075F0A0	CMovement_GatherCollision	named	int __thiscall(CMovement* this, float dx, float dy, float dz)	ow::world::World::collisionTriangles	fills the triangle cache 0x00ADBA34 for the box around the unit and a move (Collide.cpp line 0x2EF); triangles of a transport are rotated into its frame
 0x0075F9D0	CMovement_Sweep	understood	int __thiscall(CMovement* this, CollisionCache* tris, const C3Vector* dir, float length, uint* triangle, C4Plane* contacts, uint* contactCount, float* distance, const C3Vector* from)	ow::world::sweep	sweeps the unit shape (FUN_0075CA80) along dir: per shape face facing the motion FUN_0075C5A0, then FUN_0075CD70; contacts within 1/720 of the earliest are all returned. docs/re/collision.md
 0x0075FF90	CMovement_GatherMoveCollision	named	int __thiscall(CMovement* this, float length, int time, float dx, float dy, float dz)	ow::world::PlayerController::update	the triangle cache for one move (Collide.cpp line 0x557): the swept box, grown by the step height * tan 50 forward and the step height up/down, plus 1/720
-0x00760B40	CMovement_SwimStep	named	uint __thiscall(CMovement* this, ...)		the swimming move
+0x00760B40	CMovement_SwimStep	understood	uint __thiscall(CMovement* this, ...)		ow::world::PlayerController::updateSwim	the swimming move: CMovement_Sweep like the walk step, then a slide along the contact plane, falling back to CMovement_BeginFall; builds a MovementInfo (0x3c..0xa0) with the directional flags, nothing swim-specific in the movement itself
 0x007618B0	CMovement_FallStep	named	uint __thiscall(CMovement* this, ...)	ow::world::PlayerController::moveInAir	the falling/jumping move (flags 0x1000)
 0x00761B00	CMovement_StepUp	understood	int __thiscall(CMovement* this, C3Vector* dir, float nx, float ny, float nz)	ow::world::PlayerController::stepUp	sweep up by the step height, forward by max(radius + 1/720, step * 1.1918), down; a walkable landing sets flag 0x4000000 with the start z at +0x88 (a climb over several frames). docs/re/collision.md
 0x007620F0	CMovement_GroundStep	understood	uint __thiscall(CMovement* this, int time, uint ms, float length, C3Vector* dir)	ow::world::PlayerController::moveOnGround	walking: sweep, climb walkable contacts (FUN_0075E0C0), step up (FUN_00761B00) or slide (FUN_0075E250), give up after 5 short moves; then follow the ground down by length * 1.8494, else CMovement_StartJump(0) (fall). Empty cache: falls at once
@@ -3228,3 +3227,4 @@ address	name	status	signature	reimpl	notes
 0x009883F0	CMovement_Jump	understood	int __thiscall(CMovement* self, int)	ow::client::MovementSender	jump request: checks hover/swim/fly/root state, then CMovement_StartJump(-7.955547 @0x00AA33DC, or -9.096748 @0x00AA33E0 when swimming)
 0x0098D4C0	CreatureStats_Read	understood	void __thiscall(CreatureStats* this, CDataStore* msg)	ow::net::parseCreatureQueryResponse	4 names (<= 0x400), subname, icon, then u32 typeFlags, type, family, rank, killCredit x2, displayId x4, f32 hp/power mods, u8 racialLeader, 6 quest items, movementId
 0x009C8F30	CCharacterComponent_InitRegionTable	understood	void __cdecl(void)	ow::world::kBodyRegions	static initialiser: 10 rects {x, y, w, h} of the 512x512 body texture into 0x00B6B928 (docs/re/character.md)
+address	name	status	signature	reimpl	notes
