@@ -140,6 +140,12 @@ struct ChatRequest {
            type == static_cast<std::uint8_t>(ChatType::Channel);
 }
 
+// The server writes its chat with the client's own colour markup - "|cff4CFF00AccountAchievements
+// |rmodule." - which the client renders and nothing else does. `stripChatCodes` gives back the plain
+// text: it drops the escape sequences themselves and everything they hide (a hyperlink's tail or
+// its url). The real chat frame (T-0114) renders the colours instead of dropping them.
+[[nodiscard]] std::string stripChatCodes(std::string_view text);
+
 // The type as a name for the log and the HUD's channel labels ("Whisper", "Yell", ...). Unknown
 // values come back as "Chat 0x..", never as a guess.
 [[nodiscard]] std::string_view chatTypeName(ChatType type);

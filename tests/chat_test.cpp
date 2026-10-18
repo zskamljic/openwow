@@ -284,6 +284,24 @@ TEST_CASE("net: a whisper nobody wants comes back as SMSG_CHAT_PLAYER_NOT_FOUND"
     CHECK_FALSE(parseChatNotice(opcode::SMSG_MESSAGECHAT, {}).has_value());
 }
 
+TEST_CASE("net: the client's colour markup is stripped, not shown") {
+    // What the server actually sends at login, and what a reader wants instead.
+    CHECK(stripChatCodes("This server is running the |cff4CFF00AccountAchievements |rmodule.") ==
+          "This server is running the AccountAchievements module.");
+    CHECK(stripChatCodes("|cff00ff00Individual Progression: |r|cffccccccenabled|r") ==
+          "Individual Progression: enabled");
+    CHECK(stripChatCodes("|4Yellow|r and |1red") == "Yellow and red");
+    // A hyperlink shows its text and not its url.
+    CHECK(stripChatCodes("|cffffffffClick|r |Hspell:12345|h[here]|h") == "Click [here]");
+    // An item link is the other way round: |T text, |t url.
+    CHECK(stripChatCodes("|T[item 1234]|tsome-url") == "[item 1234]");
+    // Nothing to do: plain text, and a bar that is not a code.
+    CHECK(stripChatCodes("plain text") == "plain text");
+    CHECK(stripChatCodes("a | b") == "a | b");
+    CHECK(stripChatCodes("|") == "");
+    CHECK(stripChatCodes("") == "");
+}
+
 TEST_CASE("net: the chat type names are the client's, and unknown ones are not guessed") {
     CHECK(chatTypeName(ChatType::Whisper) == "Whisper");
     CHECK(chatTypeName(ChatType::Yell) == "Yell");

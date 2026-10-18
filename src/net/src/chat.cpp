@@ -216,4 +216,59 @@ std::vector<std::uint8_t> buildChatMessage(const ChatRequest& request) {
     return std::move(w).data();
 }
 
+
+// The client's colour markup, as the server writes it (Chat.cpp's ChatHandler::SendSysMessage and
+// friends). A code is '|' plus one character, and '|c' is the only one with eight hex digits after
+// it. A hyperlink is "|H<url>|h<text>|h": the url is dropped and the text kept, the way the client
+// shows it, and "|T<text>|t<url>" (the server's item links) the other way round.
+std::string stripChatCodes(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    bool hidden = false; // inside the hidden half of a hyperlink
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] != '|') {
+            if (!hidden) out += text[i];
+            continue;
+        }
+        if (i + 1 >= text.size()) break; // a trailing '|' is just a '|'
+        switch (const char code = text[i + 1]; code) {
+        case 'c': // |cAARRGGBB: the bar, the 'c' and eight hex digits (the loop steps one more)
+            i += 1 + 8;
+            break;
+        case 'T': // |T: the text of an item link, which is shown
+            hidden = false;
+            i += 1;
+            break;
+        case 't': // |t: and then its url, which is not
+            hidden = true;
+            i += 1;
+            break;
+        case 'H': // |H: a hyperlink's url, which is not
+            hidden = true;
+            i += 1;
+            break;
+        case 'h': // |h alternates: close the url, show the text, close it again
+            hidden = !hidden;
+            i += 1;
+            break;
+        case 'r':
+        case 'n':
+        case 'm':
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+        case 'x':
+        case 'y':
+        case 'u':
+            i += 1;
+            break;
+        default:
+            out += text[i]; // not a code we know: leave the bar alone
+            break;
+        }
+        if (i >= text.size()) break;
+    }
+    return out;
+}
 } // namespace ow::net

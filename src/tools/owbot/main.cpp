@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <expected>
 #include <print>
+#include <format>
 #include <string>
 #include <utility>
 #include <thread>
@@ -151,12 +152,15 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
         }
         for (const auto& line : s.takeChatLines()) {
             if (line.notification) {
-                std::println("{:>8.1f}s server: {}", line.at / 1000.0, line.text);
+                std::println("{:>8.1f}s server: {}", line.at / 1000.0, ow::net::stripChatCodes(line.text));
                 continue;
             }
-            const auto* name = s.playerName(line.sender); // asks the server the first time
+            // The name comes from the cache, which asks the server the first time: if the answer has
+            // not arrived yet, show the guid instead of a question mark.
+            const auto* name = s.playerName(line.sender);
             std::println("{:>8.1f}s {} {}: {}", line.at / 1000.0, ow::net::chatTypeName(line.type),
-                         name ? name->name : std::string{"?"}, line.text);
+                         name ? name->name : std::format("#{:#x}", line.sender),
+                         ow::net::stripChatCodes(line.text));
         }
         if (!spoken) {
             spoken = true;

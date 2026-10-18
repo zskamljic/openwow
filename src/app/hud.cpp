@@ -622,8 +622,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         entry.type = line.type;
         entry.notification = line.notification;
         entry.ours = line.sender == session.playerGuid();
-        entry.name = line.notification ? std::string() : (line.senderName.empty() ? nameOf(line.sender, session)
-                                                                                 : line.senderName);
+        // Only what the packet carried; a missing sender name is filled in at draw time.
+        entry.name = line.senderName;
         entry.text = line.text;
         m_chat.push_back(std::move(entry));
     }
@@ -809,7 +809,7 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
 // The interim chat box: the last lines at the bottom left, the edit line under them while it is open.
 // The client's chat frame (fonts, channels, scrollback, the scroll wheel) is T-0114; this is the
 // minimum a player needs to talk, to answer a whisper and to run a `.` command.
-void Hud::drawChat(const client::Session& session) {
+void Hud::drawChat(client::Session& session) {
     const float line = m_body.lineHeight() + 1.0f;
     const float boxW = 420.0f;
     // The last lines that fit above the edit line, in a panel no taller than 60% of the window.
@@ -823,10 +823,17 @@ void Hud::drawChat(const client::Session& session) {
 
     float y = panel.y + 3.0f;
     for (std::size_t i = first; i < m_chat.size(); ++i) {
-        const auto& entry = m_chat[i];
+        auto& entry = m_chat[i];
+        // The name of a sender that the packet did not carry comes from the session's cache, which
+        // asks the server for it - so the line is drawn again (and the name appears) as soon as the
+        // answer is in, as long as it is still in the box. That is what the client does too.
+        if (entry.name.empty() && !entry.notification && entry.sender != 0)
+            entry.name = nameOf(entry.sender, session);
         std::string prefix;
         glm::vec4 color = kText;
-        if (entry.notification) {
+        // The server's own lines: a notification, or the type-0 system messages (module
+        // announcements, zone names, most of what a fresh server says on login).
+        if (entry.notification || entry.type == net::ChatType::System) {
             prefix = "[server] ";
             color = kGold;
         } else if (entry.type == net::ChatType::Whisper || entry.type == net::ChatType::WhisperInform) {
@@ -839,11 +846,10 @@ void Hud::drawChat(const client::Session& session) {
             prefix = entry.name + ": ";
             color = entry.ours ? kOurs : kText;
         }
-        shadowed(m_body, kMargin + 6.0f, y, prefix + entry.text, color);
+        shadowed(m_body, kMargin + 6.0f, y, prefix + net::stripChatCodes(entry.text), color);
         y += line;
     }
     if (m_chatOpen) shadowed(m_body, kMargin + 6.0f, y + line, m_chatInput + "|", kGold);
-    (void)session;
 }
 
 // What the client's unit frame says about our own life. The client draws "Release Spirit" on our

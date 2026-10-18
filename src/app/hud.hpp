@@ -126,7 +126,7 @@ private:
     // Our own life: "You are dead", the release prompt and a healer's offer.
     void drawLifeState(const client::Session& session);
     // The chat box: the last lines and the edit line.
-    void drawChat(const client::Session& session);
+    void drawChat(client::Session& session);
 
     void drawUnitFrame(float x, float y, const object::Object& o, client::Session& session, bool isTarget);
     void drawNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
