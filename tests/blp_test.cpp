@@ -75,6 +75,30 @@ std::vector<std::uint8_t> makeBlp(BlpEncoding encoding, BlpPixelFormat format, s
     return out;
 }
 
+// A parsed BLP together with the bytes it borrows. `BlpFile` keeps a span into the caller's buffer -
+// that is what the texture loaders do with a file they have just read - so handing `parse()` a
+// temporary leaves the result reading freed heap, which is what these tests did until T-0131 and
+// only got away with because glibc leaves the bytes in place. Carrying both in one struct is safe:
+// the vector's heap block moves with it, so the span still points at the right bytes.
+struct ParsedBlp {
+    std::vector<std::uint8_t> bytes;
+    std::expected<BlpFile, BlpError> file;
+
+    [[nodiscard]] const BlpFile& operator*() const { return *file; }
+    [[nodiscard]] const BlpFile* operator->() const { return &file.value(); }
+    [[nodiscard]] explicit operator bool() const { return file.has_value(); }
+};
+
+ParsedBlp parseBlp(BlpEncoding encoding, BlpPixelFormat format, std::uint8_t alphaBits, std::uint32_t width,
+                   std::uint32_t height, std::vector<std::uint8_t> level0,
+                   const std::array<std::uint32_t, 256>& palette = {}) {
+    ParsedBlp out;
+    out.bytes = makeBlp(encoding, format, alphaBits, width, height, std::move(level0), palette);
+    out.file = BlpFile::parse(out.bytes);
+    return out;
+}
+
+
 // A 4x4 image where every pixel is distinguishable.
 constexpr std::array<std::uint8_t, 16> kIndices = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
@@ -115,9 +139,8 @@ TEST_CASE("blp: rejects files that are too small or not BLP2") {
 }
 
 TEST_CASE("blp: mip levels halve and clamp at one pixel") {
-    auto blp = BlpFile::parse(
-        makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 4, std::vector<std::uint8_t>(8 * 8, 0xAB)));
-    REQUIRE(blp.has_value());
+    const auto blp = parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 4, std::vector<std::uint8_t>(8 * 8, 0xAB));
+    REQUIRE(blp);
     CHECK(blp->levelWidth(0) == 8);
     CHECK(blp->levelWidth(1) == 4);
     CHECK(blp->levelWidth(2) == 2);
@@ -128,33 +151,32 @@ TEST_CASE("blp: mip levels halve and clamp at one pixel") {
 
 TEST_CASE("blp: expected sizes follow the encoding") {
     // 8x8 palettized with 8-bit alpha: 64 indices + 64 alpha bytes.
-    const auto pal = BlpFile::parse(makeBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 8, 8, 8, {}));
-    REQUIRE(pal.has_value());
+    const auto pal = parseBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 8, 8, 8, {});
+    REQUIRE(pal);
     CHECK(pal->expectedLevelSize(0) == 64 + 64);
 
     // Same with 1-bit alpha: 64 indices + 8 alpha bytes.
-    const auto alpha1 = BlpFile::parse(makeBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 1, 8, 8, {}));
-    REQUIRE(alpha1.has_value());
+    const auto alpha1 = parseBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 1, 8, 8, {});
+    REQUIRE(alpha1);
     CHECK(alpha1->expectedLevelSize(0) == 64 + 8);
 
     // 8x8 BGRA.
-    const auto bgra = BlpFile::parse(makeBlp(BlpEncoding::Bgra, BlpPixelFormat::Argb8888, 8, 8, 8, {}));
-    REQUIRE(bgra.has_value());
+    const auto bgra = parseBlp(BlpEncoding::Bgra, BlpPixelFormat::Argb8888, 8, 8, 8, {});
+    REQUIRE(bgra);
     CHECK(bgra->expectedLevelSize(0) == 256);
 
     // 8x8 DXT1: 4 blocks of 8 bytes; DXT5: 4 blocks of 16.
-    const auto d1 = BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 8, {}));
-    REQUIRE(d1.has_value());
+    const auto d1 = parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 8, {});
+    REQUIRE(d1);
     CHECK(d1->expectedLevelSize(0) == 32);
-    const auto d5 = BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt5, 8, 8, 8, {}));
-    REQUIRE(d5.has_value());
+    const auto d5 = parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt5, 8, 8, 8, {});
+    REQUIRE(d5);
     CHECK(d5->expectedLevelSize(0) == 64);
 }
 
 TEST_CASE("blp: missing levels are reported, not invented") {
-    const auto blp =
-        BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 4, 4, std::vector<std::uint8_t>(8, 0xAB)));
-    REQUIRE(blp.has_value());
+    const auto blp = parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 4, 4, std::vector<std::uint8_t>(8, 0xAB));
+    REQUIRE(blp);
     CHECK(blp->levelCount() == 1);
     CHECK(blp->mipData(1).error() == BlpError::MissingMip);
 }
@@ -384,8 +406,8 @@ TEST_CASE("dxt: a 4x4 DXT5 block round-trips through the whole block") {
     level[9] = 0xF8;
     level[10] = 0x00;
     level[11] = 0x00;
-    const auto blp = BlpFile::parse(makeBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt5, 8, 4, 4, level));
-    REQUIRE(blp.has_value());
+    const auto blp = parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt5, 8, 4, 4, std::move(level));
+    REQUIRE(blp);
     const auto img = decodeImage(*blp);
     REQUIRE(img.has_value());
     CHECK(img->width == 4);
