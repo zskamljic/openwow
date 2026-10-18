@@ -284,6 +284,186 @@ TEST_CASE("net: a whisper nobody wants comes back as SMSG_CHAT_PLAYER_NOT_FOUND"
     CHECK_FALSE(parseChatNotice(opcode::SMSG_MESSAGECHAT, {}).has_value());
 }
 
+TEST_CASE("net: the chat box's lines mean what the client means by them") {
+    using Kind = ChatCommand::Kind;
+    const auto say = parseChatCommand("hello there");
+    REQUIRE(say);
+    CHECK(say->kind == Kind::Say);
+    CHECK(say->text == "hello there");
+    // The client sends what is typed with its leading space, so we ignore one.
+    const auto spaced = parseChatCommand(" hello there");
+    REQUIRE(spaced);
+    CHECK(spaced->text == "hello there");
+
+    const auto yell = parseChatCommand("/y look out");
+    REQUIRE(yell);
+    CHECK(yell->kind == Kind::Yell);
+    CHECK(yell->text == "look out");
+
+    const auto whisper = parseChatCommand("/w Owtwo meet me");
+    REQUIRE(whisper);
+    CHECK(whisper->kind == Kind::Whisper);
+    CHECK(whisper->target == "Owtwo");
+    CHECK(whisper->text == "meet me");
+
+    const auto channel = parseChatCommand("/1 anyone selling a role");
+    REQUIRE(channel);
+    CHECK(channel->kind == Kind::Channel);
+    CHECK(channel->channelIndex == 0);
+    CHECK(channel->text == "anyone selling a role");
+    const auto fourth = parseChatCommand("/4 fourth");
+    REQUIRE(fourth);
+    CHECK(fourth->channelIndex == 3);
+
+    const auto join = parseChatCommand("/join General");
+    REQUIRE(join);
+    CHECK(join->kind == Kind::Join);
+    CHECK(join->target == "General");
+    const auto leave = parseChatCommand("/leave Trade");
+    REQUIRE(leave);
+    CHECK(leave->kind == Kind::Leave);
+    CHECK(leave->target == "Trade");
+
+    // A server command and a server-known slash emote are just chat.
+    for (const auto* line : {".tele WestfallLighthouse", ".levelup 1", "/dance"}) {
+        const auto command = parseChatCommand(line);
+        REQUIRE(command);
+        CHECK(command->kind == Kind::Say);
+        CHECK(command->text == line);
+    }
+    // Nothing to send: an empty line, a "/y" with no text, and a whisper without both halves.
+    CHECK_FALSE(parseChatCommand("").has_value());
+    CHECK_FALSE(parseChatCommand(" ").has_value());
+    CHECK_FALSE(parseChatCommand("/y ").has_value());
+    CHECK_FALSE(parseChatCommand("/w Owtwo").has_value());
+    CHECK_FALSE(parseChatCommand("/w  text").has_value());
+    CHECK_FALSE(parseChatCommand("/w ").has_value());
+}
+
+TEST_CASE("net: the channels of ChatChannels.dbc, by name and id") {
+    CHECK(channelId("General") == 1);
+    CHECK(channelId("Trade") == 2);
+    CHECK_FALSE(channelId("Nonsense").has_value());
+    CHECK(std::ranges::any_of(channels(), [](const ChannelInfo& c) { return c.id == 22; }));
+}
+
+TEST_CASE("net: CMSG_JOIN_CHANNEL and CMSG_LEAVE_CHANNEL, as the client writes them") {
+    // FUN_00507A80: the opcode, the id, two zero bytes, the name, the password.
+    const auto join = buildJoinChannel("General");
+    REQUIRE(join);
+    ow::core::ByteReader r(*join);
+    CHECK(r.get<std::uint32_t>() == 0x097);
+    CHECK(r.get<std::uint32_t>() == 1); // General
+    CHECK(r.get<std::uint8_t>() == 0);
+    CHECK(r.get<std::uint8_t>() == 0);
+    CHECK(r.cstring() == "General");
+    CHECK(r.cstring() == "");
+    CHECK(r.remaining() == 0);
+    // Leaving needs the id and the name only (FUN_005093F0).
+    const auto leave = buildLeaveChannel("Trade");
+    REQUIRE(leave);
+    ow::core::ByteReader l(*leave);
+    CHECK(l.get<std::uint32_t>() == 0x098);
+    CHECK(l.get<std::uint32_t>() == 2);
+    CHECK(l.cstring() == "Trade");
+    CHECK(l.remaining() == 0);
+    CHECK_FALSE(buildJoinChannel("Nonsense").has_value());
+    CHECK_FALSE(buildLeaveChannel("Nonsense").has_value());
+}
+
+TEST_CASE("net: CMSG_CHANNEL_LIST asks about one channel, and the answer says who is on it") {
+    // FUN_00505DC0 (the reader) and Channel::List (the writer) agree: a type byte, the name as a plain
+    // null-terminated string, the flags, and a count of (guid, flags) pairs.
+    const auto query = buildChannelListQuery("General");
+    ow::core::ByteReader q(query);
+    CHECK(q.get<std::uint32_t>() == 0x09A);
+    CHECK(q.cstring() == "General");
+    CHECK(q.remaining() == 0);
+
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{1});
+    w.cstring("General");
+    w.put(std::uint8_t{3}); // flags
+    w.put(std::uint32_t{2});
+    w.put(kPlayer);
+    w.put(std::uint8_t{0});
+    w.put(std::uint64_t{0x3EC});
+    w.put(std::uint8_t{1}); // the moderator
+    const auto parsed = parseChannelList(std::move(w).data());
+    REQUIRE(parsed);
+    CHECK(parsed->type == 1);
+    CHECK(parsed->name == "General");
+    CHECK(parsed->flags == 3);
+    REQUIRE(parsed->members.size() == 2);
+    CHECK(parsed->members[0].guid == kPlayer);
+    CHECK(parsed->members[1].flags == 1);
+    // A count that does not fit is a broken packet: bound it by what is left, not by the count.
+    ow::core::ByteWriter lying;
+    lying.put(std::uint8_t{1});
+    lying.cstring("General");
+    lying.put(std::uint8_t{3});
+    lying.put(std::uint32_t{5000});
+    lying.put(kPlayer);
+    lying.put(std::uint8_t{0});
+    const auto bounded = parseChannelList(std::move(lying).data());
+    REQUIRE(bounded);
+    CHECK(bounded->members.size() == 1);
+    CHECK_FALSE(parseChannelList({}).has_value());
+}
+
+TEST_CASE("net: SMSG_CHANNEL_NOTIFY, the join and leave notices") {
+    // FUN_0050E120's reader and Channel::MakeNotifyPacket's writer: a notice byte, the name, and
+    // then what that notice carries.
+    ow::core::ByteWriter you;
+    you.put(std::uint8_t{0x02}); // we joined
+    you.cstring("General");
+    you.put(std::uint8_t{3});
+    you.put(std::uint32_t{1});
+    you.put(std::uint32_t{0});
+    const auto joined = parseChannelNotice(std::move(you).data());
+    REQUIRE(joined);
+    CHECK(joined->kind == ChannelNotice::Kind::YouJoined);
+    CHECK(joined->name == "General");
+    CHECK(joined->channelId == 1);
+    CHECK(joined->flags == 3);
+
+    ow::core::ByteWriter left;
+    left.put(std::uint8_t{0x03}); // we left
+    left.cstring("Trade");
+    left.put(std::uint32_t{2});
+    left.put(std::uint8_t{1}); // it is a constant channel
+    const auto gone = parseChannelNotice(std::move(left).data());
+    REQUIRE(gone);
+    CHECK(gone->kind == ChannelNotice::Kind::YouLeft);
+    CHECK(gone->channelId == 2);
+
+    ow::core::ByteWriter other;
+    other.put(std::uint8_t{0x00}); // somebody joined, with their guid
+    other.cstring("General");
+    other.put(kPlayer);
+    const auto them = parseChannelNotice(std::move(other).data());
+    REQUIRE(them);
+    CHECK(them->kind == ChannelNotice::Kind::Joined);
+    CHECK(them->guid == kPlayer);
+
+    // The answer to a query for a channel we are not on.
+    ow::core::ByteWriter notMember;
+    notMember.put(std::uint8_t{0x05});
+    notMember.cstring("General");
+    const auto no = parseChannelNotice(std::move(notMember).data());
+    REQUIRE(no);
+    CHECK(no->kind == ChannelNotice::Kind::NotMember);
+
+    // A moderation notice is not chat, but it must not fail the parse either.
+    ow::core::ByteWriter muted;
+    muted.put(std::uint8_t{0x11});
+    muted.cstring("General");
+    const auto ignore = parseChannelNotice(std::move(muted).data());
+    REQUIRE(ignore);
+    CHECK(ignore->kind == ChannelNotice::Kind::Other);
+    CHECK_FALSE(parseChannelNotice({}).has_value());
+}
+
 TEST_CASE("net: the client's colour markup is stripped, not shown") {
     // What the server actually sends at login, and what a reader wants instead.
     CHECK(stripChatCodes("This server is running the |cff4CFF00AccountAchievements |rmodule.") ==

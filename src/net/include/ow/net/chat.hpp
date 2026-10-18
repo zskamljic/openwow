@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -139,6 +140,83 @@ struct ChatRequest {
     return type == static_cast<std::uint8_t>(ChatType::Whisper) ||
            type == static_cast<std::uint8_t>(ChatType::Channel);
 }
+
+// What a line typed into the chat box asks for. The client has a whole command table of its own for
+// this; ours covers the few the demo needs, and everything it does not know (a `.` command, a
+// `/dance`) goes out as a plain say, which is exactly what the client does with the ones the server
+// owns.
+struct ChatCommand {
+    enum class Kind {
+        Say,
+        Yell,     // "/y text"
+        Whisper,  // "/w name text" -> target
+        Channel,  // "/1 text" -> channelIndex, the channel's name filled in by the caller
+        Join,     // "/join General" -> target
+        Leave     // "/leave General" -> target
+    };
+    Kind kind = Kind::Say;
+    std::string target;
+    std::string text;
+    int channelIndex = -1; // Kind::Channel only: which of the channels we joined, 0-based
+};
+// nullopt for an empty line (nothing to send); `line` may start with a space, as the client's does.
+[[nodiscard]] std::optional<ChatCommand> parseChatCommand(std::string_view line);
+
+// The channels of ChatChannels.dbc (3.3.5a), by name and by the id the server looks them up with.
+// `owtool dbc dump ChatChannels --csv` is where the ids come from; the client keeps its own copy in
+// a channel table and sends the id with the name, so both have to be right.
+struct ChannelInfo {
+    std::uint32_t id;
+    std::string_view name;
+};
+[[nodiscard]] std::span<const ChannelInfo> channels() noexcept;
+[[nodiscard]] std::optional<std::uint32_t> channelId(std::string_view name);
+
+// CMSG_JOIN_CHANNEL (0x097): the id, two zero bytes, the name and the password. The client writes it
+// that way (FUN_00507A80) and AzerothCore reads it that way (HandleJoinChannel).
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(
+    std::string_view name, std::string_view password = {});
+// CMSG_LEAVE_CHANNEL (0x098): the id and the name (FUN_005093F0, HandleLeaveChannel).
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> buildLeaveChannel(std::string_view name);
+// CMSG_CHANNEL_LIST (0x09A): just the name. The server answers with SMSG_CHANNEL_LIST if we are on
+// the channel and with SMSG_CHANNEL_NOTIFY/NOT_MEMBER if we are not - which is the only way to find
+// out, because the server puts every player into the "initial" channels (the ChatChannels.dbc flag
+// of that name) without telling anybody.
+[[nodiscard]] std::vector<std::uint8_t> buildChannelListQuery(std::string_view name);
+
+// SMSG_CHANNEL_LIST (0x09B): one channel with who is on it (FUN_00505DC0, Channel::List).
+struct ChannelMember {
+    std::uint64_t guid = 0;
+    std::uint8_t flags = 0;
+};
+struct ChannelList {
+    std::uint8_t type = 0;
+    std::string name;
+    std::uint8_t flags = 0;
+    std::vector<ChannelMember> members;
+};
+[[nodiscard]] std::expected<ChannelList, std::string> parseChannelList(std::span<const std::uint8_t> payload);
+
+// SMSG_CHANNEL_NOTIFY (0x099): a notice about a channel (FUN_0050E120, Channel::MakeNotifyPacket).
+struct ChannelNotice {
+    enum class Kind {
+        Joined,        // 0x00 somebody joined: a guid follows
+        Left,          // 0x01 somebody left: a guid follows
+        YouJoined,     // 0x02 we joined: flags, the channel id and a zero
+        YouLeft,       // 0x03 we left: the channel id and whether it is constant
+        WrongPassword, // 0x04
+        NotMember,     // 0x05 the answer to a list query for a channel we are not on
+        NotModerator,  // 0x06
+        Other          // the rest (0x07..0x17): moderation and ownership, not chat
+    };
+    Kind kind = Kind::Other;
+    std::string name;
+    std::uint64_t guid = 0;
+    std::uint32_t channelId = 0;
+    std::uint8_t flags = 0;
+};
+[[nodiscard]] std::expected<ChannelNotice, std::string>
+parseChannelNotice(std::span<const std::uint8_t> payload);
 
 // The server writes its chat with the client's own colour markup - "|cff4CFF00AccountAchievements
 // |rmodule." - which the client renders and nothing else does. `stripChatCodes` gives back the plain

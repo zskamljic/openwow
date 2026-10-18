@@ -254,6 +254,9 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_CHAT_WRONG_FACTION, &Session::onChatNotice);
         t.emplace(SMSG_CHAT_PLAYER_NOT_FOUND, &Session::onChatNotice);
         t.emplace(SMSG_CHAT_RESTRICTED, &Session::onChatNotice);
+        // Channels: the list we asked for, and the notices about joining and leaving.
+        t.emplace(SMSG_CHANNEL_LIST, &Session::onChannelList);
+        t.emplace(SMSG_CHANNEL_NOTIFY, &Session::onChannelNotify);
         return t;
     }();
     return table;
@@ -473,6 +476,27 @@ void Session::channel(const std::string& channelName, const std::string& text) {
 
 std::vector<Session::ChatLine> Session::takeChatLines() { return std::exchange(m_chatLines, {}); }
 
+bool Session::joinChannel(const std::string& name) {
+    auto payload = net::buildJoinChannel(name);
+    if (!payload) {
+        log::debug("session: {} ({})", payload.error(), name);
+        return false;
+    }
+    send(opcode::CMSG_JOIN_CHANNEL, *payload);
+    log::debug("session: we join [{}]", name);
+    return true;
+}
+
+void Session::leaveChannel(const std::string& name) {
+    auto payload = net::buildLeaveChannel(name);
+    if (!payload) {
+        log::debug("session: {} ({})", payload.error(), name);
+        return;
+    }
+    send(opcode::CMSG_LEAVE_CHANNEL, *payload);
+    log::debug("session: we leave [{}]", name);
+}
+
 void Session::onChatMessage(const net::WorldPacket& p, std::uint32_t now) { readChat(p, now, false); }
 void Session::onGmChatMessage(const net::WorldPacket& p, std::uint32_t now) { readChat(p, now, true); }
 
@@ -501,6 +525,64 @@ void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMess
 // a whisper across factions, a mute. The client shows its own error boxes for these (0x006E2E90
 // picks the error id per opcode); a line in the chat log is the same thing for us, and it is the
 // only way to tell a refused whisper from a lost packet.
+void Session::onChannelList(const net::WorldPacket& p, std::uint32_t now) {
+    auto list = net::parseChannelList(p.payload);
+    if (!list) return parseError(p, "channel list", list.error());
+    // We only get this for a channel we are on, so it is membership confirmed.
+    const auto it = std::ranges::find(m_channels, list->name);
+    if (it == m_channels.end()) m_channels.push_back(list->name);
+    log::debug("session: [{}] {} member(s)", list->name, list->members.size());
+    (void)now;
+}
+
+void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
+    auto notice = net::parseChannelNotice(p.payload);
+    if (!notice) return parseError(p, "channel notice", notice.error());
+    const auto it = std::ranges::find(m_channels, notice->name);
+    const bool there = it != m_channels.end();
+    switch (notice->kind) {
+    case net::ChannelNotice::Kind::YouJoined:
+        if (!there) m_channels.push_back(notice->name);
+        m_chatLines.push_back({0, net::ChatType::Notification, {}, "Joined channel: [" + notice->name + "]",
+                               now, true});
+        log::debug("session: we joined [{}]", notice->name);
+        break;
+    case net::ChannelNotice::Kind::YouLeft:
+        if (there) m_channels.erase(it);
+        m_chatLines.push_back(
+            {0, net::ChatType::Notification, {}, "Left channel: [" + notice->name + "]", now, true});
+        log::debug("session: we left [{}]", notice->name);
+        break;
+    case net::ChannelNotice::Kind::Joined:
+    case net::ChannelNotice::Kind::Left: {
+        // Somebody else: the name comes from the same cache as any other sender, so ask for it.
+        const auto* who = playerName(notice->guid);
+        const auto verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
+        m_chatLines.push_back({0, net::ChatType::Notification, {},
+                               (who ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
+                               now, true});
+        log::debug("session: {:#x} {} [{}]", notice->guid, verb, notice->name);
+        break;
+    }
+    case net::ChannelNotice::Kind::WrongPassword:
+        m_chatLines.push_back(
+            {0, net::ChatType::Notification, {}, "Wrong password for " + notice->name + ".", now, true});
+        break;
+    case net::ChannelNotice::Kind::NotMember:
+    case net::ChannelNotice::Kind::NotModerator:
+        // The answer to a query for a channel we are not on: nothing to say, but worth a log line.
+        log::debug("session: [{}]: not a member", notice->name);
+        break;
+    case net::ChannelNotice::Kind::Other:
+        break; // moderation and ownership notices are not chat
+    }
+}
+
+void Session::askForChannels() {
+    for (const auto& channel : net::channels()) send(opcode::CMSG_CHANNEL_LIST, net::buildChannelListQuery(channel.name));
+    log::debug("session: we asked for the channel lists");
+}
+
 void Session::onChatNotice(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseChatNotice(p.opcode, p.payload);
     if (!text) return parseError(p, "chat notice", text.error());
@@ -536,6 +618,7 @@ void Session::checkLifeState(std::uint32_t now) {
     const auto isDead = dead(), isGhost = ghost();
     if (!m_loggedLife) {
         m_loggedLife = true;
+        askForChannels(); // which channels we are on is only knowable by asking
         if (const auto* self = m_objects.find(playerGuid())) {
             log::debug("session: our own state at login: {}/{} health, PLAYER_FLAGS {:#x} ({})",
                        self->u32(net::uf::UNIT_FIELD_HEALTH), self->u32(net::uf::UNIT_FIELD_MAXHEALTH),

@@ -262,34 +262,39 @@ void Hud::backspaceChat() {
     m_chatInput.erase(cut);
 }
 
-// What a line means: "/y text" yells, "/w name text" whispers, "/1 text".."/4 text" go to the
-// channels we are in, a leading '.' is a command the server parses (so are "/dance" and friends the
-// client sends as emote text), and anything else is a plain say. The client's own chat commands do
-// the same thing; ours exist because there is no chat frame yet (T-0114).
+// What a line means is net::parseChatCommand's business (it is the client's own command table that
+// this stands in for, until the real chat frame arrives with T-0114); here we only turn the answer
+// into the packet it asks for.
 void Hud::say(client::Session& session, const std::string& text) {
-    if (text.empty()) return;
-    const std::string trimmed = text.front() == ' ' ? text.substr(1) : text;
-    if (trimmed.starts_with("/y ") || trimmed.starts_with("/Y ")) {
-        session.say(trimmed.substr(3), net::ChatType::Yell);
-    } else if (trimmed.starts_with("/w ") || trimmed.starts_with("/W ") || trimmed.starts_with("/whisper ")) {
-        const auto rest = trimmed.substr(trimmed.starts_with("/whisper ") ? 9 : 3);
-        const auto space = rest.find(' ');
-        if (space == std::string::npos || space == 0) {
-            log::debug("hud: /w needs a name and a message");
+    const auto command = net::parseChatCommand(text);
+    if (!command) return; // empty, or a "/w" without a name or a message: the client refuses those
+    switch (command->kind) {
+    case net::ChatCommand::Kind::Say:
+        session.say(command->text);
+        break;
+    case net::ChatCommand::Kind::Yell:
+        session.say(command->text, net::ChatType::Yell);
+        break;
+    case net::ChatCommand::Kind::Whisper:
+        session.whisper(command->target, command->text);
+        break;
+    case net::ChatCommand::Kind::Channel: {
+        // "/1" is the first channel we joined, which only the server's join notice can tell us.
+        const auto joined = session.joinedChannels();
+        const auto index = static_cast<std::size_t>(command->channelIndex);
+        if (index >= joined.size()) {
+            log::debug("hud: we are not in channel {}", index + 1);
             return;
         }
-        session.whisper(rest.substr(0, space), rest.substr(space + 1));
-    } else if (trimmed.starts_with('/') && trimmed.size() > 1 && trimmed[1] >= '1' && trimmed[1] <= '4' &&
-               trimmed[2] == ' ') {
-        const auto channels = session.joinedChannels();
-        const auto index = static_cast<std::size_t>(trimmed[1] - '1');
-        if (index >= channels.size()) {
-            log::debug("hud: we are not in channel {}", trimmed[1] - '0');
-            return;
-        }
-        session.channel(channels[index], trimmed.substr(3));
-    } else {
-        session.say(trimmed);
+        session.channel(joined[index], command->text);
+        break;
+    }
+    case net::ChatCommand::Kind::Join:
+        session.joinChannel(command->target);
+        break;
+    case net::ChatCommand::Kind::Leave:
+        session.leaveChannel(command->target);
+        break;
     }
 }
 

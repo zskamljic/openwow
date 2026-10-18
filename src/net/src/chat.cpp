@@ -2,6 +2,8 @@
 
 #include "ow/core/bytes.hpp"
 
+#include <algorithm>
+#include <array>
 #include <format>
 
 namespace ow::net {
@@ -216,11 +218,187 @@ std::vector<std::uint8_t> buildChatMessage(const ChatRequest& request) {
     return std::move(w).data();
 }
 
+namespace {
+
+// ChatChannels.dbc, 3.3.5a: (id, name). Only the six constant channels are in the client's DBC.
+constexpr std::array kChannels = std::to_array<ChannelInfo>({
+    {1, "General"},
+    {2, "Trade"},
+    {22, "LocalDefense"},
+    {23, "WorldDefense"},
+    {25, "GuildRecruitment"},
+    {26, "LookingForGroup"},
+});
+
+// The channel a name means, matched the way the client's own lookup does: the name as written, or
+// the shorthand with no zone in it ("General - Elwynn Forest" is "General").
+std::optional<std::uint32_t> findChannelId(std::string_view name) {
+    const auto match = [&](std::string_view entry) {
+        return entry.size() >= name.size() && entry.substr(0, name.size()) == name;
+    };
+    for (const auto& channel : kChannels)
+        if (match(channel.name)) return channel.id;
+    return std::nullopt;
+}
+
+} // namespace
+
+std::span<const ChannelInfo> channels() noexcept { return kChannels; }
+
+std::optional<std::uint32_t> channelId(std::string_view name) { return findChannelId(name); }
+
+std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(std::string_view name,
+                                                                       std::string_view password) {
+    const auto id = findChannelId(name);
+    if (!id) return std::unexpected(std::format("no such channel: {}", name));
+    core::ByteWriter w;
+    w.put(std::uint32_t{opcode::CMSG_JOIN_CHANNEL});
+    w.put(*id);
+    w.put(std::uint8_t{0}); // the client writes two zero bytes here (FUN_0047AFE0 twice)
+    w.put(std::uint8_t{0});
+    w.cstring(name);
+    w.cstring(password);
+    return std::move(w).data();
+}
+
+std::expected<std::vector<std::uint8_t>, std::string> buildLeaveChannel(std::string_view name) {
+    const auto id = findChannelId(name);
+    if (!id) return std::unexpected(std::format("no such channel: {}", name));
+    core::ByteWriter w;
+    w.put(std::uint32_t{opcode::CMSG_LEAVE_CHANNEL});
+    w.put(*id);
+    w.cstring(name);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildChannelListQuery(std::string_view name) {
+    core::ByteWriter w;
+    w.put(std::uint32_t{opcode::CMSG_CHANNEL_LIST});
+    w.cstring(name);
+    return std::move(w).data();
+}
+
+std::expected<ChannelList, std::string> parseChannelList(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    ChannelList out;
+    const auto type = r.get<std::uint8_t>();
+    if (!type) return std::unexpected("truncated channel list");
+    out.type = *type;
+    const auto name = r.cstring();
+    if (!name) return std::unexpected("truncated channel list");
+    out.name = *name;
+    const auto flags = r.get<std::uint8_t>();
+    const auto count = r.get<std::uint32_t>();
+    if (!flags || !count) return std::unexpected("truncated channel list");
+    out.flags = *flags;
+    // Bound by what is left, not by the count: a count that does not fit is a broken packet, and
+    // the members are only names anyway (the AGENTS lesson about loop counts).
+    const auto available = r.remaining() / 9;
+    const auto n = std::min<std::size_t>(*count, available);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const auto guid = r.get<std::uint64_t>();
+        const auto memberFlags = r.get<std::uint8_t>();
+        if (!guid || !memberFlags) return std::unexpected("truncated channel member");
+        out.members.push_back({*guid, *memberFlags});
+    }
+    return out;
+}
+
+std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto kind = r.get<std::uint8_t>();
+    if (!kind) return std::unexpected("truncated channel notice");
+    const auto name = r.cstring();
+    if (!name) return std::unexpected("truncated channel notice");
+    ChannelNotice out;
+    out.name = *name;
+    switch (*kind) {
+    case 0x00:
+    case 0x01:
+        out.kind = *kind == 0x00 ? ChannelNotice::Kind::Joined : ChannelNotice::Kind::Left;
+        out.guid = r.getOr<std::uint64_t>(0);
+        break;
+    case 0x02:
+        out.kind = ChannelNotice::Kind::YouJoined;
+        out.flags = r.getOr<std::uint8_t>(0);
+        out.channelId = r.getOr<std::uint32_t>(0);
+        break;
+    case 0x03:
+        out.kind = ChannelNotice::Kind::YouLeft;
+        out.channelId = r.getOr<std::uint32_t>(0);
+        break;
+    case 0x04:
+        out.kind = ChannelNotice::Kind::WrongPassword;
+        break;
+    case 0x05:
+        out.kind = ChannelNotice::Kind::NotMember;
+        break;
+    case 0x06:
+        out.kind = ChannelNotice::Kind::NotModerator;
+        break;
+    default:
+        out.kind = ChannelNotice::Kind::Other; // moderation, ownership, bans
+        break;
+    }
+    return out;
+}
+
 
 // The client's colour markup, as the server writes it (Chat.cpp's ChatHandler::SendSysMessage and
 // friends). A code is '|' plus one character, and '|c' is the only one with eight hex digits after
 // it. A hyperlink is "|H<url>|h<text>|h": the url is dropped and the text kept, the way the client
 // shows it, and "|T<text>|t<url>" (the server's item links) the other way round.
+// What a typed line means. The client's own command table (its slash commands live in Lua) maps
+// "/y", "/w", "/1".."/4" and "/join" the same way; everything else is a say, so a server command
+// like ".tele" and an emote like "/dance" need nothing here.
+std::optional<ChatCommand> parseChatCommand(std::string_view line) {
+    if (!line.empty() && line.front() == ' ') line.remove_prefix(1); // the client's own leading space
+    if (line.empty()) return std::nullopt;
+
+    ChatCommand out;
+    const auto starts = [&](std::string_view prefix) { return line.starts_with(prefix); };
+    // "/y" (or "/Y") and what follows it, with the one space the client allows.
+    const auto afterWord = [&](std::size_t word) {
+        line.remove_prefix(word);
+        if (!line.empty() && line.front() == ' ') line.remove_prefix(1);
+    };
+    if (starts("/y") || starts("/Y")) {
+        afterWord(2);
+        out.kind = ChatCommand::Kind::Yell;
+        out.text = std::string(line);
+    } else if (starts("/w") || starts("/W")) {
+        afterWord(2);
+        const auto space = line.find(' ');
+        if (space == std::string_view::npos || space == 0) return std::nullopt; // no name or no text
+        out.kind = ChatCommand::Kind::Whisper;
+        out.target = std::string(line.substr(0, space));
+        out.text = std::string(line.substr(space + 1));
+    } else if (line.size() > 3 && line.front() == '/' && line[1] >= '1' && line[1] <= '9' && line[2] == ' ') {
+        out.kind = ChatCommand::Kind::Channel;
+        out.channelIndex = line[1] - '1';
+        out.text = std::string(line.substr(3));
+    } else if (starts("/join")) {
+        afterWord(5);
+        out.kind = ChatCommand::Kind::Join;
+        out.target = std::string(line);
+    } else if (starts("/leave")) {
+        afterWord(6);
+        out.kind = ChatCommand::Kind::Leave;
+        out.target = std::string(line);
+    } else {
+        out.kind = ChatCommand::Kind::Say;
+        out.text = std::string(line);
+    }
+    if (out.text.empty() && (out.kind == ChatCommand::Kind::Say || out.kind == ChatCommand::Kind::Yell ||
+                             out.kind == ChatCommand::Kind::Channel))
+        return std::nullopt; // the client refuses to send an empty message
+    if (out.target.empty() &&
+        (out.kind == ChatCommand::Kind::Whisper || out.kind == ChatCommand::Kind::Join ||
+         out.kind == ChatCommand::Kind::Leave))
+        return std::nullopt;
+    return out;
+}
+
 std::string stripChatCodes(std::string_view text) {
     std::string out;
     out.reserve(text.size());

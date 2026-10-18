@@ -183,6 +183,11 @@ public:
     void whisper(const std::string& name, const std::string& text,
                  std::uint32_t languageId = net::language::kCommon);
     void channel(const std::string& channelName, const std::string& text);
+    // Joining and leaving a channel (CMSG_JOIN_CHANNEL / CMSG_LEAVE_CHANNEL). The server answers
+    // with a CHAT_MSG_CHANNEL_JOIN / LEAVE line carrying the channel name, which is what
+    // joinedChannels() is built from - so a joined channel is only real once that line arrives.
+    bool joinChannel(const std::string& name);
+    void leaveChannel(const std::string& name);
     // Every line since the last call, oldest first: what people said, what the server said, and the
     // channel notices (joined/left). `at` is the client clock so a name over a head lines up.
     struct ChatLine {
@@ -255,6 +260,12 @@ private:
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onNotification(const net::WorldPacket& p, std::uint32_t now);
     void onChatNotice(const net::WorldPacket& p, std::uint32_t now);
+    void onChannelList(const net::WorldPacket& p, std::uint32_t now);
+    void onChannelNotify(const net::WorldPacket& p, std::uint32_t now);
+    // Which of ChatChannels.dbc's channels we are on. The server puts us into the "initial" ones
+    // without saying so, so the only way to know is to ask (CMSG_CHANNEL_LIST), which is what the
+    // client does once it is in the world.
+    void askForChannels();
     // Both SMSG_MESSAGECHAT and SMSG_GM_MESSAGECHAT: the same reader, told which it is.
     void readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage);
     // Compares our own health and PLAYER_FLAGS with what we last saw and queues a LifeEvent for
