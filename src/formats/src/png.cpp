@@ -47,9 +47,8 @@ void writeChunk(std::vector<std::uint8_t>& out, const char (&type)[5], std::span
 
 } // namespace
 
-std::expected<void, std::string> writePng(std::span<const std::uint8_t> rgba, std::uint32_t width,
-                                          std::uint32_t height,
-                                       const std::filesystem::path& out) {
+std::expected<void, std::string> writePng(std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height,
+                                          const std::filesystem::path& out) {
     if (width == 0 || height == 0 || rgba.size() < static_cast<std::size_t>(width) * height * 4) {
         return std::unexpected("bad image dimensions");
     }
@@ -80,8 +79,8 @@ std::expected<void, std::string> writePng(std::span<const std::uint8_t> rgba, st
 
     uLongf compressedSize = compressBound(static_cast<uLong>(raw.size()));
     std::vector<std::uint8_t> compressed(compressedSize);
-    const int zlibResult = compress2(compressed.data(), &compressedSize, raw.data(),
-                                    static_cast<uLong>(raw.size()), Z_BEST_SPEED);
+    const int zlibResult =
+        compress2(compressed.data(), &compressedSize, raw.data(), static_cast<uLong>(raw.size()), Z_BEST_SPEED);
     if (zlibResult != Z_OK)
         return std::unexpected(
             std::format("cannot compress the {}x{} image: zlib returned {}", width, height, zlibResult));
