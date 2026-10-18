@@ -2,6 +2,7 @@
 //
 //   owbot --user U --pass P [--host H] [--port 3724] [--realm NAME]
 //         [--create CHARNAME] [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-q] [-v]
+//         [--say TEXT] [--whisper NAME TEXT]
 //   --create  makes a human warrior with that name first (test characters)
 //   -q  don't print every packet; just the world summary at the end
 //
@@ -21,12 +22,14 @@
 #include <expected>
 #include <print>
 #include <string>
+#include <utility>
 #include <thread>
 
 namespace {
 
 struct Args {
-    std::string host = "127.0.0.1", user, pass, realm, enter, capture, create;
+    std::string host = "127.0.0.1", user, pass, realm, enter, capture, create, say;
+    std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT
     std::uint16_t port = 3724;
     int seconds = 15;
     bool quiet = false;
@@ -34,7 +37,8 @@ struct Args {
 
 int usage() {
     std::println(stderr, "usage: owbot --user U --pass P [--host H] [--port P] [--realm NAME] [--enter CHAR] "
-                         "[--create CHAR] [--seconds N] [--capture FILE.owpk] [-v]");
+                         "[--create CHAR] [--seconds N] [--capture FILE.owpk] [--say TEXT] "
+                         "[--whisper NAME TEXT] [-v]");
     return 2;
 }
 
@@ -68,6 +72,12 @@ std::expected<Args, std::string> parseArgs(int argc, char** argv) {
             a.seconds = args.asInt32(a.seconds);
         else if (k == "--capture")
             a.capture = args.text();
+        else if (k == "--say") // chat, so two clients can be made to talk to each other
+            a.say = args.text();
+        else if (k == "--whisper") {
+            a.whisperTo.first = args.text();
+            a.whisperTo.second = args.text();
+        }
         else if (k == "-q")
             a.quiet = true;
         else if (k == "-v")
@@ -130,11 +140,28 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
             std::println("{:>8.3f}s S>C {:<40} {:>6} bytes", t, opcodeName(opNames, p.opcode), p.payload.size());
         });
     }
+    // Chat: say or whisper once, and print every line that arrives (the other end of a whisper round
+    // trip with openwow).
+    bool spoken = false;
     const auto deadline = start + std::chrono::seconds(a.seconds);
     while (std::chrono::steady_clock::now() < deadline) {
         if (!s.update()) {
             ow::log::error("disconnected: {}", s.disconnectReason());
             return 1;
+        }
+        for (const auto& line : s.takeChatLines()) {
+            if (line.notification) {
+                std::println("{:>8.1f}s server: {}", line.at / 1000.0, line.text);
+                continue;
+            }
+            const auto* name = s.playerName(line.sender); // asks the server the first time
+            std::println("{:>8.1f}s {} {}: {}", line.at / 1000.0, ow::net::chatTypeName(line.type),
+                         name ? name->name : std::string{"?"}, line.text);
+        }
+        if (!spoken) {
+            spoken = true;
+            if (!a.say.empty()) s.say(a.say);
+            if (!a.whisperTo.first.empty()) s.whisper(a.whisperTo.first, a.whisperTo.second);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }

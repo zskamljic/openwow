@@ -13,6 +13,7 @@
 
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/net/chat.hpp"    // net::ChatType
 #include "ow/net/death.hpp" // net::ResurrectRequest
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/camera.hpp"
@@ -74,6 +75,16 @@ public:
     void pressAttackNearest() { m_attackNearest = true; }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
 
+    // Chat, for the app and for an automated run: opens the box, sends what is in it, or says the
+    // text straight away. `script` is the text of a command line (already prefixed).
+    void openChat();
+    bool chatOpen() const { return m_chatOpen; }
+    void typeChat(const std::string& text);   // append to the edit line (SDL text input)
+    void backspaceChat();                     // one character
+    void sendChat(client::Session& session);  // Enter: the line goes to the server
+    void cancelChat() { m_chatOpen = false; m_chatInput.clear(); }
+    void say(client::Session& session, const std::string& text); // straight out, no box
+
     // Once per frame after the world moved: applies the frame's clicks and Tab presses, starts and
     // stops the attack, drops a target that is gone, and finds the unit under the mouse.
     void update(client::Session& session, world::PlayerController* player, const world::World& world,
@@ -113,8 +124,9 @@ private:
     std::string nameOf(const object::Object& o, client::Session& session) const;
 
     // Our own life: "You are dead", the release prompt and a healer's offer.
-
     void drawLifeState(const client::Session& session);
+    // The chat box: the last lines and the edit line.
+    void drawChat(const client::Session& session);
 
     void drawUnitFrame(float x, float y, const object::Object& o, client::Session& session, bool isTarget);
     void drawNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
@@ -152,6 +164,24 @@ private:
         std::uint32_t born = 0; // client clock
         float offset = 0.0f;    // pixels to start above the unit, so two numbers do not overlap
     };
+    // The interim chat box: what has been said (the newest last, capped) and the line being typed.
+    // Enter opens it, Enter again sends, Escape closes it - the client's own chat frame is T-0114.
+    struct ChatEntry {
+        std::uint64_t sender = 0;
+        net::ChatType type = net::ChatType::Say;
+        std::string name, text;
+        bool ours = false, notification = false;
+    };
+    static constexpr std::size_t kMaxChatLines = 40;
+    std::vector<ChatEntry> m_chat;
+    std::string m_chatInput;
+    bool m_chatOpen = false, m_sendChatPressed = false; // Enter while the box is open
+    // What the box sends next: a channel (from the type bar) or nothing.
+    net::ChatType m_chatType = net::ChatType::Say;
+    // Our own last lines are kept out of the object manager's way: the HUD needs the *name* of a
+    // sender, which the packet does not carry for most types.
+    std::string nameOf(std::uint64_t guid, client::Session& session) const;
+
     std::vector<FloatingText> m_floating;
     // Units the server refused a swing against (--attack-after skips them and takes the next).
     std::set<std::uint64_t> m_refused;

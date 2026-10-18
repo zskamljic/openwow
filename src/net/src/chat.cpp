@@ -1,0 +1,219 @@
+#include "ow/net/chat.hpp"
+
+#include "ow/core/bytes.hpp"
+
+#include <format>
+
+namespace ow::net {
+
+namespace {
+
+// A length-prefixed string: u32 (the length including the terminator) and the bytes. The client reads
+// it with GetUInt32 + a length-limited read (FUN_0047B6B0), the server writes `name.size() + 1`.
+std::optional<std::string> readSizedString(core::ByteReader& r) {
+    const auto length = r.get<std::uint32_t>();
+    if (!length) return std::nullopt;
+    const auto bytes = r.bytes(*length);
+    if (!bytes) return std::nullopt;
+    std::string s(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    if (!s.empty() && s.back() == '\0') s.pop_back(); // the length covers the terminator
+    return s;
+}
+
+// Reads a sized string into `out`; the returned text is the error, empty when it worked.
+std::string readInto(core::ByteReader& r, std::string& out) {
+    auto s = readSizedString(r);
+    if (!s) return "truncated chat string";
+    out = std::move(*s);
+    return {};
+}
+
+// Does this receiver bring a name with it? Only the two kinds that have no name of their own - a
+// player and a pet - leave the slot out, and an empty guid means there is no receiver at all. This is
+// the client's own test (FUN_0050BE70): a non-empty guid whose high dword has a type nibble and is
+// not 0xf0400000-masked, which is how a player (a plain number, high dword 0) and a pet
+// (0xf1400000) both fall out. AzerothCore writes it as `receiverGUID && !IsPlayer() && !IsPet()`.
+bool wantsReceiverName(std::uint64_t guid) {
+    const auto high = static_cast<std::uint32_t>(guid >> 32);
+    if (guid == 0 || high == 0) return false;             // nobody, or a player
+    return (high & 0xF0000000u) != 0 && (high & 0xF0F00000u) != 0xF0400000u;
+}
+
+} // namespace
+
+std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::uint8_t> payload,
+                                                          bool gmMessage) {
+    core::ByteReader r(payload);
+    ChatMessage out;
+    const auto type = r.get<std::uint8_t>();
+    if (!type) return std::unexpected("truncated chat message");
+    out.type = static_cast<ChatType>(*type);
+    out.languageId = r.getOr<std::uint32_t>(language::kUniversal);
+    out.sender = r.getOr<std::uint64_t>(0);
+    out.flags = r.getOr<std::uint32_t>(0);
+
+    // The type decides what comes before the text. Four groups, then the message itself.
+    switch (out.type) {
+    case ChatType::MonsterSay:
+    case ChatType::MonsterParty:
+    case ChatType::MonsterYell:
+    case ChatType::MonsterWhisper:
+    case ChatType::MonsterEmote:
+    case ChatType::RaidBossEmote:
+    case ChatType::RaidBossWhisper:
+    case ChatType::Battlenet: {
+        if (auto e = readInto(r, out.senderName); !e.empty()) return std::unexpected(e);
+        out.receiver = r.getOr<std::uint64_t>(0);
+        // A receiver that is neither a player nor a pet brings its own name with it.
+        if (wantsReceiverName(out.receiver))
+            if (auto e = readInto(r, out.receiverName); !e.empty()) return std::unexpected(e);
+        break;
+    }
+    case ChatType::WhisperForeign: {
+        if (auto e = readInto(r, out.senderName); !e.empty()) return std::unexpected(e);
+        out.receiver = r.getOr<std::uint64_t>(0);
+        break;
+    }
+    case ChatType::BgSystemNeutral:
+    case ChatType::BgSystemAlliance:
+    case ChatType::BgSystemHorde: {
+        out.receiver = r.getOr<std::uint64_t>(0);
+        if (wantsReceiverName(out.receiver))
+            if (auto e = readInto(r, out.receiverName); !e.empty()) return std::unexpected(e);
+        break;
+    }
+    case ChatType::Achievement:
+    case ChatType::GuildAchievement:
+        out.receiver = r.getOr<std::uint64_t>(0);
+        break;
+    default: {
+        // A GM's own chat names its sender here; a channel message names the channel (a plain
+        // null-terminated string, not a sized one - the client reads it into a 0x80 byte stack buffer).
+        if (gmMessage)
+            if (auto e = readInto(r, out.senderName); !e.empty()) return std::unexpected(e);
+        if (out.type == ChatType::Channel) {
+            const auto name = r.cstring();
+            if (!name) return std::unexpected("truncated chat channel name");
+            out.channelName = *name;
+        }
+        out.receiver = r.getOr<std::uint64_t>(0);
+        break;
+    }
+    }
+
+    if (auto e = readInto(r, out.text); !e.empty()) return std::unexpected(e);
+    out.chatTag = r.getOr<std::uint8_t>(0);
+    if (out.type == ChatType::Achievement || out.type == ChatType::GuildAchievement)
+        out.achievementId = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) return std::unexpected("truncated chat message");
+    return out;
+}
+
+std::expected<std::string, std::string> parseNotification(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto text = r.cstring();
+    if (!text) return std::unexpected("truncated notification");
+    return *text;
+}
+
+std::string_view chatTypeName(ChatType type) {
+    switch (type) {
+    case ChatType::System: return "System";
+    case ChatType::Say: return "Say";
+    case ChatType::Party: return "Party";
+    case ChatType::Raid: return "Raid";
+    case ChatType::Guild: return "Guild";
+    case ChatType::Officer: return "Officer";
+    case ChatType::Yell: return "Yell";
+    case ChatType::Whisper: return "Whisper";
+    case ChatType::WhisperForeign: return "Whisper (other realm)";
+    case ChatType::WhisperInform: return "Whisper inform";
+    case ChatType::Emote: return "Emote";
+    case ChatType::TextEmote: return "Text emote";
+    case ChatType::MonsterSay: return "Monster say";
+    case ChatType::MonsterParty: return "Monster party";
+    case ChatType::MonsterYell: return "Monster yell";
+    case ChatType::MonsterWhisper: return "Monster whisper";
+    case ChatType::MonsterEmote: return "Monster emote";
+    case ChatType::Channel: return "Channel";
+    case ChatType::ChannelJoin: return "Joined channel";
+    case ChatType::ChannelLeave: return "Left channel";
+    case ChatType::ChannelList: return "Channel list";
+    case ChatType::ChannelNotice: return "Channel notice";
+    case ChatType::ChannelNoticeUser: return "Channel notice";
+    case ChatType::Afk: return "AFK";
+    case ChatType::Dnd: return "DND";
+    case ChatType::Ignored: return "Ignored";
+    case ChatType::Skill: return "Skill";
+    case ChatType::Loot: return "Loot";
+    case ChatType::Money: return "Money";
+    case ChatType::Opening: return "Opening";
+    case ChatType::TradeSkills: return "Trade skills";
+    case ChatType::PetInfo: return "Pet info";
+    case ChatType::CombatMiscInfo: return "Combat";
+    case ChatType::CombatXpGain: return "Experience";
+    case ChatType::CombatHonorGain: return "Honor";
+    case ChatType::CombatFactionChange: return "Faction";
+    case ChatType::BgSystemNeutral: return "Battleground";
+    case ChatType::BgSystemAlliance: return "Battleground (Alliance)";
+    case ChatType::BgSystemHorde: return "Battleground (Horde)";
+    case ChatType::RaidLeader: return "Raid leader";
+    case ChatType::RaidWarning: return "Raid warning";
+    case ChatType::RaidBossEmote: return "Raid boss emote";
+    case ChatType::RaidBossWhisper: return "Raid boss whisper";
+    case ChatType::Filtered: return "Filtered";
+    case ChatType::Battleground: return "Battleground";
+    case ChatType::BattlegroundLeader: return "Battleground leader";
+    case ChatType::Restricted: return "Restricted";
+    case ChatType::Battlenet: return "Battle.net";
+    case ChatType::Achievement: return "Achievement";
+    case ChatType::GuildAchievement: return "Guild achievement";
+    case ChatType::ArenaPoints: return "Arena points";
+    case ChatType::PartyLeader: return "Party leader";
+    case ChatType::Notification: return "Notification";
+    }
+    return "Chat";
+}
+
+std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode,
+                                                          std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    switch (opcode) {
+    case opcode::SMSG_CHAT_PLAYER_NOT_FOUND:
+    case opcode::SMSG_CHAT_PLAYER_AMBIGUOUS: {
+        const auto name = r.cstring();
+        if (!name) return std::unexpected("truncated chat notice");
+        // The client shows its own ERR_PLAYER_NOT_FOUND (0x100) / ERR_PLAYER_AMBIGUOUS (0x101)
+        // boxes with the name in them; a line of text is the same thing for us.
+        return opcode == opcode::SMSG_CHAT_PLAYER_NOT_FOUND ? "Player " + *name + " not found."
+                                                    : "Player name " + *name + " is ambiguous.";
+    }
+    case opcode::SMSG_CHAT_WRONG_FACTION:
+        return std::string{"You cannot whisper across factions."};
+    case opcode::SMSG_CHAT_RESTRICTED: {
+        const auto kind = r.get<std::uint8_t>();
+        if (!kind) return std::unexpected("truncated chat restriction");
+        switch (*kind) {
+        case 0: return std::string{"You cannot chat while in combat."};
+        case 1: return std::string{"You cannot use that while silenced."};
+        case 2: return std::string{"Your message was blocked by the profanity filter."};
+        case 3: return std::string{"You are sending messages too quickly."};
+        case 4: return std::string{"You cannot chat in a dungeon."};
+        default: return std::format("Chat is restricted ({}).", *kind);
+        }
+    }
+    default:
+        return std::unexpected(std::format("not a chat notice: {:#x}", opcode));
+    }
+}
+
+std::vector<std::uint8_t> buildChatMessage(const ChatRequest& request) {
+    core::ByteWriter w;
+    w.put(std::uint32_t{request.type});
+    w.put(request.languageId);
+    if (chatHasTarget(request.type)) w.cstring(request.target);
+    w.cstring(request.text);
+    return std::move(w).data();
+}
+
+} // namespace ow::net

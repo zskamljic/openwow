@@ -245,6 +245,15 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
                               SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
+        t.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
+        t.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
+        t.emplace(SMSG_NOTIFICATION, &Session::onNotification);
+        // The client's own notices for a chat that did not happen (a whisper nobody wants, a wrong
+        // faction, a mute). They are what the client turns into an error box, so they belong in the
+        // chat log too: without them a refused whisper looks like nothing at all.
+        t.emplace(SMSG_CHAT_WRONG_FACTION, &Session::onChatNotice);
+        t.emplace(SMSG_CHAT_PLAYER_NOT_FOUND, &Session::onChatNotice);
+        t.emplace(SMSG_CHAT_RESTRICTED, &Session::onChatNotice);
         return t;
     }();
     return table;
@@ -440,6 +449,70 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     if (!error) return;
     m_swingErrors.push_back(*error);
     log::debug("session: swing refused ({:#x})", p.opcode);
+}
+
+void Session::say(const std::string& text, net::ChatType type, std::uint32_t languageId) {
+    if (text.empty()) return; // the client refuses an empty message
+    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({static_cast<std::uint8_t>(type), languageId, {}, text}));
+    log::debug("session: we {} {:?}", net::chatTypeName(type), text);
+}
+
+void Session::whisper(const std::string& name, const std::string& text, std::uint32_t languageId) {
+    if (name.empty() || text.empty()) return; // the client refuses both
+    send(opcode::CMSG_MESSAGECHAT,
+         net::buildChatMessage({static_cast<std::uint8_t>(net::ChatType::Whisper), languageId, name, text}));
+    log::debug("session: we whisper to {}: {}", name, text);
+}
+
+void Session::channel(const std::string& channelName, const std::string& text) {
+    if (channelName.empty() || text.empty()) return;
+    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({static_cast<std::uint8_t>(net::ChatType::Channel),
+                                                          net::language::kCommon, channelName, text}));
+    log::debug("session: we say to [{}]: {}", channelName, text);
+}
+
+std::vector<Session::ChatLine> Session::takeChatLines() { return std::exchange(m_chatLines, {}); }
+
+void Session::onChatMessage(const net::WorldPacket& p, std::uint32_t now) { readChat(p, now, false); }
+void Session::onGmChatMessage(const net::WorldPacket& p, std::uint32_t now) { readChat(p, now, true); }
+
+// A line of chat as the server sent it. The sender's name is only in the packet for the types that
+// have no name of their own (monster speech, battleground, achievements, GM chat) - for the rest the
+// client looks the sender up in the object manager, as we do (the HUD asks the session).
+void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage) {
+    auto message = net::parseChatMessage(p.payload, gmMessage);
+    if (!message) return parseError(p, "chat", message.error());
+    m_chatLines.push_back({message->sender, message->type, message->senderName, message->text, now, false});
+    // Channel join and leave notices: the text is the channel name, and it is how the client learns
+    // which channels it is in.
+    if (message->type == net::ChatType::ChannelJoin || message->type == net::ChatType::ChannelLeave) {
+        const auto channel = message->channelName.empty() ? message->text : message->channelName;
+        const auto it = std::ranges::find(m_channels, channel);
+        const bool there = it != m_channels.end();
+        if (message->type == net::ChatType::ChannelJoin && !there) m_channels.push_back(channel);
+        if (message->type == net::ChatType::ChannelLeave && there) m_channels.erase(it);
+        log::debug("session: [{}] {}", channel, message->type == net::ChatType::ChannelJoin ? "joined" : "left");
+    }
+    log::debug("session: chat {:#x} type {:#x}: {}", message->sender, static_cast<int>(message->type),
+               message->text);
+}
+
+// A chat that never happened: a whisper nobody wants (SMSG_CHAT_PLAYER_NOT_FOUND carries the name),
+// a whisper across factions, a mute. The client shows its own error boxes for these (0x006E2E90
+// picks the error id per opcode); a line in the chat log is the same thing for us, and it is the
+// only way to tell a refused whisper from a lost packet.
+void Session::onChatNotice(const net::WorldPacket& p, std::uint32_t now) {
+    auto text = net::parseChatNotice(p.opcode, p.payload);
+    if (!text) return parseError(p, "chat notice", text.error());
+    m_chatLines.push_back({0, net::ChatType::Notification, {}, *text, now, true});
+    log::info("session: {}", *text);
+}
+
+void Session::onNotification(const net::WorldPacket& p, std::uint32_t now) {
+    auto text = net::parseNotification(p.payload);
+    if (!text) return parseError(p, "notification", text.error());
+    m_chatLines.push_back({0, net::ChatType::Notification, {}, *text, now, true});
+    log::info("session: {}", *text);
 }
 
 // Our own life is not a packet: the server tells us through our own object's UNIT_FIELD_HEALTH and

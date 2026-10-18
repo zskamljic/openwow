@@ -130,8 +130,12 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
     }
     if (scene.player()) {
         const bool automate = f.t >= o.autoDelay;
-        scene.updatePlayer(f.dt, ow::app::playerInput(window, o.autorun && automate, o.autojump && automate, wheel),
-                           camera);
+        // While the chat line is open the keys belong to it: the character stands still, as it does
+        // in the client while the chat frame has the keyboard.
+        const auto input = (hud && hud->chatOpen()) ? ow::world::PlayerInput{}
+                                                    : ow::app::playerInput(window, o.autorun && automate,
+                                                                           o.autojump && automate, wheel);
+        scene.updatePlayer(f.dt, input, camera);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
         if (session && hud) hud->update(*session, scene.player(), *scene.world(), presenter, camera);
@@ -265,7 +269,7 @@ int main(int argc, char** argv) {
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;
     float hudSince = 0.0f; // when it came up, for --tab-after and --attack-after
-    bool tabbed = false, attacking = false, released = false;
+    bool tabbed = false, attacking = false, released = false, spoken = false;
     const auto startHud = [&](float now) -> bool {
         auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
         if (!created) {
@@ -331,6 +335,14 @@ int main(int argc, char** argv) {
             if (hud && o.releaseAfter && !released && f.t - hudSince >= *o.releaseAfter) {
                 hud->pressReleaseSpirit();
                 released = true;
+            }
+            // The chat box without a keyboard (T-0124): the same lines the box would send, once.
+            if (hud && session && f.t - hudSince >= o.autoDelay && !spoken) {
+                spoken = true;
+                if (o.sayText) hud->say(*session, *o.sayText);
+                if (o.yellText) session->say(*o.yellText, ow::net::ChatType::Yell);
+                if (!o.whisperTo.first.empty())
+                    session->whisper(o.whisperTo.first, o.whisperTo.second);
             }
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});

@@ -31,6 +31,11 @@ constexpr vec4 kText{0.94f, 0.92f, 0.84f, 1.0f};
 constexpr vec4 kBarBack{0.0f, 0.0f, 0.0f, 0.6f};
 constexpr vec4 kHealth{0.0f, 0.8f, 0.0f, 1.0f};
 constexpr vec4 kDead{0.5f, 0.5f, 0.5f, 1.0f};
+// Chat: our own lines, whispers, channel lines, the server's, and the panel behind them.
+constexpr vec4 kOurs{1.0f, 1.0f, 1.0f, 1.0f};
+constexpr vec4 kWhisper{0.75f, 0.6f, 1.0f, 1.0f};
+constexpr vec4 kChannel{0.65f, 0.9f, 0.65f, 1.0f};
+constexpr vec4 kChatPanel{0.0f, 0.0f, 0.0f, 0.35f};
 // Combat text: what we dealt, what we took, a crit, and the words for a refused swing. The client's
 // own colours (CombatText.lua) are yellow crits, white damage and grey/white miss words.
 constexpr vec4 kDamage{1.0f, 1.0f, 1.0f, 1.0f};
@@ -61,6 +66,8 @@ constexpr std::uint32_t kFloatMs = 1400;
 constexpr float kFloatRise = 46.0f, kFadeStartMs = 700.0f;
 // Numbers of several swings on one unit are stacked instead of drawn on top of each other.
 constexpr float kFloatStack = 14.0f;
+// The longest line the chat box takes (the client's chat frame is 255 wide; ours is a plain string).
+constexpr std::size_t kMaxInput = 250;
 // How often we ask for a swing again while the server refuses it (we are walking into reach), and
 // how long we keep asking while standing next to it before the server's silence counts.
 constexpr std::uint32_t kRetrySwingMs = 500, kServerRefusalMs = 1500;
@@ -174,7 +181,30 @@ bool Hud::handle(const SDL_Event& e) {
             m_click = std::pair{m_pressX, m_pressY};
         m_pressed = false;
         return true;
+    case SDL_EVENT_TEXT_INPUT: {
+        // Text goes to the chat box, which opens by itself - as in the client, where typing opens the
+        // chat frame if it is closed. SDL gives a zero-terminated string.
+        const std::string_view typed{e.text.text};
+        if (!typed.empty() && typed.find('\0') == std::string_view::npos) typeChat(std::string{typed});
+        return true;
+    }
     case SDL_EVENT_KEY_DOWN:
+        // While the chat line is open the keys are the line's, not the character's: that includes the
+        // movement keys, which main.cpp keeps out of the player by asking chatOpen().
+        if (m_chatOpen) {
+            if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
+                m_sendChatPressed = true;
+            } else if (e.key.key == SDLK_BACKSPACE) {
+                backspaceChat();
+            } else if (e.key.key == SDLK_ESCAPE) {
+                cancelChat();
+            }
+            return true; // no Tab, no target, no attack while typing
+        }
+        if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
+            openChat();
+            return true;
+        }
         if (e.key.key == SDLK_TAB) {
             m_tabPressed = true;
             m_tabReverse = (e.key.mod & SDL_KMOD_SHIFT) != 0;
@@ -202,6 +232,71 @@ bool Hud::handle(const SDL_Event& e) {
         return e.key.key != SDLK_ESCAPE;
     default: return true;
     }
+}
+
+// The name to show for a sender: the packet carries one only for the types that have no name of
+// their own, so the rest come from the name cache (which asks the server once per guid).
+std::string Hud::nameOf(std::uint64_t guid, client::Session& session) const {
+    if (guid == session.playerGuid()) return session.character().name;
+    if (const auto* n = session.playerName(guid)) return n->name;
+    return {};
+}
+
+void Hud::openChat() {
+    m_chatOpen = true;
+    m_chatInput.clear();
+}
+
+void Hud::typeChat(const std::string& text) {
+    if (!m_chatOpen) openChat();
+    // The client's chat line takes what fits; ours grows until the box is full.
+    if (m_chatInput.size() + text.size() > kMaxInput) return;
+    m_chatInput += text;
+}
+
+void Hud::backspaceChat() {
+    if (m_chatInput.empty()) return;
+    // Only whole UTF-8 sequences go: a half code point would be sent as broken text.
+    std::size_t cut = m_chatInput.size() - 1;
+    while (cut > 0 && (static_cast<unsigned char>(m_chatInput[cut]) & 0xC0) == 0x80) --cut;
+    m_chatInput.erase(cut);
+}
+
+// What a line means: "/y text" yells, "/w name text" whispers, "/1 text".."/4 text" go to the
+// channels we are in, a leading '.' is a command the server parses (so are "/dance" and friends the
+// client sends as emote text), and anything else is a plain say. The client's own chat commands do
+// the same thing; ours exist because there is no chat frame yet (T-0114).
+void Hud::say(client::Session& session, const std::string& text) {
+    if (text.empty()) return;
+    const std::string trimmed = text.front() == ' ' ? text.substr(1) : text;
+    if (trimmed.starts_with("/y ") || trimmed.starts_with("/Y ")) {
+        session.say(trimmed.substr(3), net::ChatType::Yell);
+    } else if (trimmed.starts_with("/w ") || trimmed.starts_with("/W ") || trimmed.starts_with("/whisper ")) {
+        const auto rest = trimmed.substr(trimmed.starts_with("/whisper ") ? 9 : 3);
+        const auto space = rest.find(' ');
+        if (space == std::string::npos || space == 0) {
+            log::debug("hud: /w needs a name and a message");
+            return;
+        }
+        session.whisper(rest.substr(0, space), rest.substr(space + 1));
+    } else if (trimmed.starts_with('/') && trimmed.size() > 1 && trimmed[1] >= '1' && trimmed[1] <= '4' &&
+               trimmed[2] == ' ') {
+        const auto channels = session.joinedChannels();
+        const auto index = static_cast<std::size_t>(trimmed[1] - '1');
+        if (index >= channels.size()) {
+            log::debug("hud: we are not in channel {}", trimmed[1] - '0');
+            return;
+        }
+        session.channel(channels[index], trimmed.substr(3));
+    } else {
+        session.say(trimmed);
+    }
+}
+
+void Hud::sendChat(client::Session& session) {
+    const auto line = std::exchange(m_chatInput, std::string());
+    m_chatOpen = false;
+    say(session, line);
 }
 
 void Hud::setTarget(client::Session& session, std::uint64_t guid) {
@@ -480,6 +575,10 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         m_releasePressed = true; // so the prompt shows what we asked for
         session.releaseSpirit();
     }
+    if (m_sendChatPressed) {
+        m_sendChatPressed = false;
+        sendChat(session);
+    }
     if (m_clearPressed) setTarget(session, 0);
     if (m_tabPressed && !session.dead()) tab(session, m_tabReverse);
     if (m_click && !session.dead()) {
@@ -515,6 +614,20 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     m_attackPressed = 0;
     m_mouseOver = m_pressed ? 0 : unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
     collectCombatText(session);
+    // Chat: keep what the session drained, and put our own lines in as we send them (the server
+    // does not echo them back).
+    for (const auto& line : session.takeChatLines()) {
+        ChatEntry entry;
+        entry.sender = line.sender;
+        entry.type = line.type;
+        entry.notification = line.notification;
+        entry.ours = line.sender == session.playerGuid();
+        entry.name = line.notification ? std::string() : (line.senderName.empty() ? nameOf(line.sender, session)
+                                                                                 : line.senderName);
+        entry.text = line.text;
+        m_chat.push_back(std::move(entry));
+    }
+    if (m_chat.size() > kMaxChatLines) m_chat.erase(m_chat.begin(), m_chat.end() - kMaxChatLines);
 
     // What the server made of CMSG_SET_SELECTION: our own UNIT_FIELD_TARGET (debug output only).
     if (const auto* self = session.objects().find(session.playerGuid())) {
@@ -689,7 +802,48 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
         drawUnitFrame(kMargin, kMargin, *self, session, false);
     if (target) drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
     drawLifeState(session);
+    drawChat(session);
     m_draw->end();
+}
+
+// The interim chat box: the last lines at the bottom left, the edit line under them while it is open.
+// The client's chat frame (fonts, channels, scrollback, the scroll wheel) is T-0114; this is the
+// minimum a player needs to talk, to answer a whisper and to run a `.` command.
+void Hud::drawChat(const client::Session& session) {
+    const float line = m_body.lineHeight() + 1.0f;
+    const float boxW = 420.0f;
+    // The last lines that fit above the edit line, in a panel no taller than 60% of the window.
+    const auto capacity =
+        static_cast<std::size_t>(std::max(1.0f, std::floor((m_height * 0.6f) / line)));
+    const std::size_t first = m_chat.size() > capacity ? m_chat.size() - capacity : 0;
+    const float rows = static_cast<float>(m_chat.size() - first) + (m_chatOpen ? 2.0f : 1.0f);
+    const float bottom = m_height - kMargin;
+    const ui::Rect panel{kMargin, bottom - rows * line - 4.0f, boxW, rows * line + 4.0f};
+    m_draw->rect(panel, kChatPanel);
+
+    float y = panel.y + 3.0f;
+    for (std::size_t i = first; i < m_chat.size(); ++i) {
+        const auto& entry = m_chat[i];
+        std::string prefix;
+        glm::vec4 color = kText;
+        if (entry.notification) {
+            prefix = "[server] ";
+            color = kGold;
+        } else if (entry.type == net::ChatType::Whisper || entry.type == net::ChatType::WhisperInform) {
+            prefix = entry.ours ? "to " + entry.name + ": " : entry.name + " whispers: ";
+            color = kWhisper;
+        } else if (entry.type == net::ChatType::Channel) {
+            prefix = "[" + std::string(entry.name.empty() ? entry.text : entry.name) + "] ";
+            color = kChannel;
+        } else if (!entry.name.empty()) {
+            prefix = entry.name + ": ";
+            color = entry.ours ? kOurs : kText;
+        }
+        shadowed(m_body, kMargin + 6.0f, y, prefix + entry.text, color);
+        y += line;
+    }
+    if (m_chatOpen) shadowed(m_body, kMargin + 6.0f, y + line, m_chatInput + "|", kGold);
+    (void)session;
 }
 
 // What the client's unit frame says about our own life. The client draws "Release Spirit" on our

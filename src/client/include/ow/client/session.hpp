@@ -9,6 +9,7 @@
 
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
 #include "ow/net/query.hpp"
@@ -174,6 +175,26 @@ public:
     std::vector<net::SwingError> takeSwingErrors();
     // The swings reported since the last call, oldest first, cleared by it (the damage text).
     std::vector<CombatEvent> takeCombatEvents();
+    // Chat. `type` is a net::ChatType; `target` is the whisper's recipient name or the channel name
+    // (both a plain name string, as the client sends), `languageId` a net::language value. The server
+    // answers a refused or unknown language with a notification, which the HUD shows like any other.
+    void say(const std::string& text, net::ChatType type = net::ChatType::Say,
+             std::uint32_t languageId = net::language::kCommon);
+    void whisper(const std::string& name, const std::string& text,
+                 std::uint32_t languageId = net::language::kCommon);
+    void channel(const std::string& channelName, const std::string& text);
+    // Every line since the last call, oldest first: what people said, what the server said, and the
+    // channel notices (joined/left). `at` is the client clock so a name over a head lines up.
+    struct ChatLine {
+        std::uint64_t sender = 0;
+        net::ChatType type = net::ChatType::Say;
+        std::string senderName, text; // a notification or a channel notice has no sender
+        std::uint32_t at = 0;
+        bool notification = false; // SMSG_NOTIFICATION: the server's own line
+    };
+    std::vector<ChatLine> takeChatLines();
+    // The names of the channels we are in, by the server's own notices (joined/left).
+    std::vector<std::string> joinedChannels() const { return m_channels; }
     // What `attacker` is attacking, or 0.
     std::uint64_t attackTargetOf(std::uint64_t attacker) const {
         const auto it = m_attacks.find(attacker);
@@ -230,6 +251,12 @@ private:
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
+    void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
+    void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
+    void onNotification(const net::WorldPacket& p, std::uint32_t now);
+    void onChatNotice(const net::WorldPacket& p, std::uint32_t now);
+    // Both SMSG_MESSAGECHAT and SMSG_GM_MESSAGECHAT: the same reader, told which it is.
+    void readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage);
     // Compares our own health and PLAYER_FLAGS with what we last saw and queues a LifeEvent for
     // each change; also notes our corpse when the server creates it. Called from update().
     void checkLifeState(std::uint32_t now);
@@ -258,6 +285,9 @@ private:
     AttackTargets m_attacks;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
+    // Chat: this frame's lines for the app, and the channels the server told us we joined.
+    std::vector<ChatLine> m_chatLines;
+    std::vector<std::string> m_channels;
     // Our own life: what we last saw (so a change is a change), the events for the app, and the
     // healer that wants us back.
     bool m_wasDead = false, m_wasGhost = false, m_loggedLife = false;

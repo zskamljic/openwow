@@ -30,6 +30,7 @@ add_executable(ow_tests
     movement_test.cpp
     movement_sender_test.cpp
     net_test.cpp
+    chat_test.cpp
     combat_test.cpp
     death_test.cpp
     update_object_test.cpp
