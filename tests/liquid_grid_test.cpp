@@ -11,9 +11,10 @@ using namespace ow::world;
 namespace {
 
 // One MH2O instance covering the whole 8x8 chunk of chunk 0, as the client lays it out: vertex (r, c)
-// sits at (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize). Heights slope from `low` at
-// r = 0 to `high` at r = `height`, so a query at a known row reads back a known height.
-formats::AdtLiquid flatLiquid(double chunkX, double chunkY, float low, float high, int height) {
+// sits at (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize), so the chunk's position
+// decides where in the world the instance is - adtWith() puts it somewhere. Heights slope from `low`
+// at r = 0 to `high` at r = `height`, so a query at a known row reads back a known height.
+formats::AdtLiquid flatLiquid(float low, float high, int height) {
     formats::AdtLiquid l;
     l.chunk = 0;
     l.type = 1; // water
@@ -30,13 +31,11 @@ formats::AdtLiquid flatLiquid(double chunkX, double chunkY, float low, float hig
         for (int c = 0; c <= 8; ++c)
             l.heights[static_cast<std::size_t>(r * 9 + c)] =
                 low + (high - low) * static_cast<float>(r) / static_cast<float>(height);
-    // The chunk the liquid lives in, at the tile position the test uses.
-    formats::AdtChunk chunk;
-    chunk.position = {chunkX, chunkY, 0.0f};
     return l;
 }
 
-formats::AdtFile adtWith(formats::AdtLiquid liquid, double chunkX, double chunkY) {
+// The chunk the liquid lives in, at the tile position the test uses.
+formats::AdtFile adtWith(formats::AdtLiquid liquid, float chunkX, float chunkY) {
     formats::AdtFile adt;
     formats::AdtChunk chunk;
     chunk.position = {chunkX, chunkY, 0.0f};
@@ -57,7 +56,7 @@ glm::dvec2 inChunk(double chunkX, double chunkY, int rows, int columns = 0) {
 TEST_CASE("liquid grid: the surface under a point is the MH2O height, interpolated") {
     LiquidGrid grid;
     // A lake at 5.0 that rises to 9.0 over four rows.
-    grid.addTile(0, 0, adtWith(flatLiquid(0, 0, 5.0f, 9.0f, 4), 0.0, 0.0));
+    grid.addTile(0, 0, adtWith(flatLiquid(5.0f, 9.0f, 4), 0.0f, 0.0f));
     CHECK(grid.tileCount() == 1);
 
     const auto atRow0 = grid.surfaceAt(inChunk(0.0, 0.0, 0));
@@ -79,9 +78,9 @@ TEST_CASE("liquid grid: no liquid, and cells without liquid, answer nothing") {
     LiquidGrid grid;
     CHECK_FALSE(grid.surfaceAt({0.0, 0.0}).has);
 
-    auto liquid = flatLiquid(0, 0, 5.0f, 9.0f, 4);
+    auto liquid = flatLiquid(5.0f, 9.0f, 4);
     liquid.cells = 0x0000000000000001ull; // only cell (0, 0) has liquid
-    grid.addTile(0, 0, adtWith(liquid, 0.0, 0.0));
+    grid.addTile(0, 0, adtWith(liquid, 0.0f, 0.0f));
     CHECK(grid.surfaceAt(inChunk(0.0, 0.0, 0)).has);
     // Two rows down is a different cell: dry.
     CHECK_FALSE(grid.surfaceAt(inChunk(0.0, 0.0, 2)).has);
@@ -102,9 +101,9 @@ TEST_CASE("liquid grid: a tile with no liquids is not kept at all") {
     grid.addTile(3, 4, empty);
     CHECK(grid.tileCount() == 0);
     // A type the client could not resolve (0) is dropped, like the renderer drops it.
-    auto unresolved = flatLiquid(0, 0, 1.0f, 2.0f, 1);
+    auto unresolved = flatLiquid(1.0f, 2.0f, 1);
     unresolved.type = 0;
-    grid.addTile(0, 0, adtWith(unresolved, 0.0, 0.0));
+    grid.addTile(0, 0, adtWith(unresolved, 0.0f, 0.0f));
     CHECK(grid.tileCount() == 0);
 }
 
@@ -154,7 +153,7 @@ TEST_CASE("liquid grid: the higher surface wins when both a group and the terrai
     liquid.tiles = {0};
     liquid.heights.assign(4, 40.0f);
     LiquidGrid grid;
-    grid.addTile(0, 0, adtWith(flatLiquid(0, 0, 1.0f, 2.0f, 8), 0.0, 0.0));
+    grid.addTile(0, 0, adtWith(flatLiquid(1.0f, 2.0f, 8), 0.0f, 0.0f));
     // The group's grid starts at its corner, so place it where the terrain's water already is.
     grid.addWmoLiquid(liquid, 1, glm::dvec3(-20.0, -20.0, 5.0), glm::mat3(1.0f), 7);
     const auto both = grid.surfaceAt({-18.0, -18.0});
