@@ -28,6 +28,13 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     if (s.turnLeft) m.flags |= TurnLeft;
     if (s.turnRight) m.flags |= TurnRight;
     if (s.walking) m.flags |= Walking;
+    if (s.swimming) m.flags |= Swimming;
+    if (s.pitchUp) m.flags |= PitchUp;
+    if (s.pitchDown) m.flags |= PitchDown;
+    // Vertical control while swimming: the server reads it from the flags, the position carries the
+    // motion itself (AC's Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
+    if (s.rising) m.flags |= Ascending;
+    if (s.sinking) m.flags |= Descending;
     m.time = time;
     m.position = s.position;
     m.orientation = s.orientation;
@@ -81,11 +88,19 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         emit(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN);
     // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
     if (!p.airborne && s.airborne && s.jumped) emitAs(MSG_MOVE_JUMP, s);
+    // Swimming has its own start/stop packets (0x0CA/0x0CB) and so has the pitch
+    // (0x0BF/0x0C0/0x0C1) - the client sends them as the state flips, like every other direction.
+    if (p.swimming != s.swimming) emitAs(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s);
+    if (const int pitch = (s.pitchUp ? 1 : 0) - (s.pitchDown ? 1 : 0);
+        pitch != (p.pitchUp ? 1 : 0) - (p.pitchDown ? 1 : 0))
+        emit(pitch > 0 ? MSG_MOVE_START_PITCH_UP : pitch < 0 ? MSG_MOVE_START_PITCH_DOWN : MSG_MOVE_STOP_PITCH);
 
     if (out.size() == before) {
         // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
         const bool turning = s.turnLeft || s.turnRight;
-        const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne;
+        // Swimming counts as moving even with no key held: the character drifts up and down at the
+        // surface, and the server only learns the depth from the heartbeats.
+        const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne || s.swimming;
         if (!turning && angleDelta(s.orientation, m_sentOrientation) > kFacingThreshold &&
             time - m_lastFacingSend >= kFacingIntervalMs) {
             emitAs(MSG_MOVE_SET_FACING, s);

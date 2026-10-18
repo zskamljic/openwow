@@ -160,6 +160,9 @@ public:
                             std::vector<CollisionTriangle>& out) const;
     // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
     std::optional<double> terrainHeight(double x, double y) const;
+    // The water surface under (x, y) - ADT MH2O and WMO MLIQ - `has == false` when there is none. The
+    // player controller asks this every frame (T-0125).
+    [[nodiscard]] LiquidSurface liquidSurfaceAt(const glm::dvec2& xz) const { return m_liquidGrid.surfaceAt(xz); }
 
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
     float timeOfDay = 0.5f;
@@ -183,11 +186,6 @@ private:
     static int tileKey(int tx, int ty) { return formats::TileCoord{tx, ty}.key(); }
     bool wanted(formats::TileCoord tile, const glm::dvec3& position, double distance) const;
     void addTile(int tx, int ty, formats::AdtFile& adt);
-    // The water under a world position (ADT MH2O and WMO MLIQ), `has == false` when there is none.
-    // The player controller asks this every frame while it is in or near water (T-0125).
-    [[nodiscard]] LiquidSurface liquidSurfaceAt(const glm::dvec2& xz) const {
-        return m_liquidGrid.surfaceAt(xz);
-    }
     void removeTile(int key);
 
     const gx::Device& m_device;

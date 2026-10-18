@@ -14,6 +14,8 @@ world::PlayerInput playerInput(SDL_Window* window, bool autorun, bool autojump, 
     in.strafeLeft = keys[SDL_SCANCODE_Q];
     in.strafeRight = keys[SDL_SCANCODE_E];
     in.jump = keys[SDL_SCANCODE_SPACE] || autojump;
+    // Swimming down: the client uses the crouch key, so Ctrl and C (its other bound) do.
+    in.sink = keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_C];
     in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE];
     float mx = 0, my = 0;
     const auto buttons = SDL_GetRelativeMouseState(&mx, &my);

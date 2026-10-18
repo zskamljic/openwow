@@ -54,6 +54,12 @@ client::MoverState moverState(const world::PlayerController& player) {
     s.airTimeMs = static_cast<std::uint32_t>(m.airTime * 1000.0f);
     s.takeoffAngle = m.takeoffAngle;
     s.takeoffSpeed = std::hypot(m.takeoffVelocity.x, m.takeoffVelocity.y);
+    s.swimming = m.swimming;
+    s.swimBackward = m.swimBackward;
+    s.rising = m.rising;
+    s.sinking = m.sinking;
+    s.pitchUp = m.pitchUp;
+    s.pitchDown = m.pitchDown;
     return s;
 }
 

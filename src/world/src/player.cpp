@@ -55,6 +55,18 @@ constexpr float kMaxFrameTime = 0.1f;
 constexpr float kJumpStartTime = 0.35f, kLandingTime = 0.3f;
 // Extra room around the frame's motion when gathering collision triangles.
 constexpr float kGatherMargin = 0.5f;
+// Water (T-0125). The wading height is how far the surface may be above the feet before the client
+// swims instead of walking (its own constant, LiquidGlobals' wade height); the swim depth is how far
+// the body sits below the surface, which is what keeps the head out of the water while floating; the
+// bob is the small rise and fall the client animates at the surface.
+constexpr float kWadeHeight = 1.9f;
+// ... and the shallower height at which swimming stops. It has to be *below* the swim depth: a
+// floating player has their feet kSwimDepth below the surface, which is shallower than the wading
+// threshold, so a single threshold would pop them back out of swimming every frame.
+constexpr float kUnswimHeight = 0.9f;
+constexpr float kSwimDepth = 1.6f;
+constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
+constexpr float kSwimUpSpeed = 3.0f, kSwimDownSpeed = 5.0f;
 
 float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (negative ? 1.0f : 0.0f); }
 
@@ -107,10 +119,97 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_verticalSpeed = kJumpVelocity;
         m_stateTime = 0.0f;
     }
+    updateSwim(dt, in, velocity, moving);
     move(dt, velocity * dt, collide);
     updateMoveState(in, fwd, side, velocity, wasAirborne, dt);
-    updateAnimation(fwd, side, moving, in.walk);
+    updateSwimAnimation(fwd, side, moving);
+    if (!swimming()) updateAnimation(fwd, side, moving, in.walk);
     updateCombat(dt);
+}
+
+// Water. The client asks the terrain for the surface under the character and then:
+//   - deeper than kWadeHeight above the feet: we swim, with gravity off and the body held
+//     kSwimDepth below the surface (so the head is out of it), Space rising and the crouch key
+//     sinking; at the surface a small bob, the way the client floats;
+//   - shallower: we wade - walking as usual, slowed a little with the water over our legs;
+//   - no liquid under us: nothing changes.
+// The swim bits the movement packets need are set here too (MoveState), pitch included: looking up
+// while swimming pitches the character up, which is a packet of its own (0x0BF / 0x0C0 / 0x0C1).
+void PlayerController::updateSwim(float dt, PlayerInput& in, const glm::vec2& velocity, bool moving) {
+    (void)moving;
+    m_swimTime += dt;
+    m_liquidHeight = m_liquid ? m_liquid({m_position.x, m_position.y}) : std::numeric_limits<float>::quiet_NaN();
+    const bool inLiquid = std::isfinite(m_liquidHeight);
+    const float depth = inLiquid ? m_liquidHeight - static_cast<float>(m_position.z) : 0.0f;
+
+    if (inLiquid && depth > (swimming() ? kUnswimHeight : kWadeHeight)) {
+        const bool atSurface = static_cast<float>(m_position.z) > m_liquidHeight - kSwimDepth;
+        m_swim = atSurface ? SwimState::Surface : SwimState::Under;
+        // Downward positive, like the packets and like the jump speed the client sends.
+        const bool rise = in.jump, sink = in.sink;
+        m_verticalSpeed = (rise ? -kSwimUpSpeed : 0.0f) + (sink ? kSwimDownSpeed : 0.0f);
+        // With neither key held we drift back to the floating depth, gently, as the client does.
+        // Downward is positive, so rising towards the surface is negative here.
+        if (!rise && !sink)
+            m_verticalSpeed = std::clamp(-(m_liquidHeight - kSwimDepth - static_cast<float>(m_position.z)) / dt,
+                                         -kSwimUpSpeed, kSwimUpSpeed);
+        const float bob = atSurface ? kSwimBobAmplitude *
+                                           std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
+                                     : 0.0f;
+        m_swimBob = bob;
+        m_position.z -= static_cast<double>(m_verticalSpeed) * dt;
+        // The head stays out of the water at most: never above the surface, never below the bottom
+        // of the swim range.
+        const double lowest = m_liquidHeight - kSwimDepth * 3.0f;
+        const double highest = m_liquidHeight - kSwimDepth * 0.25f + bob;
+        if (m_position.z < lowest) {
+            m_position.z = lowest;
+            m_verticalSpeed = 0.0f;
+        }
+        if (m_position.z > highest) {
+            m_position.z = highest;
+            m_verticalSpeed = 0.0f;
+        }
+        m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
+        in.jump = false;                // a jump while swimming is a swim up, not a jump
+        m_move.swimming = true;
+        m_move.swimBackward = in.backward;
+        m_move.rising = rise;
+        m_move.sinking = sink;
+        // The client pitches the character with the camera while swimming: up while looking up, down
+        // while looking well below the horizon.
+        m_move.pitchUp = m_cameraPitch > 0.05f;
+        m_move.pitchDown = m_cameraPitch < -0.35f;
+        return;
+    }
+
+    m_swim = inLiquid ? SwimState::Wade : SwimState::Land;
+    m_swimBob = 0.0f;
+    m_move.swimming = m_move.swimBackward = false;
+    m_move.rising = m_move.sinking = m_move.pitchUp = m_move.pitchDown = false;
+    // Wading: the deeper it is, the slower, as in the client.
+    if (inLiquid && depth > 0.5f) {
+        const float slow = std::clamp(1.0f - (depth - 0.5f) / kWadeHeight * 0.5f, 0.5f, 1.0f);
+        m_position.x -= velocity.x * dt * (1.0f - slow);
+        m_position.y -= velocity.y * dt * (1.0f - slow);
+    }
+}
+
+void PlayerController::updateSwimAnimation(float fwd, float side, bool moving) {
+    if (!swimming()) return;
+    // The four swim animations the client plays: idle at the surface, and the direction we are going.
+    if (!moving || (fwd == 0.0f && side == 0.0f)) {
+        m_animation = anim::kSwimIdle;
+        return;
+    }
+    if (fwd < 0.0f && std::abs(side) < 0.5f)
+        m_animation = anim::kSwimBackwards;
+    else if (fwd > 0.0f && side < 0.0f)
+        m_animation = anim::kSwimLeft;
+    else if (fwd > 0.0f && side > 0.0f)
+        m_animation = anim::kSwimRight;
+    else
+        m_animation = anim::kSwim;
 }
 
 // The swing clock. A swing plays for at most half the interval (and at least a third of a second),
@@ -163,6 +262,16 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
 // (the client gathers them the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
 void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& collide) {
     const float reach = glm::length(step) + m_shape.radius + kGatherMargin;
+    // While swimming there is no gravity and no ground: updateSwim() has already moved us in z (and
+    // clamped us to the surface), so this only walks us sideways.
+    if (swimming()) {
+        m_triangles.clear();
+        glm::vec3 p(0.0f);
+        if (collide(m_position, {-reach, -reach, -m_shape.height}, {reach, reach, reach}, m_triangles))
+            moveOnGround(p, step);
+        m_position += glm::dvec3(p);
+        return;
+    }
     const float fall = std::abs(m_verticalSpeed) * dt + kGravity * dt * dt;
     const float below = glm::length(step) * kPyramidHeight + fall + kGatherMargin;
     m_triangles.clear();

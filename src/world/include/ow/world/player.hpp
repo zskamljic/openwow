@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -23,6 +24,7 @@ struct PlayerInput {
     bool turnLeft = false, turnRight = false;     // A/D (strafe instead while steering with the mouse)
     bool strafeLeft = false, strafeRight = false; // Q/E
     bool jump = false;
+    bool sink = false;                // swim down while in water (the crouch key, as in the client)
     bool walk = false;                // walk instead of run
     bool steer = false;               // right mouse: the character faces the camera direction
     float lookX = 0.0f, lookY = 0.0f; // mouse delta (pixels) while a mouse button is held
@@ -40,6 +42,9 @@ inline constexpr std::uint16_t kStand = 0, kDeath = 1, kWalk = 4, kRun = 5, kWal
 // that from the equipped item, which we cannot for another player's gear yet (T-0078) - so
 // meleeSwingAnimations() picks the best one the model actually carries.
 inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18;
+// Swimming (AnimationData.dbc rows 41..45, `owtool dbc dump AnimationData`): idle at the surface,
+// moving forward, strafing left/right and backwards.
+inline constexpr std::uint16_t kSwimIdle = 41, kSwim = 42, kSwimLeft = 43, kSwimRight = 44, kSwimBackwards = 45;
 } // namespace anim
 
 // What the controller did this frame, in the terms the movement packets use (MovementInfo flags,
@@ -53,6 +58,23 @@ struct MoveState {
     float airTime = 0.0f;        // seconds since leaving the ground; after landing, the last fall's duration
     glm::vec2 takeoffVelocity{}; // horizontal world velocity (yards/s) when the jump/fall started
     float takeoffAngle = 0.0f;   // direction of takeoffVelocity (the facing for a standing jump)
+    // Swimming: the client sends MSG_MOVE_START_SWIM/STOP_SWIM when this flips and pitches up or
+    // down with it (0x0BF/0x0C0/0x0C1). `rising`/`sinking` are the vertical control while swimming.
+    bool swimming = false;
+    bool swimBackward = false;
+    bool rising = false, sinking = false;
+    bool pitchUp = false, pitchDown = false;
+};
+
+// How deep the player is in the water, as the client works it out (T-0125). The server's own hint is
+// UNIT_FLAG_SWIMMING (0x8000 in UNIT_FIELD_FLAGS, AC's Unit::SetSwim), but the depth is ours: the
+// client floats the character so its head stays at the surface and swims when the water is deeper than
+// the wading height.
+enum class SwimState {
+    Land,    // no liquid under us
+    Wade,    // liquid under the feet, shallow enough to walk in it
+    Surface, // swimming, at the surface: SwimIdle, bobbing
+    Under    // swimming, below the surface
 };
 
 class PlayerController {
@@ -68,6 +90,10 @@ public:
     // `origin` (World::collisionTriangles). Returns false where the world isn't loaded yet.
     using CollisionFn = std::function<bool(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                            std::vector<CollisionTriangle>& out)>;
+    // The surface height of the water under (x, y), or a value below any ground when there is none.
+    // The app wires this to World::liquidSurfaceAt() (T-0125); without it the player never swims.
+    using LiquidFn = std::function<float(const glm::dvec2& xz)>;
+    void setLiquidFn(LiquidFn fn) { m_liquid = std::move(fn); }
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
@@ -116,6 +142,12 @@ public:
     bool ghost() const { return m_ghost; }
 
     const MoveState& moveState() const { return m_move; }
+    // Swimming (T-0125): the state, the surface height it is compared against, and the bob the
+    // client applies at the surface.
+    SwimState swimState() const { return m_swim; }
+    bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
+    float liquidHeight() const { return m_liquidHeight; }
+    float swimBob() const { return m_swimBob; }
     const glm::dvec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
     bool airborne() const { return m_airborne; }
@@ -151,6 +183,9 @@ private:
     void updateMoveState(const PlayerInput& in, float fwd, float side, const glm::vec2& velocity, bool wasAirborne,
                          float dt);
     void updateAnimation(float fwd, float side, bool moving, bool walk);
+    // The water: work out how deep we are, float us at the surface, and let the keys take us down.
+    void updateSwim(float dt, PlayerInput& in, const glm::vec2& velocity, bool moving);
+    void updateSwimAnimation(float fwd, float side, bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
     void moveOnGround(glm::vec3& p, const glm::vec2& step);
@@ -169,6 +204,12 @@ private:
     float m_verticalSpeed = 0.0f;
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
+    // Swimming: the state, the surface under us (NaN when there is none), the bob phase, and the
+    // vertical control the keys give while swimming.
+    SwimState m_swim = SwimState::Land;
+    float m_liquidHeight = std::numeric_limits<float>::quiet_NaN();
+    float m_swimBob = 0.0f, m_swimTime = 0.0f;
+    LiquidFn m_liquid;
     // Dead or a ghost: see setDead()/setGhost().
     bool m_dead = false, m_ghost = false;
     std::uint16_t m_animation = anim::kStand;

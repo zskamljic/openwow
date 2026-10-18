@@ -517,3 +517,69 @@ TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
     CHECK(s.pitchRate == 9);
     CHECK(ow::net::MoveSpeeds::kCount == 9);
 }
+
+TEST_CASE("player: water decides between wading, floating at the surface and diving (T-0125)") {
+    // A flat "ground" at z = 0 and a water surface at 4.0: wading until the surface is more than the
+    // wading height above the feet, then swimming with the body kSwimDepth below the surface.
+    const auto collide = [](const glm::dvec3&, const glm::vec3&, const glm::vec3&,
+                            std::vector<CollisionTriangle>&) { return false; };
+    PlayerController player({0.0, 0.0, 0.0});
+    float surface = std::numeric_limits<float>::quiet_NaN();
+    player.setLiquidFn([&](const glm::dvec2&) { return surface; });
+
+    // No water: we are on land.
+    player.update(0.016f, {}, collide);
+    CHECK(player.swimState() == SwimState::Land);
+    CHECK_FALSE(player.swimming());
+
+    // A puddle 1.0 above our feet: we wade, we do not swim, and MoveState says so.
+    surface = 1.0f;
+    player.update(0.016f, {}, collide);
+    CHECK(player.swimState() == SwimState::Wade);
+    CHECK_FALSE(player.moveState().swimming);
+
+    // The lake is 4.0 deep under us: swimming at the surface.
+    surface = 4.0f;
+    for (int i = 0; i < 60; ++i) player.update(0.016f, {}, collide);
+    CHECK(player.swimming());
+    CHECK(player.moveState().swimming);
+    const bool vertical = player.moveState().rising || player.moveState().sinking;
+    CHECK_FALSE(vertical); // floating on its own: no key is held, so no direction is reported
+    // Floating: the head stays out, so the feet are below the surface by roughly the swim depth and
+    // never climb above it.
+    const double feet = player.position().z;
+    CHECK(feet < surface);
+    CHECK(surface - feet < 2.5);
+    // And the bob is a small oscillation around that, not a jump.
+    CHECK(std::abs(player.swimBob()) < 0.5f);
+
+    // Space swims up; the crouch key swims down.
+    PlayerInput up;
+    up.jump = true;
+    const auto before = player.position().z;
+    player.update(0.016f, up, collide);
+    CHECK(player.position().z > before);
+    CHECK(player.moveState().rising);
+    CHECK_FALSE(player.moveState().sinking);
+    PlayerInput down;
+    down.sink = true;
+    const auto mid = player.position().z;
+    player.update(0.016f, down, collide);
+    CHECK(player.position().z < mid);
+    CHECK(player.moveState().sinking);
+    CHECK(player.moveState().swimming);
+
+    // Diving deep and staying there is possible, and the head is still out of the water.
+    for (int i = 0; i < 400; ++i) player.update(0.016f, down, collide);
+    CHECK(player.swimState() == SwimState::Under);
+    CHECK(player.position().z < surface);
+
+    // Climbing out at the shore: no liquid under us any more, and we are back on our feet.
+    surface = std::numeric_limits<float>::quiet_NaN();
+    player.teleport({0.0, 0.0, surface + 3.0f}, 0.0f);
+    player.update(0.016f, {}, collide);
+    CHECK(player.swimState() == SwimState::Land);
+    CHECK_FALSE(player.moveState().swimming);
+    // Standing on the bottom of a lake with no water over it is just standing.
+    CHECK_FALSE(player.airborne());
+}

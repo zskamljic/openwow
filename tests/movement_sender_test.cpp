@@ -204,3 +204,61 @@ TEST_CASE("movement sender: mouse turns while standing send SET_FACING, throttle
     s.orientation = 0.61f + 2.0f * std::numbers::pi_v<float>;
     CHECK(h.step(s, 600).empty());
 }
+
+TEST_CASE("movement sender: swimming has its own start and stop packets") {
+    // T-0125: MSG_MOVE_START_SWIM (0x0CA) when the swim state flips, the Swimming flag with it, and
+    // the vertical control as Ascending/Descending - the server reads the motion from the position
+    // and the intent from the flags (AC's Object::UpdatePosition).
+    Harness h;
+    MoverState s;
+    h.step(s, 0);
+
+    MoverState swimming = s;
+    swimming.swimming = true;
+    swimming.rising = true;
+    auto out = h.step(swimming, 100);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_START_SWIM);
+    CHECK((out.front().movement.flags & mf::Swimming) != 0);
+    CHECK((out.front().movement.flags & mf::Ascending) != 0);
+
+    // Looking up while swimming pitches the character up, which is a packet of its own.
+    MoverState pitched = swimming;
+    pitched.pitchUp = true;
+    out = h.step(pitched, 200);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_START_PITCH_UP);
+    CHECK((out.front().movement.flags & mf::PitchUp) != 0);
+
+    MoverState level = pitched;
+    level.pitchUp = false;
+    out = h.step(level, 300);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_STOP_PITCH);
+    CHECK((out.front().movement.flags & mf::PitchUp) == 0);
+
+    // Descending is not a packet of its own: the flag rides along in the next heartbeat, as the
+    // client's own vertical movement does (only the swim state and the pitch have start/stop packets).
+    MoverState sinking = level;
+    sinking.sinking = true;
+    sinking.rising = false;
+    CHECK(h.step(sinking, 400).empty());
+    out = h.step(sinking, 900); // past the 500 ms heartbeat
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_HEARTBEAT);
+    CHECK((out.front().movement.flags & mf::Descending) != 0);
+    CHECK((out.front().movement.flags & mf::Ascending) == 0);
+
+    // Leaving the water: STOP_SWIM, and nothing of the swim flags left on it.
+    MoverState ashore = sinking;
+    ashore.swimming = false;
+    ashore.sinking = false;
+    out = h.step(ashore, 1000);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_STOP_SWIM);
+    const auto left = out.front().movement.flags;
+    CHECK((left & mf::Swimming) == 0);
+    CHECK((left & mf::Ascending) == 0);
+    CHECK((left & mf::Descending) == 0);
+    CHECK((left & mf::PitchDown) == 0);
+}

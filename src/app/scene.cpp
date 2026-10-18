@@ -93,6 +93,13 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
                              std::vector<world::CollisionTriangle>& out) {
         return m_world->collisionTriangles(origin, lo, hi, out);
     };
+    // The water under the player (T-0125). Without a world - the offline preview, the front end - there
+    // is no liquid at all, which the controller reads as "no water here".
+    m_player->setLiquidFn(m_world ? [this](const glm::dvec2& xz) {
+                               const auto surface = m_world->liquidSurfaceAt(xz);
+                               return surface.has ? surface.height : std::numeric_limits<float>::quiet_NaN();
+                           }
+                                         : world::PlayerController::LiquidFn{});
     m_player->update(dt, input, collide);
     m_world->setUnitTransform(m_playerUnit, m_player->position(), m_player->orientation(), m_unitScale);
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
