@@ -263,25 +263,25 @@ TEST_CASE("net: a whisper nobody wants comes back as SMSG_CHAT_PLAYER_NOT_FOUND"
     // (FUN_006E2E90, error id 0x100).
     ow::core::ByteWriter w;
     w.cstring("Owshield");
-    const auto parsed = parseChatNotice(SMSG_CHAT_PLAYER_NOT_FOUND, std::move(w).data());
+    const auto parsed = parseChatNotice(opcode::SMSG_CHAT_PLAYER_NOT_FOUND, std::move(w).data());
     REQUIRE(parsed);
     CHECK(*parsed == "Player Owshield not found.");
-    CHECK(isChatNotice(SMSG_CHAT_PLAYER_NOT_FOUND));
-    CHECK(isChatNotice(SMSG_CHAT_WRONG_FACTION));
-    CHECK(isChatNotice(SMSG_CHAT_RESTRICTED));
-    CHECK_FALSE(isChatNotice(SMSG_MESSAGECHAT));
+    CHECK(isChatNotice(opcode::SMSG_CHAT_PLAYER_NOT_FOUND));
+    CHECK(isChatNotice(opcode::SMSG_CHAT_WRONG_FACTION));
+    CHECK(isChatNotice(opcode::SMSG_CHAT_RESTRICTED));
+    CHECK_FALSE(isChatNotice(opcode::SMSG_MESSAGECHAT));
     // Wrong faction carries no payload at all; a restriction carries one byte.
-    const auto faction = parseChatNotice(SMSG_CHAT_WRONG_FACTION, {});
+    const auto faction = parseChatNotice(opcode::SMSG_CHAT_WRONG_FACTION, {});
     REQUIRE(faction);
     CHECK(*faction == "You cannot whisper across factions.");
     ow::core::ByteWriter r;
     r.put(std::uint8_t{2}); // profanity
-    const auto filtered = parseChatNotice(SMSG_CHAT_RESTRICTED, std::move(r).data());
+    const auto filtered = parseChatNotice(opcode::SMSG_CHAT_RESTRICTED, std::move(r).data());
     REQUIRE(filtered);
     CHECK(*filtered == "Your message was blocked by the profanity filter.");
-    CHECK_FALSE(parseChatNotice(SMSG_CHAT_RESTRICTED, {}).has_value()); // needs the byte
-    CHECK_FALSE(parseChatNotice(SMSG_CHAT_PLAYER_NOT_FOUND, {}).has_value());
-    CHECK_FALSE(parseChatNotice(SMSG_MESSAGECHAT, {}).has_value());
+    CHECK_FALSE(parseChatNotice(opcode::SMSG_CHAT_RESTRICTED, {}).has_value()); // needs the byte
+    CHECK_FALSE(parseChatNotice(opcode::SMSG_CHAT_PLAYER_NOT_FOUND, {}).has_value());
+    CHECK_FALSE(parseChatNotice(opcode::SMSG_MESSAGECHAT, {}).has_value());
 }
 
 TEST_CASE("net: the chat type names are the client's, and unknown ones are not guessed") {
