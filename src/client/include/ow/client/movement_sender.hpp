@@ -26,11 +26,11 @@ struct MoverState {
     // vertical control, which the movement info carries as Ascending/Descending.
     bool swimming = false, swimBackward = false;
     bool rising = false, sinking = false;
-    bool pitchUp = false, pitchDown = false;       // jumping or falling
-    bool jumped = false;         // the airborne phase started with a jump
-    std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
-    float takeoffAngle = 0;      // direction of horizontal motion at take-off
-    float takeoffSpeed = 0;      // horizontal speed at take-off (0 for a standing jump)
+    bool pitchUp = false, pitchDown = false; // jumping or falling
+    bool jumped = false;                     // the airborne phase started with a jump
+    std::uint32_t airTimeMs = 0;             // the current fall, or the last one after landing (sent as fallTime)
+    float takeoffAngle = 0;                  // direction of horizontal motion at take-off
+    float takeoffSpeed = 0;                  // horizontal speed at take-off (0 for a standing jump)
 };
 
 class MovementSender {

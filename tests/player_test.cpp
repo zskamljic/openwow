@@ -521,8 +521,9 @@ TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
 TEST_CASE("player: water decides between wading, floating at the surface and diving (T-0125)") {
     // A flat "ground" at z = 0 and a water surface at 4.0: wading until the surface is more than the
     // wading height above the feet, then swimming with the body kSwimDepth below the surface.
-    const auto collide = [](const glm::dvec3&, const glm::vec3&, const glm::vec3&,
-                            std::vector<CollisionTriangle>&) { return false; };
+    const auto collide = [](const glm::dvec3&, const glm::vec3&, const glm::vec3&, std::vector<CollisionTriangle>&) {
+        return false;
+    };
     PlayerController player({0.0, 0.0, 0.0});
     float surface = std::numeric_limits<float>::quiet_NaN();
     player.setLiquidFn([&](const glm::dvec2&) { return surface; });

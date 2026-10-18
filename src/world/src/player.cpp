@@ -155,9 +155,9 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, const glm::vec2& ve
         if (!rise && !sink)
             m_verticalSpeed = std::clamp(-(m_liquidHeight - kSwimDepth - static_cast<float>(m_position.z)) / dt,
                                          -kSwimUpSpeed, kSwimUpSpeed);
-        const float bob = atSurface ? kSwimBobAmplitude *
-                                           std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
-                                     : 0.0f;
+        const float bob =
+            atSurface ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
+                      : 0.0f;
         m_swimBob = bob;
         m_position.z -= static_cast<double>(m_verticalSpeed) * dt;
         // The head stays out of the water at most: never above the surface, never below the bottom
@@ -173,7 +173,7 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, const glm::vec2& ve
             m_verticalSpeed = 0.0f;
         }
         m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
-        in.jump = false;                // a jump while swimming is a swim up, not a jump
+        in.jump = false;               // a jump while swimming is a swim up, not a jump
         m_move.swimming = true;
         m_move.swimBackward = in.backward;
         m_move.rising = rise;

@@ -45,10 +45,8 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
     if (!liquids.empty()) {
         // One line per tile with water, so a log says where the water is when the client is loaded.
         for (const auto& l : liquids) {
-            const auto low = l.heights.empty() ? l.minHeight
-                                               : *std::min_element(l.heights.begin(), l.heights.end());
-            const auto high = l.heights.empty() ? l.minHeight
-                                                : *std::max_element(l.heights.begin(), l.heights.end());
+            const auto low = l.heights.empty() ? l.minHeight : *std::min_element(l.heights.begin(), l.heights.end());
+            const auto high = l.heights.empty() ? l.minHeight : *std::max_element(l.heights.begin(), l.heights.end());
             log::debug("liquid: tile {},{} instance type {} at chunk ({:.0f}, {:.0f}), heights {:.1f}..{:.1f}", tx, ty,
                        l.type, l.chunkOrigin.x, l.chunkOrigin.y, low, high);
         }

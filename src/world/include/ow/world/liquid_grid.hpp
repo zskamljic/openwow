@@ -81,8 +81,7 @@ private:
     std::vector<WmoGrid> m_wmos;
 
     [[nodiscard]] static std::uint32_t tileKey(int tx, int ty) {
-        return static_cast<std::uint32_t>((static_cast<std::uint16_t>(ty) << 16) |
-                                          static_cast<std::uint16_t>(tx));
+        return static_cast<std::uint32_t>((static_cast<std::uint16_t>(ty) << 16) | static_cast<std::uint16_t>(tx));
     }
 };
 

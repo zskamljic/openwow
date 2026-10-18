@@ -48,8 +48,8 @@ struct Options {
     std::optional<client::LoginOptions> login;           // --login: play online
     std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
-    std::optional<float> face;          // --face DEG: point the character that way once; with --autorun it
-                                       // then walks that way (the mouse's stand-in, for unattended runs)
+    std::optional<float> face;           // --face DEG: point the character that way once; with --autorun it
+                                         // then walks that way (the mouse's stand-in, for unattended runs)
     std::optional<float> releaseAfter;   // --release-after: release our spirit S seconds after --attack-after fired
                                          // (the R key's stand-in, for unattended runs)
     std::optional<std::string> sayText;  // --say TEXT: say it once in the world (the box, unattended)
