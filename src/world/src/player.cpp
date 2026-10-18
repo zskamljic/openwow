@@ -145,7 +145,9 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, const glm::vec2& ve
     const float depth = inLiquid ? m_liquidHeight - static_cast<float>(m_position.z) : 0.0f;
 
     if (inLiquid && depth > (swimming() ? kUnswimHeight : kWadeHeight)) {
-        const bool atSurface = static_cast<float>(m_position.z) > m_liquidHeight - kSwimDepth;
+        // "At the surface" means the body is at its floating depth, so the head is out of the water. The
+        // drift stops exactly there, so the test needs a little slack or the state flips on rounding.
+        const bool atSurface = static_cast<float>(m_position.z) > m_liquidHeight - kSwimDepth * 1.25f;
         m_swim = atSurface ? SwimState::Surface : SwimState::Under;
         // Downward positive, like the packets and like the jump speed the client sends.
         const bool rise = in.jump, sink = in.sink;
