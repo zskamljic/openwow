@@ -1,0 +1,89 @@
+#pragma once
+
+// The water (and magma, and slime) surfaces of the loaded tiles, kept so something can ask how deep
+// the ground is under a position. `LiquidRenderer` draws them and throws the data away; swimming needs
+// it every frame, and the original asks the same question of the same data (LiquidGlobals in the client,
+// CMapChunk_CreateLiquids @ 0x007C5690 for the ADT side, CMapObjGroup_InitLiquidPositions @ 0x007C8C60 for
+// the WMO side - see docs/re/liquids.md).
+//
+// The heights come from ADT MH2O instances and WMO MLIQ grids, in both cases bilinearly interpolated
+// between the four vertices around the point, which is what the client's height lookup does.
+
+#include "ow/formats/adt.hpp"
+#include "ow/formats/wmo.hpp"
+
+#include <array>
+#include <cstdint>
+#include <glm/glm.hpp>
+
+#include <unordered_map>
+#include <vector>
+
+namespace ow::world {
+
+// The answer for one position: is there liquid under it, how high, and what kind.
+struct LiquidSurface {
+    bool has = false;
+    float height = 0.0f;    // world z of the surface
+    bool wmo = false;       // it came from a WMO group (interior water), not the terrain
+    std::uint32_t type = 0; // LiquidType.dbc's id: 1 water, 2 ocean, 3 magma, 4 slime
+};
+
+class LiquidGrid {
+public:
+    // ADT MH2O: one tile's liquids, positioned by the tile. Only what the query needs is copied - the
+    // renderer keeps its own copy of the vertices.
+    void addTile(int tx, int ty, const formats::AdtFile& adt);
+    void removeTile(int tx, int ty);
+    // A WMO group's MLIQ, placed the way the renderer places it (rotation * model + position), with
+    // the same arguments LiquidRenderer::addWmoLiquid takes, so World can hand both the same values.
+    void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
+                      const glm::mat3& rotation, std::uint32_t owner);
+    void removeWmo(std::uint32_t owner);
+
+    // The surface under (x, y), or `has == false`. The higher of the candidates wins, which is what
+    // standing in an indoor pool over the terrain's water means.
+    [[nodiscard]] LiquidSurface surfaceAt(const glm::dvec2& xz) const;
+
+    [[nodiscard]] std::size_t tileCount() const { return m_tiles.size(); }
+    [[nodiscard]] std::size_t wmoCount() const { return m_wmos.size(); }
+
+private:
+    // One MH2O instance with the chunk it lives in, which is what turns a world position into grid
+    // coordinates (the cells run towards -x and -y from the chunk's high corner).
+    struct TileLiquid {
+        glm::dvec2 chunkOrigin{};
+        std::uint32_t type = 0;
+        std::uint16_t vertexFormat = 0;
+        float minHeight = 0.0f;
+        std::uint8_t x = 0, y = 0, width = 8, height = 8;
+        std::uint64_t cells = 0;
+        std::vector<float> heights;
+
+        [[nodiscard]] bool hasCell(int column, int row) const { return (cells >> (row * 8 + column)) & 1; }
+    };
+    struct WmoGrid {
+        std::uint32_t xVerts = 0, yVerts = 0, xTiles = 0, yTiles = 0;
+        std::array<float, 3> corner{};
+        std::uint32_t type = 0;
+        std::vector<float> heights;
+        std::vector<std::uint8_t> tiles;
+        glm::dvec3 position{};
+        glm::mat3 rotation{1.0f};
+        std::uint32_t owner = 0;
+
+        [[nodiscard]] bool hasTile(std::uint32_t x, std::uint32_t y) const {
+            return (tiles[y * xTiles + x] & 0x0F) != 0x0F;
+        }
+    };
+
+    std::unordered_map<std::uint32_t, std::vector<TileLiquid>> m_tiles;
+    std::vector<WmoGrid> m_wmos;
+
+    [[nodiscard]] static std::uint32_t tileKey(int tx, int ty) {
+        return static_cast<std::uint32_t>((static_cast<std::uint16_t>(ty) << 16) |
+                                          static_cast<std::uint16_t>(tx));
+    }
+};
+
+} // namespace ow::world

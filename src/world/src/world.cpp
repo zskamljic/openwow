@@ -482,6 +482,11 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
     m_m2s->addInstances(wmos.doodads, uploader);
     m_m2s->addPlacements(adt.doodads, uploader);
     if (m_details) m_details->addTile(adt, tx, ty, uploader);
+    // The liquid grid answers "how deep is it here" every frame for swimming, so it is filled with the
+    // same values the renderer draws from (the renderer's own copy lives on the GPU).
+    m_liquidGrid.addTile(tx, ty, adt);
+    for (const auto& l : wmos.liquids)
+        m_liquidGrid.addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId);
     if (m_liquids) {
         m_liquids->addTile(adt, tx, ty, uploader);
         for (const auto& l : wmos.liquids)
@@ -499,6 +504,7 @@ void World::removeTile(int key) {
     const auto tile = formats::TileCoord::fromKey(key);
     m_terrain->removeTile(tile.tx, tile.ty);
     if (m_details) m_details->removeTile(tile.tx, tile.ty);
+    m_liquidGrid.removeTile(tile.tx, tile.ty);
     if (m_liquids) m_liquids->removeTile(tile.tx, tile.ty);
     // A placement goes when the last tile listing it does.
     for (const auto id : it->second.wmoIds) {
@@ -506,6 +512,7 @@ void World::removeTile(int key) {
         m_wmoRefs.erase(id);
         m_wmos->remove(id);
         m_m2s->remove(wmoDoodadOwner(id));
+        m_liquidGrid.removeWmo(id);
         if (m_liquids) m_liquids->removeWmo(id);
     }
     for (const auto id : it->second.m2Ids) {

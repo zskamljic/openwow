@@ -8,6 +8,7 @@ add_library(ow_world STATIC
     src/detail.cpp
     src/lighting.cpp
     src/liquid.cpp
+    src/liquid_grid.cpp
     src/m2.cpp
     src/m2_animation.cpp
     src/particles.cpp

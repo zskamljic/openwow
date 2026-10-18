@@ -1,0 +1,114 @@
+#include "ow/world/liquid_grid.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ow::world {
+
+namespace {
+
+// One cell of a liquid grid: bilinear between the four vertices around the point. The renderer
+// interpolates the same grid (LiquidRenderer::addTile / addWmoLiquid), so the two cannot disagree.
+float interpolate(const std::vector<float>& heights, int columns, int row, int column, float fr, float fc) {
+    const auto at = [&](int r, int c) -> float {
+        const auto i = static_cast<std::size_t>(r * columns + c);
+        return i < heights.size() ? heights[i] : 0.0f;
+    };
+    const float top = at(row, column) * (1.0f - fc) + at(row, column + 1) * fc;
+    const float bottom = at(row + 1, column) * (1.0f - fc) + at(row + 1, column + 1) * fc;
+    return top * (1.0f - fr) + bottom * fr;
+}
+
+} // namespace
+
+void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
+    std::vector<TileLiquid> liquids;
+    liquids.reserve(adt.liquids.size());
+    for (const auto& l : adt.liquids) {
+        if (l.chunk >= adt.chunks.size() || l.type == 0) continue; // 0 = a type the client could not resolve
+        const auto& chunk = adt.chunks[l.chunk];
+        TileLiquid copy;
+        copy.chunkOrigin = {static_cast<double>(chunk.position[0]), static_cast<double>(chunk.position[1])};
+        copy.type = l.type;
+        copy.vertexFormat = l.vertexFormat;
+        copy.minHeight = l.minHeight;
+        copy.x = l.x;
+        copy.y = l.y;
+        copy.width = l.width;
+        copy.height = l.height;
+        copy.cells = l.cells;
+        copy.heights = l.heights; // format 2 has no heights: the surface is flat at minHeight
+        liquids.push_back(std::move(copy));
+    }
+    if (liquids.empty())
+        m_tiles.erase(tileKey(tx, ty));
+    else
+        m_tiles[tileKey(tx, ty)] = std::move(liquids);
+}
+
+void LiquidGrid::removeTile(int tx, int ty) { m_tiles.erase(tileKey(tx, ty)); }
+
+void LiquidGrid::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
+                              const glm::mat3& rotation, std::uint32_t owner) {
+    if (liquid.tiles.empty() || type == 0) return;
+    WmoGrid grid;
+    grid.xVerts = liquid.xVerts;
+    grid.yVerts = liquid.yVerts;
+    grid.xTiles = liquid.xTiles;
+    grid.yTiles = liquid.yTiles;
+    grid.corner = liquid.corner;
+    grid.type = type;
+    grid.heights = liquid.heights;
+    grid.tiles = liquid.tiles;
+    grid.position = position;
+    grid.rotation = rotation;
+    grid.owner = owner;
+    m_wmos.push_back(std::move(grid));
+}
+
+void LiquidGrid::removeWmo(std::uint32_t owner) {
+    std::erase_if(m_wmos, [owner](const WmoGrid& l) { return l.owner == owner; });
+}
+
+LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
+    LiquidSurface best;
+    const auto unit = static_cast<double>(formats::kUnitSize);
+
+    // A WMO group's MLIQ, in the group's model space (the renderer places its vertices with
+    // rotation * model + position).
+    for (const auto& g : m_wmos) {
+        const glm::dvec3 local = glm::transpose(g.rotation) * (glm::dvec3{xz.x, xz.y, 0.0} - g.position);
+        const double gx = (local.x - g.corner[0]) / unit;
+        const double gy = (local.y - g.corner[1]) / unit;
+        const int column = static_cast<int>(std::floor(gx)), row = static_cast<int>(std::floor(gy));
+        if (column < 0 || row < 0 || column >= static_cast<int>(g.xTiles) || row >= static_cast<int>(g.yTiles))
+            continue;
+        if (!g.hasTile(static_cast<std::uint32_t>(column), static_cast<std::uint32_t>(row))) continue;
+        const float height = interpolate(g.heights, static_cast<int>(g.xVerts), row, column,
+                                         static_cast<float>(gy - row), static_cast<float>(gx - column)) +
+                             static_cast<float>(g.position.z);
+        if (!best.has || height > best.height) best = {true, height, true, g.type};
+    }
+
+    // The tile's own MH2O. Vertex (r, c) is at (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize),
+    // which is what LiquidRenderer::addTile builds, so the two grids are the same grid.
+    for (const auto& [key, liquids] : m_tiles) {
+        (void)key;
+        for (const auto& l : liquids) {
+            const double r = (l.chunkOrigin.x - xz.x) / unit - l.y;
+            const double c = (l.chunkOrigin.y - xz.y) / unit - l.x;
+            if (r < 0.0 || c < 0.0) continue;
+            const int row = static_cast<int>(std::floor(r)), column = static_cast<int>(std::floor(c));
+            if (column >= l.width || row >= l.height) continue;
+            if (!l.hasCell(column, row)) continue;
+            float height = l.minHeight;
+            if (l.vertexFormat != 2)
+                height = interpolate(l.heights, l.width + 1, row, column, static_cast<float>(r - row),
+                                     static_cast<float>(c - column));
+            if (!best.has || height > best.height) best = {true, height, false, l.type};
+        }
+    }
+    return best;
+}
+
+} // namespace ow::world

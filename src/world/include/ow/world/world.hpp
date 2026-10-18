@@ -11,6 +11,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/liquid_grid.hpp"
 #include "ow/world/textures.hpp"
 
 #include <glm/glm.hpp>
@@ -182,6 +183,11 @@ private:
     static int tileKey(int tx, int ty) { return formats::TileCoord{tx, ty}.key(); }
     bool wanted(formats::TileCoord tile, const glm::dvec3& position, double distance) const;
     void addTile(int tx, int ty, formats::AdtFile& adt);
+    // The water under a world position (ADT MH2O and WMO MLIQ), `has == false` when there is none.
+    // The player controller asks this every frame while it is in or near water (T-0125).
+    [[nodiscard]] LiquidSurface liquidSurfaceAt(const glm::dvec2& xz) const {
+        return m_liquidGrid.surfaceAt(xz);
+    }
     void removeTile(int key);
 
     const gx::Device& m_device;
@@ -196,6 +202,7 @@ private:
     std::unique_ptr<M2Renderer> m_m2s;
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;       // null when LiquidType.dbc is missing
+    LiquidGrid m_liquidGrid;                         // the same water, kept for queries (swimming)
     std::unique_ptr<CharacterLibrary> m_characters;
     bool m_outdoor = true;  // last frame's indoor culling state (for logging)
     bool m_specular = true; // the client's `specular` CVar (setSpecular)
