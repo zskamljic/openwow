@@ -146,6 +146,27 @@ screenshot shows the translucent spirit with "You are a spirit" on the HUD. `too
 "revive Owtwo"` brings the character back while the client runs, which the client reports as the
 ghost bit going away.
 
+**Chat (T-0124)**: `--say TEXT`, `--yell TEXT` and `--whisper NAME TEXT` send one line each once we
+are in the world (the chat box without a keyboard; `/y`, `/w name` and `.tele …` work in the box too,
+and a leading `.` is just chat the server parses). `owbot` has the same two options, so the round
+trip needs two clients:
+
+```sh
+build/debug/src/tools/owbot/owbot --user openwow --pass openwow --enter Owshield --seconds 130 &
+sleep 30   # let owbot reach the world first: whispers to an absent character are dropped
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo \
+    --say "hello Northshire" --whisper Owshield "psst, meet me here" \
+    --frames 800 --screenshot chat.ppm -v
+```
+
+The client logs `we say`, `session: chat 0x3eb type 0x1: hello Northshire` (the server echoes our own
+line) and `session: chat 0x3ec type 0x9: psst, meet me here` (the whisper-inform echo); owbot prints
+`36.5s Whisper #0x3eb: psst, meet me here`. The screenshot shows the chat box with the lines, the
+server's own in gold and the whisper in purple. A whisper to a **GM** character is refused with
+`SMSG_CHAT_PLAYER_NOT_FOUND` until that character has used `.whispers on` once (run the client as
+`openwow/openwow` with `--say ".whispers on"`), which the chat box then shows as "Player Owshield
+not found.". Channel joins are dropped by this server, see docs/re/server-quirks.md.
+
 **`authserver` exits right after `start` with "No valid realms specified"** when it starts before the
 worldserver has marked the realm online (seen 2026-10-14; `realmlist.flag` was already 0 afterwards). Run
 `tools/server.sh start` again once port 8085 is open: it starts only what isn't running.
@@ -160,6 +181,8 @@ again attaches to it. A character that died (`pinfo <name>` says "Alive ?: No") 
 ```sh
 build/debug/src/tools/owbot/owbot --user openwow --pass openwow                      # list characters
 build/debug/src/tools/owbot/owbot --user openwow --pass openwow --enter Owbot --seconds 20 --capture captures/owbot.owpk
+build/debug/src/tools/owbot/owbot --user openwow --pass openwow --enter Owshield --seconds 60 \
+    --say "Owshield here" --whisper Owtwo "psst"          # say/whisper once, print what comes in
 build/debug/src/tools/owbot/owbot --user owtest --pass owtest --create Newname          # make a test character
 build/debug/src/tools/owtool/owtool auth --user openwow --pass openwow               # logon server only
 ```

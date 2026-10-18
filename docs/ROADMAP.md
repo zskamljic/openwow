@@ -86,7 +86,7 @@ when a component changes status.
 | Character models: customisation, equipment, mounts | — | |
 | Spells: casting, auras, cooldowns, visuals (SpellVisualKit) | — | |
 | Combat, combat log, threat display | wip | melee only: `CMSG_ATTACKSWING`/`CMSG_ATTACKSTOP`, `SMSG_ATTACKSTART`/`STOP`/`ATTACKERSTATEUPDATE` and the four swing refusals (all verified against a live server - kills, xp and level ups agree), the attack animations of both sides on the attacker's own clock, walking to a target that is out of reach, and the interim HUD's right-button auto-attack with floating damage text (T-0123, docs/protocol/combat.md). Spells, ranged, threat, the combat log and the client's own CombatText are to do |
-| Chat, channels, social, guild, groups/raids | — | |
+| Chat, channels, social, guild, groups/raids | wip | say, yell, whisper (both directions verified live), the server's system lines and GM chat, `SMSG_NOTIFICATION`, the three chat notices (a refused whisper now says so), channel join/leave/list and the channel notices, `.` and `/` commands from the interim chat box, `owbot --say/--whisper` (T-0124, docs/protocol/chat.md). To do: the real chat frame (T-0114), guild, groups/raids, social, text emotes, add-on messages |
 | Quests, gossip, vendors, trainers, mail, auction house, bank | — | |
 | LFG, battlegrounds, arenas, calendar, achievements | — | |
 | Vehicles, phasing, cinematics/movies | — | |

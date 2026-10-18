@@ -9,6 +9,13 @@ where the two could differ, both agree with what a live server sends. Our code:
 `src/net/chat.{hpp,cpp}`, `ow::client::Session` (`say`/`whisper`/`channel`, `takeChatLines`), the
 interim chat box in `Hud` and `owbot`'s `--say`/`--whisper`.
 
+The client's own addresses: `Script_SendChatMessage` 0x0050D170 writes `CMSG_MESSAGECHAT`,
+`FUN_005098B0` the add-on flavour; `FUN_0050EBA0` → `FUN_0050BE70` reads `SMSG_MESSAGECHAT` and
+`FUN_0050EBC0` calls the same reader with the GM flag for `SMSG_GM_MESSAGECHAT`; `FUN_006E2E90`
+handles the three notices; `FUN_00507A80` writes `CMSG_JOIN_CHANNEL`, `FUN_005093F0`
+`CMSG_LEAVE_CHANNEL`, `FUN_0050E120` reads `SMSG_CHANNEL_NOTIFY` and `FUN_00505DC0`
+`SMSG_CHANNEL_LIST`.
+
 ## `CMSG_MESSAGECHAT` - what we send
 
 From `Script_SendChatMessage` (0x0050D170), the client's own Lua binding for `SendChatMessage`:
@@ -76,16 +83,88 @@ server once per guid with `CMSG_NAME_QUERY`).
 
 ## `SMSG_NOTIFICATION`
 
-One line of server text and nothing else - "You cannot speak that language", "Player not found",
-"Unknown command", an autobroadcast. Both client and server read/write it as a bare null-terminated
-string (`ChatHandler::SendNotification` splits on newlines and sends one packet per line).
+One line of server text and nothing else - "You cannot speak that language", "Unknown command", an
+autobroadcast. Both client and server read/write it as a bare null-terminated string
+(`ChatHandler::SendNotification` splits on newlines and sends one packet per line).
 
-## Channel join and leave
+## The three chat notices
 
-Joining a channel is a `CHANNEL_MESSAGE`-family packet we do not send yet; what we *do* use is the
-server's answer: `CHANNEL_JOIN` (0x12) and `CHANNEL_LEAVE` (0x13) come through `SMSG_MESSAGECHAT`
-with the **channel name as the text**, and that is how the client knows which channels it is in.
-`Session::joinedChannels()` keeps that list, which is what `/1`..`/4` in the chat box address.
+A chat that *did not happen* comes back as its own packet, not as a line, and the client turns each
+into an error box (`FUN_006E2E90` picks the error id per opcode):
+
+| opcode | payload | the client's error |
+|---|---|---|
+| `0x2A9` `SMSG_CHAT_PLAYER_NOT_FOUND` | cstring name | 0x100, "Player %s not found" |
+| `0x32D` `SMSG_CHAT_PLAYER_AMBIGUOUS` | cstring name | (the client ignores this one) |
+| `0x219` `SMSG_CHAT_WRONG_FACTION` | nothing | 0xFF |
+| `0x2FD` `SMSG_CHAT_RESTRICTED` | `u8` kind (0 combat, 1 silence, 2 profanity, 3 spam, 4 dungeon) | 0x1EF + kind |
+
+Without them a whisper somebody refuses looks exactly like a lost packet - which is how the first
+live test went: nothing came back, and it took reading AzerothCore to find out that the answer *was*
+there, in 0x2A9.
+
+## Channels
+
+`CMSG_JOIN_CHANNEL` (0x097) and `CMSG_LEAVE_CHANNEL` (0x098) come from the client's own writers,
+`FUN_00507A80` and `FUN_005093F0`:
+
+```
+join:  u32 0x097, u32 channelId, u8 0, u8 0, cstring name, cstring password
+leave: u32 0x098, u32 channelId, cstring name
+```
+
+The ids are ChatChannels.dbc's (`owtool dbc dump ChatChannels --csv`): General 1, Trade 2,
+LocalDefense 22, WorldDefense 23, GuildRecruitment 25, LookingForGroup 26.
+
+Asking is a third packet, `CMSG_CHANNEL_LIST` (0x09A): just the channel name. The server answers
+with `SMSG_CHANNEL_LIST` (0x09B, the reader `FUN_00505DC0`) when we are on the channel and with
+`SMSG_CHANNEL_NOTIFY` (0x099, the reader `FUN_0050E120`) when we are not. Both start
+`u8 noticeType, cstring name`, and:
+
+| packet | after the name |
+|---|---|
+| 0x09B | `u8 flags`, `u32 count`, then `count` × (`u64 guid`, `u8 flags`) - who is on it |
+| 0x099 `0x00`/`0x01` | `u64 guid` - somebody joined / left |
+| 0x099 `0x02` | `u8 flags`, `u32 channelId`, `u32 0` - **we** joined |
+| 0x099 `0x03` | `u32 channelId`, `u8 isConstant` - **we** left |
+| 0x099 `0x04`.. | nothing (wrong password, not a member, moderation) |
+
+`Session` asks for all six channels once it is in the world and keeps what comes back in
+`joinedChannels()`, which is what `/1`..`/9` address.
+
+**On this server none of that answers** - see docs/re/server-quirks.md ("Chat channels"): the join
+is dropped because the server cannot resolve the player's zone (no `.vmap` files), and it does not
+put a logging-in player into the initial channels. The packets are byte-for-byte what the client
+writes; there is simply nothing on the other end here.
+
+## Verified live (2026-10-18, Northshire Valley, two clients)
+
+`openwow --login owtest:owtest --char Owtwo --say "hello Northshire" --whisper Owshield "psst, meet
+me here"` with `owbot --user openwow --pass openwow --enter Owshield --seconds 130` already in the
+world:
+
+```
+openwow: we Say "hello Northshire"          openwow: we whisper to Owshield: psst, meet me here
+openwow: session: chat 0x3eb type 0x1: hello Northshire     <- our own say, echoed
+openwow: session: chat 0x3ec type 0x9: psst, meet me here   <- Owshield's whisper-inform echo
+owbot:   36.5s Say #0x3eb: hello Northshire
+owbot:   36.5s Whisper #0x3eb: psst, meet me here            <- the whisper arrived
+```
+
+A whisper to ourselves (`--whisper Owtwo "hello me"`) comes back as a `WHISPER` (0x07) **and** a
+`WHISPER_INFORM` (0x09), which is how AzerothCore's `Player::Whisper` does it: the message to the
+target plus the echo to the sender. A whisper to a GM character is refused with
+`SMSG_CHAT_PLAYER_NOT_FOUND` until that character has used `.whispers on`.
+
+GM commands from the chat box, verified against the server's own answer:
+
+```
+openwow --char Owshield --say ".whispers on"   -> session: chat 0x0 type 0x0: Accepting Whisper: ON
+openwow --char Owshield --say ".levelup 1"     -> owbot's next character list: Owshield level 2 (was 1)
+```
+
+(`.levelup` wants the levels first and the name second - `.levelup 1` levels *us*,
+`.levelup 1 $Owshield` is what the syntax string means but AC's parser takes `$` literally.)
 
 ## What the chat box does
 
@@ -99,18 +178,27 @@ first word chooses the type:
 | `/y hello` | `YELL` |
 | `/w Owtwo hello` | `WHISPER` to Owtwo |
 | `/1 hello` | `CHANNEL` to the first channel we joined |
+| `/join General`, `/leave Trade` | `CMSG_JOIN_CHANNEL` / `CMSG_LEAVE_CHANNEL` |
 | `.tele ...`, `/dance` | `SAY` - the server parses it (a `.` command or a slash emote is just chat) |
 
-For unattended runs `--say TEXT`, `--yell TEXT` and `--whisper NAME TEXT` send the same lines once,
-next to `--attack-after` and `--release-after`.
+Which line means what is `net::parseChatCommand`'s job, not the HUD's, so it is unit-tested
+(tests/chat_test.cpp). For unattended runs `--say TEXT`, `--yell TEXT` and `--whisper NAME TEXT`
+send the same lines once, next to `--attack-after` and `--release-after`; `owbot` grew the same two
+options, which is what makes a whisper round trip possible without a second window.
+
+The server writes its chat with the client's colour markup (`|cff4CFF00AccountAchievements |rmodule.`).
+`net::stripChatCodes` gives the plain text back - the real chat frame (T-0114) renders the colours
+instead of dropping them.
 
 ## Not done
 
 - **The real chat frame** (fonts, colours per channel, scrollback, the mouse wheel, tabs): T-0114.
 - **Text over heads** for say/yell: the board marks it optional, and it needs the same projection the
   floating damage text uses (which works, see T-0123).
-- **Channel join/leave requests** (`CMSG_CHANNEL_JOIN` and friends) and the channel list, so we only
-  ever see channels the server puts us in.
 - **Text emotes** (`/wave` sends a `TEXT_EMOTE` with an emote id, not text) and `/say`-style
-  languages other than common.
+  languages other than common; no `/afk` and `/dnd` either (both are just another `ChatType` once
+  `Session::say` takes one).
 - **Add-on messages** (`LANG_ADDON`, two strings) and battle.net chat.
+- **The guild, party and raid channels**: the packets are `CHAT_MSG_*` values in the same packet, so
+  they need the social/group state we don't have yet.
+- **A channel that works against this server**: see docs/re/server-quirks.md.
