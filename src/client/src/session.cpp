@@ -517,8 +517,7 @@ void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMess
         if (message->type == net::ChatType::ChannelLeave && there) m_channels.erase(it);
         log::debug("session: [{}] {}", channel, message->type == net::ChatType::ChannelJoin ? "joined" : "left");
     }
-    log::debug("session: chat {:#x} type {:#x}: {}", message->sender, static_cast<int>(message->type),
-               message->text);
+    log::debug("session: chat {:#x} type {:#x}: {}", message->sender, static_cast<int>(message->type), message->text);
 }
 
 // A chat that never happened: a whisper nobody wants (SMSG_CHAT_PLAYER_NOT_FOUND carries the name),
@@ -543,14 +542,13 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     switch (notice->kind) {
     case net::ChannelNotice::Kind::YouJoined:
         if (!there) m_channels.push_back(notice->name);
-        m_chatLines.push_back({0, net::ChatType::Notification, {}, "Joined channel: [" + notice->name + "]",
-                               now, true});
+        m_chatLines.push_back(
+            {0, net::ChatType::Notification, {}, "Joined channel: [" + notice->name + "]", now, true});
         log::debug("session: we joined [{}]", notice->name);
         break;
     case net::ChannelNotice::Kind::YouLeft:
         if (there) m_channels.erase(it);
-        m_chatLines.push_back(
-            {0, net::ChatType::Notification, {}, "Left channel: [" + notice->name + "]", now, true});
+        m_chatLines.push_back({0, net::ChatType::Notification, {}, "Left channel: [" + notice->name + "]", now, true});
         log::debug("session: we left [{}]", notice->name);
         break;
     case net::ChannelNotice::Kind::Joined:
@@ -558,9 +556,12 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
         // Somebody else: the name comes from the same cache as any other sender, so ask for it.
         const auto* who = playerName(notice->guid);
         const auto verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
-        m_chatLines.push_back({0, net::ChatType::Notification, {},
+        m_chatLines.push_back({0,
+                               net::ChatType::Notification,
+                               {},
                                (who ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
-                               now, true});
+                               now,
+                               true});
         log::debug("session: {:#x} {} [{}]", notice->guid, verb, notice->name);
         break;
     }
@@ -573,13 +574,13 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
         // The answer to a query for a channel we are not on: nothing to say, but worth a log line.
         log::debug("session: [{}]: not a member", notice->name);
         break;
-    case net::ChannelNotice::Kind::Other:
-        break; // moderation and ownership notices are not chat
+    case net::ChannelNotice::Kind::Other: break; // moderation and ownership notices are not chat
     }
 }
 
 void Session::askForChannels() {
-    for (const auto& channel : net::channels()) send(opcode::CMSG_CHANNEL_LIST, net::buildChannelListQuery(channel.name));
+    for (const auto& channel : net::channels())
+        send(opcode::CMSG_CHANNEL_LIST, net::buildChannelListQuery(channel.name));
     log::debug("session: we asked for the channel lists");
 }
 

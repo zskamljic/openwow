@@ -20,11 +20,11 @@
 #include <chrono>
 #include <cstdlib>
 #include <expected>
-#include <print>
 #include <format>
+#include <print>
 #include <string>
-#include <utility>
 #include <thread>
+#include <utility>
 
 namespace {
 
@@ -78,8 +78,7 @@ std::expected<Args, std::string> parseArgs(int argc, char** argv) {
         else if (k == "--whisper") {
             a.whisperTo.first = args.text();
             a.whisperTo.second = args.text();
-        }
-        else if (k == "-q")
+        } else if (k == "-q")
             a.quiet = true;
         else if (k == "-v")
             ow::log::setLevel(ow::log::Level::Debug);
@@ -159,8 +158,7 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
             // not arrived yet, show the guid instead of a question mark.
             const auto* name = s.playerName(line.sender);
             std::println("{:>8.1f}s {} {}: {}", line.at / 1000.0, ow::net::chatTypeName(line.type),
-                         name ? name->name : std::format("#{:#x}", line.sender),
-                         ow::net::stripChatCodes(line.text));
+                         name ? name->name : std::format("#{:#x}", line.sender), ow::net::stripChatCodes(line.text));
         }
         if (!spoken) {
             spoken = true;

@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ow::net {
@@ -96,16 +97,16 @@ struct ChatMessage {
     std::string senderName;  // monster say/whisper inform/battleground/achievement/GM messages
     std::string channelName; // ChatType::Channel
     std::uint64_t receiver = 0;
-    std::string receiverName;      // only when the receiver is neither a player nor a pet
-    std::string text;               // the message
-    std::uint8_t chatTag = 0;       // 1 = the sender has GM rights (the client's "[GM]" marker)
+    std::string receiverName;        // only when the receiver is neither a player nor a pet
+    std::string text;                // the message
+    std::uint8_t chatTag = 0;        // 1 = the sender has GM rights (the client's "[GM]" marker)
     std::uint32_t achievementId = 0; // ChatType::Achievement / GuildAchievement only
 };
 
 // `gmMessage` is what tells the parser whose packet this is: SMSG_GM_MESSAGECHAT carries the sender's
 // name in front of the receiver guid (the client passes that flag to the same reader).
 [[nodiscard]] std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::uint8_t> payload,
-                                                                      bool gmMessage = false);
+                                                                       bool gmMessage = false);
 
 // SMSG_NOTIFICATION (0x1CB): one line of server text with no sender and no type.
 [[nodiscard]] std::expected<std::string, std::string> parseNotification(std::span<const std::uint8_t> payload);
@@ -128,7 +129,7 @@ struct ChatMessage {
 // a null-terminated string in front of the text, and the client refuses to send a whisper or a
 // channel message without one (Script_SendChatMessage).
 struct ChatRequest {
-    std::uint8_t type = static_cast<std::uint8_t>(ChatType::Say);
+    std::uint8_t type = std::to_underlying(ChatType::Say);
     std::uint32_t languageId = language::kCommon;
     std::string target;
     std::string text;
@@ -137,8 +138,7 @@ struct ChatRequest {
 
 // True for the types that carry a target/channel name in front of the text.
 [[nodiscard]] constexpr bool chatHasTarget(std::uint8_t type) noexcept {
-    return type == static_cast<std::uint8_t>(ChatType::Whisper) ||
-           type == static_cast<std::uint8_t>(ChatType::Channel);
+    return type == std::to_underlying(ChatType::Whisper) || type == std::to_underlying(ChatType::Channel);
 }
 
 // What a line typed into the chat box asks for. The client has a whole command table of its own for
@@ -148,11 +148,11 @@ struct ChatRequest {
 struct ChatCommand {
     enum class Kind {
         Say,
-        Yell,     // "/y text"
-        Whisper,  // "/w name text" -> target
-        Channel,  // "/1 text" -> channelIndex, the channel's name filled in by the caller
-        Join,     // "/join General" -> target
-        Leave     // "/leave General" -> target
+        Yell,    // "/y text"
+        Whisper, // "/w name text" -> target
+        Channel, // "/1 text" -> channelIndex, the channel's name filled in by the caller
+        Join,    // "/join General" -> target
+        Leave    // "/leave General" -> target
     };
     Kind kind = Kind::Say;
     std::string target;
@@ -174,8 +174,8 @@ struct ChannelInfo {
 
 // CMSG_JOIN_CHANNEL (0x097): the id, two zero bytes, the name and the password. The client writes it
 // that way (FUN_00507A80) and AzerothCore reads it that way (HandleJoinChannel).
-[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(
-    std::string_view name, std::string_view password = {});
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(std::string_view name,
+                                                                                     std::string_view password = {});
 // CMSG_LEAVE_CHANNEL (0x098): the id and the name (FUN_005093F0, HandleLeaveChannel).
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> buildLeaveChannel(std::string_view name);
 // CMSG_CHANNEL_LIST (0x09A): just the name. The server answers with SMSG_CHANNEL_LIST if we are on
@@ -215,8 +215,7 @@ struct ChannelNotice {
     std::uint32_t channelId = 0;
     std::uint8_t flags = 0;
 };
-[[nodiscard]] std::expected<ChannelNotice, std::string>
-parseChannelNotice(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std::uint8_t> payload);
 
 // The server writes its chat with the client's own colour markup - "|cff4CFF00AccountAchievements
 // |rmodule." - which the client renders and nothing else does. `stripChatCodes` gives back the plain

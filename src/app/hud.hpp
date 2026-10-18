@@ -13,7 +13,7 @@
 
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
-#include "ow/net/chat.hpp"    // net::ChatType
+#include "ow/net/chat.hpp"  // net::ChatType
 #include "ow/net/death.hpp" // net::ResurrectRequest
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/camera.hpp"
@@ -79,10 +79,13 @@ public:
     // text straight away. `script` is the text of a command line (already prefixed).
     void openChat();
     bool chatOpen() const { return m_chatOpen; }
-    void typeChat(const std::string& text);   // append to the edit line (SDL text input)
-    void backspaceChat();                     // one character
-    void sendChat(client::Session& session);  // Enter: the line goes to the server
-    void cancelChat() { m_chatOpen = false; m_chatInput.clear(); }
+    void typeChat(const std::string& text);  // append to the edit line (SDL text input)
+    void backspaceChat();                    // one character
+    void sendChat(client::Session& session); // Enter: the line goes to the server
+    void cancelChat() {
+        m_chatOpen = false;
+        m_chatInput.clear();
+    }
     void say(client::Session& session, const std::string& text); // straight out, no box
 
     // Once per frame after the world moved: applies the frame's clicks and Tab presses, starts and

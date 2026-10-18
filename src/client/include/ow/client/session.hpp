@@ -180,8 +180,7 @@ public:
     // answers a refused or unknown language with a notification, which the HUD shows like any other.
     void say(const std::string& text, net::ChatType type = net::ChatType::Say,
              std::uint32_t languageId = net::language::kCommon);
-    void whisper(const std::string& name, const std::string& text,
-                 std::uint32_t languageId = net::language::kCommon);
+    void whisper(const std::string& name, const std::string& text, std::uint32_t languageId = net::language::kCommon);
     void channel(const std::string& channelName, const std::string& text);
     // Joining and leaving a channel (CMSG_JOIN_CHANNEL / CMSG_LEAVE_CHANNEL). The server answers
     // with a CHAT_MSG_CHANNEL_JOIN / LEAVE line carrying the channel name, which is what

@@ -37,14 +37,13 @@ std::string readInto(core::ByteReader& r, std::string& out) {
 // (0xf1400000) both fall out. AzerothCore writes it as `receiverGUID && !IsPlayer() && !IsPet()`.
 bool wantsReceiverName(std::uint64_t guid) {
     const auto high = static_cast<std::uint32_t>(guid >> 32);
-    if (guid == 0 || high == 0) return false;             // nobody, or a player
+    if (guid == 0 || high == 0) return false; // nobody, or a player
     return (high & 0xF0000000u) != 0 && (high & 0xF0F00000u) != 0xF0400000u;
 }
 
 } // namespace
 
-std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::uint8_t> payload,
-                                                          bool gmMessage) {
+std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::uint8_t> payload, bool gmMessage) {
     core::ByteReader r(payload);
     ChatMessage out;
     const auto type = r.get<std::uint8_t>();
@@ -85,9 +84,7 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
         break;
     }
     case ChatType::Achievement:
-    case ChatType::GuildAchievement:
-        out.receiver = r.getOr<std::uint64_t>(0);
-        break;
+    case ChatType::GuildAchievement: out.receiver = r.getOr<std::uint64_t>(0); break;
     default: {
         // A GM's own chat names its sender here; a channel message names the channel (a plain
         // null-terminated string, not a sized one - the client reads it into a 0x80 byte stack buffer).
@@ -177,8 +174,7 @@ std::string_view chatTypeName(ChatType type) {
     return "Chat";
 }
 
-std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode,
-                                                          std::span<const std::uint8_t> payload) {
+std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode, std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     switch (opcode) {
     case opcode::SMSG_CHAT_PLAYER_NOT_FOUND:
@@ -188,10 +184,9 @@ std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode,
         // The client shows its own ERR_PLAYER_NOT_FOUND (0x100) / ERR_PLAYER_AMBIGUOUS (0x101)
         // boxes with the name in them; a line of text is the same thing for us.
         return opcode == opcode::SMSG_CHAT_PLAYER_NOT_FOUND ? "Player " + *name + " not found."
-                                                    : "Player name " + *name + " is ambiguous.";
+                                                            : "Player name " + *name + " is ambiguous.";
     }
-    case opcode::SMSG_CHAT_WRONG_FACTION:
-        return std::string{"You cannot whisper across factions."};
+    case opcode::SMSG_CHAT_WRONG_FACTION: return std::string{"You cannot whisper across factions."};
     case opcode::SMSG_CHAT_RESTRICTED: {
         const auto kind = r.get<std::uint8_t>();
         if (!kind) return std::unexpected("truncated chat restriction");
@@ -204,8 +199,7 @@ std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode,
         default: return std::format("Chat is restricted ({}).", *kind);
         }
     }
-    default:
-        return std::unexpected(std::format("not a chat notice: {:#x}", opcode));
+    default: return std::unexpected(std::format("not a chat notice: {:#x}", opcode));
     }
 }
 
@@ -327,22 +321,15 @@ std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std
         out.kind = ChannelNotice::Kind::YouLeft;
         out.channelId = r.getOr<std::uint32_t>(0);
         break;
-    case 0x04:
-        out.kind = ChannelNotice::Kind::WrongPassword;
-        break;
-    case 0x05:
-        out.kind = ChannelNotice::Kind::NotMember;
-        break;
-    case 0x06:
-        out.kind = ChannelNotice::Kind::NotModerator;
-        break;
+    case 0x04: out.kind = ChannelNotice::Kind::WrongPassword; break;
+    case 0x05: out.kind = ChannelNotice::Kind::NotMember; break;
+    case 0x06: out.kind = ChannelNotice::Kind::NotModerator; break;
     default:
         out.kind = ChannelNotice::Kind::Other; // moderation, ownership, bans
         break;
     }
     return out;
 }
-
 
 // The client's colour markup, as the server writes it (Chat.cpp's ChatHandler::SendSysMessage and
 // friends). A code is '|' plus one character, and '|c' is the only one with eight hex digits after
@@ -392,9 +379,8 @@ std::optional<ChatCommand> parseChatCommand(std::string_view line) {
     if (out.text.empty() && (out.kind == ChatCommand::Kind::Say || out.kind == ChatCommand::Kind::Yell ||
                              out.kind == ChatCommand::Kind::Channel))
         return std::nullopt; // the client refuses to send an empty message
-    if (out.target.empty() &&
-        (out.kind == ChatCommand::Kind::Whisper || out.kind == ChatCommand::Kind::Join ||
-         out.kind == ChatCommand::Kind::Leave))
+    if (out.target.empty() && (out.kind == ChatCommand::Kind::Whisper || out.kind == ChatCommand::Kind::Join ||
+                               out.kind == ChatCommand::Kind::Leave))
         return std::nullopt;
     return out;
 }
@@ -438,9 +424,7 @@ std::string stripChatCodes(std::string_view text) {
         case '4':
         case 'x':
         case 'y':
-        case 'u':
-            i += 1;
-            break;
+        case 'u': i += 1; break;
         default:
             out += text[i]; // not a code we know: leave the bar alone
             break;

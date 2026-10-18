@@ -269,15 +269,9 @@ void Hud::say(client::Session& session, const std::string& text) {
     const auto command = net::parseChatCommand(text);
     if (!command) return; // empty, or a "/w" without a name or a message: the client refuses those
     switch (command->kind) {
-    case net::ChatCommand::Kind::Say:
-        session.say(command->text);
-        break;
-    case net::ChatCommand::Kind::Yell:
-        session.say(command->text, net::ChatType::Yell);
-        break;
-    case net::ChatCommand::Kind::Whisper:
-        session.whisper(command->target, command->text);
-        break;
+    case net::ChatCommand::Kind::Say: session.say(command->text); break;
+    case net::ChatCommand::Kind::Yell: session.say(command->text, net::ChatType::Yell); break;
+    case net::ChatCommand::Kind::Whisper: session.whisper(command->target, command->text); break;
     case net::ChatCommand::Kind::Channel: {
         // "/1" is the first channel we joined, which only the server's join notice can tell us.
         const auto joined = session.joinedChannels();
@@ -289,12 +283,8 @@ void Hud::say(client::Session& session, const std::string& text) {
         session.channel(joined[index], command->text);
         break;
     }
-    case net::ChatCommand::Kind::Join:
-        session.joinChannel(command->target);
-        break;
-    case net::ChatCommand::Kind::Leave:
-        session.leaveChannel(command->target);
-        break;
+    case net::ChatCommand::Kind::Join: session.joinChannel(command->target); break;
+    case net::ChatCommand::Kind::Leave: session.leaveChannel(command->target); break;
     }
 }
 
@@ -818,8 +808,7 @@ void Hud::drawChat(client::Session& session) {
     const float line = m_body.lineHeight() + 1.0f;
     const float boxW = 420.0f;
     // The last lines that fit above the edit line, in a panel no taller than 60% of the window.
-    const auto capacity =
-        static_cast<std::size_t>(std::max(1.0f, std::floor((m_height * 0.6f) / line)));
+    const auto capacity = static_cast<std::size_t>(std::max(1.0f, std::floor((m_height * 0.6f) / line)));
     const std::size_t first = m_chat.size() > capacity ? m_chat.size() - capacity : 0;
     const float rows = static_cast<float>(m_chat.size() - first) + (m_chatOpen ? 2.0f : 1.0f);
     const float bottom = m_height - kMargin;
@@ -832,8 +821,7 @@ void Hud::drawChat(client::Session& session) {
         // The name of a sender that the packet did not carry comes from the session's cache, which
         // asks the server for it - so the line is drawn again (and the name appears) as soon as the
         // answer is in, as long as it is still in the box. That is what the client does too.
-        if (entry.name.empty() && !entry.notification && entry.sender != 0)
-            entry.name = nameOf(entry.sender, session);
+        if (entry.name.empty() && !entry.notification && entry.sender != 0) entry.name = nameOf(entry.sender, session);
         std::string prefix;
         glm::vec4 color = kText;
         // The server's own lines: a notification, or the type-0 system messages (module

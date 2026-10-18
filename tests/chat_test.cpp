@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace ow::net;
@@ -29,9 +30,9 @@ constexpr std::uint64_t kCreature = 0xF130000000000002;
 TEST_CASE("net: CMSG_MESSAGECHAT is type, language, the text") {
     // Script_SendChatMessage (0x0050D170): PutUInt32(0x95), type, language, and only for a whisper
     // or a channel a CString in front of the message.
-    const auto payload = buildChatMessage({static_cast<std::uint8_t>(ChatType::Say), language::kCommon, {}, "hi there"});
+    const auto payload = buildChatMessage({std::to_underlying(ChatType::Say), language::kCommon, {}, "hi there"});
     ow::core::ByteReader r(payload);
-    CHECK(r.get<std::uint32_t>() == static_cast<std::uint32_t>(ChatType::Say));
+    CHECK(r.get<std::uint32_t>() == std::to_underlying(ChatType::Say));
     CHECK(r.get<std::uint32_t>() == language::kCommon);
     CHECK(r.cstring() == "hi there");
     CHECK(r.remaining() == 0);
@@ -40,30 +41,29 @@ TEST_CASE("net: CMSG_MESSAGECHAT is type, language, the text") {
 TEST_CASE("net: a whisper carries the target's name in front of the text") {
     // The target is a *name*, not a guid (the client writes the string the caller gave it and the
     // server reads a CString).
-    const auto payload =
-        buildChatMessage({static_cast<std::uint8_t>(ChatType::Whisper), language::kCommon, "Owtwo", "psst"});
+    const auto payload = buildChatMessage({std::to_underlying(ChatType::Whisper), language::kCommon, "Owtwo", "psst"});
     ow::core::ByteReader r(payload);
-    CHECK(r.get<std::uint32_t>() == static_cast<std::uint32_t>(ChatType::Whisper));
+    CHECK(r.get<std::uint32_t>() == std::to_underlying(ChatType::Whisper));
     CHECK(r.get<std::uint32_t>() == language::kCommon);
     CHECK(r.cstring() == "Owtwo");
     CHECK(r.cstring() == "psst");
     CHECK(r.remaining() == 0);
     // A channel message carries the channel *name* the same way.
-    CHECK(chatHasTarget(static_cast<std::uint8_t>(ChatType::Channel)));
-    CHECK(chatHasTarget(static_cast<std::uint8_t>(ChatType::Whisper)));
-    CHECK_FALSE(chatHasTarget(static_cast<std::uint8_t>(ChatType::Yell)));
+    CHECK(chatHasTarget(std::to_underlying(ChatType::Channel)));
+    CHECK(chatHasTarget(std::to_underlying(ChatType::Whisper)));
+    CHECK_FALSE(chatHasTarget(std::to_underlying(ChatType::Yell)));
 }
 
 TEST_CASE("net: SMSG_MESSAGECHAT, a plain say") {
     // The common shape: type, language, sender, the flags word, the receiver guid, the text, the tag.
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::Say)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::Say)});
     w.put(language::kCommon);
     w.put(kPlayer);
-    w.put(std::uint32_t{0});       // "some flags"
-    w.put(kPlayer);               // receiver
+    w.put(std::uint32_t{0}); // "some flags"
+    w.put(kPlayer);          // receiver
     sized(w, "hello");
-    w.put(std::uint8_t{0});       // chat tag
+    w.put(std::uint8_t{0}); // chat tag
     const auto parsed = parseChatMessage(std::move(w).data());
     REQUIRE(parsed);
     CHECK(parsed->type == ChatType::Say);
@@ -96,7 +96,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a whisper into and out of us") {
 TEST_CASE("net: SMSG_MESSAGECHAT, a monster says something and names itself") {
     // The monster types carry the speaker's name first (AzerothCore's first switch case).
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::MonsterYell)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::MonsterYell)});
     w.put(language::kUniversal); // monsters speak in universal
     w.put(kCreature);
     w.put(std::uint32_t{0});
@@ -115,7 +115,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a monster says something and names itself") {
 
 TEST_CASE("net: SMSG_MESSAGECHAT, a receiver that is not a player brings its name") {
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::MonsterWhisper)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::MonsterWhisper)});
     w.put(language::kUniversal);
     w.put(kCreature);
     w.put(std::uint32_t{0});
@@ -133,7 +133,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a receiver that is not a player brings its nam
 TEST_CASE("net: a pet receiver brings no name, a creature does") {
     // The two kinds that have no name of their own: a player (a plain guid number) and a pet.
     ow::core::ByteWriter pet;
-    pet.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::MonsterWhisper)});
+    pet.put(std::uint8_t{std::to_underlying(ChatType::MonsterWhisper)});
     pet.put(language::kUniversal);
     pet.put(kCreature);
     pet.put(std::uint32_t{0});
@@ -151,7 +151,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a channel message names the channel as a plain
     // The client's reader pulls the channel name with an inline (null-terminated) read, not the
     // u32-prefixed one the other strings use.
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::Channel)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::Channel)});
     w.put(language::kCommon);
     w.put(kPlayer);
     w.put(std::uint32_t{0});
@@ -169,7 +169,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a channel message names the channel as a plain
 TEST_CASE("net: SMSG_MESSAGECHAT, a channel join notice") {
     // How the client learns which channels it is in: the text *is* the channel name.
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::ChannelJoin)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::ChannelJoin)});
     w.put(language::kUniversal);
     w.put(std::uint64_t{0}); // the server itself
     w.put(std::uint32_t{0});
@@ -186,7 +186,7 @@ TEST_CASE("net: SMSG_GM_MESSAGECHAT names its sender in the default group") {
     // The same reader with the GM flag: a name in front of the receiver guid (FUN_0050BE70's second
     // argument, which the client passes as 1 for 0x3B3).
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::Say)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::Say)});
     w.put(language::kCommon);
     w.put(kPlayer);
     w.put(std::uint32_t{0});
@@ -201,13 +201,12 @@ TEST_CASE("net: SMSG_GM_MESSAGECHAT names its sender in the default group") {
     CHECK(parsed->chatTag == 1);
     // Without the flag that name would be read as the receiver guid instead, so the parse has to
     // fail rather than produce nonsense.
-    CHECK_FALSE(parseChatMessage(buildChatMessage({static_cast<std::uint8_t>(ChatType::Say), 7, {}, "x"}),
-                                 true).has_value());
+    CHECK_FALSE(parseChatMessage(buildChatMessage({std::to_underlying(ChatType::Say), 7, {}, "x"}), true).has_value());
 }
 
 TEST_CASE("net: SMSG_MESSAGECHAT, an achievement carries its id at the end") {
     ow::core::ByteWriter w;
-    w.put(std::uint8_t{static_cast<std::uint8_t>(ChatType::Achievement)});
+    w.put(std::uint8_t{std::to_underlying(ChatType::Achievement)});
     w.put(language::kUniversal);
     w.put(kPlayer);
     w.put(std::uint32_t{0});
@@ -224,8 +223,8 @@ TEST_CASE("net: SMSG_MESSAGECHAT, an achievement carries its id at the end") {
 TEST_CASE("net: a truncated chat message is rejected") {
     CHECK_FALSE(parseChatMessage({}).has_value());
     // A say whose text is missing.
-    const std::vector<std::uint8_t> headOnly = {0x01, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                               0,   0,   0, 0, 0, 0, 0, 0};
+    const std::vector<std::uint8_t> headOnly = {0x01, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                                0,    0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     CHECK_FALSE(parseChatMessage(headOnly).has_value());
 }
 

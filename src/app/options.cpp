@@ -135,8 +135,7 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     else if (a == "--whisper") {
         o.whisperTo.first = args.text();
         o.whisperTo.second = args.text();
-    }
-    else if (a == "--unit-at") { // x y z orientation(deg)
+    } else if (a == "--unit-at") { // x y z orientation(deg)
         glm::dvec4 at;
         for (int k = 0; k < 4; ++k) at[k] = args.asDouble();
         o.unitAt = at;

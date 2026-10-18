@@ -132,9 +132,9 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
         const bool automate = f.t >= o.autoDelay;
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
-        const auto input = (hud && hud->chatOpen()) ? ow::world::PlayerInput{}
-                                                    : ow::app::playerInput(window, o.autorun && automate,
-                                                                           o.autojump && automate, wheel);
+        const auto input = (hud && hud->chatOpen())
+                               ? ow::world::PlayerInput{}
+                               : ow::app::playerInput(window, o.autorun && automate, o.autojump && automate, wheel);
         scene.updatePlayer(f.dt, input, camera);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
@@ -341,8 +341,7 @@ int main(int argc, char** argv) {
                 spoken = true;
                 if (o.sayText) hud->say(*session, *o.sayText);
                 if (o.yellText) session->say(*o.yellText, ow::net::ChatType::Yell);
-                if (!o.whisperTo.first.empty())
-                    session->whisper(o.whisperTo.first, o.whisperTo.second);
+                if (!o.whisperTo.first.empty()) session->whisper(o.whisperTo.first, o.whisperTo.second);
             }
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});

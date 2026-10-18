@@ -48,11 +48,11 @@ struct Options {
     std::optional<client::LoginOptions> login;           // --login: play online
     std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
-    std::optional<float> releaseAfter; // --release-after: release our spirit S seconds after --attack-after fired
-                                       // (the R key's stand-in, for unattended runs)
-    std::optional<std::string> sayText;                   // --say TEXT: say it once in the world (the box, unattended)
-    std::optional<std::string> yellText;                  // --yell TEXT: the same, shouted
-    std::pair<std::string, std::string> whisperTo;        // --whisper NAME TEXT: whisper it to somebody
+    std::optional<float> releaseAfter;   // --release-after: release our spirit S seconds after --attack-after fired
+                                         // (the R key's stand-in, for unattended runs)
+    std::optional<std::string> sayText;  // --say TEXT: say it once in the world (the box, unattended)
+    std::optional<std::string> yellText; // --yell TEXT: the same, shouted
+    std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT: whisper it to somebody
 
     bool online() const { return login.has_value(); }
     // The glue screens (screens.hpp): what a bare `openwow` shows. --map, --login and --bootstrap
