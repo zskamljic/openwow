@@ -93,7 +93,7 @@ int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args
         return 1;
     }
     if (auto written = fmt::writePng(*img, outPath); !written) {
-        std::println(stderr, "cannot write {}", outPath);
+        std::println(stderr, "{}", written.error());
         return 1;
     }
     std::println("{} -> {} ({}x{}, level {})", path, outPath, img->width, img->height, level);

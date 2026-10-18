@@ -91,6 +91,9 @@ RULES = [
     Rule("address-key", rx(r"reinterpret_cast<\s*(std::)?uintptr_t\s*>\s*\(\s*&"),
          "an object's address is not a stable identity (containers move their elements): give it an id "
          "(see T-0111)", dirs=("src",)),
+    Rule("discarded-from-chars", rx(r"^\s*std::from_chars\s*\("),
+         "the parsed value is thrown away, so a bad number looks like a good one: check .ec or assign it "
+         "(see T-0129)", dirs=("src", "tests"), on_strings=True),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")
@@ -244,6 +247,68 @@ def scan(path: Path) -> list[Finding]:
             out.append(Finding(r.name, rel, no, raw.strip()))
     if any(r.name == "ctor-return" for r in rules):
         out += ctor_findings(rel, lines)
+    out += structural_findings(rel, path, lines)
+    return out
+
+
+# The structural rules that cannot be one line each. `kLongFunction` is deliberately generous: it is a
+# ratchet against growth, not a style law (the previous review filed the long ones by hand, every time).
+kLongFunction = 120
+STRUCTURAL_WHY = (
+    ("long-function", f"a definition longer than {kLongFunction} lines: split it (see T-0129)"),
+    ("opcode-order", "opcodes.hpp is sorted by value, so a duplicate is a glance away"),
+    ("log-and-return", "one failure, one report: the caller logs the error it received"),
+)
+kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
+OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
+
+
+def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]:
+    out: list[Finding] = []
+    if rel.startswith(("src/", "tests/")):
+        for name, line, length, _ in functions(path):
+            if length > kLongFunction:
+                out.append(Finding("long-function", rel, line,
+                                   f"{name}: {length} lines (split it; see T-0129)"))
+    if rel == kOpcodeHeader:
+        # The header's own convention: ascending by value, so "is this one already in here?" is a glance.
+        last, lastLine = -1, 0
+        for no, raw in enumerate(lines, 1):
+            m = OPCODE_CONST.match(raw)
+            if not m:
+                continue
+            value = int(m.group(2), 0)
+            if value < last:
+                out.append(Finding("opcode-order", rel, no,
+                                   f"{m.group(1)} = {m.group(2)} sorts before line {lastLine}"))
+            last, lastLine = value, no
+    # A failure reported twice: the branch logs it and returns an unexpected for the same thing, and
+    # the caller logs the error it just received (src/formats/src/png.cpp).
+    in_block, code = False, []
+    for raw in lines:
+        stripped, _, in_block = strip_line(raw, in_block)
+        code.append(stripped)
+    i = 0
+    while i < len(code):
+        header = code[i].strip()
+        if not header.endswith("{") or not re.match(r"^(\}\s*)?(else\s+)?if\b", header):
+            i += 1
+            continue
+        depth, j, body = 0, i, []
+        while j < len(code):
+            depth += code[j].count("{") - code[j].count("}")
+            body.append(code[j])
+            if depth <= 0 and j > i:
+                break
+            j += 1
+        text = "\n".join(body)
+        # log::error is the duplicate (the caller reports the error it received); a log::warn that keeps
+        # the *detail* the bare error cannot carry is the pattern this leaves alone
+        # (src/vfs/src/filesystem.cpp's short read).
+        if "log::error(" in text and "return std::unexpected" in text:
+            out.append(Finding("log-and-return", rel, i + 1,
+                               "this branch logs and also returns the error: one report"))
+        i = j + 1
     return out
 
 
@@ -292,8 +357,9 @@ def check(findings: list[Finding]) -> int:
         allowed = base.get(key, 0)
         if n > allowed:
             failed = True
-            rule = RULES_BY_NAME[key[0]]
-            print(f"lint: {key[1]}: {n} '{key[0]}' (baseline {allowed}) - {rule.why}")
+            rule = RULES_BY_NAME.get(key[0])
+            why = rule.why if rule else next(w for n_, w in STRUCTURAL_WHY if n_ == key[0])
+            print(f"lint: {key[1]}: {n} '{key[0]}' (baseline {allowed}) - {why}")
             for f in by_key[key]:
                 print(f"    {f.path}:{f.line}: {f.text}")
     stale = [(k, v) for k, v in sorted(base.items()) if counts.get(k, 0) < v]
@@ -330,6 +396,24 @@ FUNC_START = re.compile(
     r"^(?:template\s*<.*>\s*)?(?:(?:static|inline|constexpr|\[\[nodiscard\]\])\s+)*"
     r"[\w:<>,*&\s]+?[\s*&](?P<name>~?[\w:]+)\s*\((?P<args>[^;{}]*)\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->\s*[^{]+)?\{\s*$")
 
+# A definition whose parameters wrap over several lines: the first line has the name and the opening
+# bracket but neither the closing bracket nor the brace. Joining the continuation lines makes the
+# length report see the functions we wrap the most (Hud::update was 98 lines and invisible).
+FUNC_HEAD = re.compile(r"^(?:template\s*<.*>\s*)?(?:(?:static|inline|constexpr|\[\[nodiscard\]\])\s+)*"
+                       r"[\w:<>,*&\s]+?[\s*&](?P<name>~?[\w:]+)\s*\([^;{}()]*$")
+kMaxSignatureLines = 12
+
+
+def join_signature(lines: list[str], i: int) -> tuple[str, int] | None:
+    """(definition text, line of its opening brace) at line `i`, or None if there is none."""
+    joined = lines[i]
+    while not (j := i) or "{" not in lines[j]:
+        i += 1
+        if i >= len(lines) or i - j >= kMaxSignatureLines:
+            return None
+        joined += " " + lines[i].strip()
+    return (joined, i) if FUNC_START.match(joined) else None
+
 
 def functions(path: Path):
     """Yields (name, first line, line count, normalised body) for definitions starting in column 0."""
@@ -337,10 +421,16 @@ def functions(path: Path):
     i = 0
     while i < len(lines):
         m = FUNC_START.match(lines[i])
+        brace = i
+        if not m and not lines[i].startswith((" ", "\t", "#", "//")):
+            joined = join_signature(lines, i)
+            if joined:
+                m = FUNC_START.match(joined[0])
+                brace = joined[1]
         if not m or lines[i].startswith((" ", "\t", "#", "//")) or m.group("name") in {"if", "for", "while", "switch"}:
             i += 1
             continue
-        depth, body, j = 0, [], i
+        depth, body, j = 0, [], brace
         in_block = False
         while j < len(lines):
             code, _, in_block = strip_line(lines[j], in_block)
@@ -363,6 +453,9 @@ def report(findings: list[Finding]) -> int:
         fs = per_rule.get(r.name, [])
         files = len({f.path for f in fs})
         print(f"- {r.name}: {len(fs)} in {files} file(s) - {r.why}")
+    for name, why in STRUCTURAL_WHY:
+        fs = per_rule.get(name, [])
+        print(f"- {name}: {len(fs)} in {len({f.path for f in fs})} file(s) - {why}")
     bodies: dict[str, list[tuple[str, str, int, int]]] = defaultdict(list)
     names: dict[str, list[str]] = defaultdict(list)
     longest = []

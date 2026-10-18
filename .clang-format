@@ -11,3 +11,4 @@ IndentCaseLabels: false
 NamespaceIndentation: None
 FixNamespaceComments: true
 IncludeBlocks: Preserve
+InsertNewlineAtEOF: true # clang-format does not add it by default, and POSIX text files end with one

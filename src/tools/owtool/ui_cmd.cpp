@@ -28,7 +28,11 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
             game = true;
         } else if (args[i] == "--debug" && i + 1 < args.size()) {
             const auto& value = args[++i];
-            std::from_chars(value.data(), value.data() + value.size(), debugLevel);
+            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), debugLevel);
+            if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) {
+                std::println(stderr, "--debug wants a number, got '{}'", value);
+                return 2;
+            }
         } else {
             std::println(stderr, "unknown option {}", args[i]);
             return 2;
