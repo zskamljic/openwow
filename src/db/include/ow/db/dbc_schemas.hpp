@@ -1951,8 +1951,8 @@ struct Spell {
     static constexpr std::uint32_t kSpeed = 188;      // float, yards/s (0 = instant)
     static constexpr std::uint32_t kModalNextSpell = 192;
     static constexpr std::uint32_t kStackAmount = 196;
-    static constexpr std::uint32_t kTotem0 = 200;       // 2 x item id
-    static constexpr std::uint32_t kReagent0 = 208;     // 8 x item id
+    static constexpr std::uint32_t kTotem0 = 200;        // 2 x item id
+    static constexpr std::uint32_t kReagent0 = 208;      // 8 x item id
     static constexpr std::uint32_t kReagentCount0 = 240; // 8 x count
     static constexpr std::uint32_t kEquippedItemClass = 272;
     static constexpr std::uint32_t kEquippedItemSubClassMask = 276;
@@ -1967,7 +1967,7 @@ struct Spell {
     static constexpr std::uint32_t kEffectImplicitTargetB0 = 356;
     static constexpr std::uint32_t kEffectRadiusIndex0 = 368; // SpellRadius.dbc
     static constexpr std::uint32_t kEffectApplyAuraName0 = 380;
-    static constexpr std::uint32_t kEffectAmplitude0 = 392; // ms
+    static constexpr std::uint32_t kEffectAmplitude0 = 392;     // ms
     static constexpr std::uint32_t kEffectMultipleValue0 = 404; // float
     static constexpr std::uint32_t kEffectChainTarget0 = 416;
     static constexpr std::uint32_t kEffectItemType0 = 428;

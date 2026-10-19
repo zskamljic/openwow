@@ -346,8 +346,8 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         CHECK(fireball->getUInt32(S::kCastingTimeIndex) == 16); // 1500 ms
         CHECK(fireball->getUInt32(S::kRangeIndex) == 35);
         CHECK(fireball->getFloat(S::kSpeed) == doctest::Approx(24.0f));
-        CHECK(fireball->getUInt32(S::kEffect0) == 2);         // school damage
-        CHECK(fireball->getUInt32(S::kEffect0 + 4) == 6);     // apply aura
+        CHECK(fireball->getUInt32(S::kEffect0) == 2);                  // school damage
+        CHECK(fireball->getUInt32(S::kEffect0 + 4) == 6);              // apply aura
         CHECK(fireball->getUInt32(S::kEffectApplyAuraName0 + 4) == 3); // periodic damage
         CHECK(fireball->getUInt32(S::kEffectAmplitude0 + 4) == 2000);
         CHECK(fireball->getUInt32(S::kSpellIconId) == 185);
