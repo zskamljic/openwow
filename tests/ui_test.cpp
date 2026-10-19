@@ -10,7 +10,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 
@@ -248,9 +250,19 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         CHECK(count(text, "\n") == 683);
         CHECK(count(text, "++ Loading file ") == 31);
         CHECK(registry.templateCount() == 71);
-        CHECK(registry.frames().size() == 580);
         CHECK(log.problemCount() == 0);
         CHECK(registry.findFrame("AccountLoginPasswordEdit") != nullptr);
+        // Every OnLoad runs, so the handlers create frames too - the drop-down menus alone make one
+        // Button and one FontString per entry. 580 was the number before the handlers ran (the
+        // original's XML-only count as we measured it in T-0041); 874 is ours with them. The original's
+        // *runtime* number is what should be pinned here, from GetNumFrames (0x0081BAB0) under Wine -
+        // see T-0146.
+        CHECK(registry.frames().size() == 874);
+        // A handler that ran twice would create its frames twice, and the count above hides that: the
+        // only names that repeat are the two the XML leaves unnamed.
+        std::set<std::string> names;
+        for (const auto& frame : registry.frames()) names.insert(frame->name());
+        CHECK(names.size() + 1 == registry.frames().size()); // only the two unnamed frames repeat
     }
     {
         ow::ui::FrameRegistry registry(ow::ui::kGameFrameTypes);
@@ -261,6 +273,7 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\FrameXML\\FrameXML.toc", log);
         CHECK(count(log.text(), "++ Loading file ") == 133);
         CHECK(registry.templateCount() == 311);
-        CHECK(registry.frames().size() == 4945);
+        // 4945 was the XML-only count; with the frame scripts running it is 4994 (T-0113, T-0146).
+        CHECK(registry.frames().size() == 4994);
     }
 }

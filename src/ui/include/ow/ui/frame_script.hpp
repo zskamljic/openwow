@@ -86,6 +86,8 @@ public:
         core::CVarRegistry* cvars = nullptr; ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
         std::string locale = "enUS";         ///< GetLocale
         float screenWidth = 1024.0f, screenHeight = 768.0f; ///< in UI units (768 high)
+        int pixelWidth = 1280, pixelHeight = 720; ///< the window's own size: GetScreenResolutions and
+                                                 ///< GetCurrentResolution answer in pixels, not UI units
         int expansion = 2;                   ///< the client's expansion: 2 = Wrath of the Lich King
     } environment;
 
