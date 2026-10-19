@@ -1,0 +1,106 @@
+#pragma once
+/// @file frame_script.hpp
+/// The Lua side of the frame tree (the client's FrameScript and CScriptObject, T-0113): a table per
+/// frame and region with the object at [0], per-type method tables, script handlers compiled the
+/// client's way and run with its `this`/`event`/`argN` globals. docs/re/ui.md "Frame scripts".
+
+#include "ow/ui/script_vm.hpp"
+#include "ow/ui/widget.hpp"
+
+#include <expected>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+struct lua_State;
+
+namespace ow::core {
+class CVarRegistry;
+}
+
+namespace ow::ui {
+
+class LoadLog;
+
+class FrameScript {
+public:
+    /// Installs the method tables in `vm`. Both must outlive the FrameScript; the Lua methods keep a
+    /// pointer to it, which is why it lives behind a unique_ptr and never moves.
+    [[nodiscard]] static std::unique_ptr<FrameScript> create(ScriptVm& vm, FrameRegistry& registry);
+    ~FrameScript();
+    FrameScript(const FrameScript&) = delete;
+    FrameScript& operator=(const FrameScript&) = delete;
+
+    [[nodiscard]] ScriptVm& vm() const noexcept { return m_vm; }
+    [[nodiscard]] FrameRegistry& registry() const noexcept { return m_registry; }
+    [[nodiscard]] lua_State* state() const noexcept { return m_vm.state(); }
+
+    /// The glue screens' global API (GlueXML: the realm list, the character screens, ...). The
+    /// in-game API is not there yet.
+    void registerGlueApi();
+
+    /// Creates the object's table if it has none yet and names it: the global `name` is set only
+    /// when it is still nil (orig: 0x00819880).
+    void bind(ScriptObject& object);
+    /// Pushes the object's table (creating it first).
+    void push(ScriptObject& object);
+    /// parent[key] = object (orig: the region's LoadXML 0x00488670).
+    void setParentKey(ScriptObject& object, std::string_view key);
+    /// The object behind the table at `index`, or nullptr when it is not one.
+    [[nodiscard]] static ScriptObject* toObject(lua_State* L, int index);
+
+    /// The argument list a frame of `frameType` compiles handler `script` with (the client's
+    /// GetScriptByName and its "return function(self,...) %s end" formats); nullopt when the type
+    /// has no such handler.
+    [[nodiscard]] static std::optional<std::string_view> handlerFormat(std::string_view frameType,
+                                                                      std::string_view script);
+    /// Compiles a handler's text into a function: the chunk "*:<script>" (orig: 0x008190C0). Returns
+    /// its registry reference, or the compile error.
+    std::expected<int, std::string> compileHandler(std::string_view script, std::string_view format,
+                                                   std::string_view code);
+    /// A registry reference to the global function `name`, or 0 when there is none.
+    int globalFunction(std::string_view name);
+
+    /// Runs `frame`'s handler `script` with the `nargs` values on top of the stack (popped either way),
+    /// as the client's FrameScript_RunScript (0x00819EA0): `this`, `event` (for OnEvent) and
+    /// `arg1`..`argN` are set as globals for the call and restored after it. False on a Lua error
+    /// (recorded in vm().errors()); true when the frame has no such handler.
+    bool run(Frame& frame, std::string_view script, int nargs = 0);
+    /// OnEvent for every frame that registered `event`, with the string arguments.
+    void fireEvent(std::string_view event, std::span<const std::string> args = {});
+
+    /// Creates a frame from Lua (CreateFrame): set by the XML loader, which knows how to apply
+    /// templates. Null until then.
+    std::function<Frame*(std::string_view type, std::string_view name, Frame* parent, std::string_view inherits)>
+        createFrameFromLua;
+
+    /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer.
+    Frame* focus = nullptr;
+
+    /// What the global API reports about the client around it. The host fills it in.
+    struct Environment {
+        core::CVarRegistry* cvars = nullptr; ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
+        std::string locale = "enUS";         ///< GetLocale
+        float screenWidth = 1024.0f, screenHeight = 768.0f; ///< in UI units (768 high)
+        int expansion = 2;                   ///< the client's expansion: 2 = Wrath of the Lich King
+    } environment;
+
+private:
+    /// CreateFrame and the other globals every UI has (orig table 0x00AF5848).
+    void registerFrameGlobals();
+    FrameScript(ScriptVm& vm, FrameRegistry& registry) : m_vm(vm), m_registry(registry) {}
+    void installMethods();
+
+    ScriptVm& m_vm;
+    FrameRegistry& m_registry;
+};
+
+/// IsObjectType: a frame is also a "Frame" (a CheckButton also a "Button", the model types a "Model"),
+/// a Texture or FontString also a "Region".
+[[nodiscard]] bool isObjectType(std::string_view type, std::string_view query);
+
+} // namespace ow::ui

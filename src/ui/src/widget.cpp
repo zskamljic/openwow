@@ -23,6 +23,42 @@ Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame
     return frame;
 }
 
+Region& FrameRegistry::createRegion(std::string_view type, std::string name, Frame& parent) {
+    auto& region = *m_regions.emplace_back(std::make_unique<Region>(std::string(type), std::move(name), &parent));
+    parent.addRegion(region);
+    return region;
+}
+
+void Frame::reparent(Frame* parent) {
+    if (this->parent() != nullptr) this->parent()->removeChild(*this);
+    setParent(parent);
+    if (parent != nullptr) parent->addChild(*this);
+}
+
+bool Frame::visible() const noexcept {
+    for (const Frame* f = this; f != nullptr; f = f->parent())
+        if (!f->shown) return false;
+    return true;
+}
+
+int Frame::script(std::string_view name) const {
+    const auto it = std::ranges::find_if(m_scripts, [&](const auto& s) { return core::iequals(s.first, name); });
+    return it == m_scripts.end() ? 0 : it->second;
+}
+
+void Frame::setScript(std::string_view name, int ref) {
+    const auto it = std::ranges::find_if(m_scripts, [&](const auto& s) { return core::iequals(s.first, name); });
+    if (it != m_scripts.end())
+        it->second = ref;
+    else
+        m_scripts.emplace_back(std::string(name), ref);
+}
+
+Region* Frame::part(std::string_view role) const {
+    const auto it = std::ranges::find_if(parts, [&](const auto& p) { return core::iequals(p.first, role); });
+    return it == parts.end() ? nullptr : it->second;
+}
+
 Frame* FrameRegistry::findFrame(std::string_view name) const {
     const auto it = m_named.find(name);
     return it == m_named.end() ? nullptr : it->second;

@@ -51,7 +51,10 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         const auto chars = ow::core::asChars(std::span<const std::uint8_t>(*data));
         return std::string(chars.begin(), chars.end());
     };
-    ow::ui::FrameXmlLoader loader(reader, registry, *vm, debugLevel);
+    // Declared after the registry and the VM it points into, so it goes first.
+    const auto script = ow::ui::FrameScript::create(*vm, registry);
+    if (!game) script->registerGlueApi();
+    ow::ui::FrameXmlLoader loader(reader, registry, *script, debugLevel);
     ow::ui::LoadLog log;
     const bool ok = loader.loadToc(args[0], log);
     std::print("{}", log.text());

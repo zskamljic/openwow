@@ -4,11 +4,12 @@
 /// frames, fonts, scripts and includes. See docs/re/ui.md for the original's flow.
 
 #include "ow/ui/load_log.hpp"
-#include "ow/ui/script_vm.hpp"
+#include "ow/ui/frame_script.hpp"
 #include "ow/ui/widget.hpp"
 
 #include <functional>
 #include <optional>
+#include <unordered_map>
 #include <string>
 #include <string_view>
 
@@ -21,7 +22,9 @@ class FrameXmlLoader {
 public:
     /// `debugLevel` is the client's FrameXML_Debug level: above 0, the log lists every file,
     /// template and frame; at 0 only units with errors appear.
-    FrameXmlLoader(FileReader reader, FrameRegistry& registry, ScriptVm& vm, int debugLevel = 0);
+    /// Frames get their Lua side through `script` (tables, handlers, OnLoad); it also learns from
+    /// the loader how to make frames for CreateFrame.
+    FrameXmlLoader(FileReader reader, FrameRegistry& registry, FrameScript& script, int debugLevel = 0);
 
     /// orig: 0x00814340. False when the TOC cannot be read.
     bool loadToc(std::string_view tocPath, LoadLog& log);
@@ -38,11 +41,21 @@ private:
     std::string_view inheritedParent(const XmlNode& node);
     void loadXml(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadChildren(Frame& frame, const XmlNode& node, LoadLog& log);
+    void loadAttributes(ScriptObject& object, const XmlNode& node);
+    void loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log);
+    Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type);
+    void loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& log);
+    void loadFrameAttributes(Frame& frame, const XmlNode& attributes);
+    /// A text attribute names a global string when one exists ("LOGIN" -> _G.LOGIN).
+    std::string globalText(const std::string& text);
 
     FileReader m_reader;
     FrameRegistry& m_registry;
-    ScriptVm& m_vm;
+    FrameScript& m_script;
     int m_debugLevel;
+    /// Handlers compiled from a node, shared by every frame that node (or a template) makes, as
+    /// the client caches them in the node (orig: 0x0048FEF0). Registry references.
+    std::unordered_map<const XmlNode*, int> m_compiled;
 };
 
 /// `dir\..\x` collapsed the way the client does before opening a file (orig: 0x00813EE0).

@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <map>
+#include <memory>
 #include <string>
 
 namespace {
@@ -21,6 +22,7 @@ struct UiFixture {
     std::map<std::string, std::string> files;
     ow::ui::FrameRegistry registry{ow::ui::kGlueFrameTypes};
     ow::ui::ScriptVm vm = *ow::ui::ScriptVm::create();
+    std::unique_ptr<ow::ui::FrameScript> script = ow::ui::FrameScript::create(vm, registry);
     ow::ui::LoadLog log;
 
     std::string load(std::string_view toc, int debugLevel = 1) {
@@ -28,7 +30,7 @@ struct UiFixture {
             const auto it = files.find(std::string(path));
             return it == files.end() ? std::nullopt : std::optional(it->second);
         };
-        ow::ui::FrameXmlLoader loader(reader, registry, vm, debugLevel);
+        ow::ui::FrameXmlLoader loader(reader, registry, *script, debugLevel);
         loader.loadToc(toc, log);
         return log.text();
     }
@@ -239,7 +241,9 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         auto vm = ow::ui::ScriptVm::create();
         REQUIRE(vm.has_value());
         ow::ui::LoadLog log;
-        ow::ui::FrameXmlLoader(reader, registry, *vm, 1).loadToc("Interface\\GlueXML\\GlueXML.toc", log);
+        const auto script = ow::ui::FrameScript::create(*vm, registry);
+        script->registerGlueApi();
+        ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\GlueXML\\GlueXML.toc", log);
         const auto text = log.text();
         CHECK(count(text, "\n") == 683);
         CHECK(count(text, "++ Loading file ") == 31);
@@ -253,7 +257,8 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         auto vm = ow::ui::ScriptVm::create();
         REQUIRE(vm.has_value());
         ow::ui::LoadLog log;
-        ow::ui::FrameXmlLoader(reader, registry, *vm, 1).loadToc("Interface\\FrameXML\\FrameXML.toc", log);
+        const auto script = ow::ui::FrameScript::create(*vm, registry);
+        ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\FrameXML\\FrameXML.toc", log);
         CHECK(count(log.text(), "++ Loading file ") == 133);
         CHECK(registry.templateCount() == 311);
         CHECK(registry.frames().size() == 4945);

@@ -6,7 +6,9 @@
 
 #include "ow_lua.h"
 
+#include <chrono>
 #include <cmath>
+#include <ctime>
 #include <numbers>
 
 namespace ow::ui {
@@ -93,12 +95,157 @@ void openCompat(lua_State* L) {
     lua_pop(L, 1);
 }
 
+// --- the base globals (orig table 0x00A443A8) ---------------------------------------------------
+
+// Where seterrorhandler keeps the function (the client: a registry reference at 0x00AF5770).
+constexpr const char* kErrorHandlerKey = "ow.errorhandler";
+
+int setglobal(lua_State* L) { // orig: 0x008168D0
+    const char* name = luaL_checkstring(L, 1);
+    lua_settop(L, 2);
+    lua_setfield(L, LUA_GLOBALSINDEX, name);
+    return 0;
+}
+
+int getglobal(lua_State* L) { // orig: 0x00816910; anything but a string or number gives nil
+    if (!lua_isstring(L, 1)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_getfield(L, LUA_GLOBALSINDEX, lua_tostring(L, 1));
+    return 1;
+}
+
+int seterrorhandler(lua_State* L) { // orig: 0x008173C0
+    if (lua_type(L, 1) != LUA_TFUNCTION) return luaL_error(L, "Usage: seterrorhandler(errfunc)");
+    lua_settop(L, 1);
+    lua_setfield(L, LUA_REGISTRYINDEX, kErrorHandlerKey);
+    return 0;
+}
+
+int geterrorhandler(lua_State* L) { // orig: 0x00817420
+    lua_getfield(L, LUA_REGISTRYINDEX, kErrorHandlerKey);
+    return 1;
+}
+
+// debugload, debuginfo, debugprint, debugdump, debugbreak, debughook and debugtimestamp are one
+// function in the client that does nothing (0x008E5250).
+int doNothing(lua_State*) { return 0; }
+
+// debugprofilestart/stop (0x00817350, 0x00817370): milliseconds since the last start.
+int debugprofilestart(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    lua_setfield(L, LUA_REGISTRYINDEX, "ow.profilestart");
+    return 0;
+}
+int debugprofilestop(lua_State* L) {
+    lua_getfield(L, LUA_REGISTRYINDEX, "ow.profilestart");
+    const double start = lua_tonumber(L, -1);
+    const double now = static_cast<double>(std::chrono::steady_clock::now().time_since_epoch().count());
+    using Period = std::chrono::steady_clock::period;
+    lua_pushnumber(L, (now - start) * 1000.0 * Period::num / Period::den);
+    return 1;
+}
+
+// scrub(...) (0x00817BF0): booleans, numbers and strings pass, anything else becomes nil.
+int scrub(lua_State* L) {
+    const int n = lua_gettop(L);
+    for (int i = 1; i <= n; ++i) {
+        const int t = lua_type(L, i);
+        if (t != LUA_TBOOLEAN && t != LUA_TNUMBER && t != LUA_TSTRING) {
+            lua_pushnil(L);
+            lua_replace(L, i);
+        }
+    }
+    return n;
+}
+
+// debugstack([start[, top[, bottom]]]): the traceback as a string. The client formats its own
+// (0x008178F0); this is Lua's, which has the same "file:line: in function" lines.
+int debugstack(lua_State* L) {
+    const auto level = luaL_optinteger(L, 1, 1);
+    lua_getfield(L, LUA_GLOBALSINDEX, "debug");
+    lua_getfield(L, -1, "traceback");
+    lua_pushliteral(L, "");
+    lua_pushinteger(L, level + 1); // not counting debugstack itself
+    lua_call(L, 2, 1);
+    return 1;
+}
+
+constexpr luaL_Reg kBaseGlobals[] = {
+    {"setglobal", setglobal},
+    {"getglobal", getglobal},
+    {"seterrorhandler", seterrorhandler},
+    {"geterrorhandler", geterrorhandler},
+    {"debugload", doNothing},
+    {"debuginfo", doNothing},
+    {"debugprint", doNothing},
+    {"debugdump", doNothing},
+    {"debugbreak", doNothing},
+    {"debughook", doNothing},
+    {"debugtimestamp", doNothing},
+    {"debuglocals", doNothing},
+    {"debugprofilestart", debugprofilestart},
+    {"debugprofilestop", debugprofilestop},
+    {"scrub", scrub},
+    {"debugstack", debugstack},
+};
+
+void openBaseGlobals(lua_State* L) {
+    for (const auto& fn : kBaseGlobals) {
+        lua_pushcfunction(L, fn.func);
+        lua_setfield(L, LUA_GLOBALSINDEX, fn.name);
+    }
+    // date, time and difftime: the client's own copies of os.date/os.time/os.difftime.
+    lua_getfield(L, LUA_GLOBALSINDEX, "os");
+    for (const char* name : {"date", "time", "difftime"}) {
+        lua_getfield(L, -1, name);
+        lua_setfield(L, LUA_GLOBALSINDEX, name);
+    }
+    lua_pop(L, 1);
+}
+
+// The message handler of every call (the client's securecall error handler 0x00819730): keep the
+// message, then give it to the Lua error handler, whose own failure is kept too.
+int onError(lua_State* L) {
+    auto* errors = static_cast<std::vector<std::string>*>(lua_touserdata(L, lua_upvalueindex(1)));
+    const char* message = lua_tostring(L, 1);
+    errors->emplace_back(message != nullptr ? message : "(error object is not a string)");
+    log::debug("ui: lua error: {}", errors->back());
+    lua_getfield(L, LUA_REGISTRYINDEX, kErrorHandlerKey);
+    if (lua_isfunction(L, -1)) {
+        lua_pushvalue(L, 1);
+        if (lua_pcall(L, 1, 0, 0) != 0) {
+            const char* inner = lua_tostring(L, -1);
+            errors->emplace_back(std::string("error handler: ") + (inner != nullptr ? inner : "?"));
+            lua_pop(L, 1);
+        }
+    } else {
+        lua_pop(L, 1);
+    }
+    lua_settop(L, 1);
+    return 1;
+}
+
 } // namespace
+
+bool ScriptVm::call(int nargs, int nresults) {
+    lua_State* L = m_state.get();
+    const int function = lua_gettop(L) - nargs;
+    lua_pushlightuserdata(L, &m_shared->errors);
+    lua_pushcclosure(L, onError, 1);
+    lua_insert(L, function);
+    const bool ok = lua_pcall(L, nargs, nresults, function) == 0;
+    if (!ok) lua_pop(L, 1); // the message; the handler already kept it
+    lua_remove(L, function);
+    return ok;
+}
 
 void ScriptVm::Closer::operator()(lua_State* L) const noexcept { lua_close(L); }
 
 std::expected<ScriptVm, std::string> ScriptVm::create() {
     ScriptVm vm;
+    vm.m_shared = std::make_unique<Shared>();
     vm.m_state.reset(luaL_newstate());
     lua_State* L = vm.m_state.get();
     if (L == nullptr) return std::unexpected("cannot create a Lua state (out of memory)");
@@ -107,6 +254,7 @@ std::expected<ScriptVm, std::string> ScriptVm::create() {
     ow_open_str_lib(L);
     ow_open_table_lib(L);
     ow_open_taint_lib(L);
+    openBaseGlobals(L);
     openCompat(L);
     return vm;
 }
@@ -115,11 +263,14 @@ bool ScriptVm::run(std::string_view code, std::string_view chunkName) {
     lua_State* L = m_state.get();
     const std::string name(chunkName);
     const auto scope = ow_taint_begin(L);
-    bool ok = luaL_loadbuffer(L, code.data(), code.size(), name.c_str()) == 0 && lua_pcall(L, 0, 0, 0) == 0;
-    if (!ok) {
+    bool ok = luaL_loadbuffer(L, code.data(), code.size(), name.c_str()) == 0;
+    if (ok) {
+        ok = call(0, 0);
+    } else {
+        // A compile error never reaches the Lua handler, as in the client: only the caller sees it.
         const char* message = lua_tostring(L, -1);
-        m_errors.emplace_back(message != nullptr ? message : "(error object is not a string)");
-        log::debug("ui: lua error: {}", m_errors.back());
+        m_shared->errors.emplace_back(message != nullptr ? message : "(error object is not a string)");
+        log::debug("ui: lua error: {}", m_shared->errors.back());
         lua_pop(L, 1);
     }
     ow_taint_end(L, scope);

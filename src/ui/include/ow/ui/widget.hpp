@@ -1,11 +1,13 @@
 #pragma once
 /// @file widget.hpp
 /// The frame tree and the registries the XML loader fills: frame types, virtual templates, named
-/// frames. Only structure for now - no layout, rendering or script handlers (T-0041 skeleton).
+/// frames, plus the script side every frame and region carries (FrameScript, T-0113). No layout or
+/// rendering yet (T-0114).
 
 #include "ow/core/strings.hpp"
 #include "ow/ui/xml.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <span>
 #include <string>
@@ -26,22 +28,82 @@ inline constexpr std::string_view kGlueFrameTypes[] = {"ModelFFX"};
 inline constexpr std::string_view kGameFrameTypes[] = {"WorldFrame",  "GameTooltip",  "Cooldown",    "Minimap",
                                                        "PlayerModel", "DressUpModel", "TabardModel", "QuestPOIFrame"};
 
-class Frame {
+class Frame;
+
+/// What Lua sees: a frame or a region (Texture, FontString). The client's CScriptObject: its Lua table
+/// holds a pointer back to it at [0] and is created on first use (orig: 0x00819880).
+class ScriptObject {
 public:
-    Frame(std::string type, std::string name, Frame* parent)
+    ScriptObject(std::string type, std::string name, Frame* parent)
         : m_type(std::move(type)), m_name(std::move(name)), m_parent(parent) {}
+    virtual ~ScriptObject() = default;
+    ScriptObject(const ScriptObject&) = delete;
+    ScriptObject& operator=(const ScriptObject&) = delete;
 
     [[nodiscard]] const std::string& type() const noexcept { return m_type; }
     [[nodiscard]] const std::string& name() const noexcept { return m_name; }
     [[nodiscard]] Frame* parent() const noexcept { return m_parent; }
-    [[nodiscard]] std::span<Frame* const> children() const noexcept { return m_children; }
-    void addChild(Frame& child) { m_children.push_back(&child); }
+    [[nodiscard]] virtual bool isFrame() const noexcept { return false; }
+
+    /// The Lua table's registry reference; 0 until FrameScript created it.
+    int luaRef = 0;
+    bool shown = true; ///< Show()/Hide(); `hidden="true"` at load
+    float alpha = 1.0f;
+
+protected:
+    void setParent(Frame* parent) noexcept { m_parent = parent; }
 
 private:
-    std::string m_type; ///< canonical type name ("Button")
+    std::string m_type; ///< canonical type name ("Button", "FontString")
     std::string m_name; ///< resolved ("$parent" substituted); empty when unnamed
     Frame* m_parent;
+};
+
+/// A Texture or FontString in a frame's <Layers> (or a button's NormalTexture, ButtonText, ...).
+/// Only what scripts see so far: the layout and drawing are T-0114.
+class Region : public ScriptObject {
+public:
+    using ScriptObject::ScriptObject;
+    std::string text;    ///< FontString:SetText
+    std::string texture; ///< Texture:SetTexture (a path), or empty
+};
+
+class Frame : public ScriptObject {
+public:
+    Frame(std::string type, std::string name, Frame* parent) : ScriptObject(std::move(type), std::move(name), parent) {}
+
+    [[nodiscard]] bool isFrame() const noexcept override { return true; }
+    [[nodiscard]] std::span<Frame* const> children() const noexcept { return m_children; }
+    [[nodiscard]] std::span<Region* const> regions() const noexcept { return m_regions; }
+    void addChild(Frame& child) { m_children.push_back(&child); }
+    void removeChild(Frame& child) { std::erase(m_children, &child); }
+    void addRegion(Region& region) { m_regions.push_back(&region); }
+    /// SetParent: moves the frame under `parent` (or to the top level).
+    void reparent(Frame* parent);
+
+    /// Shown here and in every ancestor (the client's IsVisible).
+    [[nodiscard]] bool visible() const noexcept;
+
+    /// Script handlers by name ("OnLoad"): Lua registry references, 0 = none.
+    [[nodiscard]] int script(std::string_view name) const;
+    void setScript(std::string_view name, int ref);
+    [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
+
+    std::vector<std::string> events; ///< RegisterEvent, in registration order
+    int id = 0;
+    int attributes = 0; ///< registry reference of the SetAttribute table; 0 = none yet
+    bool enabled = true;  ///< buttons, edit boxes: Enable/Disable
+    std::string text;     ///< buttons and edit boxes: SetText (their own FontString is T-0114)
+    float minValue = 0, maxValue = 0, value = 0; ///< sliders, status bars
+    /// The regions a button, slider or status bar keeps by role ("NormalTexture", "ButtonText",
+    /// "ThumbTexture", ...), as the XML element named them. Non-owning: the registry owns regions.
+    std::vector<std::pair<std::string, Region*>> parts;
+    [[nodiscard]] Region* part(std::string_view role) const;
+
+private:
     std::vector<Frame*> m_children;
+    std::vector<Region*> m_regions;
+    std::vector<std::pair<std::string, int>> m_scripts;
 };
 
 /// A `virtual="true"` node, kept for `inherits`.
@@ -61,6 +123,10 @@ public:
     [[nodiscard]] Frame* findFrame(std::string_view name) const;
     [[nodiscard]] std::span<const std::unique_ptr<Frame>> frames() const noexcept { return m_frames; }
 
+    /// A Texture or FontString owned by `parent`.
+    Region& createRegion(std::string_view type, std::string name, Frame& parent);
+    [[nodiscard]] std::span<const std::unique_ptr<Region>> regions() const noexcept { return m_regions; }
+
     /// False when a template of that name exists already.
     bool addTemplate(std::string_view name, const XmlNode& node);
     [[nodiscard]] Template* findTemplate(std::string_view name);
@@ -75,6 +141,7 @@ private:
 
     std::vector<std::string_view> m_types;
     std::vector<std::unique_ptr<Frame>> m_frames;
+    std::vector<std::unique_ptr<Region>> m_regions;
     NameMap<Frame*> m_named;
     NameMap<Template> m_templates;
     std::vector<std::unique_ptr<XmlNode>> m_documents;

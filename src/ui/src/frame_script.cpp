@@ -1,0 +1,305 @@
+/// @file frame_script.cpp
+/// Frame and region tables, script handlers and running them. The rules are the client's
+/// (docs/re/ui.md "Frame scripts"); the methods are in frame_methods.cpp, the glue API in glue_api.cpp.
+
+#include "ow/ui/frame_script.hpp"
+
+#include "ow/core/strings.hpp"
+
+#include "ow_lua.h"
+
+#include <algorithm>
+#include <format>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <string>
+#include <vector>
+
+namespace ow::ui {
+
+namespace {
+
+// A handler name and the function header its text is compiled into ("" = the default
+// "return function(self) %s end").
+struct Handler {
+    std::string_view name;
+    std::string_view format;
+};
+constexpr std::string_view kDefaultFormat = "return function(self) %s end";
+
+// CScriptObject (orig: 0x00816830).
+constexpr Handler kObjectHandlers[] = {{"OnEvent", "return function(self,event,...) %s end"}};
+// CSimpleFrame (orig: 0x0048E680).
+constexpr Handler kFrameHandlers[] = {
+    {"OnLoad", ""},
+    {"OnSizeChanged", "return function(self,w,h) %s end"},
+    {"OnUpdate", "return function(self,elapsed) %s end"},
+    {"OnShow", ""},
+    {"OnHide", ""},
+    {"OnEnter", "return function(self,motion) %s end"},
+    {"OnLeave", "return function(self,motion) %s end"},
+    {"OnMouseDown", "return function(self,button) %s end"},
+    {"OnMouseUp", "return function(self,button) %s end"},
+    {"OnMouseWheel", "return function(self,delta) %s end"},
+    {"OnDragStart", "return function(self,button) %s end"},
+    {"OnDragStop", ""},
+    {"OnReceiveDrag", ""},
+    {"OnChar", "return function(self,text) %s end"},
+    {"OnKeyDown", "return function(self,key) %s end"},
+    {"OnKeyUp", "return function(self,key) %s end"},
+    {"OnAttributeChanged", "return function(self,name,value) %s end"},
+    {"OnEnable", ""},
+    {"OnDisable", ""},
+};
+// Button and CheckButton (orig: 0x0096F200).
+constexpr Handler kButtonHandlers[] = {{"PreClick", "return function(self,button,down) %s end"},
+                                       {"OnClick", "return function(self,button,down) %s end"},
+                                       {"PostClick", "return function(self,button,down) %s end"},
+                                       {"OnDoubleClick", "return function(self,button) %s end"}};
+// EditBox (orig: 0x009628F0).
+constexpr Handler kEditBoxHandlers[] = {
+    {"OnEnterPressed", ""},
+    {"OnEscapePressed", ""},
+    {"OnSpacePressed", ""},
+    {"OnTabPressed", ""},
+    {"OnTextChanged", "return function(self, userInput) %s end"},
+    {"OnTextSet", ""},
+    {"OnCursorChanged", "return function(self,x,y,w,h) %s end"},
+    {"OnInputLanguageChanged", "return function(self,language) %s end"},
+    {"OnEditFocusGained", ""},
+    {"OnEditFocusLost", ""},
+    {"OnCharComposition", "return function(self,text) %s end"},
+};
+// Slider (0x0096BCA0) and StatusBar (0x00961630) have the same two.
+constexpr Handler kValueHandlers[] = {{"OnValueChanged", "return function(self,value) %s end"},
+                                      {"OnMinMaxChanged", "return function(self,min,max) %s end"}};
+// ScrollFrame (orig: 0x0096B0B0).
+constexpr Handler kScrollFrameHandlers[] = {{"OnHorizontalScroll", "return function(self,offset) %s end"},
+                                            {"OnVerticalScroll", "return function(self,offset) %s end"},
+                                            {"OnScrollRangeChanged", "return function(self,xrange,yrange) %s end"}};
+// ColorSelect (orig: 0x0096DC50).
+constexpr Handler kColorSelectHandlers[] = {{"OnColorSelect", "return function(self,r,g,b) %s end"}};
+// SimpleHTML and MessageFrame (orig: 0x00978610); ScrollingMessageFrame adds one (0x00969040).
+constexpr Handler kHyperlinkHandlers[] = {{"OnHyperlinkEnter", "return function(self,link,text) %s end"},
+                                          {"OnHyperlinkLeave", "return function(self,link,text) %s end"},
+                                          {"OnHyperlinkClick", "return function(self,link,text,button) %s end"}};
+constexpr Handler kScrollingMessageHandlers[] = {{"OnMessageScrollChanged", ""}};
+// GameTooltip (orig: 0x0061A280).
+constexpr Handler kTooltipHandlers[] = {
+    {"OnTooltipSetDefaultAnchor", ""}, {"OnTooltipCleared", ""},
+    {"OnTooltipAddMoney", "return function(self,cost,maxcost) %s end"},
+    {"OnTooltipSetUnit", ""},          {"OnTooltipSetItem", ""},
+    {"OnTooltipSetSpell", ""},         {"OnTooltipSetQuest", ""},
+    {"OnTooltipSetAchievement", ""},   {"OnTooltipSetEquipmentSet", ""},
+    {"OnTooltipSetFrameStack", ""},
+};
+// MovieFrame (orig: 0x0095DB80).
+constexpr Handler kMovieHandlers[] = {{"OnMovieFinished", ""},
+                                      {"OnMovieShowSubtitle", "return function(self,text) %s end"},
+                                      {"OnMovieHideSubtitle", ""}};
+// Model and the types built on it (orig: 0x0095F420, in five vtables).
+constexpr Handler kModelHandlers[] = {{"OnUpdateModel", ""}, {"OnAnimFinished", ""}};
+
+// The handlers a frame type adds to the Frame ones (its GetScriptByName override).
+std::span<const Handler> typeHandlers(std::string_view type) {
+    struct TypeHandlers {
+        std::string_view type;
+        std::span<const Handler> handlers;
+    };
+    static const TypeHandlers kTable[] = {
+        {"Button", kButtonHandlers},           {"CheckButton", kButtonHandlers},
+        {"EditBox", kEditBoxHandlers},         {"Slider", kValueHandlers},
+        {"StatusBar", kValueHandlers},         {"ScrollFrame", kScrollFrameHandlers},
+        {"ColorSelect", kColorSelectHandlers}, {"SimpleHTML", kHyperlinkHandlers},
+        {"MessageFrame", kHyperlinkHandlers},  {"ScrollingMessageFrame", kHyperlinkHandlers},
+        {"GameTooltip", kTooltipHandlers},     {"MovieFrame", kMovieHandlers},
+        {"Model", kModelHandlers},             {"ModelFFX", kModelHandlers},
+        {"PlayerModel", kModelHandlers},       {"DressUpModel", kModelHandlers},
+        {"TabardModel", kModelHandlers},
+    };
+    for (const auto& entry : kTable)
+        if (core::iequals(entry.type, type)) return entry.handlers;
+    return {};
+}
+
+std::optional<std::string_view> find(std::span<const Handler> handlers, std::string_view script) {
+    for (const auto& h : handlers)
+        if (core::iequals(h.name, script)) return h.format.empty() ? kDefaultFormat : h.format;
+    return std::nullopt;
+}
+
+void restoreGlobal(lua_State* L, const char* name, int savedIndex) {
+    lua_pushvalue(L, savedIndex);
+    lua_setfield(L, LUA_GLOBALSINDEX, name);
+}
+
+} // namespace
+
+bool isObjectType(std::string_view type, std::string_view query) {
+    if (core::iequals(type, query)) return true;
+    const auto is = [&](std::string_view t) { return core::iequals(type, t); };
+    if (is("Texture") || is("FontString")) return core::iequals(query, "Region");
+    if (core::iequals(query, "Frame")) return true; // every other object here is a frame
+    if (core::iequals(query, "Button")) return is("CheckButton");
+    if (core::iequals(query, "Model")) return is("ModelFFX") || is("PlayerModel") || is("DressUpModel") || is("TabardModel");
+    if (core::iequals(query, "PlayerModel")) return is("DressUpModel") || is("TabardModel");
+    return false;
+}
+
+std::unique_ptr<FrameScript> FrameScript::create(ScriptVm& vm, FrameRegistry& registry) {
+    std::unique_ptr<FrameScript> script(new FrameScript(vm, registry));
+    script->installMethods();
+    script->registerFrameGlobals();
+    return script;
+}
+
+FrameScript::~FrameScript() = default;
+
+void FrameScript::bind(ScriptObject& object) {
+    lua_State* L = state();
+    if (object.luaRef != 0) return;
+    lua_newtable(L);
+    lua_pushinteger(L, 0);
+    lua_pushlightuserdata(L, &object);
+    lua_rawset(L, -3);
+    lua_getfield(L, LUA_REGISTRYINDEX, std::format("ow.mt.{}", object.type()).c_str());
+    if (lua_istable(L, -1))
+        lua_setmetatable(L, -2);
+    else
+        lua_pop(L, 1);
+    if (!object.name().empty()) {
+        lua_getfield(L, LUA_GLOBALSINDEX, object.name().c_str());
+        const bool free = lua_isnil(L, -1);
+        lua_pop(L, 1);
+        if (free) {
+            lua_pushvalue(L, -1);
+            lua_setfield(L, LUA_GLOBALSINDEX, object.name().c_str());
+        }
+    }
+    object.luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+void FrameScript::push(ScriptObject& object) {
+    bind(object);
+    lua_rawgeti(state(), LUA_REGISTRYINDEX, object.luaRef);
+}
+
+void FrameScript::setParentKey(ScriptObject& object, std::string_view key) {
+    Frame* parent = object.parent();
+    if (parent == nullptr || key.empty()) return;
+    lua_State* L = state();
+    push(*parent);
+    lua_pushlstring(L, key.data(), key.size());
+    push(object);
+    lua_settable(L, -3);
+    lua_pop(L, 1);
+}
+
+ScriptObject* FrameScript::toObject(lua_State* L, int index) {
+    if (!lua_istable(L, index)) return nullptr;
+    lua_rawgeti(L, index, 0);
+    auto* object = static_cast<ScriptObject*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    return object;
+}
+
+std::optional<std::string_view> FrameScript::handlerFormat(std::string_view frameType, std::string_view script) {
+    if (auto f = find(typeHandlers(frameType), script)) return f;
+    if (core::iequals(frameType, "ScrollingMessageFrame"))
+        if (auto f = find(kScrollingMessageHandlers, script)) return f;
+    if (auto f = find(kFrameHandlers, script)) return f;
+    return find(kObjectHandlers, script);
+}
+
+std::expected<int, std::string> FrameScript::compileHandler(std::string_view script, std::string_view format,
+                                                            std::string_view code) {
+    lua_State* L = state();
+    std::string source(format);
+    if (const auto at = source.find("%s"); at != std::string::npos) source.replace(at, 2, code);
+    const std::string chunk = std::format("*:{}", script);
+    if (luaL_loadbuffer(L, source.data(), source.size(), chunk.c_str()) != 0) {
+        std::string message = lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "?";
+        lua_pop(L, 1);
+        return std::unexpected(std::move(message));
+    }
+    if (!m_vm.call(0, 1)) return std::unexpected(m_vm.errors().back());
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return std::unexpected(std::format("{}: not a function", chunk));
+    }
+    return luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+int FrameScript::globalFunction(std::string_view name) {
+    lua_State* L = state();
+    lua_getfield(L, LUA_GLOBALSINDEX, std::string(name).c_str());
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return 0;
+    }
+    return luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
+    lua_State* L = state();
+    const int function = frame.script(script);
+    if (function == 0) {
+        lua_pop(L, nargs);
+        return true;
+    }
+    const int first = lua_gettop(L) - nargs + 1;
+    const bool isEvent = core::iequals(script, "OnEvent") && nargs > 0;
+    lua_checkstack(L, 2 * nargs + 8);
+
+    // Save and set the globals: this, event, then arg1.. for the arguments after the event.
+    std::vector<std::string> argNames;
+    push(frame);
+    const int self = lua_gettop(L);
+    lua_getfield(L, LUA_GLOBALSINDEX, "this");
+    const int oldThis = lua_gettop(L);
+    lua_pushvalue(L, self);
+    lua_setfield(L, LUA_GLOBALSINDEX, "this");
+    int oldEvent = 0;
+    if (isEvent) {
+        lua_getfield(L, LUA_GLOBALSINDEX, "event");
+        oldEvent = lua_gettop(L);
+        lua_pushvalue(L, first);
+        lua_setfield(L, LUA_GLOBALSINDEX, "event");
+    }
+    const int oldArgs = lua_gettop(L) + 1;
+    for (int i = isEvent ? 1 : 0; i < nargs; ++i) {
+        argNames.push_back(std::format("arg{}", argNames.size() + 1));
+        lua_getfield(L, LUA_GLOBALSINDEX, argNames.back().c_str());
+        lua_pushvalue(L, first + i);
+        lua_setfield(L, LUA_GLOBALSINDEX, argNames.back().c_str());
+    }
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, function);
+    lua_pushvalue(L, self);
+    for (int i = 0; i < nargs; ++i) lua_pushvalue(L, first + i);
+    const auto scope = ow_taint_begin(L);
+    const bool ok = m_vm.call(nargs + 1, 0);
+    ow_taint_end(L, scope);
+
+    for (std::size_t i = argNames.size(); i-- > 0;)
+        restoreGlobal(L, argNames[i].c_str(), oldArgs + static_cast<int>(i));
+    if (isEvent) restoreGlobal(L, "event", oldEvent);
+    restoreGlobal(L, "this", oldThis);
+    lua_settop(L, first - 1);
+    return ok;
+}
+
+void FrameScript::fireEvent(std::string_view event, std::span<const std::string> args) {
+    lua_State* L = state();
+    for (const auto& frame : m_registry.frames()) {
+        const bool registered =
+            std::ranges::any_of(frame->events, [&](const std::string& e) { return core::iequals(e, event); });
+        if (!registered) continue;
+        lua_pushlstring(L, event.data(), event.size());
+        for (const auto& a : args) lua_pushlstring(L, a.data(), a.size());
+        run(*frame, "OnEvent", static_cast<int>(args.size()) + 1);
+    }
+}
+
+} // namespace ow::ui

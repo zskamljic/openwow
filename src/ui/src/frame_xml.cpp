@@ -6,6 +6,9 @@
 #include "ow/core/strings.hpp"
 #include "ow/ui/toc.hpp"
 
+#include "ow_lua.h"
+
+#include <cstdlib>
 #include <format>
 #include <utility>
 
@@ -63,8 +66,19 @@ std::string siblingPath(std::string_view base, std::string_view file) {
     return std::string(base.substr(0, slash + 1)) + std::string(file);
 }
 
-FrameXmlLoader::FrameXmlLoader(FileReader reader, FrameRegistry& registry, ScriptVm& vm, int debugLevel)
-    : m_reader(std::move(reader)), m_registry(registry), m_vm(vm), m_debugLevel(debugLevel) {}
+FrameXmlLoader::FrameXmlLoader(FileReader reader, FrameRegistry& registry, FrameScript& script, int debugLevel)
+    : m_reader(std::move(reader)), m_registry(registry), m_script(script), m_debugLevel(debugLevel) {
+    // CreateFrame(type, name, parent, inherits) builds the element the XML would have had.
+    m_script.createFrameFromLua = [this](std::string_view type, std::string_view name, Frame* parent,
+                                         std::string_view inherits) -> Frame* {
+        XmlNode node;
+        node.name = std::string(type);
+        if (!name.empty()) node.attributes.emplace_back("name", std::string(name));
+        if (!inherits.empty()) node.attributes.emplace_back("inherits", std::string(inherits));
+        LoadLog ignored; // the client's CreateFrame reports to the Lua caller, not to a load log
+        return createFrame(m_registry.keep(std::move(node)), parent, ignored);
+    };
+}
 
 bool FrameXmlLoader::loadToc(std::string_view tocPath, LoadLog& log) {
     const auto text = m_reader(tocPath);
@@ -86,7 +100,7 @@ bool FrameXmlLoader::runLua(std::string_view rawPath, LoadLog& log) {
         log.error(std::format("Error loading {}", path));
         return false;
     }
-    if (!m_vm.run(*code, std::format("@{}", path))) log.error(m_vm.errors().back());
+    if (!m_script.vm().run(*code, std::format("@{}", path))) log.error(m_script.vm().errors().back());
     return true;
 }
 
@@ -120,7 +134,7 @@ void FrameXmlLoader::loadTopLevel(const XmlNode& element, std::string_view path,
             log.error("Element 'Include' without file attribute");
     } else if (element.is("Script")) {
         if (const auto* file = element.attribute("file")) runLua(siblingPath(path, *file), log);
-        if (!element.text.empty()) m_vm.run(element.text, std::format("{}:<Scripts>", path));
+        if (!element.text.empty()) m_script.vm().run(element.text, std::format("{}:<Scripts>", path));
     } else if (element.is("Font")) {
         // Fonts are T-0041 follow-up work; the client only checks the name here.
         if (nonEmpty(element.attribute("name")) == nullptr) log.warning("Unnamed font node at top level");
@@ -180,20 +194,40 @@ Frame* FrameXmlLoader::createFrame(const XmlNode& node, Frame* parent, LoadLog& 
     }
     Frame& frame =
         m_registry.createFrame(type, rawName != nullptr ? resolveParentName(*rawName, parent) : std::string{}, parent);
+    m_script.bind(frame); // the global name exists before the frame loads (orig: 0x00819880)
     loadXml(frame, node, log);
     loadChildren(frame, node, log);
+    m_script.run(frame, "OnLoad"); // after the children's (orig: CSimpleFrame_PostLoadXML 0x00490410)
     return &frame;
 }
 
-// CSimpleFrame::LoadXML (orig: 0x004932C0): the templates first, in order, then the node itself.
-// Of the node's own content only what creates frames is handled so far: a ScrollFrame's scroll
-// child (orig: 0x0096B920), which is created here, before any <Frames> child.
+// CSimpleFrame::LoadXML (orig: 0x004932C0): the templates first, in order, then the node itself:
+// its attributes, then its elements in document order. A ScrollFrame's scroll child (orig:
+// 0x0096B920) is created here, before any <Frames> child.
 void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     forEachInherited(node, [&](std::string_view name) {
         if (withTemplate(m_registry, name, [&](const XmlNode& base) { loadXml(frame, base, log); })) return;
         log.warning(m_registry.findTemplate(name) == nullptr ? std::format("Couldn't find inherited node: {}", name)
                                                              : std::format("Recursively inherited node: {}", name));
     });
+    loadAttributes(frame, node);
+    if (const auto* id = node.attribute("id")) frame.id = std::atoi(id->c_str());
+    if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = globalText(*text);
+    for (const auto& element : node.children) {
+        if (element.is("Layers")) {
+            loadLayers(frame, element, log);
+        } else if (element.is("Scripts")) {
+            loadScripts(frame, element, log);
+        } else if (element.is("Attributes")) {
+            loadFrameAttributes(frame, element);
+        } else if (element.is("NormalTexture") || element.is("PushedTexture") || element.is("DisabledTexture") ||
+                   element.is("HighlightTexture") || element.is("CheckedTexture") ||
+                   element.is("DisabledCheckedTexture") || element.is("ThumbTexture") || element.is("BarTexture")) {
+            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture"));
+        } else if (element.is("ButtonText") || element.is("FontString")) {
+            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString"));
+        }
+    }
     if (frame.type() != "ScrollFrame") return;
     if (const XmlNode* scrollChild = node.child("ScrollChild")) {
         if (scrollChild->children.empty()) {
@@ -202,6 +236,110 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         } else {
             createFrame(scrollChild->children.front(), &frame, log);
         }
+    }
+}
+
+// What frames and regions share (CScriptRegion's LoadXML, orig: 0x00488670): parentKey, hidden.
+void FrameXmlLoader::loadAttributes(ScriptObject& object, const XmlNode& node) {
+    if (const auto* key = nonEmpty(node.attribute("parentKey"))) m_script.setParentKey(object, *key);
+    if (const auto* hidden = node.attribute("hidden")) object.shown = !xmlTrue(hidden);
+}
+
+std::string FrameXmlLoader::globalText(const std::string& text) {
+    lua_State* L = m_script.state();
+    lua_getfield(L, LUA_GLOBALSINDEX, text.c_str());
+    std::string out = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : text;
+    lua_pop(L, 1);
+    return out;
+}
+
+void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log) {
+    for (const auto& layer : layers.children) {
+        if (!layer.is("Layer")) continue;
+        for (const auto& region : layer.children) {
+            if (region.is("Texture"))
+                loadRegion(frame, region, "Texture");
+            else if (region.is("FontString"))
+                loadRegion(frame, region, "FontString");
+            else
+                log.warning(std::format("Frame {}: Unknown layer element {}",
+                                        frame.name().empty() ? "<unnamed>" : frame.name(), region.name));
+        }
+    }
+}
+
+// A region: named like a frame ($parent), with its template's and its own attributes. Its layout
+// and look are T-0114's; what scripts read (the name, the text, shown) is kept.
+Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type) {
+    const std::string* rawName = nonEmpty(node.attribute("name"));
+    Region& region =
+        m_registry.createRegion(type, rawName != nullptr ? resolveParentName(*rawName, &frame) : std::string{}, frame);
+    m_script.bind(region);
+    const auto apply = [&](const XmlNode& n) {
+        loadAttributes(region, n);
+        if (const auto* text = nonEmpty(n.attribute("text"))) region.text = globalText(*text);
+        if (const auto* file = nonEmpty(n.attribute("file"))) region.texture = *file;
+    };
+    forEachInherited(node, [&](std::string_view name) { withTemplate(m_registry, name, apply); });
+    apply(node);
+    return region;
+}
+
+// <Attributes><Attribute name= type= value=/></Attributes>: stored as SetAttribute would.
+void FrameXmlLoader::loadFrameAttributes(Frame& frame, const XmlNode& attributes) {
+    lua_State* L = m_script.state();
+    for (const auto& a : attributes.children) {
+        const auto* name = nonEmpty(a.attribute("name"));
+        if (!a.is("Attribute") || name == nullptr) continue;
+        const auto* type = a.attribute("type");
+        const auto* value = a.attribute("value");
+        m_script.push(frame);
+        lua_getfield(L, -1, "SetAttribute");
+        lua_insert(L, -2);
+        lua_pushstring(L, name->c_str());
+        const std::string kind = type != nullptr ? *type : "string";
+        if (core::iequals(kind, "nil") || value == nullptr)
+            lua_pushnil(L);
+        else if (core::iequals(kind, "number"))
+            lua_pushnumber(L, std::strtod(value->c_str(), nullptr));
+        else if (core::iequals(kind, "boolean"))
+            lua_pushboolean(L, xmlTrue(value));
+        else
+            lua_pushstring(L, value->c_str());
+        m_script.vm().call(3, 0);
+    }
+}
+
+// <Scripts> (orig: 0x0048FEF0): each element names a handler of the frame's type. Its text is
+// compiled once per node, as "return function(self,...) <text> end" in a chunk "*:<name>"; a
+// `function` attribute names a global function instead; an element with neither clears the
+// handler a template set.
+void FrameXmlLoader::loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& log) {
+    const std::string_view frameName = frame.name().empty() ? std::string_view{"<unnamed>"} : frame.name();
+    for (const auto& element : scripts.children) {
+        const auto format = FrameScript::handlerFormat(frame.type(), element.name);
+        if (!format) {
+            log.warning(std::format("Frame {}: Unknown script element {}", frameName, element.name));
+            continue;
+        }
+        if (const auto* function = nonEmpty(element.attribute("function"))) {
+            const int ref = m_script.globalFunction(*function);
+            if (ref == 0) log.warning(std::format("Frame {}: Unknown function {} in element {}", frameName, *function, element.name));
+            frame.setScript(element.name, ref);
+            continue;
+        }
+        int ref = 0;
+        if (const auto cached = m_compiled.find(&element); cached != m_compiled.end()) {
+            ref = cached->second;
+        } else if (!element.text.empty()) {
+            auto compiled = m_script.compileHandler(element.name, *format, element.text);
+            if (compiled)
+                ref = *compiled;
+            else
+                log.error(compiled.error());
+            m_compiled.emplace(&element, ref);
+        }
+        frame.setScript(element.name, ref);
     }
 }
 
