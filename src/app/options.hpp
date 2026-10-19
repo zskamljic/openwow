@@ -21,6 +21,7 @@ namespace ow::app {
 struct Options {
     gx::RendererOptions renderer;
     std::optional<std::uint64_t> maxFrames;
+    std::uint64_t shotEvery = 0; // --shot-every N: also a numbered screenshot every N frames (<screenshot>-NNNNN.ppm)
     std::string screenshot, mapName, clientDir;
     world::Camera camera;
     int width = 1280, height = 720, radius = 1;

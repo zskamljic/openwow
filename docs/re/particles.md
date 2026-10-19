@@ -52,7 +52,7 @@ The instance setup remaps the file's flags into the emitter's runtime flags `[0x
 | 0x80 (sphere) | 0x1000 | a particle dies when it crosses the emitter plane |
 | 0x100 (sphere) | 0x8000 | sphere velocity straight up instead of outward |
 | 0x200 | 0x10000 | random spin direction |
-| 0x400 | 0x20000 | (passed to `0x00978D00`; not decoded) |
+| 0x400 | 0x20000 | the tail is no longer than the particle's age: `length = min(tailLength, age)` (`0x0097BE80`; set through `0x00978D00`) |
 | 0x800 | 0x2000 | spread spawn positions along the emitter's motion this frame |
 | 0x1000 | 0x4000 | quad corners through a fixed matrix instead of a view billboard (not decoded) |
 | 0x2000 | 0x40000 | `0x00979740` after spawning (not decoded) |
@@ -120,4 +120,6 @@ distanceFactor = clamp(1 − (cameraDistance − 50) * 0.02, 0.25, 1)   unless r
   `0x00978C70`); UV = (col, row) / (columns, rows) plus the corner.
 - **Head quad** (runtime 0x4): a view-space billboard of half-size `size` around the particle, rotated by the
   spin angle. **Tail quad** (runtime 0x8): from the particle back along −velocity (view space), length
-  `tailLength`-scaled, width `size`.
+  `tailLength` × velocity (so `tailLength` is in seconds), width `size`. With runtime 0x20000 the length
+  is `min(tailLength, age)`: Spells\Fire_Precast_Hand's converging sparks (tail 5.45 s) would otherwise be
+  nine-yard streaks.

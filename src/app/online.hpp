@@ -4,6 +4,8 @@
 // load, what our character looks like, and keeping a world unit for every unit and player the
 // object manager knows about.
 
+#include "spell_visuals.hpp"
+
 #include "ow/app/look.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/session.hpp"
@@ -49,13 +51,18 @@ class Scene;
 // move) are left out for T-0061.
 class ObjectPresenter {
 public:
-    explicit ObjectPresenter(const db::Database& db) : m_looks(db) {}
+    explicit ObjectPresenter(const db::Database& db) : m_looks(db), m_spells(db) {}
     // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
     // something animate their swings; the server never sends those animations.
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
               const client::AttackTargets& attacks = {});
     // The world was recreated (map change): every unit id is gone.
-    void clear() { m_shown.clear(); }
+    void clear() {
+        m_shown.clear();
+        m_spells.clear();
+    }
+    // The spells' kits and animations on the units shown here (and on our own; publishPlayer).
+    SpellVisuals& spells() { return m_spells; }
     std::size_t count() const { return m_shown.size(); }
     // The world unit drawing `guid`; 0 when it has none.
     std::uint32_t unitOf(std::uint64_t guid) const {
@@ -92,6 +99,7 @@ private:
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
     LookResolver m_looks;
+    SpellVisuals m_spells;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
 };
 

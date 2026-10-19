@@ -319,6 +319,20 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
     return id;
 }
 
+std::uint32_t World::addModel(const std::string& model) {
+    gx::Uploader uploader(m_device);
+    const auto id = m_m2s->addUnit(model, std::make_shared<ModelAppearance>(), uploader);
+    uploader.flush();
+    return id;
+}
+
+std::uint32_t World::attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model) {
+    gx::Uploader uploader(m_device);
+    const auto id = m_m2s->attachUnit(parent, attachmentId, model, std::make_shared<ModelAppearance>(), uploader);
+    uploader.flush();
+    return id;
+}
+
 void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale) {
     m_m2s->setUnitTransform(id, position, orientation, scale);
 }

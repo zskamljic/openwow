@@ -624,6 +624,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     m_rightClick.reset();
     m_attackPressed = 0;
     m_mouseOver = m_pressed ? 0 : unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+    if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead())
+        if (const auto* o = nearestAttackable(session)) setTarget(session, o->guid());
     SpellBar::Target spellTarget{m_target};
     if (const auto* o = m_target ? session.objects().find(m_target) : nullptr) {
         spellTarget.hostile = canAttack(*o, session);

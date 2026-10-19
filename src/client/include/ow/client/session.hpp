@@ -184,14 +184,16 @@ public:
     std::vector<CombatEvent> takeCombatEvents();
     // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
     // `targets` (CMSG_CAST_SPELL); it answers with SMSG_SPELL_START/GO, or SMSG_CAST_FAILED, which
-    // spells() and takeSpellEvents() report. As with melee, the checks (known, range, cooldown,
+    // spells() and spellEvents() report. As with melee, the checks (known, range, cooldown,
     // power) are the caller's; the server refuses what it does not like. Returns the cast count the
     // answers echo.
     std::uint8_t castSpell(std::uint32_t spellId, const net::SpellTargets& targets);
     // Stops our cast in progress (CMSG_CANCEL_CAST); nothing to do when we are not casting.
     void cancelCast();
     const SpellState& spells() const { return m_spells; }
-    std::vector<SpellEvent> takeSpellEvents() { return m_spells.takeEvents(); }
+    // What happened to casts during the last update(), oldest first. Every reader of the frame sees
+    // the same list (the HUD's cast bar and the visuals both need it); the next update() replaces it.
+    const std::vector<SpellEvent>& spellEvents() const { return m_spellEvents; }
     // Chat. `type` is a net::ChatType; `target` is the whisper's recipient name or the channel name
     // (both a plain name string, as the client sends), `languageId` a net::language value. The server
     // answers a refused or unknown language with a notification, which the HUD shows like any other.
@@ -326,6 +328,7 @@ private:
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
+    std::vector<SpellEvent> m_spellEvents; // the last update()'s
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;
     std::vector<std::string> m_channels;

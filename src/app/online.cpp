@@ -88,6 +88,10 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     if (o.u32(uf::UNIT_FIELD_HEALTH) == 0 && o.u32(uf::UNIT_FIELD_MAXHEALTH) != 0) {
         pose.animation = world::anim::kDeath;
         pose.loop = false;
+    } else if (const auto spell = m_spells.animationOf(o.guid(), now); spell && !e.moving && !attacking) {
+        // A spell's animation (the precast loop, the cast one-shot); moving and swinging win.
+        pose.animation = spell->first;
+        pose.loop = spell->second;
     } else if (swing(pose, o, shown, now, attacking)) {
         // the swing animation is one-shot and keeps the last frame until the next one
     } else if (e.moving) {
@@ -278,6 +282,16 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1, swing2);
     session.updateMover(moverState(*player));
     objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks());
+    // The spells' visuals once everyone is where they are this frame; then our own cast animation,
+    // which the controller plays from the next frame on.
+    const auto me = session.playerGuid();
+    objects.spells().update(session, *world,
+                            [&](std::uint64_t guid) { return guid == me ? scene.playerUnit() : objects.unitOf(guid); },
+                            session.now());
+    if (const auto spell = objects.spells().animationOf(me, session.now()))
+        player->setSpellAnimation(spell->first, spell->second);
+    else
+        player->setSpellAnimation(std::nullopt, true);
 }
 
 void logOnlineStatus(const client::Session& session, const ObjectPresenter& objects) {

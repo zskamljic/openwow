@@ -149,6 +149,12 @@ public:
     void setUnitGhost(std::uint32_t id, bool ghost);
     // nullopt for an unknown id.
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
+    // Spell effects (T-0126): a model on its own (a missile, a world effect), placed with
+    // setUnitTransform, or one hung on a unit's M2 attachment point (20 head, 21/22 the spell hands,
+    // ...). Both are units for everything else - animation, removal - and an attached one goes when
+    // its parent does. 0 when the model fails, or the parent's model has no such point.
+    std::uint32_t addModel(const std::string& model);
+    std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model);
 
     // Height of the ground (terrain or WMO floor) under world (x, y): the highest surface at most
     // `stepUp` yards above `position.z`. nullopt where nothing is loaded below.

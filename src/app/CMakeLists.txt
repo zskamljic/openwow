@@ -6,6 +6,6 @@ target_link_libraries(ow_app PUBLIC ow::core ow::db ow::net ow::object ow::world
 openwow_target_warnings(ow_app)
 
 add_executable(openwow main.cpp hud.cpp input.cpp online.cpp options.cpp preview.cpp scene.cpp screens.cpp
-    spell_bar.cpp)
+    spell_bar.cpp spell_visuals.cpp)
 target_link_libraries(openwow PRIVATE ow::app ow::core ow::gx ow::ui ow::vfs ow::db ow::world ow::client SDL3::SDL3)
 openwow_target_warnings(openwow)

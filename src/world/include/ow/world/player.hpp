@@ -120,6 +120,15 @@ public:
     // swing until you are close enough (SMSG_ATTACKSWING_NOTINRANGE), and the client keeps trying.
     void setCombatTarget(std::optional<glm::dvec3> position);
 
+    // A spell's animation (T-0126): the precast kit's loop while we cast, the cast kit's one-shot
+    // when it goes off (SpellVisualKit AnimId: 51 ReadySpellDirected, 53 SpellCastDirected, ...);
+    // nullopt when no spell has one for us. It plays while we stand; moving wins (the server stops
+    // the cast anyway) and so does a melee swing.
+    void setSpellAnimation(std::optional<std::uint16_t> animation, bool loop) {
+        m_spellAnimation = animation;
+        m_spellLoop = loop;
+    }
+
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
     bool rooted = false; // SMSG_FORCE_MOVE_ROOT: no walking or jumping
@@ -155,6 +164,7 @@ public:
     // The one-shots that play once and hold their last frame until something else starts.
     bool animationLoops() const {
         if (m_dead) return false; // lying there is the end of the death animation
+        if (m_spellAnimation && m_animation == *m_spellAnimation) return m_spellLoop;
         return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
     }
     // Any of the common set's melee swings (they are one-shots, and only the two we are playing
@@ -213,6 +223,8 @@ private:
     // Dead or a ghost: see setDead()/setGhost().
     bool m_dead = false, m_ghost = false;
     std::uint16_t m_animation = anim::kStand;
+    std::optional<std::uint16_t> m_spellAnimation; // setSpellAnimation
+    bool m_spellLoop = true;
     MoveState m_move;
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
     // seconds. `m_nextSwing` counts down to the next one; the two animations the caller picked

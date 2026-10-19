@@ -24,7 +24,7 @@ int usage() {
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--face DEG]\n"
-        "               [--cast-every S [--cast-slot 1..12]]\n"
+        "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--bootstrap]\n"
         "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
@@ -48,6 +48,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.renderer.glow = false;
     else if (a == "--frames")
         o.maxFrames = args.asUInt();
+    else if (a == "--shot-every") // with --screenshot: a numbered one every N frames as well
+        o.shotEvery = args.asUInt();
     else if (a == "--screenshot")
         o.screenshot = args.text();
     else if (a == "--size") {

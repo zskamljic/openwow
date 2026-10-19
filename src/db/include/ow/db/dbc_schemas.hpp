@@ -2219,6 +2219,37 @@ struct SpellVisual {
     static constexpr std::uint32_t kRecordSize = 128;
 
     static constexpr std::uint32_t kId = 0;
+    // orig: the reader FUN_008B93F0 reads 32 u32s. Kits are SpellVisualKit ids; the missile model a
+    // SpellVisualEffectName id. Names: wowdev, checked against what the client does with them
+    // (docs/re/spell-visuals.md).
+    static constexpr std::uint32_t kPrecastKit = 4;
+    static constexpr std::uint32_t kCastKit = 8;
+    static constexpr std::uint32_t kImpactKit = 12;
+    static constexpr std::uint32_t kStateKit = 16;
+    static constexpr std::uint32_t kStateDoneKit = 20;
+    static constexpr std::uint32_t kChannelKit = 24;
+    static constexpr std::uint32_t kHasMissile = 28;
+    static constexpr std::uint32_t kMissileModel = 32; // SpellVisualEffectName
+    static constexpr std::uint32_t kMissilePathType = 36;
+    static constexpr std::uint32_t kMissileDestinationAttachment = 40;
+    static constexpr std::uint32_t kMissileSound = 44;
+    static constexpr std::uint32_t kAnimEventSoundId = 48;
+    static constexpr std::uint32_t kFlags = 52;
+    static constexpr std::uint32_t kCasterImpactKit = 56;
+    static constexpr std::uint32_t kTargetImpactKit = 60;
+    static constexpr std::uint32_t kMissileAttachment = 64;
+    static constexpr std::uint32_t kMissileFollowGroundHeight = 68;
+    static constexpr std::uint32_t kMissileFollowGroundDropSpeed = 72;
+    static constexpr std::uint32_t kMissileFollowGroundApproach = 76;
+    static constexpr std::uint32_t kMissileFollowGroundFlags = 80;
+    static constexpr std::uint32_t kMissileMotion = 84;
+    static constexpr std::uint32_t kMissileTargetingKit = 88;
+    static constexpr std::uint32_t kInstantAreaKit = 92;
+    static constexpr std::uint32_t kImpactAreaKit = 96;
+    static constexpr std::uint32_t kPersistentAreaKit = 100;
+    static constexpr std::uint32_t kMissileCastOffset = 104;   // 3 x float
+    static constexpr std::uint32_t kMissileImpactOffset = 116; // 3 x float
+    static_assert(kMissileImpactOffset + 12 == kRecordSize, "the reader ends at the record's end");
 };
 
 /// SpellVisualEffectName.dbc — 3965 records, 7 fields, 28 bytes/record.
@@ -2229,6 +2260,13 @@ struct SpellVisualEffectName {
     static constexpr std::uint32_t kRecordSize = 28;
 
     static constexpr std::uint32_t kId = 0;
+    // The loader checks 7 columns and 28-byte rows. Model is an .mdx path (read as the .m2).
+    static constexpr std::uint32_t kName = 4;     // string
+    static constexpr std::uint32_t kFileName = 8; // string
+    static constexpr std::uint32_t kAreaEffectSize = 12;
+    static constexpr std::uint32_t kScale = 16;
+    static constexpr std::uint32_t kMinAllowedScale = 20;
+    static constexpr std::uint32_t kMaxAllowedScale = 24;
 };
 
 /// SpellVisualKit.dbc — 8663 records, 38 fields, 152 bytes/record.
@@ -2239,6 +2277,30 @@ struct SpellVisualKit {
     static constexpr std::uint32_t kRecordSize = 152;
 
     static constexpr std::uint32_t kId = 0;
+    // orig: the reader FUN_008B9120 (21 reads: 11 u32, 3, 3 u32, then four arrays of four, a u32).
+    // The effects are SpellVisualEffectName ids; the kit player FUN_00745230 hangs each on the M2
+    // attachment point noted (docs/re/spell-visuals.md).
+    static constexpr std::uint32_t kStartAnimId = 4; // AnimationData: played once first
+    static constexpr std::uint32_t kAnimId = 8;      // ... then this one
+    static constexpr std::uint32_t kHeadEffect = 12;      // attachment 20 (Head)
+    static constexpr std::uint32_t kChestEffect = 16;     // 34 (Chest)
+    static constexpr std::uint32_t kBaseEffect = 20;      // 19 (Base)
+    static constexpr std::uint32_t kLeftHandEffect = 24;  // 21 (SpellLeftHand)
+    static constexpr std::uint32_t kRightHandEffect = 28; // 22 (SpellRightHand)
+    static constexpr std::uint32_t kBreathEffect = 32;    // 17 (Breath)
+    static constexpr std::uint32_t kLeftWeaponEffect = 36;
+    static constexpr std::uint32_t kRightWeaponEffect = 40;
+    static constexpr std::uint32_t kSpecialEffect0 = 44; // 3 x: attachments 23, 24, 25 (Special1..3)
+    static constexpr std::uint32_t kWorldEffect = 56;    // placed in the world, not on the unit
+    static constexpr std::uint32_t kSoundId = 60;
+    static constexpr std::uint32_t kShakeId = 64;
+    static constexpr std::uint32_t kCharProc0 = 68;       // 4 x
+    static constexpr std::uint32_t kCharParamZero0 = 84;  // 4 x float
+    static constexpr std::uint32_t kCharParamOne0 = 100;  // 4 x float
+    static constexpr std::uint32_t kCharParamTwo0 = 116;  // 4 x float
+    static constexpr std::uint32_t kCharParamThree0 = 132; // 4 x float
+    static constexpr std::uint32_t kFlags = 148;
+    static_assert(kFlags + 4 == kRecordSize, "the reader ends at the record's end");
 };
 
 /// SpellVisualKitAreaModel.dbc — 15 records, 3 fields, 12 bytes/record.

@@ -368,7 +368,13 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     model->adopt(std::move(*m2), sequence, standLoaded);
 
     const std::span<const std::uint16_t> indices = skin->indices;
-    if (vertices->empty() || indices.empty()) return nullptr;
+    if (vertices->empty() || indices.empty()) {
+        // Nothing to draw but its particles: most spell effects (Spells\Fire_Precast_Hand.m2 has an
+        // empty skin). Kept without a mesh; drawPass binds buffers per batch, and there are none.
+        if (model->anim.particleEmitters.empty()) return nullptr;
+        slot = std::move(model);
+        return slot.get();
+    }
     auto mesh = gx::createMesh(m_device, uploader, std::span(*vertices), indices);
     if (!mesh) {
         log::error("m2: {}", mesh.error());

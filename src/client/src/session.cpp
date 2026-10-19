@@ -199,6 +199,7 @@ bool Session::update() {
     }
     m_stats.received += m_draining.size();
     m_draining.clear();
+    m_spellEvents = m_spells.takeEvents();
     checkLifeState(now());
 
     if (const auto t = now(); t - m_lastPing >= kPingIntervalMs) {

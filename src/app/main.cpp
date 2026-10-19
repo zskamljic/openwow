@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <chrono>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <vector>
@@ -332,7 +333,15 @@ int main(int argc, char** argv) {
         if (settled) ++frames;
         if (o.stats && settled && frames > 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
 
-        if (o.maxFrames && !o.screenshot.empty() && frames == *o.maxFrames) gpu.requestScreenshot(o.screenshot);
+        if (o.maxFrames && !o.screenshot.empty() && frames == *o.maxFrames) {
+            gpu.requestScreenshot(o.screenshot);
+        } else if (o.shotEvery && !o.screenshot.empty() && settled && frames % o.shotEvery == 0) {
+            // A series to watch something happen (a cast, a missile): out.ppm -> out-00120.ppm, ...
+            auto numbered = std::filesystem::path(o.screenshot);
+            numbered.replace_filename(std::format("{}-{:05}{}", numbered.stem().string(), frames,
+                                                  numbered.extension().string()));
+            gpu.requestScreenshot(numbered);
+        }
         std::expected<void, std::string> step;
         if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());

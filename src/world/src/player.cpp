@@ -232,7 +232,7 @@ void PlayerController::updateCombat(float dt) {
     if (m_swingHold > 0.0f) {
         m_animation = m_swingAnim;
     } else if (isAttackSwing(m_animation)) {
-        m_animation = anim::kStand; // back on our feet until the next swing
+        m_animation = m_spellAnimation.value_or(anim::kStand); // back on our feet until the next swing
     }
 }
 
@@ -340,7 +340,7 @@ void PlayerController::updateAnimation(float fwd, float side, bool moving, bool 
     } else if (m_animation == anim::kJumpEnd && m_stateTime < kLandingTime) {
         // landing
     } else {
-        m_animation = anim::kStand;
+        m_animation = m_spellAnimation.value_or(anim::kStand);
     }
 }
 

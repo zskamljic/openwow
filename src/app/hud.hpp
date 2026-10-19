@@ -76,8 +76,12 @@ public:
     // Starts attacking the nearest attackable unit from the code.
     void pressAttackNearest() { m_attackNearest = true; }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
-    // Presses action slot `slot` (0: the "1" key) from the code (--cast-every).
-    void pressSlot(std::size_t slot) { m_spellBar->pressSlot(slot); }
+    // Presses action slot `slot` (0: the "1" key) from the code (--cast-every). With nothing
+    // targeted it targets the nearest attackable unit first, as --attack-after does.
+    void pressSlot(std::size_t slot) {
+        m_spellBar->pressSlot(slot);
+        m_targetNearest = true;
+    }
 
     // Chat, for the app and for an automated run: opens the box, sends what is in it, or says the
     // text straight away. `script` is the text of a command line (already prefixed).
@@ -148,6 +152,7 @@ private:
     std::unique_ptr<ui::Draw2d> m_draw;
     std::unique_ptr<SpellBar> m_spellBar; // the action keys, cast bars, auras (T-0126)
     bool m_casting = false, m_cancelCastPressed = false; // Escape stops a cast before it clears the target
+    bool m_targetNearest = false;                         // pressSlot: something to cast at
     ui::Font m_body;
     Factions m_factions;
     TabTargeting m_tab;

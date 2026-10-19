@@ -25,6 +25,7 @@ constexpr std::uint32_t kModelSpace = 0x10;
 constexpr std::uint32_t kScaleWithModel = 0x20; // runtime 0x400: size x model scale [0x1EC]
 constexpr std::uint32_t kSphereUp = 0x100;      // sphere emitters only
 constexpr std::uint32_t kRandomSpinDir = 0x200; // runtime 0x10000
+constexpr std::uint32_t kTailToAge = 0x400;     // runtime 0x20000: the tail no longer than the particle's age
 constexpr std::uint32_t kNoEmission = 0x8000;
 constexpr std::uint32_t kRandomCell = 0x10000;
 constexpr std::uint32_t kHead = 0x20000;
@@ -390,7 +391,10 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
             emit({centre - ax - ay, centre + ax - ay, centre + ax + ay, centre - ax + ay}, look.headCell);
         }
         if ((e.flags & kTail) != 0) {
-            const glm::vec3 end = centre - velocityWorld(p->velocity) * e.tailLength;
+            // A young particle's tail: the client clamps the length to the age with runtime 0x20000
+            // (0x0097BE80), so it never reaches back past where the particle was born.
+            const float length = (e.flags & kTailToAge) != 0 ? std::min(e.tailLength, p->age) : e.tailLength;
+            const glm::vec3 end = centre - velocityWorld(p->velocity) * length;
             glm::vec3 side = glm::cross(end - centre, centre);
             if (const float len = glm::length(side); len > 1e-6f) {
                 side *= look.size.x / len;

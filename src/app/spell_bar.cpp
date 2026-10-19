@@ -185,7 +185,7 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
                        net::actionType(slot));
         m_pressed.reset();
     }
-    for (const auto& e : session.takeSpellEvents()) {
+    for (const auto& e : session.spellEvents()) {
         if (!e.ours) continue;
         const auto* info = m_book.find(e.spellId);
         switch (e.kind) {
