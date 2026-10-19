@@ -273,17 +273,11 @@ private:
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
-    void onInitialSpells(const net::WorldPacket& p, std::uint32_t now);
-    void onActionButtons(const net::WorldPacket& p, std::uint32_t now);
-    void onSpellStart(const net::WorldPacket& p, std::uint32_t now);
-    void onSpellGo(const net::WorldPacket& p, std::uint32_t now);
-    void onCastFailed(const net::WorldPacket& p, std::uint32_t now);
-    void onSpellFailure(const net::WorldPacket& p, std::uint32_t now);
-    void onSpellCooldown(const net::WorldPacket& p, std::uint32_t now);
-    void onCooldownEvent(const net::WorldPacket& p, std::uint32_t now);
+    // A spell packet SpellState takes as it is: `Parse` reads the payload, `Apply` (a SpellState member,
+    // with or without the clock) takes the result.
+    template <auto Parse, auto Apply> void onSpellPacket(const net::WorldPacket& p, std::uint32_t now);
     void onSpellDamage(const net::WorldPacket& p, std::uint32_t now);
     void onPeriodicLog(const net::WorldPacket& p, std::uint32_t now);
-    void onAuraUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
     void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);

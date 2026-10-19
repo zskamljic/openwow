@@ -23,7 +23,7 @@ void SpellState::actionButtons(const net::ActionButtons& buttons) {
         return;
     }
     m_actions = buttons.slots;
-    for (std::size_t i = 0; i < 12; ++i)
+    for (std::size_t i = 0; i < net::kSlotsPerBar; ++i) // the main bar
         if (m_actions[i] != 0)
             log::debug("spells: action slot {}: {:#x} {}", i + 1, net::actionType(m_actions[i]),
                        net::actionId(m_actions[i]));

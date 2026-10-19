@@ -1,9 +1,16 @@
 #include "ow/app/spellbook.hpp"
+#include "ow/core/bytes.hpp"
 #include "ow/db/database.hpp"
+#include "ow/ui/script_vm.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "test_env.hpp"
 
+#include "ow_luacpp.h"
+
 #include <doctest/doctest.h>
+
+#include <set>
+#include <string>
 
 using namespace ow::app;
 
@@ -12,14 +19,17 @@ TEST_CASE("spellbook: GlobalStrings lines, escapes, and what is not a string") {
                                       "QUOTED = \"say \\\"hi\\\"\\nnow\";\r\n"
                                       "-- a comment = \"no\"\n"
                                       "NUMBER = 5;\n"
+                                      "DECIMAL = \"\\124T\\65\\0663\\t|\";\n"
                                       "lower_case = \"kept\";\n"
                                       "BROKEN = \"no end\n");
     CHECK(s.at("SPELL_FAILED_OUT_OF_RANGE") == "Out of range");
     CHECK(s.at("QUOTED") == "say \"hi\"\nnow");
+    // Lua's decimal escapes, at most three digits: GlobalStrings writes `|` as \124 (texture links).
+    CHECK(s.at("DECIMAL") == "|TAB3\t|");
     CHECK(s.at("lower_case") == "kept");
     CHECK_FALSE(s.contains("NUMBER"));
     CHECK_FALSE(s.contains("BROKEN"));
-    CHECK(s.size() == 3);
+    CHECK(s.size() == 4);
 }
 
 TEST_CASE("spellbook: a mage's first spells out of the client's data" * doctest::skip(!ow::test::clientDir())) {
@@ -61,4 +71,39 @@ TEST_CASE("spellbook: a mage's first spells out of the client's data" * doctest:
     CHECK(book.castError(0x61) == "Out of range");
     CHECK(book.text("ERR_GENERIC_NO_TARGET") == "You have no target.");
     CHECK(book.text("NOT_A_KEY") == "NOT_A_KEY");
+}
+
+// The reader against a second implementation: the shipped GlobalStrings.lua run in Lua, as the client
+// runs it. Every string global the file sets must come out of parseGlobalStrings with the same bytes.
+TEST_CASE("spellbook: parseGlobalStrings reads the shipped file as Lua does" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto file = fs.read("Interface\\FrameXML\\GlobalStrings.lua");
+    REQUIRE(file);
+    const auto text = ow::core::asChars(*file);
+    const auto ours = parseGlobalStrings(text);
+
+    auto vm = ow::ui::ScriptVm::create();
+    REQUIRE(vm);
+    lua_State* L = vm->state();
+    std::set<std::string> before;
+    for (lua_pushnil(L); lua_next(L, LUA_GLOBALSINDEX) != 0; lua_pop(L, 1))
+        if (lua_type(L, -2) == LUA_TSTRING) before.emplace(lua_tostring(L, -2));
+    REQUIRE(vm->run(text, "@GlobalStrings.lua"));
+    std::size_t strings = 0, mismatches = 0;
+    for (lua_pushnil(L); lua_next(L, LUA_GLOBALSINDEX) != 0; lua_pop(L, 1)) {
+        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING || before.contains(lua_tostring(L, -2)))
+            continue;
+        ++strings;
+        std::size_t length = 0;
+        const char* value = lua_tolstring(L, -1, &length);
+        const auto it = ours.find(lua_tostring(L, -2));
+        if (it == ours.end() || it->second != std::string_view(value, length)) {
+            if (++mismatches <= 5) MESSAGE("differs: " << lua_tostring(L, -2));
+        }
+    }
+    MESSAGE(strings << " strings in GlobalStrings.lua");
+    CHECK(strings > 8000);
+    CHECK(mismatches == 0);
+    CHECK(ours.size() == strings);
 }

@@ -10,6 +10,7 @@
 // 2D layer does not draw yet, so slots and auras are labelled with the spell's name instead.
 
 #include "ow/app/spellbook.hpp"
+#include "ow/client/spells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -43,7 +44,7 @@ namespace ow::app {
 class SpellBar {
 public:
     // The keys of the first bar, in slot order.
-    static constexpr std::size_t kSlots = 12;
+    static constexpr std::size_t kSlots = net::kSlotsPerBar;
 
     SpellBar(const db::Database& db, const vfs::FileSystem& fs) : m_book(db, fs) {}
 
@@ -86,6 +87,11 @@ private:
     // ms of cooldown left on `spellId` (its own, its category's, the global one), and the whole of it.
     std::pair<std::uint32_t, std::uint32_t> cooldown(const client::Session& session, std::uint32_t spellId,
                                                      std::uint32_t now) const;
+    // What fits in a slot for this spell, cached: the name never changes, and the font is the HUD's one.
+    const std::string& label(const ui::Font& font, const SpellInfo& info) const;
+    // A unit's auras as lines from (x, y) down, left-aligned or (alignRight) ending at x.
+    void drawAuras(ui::Draw2d& draw, const ui::Font& font, const std::flat_map<std::uint8_t, client::Aura>& auras,
+                   float x, float y, bool alignRight) const;
 
     Spellbook m_book;
     std::optional<std::size_t> m_pressed;
@@ -113,6 +119,9 @@ private:
     };
     std::vector<Error> m_errors;
     std::uint32_t m_now = 0; // the clock of the last update(), for draw()
+    // draw()'s reusable storage, so a frame allocates nothing once the labels are known.
+    mutable std::unordered_map<std::uint32_t, std::string> m_labels;
+    mutable std::string m_line;
 };
 
 } // namespace ow::app

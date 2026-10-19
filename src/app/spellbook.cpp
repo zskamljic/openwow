@@ -30,6 +30,28 @@ SpellTarget targetOf(std::uint32_t implicitTarget) {
     }
 }
 
+// One Lua 5.1 escape after the backslash at `line[i]` (llex.c's read_string): the named ones, `\ddd`
+// in decimal (up to three digits; GlobalStrings writes `|` as `\124`), and any other character as
+// itself. Advances `i` to the escape's last character.
+char unescape(std::string_view line, std::size_t& i) {
+    const char e = line[++i];
+    switch (e) {
+    case 'a': return '\a';
+    case 'b': return '\b';
+    case 'f': return '\f';
+    case 'n': return '\n';
+    case 'r': return '\r';
+    case 't': return '\t';
+    case 'v': return '\v';
+    default: break;
+    }
+    if (e < '0' || e > '9') return e;
+    int value = e - '0';
+    for (int digits = 1; digits < 3 && i + 1 < line.size() && line[i + 1] >= '0' && line[i + 1] <= '9'; ++digits)
+        value = value * 10 + (line[++i] - '0');
+    return static_cast<char>(value); // Lua refuses > 255 ("escape sequence too large"); the file has none
+}
+
 } // namespace
 
 std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view lua) {
@@ -51,8 +73,7 @@ std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view
         for (std::size_t i = eq + 4; i < line.size(); ++i) {
             const char c = line[i];
             if (c == '\\' && i + 1 < line.size()) {
-                const char e = line[++i];
-                text += e == 'n' ? '\n' : e;
+                text += unescape(line, i);
             } else if (c == '"') {
                 closed = true;
                 break;

@@ -9,6 +9,10 @@
 #include "ow/net/update_object.hpp"
 
 #include <algorithm>
+#include <expected>
+#include <span>
+#include <string>
+#include <type_traits>
 
 namespace ow::client {
 
@@ -17,6 +21,11 @@ namespace opcode = net::opcode;
 namespace {
 
 constexpr std::uint32_t kPingIntervalMs = 30'000;
+
+// SMSG_AURA_UPDATE and _ALL share a reader; the opcode says whether the list replaces the unit's auras.
+template <bool All> std::expected<net::AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint8_t> payload) {
+    return net::parseAuraUpdate(payload, All);
+}
 
 // Which speed a speed-change opcode refers to, as a member pointer rather than an index:
 // `speedChange(op)` returns a `float MoveSpeeds::*` or nullopt. The field is then named at the
@@ -247,20 +256,21 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
                               SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
-        t.emplace(SMSG_INITIAL_SPELLS, &Session::onInitialSpells);
-        t.emplace(SMSG_ACTION_BUTTONS, &Session::onActionButtons);
-        t.emplace(SMSG_SPELL_START, &Session::onSpellStart);
-        t.emplace(SMSG_SPELL_GO, &Session::onSpellGo);
-        t.emplace(SMSG_CAST_FAILED, &Session::onCastFailed);
-        t.emplace(SMSG_SPELL_FAILURE, &Session::onSpellFailure);
-        t.emplace(SMSG_SPELL_FAILED_OTHER, &Session::onSpellFailure);
-        t.emplace(SMSG_SPELL_COOLDOWN, &Session::onSpellCooldown);
-        t.emplace(SMSG_COOLDOWN_EVENT, &Session::onCooldownEvent);
-        t.emplace(SMSG_CLEAR_COOLDOWN, &Session::onCooldownEvent);
+        // The spell packets SpellState takes as they are: parse, then hand over.
+        t.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
+        t.emplace(SMSG_ACTION_BUTTONS, &Session::onSpellPacket<net::parseActionButtons, &SpellState::actionButtons>);
+        t.emplace(SMSG_SPELL_START, &Session::onSpellPacket<net::parseSpellStart, &SpellState::spellStart>);
+        t.emplace(SMSG_SPELL_GO, &Session::onSpellPacket<net::parseSpellGo, &SpellState::spellGo>);
+        t.emplace(SMSG_CAST_FAILED, &Session::onSpellPacket<net::parseCastFailed, &SpellState::castFailed>);
+        for (const auto op : {SMSG_SPELL_FAILURE, SMSG_SPELL_FAILED_OTHER})
+            t.emplace(op, &Session::onSpellPacket<net::parseSpellFailure, &SpellState::spellFailure>);
+        t.emplace(SMSG_SPELL_COOLDOWN, &Session::onSpellPacket<net::parseSpellCooldown, &SpellState::spellCooldown>);
+        t.emplace(SMSG_COOLDOWN_EVENT, &Session::onSpellPacket<net::parseCooldownEvent, &SpellState::cooldownEvent>);
+        t.emplace(SMSG_CLEAR_COOLDOWN, &Session::onSpellPacket<net::parseCooldownEvent, &SpellState::clearCooldown>);
         t.emplace(SMSG_SPELLNONMELEEDAMAGELOG, &Session::onSpellDamage);
         t.emplace(SMSG_PERIODICAURALOG, &Session::onPeriodicLog);
-        t.emplace(SMSG_AURA_UPDATE, &Session::onAuraUpdate);
-        t.emplace(SMSG_AURA_UPDATE_ALL, &Session::onAuraUpdate);
+        t.emplace(SMSG_AURA_UPDATE, &Session::onSpellPacket<parseAuraUpdate<false>, &SpellState::auraUpdate>);
+        t.emplace(SMSG_AURA_UPDATE_ALL, &Session::onSpellPacket<parseAuraUpdate<true>, &SpellState::auraUpdate>);
         t.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
         t.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
         t.emplace(SMSG_NOTIFICATION, &Session::onNotification);
@@ -471,6 +481,15 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     log::debug("session: swing refused ({:#x})", p.opcode);
 }
 
+template <auto Parse, auto Apply> void Session::onSpellPacket(const net::WorldPacket& p, std::uint32_t now) {
+    auto parsed = Parse(p.payload);
+    if (!parsed) return parseError(p, "spell packet", parsed.error());
+    if constexpr (std::is_invocable_v<decltype(Apply), SpellState&, decltype(*parsed), std::uint32_t>)
+        (m_spells.*Apply)(*parsed, now);
+    else
+        (m_spells.*Apply)(*parsed);
+}
+
 std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& targets) {
     const auto count = m_spells.nextCastCount();
     send(opcode::CMSG_CAST_SPELL, net::buildCastSpell(count, spellId, targets));
@@ -482,57 +501,6 @@ void Session::cancelCast() {
     const auto* cast = m_spells.castOf(playerGuid());
     if (!cast) return;
     send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
-}
-
-void Session::onInitialSpells(const net::WorldPacket& p, std::uint32_t t) {
-    auto spells = net::parseInitialSpells(p.payload);
-    if (!spells) return parseError(p, "initial spells", spells.error());
-    m_spells.initialSpells(*spells, t);
-}
-
-void Session::onActionButtons(const net::WorldPacket& p, std::uint32_t) {
-    auto buttons = net::parseActionButtons(p.payload);
-    if (!buttons) return parseError(p, "action buttons", buttons.error());
-    m_spells.actionButtons(*buttons);
-}
-
-void Session::onSpellStart(const net::WorldPacket& p, std::uint32_t t) {
-    auto cast = net::parseSpellStart(p.payload);
-    if (!cast) return parseError(p, "spell start", cast.error());
-    m_spells.spellStart(*cast, t);
-}
-
-void Session::onSpellGo(const net::WorldPacket& p, std::uint32_t t) {
-    auto cast = net::parseSpellGo(p.payload);
-    if (!cast) return parseError(p, "spell go", cast.error());
-    m_spells.spellGo(*cast, t);
-}
-
-void Session::onCastFailed(const net::WorldPacket& p, std::uint32_t t) {
-    auto failed = net::parseCastFailed(p.payload);
-    if (!failed) return parseError(p, "cast failed", failed.error());
-    m_spells.castFailed(*failed, t);
-}
-
-void Session::onSpellFailure(const net::WorldPacket& p, std::uint32_t t) {
-    auto failure = net::parseSpellFailure(p.payload);
-    if (!failure) return parseError(p, "spell failure", failure.error());
-    m_spells.spellFailure(*failure, t);
-}
-
-void Session::onSpellCooldown(const net::WorldPacket& p, std::uint32_t t) {
-    auto cooldown = net::parseSpellCooldown(p.payload);
-    if (!cooldown) return parseError(p, "spell cooldown", cooldown.error());
-    m_spells.spellCooldown(*cooldown, t);
-}
-
-void Session::onCooldownEvent(const net::WorldPacket& p, std::uint32_t t) {
-    auto event = net::parseCooldownEvent(p.payload);
-    if (!event) return parseError(p, "cooldown event", event.error());
-    if (p.opcode == opcode::SMSG_CLEAR_COOLDOWN)
-        m_spells.clearCooldown(*event);
-    else
-        m_spells.cooldownEvent(*event, t);
 }
 
 void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t t) {
@@ -548,6 +516,7 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t t) {
     auto log = net::parsePeriodicLog(p.payload);
     if (!log) return parseError(p, "periodic aura log", log.error());
     for (const auto& tick : log->ticks) {
+        if (!tick.damage() && !tick.heal()) continue; // power gains are not combat text yet
         CombatEvent e{log->caster, log->target, tick.amount, 0, tick.crit, t};
         e.spellId = log->spellId;
         e.school = tick.schoolMask;
@@ -555,12 +524,6 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t t) {
         e.heal = tick.heal();
         m_combatEvents.push_back(e);
     }
-}
-
-void Session::onAuraUpdate(const net::WorldPacket& p, std::uint32_t t) {
-    auto update = net::parseAuraUpdate(p.payload, p.opcode == opcode::SMSG_AURA_UPDATE_ALL);
-    if (!update) return parseError(p, "aura update", update.error());
-    m_spells.auraUpdate(*update, t);
 }
 
 void Session::say(const std::string& text, net::ChatType type, std::uint32_t languageId) {

@@ -146,6 +146,8 @@ struct InitialSpells {
 // low 24 bits and its type in the top byte; type 0 is a spell. State 2 clears the bars and carries no
 // slots.
 inline constexpr std::size_t kActionButtons = 144;
+// One bar of them: slots 0..11 are the main bar (ACTIONBUTTON1..12), the rest the other bars and pages.
+inline constexpr std::size_t kSlotsPerBar = 12;
 struct ActionButtons {
     std::uint8_t state = 0;
     std::array<std::uint32_t, kActionButtons> slots{};
@@ -177,13 +179,19 @@ struct SpellDamage {
 // understood here; the client reads others too (energize, leech, ...), and parsing stops at the
 // first one it does not know, as the client's own default case does.
 struct PeriodicTick {
-    std::uint32_t auraType = 0; // 3/89 periodic damage (percent), 8/20 periodic heal (obs. mod health)
+    // 3/89 periodic damage (percent), 8/20 periodic heal (obs. mod health), 21/24 periodic energize
+    // (obs. mod power), 64 periodic mana leech
+    std::uint32_t auraType = 0;
     std::uint32_t amount = 0, over = 0;
     std::uint32_t schoolMask = 0, absorbed = 0, resisted = 0;
     bool crit = false;
+    std::uint32_t powerType = 0; // energize and leech: Powers (0 mana, 1 rage, 3 energy, 6 runic power)
+    float multiplier = 0.0f;     // leech: the gain per point drained
 
     [[nodiscard]] bool damage() const { return auraType == 3 || auraType == 89; }
     [[nodiscard]] bool heal() const { return auraType == 8 || auraType == 20; }
+    [[nodiscard]] bool energize() const { return auraType == 21 || auraType == 24; }
+    [[nodiscard]] bool leech() const { return auraType == 64; }
 };
 struct PeriodicLog {
     std::uint64_t target = 0, caster = 0;

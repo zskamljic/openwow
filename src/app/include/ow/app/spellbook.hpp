@@ -71,7 +71,8 @@ private:
 };
 
 // GlobalStrings.lua is a list of `KEY = "text";` lines; this reads them without a Lua VM (the client
-// runs the file, which only ever assigns string literals). Escapes \" \\ \n are undone.
+// runs the file, which only ever assigns string literals), undoing Lua 5.1's escapes. A data test
+// checks it against running the shipped file in Lua (tests/spellbook_test.cpp).
 std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view lua);
 
 } // namespace ow::app

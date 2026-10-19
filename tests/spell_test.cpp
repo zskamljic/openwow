@@ -193,14 +193,22 @@ TEST_CASE("spell damage and periodic ticks") {
     ByteWriter p;
     writePackedGuid(p, kWolf);
     writePackedGuid(p, kMage);
-    p.put(std::uint32_t{133}).put(std::uint32_t{1});
+    p.put(std::uint32_t{133}).put(std::uint32_t{5});
     p.put(std::uint32_t{3}).put(std::uint32_t{2}).put(std::uint32_t{0}).put(std::uint32_t{4});
     p.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint8_t{0});
+    p.put(std::uint32_t{24}).put(std::uint32_t{0}).put(std::uint32_t{35});                  // energize: 35 mana
+    p.put(std::uint32_t{64}).put(std::uint32_t{0}).put(std::uint32_t{12}).put(float{0.5f}); // leech
+    p.put(std::uint32_t{99}).put(std::uint32_t{7});                                         // unknown: the end
     auto t = parsePeriodicLog(p.data());
     REQUIRE(t);
-    REQUIRE(t->ticks.size() == 1);
+    REQUIRE(t->ticks.size() == 3);
     CHECK(t->ticks[0].damage());
     CHECK(t->ticks[0].amount == 2);
+    CHECK(t->ticks[1].energize());
+    CHECK(t->ticks[1].amount == 35);
+    CHECK(t->ticks[2].leech());
+    CHECK(t->ticks[2].amount == 12);
+    CHECK(t->ticks[2].multiplier == 0.5f);
 }
 
 TEST_CASE("aura update: set with duration, from someone else, and removed") {

@@ -1,6 +1,7 @@
 #include "ow/net/spell.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/core/log.hpp"
 #include "ow/net/movement.hpp" // writePackedGuid
 
 #include <algorithm>
@@ -446,8 +447,17 @@ std::expected<PeriodicLog, std::string> parsePeriodicLog(std::span<const std::ui
             t.over = r.getOr<std::uint32_t>(0);
             t.absorbed = r.getOr<std::uint32_t>(0);
             t.crit = r.getOr<std::uint8_t>(0) != 0;
+        } else if (t.energize()) {
+            t.powerType = r.getOr<std::uint32_t>(0);
+            t.amount = r.getOr<std::uint32_t>(0);
+        } else if (t.leech()) {
+            t.powerType = r.getOr<std::uint32_t>(0);
+            t.amount = r.getOr<std::uint32_t>(0);
+            t.multiplier = r.getOr<float>(0.0f);
         } else {
-            break; // not read here; the client's own reader has more cases
+            // The client's default case: it skips the rest of the packet and keeps what it read.
+            log::debug("periodic aura log: aura type {} ends the packet (the client stops there too)", t.auraType);
+            break;
         }
         out.ticks.push_back(t);
     }

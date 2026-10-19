@@ -8,8 +8,10 @@
 #include <SDL3/SDL_keycode.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
+#include <iterator>
 
 namespace ow::app {
 
@@ -37,6 +39,8 @@ constexpr float kCastW = 240.0f, kCastH = 18.0f;
 constexpr std::uint32_t kEndingMs = 1000; // the done/failed bar holds, then fades (CastingBarFrame)
 constexpr std::uint32_t kErrorMs = 3000;  // UIErrorsFrame's hold + fade
 constexpr std::size_t kMaxErrors = 3, kMaxAuraLines = 8;
+// A refusal this soon after our request answers it, so the GCD we started for it is taken back.
+constexpr std::uint32_t kRefusalWindowMs = 5000;
 
 void shadowed(ui::Draw2d& draw, const ui::Font& font, float x, float y, std::string_view text, vec4 color,
               float scale = 1.0f) {
@@ -63,11 +67,19 @@ std::string slotLabel(const ui::Font& font, std::string_view name, float width, 
     return cut;
 }
 
-std::string seconds(std::uint32_t ms) {
-    if (ms >= 60'000) return std::format("{}m", (ms + 59'999) / 60'000);
-    if (ms >= 10'000) return std::format("{}", (ms + 999) / 1000);
-    return std::format("{:.1f}", ms / 1000.0);
+// A time left as the client shows it, written into `buf` (no allocation): "2m", "14", "3.5".
+using SecondsBuffer = std::array<char, 16>;
+std::string_view seconds(std::uint32_t ms, SecondsBuffer& buf) {
+    const auto view = [&](const auto& written) {
+        return std::string_view(buf.data(), static_cast<std::size_t>(written.out - buf.data()));
+    };
+    if (ms >= 60'000) return view(std::format_to_n(buf.data(), buf.size(), "{}m", (ms + 59'999) / 60'000));
+    if (ms >= 10'000) return view(std::format_to_n(buf.data(), buf.size(), "{}", (ms + 999) / 1000));
+    return view(std::format_to_n(buf.data(), buf.size(), "{:.1f}", ms / 1000.0));
 }
+
+// The spell's name, or nothing for one Spell.dbc does not have (a view: draw() must not copy it).
+std::string_view nameOf(const SpellInfo* info) { return info ? std::string_view(info->name) : std::string_view{}; }
 
 std::optional<std::size_t> slotOfKey(std::uint32_t key) {
     if (key >= SDLK_1 && key <= SDLK_9) return key - SDLK_1;
@@ -194,7 +206,8 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
             break;
         case client::SpellEvent::Kind::Go: m_ending = Ending{e.spellId, e.at, true, {}}; break;
         case client::SpellEvent::Kind::Failed:
-            if (e.spellId == m_lastCast && info && e.at - m_lastCastAt < 5000) m_gcd.erase(info->gcdCategory);
+            if (e.spellId == m_lastCast && info && e.at - m_lastCastAt < kRefusalWindowMs)
+                m_gcd.erase(info->gcdCategory);
             error(m_book.castError(e.result), e.at);
             m_ending = Ending{e.spellId, e.at, false, m_book.text("FAILED")};
             break;
@@ -204,6 +217,36 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         }
     }
     std::erase_if(m_errors, [&](const Error& e) { return now - e.at >= kErrorMs; });
+}
+
+const std::string& SpellBar::label(const ui::Font& font, const SpellInfo& info) const {
+    auto it = m_labels.find(info.id);
+    if (it == m_labels.end()) it = m_labels.emplace(info.id, slotLabel(font, info.name, kSlotSize - 4, 0.62f)).first;
+    return it->second;
+}
+
+void SpellBar::drawAuras(ui::Draw2d& draw, const ui::Font& font, const std::flat_map<std::uint8_t, client::Aura>& auras,
+                         float x, float y, bool alignRight) const {
+    constexpr float kScale = 0.8f;
+    SecondsBuffer buf;
+    std::size_t lines = 0;
+    for (const auto& [slot, a] : auras) {
+        if (++lines > kMaxAuraLines) break;
+        m_line.clear();
+        if (const auto* info = m_book.find(a.slot.spellId))
+            m_line += info->name;
+        else
+            std::format_to(std::back_inserter(m_line), "spell {}", a.slot.spellId);
+        if (a.slot.stack > 1) std::format_to(std::back_inserter(m_line), " ({})", a.slot.stack);
+        if (a.timed()) {
+            m_line += ' ';
+            m_line += seconds(a.left(m_now), buf);
+        }
+        const bool harmful = (a.slot.flags & net::aura_flag::Negative) != 0;
+        const float at = alignRight ? x - font.width(m_line, kScale) : x;
+        shadowed(draw, font, at, y, m_line, harmful ? kHarmful : kHelpful, kScale);
+        y += font.lineHeight() * kScale + 2.0f;
+    }
 }
 
 void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, float width, float height,
@@ -224,14 +267,14 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Sessio
         draw.rect(r, info ? kSlot : kSlotEmpty);
         draw.border(r, 1.0f, kSlotBorder);
         if (info) {
-            const auto label = slotLabel(font, info->name, kSlotSize - 4, 0.62f);
-            draw.centred(font, {r.x, r.y + 8, r.w, r.h - 8}, label, kText, 0.62f);
+            draw.centred(font, {r.x, r.y + 8, r.w, r.h - 8}, label(font, *info), kText, 0.62f);
             const auto [remaining, whole] = cooldown(session, info->id, now);
             if (remaining > 0 && whole > 0) {
                 // The sweep, as a shade that drains downwards.
                 const float f = static_cast<float>(remaining) / static_cast<float>(whole);
                 draw.rect({r.x, r.y + r.h * (1.0f - f), r.w, r.h * f}, kCooldownShade);
-                if (remaining >= 2000) draw.centred(font, r, seconds(remaining), kText, 0.8f);
+                SecondsBuffer buf;
+                if (remaining >= 2000) draw.centred(font, r, seconds(remaining, buf), kText, 0.8f);
             }
         }
         shadowed(draw, font, r.x + 3, r.y + 1, kKeys[i], kKeyText, 0.6f);
@@ -244,7 +287,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Sessio
         draw.rect(cast, kBarBack);
         draw.rect({cast.x, cast.y, cast.w * c->progress(now), cast.h}, kCasting);
         draw.border(cast, 1.0f, kSlotBorder);
-        draw.centred(font, cast, info ? info->name : "", kText, 0.8f);
+        draw.centred(font, cast, nameOf(info), kText, 0.8f);
     } else if (m_ending && now - m_ending->at < kEndingMs) {
         const float alpha = 1.0f - static_cast<float>(now - m_ending->at) / kEndingMs;
         const auto* info = m_book.find(m_ending->spellId);
@@ -253,7 +296,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Sessio
             const vec4 fill = m_ending->success ? kCastDone : kCastFailed;
             draw.rect(cast, {kBarBack.r, kBarBack.g, kBarBack.b, kBarBack.a * alpha});
             draw.rect(cast, {fill.r, fill.g, fill.b, alpha});
-            draw.centred(font, cast, m_ending->success ? (info ? info->name : "") : m_ending->text,
+            draw.centred(font, cast, m_ending->success ? nameOf(info) : std::string_view(m_ending->text),
                          {kText.r, kText.g, kText.b, alpha}, 0.8f);
         }
     }
@@ -269,21 +312,8 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Sessio
     }
 
     // Our own auras, top right (BuffFrame).
-    if (const auto* auras = session.spells().aurasOf(session.playerGuid())) {
-        float ay = kMargin;
-        std::size_t lines = 0;
-        for (const auto& [slot, a] : *auras) {
-            if (++lines > kMaxAuraLines) break;
-            const auto* info = m_book.find(a.slot.spellId);
-            std::string text = info ? info->name : std::format("spell {}", a.slot.spellId);
-            if (a.slot.stack > 1) text += std::format(" ({})", a.slot.stack);
-            if (a.timed()) text += " " + seconds(a.left(now));
-            const bool harmful = (a.slot.flags & net::aura_flag::Negative) != 0;
-            shadowed(draw, font, width - kMargin - font.width(text, 0.8f), ay, text, harmful ? kHarmful : kHelpful,
-                     0.8f);
-            ay += font.lineHeight() * 0.8f + 2.0f;
-        }
-    }
+    if (const auto* auras = session.spells().aurasOf(session.playerGuid()))
+        drawAuras(draw, font, *auras, width - kMargin, kMargin, true);
 }
 
 void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, std::uint64_t target,
@@ -294,22 +324,10 @@ void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::
         const auto* info = m_book.find(c->spellId);
         draw.rect(bar, kBarBack);
         draw.rect({bar.x, bar.y, bar.w * c->progress(now), bar.h}, kCasting);
-        draw.centred(font, bar, info ? info->name : "", kText, 0.65f);
+        draw.centred(font, bar, nameOf(info), kText, 0.65f);
         y += 16.0f;
     }
-    const auto* auras = session.spells().aurasOf(target);
-    if (!auras) return;
-    std::size_t lines = 0;
-    for (const auto& [slot, a] : *auras) {
-        if (++lines > kMaxAuraLines) break;
-        const auto* info = m_book.find(a.slot.spellId);
-        std::string text = info ? info->name : std::format("spell {}", a.slot.spellId);
-        if (a.slot.stack > 1) text += std::format(" ({})", a.slot.stack);
-        if (a.timed()) text += " " + seconds(a.left(now));
-        const bool harmful = (a.slot.flags & net::aura_flag::Negative) != 0;
-        shadowed(draw, font, x + 4, y, text, harmful ? kHarmful : kHelpful, 0.8f);
-        y += font.lineHeight() * 0.8f + 2.0f;
-    }
+    if (const auto* auras = session.spells().aurasOf(target)) drawAuras(draw, font, *auras, x + 4, y, false);
 }
 
 } // namespace ow::app

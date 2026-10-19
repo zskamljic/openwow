@@ -90,7 +90,10 @@ then per entry u32 aura type and:
 
 - 3 / 89 (periodic damage, percent damage): u32 damage, u32 overkill, u32 school, u32 absorbed, u32 resisted, u8 crit;
 - 8 / 20 (periodic heal, obs. mod health): u32 heal, u32 overheal, u32 absorbed, u8 crit;
-- other types have their own cases in the client. We stop at the first one we don't know.
+- 21 / 24 (periodic energize, obs. mod power): u32 power type, u32 amount;
+- 64 (periodic mana leech): u32 power type, u32 amount, float multiplier;
+- any other type: the client's `default` case skips the rest of the packet and keeps the entries before
+  it, and so do we.
 
 ## Auras
 
