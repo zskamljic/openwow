@@ -40,6 +40,10 @@ TEST_CASE("spellbook: a mage's first spells out of the client's data" * doctest:
     CHECK(fireball->icon == "Interface\\Icons\\Spell_Fire_FlameBolt");
     CHECK(fireball->visual != 0);
     CHECK_FALSE(fireball->passive);
+    CHECK_FALSE(fireball->attack);
+    const auto* autoAttack = book.find(6603);
+    REQUIRE(autoAttack);
+    CHECK(autoAttack->attack);
 
     const auto* intellect = book.find(1459); // Arcane Intellect: a friend, ourselves when none
     REQUIRE(intellect);

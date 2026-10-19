@@ -130,6 +130,10 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     const auto now = session.now();
     const auto* info = m_book.find(spellId);
     if (!info || info->passive) return; // the client does nothing for a passive one
+    if (info->attack) {
+        m_attackToggle = true;
+        return;
+    }
     if (session.dead()) return error(m_book.text("ERR_PLAYER_DEAD"), now);
     if (session.spells().castOf(session.playerGuid()))
         return error(m_book.text("SPELL_FAILED_SPELL_IN_PROGRESS"), now);

@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <glm/vec4.hpp>
@@ -75,6 +76,8 @@ public:
                     float x, float y, float w) const;
 
     const Spellbook& book() const { return m_book; }
+    // An attack spell's key was pressed since the last call: the HUD starts or stops the swing.
+    bool takeAttackToggle() { return std::exchange(m_attackToggle, false); }
 
 private:
     // Asks the server to cast `spellId` at what the spell wants, or says why not.
@@ -87,6 +90,7 @@ private:
     Spellbook m_book;
     std::optional<std::size_t> m_pressed;
     bool m_faceTarget = false;
+    bool m_attackToggle = false;
 
     // The global cooldowns we started, by start recovery category (133 for nearly everything).
     struct Running {

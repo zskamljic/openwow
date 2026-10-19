@@ -16,6 +16,7 @@ namespace {
 namespace schema = db::schema;
 
 constexpr std::uint32_t kAttrPassive = 0x40; // SPELL_ATTR0_PASSIVE: never on a bar, never cast
+constexpr std::uint32_t kEffectAttack = 78;  // SPELL_EFFECT_ATTACK
 
 SpellTarget targetOf(std::uint32_t implicitTarget) {
     switch (implicitTarget) {
@@ -94,6 +95,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.schoolMask = row->getUInt32(S::kSchoolMask);
     info.visual = row->getUInt32(S::kSpellVisual0);
     info.passive = (row->getUInt32(S::kAttributes) & kAttrPassive) != 0;
+    info.attack = row->getUInt32(S::kEffect0) == kEffectAttack;
     // The first effect that names a unit target decides; the others are what it does to it.
     for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e)
         info.target = targetOf(row->getUInt32(S::kEffectImplicitTargetA0 + e * 4));

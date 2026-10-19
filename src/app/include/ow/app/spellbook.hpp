@@ -44,6 +44,9 @@ struct SpellInfo {
     std::uint32_t visual = 0; // SpellVisual.dbc, the first of the two
     std::string icon;         // "Interface\\Icons\\Spell_Fire_FlameBolt"
     bool passive = false;
+    // Auto Attack and its kind: the first effect is SPELL_EFFECT_ATTACK (78). The client does not cast
+    // these, it starts or stops the melee swing (orig: Script_IsAttackSpell @ 0x00541420 tests Effect[0]).
+    bool attack = false;
 };
 
 class Spellbook {

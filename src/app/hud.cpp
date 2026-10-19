@@ -630,6 +630,15 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         spellTarget.friendly = reactionOf(*o, session) >= kReactionFriendly;
     }
     m_spellBar->update(session, player, spellTarget);
+    if (m_spellBar->takeAttackToggle()) {
+        // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
+        if (m_attacking != 0) {
+            m_rightDown = false;
+        } else if (const auto* o = m_target ? session.objects().find(m_target) : nullptr; o && canAttack(*o, session)) {
+            attack(session, player, *o);
+            m_rightDown = true;
+        }
+    }
     m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
     collectCombatText(session);
     // Chat: keep what the session drained, and put our own lines in as we send them (the server

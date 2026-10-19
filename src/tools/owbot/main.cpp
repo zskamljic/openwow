@@ -3,7 +3,8 @@
 //   owbot --user U --pass P [--host H] [--port 3724] [--realm NAME]
 //         [--create CHARNAME] [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-q] [-v]
 //         [--say TEXT] [--whisper NAME TEXT]
-//   --create  makes a human warrior with that name first (test characters)
+//   --create  makes a character with that name first (test characters): a human warrior, or what
+//             --race N / --class N say (ChrRaces / ChrClasses ids: --class 8 is a mage)
 //   -q  don't print every packet; just the world summary at the end
 //
 // Integration test for ow::client::Session against a real server (tools/server.sh): the same
@@ -33,12 +34,13 @@ struct Args {
     std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT
     std::uint16_t port = 3724;
     int seconds = 15;
+    std::uint8_t race = 1, cls = 1; // --create: a human warrior unless --race / --class say otherwise
     bool quiet = false;
 };
 
 int usage() {
     std::println(stderr, "usage: owbot --user U --pass P [--host H] [--port P] [--realm NAME] [--enter CHAR] "
-                         "[--create CHAR] [--seconds N] [--capture FILE.owpk] [--say TEXT] "
+                         "[--create CHAR [--race N] [--class N]] [--seconds N] [--capture FILE.owpk] [--say TEXT] "
                          "[--whisper NAME TEXT] [-v]");
     return 2;
 }
@@ -69,6 +71,10 @@ std::expected<Args, std::string> parseArgs(int argc, char** argv) {
             a.enter = args.text();
         else if (k == "--create")
             a.create = args.text();
+        else if (k == "--race")
+            a.race = static_cast<std::uint8_t>(args.asInt32(a.race));
+        else if (k == "--class")
+            a.cls = static_cast<std::uint8_t>(args.asInt32(a.cls));
         else if (k == "--seconds")
             a.seconds = args.asInt32(a.seconds);
         else if (k == "--capture")
@@ -204,7 +210,7 @@ int main(int argc, char** argv) {
     std::println("world session authenticated");
 
     if (!a.create.empty()) {
-        if (auto created = (*session)->createCharacter({.name = a.create}); !created) {
+        if (auto created = (*session)->createCharacter({.name = a.create, .race = a.race, .cls = a.cls}); !created) {
             ow::log::error("{}", created.error());
             return 1;
         }
