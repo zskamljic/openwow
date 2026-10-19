@@ -20,7 +20,7 @@ std::expected<ResurrectRequest, std::string> parseResurrectRequest(std::span<con
     if (!length) return std::unexpected("truncated resurrect request");
     const auto name = r.bytes(*length);
     if (!name) return std::unexpected("truncated resurrect request name");
-    out.resurrectorName.assign(reinterpret_cast<const char*>(name->data()), name->size());
+    out.resurrectorName = core::asChars(*name);
     // The name carries its own terminator (AzerothCore writes size + 1), so drop it.
     if (!out.resurrectorName.empty() && out.resurrectorName.back() == '\0') out.resurrectorName.pop_back();
     out.resurrectionSickness = r.getOr<std::uint8_t>(0);

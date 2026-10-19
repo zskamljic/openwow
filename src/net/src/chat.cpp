@@ -17,7 +17,7 @@ std::optional<std::string> readSizedString(core::ByteReader& r) {
     if (!length) return std::nullopt;
     const auto bytes = r.bytes(*length);
     if (!bytes) return std::nullopt;
-    std::string s(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    std::string s(core::asChars(*bytes));
     if (!s.empty() && s.back() == '\0') s.pop_back(); // the length covers the terminator
     return s;
 }

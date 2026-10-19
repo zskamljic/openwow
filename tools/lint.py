@@ -71,7 +71,7 @@ RULES = [
          dirs=("src",), exempt=("src/db/", "src/tools/owtool/"), on_strings=True),
     Rule("case-helper", rx(r"^\s*(static\s+)?(inline\s+)?std::string\s+(lower|lowercase|toLower|upper|uppercase|toUpper)\w*\s*\("),
          "string helpers live in ow::core (see T-0068); don't write another one", dirs=("src",), exempt=("src/core/",)),
-    Rule("byte-cast", rx(r"reinterpret_cast<\s*const\s+(std::)?(uint8_t|byte|char)\s*\*\s*>\s*\(\s*\w+\.data\(\)"),
+    Rule("byte-cast", rx(r"reinterpret_cast<\s*const\s+(std::)?(uint8_t|byte|char)\s*\*\s*>\s*\(\s*\w+(\.|->)data\(\)"),
          "viewing bytes as text or text as bytes: use core::asBytes / core::asChars / core::writeBytes (see T-0089)",
          dirs=("src",), exempt=("src/core/",)),
     Rule("wait-idle", rx(r"\.waitIdle\(\)"), "a full GPU stall: defer destruction by frames in flight (see T-0069)",
@@ -220,6 +220,15 @@ class Finding:
     path: str
     line: int
     text: str
+    # What the baseline counts: one per finding by default. A `long-function` finding is keyed by the
+    # function and weighs its length, so the baseline holds each long function's line count and a
+    # function that grows fails like a new violation would (T-0152: `main` grew 157 -> 180 lines under
+    # a baseline that only counted long functions per file).
+    key: str = ""
+    weight: int = 1
+
+    def baseline_key(self) -> tuple[str, str]:
+        return (self.rule, self.key or self.path)
 
 
 def scan(path: Path) -> list[Finding]:
@@ -255,7 +264,8 @@ def scan(path: Path) -> list[Finding]:
 # ratchet against growth, not a style law (the previous review filed the long ones by hand, every time).
 kLongFunction = 120
 STRUCTURAL_WHY = (
-    ("long-function", f"a definition longer than {kLongFunction} lines: split it (see T-0129)"),
+    ("long-function", f"a definition longer than {kLongFunction} lines: split it; the baseline holds each one's "
+                      "length, so it may shrink but not grow (see T-0129, T-0152)"),
     ("opcode-order", "opcodes.hpp is sorted by value, so a duplicate is a glance away"),
     ("log-and-return", "one failure, one report: the caller logs the error it received"),
     ("optional-deref", "an optional read off the wire is dereferenced without being checked (see T-0132)"),
@@ -279,8 +289,8 @@ def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]
     if rel.startswith(("src/", "tests/")):
         for name, line, length, _ in functions(path):
             if length > kLongFunction:
-                out.append(Finding("long-function", rel, line,
-                                   f"{name}: {length} lines (split it; see T-0129)"))
+                out.append(Finding("long-function", rel, line, f"{name}: {length} lines (split it; see T-0129)",
+                                   key=f"{rel}:{name}", weight=length))
     if rel == kOpcodeHeader:
         # The header's own convention: ascending by value, so "is this one already in here?" is a glance.
         last, lastLine = -1, 0
@@ -366,7 +376,8 @@ def load_baseline() -> dict[tuple[str, str], int]:
 
 
 def write_baseline(counts: dict[tuple[str, str], int]) -> None:
-    lines = ["# tools/lint.py baseline: existing violations per rule and file. May only shrink (see tools/lint.py)."]
+    lines = ["# tools/lint.py baseline: existing violations per rule and file (long-function: per function, its"
+             " length in lines). May only shrink (see tools/lint.py)."]
     lines += [f"{rule}\t{path}\t{n}" for (rule, path), n in sorted(counts.items()) if n > 0]
     BASELINE.write_text("\n".join(lines) + "\n")
 
@@ -376,8 +387,8 @@ def check(findings: list[Finding]) -> int:
     counts: dict[tuple[str, str], int] = defaultdict(int)
     by_key: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for f in findings:
-        counts[(f.rule, f.path)] += 1
-        by_key[(f.rule, f.path)].append(f)
+        counts[f.baseline_key()] += f.weight
+        by_key[f.baseline_key()].append(f)
     failed = False
     for key, n in sorted(counts.items()):
         allowed = base.get(key, 0)
@@ -395,15 +406,14 @@ def check(findings: list[Finding]) -> int:
               "`tools/lint.py --update-baseline`:")
         for (rule, path), v in stale:
             print(f"    {rule} {path}: {counts.get((rule, path), 0)} < {v}")
-    total = sum(counts.values())
-    print(f"lint: {'FAILED' if failed else 'ok'} ({total} known violations in the baseline, may only shrink)")
+    print(f"lint: {'FAILED' if failed else 'ok'} ({len(findings)} known violations in the baseline, may only shrink)")
     return 1 if failed else 0
 
 
 def update_baseline(findings: list[Finding], allow_increase: bool) -> int:
     counts: dict[tuple[str, str], int] = defaultdict(int)
     for f in findings:
-        counts[(f.rule, f.path)] += 1
+        counts[f.baseline_key()] += f.weight
     base = load_baseline()
     grew = [(k, n, base.get(k, 0)) for k, n in counts.items() if n > base.get(k, 0)]
     if grew and BASELINE.exists() and not allow_increase:
@@ -412,7 +422,7 @@ def update_baseline(findings: list[Finding], allow_increase: bool) -> int:
             print(f"    {rule} {path}: {b} -> {n}")
         return 1
     write_baseline(counts)
-    print(f"lint: baseline written ({sum(counts.values())} violations)")
+    print(f"lint: baseline written ({len(findings)} violations)")
     return 0
 
 

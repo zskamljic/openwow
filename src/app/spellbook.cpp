@@ -1,5 +1,6 @@
 #include "ow/app/spellbook.hpp"
 
+#include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -66,7 +67,7 @@ std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view
 
 Spellbook::Spellbook(const db::Database& db, const vfs::FileSystem& fs) : m_db(db) {
     if (const auto lua = fs.read("Interface\\FrameXML\\GlobalStrings.lua")) {
-        m_strings = parseGlobalStrings(std::string_view(reinterpret_cast<const char*>(lua->data()), lua->size()));
+        m_strings = parseGlobalStrings(core::asChars(*lua));
     }
     log::debug("spellbook: {} global strings", m_strings.size());
 }

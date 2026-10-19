@@ -31,7 +31,8 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    constructor is a `static create() -> std::expected`, never a log + return that leaves a half-built object,
    T-0086; an object's address used as a map key - containers move their elements, give it an id; and graphics
    pipelines built by hand instead of with `gx::createMeshPipeline`, T-0111). Five rules are structural, because
-   they cannot be one line each: **`long-function`** (a definition over 120 lines - split it),
+   they cannot be one line each: **`long-function`** (a definition over 120 lines - split it; the baseline records each existing one's
+   length, so it may shrink but never grow),
    **`opcode-order`** (`opcodes.hpp` sorted by value, so a duplicate opcode is a glance away),
    **`log-and-return`** (a branch that logs with `log::error` *and* returns the error the caller will report;
    a `log::warn` that keeps the detail the bare error cannot carry is fine, see
