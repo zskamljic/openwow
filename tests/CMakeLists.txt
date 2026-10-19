@@ -12,6 +12,7 @@ add_executable(ow_tests
     chat_test.cpp
     collision_test.cpp
     combat_test.cpp
+    spell_test.cpp
     cvar_test.cpp
     dbc_test.cpp
     death_test.cpp

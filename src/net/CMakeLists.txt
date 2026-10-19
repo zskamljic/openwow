@@ -6,6 +6,7 @@ add_library(ow_net STATIC
     src/char_enum.cpp
     src/chat.cpp
     src/combat.cpp
+    src/spell.cpp
     src/crypto.cpp
     src/death.cpp
     src/srp6.cpp

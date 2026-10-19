@@ -1,0 +1,222 @@
+#pragma once
+
+// Spells on the wire: our own cast request (CMSG_CAST_SPELL / CMSG_CANCEL_CAST), what the server
+// says about everyone's casts (SMSG_SPELL_START / GO / FAILURE, SMSG_CAST_FAILED), cooldowns, what
+// we know at login (SMSG_INITIAL_SPELLS, SMSG_ACTION_BUTTONS), the damage a spell did
+// (SMSG_SPELLNONMELEEDAMAGELOG, SMSG_PERIODICAURALOG) and the auras on a unit (SMSG_AURA_UPDATE).
+//
+// Every layout below was read out of the original client's handlers, which are registered together
+// by FUN_008100E0 (".\\Spell_C.cpp"; the rest by the object/combat registrars); the addresses are
+// next to each reader and in docs/protocol/spell.md. AzerothCore's writers (Spell::SendSpellStart,
+// SendSpellGo, Unit::SendSpellNonMeleeDamageLog, ...) agree where they write the same thing.
+
+#include "ow/net/update_object.hpp" // Vec3
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ow::core {
+class ByteReader;
+class ByteWriter;
+} // namespace ow::core
+
+namespace ow::net {
+
+// SpellCastTargets::m_targetMask. Which bits pull which field is the reader's test
+// (FUN_009AB9C0) and the writer's (FUN_009AB8B0), not a guess from the names.
+namespace target_flag {
+inline constexpr std::uint32_t Unit = 0x00000002;
+inline constexpr std::uint32_t Item = 0x00000010;
+inline constexpr std::uint32_t SourceLocation = 0x00000020; // a packed transport guid + x, y, z
+inline constexpr std::uint32_t DestLocation = 0x00000040;   // ... the same for the destination
+inline constexpr std::uint32_t String = 0x00002000;         // 128 bytes
+inline constexpr std::uint32_t UnitMask = 0x00018A02;       // any of these: the unit/object guid follows
+inline constexpr std::uint32_t ItemMask = 0x00001010;       // any of these: the item guid follows
+} // namespace target_flag
+
+struct SpellTargets {
+    std::uint32_t mask = 0; // 0: the caster itself
+    std::uint64_t unit = 0, item = 0;
+    std::uint64_t sourceTransport = 0, destTransport = 0;
+    Vec3 source, dest;
+    std::array<std::uint8_t, 128> text{}; // target_flag::String: a fixed 128-byte field, not a C string
+};
+// False when the payload ends inside the targets.
+bool readSpellTargets(core::ByteReader& r, SpellTargets& out);
+void writeSpellTargets(core::ByteWriter& w, const SpellTargets& targets);
+
+// SMSG_SPELL_START / SMSG_SPELL_GO cast flags: the ones that add fields to the packet.
+namespace cast_flag {
+inline constexpr std::uint32_t Pending = 0x00000001; // no cast animation (FUN_00806700: !(flags & 1))
+inline constexpr std::uint32_t Projectile = 0x00000020;    // u32 ammo display id, u32 inventory type
+inline constexpr std::uint32_t PowerLeft = 0x00000800;     // u32 the caster's power after the cast
+inline constexpr std::uint32_t AdjustMissile = 0x00020000; // float elevation, u32 delay (GO only)
+inline constexpr std::uint32_t VisualChain = 0x00080000;   // u32, u32 (GO only)
+inline constexpr std::uint32_t RuneList = 0x00200000;      // u8 before, u8 after, a u8 per spent rune
+inline constexpr std::uint32_t Immunity = 0x04000000;      // u32 school, u32 mechanic (START only)
+} // namespace cast_flag
+
+// The common part of SMSG_SPELL_START and SMSG_SPELL_GO (orig: FUN_0080FEE0, which reads it and
+// then hands the rest to FUN_00806700 for a start, FUN_0080E1B0 for a go).
+struct SpellCast {
+    std::uint64_t casterItem = 0; // the item the spell came from, or the caster again
+    std::uint64_t caster = 0;
+    std::uint8_t castCount = 0; // our CMSG_CAST_SPELL's counter, echoed
+    std::uint32_t spellId = 0;
+    std::uint32_t castFlags = 0;
+    std::uint32_t castTime = 0; // START: the cast time in ms; GO: the server's clock
+    SpellTargets targets;
+    std::uint32_t power = 0;    // cast_flag::PowerLeft
+    // GO only: who it hit and who it missed (the guids are full u64s here, not packed).
+    struct Miss {
+        std::uint64_t guid = 0;
+        std::uint8_t reason = 0;  // SpellMissInfo: 1 miss, 2 resist, 3 dodge, ..., 11 reflect
+        std::uint8_t reflect = 0; // only for reason 11
+    };
+    std::vector<std::uint64_t> hits;
+    std::vector<Miss> misses;
+};
+[[nodiscard]] std::expected<SpellCast, std::string> parseSpellStart(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t> payload);
+
+// SMSG_CAST_FAILED: our own cast was refused before it began (orig: FUN_00809AF0). `result` is a
+// SpellCastResult; the two optional values follow for some results (the client reads each only
+// when bytes remain).
+struct CastFailed {
+    std::uint8_t castCount = 0;
+    std::uint32_t spellId = 0;
+    std::uint8_t result = 0;
+    std::optional<std::uint32_t> arg1, arg2;
+};
+[[nodiscard]] std::expected<CastFailed, std::string> parseCastFailed(std::span<const std::uint8_t> payload);
+
+// SMSG_SPELL_FAILURE and SMSG_SPELL_FAILED_OTHER: someone's cast was interrupted (orig:
+// FUN_00809C70 and FUN_00806AD0, which read the same thing).
+struct SpellFailure {
+    std::uint64_t caster = 0; // packed on the wire
+    std::uint8_t castCount = 0;
+    std::uint32_t spellId = 0;
+    std::uint8_t reason = 0;
+};
+[[nodiscard]] std::expected<SpellFailure, std::string> parseSpellFailure(std::span<const std::uint8_t> payload);
+
+// SMSG_SPELL_COOLDOWN: cooldowns starting on our own (or our pet's) spells (orig: FUN_00806DD0).
+// A cooldown of 0 means "the spell's own" - Spell.dbc's RecoveryTime or CategoryRecoveryTime.
+struct SpellCooldown {
+    std::uint64_t guid = 0; // a full u64
+    std::uint8_t flags = 0; // 1: the cooldown starts when the spell's effect ends; 2: no GCD
+    struct Entry {
+        std::uint32_t spellId = 0, cooldown = 0; // ms
+    };
+    std::vector<Entry> spells;
+};
+[[nodiscard]] std::expected<SpellCooldown, std::string> parseSpellCooldown(std::span<const std::uint8_t> payload);
+
+// SMSG_COOLDOWN_EVENT (the deferred cooldown starts now) and SMSG_CLEAR_COOLDOWN (it is gone):
+// u32 spell, u64 guid (orig: FUN_00804010).
+struct CooldownEvent {
+    std::uint32_t spellId = 0;
+    std::uint64_t guid = 0;
+};
+[[nodiscard]] std::expected<CooldownEvent, std::string> parseCooldownEvent(std::span<const std::uint8_t> payload);
+
+// SMSG_INITIAL_SPELLS: every spell we know and the cooldowns still running (orig: FUN_006DF050).
+struct InitialSpells {
+    std::vector<std::uint32_t> spells;
+    struct Cooldown {
+        std::uint32_t spellId = 0;
+        std::uint16_t itemId = 0, category = 0;
+        std::uint32_t cooldown = 0, categoryCooldown = 0; // ms left
+        bool flag = false;                                // categoryCooldown's top bit, split off by the client
+    };
+    std::vector<Cooldown> cooldowns;
+};
+[[nodiscard]] std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std::uint8_t> payload);
+
+// SMSG_ACTION_BUTTONS: the 144 action bar slots (orig: FUN_006D8750). Each is an action id in the
+// low 24 bits and its type in the top byte; type 0 is a spell. State 2 clears the bars and carries no
+// slots.
+inline constexpr std::size_t kActionButtons = 144;
+struct ActionButtons {
+    std::uint8_t state = 0;
+    std::array<std::uint32_t, kActionButtons> slots{};
+};
+namespace action_type {
+inline constexpr std::uint8_t Spell = 0x00;
+inline constexpr std::uint8_t Macro = 0x40;
+inline constexpr std::uint8_t Item = 0x80;
+} // namespace action_type
+[[nodiscard]] constexpr std::uint32_t actionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }
+[[nodiscard]] constexpr std::uint8_t actionType(std::uint32_t slot) { return static_cast<std::uint8_t>(slot >> 24); }
+[[nodiscard]] std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std::uint8_t> payload);
+
+// SMSG_SPELLNONMELEEDAMAGELOG: what a spell's direct damage did (orig: FUN_006D3840).
+struct SpellDamage {
+    std::uint64_t target = 0, caster = 0; // packed, the target first
+    std::uint32_t spellId = 0;
+    std::uint32_t damage = 0, overkill = 0;
+    std::uint8_t schoolMask = 0;
+    std::uint32_t absorbed = 0, resisted = 0, blocked = 0;
+    bool physical = false;
+    std::uint32_t hitInfo = 0; // 2: critical (the client's text tests bit 1)
+
+    [[nodiscard]] bool crit() const { return (hitInfo & 0x2) != 0; }
+};
+[[nodiscard]] std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::uint8_t> payload);
+
+// SMSG_PERIODICAURALOG: an aura's tick (orig: FUN_007531F0). Only the damage and heal entries are
+// understood here; the client reads others too (energize, leech, ...), and parsing stops at the
+// first one it does not know, as the client's own default case does.
+struct PeriodicTick {
+    std::uint32_t auraType = 0; // 3/89 periodic damage (percent), 8/20 periodic heal (obs. mod health)
+    std::uint32_t amount = 0, over = 0;
+    std::uint32_t schoolMask = 0, absorbed = 0, resisted = 0;
+    bool crit = false;
+
+    [[nodiscard]] bool damage() const { return auraType == 3 || auraType == 89; }
+    [[nodiscard]] bool heal() const { return auraType == 8 || auraType == 20; }
+};
+struct PeriodicLog {
+    std::uint64_t target = 0, caster = 0;
+    std::uint32_t spellId = 0;
+    std::vector<PeriodicTick> ticks;
+};
+[[nodiscard]] std::expected<PeriodicLog, std::string> parsePeriodicLog(std::span<const std::uint8_t> payload);
+
+// SMSG_AURA_UPDATE / SMSG_AURA_UPDATE_ALL: a unit's aura slots (orig: FUN_007300A0, entries read by
+// FUN_00716510). A spell id of 0 empties the slot; _ALL replaces every slot the unit had.
+namespace aura_flag {
+inline constexpr std::uint8_t NotCaster = 0x08; // no caster guid follows: the unit cast it on itself
+inline constexpr std::uint8_t Positive = 0x10;
+inline constexpr std::uint8_t Duration = 0x20; // u32 full duration, u32 remaining follow
+inline constexpr std::uint8_t Negative = 0x80;
+} // namespace aura_flag
+struct AuraSlot {
+    std::uint8_t slot = 0;
+    std::uint32_t spellId = 0; // 0: the slot is empty now
+    std::uint8_t flags = 0, level = 0, stack = 0;
+    std::uint64_t caster = 0;
+    std::uint32_t duration = 0, remaining = 0; // ms; aura_flag::Duration
+};
+struct AuraUpdate {
+    std::uint64_t unit = 0;
+    bool all = false;
+    std::vector<AuraSlot> slots;
+};
+[[nodiscard]] std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint8_t> payload,
+                                                                     bool all);
+
+// CMSG_CAST_SPELL: u8 cast count, u32 spell, u8 cast flags (0: no missile trajectory), the targets
+// (orig: FUN_0080AC90). Spells with a missile trajectory (flag 2) add a pitch, a speed and our
+// movement; those are not built here.
+[[nodiscard]] std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t spellId,
+                                                       const SpellTargets& targets);
+// CMSG_CANCEL_CAST: u8 0, u32 spell (orig: FUN_00808200 - the client always writes a 0 counter).
+[[nodiscard]] std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId);
+
+} // namespace ow::net

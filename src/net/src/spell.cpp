@@ -1,0 +1,304 @@
+#include "ow/net/spell.hpp"
+
+#include "ow/core/bytes.hpp"
+#include "ow/net/movement.hpp" // writePackedGuid
+
+#include <algorithm>
+#include <cstring>
+#include <format>
+#include <string_view>
+
+namespace ow::net {
+
+namespace {
+
+void writeVec3(core::ByteWriter& w, const Vec3& v) { w.put(v.x).put(v.y).put(v.z); }
+
+// The rune list of cast_flag::RuneList: which of the six runes were ready before and after, then
+// one byte (the rune's regeneration) per rune that was spent (orig: FUN_00806700's loop).
+void skipRunes(core::ByteReader& r) {
+    const auto before = r.getOr<std::uint8_t>(0);
+    const auto after = r.getOr<std::uint8_t>(0);
+    for (int i = 0; i < 6; ++i) {
+        const auto bit = static_cast<std::uint8_t>(1u << i);
+        if ((before & bit) && !(after & bit)) (void)r.getOr<std::uint8_t>(0);
+    }
+}
+
+void readCastHeader(core::ByteReader& r, SpellCast& out) {
+    out.casterItem = readPackedGuid(r);
+    out.caster = readPackedGuid(r);
+    out.castCount = r.getOr<std::uint8_t>(0);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    out.castFlags = r.getOr<std::uint32_t>(0);
+}
+
+std::expected<SpellCast, std::string> finish(const core::ByteReader& r, SpellCast&& out, std::string_view what,
+                                             bool allowTrailing) {
+    if (!r.ok()) return std::unexpected(std::format("truncated {}", what));
+    if (!allowTrailing && r.remaining() != 0) return std::unexpected(std::format("trailing bytes after {}", what));
+    return std::move(out);
+}
+
+} // namespace
+
+bool readSpellTargets(core::ByteReader& r, SpellTargets& out) {
+    out.mask = r.getOr<std::uint32_t>(0);
+    if (out.mask & target_flag::UnitMask) out.unit = readPackedGuid(r);
+    if (out.mask & target_flag::ItemMask) out.item = readPackedGuid(r);
+    if (out.mask & target_flag::SourceLocation) {
+        out.sourceTransport = readPackedGuid(r);
+        out.source = readVec3(r);
+    }
+    if (out.mask & target_flag::DestLocation) {
+        out.destTransport = readPackedGuid(r);
+        out.dest = readVec3(r);
+    }
+    if (out.mask & target_flag::String) {
+        const auto text = r.bytes(out.text.size());
+        if (text) std::memcpy(out.text.data(), text->data(), out.text.size());
+    }
+    return r.ok();
+}
+
+void writeSpellTargets(core::ByteWriter& w, const SpellTargets& t) {
+    w.put(t.mask);
+    if (t.mask & target_flag::UnitMask) writePackedGuid(w, t.unit);
+    if (t.mask & target_flag::ItemMask) writePackedGuid(w, t.item);
+    if (t.mask & target_flag::SourceLocation) {
+        writePackedGuid(w, t.sourceTransport);
+        writeVec3(w, t.source);
+    }
+    if (t.mask & target_flag::DestLocation) {
+        writePackedGuid(w, t.destTransport);
+        writeVec3(w, t.dest);
+    }
+    if (t.mask & target_flag::String) w.bytes(t.text);
+}
+
+std::expected<SpellCast, std::string> parseSpellStart(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SpellCast out;
+    readCastHeader(r, out);
+    // orig: FUN_00806700
+    out.castTime = r.getOr<std::uint32_t>(0);
+    readSpellTargets(r, out.targets);
+    if (out.castFlags & cast_flag::PowerLeft) out.power = r.getOr<std::uint32_t>(0);
+    if (out.castFlags & cast_flag::RuneList) skipRunes(r);
+    if (out.castFlags & cast_flag::Projectile) r.skip(8);
+    if (out.castFlags & cast_flag::Immunity) r.skip(8);
+    return finish(r, std::move(out), "spell start", false);
+}
+
+std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SpellCast out;
+    readCastHeader(r, out);
+    // orig: FUN_0080E1B0
+    out.castTime = r.getOr<std::uint32_t>(0);
+    const auto hits = r.getOr<std::uint8_t>(0);
+    for (std::uint8_t i = 0; i < hits && r.ok(); ++i) out.hits.push_back(r.getOr<std::uint64_t>(0));
+    const auto misses = r.getOr<std::uint8_t>(0);
+    for (std::uint8_t i = 0; i < misses && r.ok(); ++i) {
+        SpellCast::Miss m;
+        m.guid = r.getOr<std::uint64_t>(0);
+        m.reason = r.getOr<std::uint8_t>(0);
+        if (m.reason == 11) m.reflect = r.getOr<std::uint8_t>(0); // SPELL_MISS_REFLECT
+        out.misses.push_back(m);
+    }
+    readSpellTargets(r, out.targets);
+    if (out.castFlags & cast_flag::PowerLeft) out.power = r.getOr<std::uint32_t>(0);
+    if (out.castFlags & cast_flag::RuneList) skipRunes(r);
+    if (out.castFlags & cast_flag::AdjustMissile) r.skip(8);
+    if (out.castFlags & cast_flag::Projectile) r.skip(8);
+    if (out.castFlags & cast_flag::VisualChain) r.skip(8);
+    // What follows depends on the target mask (a destination adds a u8 and, when it is not 0, a
+    // block FUN_0080E100 reads) and is not needed here, so the tail is left unread.
+    return finish(r, std::move(out), "spell go", true);
+}
+
+std::expected<CastFailed, std::string> parseCastFailed(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    CastFailed out;
+    out.castCount = r.getOr<std::uint8_t>(0);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    out.result = r.getOr<std::uint8_t>(0);
+    // The client reads each extra value only while the store has bytes left.
+    if (r.remaining() >= 4) out.arg1 = r.getOr<std::uint32_t>(0);
+    if (r.remaining() >= 4) out.arg2 = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) return std::unexpected("truncated cast failed");
+    return out;
+}
+
+std::expected<SpellFailure, std::string> parseSpellFailure(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SpellFailure out;
+    out.caster = readPackedGuid(r);
+    out.castCount = r.getOr<std::uint8_t>(0);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    out.reason = r.getOr<std::uint8_t>(0);
+    if (!r.ok()) return std::unexpected("truncated spell failure");
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after spell failure");
+    return out;
+}
+
+std::expected<SpellCooldown, std::string> parseSpellCooldown(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SpellCooldown out;
+    out.guid = r.getOr<std::uint64_t>(0);
+    out.flags = r.getOr<std::uint8_t>(0);
+    // The client loops until the store is used up; an odd tail is a broken packet.
+    while (r.ok() && r.remaining() > 0) {
+        SpellCooldown::Entry e;
+        e.spellId = r.getOr<std::uint32_t>(0);
+        e.cooldown = r.getOr<std::uint32_t>(0);
+        out.spells.push_back(e);
+    }
+    if (!r.ok()) return std::unexpected("truncated spell cooldown");
+    return out;
+}
+
+std::expected<CooldownEvent, std::string> parseCooldownEvent(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    CooldownEvent out;
+    out.spellId = r.getOr<std::uint32_t>(0);
+    out.guid = r.getOr<std::uint64_t>(0);
+    if (!r.ok()) return std::unexpected("truncated cooldown event");
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after cooldown event");
+    return out;
+}
+
+std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    InitialSpells out;
+    (void)r.getOr<std::uint8_t>(0); // the client reads and drops it (the talent group)
+    const auto spells = r.getOr<std::uint16_t>(0);
+    out.spells.reserve(std::min<std::size_t>(spells, r.remaining() / 6));
+    for (std::uint16_t i = 0; i < spells && r.ok(); ++i) {
+        out.spells.push_back(r.getOr<std::uint32_t>(0));
+        (void)r.getOr<std::uint16_t>(0);
+    }
+    const auto cooldowns = r.getOr<std::uint16_t>(0);
+    for (std::uint16_t i = 0; i < cooldowns && r.ok(); ++i) {
+        InitialSpells::Cooldown c;
+        c.spellId = r.getOr<std::uint32_t>(0);
+        c.itemId = r.getOr<std::uint16_t>(0);
+        c.category = r.getOr<std::uint16_t>(0);
+        c.cooldown = r.getOr<std::uint32_t>(0);
+        const auto category = r.getOr<std::uint32_t>(0);
+        c.categoryCooldown = category & 0x7FFFFFFF;
+        c.flag = (category & 0x80000000) != 0;
+        out.cooldowns.push_back(c);
+    }
+    if (!r.ok()) return std::unexpected("truncated initial spells");
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after initial spells");
+    return out;
+}
+
+std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    ActionButtons out;
+    out.state = r.getOr<std::uint8_t>(0);
+    if (out.state == 0 || out.state == 1)
+        for (auto& slot : out.slots) slot = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) return std::unexpected("truncated action buttons");
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after action buttons");
+    return out;
+}
+
+std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SpellDamage out;
+    out.target = readPackedGuid(r);
+    out.caster = readPackedGuid(r);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    out.damage = r.getOr<std::uint32_t>(0);
+    out.overkill = r.getOr<std::uint32_t>(0);
+    out.schoolMask = r.getOr<std::uint8_t>(0);
+    out.absorbed = r.getOr<std::uint32_t>(0);
+    out.resisted = r.getOr<std::uint32_t>(0);
+    out.physical = r.getOr<std::uint8_t>(0) != 0;
+    (void)r.getOr<std::uint8_t>(0); // read and dropped by the client
+    out.blocked = r.getOr<std::uint32_t>(0);
+    out.hitInfo = r.getOr<std::uint32_t>(0);
+    if (r.getOr<std::uint8_t>(0) != 0) {
+        // The debug tail: two floats per set bit of 1 and 4, six for 0x20 (orig: FUN_006D3840).
+        if (out.hitInfo & 0x01) r.skip(8);
+        if (out.hitInfo & 0x04) r.skip(8);
+        if (out.hitInfo & 0x20) r.skip(24);
+    }
+    if (!r.ok()) return std::unexpected("truncated spell damage log");
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after spell damage log");
+    return out;
+}
+
+std::expected<PeriodicLog, std::string> parsePeriodicLog(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    PeriodicLog out;
+    out.target = readPackedGuid(r);
+    out.caster = readPackedGuid(r);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    const auto count = r.getOr<std::uint32_t>(0);
+    for (std::uint32_t i = 0; i < count && r.ok(); ++i) {
+        PeriodicTick t;
+        t.auraType = r.getOr<std::uint32_t>(0);
+        if (t.damage()) {
+            t.amount = r.getOr<std::uint32_t>(0);
+            t.over = r.getOr<std::uint32_t>(0);
+            t.schoolMask = r.getOr<std::uint32_t>(0);
+            t.absorbed = r.getOr<std::uint32_t>(0);
+            t.resisted = r.getOr<std::uint32_t>(0);
+            t.crit = r.getOr<std::uint8_t>(0) != 0;
+        } else if (t.heal()) {
+            t.amount = r.getOr<std::uint32_t>(0);
+            t.over = r.getOr<std::uint32_t>(0);
+            t.absorbed = r.getOr<std::uint32_t>(0);
+            t.crit = r.getOr<std::uint8_t>(0) != 0;
+        } else {
+            break; // not read here; the client's own reader has more cases
+        }
+        out.ticks.push_back(t);
+    }
+    if (!r.ok()) return std::unexpected("truncated periodic aura log");
+    return out;
+}
+
+std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint8_t> payload, bool all) {
+    core::ByteReader r(payload);
+    AuraUpdate out;
+    out.all = all;
+    out.unit = readPackedGuid(r);
+    while (r.ok() && r.remaining() > 0) {
+        AuraSlot a;
+        a.slot = r.getOr<std::uint8_t>(0);
+        a.spellId = r.getOr<std::uint32_t>(0);
+        if (a.spellId != 0) {
+            a.flags = r.getOr<std::uint8_t>(0);
+            a.level = r.getOr<std::uint8_t>(0);
+            a.stack = r.getOr<std::uint8_t>(0);
+            a.caster = (a.flags & aura_flag::NotCaster) ? out.unit : readPackedGuid(r);
+            if (a.flags & aura_flag::Duration) {
+                a.duration = r.getOr<std::uint32_t>(0);
+                a.remaining = r.getOr<std::uint32_t>(0);
+            }
+        }
+        out.slots.push_back(a);
+    }
+    if (!r.ok()) return std::unexpected("truncated aura update");
+    return out;
+}
+
+std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t spellId, const SpellTargets& targets) {
+    core::ByteWriter w;
+    w.put(castCount).put(spellId).put(std::uint8_t{0}); // no missile trajectory
+    writeSpellTargets(w, targets);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId) {
+    core::ByteWriter w;
+    w.put(std::uint8_t{0}).put(spellId);
+    return std::move(w).data();
+}
+
+} // namespace ow::net
