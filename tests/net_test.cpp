@@ -164,6 +164,30 @@ TEST_CASE("net: name and creature query responses") {
     CHECK_FALSE(absent->found);
     CHECK(absent->entry == 12345);
 
+    // Every truncation of a good response must be refused, not half-parsed. The reader runs out
+    // silently, and dereferencing a disengaged std::optional is undefined behaviour - so this walks
+    // *every* truncation point rather than the one the parser happened to check (T-0132).
+    ow::core::ByteWriter full;
+    full.put<std::uint32_t>(299)
+        .cstring("Young Wolf")
+        .cstring("")
+        .cstring("")
+        .cstring("")
+        .cstring("")
+        .cstring("")
+        .put<std::uint32_t>(0x10)
+        .put<std::uint32_t>(1)
+        .put<std::uint32_t>(2)
+        .put<std::uint32_t>(3);
+    const auto bytes = full.data();
+    REQUIRE(parseCreatureQueryResponse(bytes));
+    for (std::size_t n = 0; n < bytes.size(); ++n) {
+        const auto parsed = parseCreatureQueryResponse(std::span<const std::uint8_t>(bytes.data(), n));
+        if (!parsed) continue;
+        CHECK_MESSAGE(!parsed->found, "a truncated response must not report a creature at ", n, " bytes");
+        CHECK_MESSAGE(parsed->name.empty(), "a truncated response must not report a name at ", n, " bytes");
+    }
+
     const std::vector<std::uint8_t> truncated = {0x10, 0, 0, 0, 'W'};
     CHECK_FALSE(parseCreatureQueryResponse(truncated));
     CHECK(buildCreatureQuery(299, 0x0102).size() == 12);

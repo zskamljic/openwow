@@ -258,9 +258,18 @@ STRUCTURAL_WHY = (
     ("long-function", f"a definition longer than {kLongFunction} lines: split it (see T-0129)"),
     ("opcode-order", "opcodes.hpp is sorted by value, so a duplicate is a glance away"),
     ("log-and-return", "one failure, one report: the caller logs the error it received"),
+    ("optional-deref", "an optional read off the wire is dereferenced without being checked (see T-0132)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
+# A reader read bound to a local, and the ways that local gets checked. Dereferencing a disengaged
+# std::optional is undefined behaviour, and a multi-declarator `const auto a = r.get<...>(),
+# b = r.get<...>()` is what hides it - so one declarator per statement is the habit this rule teaches.
+OPTIONAL_BIND = re.compile(
+    r"(?:const\s+)?auto\s+&?\s*(\w+)\s*=\s*[^;()]*?\.\s*(?:get<[^>]*>|cstring\(\)|bytes\([^()]*\))")
+OPTIONAL_CHECKED = (r"!\s*{n}\b|{n}\.has_value\(\)|\bif\s*\(\s*{n}\b|\b{n}\s*&&|\b{n}\s*\|\||"
+                    r"\bwhile\s*\(\s*{n}\b|\breturn\s+{n}\b")
+OPTIONAL_DEREF = re.compile(r"\*\s*{n}\b")
 
 
 def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]:
@@ -282,6 +291,21 @@ def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]
                 out.append(Finding("opcode-order", rel, no,
                                    f"{m.group(1)} = {m.group(2)} sorts before line {lastLine}"))
             last, lastLine = value, no
+    # An optional read off the wire, dereferenced without ever being checked *in this function* (a check
+    # elsewhere in the file does not excuse it). Matched against code with comments and string contents
+    # stripped, so a comment that mentions `auto a = r.get<...>()` is not a hit.
+    code, still_in_block = [], False
+    for raw in lines:
+        stripped, _, still_in_block = strip_line(raw, still_in_block)
+        code.append(stripped)
+    for fname, line, length, _ in functions(path):
+        text = "\n".join(code[line - 1 : line - 1 + length])
+        for bound in sorted({m.group(1) for m in OPTIONAL_BIND.finditer(text)}):
+            if not OPTIONAL_DEREF.sub("", bound):
+                continue
+            if re.search(OPTIONAL_CHECKED.format(n=re.escape(bound)), text):
+                continue
+            out.append(Finding("optional-deref", rel, line, f"{fname}: *{bound} without a check of {bound}"))
     # A failure reported twice: the branch logs it and returns an unexpected for the same thing, and
     # the caller logs the error it just received (src/formats/src/png.cpp).
     in_block, code = False, []

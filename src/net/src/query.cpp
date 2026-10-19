@@ -46,11 +46,17 @@ std::expected<CreatureName, std::string> parseCreatureQueryResponse(std::span<co
     if (*entry & 0x80000000u) return out;
     auto name = r.cstring();
     for (int i = 0; i < 3; ++i) r.cstring(); // name2..name4, empty in 3.3.5a
-    auto subName = r.cstring();
-    auto icon = r.cstring();
-    const auto typeFlags = r.get<std::uint32_t>(), type = r.get<std::uint32_t>(), family = r.get<std::uint32_t>(),
-               rank = r.get<std::uint32_t>();
-    if (!name || !subName || !icon || !rank) return std::unexpected("creature query response: truncated");
+    const auto subName = r.cstring();
+    const auto icon = r.cstring();
+    // One declarator per statement, every one of them checked: a single `const auto a = r.get<...>(),
+    // b = r.get<...>()` hid three unchecked optionals here, and `*optional` on a disengaged optional is
+    // undefined behaviour (T-0132). tools/lint.py's optional-deref rule keeps it that way.
+    const auto typeFlags = r.get<std::uint32_t>();
+    const auto type = r.get<std::uint32_t>();
+    const auto family = r.get<std::uint32_t>();
+    const auto rank = r.get<std::uint32_t>();
+    if (!name || !subName || !icon || !typeFlags || !type || !family || !rank)
+        return std::unexpected("creature query response: truncated");
     out.found = true;
     out.name = std::move(*name);
     out.subName = std::move(*subName);
