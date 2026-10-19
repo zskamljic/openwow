@@ -259,6 +259,8 @@ STRUCTURAL_WHY = (
     ("opcode-order", "opcodes.hpp is sorted by value, so a duplicate is a glance away"),
     ("log-and-return", "one failure, one report: the caller logs the error it received"),
     ("optional-deref", "an optional read off the wire is dereferenced without being checked (see T-0132)"),
+    ("symbol-tsv", "re/symbols/*.tsv: the header is the first line (ImportSymbols.java reads the columns "
+                   "from it), every row has its columns and rows are sorted by address (see T-0112)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -518,13 +520,38 @@ def report(findings: list[Finding]) -> int:
     return 0
 
 
+def symbol_tsv_findings() -> list[Finding]:
+    # A plain `sort` of the whole file moves the header to the end, and then every `ghidra.sh import`
+    # fails with "no address/name column" while the rows themselves look fine (3c3550e, found in T-0112).
+    out: list[Finding] = []
+    for path in sorted((ROOT / "re" / "symbols").glob("*.tsv")):
+        rel = path.relative_to(ROOT).as_posix()
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if not lines or not lines[0].startswith("address\t"):
+            out.append(Finding("symbol-tsv", rel, 1, "the first line must be the header (address<TAB>name...)"))
+        columns = lines[0].count("\t") if lines else 0
+        last, lastLine = -1, 0
+        for no, raw in enumerate(lines, 1):
+            if raw.count("\t") != columns:
+                out.append(Finding("symbol-tsv", rel, no, f"{raw.count(chr(9)) + 1} columns, the header has {columns + 1}"))
+            if no == 1 or not raw.startswith("0x"):
+                if no != 1:
+                    out.append(Finding("symbol-tsv", rel, no, "not a row: every line after the header starts with 0x"))
+                continue
+            value = int(raw.split("\t", 1)[0], 16)
+            if value < last:
+                out.append(Finding("symbol-tsv", rel, no, f"{raw[:10]} sorts before line {lastLine}"))
+            last, lastLine = value, no
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update-baseline", action="store_true")
     ap.add_argument("--allow-increase", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
-    findings = [f for p in source_files() for f in scan(p)]
+    findings = [f for p in source_files() for f in scan(p)] + symbol_tsv_findings()
     if a.report:
         return report(findings)
     if a.update_baseline:

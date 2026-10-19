@@ -28,7 +28,8 @@ Addresses are therefore identical. The install is a Warmane repack. The `Data/` 
 
 ### TSV format
 
-Tab-separated, UTF-8, header row, sorted by address (`sort -t$'\t' -k1,1` after the header). Empty fields are empty.
+Tab-separated, UTF-8, header row, sorted by address, header kept on the first line: `(head -1 f; tail -n +2 f | sort -t$'\t' -k1,1)`. A plain `sort` of
+the whole file moves the header to the end and `ghidra.sh import` then fails (`tools/lint.py` checks it). Empty fields are empty.
 
 `functions.tsv` columns:
 

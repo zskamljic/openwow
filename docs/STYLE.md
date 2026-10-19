@@ -30,7 +30,7 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    scoped enumerator instead of `std::to_underlying`, and a constructor whose body has a `return;` - a failing
    constructor is a `static create() -> std::expected`, never a log + return that leaves a half-built object,
    T-0086; an object's address used as a map key - containers move their elements, give it an id; and graphics
-   pipelines built by hand instead of with `gx::createMeshPipeline`, T-0111). Four rules are structural, because
+   pipelines built by hand instead of with `gx::createMeshPipeline`, T-0111). Five rules are structural, because
    they cannot be one line each: **`long-function`** (a definition over 120 lines - split it),
    **`opcode-order`** (`opcodes.hpp` sorted by value, so a duplicate opcode is a glance away),
    **`log-and-return`** (a branch that logs with `log::error` *and* returns the error the caller will report;
@@ -38,7 +38,9 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    `src/vfs/src/filesystem.cpp`) and **`optional-deref`** (a local read from a `ByteReader` - `get<>()`, `cstring()`,
    `bytes()` - that is dereferenced with `*` and never checked in the same function; dereferencing a disengaged
    `std::optional` is undefined behaviour, and one declarator per statement is what keeps the checks visible,
-   T-0132). Violations that existed when a rule was added are listed in
+   T-0132), and **`symbol-tsv`** (`re/symbols/*.tsv`: the header is the first line, every row has the header's
+   column count, rows are sorted by address; a whole-file `sort` moved the header to the end and every
+   `ghidra.sh import` failed for a day, T-0112). Violations that existed when a rule was added are listed in
    `tools/lint-baseline.tsv`, which **may only shrink**: a file can't gain violations, and fixing some
    requires lowering the baseline in the same commit (`tools/lint.py --update-baseline`). A deliberate
    exception gets `// lint: allow(rule) reason` on the line or the line above.
