@@ -311,9 +311,9 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         // of its list - we create nothing it does not. The 495 names we lack are its native option
         // widgets (264 `*FrameCategoryFrame*`, which its own C++ registers: the shipped Lua has two
         // call sites and its categoryList holds 1 and 2), 154 extra drop-down rows (our stubs answer
-        // with one entry each; 874 while GetRefreshRates still offered eight, T-0154) and its 76 Font objects (T-0114). `owtool ui load --list-frames` prints
-        // our names for that diff. 580 was the number before the handlers ran (T-0041's XML-only
-        // count).
+        // with one entry each; 874 while GetRefreshRates still offered eight, T-0154) and its 76 Font objects (T-0114).
+        // `owtool ui load --list-frames` prints our names for that diff. 580 was the number before the handlers ran
+        // (T-0041's XML-only count).
         CHECK(registry.frames().size() == 846);
         // A handler that ran twice would create its frames twice, and the count above hides that: the
         // only names that repeat are the two the XML leaves unnamed.
