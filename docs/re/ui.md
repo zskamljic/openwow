@@ -226,6 +226,44 @@ for, and each is documented at its definition in `glue_api.cpp`: `GetScreenResol
 because we do not model a CVar's registration-time default; the sound driver list has one output driver
 because there is no sound device yet (T-0127).
 
+## How many frames? (measured against the original, T-0146)
+
+Measured 2026-10-19 at the login screen, with the original client under Wine and the hook
+(`tools/run-original.sh --hook` + `tools/orig-lua.sh`) against our own load
+(`owtool ui load 'Interface\GlueXML\GlueXML.toc' --list-frames`, which is what the option exists for).
+
+| | original | ours |
+|---|---|---|
+| `GetNumFrames()` / our frames | **1018** | **874** |
+| regions (Texture, FontString) | 1224 | 2128 (978 named, 1150 unnamed) |
+| `Font` objects | 76 | 0 (T-0114) |
+| per type | Button 479, Frame 295, CheckButton 83, Texture 768, FontString 456, Model 86, ScrollFrame 17, Slider 37, SimpleHTML 11, EditBox 8, MovieFrame 1 | |
+
+`GetNumFrames()` is the original's own count; the per-type numbers come from walking the globals: a
+frame or region is a table with `[0]` set (the script object, per `0x00819880`), and `GetObjectType()`
+names the type. That walk finds 1093 non-region objects, which is 1018 plus the 76 `Font` objects (a
+`Font` is not a frame) plus one frame whose global name was already taken.
+
+**The frame names, compared one by one: we create nothing the original does not.** Our 874 frames and
+978 named regions are a strict subset of its list. What we are missing, 467 names in all:
+
+- **264** `AudioOptionsFrameCategoryFrame*` / `VideoOptionsFrameCategoryFrame*` - the client's own
+  option-category widgets. Ours has 40 of the family (about 20 per category for the two categories the
+  shipped Lua registers); the client has 264. **The shipped GlueXML Lua cannot be the source**: it has
+  exactly two `OptionsFrame_AddCategory` call sites (`AudioOptionsPanels.lua:122`,
+  `VideoOptionsPanels.lua:69`), and in the original itself `AudioOptionsFrame.categoryList` holds **1**
+  entry and `VideoOptionsFrame.categoryList` **2**. So the extra categories are registered by the
+  client's own C++ glue code, which we do not implement.
+- **126** extra `DropDownList1*` rows (we have 75): the drop-down lists only have rows for the entries
+  the API returns, and our glue API answers with one resolution, one multisample format and one output
+  driver (see above). This is the documented cost of the stubs, not a structural difference.
+- **76** `Font` objects (`GlueFont*`, `NumberFont*`, `SystemFont*`, `OptionsFont*`, the realm fonts):
+  the client's font manager builds them from the `<Font>` definitions; we do not create Font objects at
+  all (T-0114).
+
+So the glue half of the UI (the XML tree, the templates and every `<Scripts>` handler) is a faithful
+subset, and the gap is the client's native option panels plus fonts - both of which T-0114 covers.
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in

@@ -8,6 +8,18 @@ tools/check.sh --hook     # plus the mingw hook build
 tools/check.sh --format   # plus clang-format on changed C++ files (never CMake files)
 ```
 
+**Diffing the UI against the original (T-0146)**: `owtool ui load '<toc>' --list-frames` prints every
+frame and region name (tagged `frame`/`region`), and the original's list comes from the Lua channel at
+the login screen - a frame or region is a global *table* with `[0]` set, named by `GetObjectType()`:
+
+```sh
+tools/run-original.sh --hook &                       # wait for the login screen
+tools/orig-lua.sh 'local n = {} for k,v in pairs(_G) do if type(v)=="table" and v[0] ~= nil then n[#n+1] = k end end table.sort(n) for i=1,#n,40 do OwPrint("F", i, table.concat(n, ",", i, math.min(i+39,#n))) end'
+pkill -f '[W]ow\.exe'
+```
+
+The result and the breakdown of what we are missing are in docs/re/ui.md ("How many frames?").
+
 ## Unit tests under a sanitizer
 
 ```sh

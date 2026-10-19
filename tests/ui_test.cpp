@@ -252,11 +252,14 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         CHECK(registry.templateCount() == 71);
         CHECK(log.problemCount() == 0);
         CHECK(registry.findFrame("AccountLoginPasswordEdit") != nullptr);
-        // Every OnLoad runs, so the handlers create frames too - the drop-down menus alone make one
-        // Button and one FontString per entry. 580 was the number before the handlers ran (the
-        // original's XML-only count as we measured it in T-0041); 874 is ours with them. The original's
-        // *runtime* number is what should be pinned here, from GetNumFrames (0x0081BAB0) under Wine -
-        // see T-0146.
+        // Measured against the original at the login screen (T-0146): its GetNumFrames() answers
+        // **1018**, ours 874, and comparing the *names* one by one shows our frames are a strict subset
+        // of its list - we create nothing it does not. The 467 names we lack are its native option
+        // widgets (264 `*FrameCategoryFrame*`, which its own C++ registers: the shipped Lua has two
+        // call sites and its categoryList holds 1 and 2), 126 extra drop-down rows (our stubs answer
+        // with one entry each) and its 76 Font objects (T-0114). `owtool ui load --list-frames` prints
+        // our names for that diff. 580 was the number before the handlers ran (T-0041's XML-only
+        // count).
         CHECK(registry.frames().size() == 874);
         // A handler that ran twice would create its frames twice, and the count above hides that: the
         // only names that repeat are the two the XML leaves unnamed.
