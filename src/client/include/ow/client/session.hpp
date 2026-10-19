@@ -8,11 +8,13 @@
 // Protocol notes: docs/protocol/world.md, docs/protocol/movement.md.
 
 #include "ow/client/movement_sender.hpp"
+#include "ow/client/spells.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
 #include "ow/net/query.hpp"
+#include "ow/net/spell.hpp"
 #include "ow/net/world_session.hpp"
 #include "ow/object/object_manager.hpp"
 
@@ -55,14 +57,19 @@ struct Teleport {
     bool newMap = false;
 };
 
-// One melee swing, as the server reported it. The app shows the numbers and the words over the
-// victim; `at` is the client clock (Session::now) so the two ends of a trade line up.
+// One melee swing or one spell's damage (or heal), as the server reported it. The app shows the
+// numbers and the words over the victim; `at` is the client clock (Session::now) so the two ends of a
+// trade line up.
 struct CombatEvent {
     std::uint64_t attacker = 0, target = 0;
     std::uint32_t damage = 0;
     std::uint32_t victimState = 0; // 2 dodged, 3 parried, 4/5 blocked, 6 missed (else hit)
     bool crit = false;
     std::uint32_t at = 0;
+    std::uint32_t spellId = 0; // 0 for a melee swing
+    std::uint32_t school = 0;  // spells: the school mask (1 physical, 4 fire, 16 frost, ...)
+    bool periodic = false;     // an aura's tick (SMSG_PERIODICAURALOG)
+    bool heal = false;         // ... that healed
 };
 
 // What every unit is attacking, from SMSG_ATTACKSTART/STOP. The unit swings on its own clock, so
@@ -175,6 +182,16 @@ public:
     std::vector<net::SwingError> takeSwingErrors();
     // The swings reported since the last call, oldest first, cleared by it (the damage text).
     std::vector<CombatEvent> takeCombatEvents();
+    // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
+    // `targets` (CMSG_CAST_SPELL); it answers with SMSG_SPELL_START/GO, or SMSG_CAST_FAILED, which
+    // spells() and takeSpellEvents() report. As with melee, the checks (known, range, cooldown,
+    // power) are the caller's; the server refuses what it does not like. Returns the cast count the
+    // answers echo.
+    std::uint8_t castSpell(std::uint32_t spellId, const net::SpellTargets& targets);
+    // Stops our cast in progress (CMSG_CANCEL_CAST); nothing to do when we are not casting.
+    void cancelCast();
+    const SpellState& spells() const { return m_spells; }
+    std::vector<SpellEvent> takeSpellEvents() { return m_spells.takeEvents(); }
     // Chat. `type` is a net::ChatType; `target` is the whisper's recipient name or the channel name
     // (both a plain name string, as the client sends), `languageId` a net::language value. The server
     // answers a refused or unknown language with a notification, which the HUD shows like any other.
@@ -254,6 +271,17 @@ private:
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
+    void onInitialSpells(const net::WorldPacket& p, std::uint32_t now);
+    void onActionButtons(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellStart(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellGo(const net::WorldPacket& p, std::uint32_t now);
+    void onCastFailed(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellFailure(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellCooldown(const net::WorldPacket& p, std::uint32_t now);
+    void onCooldownEvent(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellDamage(const net::WorldPacket& p, std::uint32_t now);
+    void onPeriodicLog(const net::WorldPacket& p, std::uint32_t now);
+    void onAuraUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
     void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
@@ -295,6 +323,9 @@ private:
     AttackTargets m_attacks;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
+    // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
+    // m_combatEvents with the swings).
+    SpellState m_spells;
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;
     std::vector<std::string> m_channels;

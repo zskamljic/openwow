@@ -87,11 +87,14 @@ TEST_CASE("spell go: hits, misses and a reflect") {
 TEST_CASE("cast failed, spell failure, cooldowns") {
     {
         ByteWriter w;
-        w.put(std::uint8_t{4}).put(std::uint32_t{133}).put(std::uint8_t{0x5F}); // SPELL_FAILED_OUT_OF_RANGE-ish
+        w.put(std::uint8_t{4}).put(std::uint32_t{133}).put(std::uint8_t{0x61}); // SPELL_FAILED_OUT_OF_RANGE
         auto f = parseCastFailed(w.data());
         REQUIRE(f);
         CHECK(f->castCount == 4);
-        CHECK(f->result == 0x5F);
+        CHECK(f->result == 0x61);
+        CHECK(castResultName(f->result) == "OUT_OF_RANGE");
+        CHECK(castResultName(0) == "SUCCESS");
+        CHECK(castResultName(250) == "UNKNOWN");
         CHECK_FALSE(f->arg1);
         w.put(std::uint32_t{7});
         f = parseCastFailed(w.data());
@@ -234,4 +237,134 @@ TEST_CASE("cast spell and cancel cast as the client writes them") {
 
     const auto cancel = buildCancelCast(133);
     CHECK(cancel == std::vector<std::uint8_t>{0, 133, 0, 0, 0});
+}
+
+// --- the session's spell state -------------------------------------------------------------
+
+#include "ow/client/spells.hpp"
+
+using ow::client::SpellEvent;
+using ow::client::SpellState;
+
+namespace {
+
+SpellCast castOf(std::uint64_t caster, std::uint32_t spell, std::uint32_t castTime, std::uint64_t target = 0) {
+    SpellCast c;
+    c.caster = c.casterItem = caster;
+    c.spellId = spell;
+    c.castTime = castTime;
+    c.targets.mask = target ? target_flag::Unit : 0;
+    c.targets.unit = target;
+    return c;
+}
+
+} // namespace
+
+TEST_CASE("spell state: a cast runs from its start to its go") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.spellStart(castOf(kMage, 133, 1500, kWolf), 1000);
+    const auto* cast = s.castOf(kMage);
+    REQUIRE(cast);
+    CHECK(cast->target == kWolf);
+    CHECK(cast->progress(1750) == doctest::Approx(0.5f));
+    CHECK(cast->progress(9999) == 1.0f);
+
+    s.spellGo(castOf(kMage, 133, 0, kWolf), 2500);
+    CHECK_FALSE(s.castOf(kMage));
+    const auto events = s.takeEvents();
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].kind == SpellEvent::Kind::Start);
+    CHECK(events[0].ours);
+    CHECK(events[1].kind == SpellEvent::Kind::Go);
+    CHECK(s.takeEvents().empty());
+
+    // An instant: a start without a cast time leaves no cast bar.
+    s.spellStart(castOf(kWolf, 6603, 0), 3000);
+    CHECK_FALSE(s.castOf(kWolf));
+}
+
+TEST_CASE("spell state: interruptions and refusals") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.spellStart(castOf(kWolf, 300, 2000), 0);
+    s.spellFailure({kWolf, 0, 999, 40}, 10); // another spell: not this cast
+    CHECK(s.castOf(kWolf));
+    s.spellFailure({kWolf, 0, 300, 40}, 20);
+    s.spellFailure({kWolf, 0, 300, 40}, 20); // _FAILED_OTHER, the same interruption again
+    CHECK_FALSE(s.castOf(kWolf));
+    auto events = s.takeEvents();
+    REQUIRE(events.size() == 2);
+    CHECK(events[1].kind == SpellEvent::Kind::Interrupted);
+
+    s.castFailed({1, 133, 0x61, {}, {}}, 30);
+    events = s.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == SpellEvent::Kind::Failed);
+    CHECK(events[0].result == 0x61);
+}
+
+TEST_CASE("spell state: cooldowns, deferred and cleared") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.spellCooldown({kMage, 0, {{122, 25000}}}, 100);
+    REQUIRE(s.cooldownOf(122));
+    CHECK(s.cooldownOf(122)->start == 100);
+    CHECK(s.cooldownOf(122)->duration == 25000);
+    s.spellCooldown({kWolf, 0, {{1, 1}}}, 100); // not ours
+    CHECK_FALSE(s.cooldownOf(1));
+
+    s.spellCooldown({kMage, 1, {{543, 30000}}}, 200); // starts at its event
+    CHECK_FALSE(s.cooldownOf(543));
+    s.cooldownEvent({543, kMage}, 900);
+    REQUIRE(s.cooldownOf(543));
+    CHECK(s.cooldownOf(543)->start == 900);
+    CHECK(s.cooldownOf(543)->duration == 30000);
+    s.clearCooldown({543, kMage});
+    CHECK_FALSE(s.cooldownOf(543));
+}
+
+TEST_CASE("spell state: auras by slot, _ALL replaces them") {
+    SpellState s;
+    AuraUpdate u;
+    u.unit = kWolf;
+    AuraSlot a;
+    a.slot = 3;
+    a.spellId = 133;
+    a.flags = aura_flag::Duration;
+    a.duration = 8000;
+    a.remaining = 8000;
+    u.slots = {a};
+    s.auraUpdate(u, 1000);
+    const auto* auras = s.aurasOf(kWolf);
+    REQUIRE(auras);
+    REQUIRE(auras->contains(3));
+    CHECK(auras->at(3).left(3000) == 6000);
+    CHECK(auras->at(3).left(99000) == 0);
+
+    u.slots = {AuraSlot{3, 0}};
+    s.auraUpdate(u, 2000);
+    CHECK_FALSE(s.aurasOf(kWolf));
+
+    u.slots = {a};
+    s.auraUpdate(u, 0);
+    a.slot = 5;
+    u.all = true;
+    u.slots = {a};
+    s.auraUpdate(u, 0);
+    REQUIRE(s.aurasOf(kWolf));
+    CHECK(s.aurasOf(kWolf)->size() == 1);
+    CHECK(s.aurasOf(kWolf)->contains(5));
+    s.forget(kWolf);
+    CHECK_FALSE(s.aurasOf(kWolf));
+}
+
+TEST_CASE("spell state: the cast count skips 0") {
+    SpellState s;
+    std::uint8_t last = 0;
+    for (int i = 0; i < 300; ++i) {
+        last = s.nextCastCount();
+        CHECK(last != 0);
+    }
+    CHECK(last == 300 - 255);
 }

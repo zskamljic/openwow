@@ -18,6 +18,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::core {
@@ -94,6 +95,9 @@ struct CastFailed {
     std::optional<std::uint32_t> arg1, arg2;
 };
 [[nodiscard]] std::expected<CastFailed, std::string> parseCastFailed(std::span<const std::uint8_t> payload);
+// The client's name for a SpellCastResult without its "SPELL_FAILED_" prefix ("OUT_OF_RANGE"), which is
+// the GlobalStrings key of the message it shows (orig: FUN_007FCCA0). 0 is "SUCCESS", unknown values "UNKNOWN".
+[[nodiscard]] std::string_view castResultName(std::uint8_t result);
 
 // SMSG_SPELL_FAILURE and SMSG_SPELL_FAILED_OTHER: someone's cast was interrupted (orig:
 // FUN_00809C70 and FUN_00806AD0, which read the same thing).

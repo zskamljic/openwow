@@ -1,0 +1,120 @@
+#pragma once
+
+// What the session knows about spells (T-0126): the spells we know and our action bar (sent at
+// login), every unit's cast in progress, our cooldowns, the auras on every unit we have heard about,
+// and the events the app draws (cast bars, visuals, error text). Fed by Session's packet handlers;
+// a plain class so it can be tested without a connection. Spell.dbc is not consulted here (ow::client
+// does not load data): a cooldown of 0 is "the spell's own", which the app resolves.
+// Packets: docs/protocol/spell.md.
+
+#include "ow/net/spell.hpp"
+
+#include <array>
+#include <cstdint>
+#include <flat_map>
+#include <optional>
+#include <unordered_map>
+#include <vector>
+
+namespace ow::client {
+
+// A unit's cast in progress: from its SMSG_SPELL_START (with a cast time) to its GO or failure.
+struct UnitCast {
+    std::uint32_t spellId = 0;
+    std::uint64_t target = 0;   // the unit it is cast at; 0 for none (itself, the ground)
+    std::uint32_t start = 0;    // client clock
+    std::uint32_t duration = 0; // ms, as the server sent it
+    std::uint8_t castCount = 0;
+
+    [[nodiscard]] float progress(std::uint32_t now) const {
+        if (duration == 0) return 1.0f;
+        const auto done = static_cast<float>(now - start) / static_cast<float>(duration);
+        return done < 0.0f ? 0.0f : done > 1.0f ? 1.0f : done;
+    }
+};
+
+// Something that happened to a cast, for the app (visuals, the cast bar, error text).
+struct SpellEvent {
+    enum class Kind {
+        Start,       // a cast began (castTime 0: an instant, the GO follows at once)
+        Go,          // the spell went off: `hits` were hit
+        Failed,      // the server refused our cast (SMSG_CAST_FAILED; `result` is a SpellCastResult)
+        Interrupted, // a cast in progress was stopped (SMSG_SPELL_FAILURE / _FAILED_OTHER; `result` too)
+    };
+    Kind kind = Kind::Start;
+    std::uint64_t caster = 0, target = 0;
+    std::uint32_t spellId = 0;
+    std::uint32_t castTime = 0;
+    std::vector<std::uint64_t> hits;
+    std::uint8_t result = 0;
+    bool ours = false; // cast by us
+    std::uint32_t at = 0;
+};
+
+// A cooldown on one of our spells. `duration` 0 means the spell's own (Spell.dbc's recovery time).
+struct Cooldown {
+    std::uint32_t start = 0, duration = 0; // client clock, ms
+};
+
+// An aura slot on a unit, with the client clock it was received at so the time left can be counted.
+struct Aura {
+    net::AuraSlot slot;
+    std::uint32_t at = 0;
+
+    [[nodiscard]] bool timed() const { return (slot.flags & net::aura_flag::Duration) != 0 && slot.duration != 0; }
+    // ms left at `now`; 0 for an aura without a duration.
+    [[nodiscard]] std::uint32_t left(std::uint32_t now) const {
+        if (!timed()) return 0;
+        const auto gone = now - at;
+        return gone >= slot.remaining ? 0 : slot.remaining - gone;
+    }
+};
+
+class SpellState {
+public:
+    void setSelf(std::uint64_t self) { m_self = self; }
+
+    // Packets, in the session's words. `now` is the client clock.
+    void initialSpells(const net::InitialSpells& spells, std::uint32_t now);
+    void actionButtons(const net::ActionButtons& buttons);
+    void spellStart(const net::SpellCast& cast, std::uint32_t now);
+    void spellGo(const net::SpellCast& cast, std::uint32_t now);
+    void castFailed(const net::CastFailed& failed, std::uint32_t now);
+    void spellFailure(const net::SpellFailure& failure, std::uint32_t now);
+    void spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now);
+    void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
+    void clearCooldown(const net::CooldownEvent& event);
+    void auraUpdate(const net::AuraUpdate& update, std::uint32_t now);
+    // The unit is gone (SMSG_DESTROY_OBJECT): its cast and auras with it.
+    void forget(std::uint64_t guid);
+
+    // Our own cast request: the counter the server's answers will echo (1..255, as the client wraps it).
+    std::uint8_t nextCastCount();
+
+    [[nodiscard]] const std::vector<std::uint32_t>& known() const { return m_known; }
+    [[nodiscard]] bool knows(std::uint32_t spellId) const;
+    [[nodiscard]] const std::array<std::uint32_t, net::kActionButtons>& actionBar() const { return m_actions; }
+    // A unit's cast in progress, or null.
+    [[nodiscard]] const UnitCast* castOf(std::uint64_t caster) const;
+    [[nodiscard]] const std::flat_map<std::uint64_t, UnitCast>& casts() const { return m_casts; }
+    // Our cooldown on `spellId` as the server set it, or null.
+    [[nodiscard]] const Cooldown* cooldownOf(std::uint32_t spellId) const;
+    // The auras on `unit` by slot (empty slots are left out).
+    [[nodiscard]] const std::flat_map<std::uint8_t, Aura>* aurasOf(std::uint64_t unit) const;
+
+    std::vector<SpellEvent> takeEvents() { return std::exchange(m_events, {}); }
+
+private:
+    std::uint64_t m_self = 0;
+    std::vector<std::uint32_t> m_known;
+    std::array<std::uint32_t, net::kActionButtons> m_actions{};
+    std::flat_map<std::uint64_t, UnitCast> m_casts;
+    std::unordered_map<std::uint32_t, Cooldown> m_cooldowns;
+    // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.
+    std::unordered_map<std::uint32_t, std::uint32_t> m_deferred;
+    std::unordered_map<std::uint64_t, std::flat_map<std::uint8_t, Aura>> m_auras;
+    std::vector<SpellEvent> m_events;
+    std::uint8_t m_castCount = 0;
+};
+
+} // namespace ow::client

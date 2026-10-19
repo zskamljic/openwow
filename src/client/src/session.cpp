@@ -106,6 +106,7 @@ std::expected<void, std::string> Session::enterWorld(std::string_view name) {
         std::ranges::find_if(*list, [&](const net::CharacterInfo& c) { return core::iequals(c.name, name); });
     if (chosen == list->end()) return std::unexpected(std::format("no character named '{}'", name));
     m_character = *chosen;
+    m_spells.setSelf(m_character.guid);
 
     core::ByteWriter login;
     login.put(m_character.guid);
@@ -245,6 +246,20 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
                               SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
+        t.emplace(SMSG_INITIAL_SPELLS, &Session::onInitialSpells);
+        t.emplace(SMSG_ACTION_BUTTONS, &Session::onActionButtons);
+        t.emplace(SMSG_SPELL_START, &Session::onSpellStart);
+        t.emplace(SMSG_SPELL_GO, &Session::onSpellGo);
+        t.emplace(SMSG_CAST_FAILED, &Session::onCastFailed);
+        t.emplace(SMSG_SPELL_FAILURE, &Session::onSpellFailure);
+        t.emplace(SMSG_SPELL_FAILED_OTHER, &Session::onSpellFailure);
+        t.emplace(SMSG_SPELL_COOLDOWN, &Session::onSpellCooldown);
+        t.emplace(SMSG_COOLDOWN_EVENT, &Session::onCooldownEvent);
+        t.emplace(SMSG_CLEAR_COOLDOWN, &Session::onCooldownEvent);
+        t.emplace(SMSG_SPELLNONMELEEDAMAGELOG, &Session::onSpellDamage);
+        t.emplace(SMSG_PERIODICAURALOG, &Session::onPeriodicLog);
+        t.emplace(SMSG_AURA_UPDATE, &Session::onAuraUpdate);
+        t.emplace(SMSG_AURA_UPDATE_ALL, &Session::onAuraUpdate);
         t.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
         t.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
         t.emplace(SMSG_NOTIFICATION, &Session::onNotification);
@@ -308,6 +323,7 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     auto destroyed = net::parseDestroyObject(p.payload);
     if (!destroyed) return parseError(p, "destroy object", destroyed.error());
     m_objects.destroy(destroyed->guid);
+    m_spells.forget(destroyed->guid);
 }
 
 const net::PlayerName* Session::playerName(std::uint64_t guid) {
@@ -452,6 +468,98 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     if (!error) return;
     m_swingErrors.push_back(*error);
     log::debug("session: swing refused ({:#x})", p.opcode);
+}
+
+std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& targets) {
+    const auto count = m_spells.nextCastCount();
+    send(opcode::CMSG_CAST_SPELL, net::buildCastSpell(count, spellId, targets));
+    log::debug("session: we cast {} (#{}) at {:#x}", spellId, count, targets.unit);
+    return count;
+}
+
+void Session::cancelCast() {
+    const auto* cast = m_spells.castOf(playerGuid());
+    if (!cast) return;
+    send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
+}
+
+void Session::onInitialSpells(const net::WorldPacket& p, std::uint32_t t) {
+    auto spells = net::parseInitialSpells(p.payload);
+    if (!spells) return parseError(p, "initial spells", spells.error());
+    m_spells.initialSpells(*spells, t);
+}
+
+void Session::onActionButtons(const net::WorldPacket& p, std::uint32_t) {
+    auto buttons = net::parseActionButtons(p.payload);
+    if (!buttons) return parseError(p, "action buttons", buttons.error());
+    m_spells.actionButtons(*buttons);
+}
+
+void Session::onSpellStart(const net::WorldPacket& p, std::uint32_t t) {
+    auto cast = net::parseSpellStart(p.payload);
+    if (!cast) return parseError(p, "spell start", cast.error());
+    m_spells.spellStart(*cast, t);
+}
+
+void Session::onSpellGo(const net::WorldPacket& p, std::uint32_t t) {
+    auto cast = net::parseSpellGo(p.payload);
+    if (!cast) return parseError(p, "spell go", cast.error());
+    m_spells.spellGo(*cast, t);
+}
+
+void Session::onCastFailed(const net::WorldPacket& p, std::uint32_t t) {
+    auto failed = net::parseCastFailed(p.payload);
+    if (!failed) return parseError(p, "cast failed", failed.error());
+    m_spells.castFailed(*failed, t);
+}
+
+void Session::onSpellFailure(const net::WorldPacket& p, std::uint32_t t) {
+    auto failure = net::parseSpellFailure(p.payload);
+    if (!failure) return parseError(p, "spell failure", failure.error());
+    m_spells.spellFailure(*failure, t);
+}
+
+void Session::onSpellCooldown(const net::WorldPacket& p, std::uint32_t t) {
+    auto cooldown = net::parseSpellCooldown(p.payload);
+    if (!cooldown) return parseError(p, "spell cooldown", cooldown.error());
+    m_spells.spellCooldown(*cooldown, t);
+}
+
+void Session::onCooldownEvent(const net::WorldPacket& p, std::uint32_t t) {
+    auto event = net::parseCooldownEvent(p.payload);
+    if (!event) return parseError(p, "cooldown event", event.error());
+    if (p.opcode == opcode::SMSG_CLEAR_COOLDOWN)
+        m_spells.clearCooldown(*event);
+    else
+        m_spells.cooldownEvent(*event, t);
+}
+
+void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t t) {
+    auto d = net::parseSpellDamage(p.payload);
+    if (!d) return parseError(p, "spell damage", d.error());
+    CombatEvent e{d->caster, d->target, d->damage, 0, d->crit(), t};
+    e.spellId = d->spellId;
+    e.school = d->schoolMask;
+    m_combatEvents.push_back(e);
+}
+
+void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t t) {
+    auto log = net::parsePeriodicLog(p.payload);
+    if (!log) return parseError(p, "periodic aura log", log.error());
+    for (const auto& tick : log->ticks) {
+        CombatEvent e{log->caster, log->target, tick.amount, 0, tick.crit, t};
+        e.spellId = log->spellId;
+        e.school = tick.schoolMask;
+        e.periodic = true;
+        e.heal = tick.heal();
+        m_combatEvents.push_back(e);
+    }
+}
+
+void Session::onAuraUpdate(const net::WorldPacket& p, std::uint32_t t) {
+    auto update = net::parseAuraUpdate(p.payload, p.opcode == opcode::SMSG_AURA_UPDATE_ALL);
+    if (!update) return parseError(p, "aura update", update.error());
+    m_spells.auraUpdate(*update, t);
 }
 
 void Session::say(const std::string& text, net::ChatType type, std::uint32_t languageId) {
