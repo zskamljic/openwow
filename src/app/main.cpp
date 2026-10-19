@@ -284,6 +284,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<ow::app::Hud> hud;
     float hudSince = 0.0f; // when it came up, for --tab-after and --attack-after
     bool tabbed = false, attacking = false, released = false, spoken = false, faced = false;
+    float nextCast = 0.0f; // --cast-every
     const auto startHud = [&](float now) -> bool {
         auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
         if (!created) {
@@ -343,6 +344,12 @@ int main(int argc, char** argv) {
             if (hud && o.attackAfter && !attacking && f.t - hudSince >= *o.attackAfter) {
                 hud->pressAttackNearest();
                 attacking = true;
+            }
+            // --cast-every presses an action key again and again (T-0126): with --tab-after, a fight
+            // fought with spells and no keyboard.
+            if (hud && o.castEvery && f.t - hudSince >= *o.castEvery && f.t >= nextCast) {
+                hud->pressSlot(static_cast<std::size_t>(o.castSlot - 1));
+                nextCast = f.t + *o.castEvery;
             }
             // --release-after fires once, S seconds after the attack did: the R key's stand-in, so an
             // unattended run can walk its ghost out of the graveyard (T-0075).

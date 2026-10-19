@@ -1,0 +1,311 @@
+#include "spell_bar.hpp"
+
+#include "ow/client/session.hpp"
+#include "ow/core/log.hpp"
+#include "ow/ui/draw2d.hpp"
+#include "ow/world/player.hpp"
+
+#include <SDL3/SDL_keycode.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace ow::app {
+
+namespace {
+
+using glm::vec4;
+
+constexpr vec4 kSlot{0.04f, 0.05f, 0.08f, 0.78f};
+constexpr vec4 kSlotBorder{0.42f, 0.36f, 0.20f, 1.0f};
+constexpr vec4 kSlotEmpty{0.04f, 0.05f, 0.08f, 0.35f};
+constexpr vec4 kCooldownShade{0.0f, 0.0f, 0.0f, 0.65f};
+constexpr vec4 kKeyText{0.75f, 0.75f, 0.75f, 1.0f};
+constexpr vec4 kText{0.94f, 0.92f, 0.84f, 1.0f};
+constexpr vec4 kBarBack{0.0f, 0.0f, 0.0f, 0.6f};
+// CastingBarFrame's colours: casting, done, failed (CastingBarFrame.lua's SetStatusBarColor calls).
+constexpr vec4 kCasting{1.0f, 0.7f, 0.0f, 1.0f};
+constexpr vec4 kCastDone{0.0f, 1.0f, 0.0f, 1.0f};
+constexpr vec4 kCastFailed{1.0f, 0.0f, 0.0f, 1.0f};
+constexpr vec4 kError{1.0f, 0.1f, 0.1f, 1.0f};
+constexpr vec4 kHelpful{0.6f, 0.85f, 1.0f, 1.0f};
+constexpr vec4 kHarmful{1.0f, 0.45f, 0.4f, 1.0f};
+
+constexpr float kSlotSize = 40.0f, kSlotGap = 4.0f, kMargin = 16.0f;
+constexpr float kCastW = 240.0f, kCastH = 18.0f;
+constexpr std::uint32_t kEndingMs = 1000; // the done/failed bar holds, then fades (CastingBarFrame)
+constexpr std::uint32_t kErrorMs = 3000;  // UIErrorsFrame's hold + fade
+constexpr std::size_t kMaxErrors = 3, kMaxAuraLines = 8;
+
+void shadowed(ui::Draw2d& draw, const ui::Font& font, float x, float y, std::string_view text, vec4 color,
+              float scale = 1.0f) {
+    draw.text(font, x + 1, y + 1, text, {0, 0, 0, color.a}, scale);
+    draw.text(font, x, y, text, color, scale);
+}
+
+// What fits in a slot: the name, or its initials ("Arcane Intellect" -> "AI"), or as much of it as fits.
+std::string slotLabel(const ui::Font& font, std::string_view name, float width, float scale) {
+    if (font.width(name, scale) <= width) return std::string(name);
+    std::string initials;
+    bool start = true;
+    for (const char c : name) {
+        if (c == ' ') {
+            start = true;
+        } else if (start) {
+            initials += c;
+            start = false;
+        }
+    }
+    if (initials.size() > 1) return initials;
+    std::string cut(name);
+    while (!cut.empty() && font.width(cut, scale) > width) cut.pop_back();
+    return cut;
+}
+
+std::string seconds(std::uint32_t ms) {
+    if (ms >= 60'000) return std::format("{}m", (ms + 59'999) / 60'000);
+    if (ms >= 10'000) return std::format("{}", (ms + 999) / 1000);
+    return std::format("{:.1f}", ms / 1000.0);
+}
+
+std::optional<std::size_t> slotOfKey(std::uint32_t key) {
+    if (key >= SDLK_1 && key <= SDLK_9) return key - SDLK_1;
+    if (key == SDLK_0) return 9;
+    if (key == SDLK_MINUS) return 10;
+    if (key == SDLK_EQUALS) return 11;
+    return std::nullopt;
+}
+
+} // namespace
+
+bool SpellBar::key(std::uint32_t keycode) {
+    const auto slot = slotOfKey(keycode);
+    if (!slot) return false;
+    m_pressed = slot;
+    m_faceTarget = false;
+    return true;
+}
+
+bool SpellBar::cancel(client::Session& session) {
+    if (!session.spells().castOf(session.playerGuid())) return false;
+    session.cancelCast();
+    return true;
+}
+
+void SpellBar::error(std::string text, std::uint32_t now) {
+    log::debug("spellbar: {}", text);
+    m_errors.push_back({std::move(text), now});
+    if (m_errors.size() > kMaxErrors) m_errors.erase(m_errors.begin());
+}
+
+std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session& session, std::uint32_t spellId,
+                                                           std::uint32_t now) const {
+    std::uint32_t left = 0, whole = 0;
+    const auto consider = [&](std::uint32_t start, std::uint32_t duration) {
+        const auto gone = now - start;
+        if (gone >= duration) return;
+        if (duration - gone > left) {
+            left = duration - gone;
+            whole = duration;
+        }
+    };
+    const auto* info = m_book.find(spellId);
+    if (const auto* c = session.spells().cooldownOf(spellId)) {
+        // 0 is "the spell's own": the longer of its recovery and its category's.
+        const auto duration = c->duration != 0 ? c->duration
+                              : info            ? std::max(info->recovery, info->categoryRecovery)
+                                                : 0;
+        consider(c->start, duration);
+    }
+    if (info && info->gcd != 0) {
+        if (const auto it = m_gcd.find(info->gcdCategory); it != m_gcd.end())
+            consider(it->second.start, it->second.duration);
+    }
+    return {left, whole};
+}
+
+void SpellBar::cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId,
+                    const Target& target) {
+    const auto now = session.now();
+    const auto* info = m_book.find(spellId);
+    if (!info || info->passive) return; // the client does nothing for a passive one
+    if (session.dead()) return error(m_book.text("ERR_PLAYER_DEAD"), now);
+    if (session.spells().castOf(session.playerGuid()))
+        return error(m_book.text("SPELL_FAILED_SPELL_IN_PROGRESS"), now);
+    if (cooldown(session, spellId, now).first > 0) return error(m_book.text("SPELL_FAILED_NOT_READY"), now);
+
+    net::SpellTargets targets;
+    switch (info->target) {
+    case SpellTarget::None: break;
+    case SpellTarget::Enemy:
+        if (target.guid == 0) return error(m_book.text("ERR_GENERIC_NO_TARGET"), now);
+        if (!target.hostile) return error(m_book.text("SPELL_FAILED_BAD_TARGETS"), now);
+        targets.mask = net::target_flag::Unit;
+        targets.unit = target.guid;
+        break;
+    case SpellTarget::Friend:
+        // Not a friend in the target: the spell goes to ourselves (the client's autoSelfCast).
+        targets.mask = net::target_flag::Unit;
+        targets.unit = target.friendly ? target.guid : session.playerGuid();
+        break;
+    case SpellTarget::Any:
+        targets.mask = net::target_flag::Unit;
+        targets.unit = target.guid != 0 ? target.guid : session.playerGuid();
+        break;
+    }
+    if (m_faceTarget && player && targets.unit != 0 && targets.unit != session.playerGuid()) {
+        if (const auto* o = session.objects().find(targets.unit)) {
+            const auto& self = player->position();
+            const auto at = o->estimate(now).position;
+            player->faceToward(std::atan2(at.y - self.y, at.x - self.x));
+        }
+    }
+    session.castSpell(spellId, targets);
+    // The global cooldown starts with the request, before the server has said anything; a refusal
+    // takes it back (update()).
+    if (info->gcd != 0) m_gcd[info->gcdCategory] = {now, info->gcd};
+    m_lastCast = spellId;
+    m_lastCastAt = now;
+}
+
+void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {
+    const auto now = session.now();
+    m_now = now;
+    if (m_pressed) {
+        const auto slot = session.spells().actionBar()[*m_pressed];
+        if (slot != 0 && net::actionType(slot) == net::action_type::Spell)
+            cast(session, player, net::actionId(slot), target);
+        else if (slot != 0)
+            log::debug("spellbar: slot {} holds a {:#x} action, which the bar does not use yet", *m_pressed + 1,
+                       net::actionType(slot));
+        m_pressed.reset();
+    }
+    for (const auto& e : session.takeSpellEvents()) {
+        if (!e.ours) continue;
+        const auto* info = m_book.find(e.spellId);
+        switch (e.kind) {
+        case client::SpellEvent::Kind::Start:
+            log::debug("spellbar: casting {} ({} ms)", info ? info->name : "?", e.castTime);
+            m_ending.reset();
+            break;
+        case client::SpellEvent::Kind::Go: m_ending = Ending{e.spellId, e.at, true, {}}; break;
+        case client::SpellEvent::Kind::Failed:
+            if (e.spellId == m_lastCast && info && e.at - m_lastCastAt < 5000) m_gcd.erase(info->gcdCategory);
+            error(m_book.castError(e.result), e.at);
+            m_ending = Ending{e.spellId, e.at, false, m_book.text("FAILED")};
+            break;
+        case client::SpellEvent::Kind::Interrupted:
+            m_ending = Ending{e.spellId, e.at, false, m_book.text("INTERRUPTED")};
+            break;
+        }
+    }
+    std::erase_if(m_errors, [&](const Error& e) { return now - e.at >= kErrorMs; });
+}
+
+void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, float width, float height,
+                    float left) const {
+    const auto now = m_now;
+    // The bar: bottom centre, clear of the chat box.
+    const float barW = kSlots * kSlotSize + (kSlots - 1) * kSlotGap;
+    const float x0 = std::max((width - barW) * 0.5f, left);
+    const float y0 = height - kMargin - kSlotSize;
+    const auto& bar = session.spells().actionBar();
+    static constexpr std::array<std::string_view, kSlots> kKeys{"1", "2", "3", "4", "5", "6",
+                                                                "7", "8", "9", "0", "-", "="};
+    for (std::size_t i = 0; i < kSlots; ++i) {
+        const ui::Rect r{x0 + i * (kSlotSize + kSlotGap), y0, kSlotSize, kSlotSize};
+        const auto slot = bar[i];
+        const SpellInfo* info =
+            slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
+        draw.rect(r, info ? kSlot : kSlotEmpty);
+        draw.border(r, 1.0f, kSlotBorder);
+        if (info) {
+            const auto label = slotLabel(font, info->name, kSlotSize - 4, 0.62f);
+            draw.centred(font, {r.x, r.y + 8, r.w, r.h - 8}, label, kText, 0.62f);
+            const auto [remaining, whole] = cooldown(session, info->id, now);
+            if (remaining > 0 && whole > 0) {
+                // The sweep, as a shade that drains downwards.
+                const float f = static_cast<float>(remaining) / static_cast<float>(whole);
+                draw.rect({r.x, r.y + r.h * (1.0f - f), r.w, r.h * f}, kCooldownShade);
+                if (remaining >= 2000) draw.centred(font, r, seconds(remaining), kText, 0.8f);
+            }
+        }
+        shadowed(draw, font, r.x + 3, r.y + 1, kKeys[i], kKeyText, 0.6f);
+    }
+
+    // Our cast bar, above the action bar (CastingBarFrame).
+    const ui::Rect cast{(width - kCastW) * 0.5f, y0 - 70.0f, kCastW, kCastH};
+    if (const auto* c = session.spells().castOf(session.playerGuid())) {
+        const auto* info = m_book.find(c->spellId);
+        draw.rect(cast, kBarBack);
+        draw.rect({cast.x, cast.y, cast.w * c->progress(now), cast.h}, kCasting);
+        draw.border(cast, 1.0f, kSlotBorder);
+        draw.centred(font, cast, info ? info->name : "", kText, 0.8f);
+    } else if (m_ending && now - m_ending->at < kEndingMs) {
+        const float alpha = 1.0f - static_cast<float>(now - m_ending->at) / kEndingMs;
+        const auto* info = m_book.find(m_ending->spellId);
+        // Only a spell with a cast time had a bar to finish; a refused one shows its red bar anyway.
+        if (!m_ending->success || (info && info->castTime > 0)) {
+            const vec4 fill = m_ending->success ? kCastDone : kCastFailed;
+            draw.rect(cast, {kBarBack.r, kBarBack.g, kBarBack.b, kBarBack.a * alpha});
+            draw.rect(cast, {fill.r, fill.g, fill.b, alpha});
+            draw.centred(font, cast, m_ending->success ? (info ? info->name : "") : m_ending->text,
+                         {kText.r, kText.g, kText.b, alpha}, 0.8f);
+        }
+    }
+
+    // The error line, top centre (UIErrorsFrame).
+    float y = 90.0f;
+    for (const auto& e : m_errors) {
+        const auto age = now - e.at;
+        const float alpha = age < kErrorMs / 2 ? 1.0f : 1.0f - (age - kErrorMs / 2.0f) / (kErrorMs / 2.0f);
+        shadowed(draw, font, (width - font.width(e.text)) * 0.5f, y, e.text,
+                 {kError.r, kError.g, kError.b, std::clamp(alpha, 0.0f, 1.0f)});
+        y += font.lineHeight() + 2.0f;
+    }
+
+    // Our own auras, top right (BuffFrame).
+    if (const auto* auras = session.spells().aurasOf(session.playerGuid())) {
+        float ay = kMargin;
+        std::size_t lines = 0;
+        for (const auto& [slot, a] : *auras) {
+            if (++lines > kMaxAuraLines) break;
+            const auto* info = m_book.find(a.slot.spellId);
+            std::string text = info ? info->name : std::format("spell {}", a.slot.spellId);
+            if (a.slot.stack > 1) text += std::format(" ({})", a.slot.stack);
+            if (a.timed()) text += " " + seconds(a.left(now));
+            const bool harmful = (a.slot.flags & net::aura_flag::Negative) != 0;
+            shadowed(draw, font, width - kMargin - font.width(text, 0.8f), ay, text, harmful ? kHarmful : kHelpful, 0.8f);
+            ay += font.lineHeight() * 0.8f + 2.0f;
+        }
+    }
+}
+
+void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::Session& session,
+                          std::uint64_t target, float x, float y, float w) const {
+    const auto now = m_now;
+    if (const auto* c = session.spells().castOf(target)) {
+        const ui::Rect bar{x, y, w, 12.0f};
+        const auto* info = m_book.find(c->spellId);
+        draw.rect(bar, kBarBack);
+        draw.rect({bar.x, bar.y, bar.w * c->progress(now), bar.h}, kCasting);
+        draw.centred(font, bar, info ? info->name : "", kText, 0.65f);
+        y += 16.0f;
+    }
+    const auto* auras = session.spells().aurasOf(target);
+    if (!auras) return;
+    std::size_t lines = 0;
+    for (const auto& [slot, a] : *auras) {
+        if (++lines > kMaxAuraLines) break;
+        const auto* info = m_book.find(a.slot.spellId);
+        std::string text = info ? info->name : std::format("spell {}", a.slot.spellId);
+        if (a.slot.stack > 1) text += std::format(" ({})", a.slot.stack);
+        if (a.timed()) text += " " + seconds(a.left(now));
+        const bool harmful = (a.slot.flags & net::aura_flag::Negative) != 0;
+        shadowed(draw, font, x + 4, y, text, harmful ? kHarmful : kHelpful, 0.8f);
+        y += font.lineHeight() * 0.8f + 2.0f;
+    }
+}
+
+} // namespace ow::app

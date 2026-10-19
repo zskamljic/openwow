@@ -1,0 +1,114 @@
+#pragma once
+
+// The interim HUD's spells (T-0126): the number keys cast what is on the first action bar
+// (ACTIONBUTTON1..12: 1..9, 0, -, =), with the client's own refusals said in its own words, and
+// what that looks like - the bar with its cooldowns, our cast bar, the target's cast bar, the auras
+// on the target and on us, and the red error line at the top (UIErrorsFrame).
+//
+// Like hud.hpp it stands in for FrameXML (ActionBarFrame, CastingBarFrame, TargetFrame's auras,
+// BuffFrame; T-0113/T-0114) and goes when that comes. Spell icons need textured 2D quads, which the
+// 2D layer does not draw yet, so slots and auras are labelled with the spell's name instead.
+
+#include "ow/app/spellbook.hpp"
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <glm/vec4.hpp>
+
+namespace ow::client {
+class Session;
+}
+namespace ow::db {
+class Database;
+}
+namespace ow::ui {
+class Draw2d;
+class Font;
+} // namespace ow::ui
+namespace ow::vfs {
+class FileSystem;
+}
+namespace ow::world {
+class PlayerController;
+}
+
+namespace ow::app {
+
+class SpellBar {
+public:
+    // The keys of the first bar, in slot order.
+    static constexpr std::size_t kSlots = 12;
+
+    SpellBar(const db::Database& db, const vfs::FileSystem& fs) : m_book(db, fs) {}
+
+    // A key press (SDL keycode); true when it was one of the bar's keys.
+    bool key(std::uint32_t keycode);
+    // Presses slot `slot` from the code (--cast-every), turning to face the target first - the
+    // client does not, but an unattended run has nobody to turn the character.
+    void pressSlot(std::size_t slot) {
+        m_pressed = slot;
+        m_faceTarget = true;
+    }
+    // Escape: stops our cast in progress (the client's SpellStopCasting comes before clearing the
+    // target). True when there was one to stop.
+    bool cancel(client::Session& session);
+
+    // How the HUD sees its target, for the spell's target rules.
+    struct Target {
+        std::uint64_t guid = 0;
+        bool hostile = false, friendly = false;
+    };
+    // Once per frame: casts what was pressed, starts the global cooldown, and turns the session's
+    // spell events into the cast bar's states and the error line.
+    void update(client::Session& session, world::PlayerController* player, const Target& target);
+
+    // The bar, our cast bar and the error line (screen coordinates; `left` keeps clear of the chat
+    // box), then the target's cast bar and auras under its frame at (x, y), and ours top right.
+    void draw(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, float width, float height,
+              float left) const;
+    void drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, std::uint64_t target,
+                    float x, float y, float w) const;
+
+    const Spellbook& book() const { return m_book; }
+
+private:
+    // Asks the server to cast `spellId` at what the spell wants, or says why not.
+    void cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId, const Target& target);
+    void error(std::string text, std::uint32_t now);
+    // ms of cooldown left on `spellId` (its own, its category's, the global one), and the whole of it.
+    std::pair<std::uint32_t, std::uint32_t> cooldown(const client::Session& session, std::uint32_t spellId,
+                                                     std::uint32_t now) const;
+
+    Spellbook m_book;
+    std::optional<std::size_t> m_pressed;
+    bool m_faceTarget = false;
+
+    // The global cooldowns we started, by start recovery category (133 for nearly everything).
+    struct Running {
+        std::uint32_t start = 0, duration = 0;
+    };
+    std::unordered_map<std::uint32_t, Running> m_gcd;
+    std::uint32_t m_lastCast = 0, m_lastCastAt = 0; // to take a refused cast's GCD back
+
+    // How our last cast ended, for the cast bar's last moment (CastingBarFrame's flash and fade).
+    struct Ending {
+        std::uint32_t spellId = 0, at = 0;
+        bool success = false;
+        std::string text; // the failure's words
+    };
+    std::optional<Ending> m_ending;
+    // The red line at the top: the newest last, each fading after a while.
+    struct Error {
+        std::string text;
+        std::uint32_t at = 0;
+    };
+    std::vector<Error> m_errors;
+    std::uint32_t m_now = 0; // the clock of the last update(), for draw()
+};
+
+} // namespace ow::app

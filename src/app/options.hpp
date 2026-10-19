@@ -48,6 +48,8 @@ struct Options {
     std::optional<client::LoginOptions> login;           // --login: play online
     std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
+    std::optional<float> castEvery;                      // --cast-every S: press an action key every S seconds (T-0126)
+    int castSlot = 1;                                    // --cast-slot N: which one (1..12, the key "1" by default)
     std::optional<float> face;           // --face DEG: point the character that way once; with --autorun it
                                          // then walks that way (the mouse's stand-in, for unattended runs)
     std::optional<float> releaseAfter;   // --release-after: release our spirit S seconds after --attack-after fired

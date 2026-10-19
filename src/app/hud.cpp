@@ -41,6 +41,8 @@ constexpr vec4 kChatPanel{0.0f, 0.0f, 0.0f, 0.35f};
 constexpr vec4 kDamage{1.0f, 1.0f, 1.0f, 1.0f};
 constexpr vec4 kDamageTaken{1.0f, 0.35f, 0.3f, 1.0f};
 constexpr vec4 kCrit{1.0f, 0.82f, 0.0f, 1.0f};
+constexpr vec4 kSpellDamage{1.0f, 1.0f, 0.3f, 1.0f};
+constexpr vec4 kHeal{0.2f, 1.0f, 0.2f, 1.0f};
 constexpr vec4 kMissWord{0.85f, 0.85f, 0.85f, 1.0f};
 constexpr vec4 kErrorWord{1.0f, 0.4f, 0.4f, 1.0f};
 // Name and ring colours by reaction: hostile, unfriendly, neutral, friendly; friendly players blue.
@@ -59,6 +61,7 @@ constexpr vec4 kPowerColors[] = {{0.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 1.
 constexpr bool powerInTenths(std::uint8_t type) { return type == 1 || type == 6; }
 
 constexpr float kFrameW = 232, kFrameH = 64, kMargin = 16;
+constexpr float kChatW = 420; // the chat box's width; the action bar keeps clear of it
 constexpr float kClickSlop = 4.0f; // pixels a press may move and still be a click, not a drag
 constexpr int kRingSegments = 40;
 // How long a damage number stays up, how far it rises (pixels) and the fade at the end.
@@ -150,6 +153,7 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
     gx::Uploader uploader(device);
     if (auto built = hud->m_draw->build(uploader); !built) return std::unexpected(built.error());
     hud->m_factions = Factions::load(db);
+    hud->m_spellBar = std::make_unique<SpellBar>(db, fs);
     return hud;
 }
 
@@ -225,7 +229,12 @@ bool Hud::handle(const SDL_Event& e) {
             m_declineResurrect = true;
             return true;
         }
-        if (e.key.key == SDLK_ESCAPE && m_target != 0) { // the client's Escape clears the target first
+        if (m_spellBar->key(e.key.key)) return true; // 1..9, 0, -, =: the first action bar
+        if (e.key.key == SDLK_ESCAPE && m_casting) { // the client's Escape stops a cast first...
+            m_cancelCastPressed = true;
+            return true;
+        }
+        if (e.key.key == SDLK_ESCAPE && m_target != 0) { // ... then clears the target
             m_clearPressed = true;
             return true;
         }
@@ -509,7 +518,12 @@ void Hud::collectCombatText(client::Session& session) {
             continue;
         }
         const bool taken = event.target == session.playerGuid();
-        const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : kDamage;
+        if (event.heal) {
+            push(event.target, std::format("+{}", event.damage), kHeal);
+            continue;
+        }
+        // A spell's damage is yellow over the victim, a swing's white (the client's CombatText).
+        const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : event.spellId ? kSpellDamage : kDamage;
         push(event.target, std::format("{}", event.damage), color);
         log::debug("hud: {:#x} -> {:#x}: {}{} at {:.1f}s", event.attacker, event.target, event.crit ? "critical " : "",
                    event.damage, event.at / 1000.0);
@@ -574,6 +588,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         m_sendChatPressed = false;
         sendChat(session);
     }
+    if (m_cancelCastPressed) m_spellBar->cancel(session);
+    m_cancelCastPressed = false;
     if (m_clearPressed) setTarget(session, 0);
     if (m_tabPressed && !session.dead()) tab(session, m_tabReverse);
     if (m_click && !session.dead()) {
@@ -608,6 +624,13 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     m_rightClick.reset();
     m_attackPressed = 0;
     m_mouseOver = m_pressed ? 0 : unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+    SpellBar::Target spellTarget{m_target};
+    if (const auto* o = m_target ? session.objects().find(m_target) : nullptr) {
+        spellTarget.hostile = canAttack(*o, session);
+        spellTarget.friendly = reactionOf(*o, session) >= kReactionFriendly;
+    }
+    m_spellBar->update(session, player, spellTarget);
+    m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
     collectCombatText(session);
     // Chat: keep what the session drained, and put our own lines in as we send them (the server
     // does not echo them back).
@@ -795,9 +818,14 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
     drawCombatText(session, world, presenter, camera);
     if (const auto* self = session.objects().find(session.playerGuid()))
         drawUnitFrame(kMargin, kMargin, *self, session, false);
-    if (target) drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
+    if (target) {
+        drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
+        m_spellBar->drawTarget(*m_draw, m_body, session, target->guid(), kMargin * 2 + kFrameW, kMargin + kFrameH + 4,
+                               kFrameW);
+    }
     drawLifeState(session);
     drawChat(session);
+    m_spellBar->draw(*m_draw, m_body, session, m_width, m_height, kMargin + kChatW + kMargin);
     m_draw->end();
 }
 
@@ -806,7 +834,7 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
 // minimum a player needs to talk, to answer a whisper and to run a `.` command.
 void Hud::drawChat(client::Session& session) {
     const float line = m_body.lineHeight() + 1.0f;
-    const float boxW = 420.0f;
+    const float boxW = kChatW;
     // The last lines that fit above the edit line, in a panel no taller than 60% of the window.
     const auto capacity = static_cast<std::size_t>(std::max(1.0f, std::floor((m_height * 0.6f) / line)));
     const std::size_t first = m_chat.size() > capacity ? m_chat.size() - capacity : 0;

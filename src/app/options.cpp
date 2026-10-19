@@ -3,6 +3,7 @@
 #include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <print>
 #include <tuple>
@@ -23,6 +24,7 @@ int usage() {
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--face DEG]\n"
+        "               [--cast-every S [--cast-slot 1..12]]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--bootstrap]\n"
         "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
@@ -126,6 +128,10 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.tabAfter = args.asFloat();
     else if (a == "--attack-after")
         o.attackAfter = args.asFloat();
+    else if (a == "--cast-every") // press an action key every S seconds, facing the target (unattended)
+        o.castEvery = args.asFloat();
+    else if (a == "--cast-slot")
+        o.castSlot = std::clamp(args.asInt32(), 1, 12);
     else if (a == "--release-after") // release the spirit after S seconds (the R key, unattended)
         o.releaseAfter = args.asFloat();
     else if (a == "--face") // point the character somewhere once, degrees
