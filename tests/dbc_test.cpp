@@ -414,7 +414,8 @@ TEST_CASE("database: tables are loaded once and shared" * doctest::skip(!ow::tes
 
 namespace {
 // A one-row-per-value DBC with a single column, for column inference.
-ow::db::DbcFile singleColumnDbc(std::span<const std::uint32_t> values, std::string_view strings) {
+std::expected<ow::db::DbcFile, ow::db::DbcError> singleColumnDbc(std::span<const std::uint32_t> values,
+                                                                 std::string_view strings) {
     const ow::db::DbcHeader hdr{
         .magic = 0x43424457,
         .recordCount = static_cast<std::uint32_t>(values.size()),
@@ -426,11 +427,13 @@ ow::db::DbcFile singleColumnDbc(std::span<const std::uint32_t> values, std::stri
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
     std::memcpy(buf.data() + sizeof(hdr), values.data(), values.size_bytes());
     std::memcpy(buf.data() + sizeof(hdr) + values.size_bytes(), strings.data(), strings.size());
-    return *ow::db::DbcFile::load(std::move(buf));
+    return ow::db::DbcFile::load(std::move(buf));
 }
 
 ow::db::ColumnType inferSingle(std::span<const std::uint32_t> values, std::string_view strings) {
-    const auto types = ow::db::inferColumnTypes(singleColumnDbc(values, strings));
+    const auto dbc = singleColumnDbc(values, strings);
+    REQUIRE(dbc.has_value());
+    const auto types = ow::db::inferColumnTypes(*dbc);
     REQUIRE(types.size() == 1);
     return types[0];
 }

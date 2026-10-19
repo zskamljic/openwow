@@ -79,7 +79,7 @@ TEST_CASE("look: every values update bumps the object's version") {
     Object o(0x3, ow::object::ObjectTypeId::Unit);
     const auto before = o.valuesVersion();
     o.applyValues({{uf::UNIT_FIELD_HEALTH, 1}});
-    CHECK(o.valuesVersion() != before);
+    CHECK(o.valuesVersion() == before + 1);
 }
 
 TEST_CASE("look: worn items, a shield in the off hand, and a gear change" * doctest::skip(!ow::test::clientDir())) {

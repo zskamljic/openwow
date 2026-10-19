@@ -148,7 +148,7 @@ TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE, a plain hit") {
     CHECK(parsed->attacker == 0xF1300000002A);
     CHECK(parsed->target == 0xF13000000003);
     CHECK(parsed->damage == 42);
-    CHECK(parsed->schoolCount == 1);
+    REQUIRE(parsed->schoolCount == 1);
     CHECK(parsed->schools[0].mask == 0x1);
     CHECK(parsed->schools[0].damage == doctest::Approx(42.0f));
     CHECK(parsed->schools[0].amount == 42);
@@ -174,6 +174,7 @@ TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE, absorbed and resisted only when the fl
     absorb.damage(3).school(0x1, 3.0f, 3).absorbed(7).tail(1);
     const auto withAbsorb = parseAttackerStateUpdate(absorb.done());
     REQUIRE(withAbsorb);
+    REQUIRE(withAbsorb->schoolCount == 1);
     CHECK(withAbsorb->absorbed[0] == 7);
     CHECK(withAbsorb->resisted[0] == 0); // the flag was not set: nothing was read
 
@@ -181,6 +182,7 @@ TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE, absorbed and resisted only when the fl
     both.damage(5).school(0x1, 5.0f, 5).absorbed(3).resisted(2).tail(1);
     const auto withBoth = parseAttackerStateUpdate(both.done());
     REQUIRE(withBoth);
+    REQUIRE(withBoth->schoolCount == 1);
     CHECK(withBoth->absorbed[0] == 3);
     CHECK(withBoth->resisted[0] == 2);
 }
@@ -195,10 +197,14 @@ TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE, a block adds the blocked amount") {
 }
 
 TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE, the debug tail is consumed when the flag is set") {
+    // When hit_flag::Debug is set, the parser must consume the 52-byte debug tail
+    // (u32 + 12 floats). Consuming too few bytes would fail trailing-byte rejection;
+    // consuming too many would fail as truncation.
     auto w = StateUpdateBuilder(hit_flag::Debug, 0xF1300000002A, 0xF13000000003);
     w.damage(0).tail(1).debugTail();
     const auto parsed = parseAttackerStateUpdate(w.done());
-    REQUIRE(parsed); // consumed exactly: a wrong float count shows up as trailing bytes
+    REQUIRE(parsed);
+    CHECK(parsed->hit(hit_flag::Debug));
 }
 
 TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE rejects a truncated payload") {

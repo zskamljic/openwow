@@ -21,7 +21,7 @@ void sized(ow::core::ByteWriter& w, std::string_view s) {
     w.cstring(s);
 }
 
-// A player guid (0x40000000 in the high bits) and a creature guid, as the high bits look on the wire.
+// A player guid (high bits are 0 in 3.3.5a) and a creature guid, as the high bits look on the wire.
 constexpr std::uint64_t kPlayer = 0x00000000000003EB;
 constexpr std::uint64_t kCreature = 0xF130000000000002;
 
