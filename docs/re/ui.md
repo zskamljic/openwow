@@ -159,13 +159,83 @@ the enemies in reach as the client does, Escape clears the target before it quit
 once for unattended captures. The rules are in docs/re/targeting.md; the frames themselves are stand-ins for
 FrameXML's PlayerFrame/TargetFrame (T-0113/T-0114). `Draw2d::line` was added for the ring.
 
+## The script model (T-0113)
+
+Everything here was read out of `Wow.exe` by claude-opus-5.5 (2026-10-15) and verified against the
+shipped GlueXML by the T-0113 rewrite; `ow::ui::FrameScript` implements it
+(`src/ui/src/frame_script.cpp`, `frame_methods.cpp`, `glue_api.cpp`).
+
+### Handler compilation
+
+`CSimpleFrame::LoadScripts` @ `0x0048FEF0`, once per `<Scripts>` child of a frame:
+
+- The slot is looked up with vtable `+0x0C` `GetScriptByName(name, &fmt)`, the default `fmt` being
+  `return function(self) %s end`. An unknown name logs `Frame %s: Unknown script element %s`.
+- The chunk is compiled **once per XML node** (cached in the node, `piVar1[0]`), its chunk name is
+  `*:%s` (`0x009EB83C`), built with `snprintf` and `0x008190C0`; a compile error is logged at level 2
+  as `%s`.
+- `function="X"` compiles the *global* `X`; a missing one logs
+  `Frame %s: Unknown function %s in element %s` and clears the slot. Empty text with no function
+  attribute also clears the slot.
+
+### The handlers each type has
+
+Base `CScriptObject` @ `0x00816830`: `OnEvent(self, event, ...)`; `Frame` @ `0x0048E680`:
+`OnLoad`, `OnSizeChanged(w, h)`, `OnUpdate(elapsed)`, `OnShow`, `OnHide`, `OnEnter`/`OnLeave(motion)`,
+`OnMouseDown`/`OnMouseUp(button)`, `OnMouseWheel(delta)`, `OnDragStart(button)`, `OnDragStop`,
+`OnReceiveDrag`, `OnChar(text)`, `OnKeyDown`/`OnKeyUp(key)`, `OnAttributeChanged(name, value)`,
+`OnEnable`, `OnDisable`. Then `Button` @ `0x0096F200` (`PreClick`/`OnClick`/`PostClick(button, down)`,
+`OnDoubleClick(button)`, in three vtables), `EditBox` @ `0x009628F0`, `Slider` @ `0x0096BCA0` and
+`StatusBar` @ `0x00961630` (`OnValueChanged(value)`, `OnMinMaxChanged(min, max)`), `ScrollFrame`
+@ `0x0096B0B0`, `ColorSelect` @ `0x0096DC50`, `SimpleHTML`/`MessageFrame` @ `0x00978610` (hyperlinks),
+`ScrollingMessageFrame` @ `0x00969040` (+ `OnMessageScrollChanged`), `GameTooltip` @ `0x0061A280`,
+`MovieFrame` @ `0x0095DB80`, the model family @ `0x0095F420` (`OnUpdateModel`, `OnAnimFinished`, five
+vtables), animation groups @ `0x00497800` and animations @ `0x00497500`.
+
+### Running a handler
+
+`FrameScript_RunScript` @ `0x00819EA0(ref, object, nargs, taint, isEvent)`: it saves the globals
+`this`, `event`, `arg1..argN`, sets them, calls `pcall(fn, self, args...)` with the securecall error
+handler, and restores them. **So a handler sees `this`/`self` and `event` as globals, not parameters** -
+which is why GlueXML's `function(self)` style handlers work at all.
+
+### The frame's Lua table
+
+`Script object` @ `0x00819880`: on the first reference the object gets a table with `t[0]` =
+`lightuserdata(this)` and the type's metatable (vtable `+8`), and a registry reference at `obj+8`. The
+global `name` is set **only when it is currently nil**, so a frame never overwrites a global that
+already exists.
+
+`FrameScript_Initialize` @ `0x00819BB0` loads the libraries and the base table @ `0x00A443A8`
+(`setglobal`, `seterrorhandler`, ...), then `compat.lua`. The glue init @ `0x004DA5F0` registers
+`0x0081AC70`, `0x0060A120` (with `0x00AD2184`), `0x0081B870` (`CreateFrame`), the glue API table
+@ `0x00AC3E00`, `0x004E2570`, `0x004DFD00`, `0x004DE4D0`, `0x00985EA0`, `0x00550080`, `0x0054EC00`.
+
+Per-type method tables: Region/ScriptRegion `0x00AC1480`, Frame `0x00AC1550`, Texture `0x00AC1028`,
+FontString `0x00AC1118`, Font `0x00AC1818`, Button `0x00B2D418`, CheckButton `0x00B2D3E4`,
+EditBox `0x00B2D210`, ScrollFrame `0x00B2CE90`, Slider `0x00B2CE20`, StatusBar `0x00B2CDB8`,
+Model `0x00B2CB10`, MessageFrame `0x00B2CEE0`, ScrollingMessageFrame `0x00B2D068`, SimpleHTML
+`0x00B2D150`, ColorSelect `0x00B2CD50`.
+
+### What our glue API answers, and how honestly
+
+The video and sound panels are the only GlueXML Lua that calls functions we had to invent an answer
+for, and each is documented at its definition in `glue_api.cpp`: `GetScreenResolutions` and
+`GetRefreshRates` need the display's mode list (SDL, app layer), so they offer the window's own mode;
+`GetMultisampleFormats` is our swapchain (32/24/0); `GetCVarDefault` answers with the current value
+because we do not model a CVar's registration-time default; the sound driver list has one output driver
+because there is no sound device yet (T-0127).
+
 ## What `ow::ui` does not do yet
 
-The frame tree has structure only: type, resolved name and parent/children. Still missing:
+Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
+the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
-- Lua objects for frames (named globals, `parentKey`), widget methods, and the OnLoad/OnEvent
-  handlers. That is why the inline script in `GlueBasicControls.xml` fails on `seterrorhandler`.
-- Fonts, regions (textures, font strings), layout and anchors, rendering, and input.
-- The glue and game Lua APIs (`CreateFrame`, `GetCVar`, …).
+- **Fonts, regions and layout** (T-0114): a texture or font string can be created and scripted, but
+  nothing anchors, sizes or draws it; the interim front end draws its own widgets.
+- The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
+- `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
+- Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
+  `EnumerateFrames` does not see them - the client counts regions separately too.
 - Addons (`Interface\AddOns`, `## Dependencies`, SavedVariables) and taint on templates (the
   client lets a secure template replace a tainted one of the same name).
