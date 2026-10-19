@@ -98,7 +98,6 @@ ParsedBlp parseBlp(BlpEncoding encoding, BlpPixelFormat format, std::uint8_t alp
     return out;
 }
 
-
 // A 4x4 image where every pixel is distinguishable.
 constexpr std::array<std::uint8_t, 16> kIndices = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
