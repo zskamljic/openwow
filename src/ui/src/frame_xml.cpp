@@ -334,7 +334,9 @@ void FrameXmlLoader::loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& 
         }
         if (const auto* function = nonEmpty(element.attribute("function"))) {
             const int ref = m_script.globalFunction(*function);
-            if (ref == 0) log.warning(std::format("Frame {}: Unknown function {} in element {}", frameName, *function, element.name));
+            if (ref == 0)
+                log.warning(
+                    std::format("Frame {}: Unknown function {} in element {}", frameName, *function, element.name));
             frame.setScript(element.name, ref);
             continue;
         }

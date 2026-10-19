@@ -154,7 +154,8 @@ int setParent(lua_State* L) {
     ScriptObject& object = self(L);
     if (!object.isFrame()) return 0; // a region keeps its frame until T-0114 moves regions
     ScriptObject* parent = objectArgument(L, 2);
-    static_cast<Frame&>(object).reparent(parent != nullptr && parent->isFrame() ? static_cast<Frame*>(parent) : nullptr);
+    static_cast<Frame&>(object).reparent(parent != nullptr && parent->isFrame() ? static_cast<Frame*>(parent)
+                                                                                : nullptr);
     return 0;
 }
 
@@ -225,29 +226,21 @@ int setRegionFormattedText(lua_State* L) {
 }
 
 constexpr luaL_Reg kRegionMethods[] = {
-    {"SetDrawLayer", accept}, {"GetDrawLayer", returnNil}, {"SetVertexColor", accept},
+    {"SetDrawLayer", accept},
+    {"GetDrawLayer", returnNil},
+    {"SetVertexColor", accept},
 };
 constexpr luaL_Reg kTextureMethods[] = {
-    {"SetTexture", setTexture},   {"GetTexture", getTexture},   {"SetTexCoord", accept},
-    {"SetBlendMode", accept},     {"SetDesaturated", accept},   {"SetGradient", accept},
+    {"SetTexture", setTexture},   {"GetTexture", getTexture},          {"SetTexCoord", accept},
+    {"SetBlendMode", accept},     {"SetDesaturated", accept},          {"SetGradient", accept},
     {"SetGradientAlpha", accept}, {"SetTexCoordModifiesRect", accept},
 };
 constexpr luaL_Reg kFontStringMethods[] = {
-    {"SetText", setRegionText},
-    {"GetText", getRegionText},
-    {"SetFormattedText", setRegionFormattedText},
-    {"SetTextColor", accept},
-    {"SetFontObject", accept},
-    {"SetFont", accept},
-    {"SetJustifyH", accept},
-    {"SetJustifyV", accept},
-    {"SetNonSpaceWrap", accept},
-    {"SetShadowColor", accept},
-    {"SetShadowOffset", accept},
-    {"SetSpacing", accept},
-    {"SetTextHeight", accept},
-    {"GetStringWidth", returnZero},
-    {"GetStringHeight", returnZero},
+    {"SetText", setRegionText}, {"GetText", getRegionText},     {"SetFormattedText", setRegionFormattedText},
+    {"SetTextColor", accept},   {"SetFontObject", accept},      {"SetFont", accept},
+    {"SetJustifyH", accept},    {"SetJustifyV", accept},        {"SetNonSpaceWrap", accept},
+    {"SetShadowColor", accept}, {"SetShadowOffset", accept},    {"SetSpacing", accept},
+    {"SetTextHeight", accept},  {"GetStringWidth", returnZero}, {"GetStringHeight", returnZero},
 };
 
 // --- frames ------------------------------------------------------------------------------------
@@ -273,7 +266,8 @@ int unregisterAllEvents(lua_State* L) {
 int isEventRegistered(lua_State* L) {
     Frame& frame = frameSelf(L);
     const std::string event = luaL_checkstring(L, 2);
-    lua_pushboolean(L, std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); }));
+    lua_pushboolean(L,
+                    std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); }));
     return 1;
 }
 
@@ -632,27 +626,13 @@ int insertText(lua_State* L) {
 }
 
 constexpr luaL_Reg kEditBoxMethods[] = {
-    {"SetText", setEditText},
-    {"GetText", getEditText},
-    {"Insert", insertText},
-    {"SetFocus", setFocus},
-    {"ClearFocus", clearFocus},
-    {"HasFocus", hasFocus},
-    {"GetNumLetters", getNumLetters},
-    {"GetNumber", getNumber},
-    {"SetMaxLetters", accept},
-    {"SetMaxBytes", accept},
-    {"SetNumeric", accept},
-    {"SetPassword", accept},
-    {"SetAutoFocus", accept},
-    {"HighlightText", accept},
-    {"SetCursorPosition", accept},
-    {"SetTextInsets", accept},
-    {"SetHistoryLines", accept},
-    {"AddHistoryLine", accept},
-    {"SetTextColor", accept},
-    {"SetFontObject", accept},
-    {"SetMultiLine", accept},
+    {"SetText", setEditText},         {"GetText", getEditText},    {"Insert", insertText},
+    {"SetFocus", setFocus},           {"ClearFocus", clearFocus},  {"HasFocus", hasFocus},
+    {"GetNumLetters", getNumLetters}, {"GetNumber", getNumber},    {"SetMaxLetters", accept},
+    {"SetMaxBytes", accept},          {"SetNumeric", accept},      {"SetPassword", accept},
+    {"SetAutoFocus", accept},         {"HighlightText", accept},   {"SetCursorPosition", accept},
+    {"SetTextInsets", accept},        {"SetHistoryLines", accept}, {"AddHistoryLine", accept},
+    {"SetTextColor", accept},         {"SetFontObject", accept},   {"SetMultiLine", accept},
     {"SetBlinkSpeed", accept},
 };
 
@@ -695,29 +675,40 @@ int getValue(lua_State* L) {
 }
 
 constexpr luaL_Reg kValueMethods[] = {
-    {"SetMinMaxValues", setMinMaxValues}, {"GetMinMaxValues", getMinMaxValues}, {"SetValue", setValue},
-    {"GetValue", getValue},               {"SetValueStep", accept},             {"SetOrientation", accept},
-    {"SetStatusBarColor", accept},        {"SetStatusBarTexture", accept},      {"SetThumbTexture", accept},
-    {"GetThumbTexture", getPart<kThumbTexture>}, {"GetStatusBarTexture", getPart<kBarTexture>},
+    {"SetMinMaxValues", setMinMaxValues},
+    {"GetMinMaxValues", getMinMaxValues},
+    {"SetValue", setValue},
+    {"GetValue", getValue},
+    {"SetValueStep", accept},
+    {"SetOrientation", accept},
+    {"SetStatusBarColor", accept},
+    {"SetStatusBarTexture", accept},
+    {"SetThumbTexture", accept},
+    {"GetThumbTexture", getPart<kThumbTexture>},
+    {"GetStatusBarTexture", getPart<kBarTexture>},
 };
 
 // --- scroll frames, models, message frames -----------------------------------------------------
 
 constexpr luaL_Reg kScrollFrameMethods[] = {
-    {"SetScrollChild", accept},          {"SetVerticalScroll", accept},    {"SetHorizontalScroll", accept},
-    {"GetVerticalScroll", returnZero},   {"GetHorizontalScroll", returnZero},
-    {"GetVerticalScrollRange", returnZero}, {"GetHorizontalScrollRange", returnZero},
+    {"SetScrollChild", accept},
+    {"SetVerticalScroll", accept},
+    {"SetHorizontalScroll", accept},
+    {"GetVerticalScroll", returnZero},
+    {"GetHorizontalScroll", returnZero},
+    {"GetVerticalScrollRange", returnZero},
+    {"GetHorizontalScrollRange", returnZero},
     {"UpdateScrollChildRect", accept},
 };
 constexpr luaL_Reg kModelMethods[] = {
-    {"SetModel", accept},       {"ClearModel", accept},   {"SetCamera", accept},   {"SetSequence", accept},
-    {"SetSequenceTime", accept}, {"SetPosition", accept}, {"SetFacing", accept},   {"GetFacing", returnZero},
-    {"SetLight", accept},       {"SetFogColor", accept},  {"SetFogNear", accept},  {"SetFogFar", accept},
-    {"ClearFog", accept},       {"SetModelScale", accept}, {"AdvanceTime", accept}, {"SetGlow", accept},
+    {"SetModel", accept},        {"ClearModel", accept},    {"SetCamera", accept},   {"SetSequence", accept},
+    {"SetSequenceTime", accept}, {"SetPosition", accept},   {"SetFacing", accept},   {"GetFacing", returnZero},
+    {"SetLight", accept},        {"SetFogColor", accept},   {"SetFogNear", accept},  {"SetFogFar", accept},
+    {"ClearFog", accept},        {"SetModelScale", accept}, {"AdvanceTime", accept}, {"SetGlow", accept},
 };
 constexpr luaL_Reg kMessageFrameMethods[] = {
-    {"AddMessage", accept},   {"Clear", accept},    {"SetFading", accept},      {"SetMaxLines", accept},
-    {"SetTimeVisible", accept}, {"ScrollUp", accept}, {"ScrollDown", accept},   {"ScrollToTop", accept},
+    {"AddMessage", accept},     {"Clear", accept},         {"SetFading", accept},     {"SetMaxLines", accept},
+    {"SetTimeVisible", accept}, {"ScrollUp", accept},      {"ScrollDown", accept},    {"ScrollToTop", accept},
     {"ScrollToBottom", accept}, {"SetInsertMode", accept}, {"SetFontObject", accept},
 };
 

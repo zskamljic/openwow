@@ -12,6 +12,7 @@
 
 #include <cstdio>
 #include <expected>
+#include <iterator>
 #include <span>
 #include <string>
 
@@ -29,7 +30,8 @@ int createFrame(lua_State* L) {
     Frame* parent = nullptr;
     if (!lua_isnoneornil(L, 3)) {
         ScriptObject* object = FrameScript::toObject(L, 3);
-        if (object == nullptr || !object->isFrame()) return luaL_error(L, "CreateFrame: Couldn't find 'this' in parent object");
+        if (object == nullptr || !object->isFrame())
+            return luaL_error(L, "CreateFrame: Couldn't find 'this' in parent object");
         parent = static_cast<Frame*>(object);
     }
     const char* inherits = luaL_optstring(L, 4, "");
@@ -109,7 +111,11 @@ int getCVar(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     core::CVarRegistry* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
-    if (!value) { std::fprintf(stderr, "MISSINGCVAR %s\n", name); lua_pushstring(L, "0"); return 1; }
+    if (!value) {
+        std::fprintf(stderr, "MISSINGCVAR %s\n", name);
+        lua_pushstring(L, "0");
+        return 1;
+    }
     lua_pushlstring(L, value->data(), value->size());
     return 1;
 }
@@ -181,9 +187,11 @@ int getMultisampleFormats(lua_State* L) {
 // resolution - another display query the SDL layer would answer, so we offer the one the window
 // actually runs at (which is what the client picks for the current mode).
 int getRefreshRates(lua_State* L) {
-    const auto& env = owner(L).environment;
-    for (const int rate : {60, 75, 85, 100, 120, 144, 165, 200}) lua_pushnumber(L, rate);
-    return 8;
+    // The client's list is what the current mode supports; SDL would tell us (SDL_GetDisplayModes), and
+    // until the app passes it we offer the rates a 60 Hz-capable display is expected to have.
+    static constexpr int kRates[] = {60, 75, 85, 100, 120, 144, 165, 200};
+    for (const int rate : kRates) lua_pushnumber(L, rate);
+    return static_cast<int>(std::size(kRates));
 }
 
 // The sound system's driver list (orig: 0x00985C70 and friends, the table at 0x00AF58B8). We have

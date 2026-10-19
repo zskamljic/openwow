@@ -91,9 +91,9 @@ public:
 
     std::vector<std::string> events; ///< RegisterEvent, in registration order
     int id = 0;
-    int attributes = 0; ///< registry reference of the SetAttribute table; 0 = none yet
-    bool enabled = true;  ///< buttons, edit boxes: Enable/Disable
-    std::string text;     ///< buttons and edit boxes: SetText (their own FontString is T-0114)
+    int attributes = 0;                          ///< registry reference of the SetAttribute table; 0 = none yet
+    bool enabled = true;                         ///< buttons, edit boxes: Enable/Disable
+    std::string text;                            ///< buttons and edit boxes: SetText (their own FontString is T-0114)
     float minValue = 0, maxValue = 0, value = 0; ///< sliders, status bars
     /// The regions a button, slider or status bar keeps by role ("NormalTexture", "ButtonText",
     /// "ThumbTexture", ...), as the XML element named them. Non-owning: the registry owns regions.

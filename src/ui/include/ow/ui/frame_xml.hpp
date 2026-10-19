@@ -3,15 +3,15 @@
 /// Loads a UI the way the client does: a TOC names Lua and XML files, XML files hold templates,
 /// frames, fonts, scripts and includes. See docs/re/ui.md for the original's flow.
 
-#include "ow/ui/load_log.hpp"
 #include "ow/ui/frame_script.hpp"
+#include "ow/ui/load_log.hpp"
 #include "ow/ui/widget.hpp"
 
 #include <functional>
 #include <optional>
-#include <unordered_map>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace ow::ui {
 

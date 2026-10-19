@@ -12,8 +12,8 @@
 #include <format>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::ui {
@@ -87,17 +87,20 @@ constexpr Handler kHyperlinkHandlers[] = {{"OnHyperlinkEnter", "return function(
 constexpr Handler kScrollingMessageHandlers[] = {{"OnMessageScrollChanged", ""}};
 // GameTooltip (orig: 0x0061A280).
 constexpr Handler kTooltipHandlers[] = {
-    {"OnTooltipSetDefaultAnchor", ""}, {"OnTooltipCleared", ""},
+    {"OnTooltipSetDefaultAnchor", ""},
+    {"OnTooltipCleared", ""},
     {"OnTooltipAddMoney", "return function(self,cost,maxcost) %s end"},
-    {"OnTooltipSetUnit", ""},          {"OnTooltipSetItem", ""},
-    {"OnTooltipSetSpell", ""},         {"OnTooltipSetQuest", ""},
-    {"OnTooltipSetAchievement", ""},   {"OnTooltipSetEquipmentSet", ""},
+    {"OnTooltipSetUnit", ""},
+    {"OnTooltipSetItem", ""},
+    {"OnTooltipSetSpell", ""},
+    {"OnTooltipSetQuest", ""},
+    {"OnTooltipSetAchievement", ""},
+    {"OnTooltipSetEquipmentSet", ""},
     {"OnTooltipSetFrameStack", ""},
 };
 // MovieFrame (orig: 0x0095DB80).
-constexpr Handler kMovieHandlers[] = {{"OnMovieFinished", ""},
-                                      {"OnMovieShowSubtitle", "return function(self,text) %s end"},
-                                      {"OnMovieHideSubtitle", ""}};
+constexpr Handler kMovieHandlers[] = {
+    {"OnMovieFinished", ""}, {"OnMovieShowSubtitle", "return function(self,text) %s end"}, {"OnMovieHideSubtitle", ""}};
 // Model and the types built on it (orig: 0x0095F420, in five vtables).
 constexpr Handler kModelHandlers[] = {{"OnUpdateModel", ""}, {"OnAnimFinished", ""}};
 
@@ -108,14 +111,22 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         std::span<const Handler> handlers;
     };
     static const TypeHandlers kTable[] = {
-        {"Button", kButtonHandlers},           {"CheckButton", kButtonHandlers},
-        {"EditBox", kEditBoxHandlers},         {"Slider", kValueHandlers},
-        {"StatusBar", kValueHandlers},         {"ScrollFrame", kScrollFrameHandlers},
-        {"ColorSelect", kColorSelectHandlers}, {"SimpleHTML", kHyperlinkHandlers},
-        {"MessageFrame", kHyperlinkHandlers},  {"ScrollingMessageFrame", kHyperlinkHandlers},
-        {"GameTooltip", kTooltipHandlers},     {"MovieFrame", kMovieHandlers},
-        {"Model", kModelHandlers},             {"ModelFFX", kModelHandlers},
-        {"PlayerModel", kModelHandlers},       {"DressUpModel", kModelHandlers},
+        {"Button", kButtonHandlers},
+        {"CheckButton", kButtonHandlers},
+        {"EditBox", kEditBoxHandlers},
+        {"Slider", kValueHandlers},
+        {"StatusBar", kValueHandlers},
+        {"ScrollFrame", kScrollFrameHandlers},
+        {"ColorSelect", kColorSelectHandlers},
+        {"SimpleHTML", kHyperlinkHandlers},
+        {"MessageFrame", kHyperlinkHandlers},
+        {"ScrollingMessageFrame", kHyperlinkHandlers},
+        {"GameTooltip", kTooltipHandlers},
+        {"MovieFrame", kMovieHandlers},
+        {"Model", kModelHandlers},
+        {"ModelFFX", kModelHandlers},
+        {"PlayerModel", kModelHandlers},
+        {"DressUpModel", kModelHandlers},
         {"TabardModel", kModelHandlers},
     };
     for (const auto& entry : kTable)
@@ -142,7 +153,8 @@ bool isObjectType(std::string_view type, std::string_view query) {
     if (is("Texture") || is("FontString")) return core::iequals(query, "Region");
     if (core::iequals(query, "Frame")) return true; // every other object here is a frame
     if (core::iequals(query, "Button")) return is("CheckButton");
-    if (core::iequals(query, "Model")) return is("ModelFFX") || is("PlayerModel") || is("DressUpModel") || is("TabardModel");
+    if (core::iequals(query, "Model"))
+        return is("ModelFFX") || is("PlayerModel") || is("DressUpModel") || is("TabardModel");
     if (core::iequals(query, "PlayerModel")) return is("DressUpModel") || is("TabardModel");
     return false;
 }

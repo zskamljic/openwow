@@ -57,7 +57,7 @@ public:
     /// GetScriptByName and its "return function(self,...) %s end" formats); nullopt when the type
     /// has no such handler.
     [[nodiscard]] static std::optional<std::string_view> handlerFormat(std::string_view frameType,
-                                                                      std::string_view script);
+                                                                       std::string_view script);
     /// Compiles a handler's text into a function: the chunk "*:<script>" (orig: 0x008190C0). Returns
     /// its registry reference, or the compile error.
     std::expected<int, std::string> compileHandler(std::string_view script, std::string_view format,
@@ -83,12 +83,12 @@ public:
 
     /// What the global API reports about the client around it. The host fills it in.
     struct Environment {
-        core::CVarRegistry* cvars = nullptr; ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
-        std::string locale = "enUS";         ///< GetLocale
+        core::CVarRegistry* cvars = nullptr;                ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
+        std::string locale = "enUS";                        ///< GetLocale
         float screenWidth = 1024.0f, screenHeight = 768.0f; ///< in UI units (768 high)
-        int pixelWidth = 1280, pixelHeight = 720; ///< the window's own size: GetScreenResolutions and
-                                                 ///< GetCurrentResolution answer in pixels, not UI units
-        int expansion = 2;                   ///< the client's expansion: 2 = Wrath of the Lich King
+        int pixelWidth = 1280, pixelHeight = 720;           ///< the window's own size: GetScreenResolutions and
+                                                            ///< GetCurrentResolution answer in pixels, not UI units
+        int expansion = 2;                                  ///< the client's expansion: 2 = Wrath of the Lich King
     } environment;
 
 private:
