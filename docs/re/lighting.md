@@ -76,8 +76,14 @@ eye)`; the pixel program then adds `shadowMask × blendedTexAlpha × secondary` 
 - **`_s.blp`**: with the CVar on, MTEX entry *i* is loaded as its `<name>_s.blp` sibling
   (`CMapArea_LoadTileTexture` `0x007D6980`), same RGB with the specular mask in the alpha channel. The
   plain texture is DXT1 (alpha reads 1.0), the `_s` sibling DXT3 (8-bit mask) — that is why the mask has
-  to come from the substituted texture. `MTXF[i] & 1` skips the substitution, but MTXF is absent from
-  every 12340 ADT sampled, so the flag is always 0. Substitution is gated twice: the `specular` CVar and
+  to come from the substituted texture. `MTXF[i] & 1` skips the substitution (the plain texture, or a
+  solid `0xFF000000` one when three device capability flags are off). **MTXF is not absent**, as this note
+  used to say: `owtool adt textures 'World\Maps\*.adt'` (T-0116, all 5774 tiles) finds it in 55 tiles with
+  56 flag-1 entries, but every one is on a texture that has no `_s` sibling (e.g. `Generic\tgatest.blp`), so
+  it never changes which file is loaded. The same scan finds 10 MTEX textures with no `_s` sibling: nine
+  on EmeraldDream / development_nonweighted, and `Generic\WaterBlue.blp` on `Northrend_30_18` chunk (3,10)
+  layer 1, whose alpha map is all zero. The client's failed `_s` load (it has no fallback) is therefore
+  invisible on every playable map; what it looks like is unmeasured. Substitution is gated twice: the `specular` CVar and
   capability bits written to `g_terrainSpecular` (`0x00CE049D`) by `FUN_007bd8a0`.
 - Measured mask values (T-0103): dirt 13.3/255, cobble 48.3/255 — the road highlights, grass barely does.
 - openwow applies all of the above (`vSpecular` in `terrain.vert`, added as

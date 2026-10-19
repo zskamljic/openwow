@@ -171,8 +171,13 @@ std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, 
 
 std::uint32_t TextureCache::specularSlot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
     const std::string specular = specularPath(path);
-    // The client has no fallback: a missing _s map makes it draw nothing. Ours falls back to the
-    // plain texture (whose DXT1 alpha is 1.0, so the highlight would be full-strength there).
+    // The client has no fallback: it loads only the _s name (orig: CMapArea_LoadTileTexture
+    // 0x007D6980), and a failed load leaves the layer with a null texture, whose look is unmeasured.
+    // Ours falls back to the plain texture (DXT1 alpha 1.0, so a full-strength highlight). Unreachable
+    // on screen in 12340 (T-0116, `owtool adt textures`): the one playable use, Generic\WaterBlue.blp
+    // on Northrend_30_18 chunk (3,10), has an all-zero alpha map; the rest are on EmeraldDream and
+    // development_nonweighted. MTXF & 1 (keep the plain texture) is not read: in 12340 it marks only
+    // textures with no _s sibling, which this fallback already handles the same way.
     if (specular != path && m_fs.exists(specular)) return slot(specular, uploader, mode);
     return slot(path, uploader, mode);
 }

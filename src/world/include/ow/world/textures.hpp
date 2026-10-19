@@ -53,7 +53,7 @@ public:
     // Slot of the specular sibling of the texture at `path`: the client loads "<name>_s.blp" instead
     // when the `specular` CVar is on (CMapArea_LoadTileTexture 0x007D6980) - the same RGB with the
     // specular mask in the alpha channel (docs/re/lighting.md). Falls back to the plain texture when
-    // the map has no _s sibling, so a map without specular maps still renders.
+    // there is no _s sibling, which never shows on a playable 12340 map (T-0116, see the definition).
     std::uint32_t specularSlot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
     // Slot of a generated RGBA image (e.g. a composited character skin) cached under `key`; `make`
     // runs only on the first request. Mipmaps are box-filtered on the CPU.

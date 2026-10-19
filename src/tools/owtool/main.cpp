@@ -11,6 +11,7 @@
 //   owtool blp info <mpq-path>
 //   owtool blp topng <mpq-path> <out.png> [--level N]
 //   owtool blp scan <mask> [--limit N]
+//   owtool adt textures <mask>                      MTEX textures without an _s sibling (T-0116)
 //   owtool [--client DIR] dbc info <name>           print DBC header info (records, fields, string block)
 //   owtool [--client DIR] dbc dump <name> [--csv]   dump a DBC (index + tab-separated fields; --csv: fields only)
 //   owtool [--client DIR] dbc columns <name>        inferred type of each column (index, byte offset, type)
@@ -57,6 +58,7 @@ int usage() {
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
                  "       owtool blp scan <mask> [--limit N]\n"
                  "       owtool m2 (particles <mpq-path> | scan <mask>)\n"
+                 "       owtool adt textures <mask>\n"
                  "       owtool ui load <toc> [--debug N] [--game]\n"
                  "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | columns <name> | info <name>\n"
                  "                               | headers)");
@@ -437,6 +439,7 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
+int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
 int main(int argc, char** argv) {
@@ -466,6 +469,7 @@ int main(int argc, char** argv) {
     if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
     if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
     if (args[0] == "m2") return runM2(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "adt") return runAdt(fs, {args.begin() + 1, args.end()});
     if (args[0] == "ui") return runUi(fs, {args.begin() + 1, args.end()});
     return usage();
 }

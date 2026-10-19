@@ -10,6 +10,14 @@ WoW world coordinates: x = north, y = west, z = up. A map is 64×64 tiles of 533
 WDT `MAIN` is indexed `[ty][tx]` (8 bytes per entry, bit 0 = tile exists). `MPHD` flag 0x4 = 8-bit ("big")
 alpha maps. Azeroth uses 4-bit maps.
 
+## MTEX / MTXF (verified, T-0116)
+`owtool adt textures 'World\Maps\*.adt'` scans every tile (~2 min): 774 distinct MTEX textures. With the
+`specular` CVar on, the client loads each as `<name>_s.blp` (docs/re/lighting.md). 10 of the 774 have no `_s`
+sibling, and only one is on a playable map (`Generic\WaterBlue.blp`, `Northrend_30_18`, a layer whose alpha
+is all zero). `MTXF` (one u32 per MTEX entry, bit 0 = keep the plain texture) is in 55 tiles, and every
+flagged entry is a texture with no `_s` sibling. 30 tiles (Kalimdor among them) have no MCNK chunks at all
+and fail `parseAdt`: see T-0147.
+
 ## MCNK (256 per tile, 16×16)
 - 0x80-byte header. Sub-chunk offsets (`ofsHeight` 0x14, `ofsNormal` 0x18, `ofsLayer` 0x1C, `ofsAlpha` 0x24,
   `ofsShadow` 0x2C) are relative to the **MCNK chunk header** and point at the sub-chunk's own 8-byte header.
