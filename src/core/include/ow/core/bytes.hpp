@@ -123,6 +123,9 @@ public:
 
     std::optional<std::string> cstring() {
         if (!m_ok) return std::nullopt;
+        // memchr's arguments must be valid even for length 0, and a reader sitting at the end of an
+        // empty span has a null data() (UBSan flagged it from a packet parser).
+        if (m_pos >= m_data.size()) return std::nullopt;
         const auto* begin = m_data.data() + m_pos;
         const auto* end = static_cast<const std::uint8_t*>(std::memchr(begin, 0, m_data.size() - m_pos));
         if (!end) {

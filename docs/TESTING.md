@@ -8,6 +8,19 @@ tools/check.sh --hook     # plus the mingw hook build
 tools/check.sh --format   # plus clang-format on changed C++ files (never CMake files)
 ```
 
+## Unit tests under a sanitizer
+
+```sh
+cmake --preset asan && cmake --build build/asan --target ow_tests
+ASAN_OPTIONS=detect_leaks=0 ./build/asan/tests/ow_tests
+```
+
+**Run it without `ulimit -v`**: ASan reserves ~20 TB of shadow address space and refuses to start under
+one. What it has caught so far: the BLP tests' use-after-free (`BlpFile` borrowing a temporary vector,
+T-0131), `memcpy` with a null argument in `M2`'s `readArray` and in `ByteReader::cstring` (both were
+`memcpy(nullptr, …, 0)` from an empty container, which is UB even for length 0). The suite is clean
+as of 2026-10-19 (316 cases, 1 044 490 assertions with client data).
+
 ## Unit tests
 
 ```sh

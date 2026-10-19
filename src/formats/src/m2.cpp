@@ -25,7 +25,9 @@ bool fits(std::span<const std::uint8_t> d, Array a, std::size_t elementSize) {
 
 template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, Array a) {
     std::vector<T> out;
-    if (!fits(d, a, sizeof(T))) return out;
+    // `fits` is true for an empty array, and then memcpy's arguments would have to be valid for length
+    // 0 - but an empty vector's data() is null (UBSan flagged it in readAttachments, from a shipped .m2).
+    if (a.count == 0 || !fits(d, a, sizeof(T))) return out;
     out.resize(a.count);
     std::memcpy(out.data(), d.data() + a.offset, out.size() * sizeof(T));
     return out;
