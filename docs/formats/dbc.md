@@ -34,6 +34,13 @@ locals and only the slot for the client's locale (`g_dbLocale`, 0x00C5DE9C) is k
 pointer `stringTable + offset`. So the field types live only in this generated code. The files
 themselves carry none, and `db::schema` names just the fields our code reads.
 
+`SpellRec_Read` (0x008A65E0) is the largest of these: 234 fields in 936 bytes. Its read sizes are
+where `db::schema::Spell` comes from. **Stances and StancesNot are 64-bit** (one 8-byte read each at
+0x30/0x38). The layout from before 3.3.5 had them as one dword each, which put every later field off
+(speed at 108 instead of 188, the name at 536 instead of 544). After the four locstrings the in-memory record
+is 0x100 bytes shorter than the disk one (four pointers instead of 4 x 17 dwords), so in-memory
+offsets from the client's spell code must have 0x100 added past 0x220 before they match the schema.
+
 ## Column types in our tools
 
 `ow::db::inferColumnTypes` (`dbc_columns.hpp`) decides each column's type from **all** its values:

@@ -330,6 +330,35 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         REQUIRE(dunMorogh.has_value());
         CHECK(dunMorogh->getLocString(ow::db::schema::AreaTable::kAreaName, ow::db::Locale::enUS) == "Dun Morogh");
     }
+
+    // Spell.dbc spot-check: ID 133 = Fireball (Rank 1). The fields on both sides of the 64-bit stance
+    // masks and of the four locstrings, which is where the pre-3.3.5 layout went wrong (T-0112).
+    {
+        auto data = fs.read("DBFilesClient\\Spell.dbc");
+        REQUIRE(data.has_value());
+
+        using S = ow::db::schema::Spell;
+        ow::db::DbcStore<S> spells;
+        REQUIRE(spells.load(std::move(*data)).has_value());
+
+        auto fireball = spells.find(133);
+        REQUIRE(fireball.has_value());
+        CHECK(fireball->getUInt32(S::kCastingTimeIndex) == 16); // 1500 ms
+        CHECK(fireball->getUInt32(S::kRangeIndex) == 35);
+        CHECK(fireball->getFloat(S::kSpeed) == doctest::Approx(24.0f));
+        CHECK(fireball->getUInt32(S::kEffect0) == 2);         // school damage
+        CHECK(fireball->getUInt32(S::kEffect0 + 4) == 6);     // apply aura
+        CHECK(fireball->getUInt32(S::kEffectApplyAuraName0 + 4) == 3); // periodic damage
+        CHECK(fireball->getUInt32(S::kEffectAmplitude0 + 4) == 2000);
+        CHECK(fireball->getUInt32(S::kSpellIconId) == 185);
+        CHECK(fireball->getLocString(S::kSpellName) == "Fireball");
+        CHECK(fireball->getLocString(S::kRank) == "Rank 1");
+        CHECK(fireball->getLocString(S::kDescription).starts_with("Hurls a fiery ball"));
+        CHECK(fireball->getUInt32(S::kStartRecoveryCategory) == 133); // the global cooldown
+        CHECK(fireball->getUInt32(S::kStartRecoveryTime) == 1500);
+        CHECK(fireball->getUInt32(S::kSpellFamilyName) == 3); // mage
+        CHECK(fireball->getUInt32(S::kSchoolMask) == 4);      // fire
+    }
 }
 
 TEST_CASE("dbc: all 246 DBCs load and match schema record sizes" * doctest::skip(!ow::test::clientDir())) {
@@ -488,6 +517,8 @@ TEST_CASE("dbc: inferred column types on real client data" * doctest::skip(!ow::
 
     // Spell: speed, then name, rank, description and tooltip (enUS slots; 3.3.5 layout).
     const auto spell = types("Spell.dbc");
-    CHECK(spell[47] == Float);
-    for (const std::size_t field : {136u, 153u, 170u, 187u}) CHECK(spell[field] == String);
+    CHECK(spell[schema::Spell::kSpeed / 4] == Float);
+    for (const std::uint32_t field :
+         {schema::Spell::kSpellName, schema::Spell::kRank, schema::Spell::kDescription, schema::Spell::kToolTip})
+        CHECK(spell[field / 4] == String);
 }

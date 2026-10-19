@@ -1899,6 +1899,10 @@ struct Spell {
     static constexpr std::uint32_t kFieldCount = 234;
     static constexpr std::uint32_t kRecordSize = 936;
 
+    // The layout of the client's generated reader, SpellRec_Read (orig: 0x008A65E0), which reads the
+    // record in disk order with one SFile_Read per field or array - its read sizes give the arrays
+    // below. Stances/StancesNot are 64-bit masks (one 8-byte read each). The four locstrings are 17
+    // dwords on disk (16 locale slots + a flags word); read them with `RecordView::getLocString`.
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kCategory = 4;
     static constexpr std::uint32_t kDispelType = 8;
@@ -1911,28 +1915,101 @@ struct Spell {
     static constexpr std::uint32_t kAttributesEx5 = 36;
     static constexpr std::uint32_t kAttributesEx6 = 40;
     static constexpr std::uint32_t kAttributesEx7 = 44;
-    static constexpr std::uint32_t kStancesNot = 48;
-    static constexpr std::uint32_t kStances = 52;
-    static constexpr std::uint32_t kTargets = 56;
-    static constexpr std::uint32_t kTargetCreatureType = 60;
-    static constexpr std::uint32_t kRequiresSpellFocus = 64;
-    static constexpr std::uint32_t kFacingCasterFlags = 68;
-    static constexpr std::uint32_t kCasterAuraState = 72;
-    static constexpr std::uint32_t kTargetAuraState = 76;
-    static constexpr std::uint32_t kCastingTimeIndex = 80;
-    static constexpr std::uint32_t kDurationIndex = 84;
-    static constexpr std::uint32_t kPowerType = 88;
-    static constexpr std::uint32_t kManaCost = 92;
-    static constexpr std::uint32_t kRangeIndex = 104;
-    static constexpr std::uint32_t kSpeed = 108; // float
-    static constexpr std::uint32_t kSpellVisual0 = 128;
-    static constexpr std::uint32_t kSpellVisual1 = 132;
-    static constexpr std::uint32_t kSpellIconId = 136;
-    static constexpr std::uint32_t kActiveIconId = 140;
-    static constexpr std::uint32_t kSpellName = 536;   // locstring
-    static constexpr std::uint32_t kRank = 604;        // locstring
-    static constexpr std::uint32_t kDescription = 672; // locstring
-    static constexpr std::uint32_t kToolTip = 740;     // locstring
+    static constexpr std::uint32_t kStances = 48;    // u64
+    static constexpr std::uint32_t kStancesNot = 56; // u64
+    static constexpr std::uint32_t kTargets = 64;
+    static constexpr std::uint32_t kTargetCreatureType = 68;
+    static constexpr std::uint32_t kRequiresSpellFocus = 72;
+    static constexpr std::uint32_t kFacingCasterFlags = 76;
+    static constexpr std::uint32_t kCasterAuraState = 80;
+    static constexpr std::uint32_t kTargetAuraState = 84;
+    static constexpr std::uint32_t kCasterAuraStateNot = 88;
+    static constexpr std::uint32_t kTargetAuraStateNot = 92;
+    static constexpr std::uint32_t kCasterAuraSpell = 96;
+    static constexpr std::uint32_t kTargetAuraSpell = 100;
+    static constexpr std::uint32_t kExcludeCasterAuraSpell = 104;
+    static constexpr std::uint32_t kExcludeTargetAuraSpell = 108;
+    static constexpr std::uint32_t kCastingTimeIndex = 112; // SpellCastTimes.dbc
+    static constexpr std::uint32_t kRecoveryTime = 116;     // ms
+    static constexpr std::uint32_t kCategoryRecoveryTime = 120;
+    static constexpr std::uint32_t kInterruptFlags = 124;
+    static constexpr std::uint32_t kAuraInterruptFlags = 128;
+    static constexpr std::uint32_t kChannelInterruptFlags = 132;
+    static constexpr std::uint32_t kProcFlags = 136;
+    static constexpr std::uint32_t kProcChance = 140;
+    static constexpr std::uint32_t kProcCharges = 144;
+    static constexpr std::uint32_t kMaxLevel = 148;
+    static constexpr std::uint32_t kBaseLevel = 152;
+    static constexpr std::uint32_t kSpellLevel = 156;
+    static constexpr std::uint32_t kDurationIndex = 160; // SpellDuration.dbc
+    static constexpr std::uint32_t kPowerType = 164;
+    static constexpr std::uint32_t kManaCost = 168;
+    static constexpr std::uint32_t kManaCostPerLevel = 172;
+    static constexpr std::uint32_t kManaPerSecond = 176;
+    static constexpr std::uint32_t kManaPerSecondPerLevel = 180;
+    static constexpr std::uint32_t kRangeIndex = 184; // SpellRange.dbc
+    static constexpr std::uint32_t kSpeed = 188;      // float, yards/s (0 = instant)
+    static constexpr std::uint32_t kModalNextSpell = 192;
+    static constexpr std::uint32_t kStackAmount = 196;
+    static constexpr std::uint32_t kTotem0 = 200;       // 2 x item id
+    static constexpr std::uint32_t kReagent0 = 208;     // 8 x item id
+    static constexpr std::uint32_t kReagentCount0 = 240; // 8 x count
+    static constexpr std::uint32_t kEquippedItemClass = 272;
+    static constexpr std::uint32_t kEquippedItemSubClassMask = 276;
+    static constexpr std::uint32_t kEquippedItemInventoryTypeMask = 280;
+    // Per-effect values: 3 x each, effect i at +4*i.
+    static constexpr std::uint32_t kEffect0 = 284;
+    static constexpr std::uint32_t kEffectDieSides0 = 296;
+    static constexpr std::uint32_t kEffectRealPointsPerLevel0 = 308; // float
+    static constexpr std::uint32_t kEffectBasePoints0 = 320;
+    static constexpr std::uint32_t kEffectMechanic0 = 332;
+    static constexpr std::uint32_t kEffectImplicitTargetA0 = 344;
+    static constexpr std::uint32_t kEffectImplicitTargetB0 = 356;
+    static constexpr std::uint32_t kEffectRadiusIndex0 = 368; // SpellRadius.dbc
+    static constexpr std::uint32_t kEffectApplyAuraName0 = 380;
+    static constexpr std::uint32_t kEffectAmplitude0 = 392; // ms
+    static constexpr std::uint32_t kEffectMultipleValue0 = 404; // float
+    static constexpr std::uint32_t kEffectChainTarget0 = 416;
+    static constexpr std::uint32_t kEffectItemType0 = 428;
+    static constexpr std::uint32_t kEffectMiscValue0 = 440;
+    static constexpr std::uint32_t kEffectMiscValueB0 = 452;
+    static constexpr std::uint32_t kEffectTriggerSpell0 = 464;
+    static constexpr std::uint32_t kEffectPointsPerComboPoint0 = 476; // float
+    static constexpr std::uint32_t kEffectSpellClassMaskA0 = 488;
+    static constexpr std::uint32_t kEffectSpellClassMaskB0 = 500;
+    static constexpr std::uint32_t kEffectSpellClassMaskC0 = 512;
+    static constexpr std::uint32_t kSpellVisual0 = 524; // 2 x SpellVisual.dbc
+    static constexpr std::uint32_t kSpellIconId = 532;
+    static constexpr std::uint32_t kActiveIconId = 536;
+    static constexpr std::uint32_t kSpellPriority = 540;
+    static constexpr std::uint32_t kSpellName = 544;   // locstring
+    static constexpr std::uint32_t kRank = 612;        // locstring
+    static constexpr std::uint32_t kDescription = 680; // locstring
+    static constexpr std::uint32_t kToolTip = 748;     // locstring
+    static constexpr std::uint32_t kManaCostPercentage = 816;
+    static constexpr std::uint32_t kStartRecoveryCategory = 820; // 133 = the global cooldown
+    static constexpr std::uint32_t kStartRecoveryTime = 824;     // ms
+    static constexpr std::uint32_t kMaxTargetLevel = 828;
+    static constexpr std::uint32_t kSpellFamilyName = 832;
+    static constexpr std::uint32_t kSpellFamilyFlags0 = 836; // 3 x u32
+    static constexpr std::uint32_t kMaxAffectedTargets = 848;
+    static constexpr std::uint32_t kDmgClass = 852;
+    static constexpr std::uint32_t kPreventionType = 856;
+    static constexpr std::uint32_t kStanceBarOrder = 860;
+    static constexpr std::uint32_t kEffectDamageMultiplier0 = 864; // 3 x float
+    static constexpr std::uint32_t kMinFactionId = 876;
+    static constexpr std::uint32_t kMinReputation = 880;
+    static constexpr std::uint32_t kRequiredAuraVision = 884;
+    static constexpr std::uint32_t kTotemCategory0 = 888; // 2 x TotemCategory.dbc
+    static constexpr std::uint32_t kAreaGroupId = 896;
+    static constexpr std::uint32_t kSchoolMask = 900;
+    static constexpr std::uint32_t kRuneCostId = 904;
+    static constexpr std::uint32_t kSpellMissileId = 908;
+    static constexpr std::uint32_t kPowerDisplayId = 912;
+    static constexpr std::uint32_t kEffectBonusMultiplier0 = 916; // 3 x float
+    static constexpr std::uint32_t kSpellDescriptionVariableId = 928;
+    static constexpr std::uint32_t kSpellDifficultyId = 932;
+    static_assert(kSpellDifficultyId + 4 == kRecordSize, "the reader ends at the record's end");
 };
 
 /// SpellCastTimes.dbc — 70 records, 4 fields, 16 bytes/record.
