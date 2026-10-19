@@ -25,8 +25,10 @@ enum class ColumnType : std::uint8_t {
 
 /// Infer the type of every 4-byte column. A column is a string when each non-zero value starts a
 /// non-empty string in the block and the values are not one small integer repeated, a float when each non-zero
-/// value is a finite float of plausible magnitude, and an integer otherwise. Files whose records are
-/// not `fieldCount` 4-byte fields return an empty vector.
+/// value is a finite float of plausible magnitude, and an integer otherwise. The columns are bounded by
+/// `min(fieldCount, recordSize / 4)`: the header's field count is the client's schema and disagrees with
+/// the record size in 5 of the 246 shipped tables, and a header that claims billions of fields must not
+/// turn into an allocation. A record with no room for a 4-byte field yields an empty vector.
 [[nodiscard]] std::vector<ColumnType> inferColumnTypes(const DbcFile& dbc);
 
 } // namespace ow::db

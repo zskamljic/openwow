@@ -68,6 +68,118 @@ std::vector<std::uint8_t> createSyntheticDbc() {
 
 } // namespace
 
+// A header can claim billions of fields with nothing behind them: recordCount 0, recordSize 0 and
+// fieldCount 0x40000000 still add up to the 20-byte header, so load() accepts the file (the size
+// check is what ties the records to the data). Comparing recordSize against fieldCount * 4 in 32-bit
+// arithmetic then wrapped to 0, the guard passed, and the columns vector asked for ~12 GB.
+TEST_CASE("dbc: a header claiming billions of fields yields no columns") {
+    const ow::db::DbcHeader hdr{
+        .magic = 0x43424457,
+        .recordCount = 0,
+        .fieldCount = 0x40000000u,
+        .recordSize = 0,
+        .stringBlockSize = 0,
+    };
+    std::vector<std::uint8_t> buf(sizeof(hdr));
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+    const auto file = ow::db::DbcFile::load(std::move(buf));
+    REQUIRE(file.has_value());
+    CHECK(ow::db::inferColumnTypes(*file).empty());
+}
+
+TEST_CASE("dbc: columns are bounded by what a record can hold, not by the header's field count") {
+    // Two records of one 4-byte field each, but the header claims three fields (CharStartOutfit.dbc has
+    // 77 fields in 296 bytes, so this is what a shipped table looks like). Only the first column exists.
+    const ow::db::DbcHeader hdr{
+        .magic = 0x43424457,
+        .recordCount = 2,
+        .fieldCount = 3,
+        .recordSize = 4,
+        .stringBlockSize = 1,
+    };
+    std::vector<std::uint8_t> buf(sizeof(hdr) + 8 + 1, 0);
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+    const auto file = ow::db::DbcFile::load(std::move(buf));
+    REQUIRE(file.has_value());
+    const auto types = ow::db::inferColumnTypes(*file);
+    REQUIRE(types.size() == 1); // not 3: fields 2 and 3 have no bytes behind them
+
+    // A record with no room for a 4-byte field at all (CharBaseInfo.dbc: 2 fields in 2 bytes).
+    const ow::db::DbcHeader tiny{
+        .magic = 0x43424457,
+        .recordCount = 1,
+        .fieldCount = 2,
+        .recordSize = 2,
+        .stringBlockSize = 1,
+    };
+    std::vector<std::uint8_t> tinyBuf(sizeof(tiny) + 3, 0);
+    std::memcpy(tinyBuf.data(), &tiny, sizeof(tiny));
+    const auto tinyFile = ow::db::DbcFile::load(std::move(tinyBuf));
+    REQUIRE(tinyFile.has_value());
+    CHECK(ow::db::inferColumnTypes(*tinyFile).empty());
+}
+
+TEST_CASE("dbc: a string field stops at the block's end when there is no terminator") {
+    // The string block is "ab" with no NUL: a view built as {data + off} would send the caller
+    // scanning past the end of the file.
+    const ow::db::DbcHeader hdr{
+        .magic = 0x43424457,
+        .recordCount = 1,
+        .fieldCount = 1,
+        .recordSize = 4,
+        .stringBlockSize = 2,
+    };
+    std::vector<std::uint8_t> buf(sizeof(hdr) + 4 + 2, 0);
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+    const std::uint32_t strOff = 1;
+    std::memcpy(buf.data() + sizeof(hdr), &strOff, 4);
+    buf[sizeof(hdr) + 4] = 'a';
+    buf[sizeof(hdr) + 5] = 'b'; // no NUL anywhere
+    const auto file = ow::db::DbcFile::load(std::move(buf));
+    REQUIRE(file.has_value());
+    const auto rec = file->record(0);
+    const auto text = rec.getString(0);
+    CHECK(text == "b");
+    // An offset past the block is empty, and the NUL one before the text is not part of it.
+    CHECK(rec.getString(0).data() == file->stringBlock().data() + 1);
+    CHECK(rec.getString(0).size() == 1);
+}
+
+TEST_CASE("dbc: a field read past the record gives 0 instead of reading past it") {
+    const auto file = ow::db::DbcFile::load(createSyntheticDbc());
+    REQUIRE(file.has_value());
+    const auto rec = file->record(0);
+    REQUIRE(rec.size() == 12);
+    CHECK(rec.getUInt32(0) == 42);
+    CHECK(rec.getFloat(4) == doctest::Approx(3.14f));
+    // 12..15 is past the record; 13 is not even a whole field.
+    CHECK(rec.getUInt32(12) == 0);
+    CHECK(rec.getInt32(13) == 0);
+    CHECK(rec.getFloat(100) == 0.0f);
+    CHECK(rec.getUInt8(12) == 0);
+    CHECK(rec.getUInt8(0) == 42); // the record's own bytes are still readable
+    // And a string field read with a bad offset is empty rather than a wild view.
+    CHECK(rec.getString(12).empty());
+}
+
+TEST_CASE("dbc: the shipped tables whose field count disagrees with their record size infer cleanly" *
+          doctest::skip(!ow::test::clientDir())) {
+    // 5 of the 246 client tables are packed: CharStartOutfit.dbc (77 fields in 296 bytes),
+    // SpellChainEffects.dbc (48 in 177), CharBaseInfo.dbc (2 in 2), PowerDisplay.dbc (6 in 15) and
+    // SpellItemEnchantmentCondition.dbc (31 in 64). Inference must stop at the record, not at the header.
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    for (const char* name : {"CharStartOutfit.dbc", "SpellChainEffects.dbc", "CharBaseInfo.dbc", "PowerDisplay.dbc",
+                             "SpellItemEnchantmentCondition.dbc"}) {
+        const auto data = fs.read(std::string("DBFilesClient\\") + name);
+        REQUIRE(data.has_value());
+        const auto file = ow::db::DbcFile::load(*data);
+        REQUIRE(file.has_value());
+        const auto types = ow::db::inferColumnTypes(*file);
+        CHECK(types.size() <= file->recordSize() / 4);
+    }
+}
+
 TEST_CASE("dbc: loads synthetic valid WDBC buffer") {
     auto buf = createSyntheticDbc();
     auto result = ow::db::DbcFile::load(std::move(buf));

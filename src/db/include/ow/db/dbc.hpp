@@ -72,44 +72,46 @@ public:
     RecordView(std::span<const std::uint8_t> record, std::span<const char> stringBlock) noexcept
         : m_record(record), m_stringBlock(stringBlock) {}
 
-    /// Read a uint32 field at the given byte offset within the record.
+    /// Read a uint32 field at the given byte offset within the record. An offset past the end reads
+    /// nothing and gives 0: a wrong schema offset must not read past the record (the caller cannot
+    /// tell a packed record from a wrong constant).
     [[nodiscard]] std::uint32_t getUInt32(std::size_t offset) const noexcept {
-        std::uint32_t v;
-        std::memcpy(&v, m_record.data() + offset, 4);
+        std::uint32_t v = 0;
+        if (offset + sizeof(v) > m_record.size()) return v;
+        std::memcpy(&v, m_record.data() + offset, sizeof(v));
         return v;
     }
 
-    /// Read a signed int32 field at the given byte offset.
+    /// Read a signed int32 field at the given byte offset (see getUInt32 for the bounds).
     [[nodiscard]] std::int32_t getInt32(std::size_t offset) const noexcept {
-        std::int32_t v;
-        std::memcpy(&v, m_record.data() + offset, 4);
+        std::int32_t v = 0;
+        if (offset + sizeof(v) > m_record.size()) return v;
+        std::memcpy(&v, m_record.data() + offset, sizeof(v));
         return v;
     }
 
-    /// Read a float field at the given byte offset.
+    /// Read a float field at the given byte offset (see getUInt32 for the bounds).
     [[nodiscard]] float getFloat(std::size_t offset) const noexcept {
-        float v;
-        std::memcpy(&v, m_record.data() + offset, 4);
+        float v = 0.0f;
+        if (offset + sizeof(v) > m_record.size()) return v;
+        std::memcpy(&v, m_record.data() + offset, sizeof(v));
         return v;
     }
 
-    /// Read a uint8 field at the given byte offset.
-    [[nodiscard]] std::uint8_t getUInt8(std::size_t offset) const noexcept { return m_record[offset]; }
-
-    /// Read a string field (offset into string block) at the given byte offset.
-    [[nodiscard]] std::string_view getString(std::size_t offset) const noexcept {
-        const auto strOff = getUInt32(offset);
-        if (strOff >= m_stringBlock.size()) return {};
-        return {m_stringBlock.data() + strOff};
+    /// Read a uint8 field at the given byte offset (see getUInt32 for the bounds).
+    [[nodiscard]] std::uint8_t getUInt8(std::size_t offset) const noexcept {
+        return offset < m_record.size() ? m_record[offset] : 0;
     }
+
+    /// Read a string field (offset into string block) at the given byte offset. The view stops at the
+    /// string block's end as well as at its terminator: a block with no NUL after the offset must not
+    /// send the caller scanning past the file.
+    [[nodiscard]] std::string_view getString(std::size_t offset) const noexcept { return atString(getUInt32(offset)); }
 
     /// Read a localised string for the given locale at the given byte offset.
     /// The offset points to the first of the 17 uint32s (16 locales + flags).
     [[nodiscard]] std::string_view getLocString(std::size_t offset, Locale locale = Locale::enUS) const noexcept {
-        const auto locIdx = static_cast<std::size_t>(locale);
-        const auto strOff = getUInt32(offset + locIdx * 4);
-        if (strOff >= m_stringBlock.size()) return {};
-        return {m_stringBlock.data() + strOff};
+        return atString(getUInt32(offset + static_cast<std::size_t>(locale) * 4));
     }
 
     /// Read the flags field of a localised string at the given byte offset.
@@ -124,6 +126,15 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return m_record.size(); }
 
 private:
+    // The string at `strOff` in the block, up to its terminator or the block's end, whichever comes
+    // first. Empty when the offset is outside the block.
+    [[nodiscard]] std::string_view atString(std::uint32_t strOff) const noexcept {
+        if (strOff >= m_stringBlock.size()) return {};
+        const std::string_view rest(m_stringBlock.data() + strOff, m_stringBlock.size() - strOff);
+        const auto nul = rest.find('\0');
+        return nul == std::string_view::npos ? rest : rest.substr(0, nul);
+    }
+
     std::span<const std::uint8_t> m_record;
     std::span<const char> m_stringBlock;
 };

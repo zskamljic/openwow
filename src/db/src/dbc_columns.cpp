@@ -32,7 +32,8 @@ struct ColumnStats {
 };
 
 bool startsPrintableString(std::span<const char> block, std::uint32_t offset) {
-    if (offset >= block.size() || block[offset - 1] != '\0' || block[offset] == '\0') return false;
+    // offset 0 is the empty string the block starts with; without the check it reads block[-1].
+    if (offset == 0 || offset >= block.size() || block[offset - 1] != '\0' || block[offset] == '\0') return false;
     const std::string_view rest(block.data() + offset, block.size() - offset);
     const std::string_view text = rest.substr(0, rest.find('\0'));
     return std::ranges::none_of(
@@ -75,15 +76,20 @@ std::string_view columnTypeName(ColumnType type) noexcept {
 }
 
 std::vector<ColumnType> inferColumnTypes(const DbcFile& dbc) {
-    const std::uint32_t fieldCount = dbc.fieldCount();
-    if (fieldCount == 0 || dbc.recordSize() != fieldCount * 4) return {};
-    std::vector<ColumnStats> stats(fieldCount);
+    // The header's fieldCount is the client's schema, not the record's size, and 5 of the 246 shipped
+    // tables disagree: CharStartOutfit.dbc claims 77 fields in 296 bytes, SpellChainEffects.dbc 48 in
+    // 177, CharBaseInfo.dbc 2 in 2. So the columns are bounded by what a record can hold
+    // (recordSize / 4), never by fieldCount alone - and never by fieldCount * 4 in 32-bit arithmetic,
+    // which is how a 20-byte file claiming fieldCount = 0x40000000 asked for a 12 GB vector.
+    const auto columns = std::min<std::size_t>(dbc.fieldCount(), dbc.recordSize() / 4);
+    if (columns == 0) return {};
+    std::vector<ColumnStats> stats(columns);
     const auto block = dbc.stringBlock();
     for (std::uint32_t i = 0; i < dbc.recordCount(); ++i) {
         const auto rec = dbc.record(i);
-        for (std::uint32_t f = 0; f < fieldCount; ++f) accumulate(stats[f], rec.getUInt32(f * 4), block);
+        for (std::size_t f = 0; f < columns; ++f) accumulate(stats[f], rec.getUInt32(f * 4), block);
     }
-    std::vector<ColumnType> types(fieldCount);
+    std::vector<ColumnType> types(columns);
     std::ranges::transform(stats, types.begin(), classify);
     return types;
 }
