@@ -25,7 +25,8 @@ void SpellState::actionButtons(const net::ActionButtons& buttons) {
     m_actions = buttons.slots;
     for (std::size_t i = 0; i < 12; ++i)
         if (m_actions[i] != 0)
-            log::debug("spells: action slot {}: {:#x} {}", i + 1, net::actionType(m_actions[i]), net::actionId(m_actions[i]));
+            log::debug("spells: action slot {}: {:#x} {}", i + 1, net::actionType(m_actions[i]),
+                       net::actionId(m_actions[i]));
 }
 
 bool SpellState::knows(std::uint32_t spellId) const { return std::ranges::binary_search(m_known, spellId); }
@@ -33,10 +34,10 @@ bool SpellState::knows(std::uint32_t spellId) const { return std::ranges::binary
 void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
     const bool ours = cast.caster == m_self;
     if (cast.castTime != 0)
-        m_casts.insert_or_assign(cast.caster, UnitCast{cast.spellId, cast.targets.unit, now, cast.castTime,
-                                                       cast.castCount});
-    m_events.push_back({SpellEvent::Kind::Start, cast.caster, cast.targets.unit, cast.spellId, cast.castTime, {}, 0,
-                        ours, now});
+        m_casts.insert_or_assign(cast.caster,
+                                 UnitCast{cast.spellId, cast.targets.unit, now, cast.castTime, cast.castCount});
+    m_events.push_back(
+        {SpellEvent::Kind::Start, cast.caster, cast.targets.unit, cast.spellId, cast.castTime, {}, 0, ours, now});
 }
 
 void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
@@ -60,8 +61,15 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
     const auto it = m_casts.find(failure.caster);
     if (it == m_casts.end() || it->second.spellId != failure.spellId) return;
     m_casts.erase(it);
-    m_events.push_back({SpellEvent::Kind::Interrupted, failure.caster, 0, failure.spellId, 0, {}, failure.reason,
-                        failure.caster == m_self, now});
+    m_events.push_back({SpellEvent::Kind::Interrupted,
+                        failure.caster,
+                        0,
+                        failure.spellId,
+                        0,
+                        {},
+                        failure.reason,
+                        failure.caster == m_self,
+                        now});
 }
 
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {

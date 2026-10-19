@@ -114,8 +114,8 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
     if (const auto* c = session.spells().cooldownOf(spellId)) {
         // 0 is "the spell's own": the longer of its recovery and its category's.
         const auto duration = c->duration != 0 ? c->duration
-                              : info            ? std::max(info->recovery, info->categoryRecovery)
-                                                : 0;
+                              : info           ? std::max(info->recovery, info->categoryRecovery)
+                                               : 0;
         consider(c->start, duration);
     }
     if (info && info->gcd != 0) {
@@ -135,8 +135,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         return;
     }
     if (session.dead()) return error(m_book.text("ERR_PLAYER_DEAD"), now);
-    if (session.spells().castOf(session.playerGuid()))
-        return error(m_book.text("SPELL_FAILED_SPELL_IN_PROGRESS"), now);
+    if (session.spells().castOf(session.playerGuid())) return error(m_book.text("SPELL_FAILED_SPELL_IN_PROGRESS"), now);
     if (cooldown(session, spellId, now).first > 0) return error(m_book.text("SPELL_FAILED_NOT_READY"), now);
 
     net::SpellTargets targets;
@@ -280,14 +279,15 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, const client::Sessio
             if (a.slot.stack > 1) text += std::format(" ({})", a.slot.stack);
             if (a.timed()) text += " " + seconds(a.left(now));
             const bool harmful = (a.slot.flags & net::aura_flag::Negative) != 0;
-            shadowed(draw, font, width - kMargin - font.width(text, 0.8f), ay, text, harmful ? kHarmful : kHelpful, 0.8f);
+            shadowed(draw, font, width - kMargin - font.width(text, 0.8f), ay, text, harmful ? kHarmful : kHelpful,
+                     0.8f);
             ay += font.lineHeight() * 0.8f + 2.0f;
         }
     }
 }
 
-void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::Session& session,
-                          std::uint64_t target, float x, float y, float w) const {
+void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, std::uint64_t target,
+                          float x, float y, float w) const {
     const auto now = m_now;
     if (const auto* c = session.spells().castOf(target)) {
         const ui::Rect bar{x, y, w, 12.0f};

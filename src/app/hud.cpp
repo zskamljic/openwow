@@ -61,7 +61,7 @@ constexpr vec4 kPowerColors[] = {{0.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 1.
 constexpr bool powerInTenths(std::uint8_t type) { return type == 1 || type == 6; }
 
 constexpr float kFrameW = 232, kFrameH = 64, kMargin = 16;
-constexpr float kChatW = 420; // the chat box's width; the action bar keeps clear of it
+constexpr float kChatW = 420;      // the chat box's width; the action bar keeps clear of it
 constexpr float kClickSlop = 4.0f; // pixels a press may move and still be a click, not a drag
 constexpr int kRingSegments = 40;
 // How long a damage number stays up, how far it rises (pixels) and the fade at the end.

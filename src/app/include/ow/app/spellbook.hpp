@@ -37,7 +37,7 @@ struct SpellInfo {
     std::uint32_t castTime = 0;                       // ms, SpellCastTimes' base
     std::uint32_t recovery = 0, categoryRecovery = 0; // ms
     std::uint32_t category = 0;
-    std::uint32_t gcdCategory = 0, gcd = 0; // StartRecoveryCategory (133: the global cooldown), ms
+    std::uint32_t gcdCategory = 0, gcd = 0;         // StartRecoveryCategory (133: the global cooldown), ms
     float maxRange = 0.0f, maxRangeFriendly = 0.0f; // yards
     SpellTarget target = SpellTarget::None;
     std::uint32_t schoolMask = 0;

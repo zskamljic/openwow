@@ -150,9 +150,9 @@ private:
 
     const gx::Device* m_device;
     std::unique_ptr<ui::Draw2d> m_draw;
-    std::unique_ptr<SpellBar> m_spellBar; // the action keys, cast bars, auras (T-0126)
+    std::unique_ptr<SpellBar> m_spellBar;                // the action keys, cast bars, auras (T-0126)
     bool m_casting = false, m_cancelCastPressed = false; // Escape stops a cast before it clears the target
-    bool m_targetNearest = false;                         // pressSlot: something to cast at
+    bool m_targetNearest = false;                        // pressSlot: something to cast at
     ui::Font m_body;
     Factions m_factions;
     TabTargeting m_tab;

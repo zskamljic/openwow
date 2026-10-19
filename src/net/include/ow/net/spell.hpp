@@ -53,7 +53,7 @@ void writeSpellTargets(core::ByteWriter& w, const SpellTargets& targets);
 
 // SMSG_SPELL_START / SMSG_SPELL_GO cast flags: the ones that add fields to the packet.
 namespace cast_flag {
-inline constexpr std::uint32_t Pending = 0x00000001; // no cast animation (FUN_00806700: !(flags & 1))
+inline constexpr std::uint32_t Pending = 0x00000001;       // no cast animation (FUN_00806700: !(flags & 1))
 inline constexpr std::uint32_t Projectile = 0x00000020;    // u32 ammo display id, u32 inventory type
 inline constexpr std::uint32_t PowerLeft = 0x00000800;     // u32 the caster's power after the cast
 inline constexpr std::uint32_t AdjustMissile = 0x00020000; // float elevation, u32 delay (GO only)
@@ -72,7 +72,7 @@ struct SpellCast {
     std::uint32_t castFlags = 0;
     std::uint32_t castTime = 0; // START: the cast time in ms; GO: the server's clock
     SpellTargets targets;
-    std::uint32_t power = 0;    // cast_flag::PowerLeft
+    std::uint32_t power = 0; // cast_flag::PowerLeft
     // GO only: who it hit and who it missed (the guids are full u64s here, not packed).
     struct Miss {
         std::uint64_t guid = 0;
@@ -212,8 +212,7 @@ struct AuraUpdate {
     bool all = false;
     std::vector<AuraSlot> slots;
 };
-[[nodiscard]] std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint8_t> payload,
-                                                                     bool all);
+[[nodiscard]] std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint8_t> payload, bool all);
 
 // CMSG_CAST_SPELL: u8 cast count, u32 spell, u8 cast flags (0: no missile trajectory), the targets
 // (orig: FUN_0080AC90). Spells with a missile trajectory (flag 2) add a pitch, a speed and our

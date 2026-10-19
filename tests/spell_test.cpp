@@ -28,7 +28,7 @@ TEST_CASE("spell start: Fireball on a creature") {
     writePackedGuid(w, kMage); // cast item: the caster again
     writePackedGuid(w, kMage);
     w.put(std::uint8_t{3}).put(std::uint32_t{133}).put(std::uint32_t{0x2}); // count, spell, flags
-    w.put(std::uint32_t{1500});                                               // cast time
+    w.put(std::uint32_t{1500});                                             // cast time
     unitTarget(w, kWolf);
     auto s = parseSpellStart(w.data());
     REQUIRE(s);
@@ -44,13 +44,14 @@ TEST_CASE("spell start: the optional blocks follow the cast flags") {
     ByteWriter w;
     writePackedGuid(w, kMage);
     writePackedGuid(w, kMage);
-    w.put(std::uint8_t{0}).put(std::uint32_t{49998})
+    w.put(std::uint8_t{0})
+        .put(std::uint32_t{49998})
         .put(cast_flag::PowerLeft | cast_flag::RuneList | cast_flag::Immunity);
     w.put(std::uint32_t{0});
-    w.put(std::uint32_t{0}); // targets: self
-    w.put(std::uint32_t{77});                                    // power left
+    w.put(std::uint32_t{0});                                                                     // targets: self
+    w.put(std::uint32_t{77});                                                                    // power left
     w.put(std::uint8_t{0x3F}).put(std::uint8_t{0x3C}).put(std::uint8_t{9}).put(std::uint8_t{9}); // runes 0, 1 spent
-    w.put(std::uint32_t{1}).put(std::uint32_t{2});               // immunity
+    w.put(std::uint32_t{1}).put(std::uint32_t{2});                                               // immunity
     auto s = parseSpellStart(w.data());
     REQUIRE(s);
     CHECK(s->targets.mask == 0);
@@ -143,7 +144,10 @@ TEST_CASE("initial spells and action buttons") {
     w.put(std::uint32_t{133}).put(std::uint16_t{0});
     w.put(std::uint32_t{168}).put(std::uint16_t{0});
     w.put(std::uint16_t{1});
-    w.put(std::uint32_t{122}).put(std::uint16_t{0}).put(std::uint16_t{0}).put(std::uint32_t{0})
+    w.put(std::uint32_t{122})
+        .put(std::uint16_t{0})
+        .put(std::uint16_t{0})
+        .put(std::uint32_t{0})
         .put(std::uint32_t{0x80000000u | 12000});
     auto s = parseInitialSpells(w.data());
     REQUIRE(s);

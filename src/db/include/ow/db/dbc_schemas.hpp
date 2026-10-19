@@ -2019,7 +2019,8 @@ struct SpellCastTimes {
     static constexpr std::uint32_t kFieldCount = 4;
     static constexpr std::uint32_t kRecordSize = 16;
 
-    static constexpr std::uint32_t kId = 0;    // orig: the reader FUN_008B72B0 reads four u32s. Base + PerLevel x level, but not below Minimum.
+    static constexpr std::uint32_t kId = 0;
+    // orig: the reader FUN_008B72B0 reads four u32s. Base + PerLevel x level, but not below Minimum.
     static constexpr std::uint32_t kBase = 4; // ms (i32)
     static constexpr std::uint32_t kPerLevel = 8;
     static constexpr std::uint32_t kMinimum = 12;
@@ -2112,7 +2113,8 @@ struct SpellIcon {
     static constexpr std::uint32_t kFieldCount = 2;
     static constexpr std::uint32_t kRecordSize = 8;
 
-    static constexpr std::uint32_t kId = 0;    static constexpr std::uint32_t kTextureFilename = 4; // "Interface\\Icons\\Spell_Fire_FlameBolt", no extension
+    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kTextureFilename = 4; // "Interface\\Icons\\Spell_Fire_FlameBolt", no extension
 };
 
 /// SpellItemEnchantment.dbc — 2656 records, 38 fields, 152 bytes/record.
@@ -2182,8 +2184,9 @@ struct SpellRange {
     static constexpr std::uint32_t kFieldCount = 40;
     static constexpr std::uint32_t kRecordSize = 160;
 
-    static constexpr std::uint32_t kId = 0;    // 40 fields: id, 2 x min, 2 x max (yards; [0] hostile, [1] friendly), flags, two locstrings.
-    static constexpr std::uint32_t kRangeMin0 = 4; // 2 x float
+    static constexpr std::uint32_t kId = 0;
+    // 40 fields: id, 2 x min, 2 x max (yards; [0] hostile, [1] friendly), flags, two locstrings.
+    static constexpr std::uint32_t kRangeMin0 = 4;  // 2 x float
     static constexpr std::uint32_t kRangeMax0 = 12; // 2 x float
     static constexpr std::uint32_t kFlags = 20;
     static constexpr std::uint32_t kDisplayName = 24;      // locstring
@@ -2280,8 +2283,8 @@ struct SpellVisualKit {
     // orig: the reader FUN_008B9120 (21 reads: 11 u32, 3, 3 u32, then four arrays of four, a u32).
     // The effects are SpellVisualEffectName ids; the kit player FUN_00745230 hangs each on the M2
     // attachment point noted (docs/re/spell-visuals.md).
-    static constexpr std::uint32_t kStartAnimId = 4; // AnimationData: played once first
-    static constexpr std::uint32_t kAnimId = 8;      // ... then this one
+    static constexpr std::uint32_t kStartAnimId = 4;      // AnimationData: played once first
+    static constexpr std::uint32_t kAnimId = 8;           // ... then this one
     static constexpr std::uint32_t kHeadEffect = 12;      // attachment 20 (Head)
     static constexpr std::uint32_t kChestEffect = 16;     // 34 (Chest)
     static constexpr std::uint32_t kBaseEffect = 20;      // 19 (Base)
@@ -2294,10 +2297,10 @@ struct SpellVisualKit {
     static constexpr std::uint32_t kWorldEffect = 56;    // placed in the world, not on the unit
     static constexpr std::uint32_t kSoundId = 60;
     static constexpr std::uint32_t kShakeId = 64;
-    static constexpr std::uint32_t kCharProc0 = 68;       // 4 x
-    static constexpr std::uint32_t kCharParamZero0 = 84;  // 4 x float
-    static constexpr std::uint32_t kCharParamOne0 = 100;  // 4 x float
-    static constexpr std::uint32_t kCharParamTwo0 = 116;  // 4 x float
+    static constexpr std::uint32_t kCharProc0 = 68;        // 4 x
+    static constexpr std::uint32_t kCharParamZero0 = 84;   // 4 x float
+    static constexpr std::uint32_t kCharParamOne0 = 100;   // 4 x float
+    static constexpr std::uint32_t kCharParamTwo0 = 116;   // 4 x float
     static constexpr std::uint32_t kCharParamThree0 = 132; // 4 x float
     static constexpr std::uint32_t kFlags = 148;
     static_assert(kFlags + 4 == kRecordSize, "the reader ends at the record's end");

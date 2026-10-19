@@ -39,9 +39,7 @@ constexpr std::uint32_t kNone = 0xFFFFFFFF; // an unset animation in SpellVisual
 // does: some impact models loop for ever).
 constexpr std::uint32_t kMinEffectMs = 500, kMaxEffectMs = 3000, kOneShotAnimationMs = 1000;
 
-glm::dvec3 centreOf(const world::UnitBounds& b) {
-    return b.position + glm::dvec3(b.axes * ((b.min + b.max) * 0.5f));
-}
+glm::dvec3 centreOf(const world::UnitBounds& b) { return b.position + glm::dvec3(b.axes * ((b.min + b.max) * 0.5f)); }
 
 } // namespace
 
@@ -212,8 +210,8 @@ void SpellVisuals::update(const client::Session& session, world::World& world, c
         m.position += way / left * step;
         const auto facing = static_cast<float>(std::atan2(way.y, way.x));
         const auto pitch = static_cast<float>(std::asin(way.z / left));
-        const glm::quat rotation = glm::angleAxis(facing, glm::vec3(0.0f, 0.0f, 1.0f)) *
-                                   glm::angleAxis(-pitch, glm::vec3(0.0f, 1.0f, 0.0f));
+        const glm::quat rotation =
+            glm::angleAxis(facing, glm::vec3(0.0f, 0.0f, 1.0f)) * glm::angleAxis(-pitch, glm::vec3(0.0f, 1.0f, 0.0f));
         world.setUnitTransform(m.unit, m.position, rotation);
         return false;
     });
