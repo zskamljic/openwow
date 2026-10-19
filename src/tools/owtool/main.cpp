@@ -11,10 +11,11 @@
 //   owtool blp info <mpq-path>
 //   owtool blp topng <mpq-path> <out.png> [--level N]
 //   owtool blp scan <mask> [--limit N]
+//   owtool [--client DIR] dbc info <name>           print DBC header info (records, fields, string block)
 //   owtool [--client DIR] dbc dump <name> [--csv]   dump a DBC (index + tab-separated fields; --csv: fields only)
 //   owtool [--client DIR] dbc columns <name>        inferred type of each column (index, byte offset, type)
-//   owtool [--client DIR] ui load <toc> [--debug N] [--game]   load a UI, print the client-format load log
 //   owtool [--client DIR] dbc headers              list every DBC with record/field counts
+//   owtool [--client DIR] ui load <toc> [--debug N] [--game]   load a UI, print the client-format load log
 //
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).

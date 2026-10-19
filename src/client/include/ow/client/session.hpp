@@ -141,7 +141,7 @@ public:
     // Our own life state, straight out of our own object's fields, which is all the client has too:
     // dead is UNIT_FIELD_HEALTH 0, ghost is the PLAYER_FLAGS ghost bit the server sets once it has
     // moved us to a graveyard. update() logs both transitions and tells the app about them through
-    // takeDeathState().
+    // takeLifeEvents().
     bool dead() const;
     bool ghost() const;
     // What happened to us since the last call. Death and the ghost are separate things: a ghost has
@@ -194,7 +194,7 @@ public:
         net::ChatType type = net::ChatType::Say;
         std::string senderName, text; // a notification or a channel notice has no sender
         std::uint32_t at = 0;
-        bool notification = false; // SMSG_NOTIFICATION: the server's own line
+        bool notification = false; // SMSG_NOTIFICATION (the server's line) or channel notice (join/leave/permission)
     };
     std::vector<ChatLine> takeChatLines();
     // The names of the channels we are in, by the server's own notices (joined/left).
