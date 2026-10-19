@@ -278,3 +278,22 @@ windows. Use the hook (`tools/orig-capture.sh`).
   differences in the relevant `docs/re/*.md`.
 - **Logic:** for pure functions, the hook can call the original and our implementation with the same
   inputs and log mismatches.
+
+**Spells (T-0126)**: `--cast-every S [--cast-slot N]` presses an action key every S seconds (slot 1
+is Auto Attack on every starting bar; a mage's Fireball is slot 2), turning to the target first and,
+with nothing targeted, taking the nearest attackable unit. `--shot-every N` with `--screenshot` writes
+a numbered series, which is how a cast is watched from precast to impact. Make a mage with
+`owbot --user owtest --pass owtest --create Owmage --race 1 --class 8` and put it next to something
+weak (`tools/server.sh cmd "tele name Owmage EchoRidgeMine"` has kobolds; the Northshire vineyards'
+Defias kill a level 1 mage in seconds):
+
+```sh
+build/debug/src/app/openwow --login owtest:owtest --char Owmage --cast-every 4 --cast-slot 2 \
+    --frames 420 --shot-every 3 --screenshot shots/c.ppm -v
+```
+
+The log says `session: we cast 133 (#n) at 0x…`, `spellbar: casting Fireball (1500 ms)` and `hud: 0x3ee ->
+0x…: 14` for the hit, then `: 1` for each DoT tick. The series shows the cast bar filling, the precast
+flames, the missile and the impact. The server keeps a character in the world for a while after the
+client quits (docs/re/server-quirks.md), so a fight that is still going on can kill it: `revive Owmage`
+before the next run.
