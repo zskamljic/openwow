@@ -8,6 +8,7 @@
 
 #include "ow_lua.h"
 
+#include <charconv>
 #include <cstdlib>
 #include <format>
 #include <utility>
@@ -17,6 +18,15 @@ namespace ow::ui {
 namespace {
 
 bool isSeparator(char c) { return c == '\\' || c == '/'; }
+
+// An `id="..."` attribute. The client's reader (CXML_FindTag then the id in FrameXMLLoad) reads it as
+// a plain integer; from_chars reports what it could not read, so junk leaves the id at 0 the way the
+// client's own parse does.
+int parseId(std::string_view text) {
+    int value = 0;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    return parsed.ec == std::errc{} ? value : 0;
+}
 
 // The names in an `inherits` list, split on spaces and commas (orig delimiters " ,", 0x009EB7EC).
 template <typename Fn> void forEachInherited(const XmlNode& node, Fn&& fn) {
@@ -211,7 +221,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
                                                              : std::format("Recursively inherited node: {}", name));
     });
     loadAttributes(frame, node);
-    if (const auto* id = node.attribute("id")) frame.id = std::atoi(id->c_str());
+    if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = globalText(*text);
     for (const auto& element : node.children) {
         if (element.is("Layers")) {
