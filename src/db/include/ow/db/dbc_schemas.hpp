@@ -2019,7 +2019,10 @@ struct SpellCastTimes {
     static constexpr std::uint32_t kFieldCount = 4;
     static constexpr std::uint32_t kRecordSize = 16;
 
-    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kId = 0;    // orig: the reader FUN_008B72B0 reads four u32s. Base + PerLevel x level, but not below Minimum.
+    static constexpr std::uint32_t kBase = 4; // ms (i32)
+    static constexpr std::uint32_t kPerLevel = 8;
+    static constexpr std::uint32_t kMinimum = 12;
 };
 
 /// SpellCategory.dbc — 262 records, 2 fields, 8 bytes/record.
@@ -2109,7 +2112,7 @@ struct SpellIcon {
     static constexpr std::uint32_t kFieldCount = 2;
     static constexpr std::uint32_t kRecordSize = 8;
 
-    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kId = 0;    static constexpr std::uint32_t kTextureFilename = 4; // "Interface\\Icons\\Spell_Fire_FlameBolt", no extension
 };
 
 /// SpellItemEnchantment.dbc — 2656 records, 38 fields, 152 bytes/record.
@@ -2179,7 +2182,13 @@ struct SpellRange {
     static constexpr std::uint32_t kFieldCount = 40;
     static constexpr std::uint32_t kRecordSize = 160;
 
-    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kId = 0;    // 40 fields: id, 2 x min, 2 x max (yards; [0] hostile, [1] friendly), flags, two locstrings.
+    static constexpr std::uint32_t kRangeMin0 = 4; // 2 x float
+    static constexpr std::uint32_t kRangeMax0 = 12; // 2 x float
+    static constexpr std::uint32_t kFlags = 20;
+    static constexpr std::uint32_t kDisplayName = 24;      // locstring
+    static constexpr std::uint32_t kDisplayNameShort = 92; // locstring
+    static_assert(kDisplayNameShort + 17 * 4 == kRecordSize, "the second locstring ends the record");
 };
 
 /// SpellRuneCost.dbc — 475 records, 5 fields, 20 bytes/record.

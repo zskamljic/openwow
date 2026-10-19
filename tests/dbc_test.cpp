@@ -359,6 +359,30 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         CHECK(fireball->getUInt32(S::kSpellFamilyName) == 3); // mage
         CHECK(fireball->getUInt32(S::kSchoolMask) == 4);      // fire
     }
+    // What Fireball's indices point at.
+    {
+        namespace sc = ow::db::schema;
+        auto times = fs.read("DBFilesClient\\SpellCastTimes.dbc");
+        auto ranges = fs.read("DBFilesClient\\SpellRange.dbc");
+        auto icons = fs.read("DBFilesClient\\SpellIcon.dbc");
+        REQUIRE((times && ranges && icons));
+        ow::db::DbcStore<sc::SpellCastTimes> castTimes;
+        ow::db::DbcStore<sc::SpellRange> spellRanges;
+        ow::db::DbcStore<sc::SpellIcon> spellIcons;
+        REQUIRE(castTimes.load(std::move(*times)).has_value());
+        REQUIRE(spellRanges.load(std::move(*ranges)).has_value());
+        REQUIRE(spellIcons.load(std::move(*icons)).has_value());
+        const auto t = castTimes.find(16);
+        REQUIRE(t.has_value());
+        CHECK(t->getInt32(sc::SpellCastTimes::kBase) == 1500);
+        const auto r = spellRanges.find(35);
+        REQUIRE(r.has_value());
+        CHECK(r->getFloat(sc::SpellRange::kRangeMax0) == doctest::Approx(35.0f));
+        CHECK(r->getLocString(sc::SpellRange::kDisplayName) == "Medium-Long Range");
+        const auto i = spellIcons.find(185);
+        REQUIRE(i.has_value());
+        CHECK(i->getString(sc::SpellIcon::kTextureFilename) == "Interface\\Icons\\Spell_Fire_FlameBolt");
+    }
 }
 
 TEST_CASE("dbc: all 246 DBCs load and match schema record sizes" * doctest::skip(!ow::test::clientDir())) {
