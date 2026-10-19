@@ -12,9 +12,7 @@
 namespace ow::ui::lua {
 
 /// The FrameScript a function was registered for: its first upvalue (see setFunctions).
-inline FrameScript& owner(lua_State* L) {
-    return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1)));
-}
+inline FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
 
 // Answers that need no state. `accept` takes anything and returns nothing: a setter whose effect
 // does not exist yet, or a function the client calls for a side effect we do not have.

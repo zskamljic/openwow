@@ -243,7 +243,7 @@ Measured 2026-10-19 at the login screen, with the original client under Wine and
 
 | | original | ours |
 |---|---|---|
-| `GetNumFrames()` / our frames | **1018** | **874** |
+| `GetNumFrames()` / our frames | **1018** | **846** (874 at the time of the measurement, see below) |
 | regions (Texture, FontString) | 1224 | 2128 (978 named, 1150 unnamed) |
 | `Font` objects | 76 | 0 (T-0114) |
 | per type | Button 479, Frame 295, CheckButton 83, Texture 768, FontString 456, Model 86, ScrollFrame 17, Slider 37, SimpleHTML 11, EditBox 8, MovieFrame 1 | |
@@ -253,8 +253,8 @@ frame or region is a table with `[0]` set (the script object, per `0x00819880`),
 names the type. That walk finds 1093 non-region objects, which is 1018 plus the 76 `Font` objects (a
 `Font` is not a frame) plus one frame whose global name was already taken.
 
-**The frame names, compared one by one: we create nothing the original does not.** Our 874 frames and
-978 named regions are a strict subset of its list. What we are missing, 467 names in all:
+**The frame names, compared one by one: we create nothing the original does not.** Our 846 frames and
+978 named regions are a strict subset of its list. What we are missing, 495 names in all:
 
 - **264** `AudioOptionsFrameCategoryFrame*` / `VideoOptionsFrameCategoryFrame*` - the client's own
   option-category widgets. Ours has 40 of the family (about 20 per category for the two categories the
@@ -263,9 +263,10 @@ names the type. That walk finds 1093 non-region objects, which is 1018 plus the 
   `VideoOptionsPanels.lua:69`), and in the original itself `AudioOptionsFrame.categoryList` holds **1**
   entry and `VideoOptionsFrame.categoryList` **2**. So the extra categories are registered by the
   client's own C++ glue code, which we do not implement.
-- **126** extra `DropDownList1*` rows (we have 75): the drop-down lists only have rows for the entries
-  the API returns, and our glue API answers with one resolution, one multisample format and one output
-  driver (see above). This is the documented cost of the stubs, not a structural difference.
+- **154** extra `DropDownList1*` rows (we have 47): the drop-down lists only have rows for the entries
+  the API returns, and our glue API answers with one resolution, one refresh rate, one multisample format
+  and one output driver (see above). At the measurement GetRefreshRates still offered a fixed list of
+  eight, whose drop-down was the longest: 28 more rows, 874 frames (T-0154 made it the window's one rate). This is the documented cost of the stubs, not a structural difference.
 - **76** `Font` objects (`GlueFont*`, `NumberFont*`, `SystemFont*`, `OptionsFont*`, the realm fonts):
   the client's font manager builds them from the `<Font>` definitions; we do not create Font objects at
   all (T-0114).
