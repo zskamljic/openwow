@@ -199,6 +199,14 @@ vtables), animation groups @ `0x00497800` and animations @ `0x00497500`.
 handler, and restores them. **So a handler sees `this`/`self` and `event` as globals, not parameters** -
 which is why GlueXML's `function(self)` style handlers work at all.
 
+### Delivering events
+
+`FrameScript::fireEvent` looks the event up in an index (event name, case-insensitive → frames in
+registration order) that `RegisterEvent`/`UnregisterEvent`/`UnregisterAllEvents` keep in step with each
+frame's own list. It delivers to a copy of the list, so a handler that registers or unregisters frames
+changes the next event, not the one in flight. The order between frames is ours: the client's
+dispatch (its event table and the order it walks it) has not been read yet.
+
 ### The frame's Lua table
 
 `Script object` @ `0x00819880`: on the first reference the object gets a table with `t[0]` =
@@ -223,8 +231,9 @@ The video and sound panels are the only GlueXML Lua that calls functions we had 
 for, and each is documented at its definition in `glue_api.cpp`: `GetScreenResolutions` and
 `GetRefreshRates` need the display's mode list (SDL, app layer), so they offer the window's own mode;
 `GetMultisampleFormats` is our swapchain (32/24/0); `GetCVarDefault` answers with the current value
-because we do not model a CVar's registration-time default; the sound driver list has one output driver
-because there is no sound device yet (T-0127).
+because we do not model a CVar's registration-time default; the sound driver list has one output driver,
+"System Default", because the panel needs an entry to select and there is no sound device yet (T-0127).
+`MISSINGCVAR <name>` goes to the log as a warning.
 
 ## How many frames? (measured against the original, T-0146)
 

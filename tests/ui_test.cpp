@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 
 namespace {
@@ -219,6 +220,59 @@ TEST_CASE("ui: Lua files and scripts run, with the client's compat globals") {
     CHECK_FALSE(text.contains("inline errors"));
     REQUIRE(ui.vm.errors().size() == 2);
     CHECK(ui.vm.errors()[0].contains("inline errors go to the error handler"));
+}
+
+TEST_CASE("ui: events reach the frames that registered them, in registration order") {
+    UiFixture ui;
+    ui.files["T.toc"] = "A.lua\n";
+    ui.files["A.lua"] = R"(
+LOG = ""
+local function frame(tag)
+    local f = CreateFrame("Frame")
+    f:SetScript("OnEvent", function(self, event, a) LOG = LOG .. tag .. ":" .. event .. ":" .. (a or "-") .. " " end)
+    return f
+end
+B = frame("b"); A = frame("a"); C = frame("c")
+A:RegisterEvent("PING"); B:RegisterEvent("ping"); B:RegisterEvent("PING") -- once, whatever the case
+C:RegisterEvent("PONG")
+)";
+    ui.load("T.toc", 0);
+    const std::string arg = "x";
+    ui.script->fireEvent("PING", std::span(&arg, 1));
+    CHECK(ui.global("LOG") == "a:PING:x b:PING:x ");
+    CHECK(ui.vm.run("assert(B:IsEventRegistered('PING')); B:UnregisterEvent('Ping'); C:UnregisterAllEvents()", "t"));
+    ui.vm.run("LOG = ''", "t");
+    ui.script->fireEvent("PING");
+    ui.script->fireEvent("PONG");
+    CHECK(ui.global("LOG") == "a:PING:- ");
+    CHECK(ui.vm.errors().empty());
+}
+
+// (Frames are created at load: CreateFrame after the loader is gone is T-0153.)
+TEST_CASE("ui: a handler may register and unregister frames while an event is delivered") {
+    UiFixture ui;
+    ui.files["T.toc"] = "A.lua\n";
+    ui.files["A.lua"] = R"(
+COUNT = 0
+local first = CreateFrame("Frame")
+local second = CreateFrame("Frame")
+local more = {}
+for i = 1, 200 do more[i] = CreateFrame("Frame") end
+first:RegisterEvent("GO")
+second:RegisterEvent("GO")
+first:SetScript("OnEvent", function()
+    for i = 1, 200 do more[i]:RegisterEvent("GO") end -- they hear the next one
+    second:UnregisterEvent("GO")                                  -- still hears this one
+    COUNT = COUNT + 1
+end)
+second:SetScript("OnEvent", function() COUNT = COUNT + 10 end)
+)";
+    ui.load("T.toc", 0);
+    ui.script->fireEvent("GO");
+    CHECK(ui.global("COUNT") == "11");
+    ui.script->fireEvent("GO"); // first again (+1), and the 200 without a handler
+    CHECK(ui.global("COUNT") == "12");
+    CHECK(ui.vm.errors().empty());
 }
 
 // The whole glue UI and the whole in-game FrameXML, measured against the original client's own logs

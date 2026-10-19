@@ -12,6 +12,7 @@
 
 #include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -76,11 +77,14 @@ namespace ow::core {
     return out;
 }
 
-// For std::unordered_map<std::string, T, CaseInsensitiveHash, CaseInsensitiveEqual>.
+// For std::unordered_map<std::string, T, CaseInsensitiveHash, CaseInsensitiveEqual>. FNV-1a over the
+// lower-cased bytes, so a lookup does not build a lower-cased copy first.
 struct CaseInsensitiveHash {
     using is_transparent = void;
     [[nodiscard]] std::size_t operator()(std::string_view s) const noexcept {
-        return std::hash<std::string_view>{}(toLowerAscii(s));
+        std::uint64_t h = 0xcbf29ce484222325ull;
+        for (const char c : s) h = (h ^ static_cast<unsigned char>(toLowerAscii(c))) * 0x100000001b3ull;
+        return static_cast<std::size_t>(h);
     }
 };
 

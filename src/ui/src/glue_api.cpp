@@ -4,15 +4,12 @@
 /// by 0x004DA5F0). Functions that need systems openwow does not have here yet (the login state,
 /// the realm list, the character list) answer as the client does before it has connected.
 
-#include "ow/ui/frame_script.hpp"
+#include "lua_helpers.hpp"
 
 #include "ow/core/cvar.hpp"
+#include "ow/core/log.hpp"
 
-#include "ow_lua.h"
-
-#include <cstdio>
 #include <expected>
-#include <iterator>
 #include <span>
 #include <string>
 
@@ -20,7 +17,7 @@ namespace ow::ui {
 
 namespace {
 
-FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
+using lua::accept, lua::owner, lua::returnNil, lua::returnOne, lua::returnZero;
 
 // CreateFrame(type[, name[, parent[, inherits]]])
 int createFrame(lua_State* L) {
@@ -41,30 +38,6 @@ int createFrame(lua_State* L) {
     script.push(*frame);
     return 1;
 }
-
-void registerGlobals(lua_State* L, FrameScript& script, std::span<const luaL_Reg> functions) {
-    for (const auto& f : functions) {
-        lua_pushlightuserdata(L, &script);
-        lua_pushcclosure(L, f.func, 1);
-        lua_setfield(L, LUA_GLOBALSINDEX, f.name);
-    }
-}
-
-// --- answers that need no state ----------------------------------------------------------------
-
-int pushNil(lua_State* L) {
-    lua_pushnil(L);
-    return 1;
-}
-int pushOne(lua_State* L) {
-    lua_pushnumber(L, 1);
-    return 1;
-}
-int pushZero(lua_State* L) {
-    lua_pushnumber(L, 0);
-    return 1;
-}
-int nothing(lua_State*) { return 0; }
 
 // --- the client ----------------------------------------------------------------------------------
 
@@ -112,7 +85,7 @@ int getCVar(lua_State* L) {
     core::CVarRegistry* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
     if (!value) {
-        std::fprintf(stderr, "MISSINGCVAR %s\n", name);
+        log::warn("ui: MISSINGCVAR {}", name);
         lua_pushstring(L, "0");
         return 1;
     }
@@ -124,7 +97,7 @@ int getCVarBool(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     core::CVarRegistry* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getBool(name) : std::unexpected(std::string{});
-    if (!value) std::fprintf(stderr, "MISSINGCVAR %s\n", name);
+    if (!value) log::warn("ui: MISSINGCVAR {}", name);
     if (value && *value)
         lua_pushnumber(L, 1);
     else
@@ -135,7 +108,7 @@ int setCVar(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     const char* value = luaL_checkstring(L, 2);
     core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr || !cvars->set(name, value)) std::fprintf(stderr, "MISSINGCVAR %s\n", name);
+    if (cvars == nullptr || !cvars->set(name, value)) log::warn("ui: MISSINGCVAR {}", name);
     return 0;
 }
 // GetCVarDefault (orig: 0x004DDE10): the client's answer is the value the CVar was *registered*
@@ -147,7 +120,7 @@ int getCVarDefault(lua_State* L) {
     core::CVarRegistry* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
     if (!value) {
-        std::fprintf(stderr, "MISSINGCVAR %s\n", name);
+        log::warn("ui: MISSINGCVAR {}", name);
         lua_pushnil(L);
         return 1;
     }
@@ -184,26 +157,22 @@ int getMultisampleFormats(lua_State* L) {
 }
 
 // GetRefreshRates (orig: 0x0054F690): the refresh rates, in Hz, that go with the current
-// resolution - another display query the SDL layer would answer, so we offer the one the window
-// actually runs at (which is what the client picks for the current mode).
+// resolution. The client lists every rate the display offers for the mode; like the resolutions we
+// offer one, the rate the window runs at (Environment::refreshRate, which the host fills in).
 int getRefreshRates(lua_State* L) {
-    // The client's list is what the current mode supports; SDL would tell us (SDL_GetDisplayModes), and
-    // until the app passes it we offer the rates a 60 Hz-capable display is expected to have.
-    static constexpr int kRates[] = {60, 75, 85, 100, 120, 144, 165, 200};
-    for (const int rate : kRates) lua_pushnumber(L, rate);
-    return static_cast<int>(std::size(kRates));
+    lua_pushnumber(L, owner(L).environment.refreshRate);
+    return 1;
 }
 
-// The sound system's driver list (orig: 0x00985C70 and friends, the table at 0x00AF58B8). We have
-// no sound device yet (T-0127), so there are no drivers to choose from: the panel's loop over
-// `num - 1` runs zero times, which is exactly what a machine with one working driver looks like
-// once that driver is the only one it offers.
+// The sound system's driver list (orig: 0x00985C70 and friends, the table at 0x00AF58B8). There is
+// no sound yet (T-0127), but the panel builds its dropdown from this list and needs an entry to
+// select, so there is one: the system's default output, which is what a sound backend would open.
 int getNumOutputDrivers(lua_State* L) {
-    lua_pushnumber(L, 1); // one driver: the one we would open
+    lua_pushnumber(L, 1);
     return 1;
 }
 int getOutputDriverNameByIndex(lua_State* L) {
-    lua_pushstring(L, "OpenAL Soft");
+    lua_pushstring(L, "System Default");
     return 1;
 }
 int getNumInputDrivers(lua_State* L) {
@@ -225,9 +194,9 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {"GetLocale", getLocale},
     {"GetClientExpansionLevel", getClientExpansionLevel},
     {"GetAccountExpansionLevel", getAccountExpansionLevel},
-    {"IsWindowsClient", pushOne}, // what the Windows client answers (0x004DCE40); the Mac/Linux ones say nil
-    {"IsMacClient", pushNil},
-    {"IsLinuxClient", pushNil},
+    {"IsWindowsClient", returnOne}, // what the Windows client answers (0x004DCE40); the Mac/Linux ones say nil
+    {"IsMacClient", returnNil},
+    {"IsLinuxClient", returnNil},
     {"GetScreenWidth", getScreenWidth},
     {"GetScreenHeight", getScreenHeight},
     {"GetCVar", getCVar},
@@ -235,22 +204,22 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {"SetCVar", setCVar},
     {"GetSavedAccountName", getSavedAccountName},
     {"GetCVarDefault", getCVarDefault},
-    {"IsShiftKeyDown", pushNil},
-    {"IsStreamingMode", pushNil},
-    {"IsStreamingTrial", pushNil},
-    {"IsTrialAccount", pushNil},
-    {"IsConsoleActive", pushNil},
-    {"IsConnectedToServer", pushNil},
-    {"GetNumCharacters", pushZero},
-    {"SetCharSelectModelFrame", nothing},
-    {"SetCharCustomizeFrame", nothing},
-    {"IsStereoVideoAvailable", pushNil},
+    {"IsShiftKeyDown", returnNil},
+    {"IsStreamingMode", returnNil},
+    {"IsStreamingTrial", returnNil},
+    {"IsTrialAccount", returnNil},
+    {"IsConsoleActive", returnNil},
+    {"IsConnectedToServer", returnNil},
+    {"GetNumCharacters", returnZero},
+    {"SetCharSelectModelFrame", accept},
+    {"SetCharCustomizeFrame", accept},
+    {"IsStereoVideoAvailable", returnNil},
     {"GetCurrentResolution", pushResolution},
-    {"GetCurrentMultisampleFormat", pushOne},
+    {"GetCurrentMultisampleFormat", returnOne},
     {"GetScreenResolutions", pushResolution},
     {"GetMultisampleFormats", getMultisampleFormats},
     {"GetRefreshRates", getRefreshRates},
-    {"SetMultisampleFormat", nothing},
+    {"SetMultisampleFormat", accept},
     {"Sound_GameSystem_GetNumOutputDrivers", getNumOutputDrivers},
     {"Sound_GameSystem_GetOutputDriverNameByIndex", getOutputDriverNameByIndex},
     {"Sound_GameSystem_GetNumInputDrivers", getNumInputDrivers},
@@ -259,8 +228,8 @@ constexpr luaL_Reg kGlueGlobals[] = {
 
 } // namespace
 
-void FrameScript::registerFrameGlobals() { registerGlobals(state(), *this, kFrameGlobals); }
+void FrameScript::registerFrameGlobals() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kFrameGlobals); }
 
-void FrameScript::registerGlueApi() { registerGlobals(state(), *this, kGlueGlobals); }
+void FrameScript::registerGlueApi() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGlueGlobals); }
 
 } // namespace ow::ui

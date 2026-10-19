@@ -4,6 +4,7 @@
 /// frame and region with the object at [0], per-type method tables, script handlers compiled the
 /// client's way and run with its `this`/`event`/`argN` globals. docs/re/ui.md "Frame scripts".
 
+#include "ow/core/strings.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/widget.hpp"
 
@@ -14,7 +15,9 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 struct lua_State;
 
@@ -70,8 +73,14 @@ public:
     /// `arg1`..`argN` are set as globals for the call and restored after it. False on a Lua error
     /// (recorded in vm().errors()); true when the frame has no such handler.
     bool run(Frame& frame, std::string_view script, int nargs = 0);
-    /// OnEvent for every frame that registered `event`, with the string arguments.
+    /// OnEvent for every frame that registered `event`, in registration order, with the string
+    /// arguments. The frames are the ones registered when the event fires: a handler that registers or
+    /// unregisters frames changes the next event, not this one.
     void fireEvent(std::string_view event, std::span<const std::string> args = {});
+    /// RegisterEvent and friends: the frame's own list (Frame::events) and the index fireEvent uses.
+    void registerEvent(Frame& frame, std::string_view event);
+    void unregisterEvent(Frame& frame, std::string_view event);
+    void unregisterAllEvents(Frame& frame);
 
     /// Creates a frame from Lua (CreateFrame): set by the XML loader, which knows how to apply
     /// templates. Null until then.
@@ -88,6 +97,7 @@ public:
         float screenWidth = 1024.0f, screenHeight = 768.0f; ///< in UI units (768 high)
         int pixelWidth = 1280, pixelHeight = 720;           ///< the window's own size: GetScreenResolutions and
                                                             ///< GetCurrentResolution answer in pixels, not UI units
+        int refreshRate = 60;                               ///< Hz, the window's display (GetRefreshRates)
         int expansion = 2;                                  ///< the client's expansion: 2 = Wrath of the Lich King
     } environment;
 
@@ -99,6 +109,10 @@ private:
 
     ScriptVm& m_vm;
     FrameRegistry& m_registry;
+    /// Event name -> the frames registered for it, in registration order. Non-owning: the registry owns
+    /// the frames and never destroys one while the UI lives.
+    std::unordered_map<std::string, std::vector<Frame*>, core::CaseInsensitiveHash, core::CaseInsensitiveEqual>
+        m_eventFrames;
 };
 
 /// IsObjectType: a frame is also a "Frame" (a CheckButton also a "Button", the model types a "Model"),

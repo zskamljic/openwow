@@ -5,11 +5,9 @@
 /// is kept. What only changes the look or the layout is accepted and has no effect until regions,
 /// layout and drawing exist (T-0114); those setters are listed as such below.
 
-#include "ow/ui/frame_script.hpp"
+#include "lua_helpers.hpp"
 
 #include "ow/core/strings.hpp"
-
-#include "ow_lua.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -20,7 +18,7 @@ namespace ow::ui {
 
 namespace {
 
-FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
+using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne, lua::returnTrue, lua::returnZero;
 
 // The object a method was called on (argument 1), with the client's messages for a bad call.
 ScriptObject& self(lua_State* L) {
@@ -47,9 +45,6 @@ void pushString(lua_State* L, const std::string& s) {
         lua_pushlstring(L, s.data(), s.size());
 }
 
-// Accepted, without effect until there is layout and drawing (T-0114).
-int accept(lua_State*) { return 0; }
-
 // --- every object ------------------------------------------------------------------------------
 
 int getName(lua_State* L) {
@@ -71,26 +66,6 @@ int getParent(lua_State* L) {
         lua_pushnil(L);
     else
         owner(L).push(*object.parent());
-    return 1;
-}
-int returnFalse(lua_State* L) {
-    lua_pushboolean(L, 0);
-    return 1;
-}
-int returnTrue(lua_State* L) {
-    lua_pushboolean(L, 1);
-    return 1;
-}
-int returnZero(lua_State* L) {
-    lua_pushnumber(L, 0);
-    return 1;
-}
-int returnOne(lua_State* L) {
-    lua_pushnumber(L, 1);
-    return 1;
-}
-int returnNil(lua_State* L) {
-    lua_pushnil(L);
     return 1;
 }
 
@@ -247,25 +222,22 @@ constexpr luaL_Reg kFontStringMethods[] = {
 
 int registerEvent(lua_State* L) {
     Frame& frame = frameSelf(L);
-    const std::string event = luaL_checkstring(L, 2);
-    if (std::ranges::none_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); }))
-        frame.events.push_back(event);
+    owner(L).registerEvent(frame, luaL_checkstring(L, 2));
     lua_pushnumber(L, 1);
     return 1;
 }
 int unregisterEvent(lua_State* L) {
     Frame& frame = frameSelf(L);
-    const std::string event = luaL_checkstring(L, 2);
-    std::erase_if(frame.events, [&](const std::string& e) { return core::iequals(e, event); });
+    owner(L).unregisterEvent(frame, luaL_checkstring(L, 2));
     return 0;
 }
 int unregisterAllEvents(lua_State* L) {
-    frameSelf(L).events.clear();
+    owner(L).unregisterAllEvents(frameSelf(L));
     return 0;
 }
 int isEventRegistered(lua_State* L) {
     Frame& frame = frameSelf(L);
-    const std::string event = luaL_checkstring(L, 2);
+    const std::string_view event = luaL_checkstring(L, 2);
     lua_pushboolean(L,
                     std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); }));
     return 1;
@@ -718,14 +690,6 @@ struct TypeMethods {
     std::initializer_list<std::span<const luaL_Reg>> tables;
 };
 
-void addMethods(lua_State* L, FrameScript& script, std::span<const luaL_Reg> methods) {
-    for (const auto& m : methods) {
-        lua_pushlightuserdata(L, &script);
-        lua_pushcclosure(L, m.func, 1);
-        lua_setfield(L, -2, m.name);
-    }
-}
-
 } // namespace
 
 void FrameScript::installMethods() {
@@ -761,7 +725,8 @@ void FrameScript::installMethods() {
     for (const auto& t : types) {
         lua_newtable(L); // the metatable
         lua_newtable(L); // its __index: the methods
-        for (const auto& table : t.tables) addMethods(L, *this, table);
+        const int methods = lua_gettop(L);
+        for (const auto& table : t.tables) lua::setFunctions(L, methods, *this, table);
         lua_setfield(L, -2, "__index");
         lua_setfield(L, LUA_REGISTRYINDEX, std::format("ow.mt.{}", t.type).c_str());
     }

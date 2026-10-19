@@ -303,15 +303,35 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
 }
 
 void FrameScript::fireEvent(std::string_view event, std::span<const std::string> args) {
+    const auto it = m_eventFrames.find(event);
+    if (it == m_eventFrames.end()) return;
+    // A copy: a handler may register or unregister frames (or fire another event) while we go.
+    const std::vector<Frame*> frames = it->second;
     lua_State* L = state();
-    for (const auto& frame : m_registry.frames()) {
-        const bool registered =
-            std::ranges::any_of(frame->events, [&](const std::string& e) { return core::iequals(e, event); });
-        if (!registered) continue;
+    for (Frame* frame : frames) {
         lua_pushlstring(L, event.data(), event.size());
         for (const auto& a : args) lua_pushlstring(L, a.data(), a.size());
         run(*frame, "OnEvent", static_cast<int>(args.size()) + 1);
     }
+}
+
+void FrameScript::registerEvent(Frame& frame, std::string_view event) {
+    if (std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); })) return;
+    frame.events.emplace_back(event);
+    auto it = m_eventFrames.find(event);
+    if (it == m_eventFrames.end()) it = m_eventFrames.emplace(std::string(event), std::vector<Frame*>{}).first;
+    it->second.push_back(&frame);
+}
+
+void FrameScript::unregisterEvent(Frame& frame, std::string_view event) {
+    if (std::erase_if(frame.events, [&](const std::string& e) { return core::iequals(e, event); }) == 0) return;
+    if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) std::erase(it->second, &frame);
+}
+
+void FrameScript::unregisterAllEvents(Frame& frame) {
+    for (const auto& event : frame.events)
+        if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) std::erase(it->second, &frame);
+    frame.events.clear();
 }
 
 } // namespace ow::ui

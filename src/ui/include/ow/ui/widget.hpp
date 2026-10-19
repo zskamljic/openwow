@@ -89,7 +89,8 @@ public:
     void setScript(std::string_view name, int ref);
     [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
 
-    std::vector<std::string> events; ///< RegisterEvent, in registration order
+    std::vector<std::string> events; ///< RegisterEvent, in registration order; changed only through FrameScript,
+                                     ///< which keeps its event index in step
     int id = 0;
     int attributes = 0;                          ///< registry reference of the SetAttribute table; 0 = none yet
     bool enabled = true;                         ///< buttons, edit boxes: Enable/Disable
