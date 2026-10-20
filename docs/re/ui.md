@@ -122,7 +122,7 @@ something before the real widget engine (T-0113/T-0114) exists:
 
 | piece | what it is |
 |---|---|
-| `ow::ui::Draw2d` | one pipeline/batch for solid boxes, blended textures and text: a growable vertex buffer, a 1×1 white texel plus a VFS-backed texture in a shared atlas-less set, and a single draw call per flush |
+| `ow::ui::Draw2d` | one pipeline for solid boxes, lines, text and images, drawn in the order they were asked for: a fixed per-frame vertex buffer (4096 quads), an R8 atlas holding every font's glyphs plus one opaque texel for the solid shapes, and up to 256 images (`addImage`, one descriptor set each: the HUD's spell icons, T-0148). The vertices are split into a draw call wherever the texture changes; a fragment push constant tells the shader whether the texture is coverage (the atlas) or colour (an image) |
 | `ow::ui::Font` | FreeType-backed glyph atlas for a TTF from the VFS (`Fonts\FRIZQT__.TTF`), white glyphs, tinted by vertex colour; `measure()`/`lineHeight()` |
 | `ow::ui::TextField` | text buffer with an optional mask, a max length and control-byte filtering (Tab/Enter belong to the screen, not the field) |
 
@@ -158,6 +158,10 @@ targets the unit under the cursor (a press that didn't drag; a click on nothing 
 the enemies in reach as the client does, Escape clears the target before it quits. `--tab-after S` presses Tab
 once for unattended captures. The rules are in docs/re/targeting.md; the frames themselves are stand-ins for
 FrameXML's PlayerFrame/TargetFrame (T-0113/T-0114). `Draw2d::line` was added for the ring.
+The spell bar (T-0126) shows each slot's and each aura's icon: `ow::app::IconCache` reads SpellIcon.dbc's
+`Interface\Icons\*.blp` the first time it is drawn (`world::loadBlpImage`, the texture cache's own BLP
+upload) and keeps it in the Draw2d. Auras are rows of icons with the time left under them and the stack count
+in the corner, a red border on a harmful one (the client's DebuffTypeColor border, in one colour for now).
 
 ## The script model (T-0113)
 

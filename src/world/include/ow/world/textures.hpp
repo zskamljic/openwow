@@ -27,6 +27,12 @@ namespace ow::world {
 // case-insensitively, as MPQ paths are too; a path without ".blp" gets "_s.blp" appended).
 std::string specularPath(std::string_view path);
 
+// The BLP at `path` as a GPU image with all its mip levels: DXT ones as BC blocks, the others decoded
+// to RGBA8. The upload is recorded into `uploader`: flush it before the image is sampled. The error
+// says what went wrong ("not found", the parser's reason, ...), without the path.
+std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, const vfs::FileSystem& fs,
+                                                   std::string_view path, gx::Uploader& uploader);
+
 enum class SamplerMode : std::uint8_t {
     Repeat = 0,
     ClampS = 1, // clamp U, repeat V

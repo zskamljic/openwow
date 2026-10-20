@@ -1,5 +1,6 @@
 #include "hud.hpp"
 
+#include "icons.hpp"
 #include "online.hpp"
 #include "screens.hpp"
 
@@ -153,6 +154,7 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
     gx::Uploader uploader(device);
     if (auto built = hud->m_draw->build(uploader); !built) return std::unexpected(built.error());
     hud->m_factions = Factions::load(db);
+    hud->m_icons = std::make_unique<IconCache>(device, fs, *hud->m_draw);
     hud->m_spellBar = std::make_unique<SpellBar>(db, fs);
     return hud;
 }
@@ -831,12 +833,12 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
         drawUnitFrame(kMargin, kMargin, *self, session, false);
     if (target) {
         drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
-        m_spellBar->drawTarget(*m_draw, m_body, session, target->guid(), kMargin * 2 + kFrameW, kMargin + kFrameH + 4,
-                               kFrameW);
+        m_spellBar->drawTarget(*m_draw, m_body, *m_icons, session, target->guid(), kMargin * 2 + kFrameW,
+                               kMargin + kFrameH + 4, kFrameW);
     }
     drawLifeState(session);
     drawChat(session);
-    m_spellBar->draw(*m_draw, m_body, session, m_width, m_height, kMargin + kChatW + kMargin);
+    m_spellBar->draw(*m_draw, m_body, *m_icons, session, m_width, m_height, kMargin + kChatW + kMargin);
     m_draw->end();
 }
 

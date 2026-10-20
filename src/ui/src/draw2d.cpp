@@ -66,6 +66,7 @@ float Font::width(std::string_view text, float scale) const {
 std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Device& device,
                                                                    vk::Format colorFormat) try {
     std::unique_ptr<Draw2d> draw(new Draw2d());
+    draw->m_device = &device;
     draw->m_width = draw->m_height = kAtlasSize;
     draw->m_pixels.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize, 0);
     draw->m_pixels[0] = 0xFF; // the opaque texel solid rects sample
@@ -77,13 +78,13 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
     draw->m_atlas = std::move(*atlas);
 
     const auto& dev = device.device();
-    draw->m_sampler =
-        vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
-                                                     .minFilter = vk::Filter::eLinear,
-                                                     .mipmapMode = vk::SamplerMipmapMode::eNearest,
-                                                     .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-                                                     .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-                                                     .addressModeW = vk::SamplerAddressMode::eClampToEdge});
+    draw->m_sampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
+                                                                   .minFilter = vk::Filter::eLinear,
+                                                                   .mipmapMode = vk::SamplerMipmapMode::eLinear,
+                                                                   .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+                                                                   .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+                                                                   .addressModeW = vk::SamplerAddressMode::eClampToEdge,
+                                                                   .maxLod = vk::LodClampNone}); // icons are mipmapped
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, 1,
                                                  vk::ShaderStageFlagBits::eFragment};
     draw->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
@@ -92,6 +93,11 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
                                                   .maxSets = 1,
                                                   .poolSizeCount = 1,
                                                   .pPoolSizes = &size});
+    const vk::DescriptorPoolSize imageSize{vk::DescriptorType::eCombinedImageSampler, kMaxImages};
+    draw->m_imagePool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                       .maxSets = kMaxImages,
+                                                       .poolSizeCount = 1,
+                                                       .pPoolSizes = &imageSize});
     const vk::DescriptorSetLayout layout = *draw->m_setLayout;
     draw->m_set = std::move(vk::raii::DescriptorSets(
         dev, {.descriptorPool = *draw->m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
@@ -103,7 +109,9 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
                                                     .pImageInfo = &info},
                              {});
 
-    const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eVertex, .size = sizeof(PushConstants)};
+    const vk::PushConstantRange push{.stageFlags =
+                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+                                     .size = sizeof(PushConstants)};
     draw->m_layout = vk::raii::PipelineLayout(
         dev, {.setLayoutCount = 1, .pSetLayouts = &layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push});
     const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
@@ -203,11 +211,35 @@ std::expected<void, std::string> Draw2d::build(gx::Uploader& uploader) {
     return {};
 }
 
+std::expected<ImageId, std::string> Draw2d::addImage(gx::Image image) try {
+    if (!image) return std::unexpected("draw2d: no image");
+    if (m_images.size() >= kMaxImages) return std::unexpected(std::format("draw2d: over {} images", kMaxImages));
+    const auto& dev = m_device->device();
+    const vk::DescriptorSetLayout layout = *m_setLayout;
+    ImageEntry entry{std::move(image), {nullptr}};
+    entry.set = std::move(vk::raii::DescriptorSets(
+        dev, {.descriptorPool = *m_imagePool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
+    const vk::DescriptorImageInfo info{*m_sampler, entry.image.view(), vk::ImageLayout::eShaderReadOnlyOptimal};
+    dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *entry.set,
+                                                    .dstBinding = 0,
+                                                    .descriptorCount = 1,
+                                                    .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                                                    .pImageInfo = &info},
+                             {});
+    m_images.push_back(std::move(entry));
+    return static_cast<ImageId>(m_images.size());
+} catch (const vk::SystemError& e) {
+    return std::unexpected(std::format("draw2d: image: {}", e.what()));
+}
+
 void Draw2d::release(const gx::Device& device) {
     m_built = false;
     if (!m_atlas) return;            // never built
     device.retire(std::move(m_set)); // refers to the pool and the layout: first
+    for (auto& entry : m_images) device.retire(std::move(entry));
+    m_images.clear();
     device.retire(std::move(m_pool));
+    device.retire(std::move(m_imagePool));
     device.retire(std::move(m_pipeline)); // refers to the layout
     device.retire(std::move(m_layout));
     device.retire(std::move(m_setLayout));
@@ -219,9 +251,16 @@ void Draw2d::release(const gx::Device& device) {
 void Draw2d::begin(const gx::FrameContext& frame) {
     m_frame = &frame;
     m_vertices.clear();
+    m_batches.clear();
+}
+
+void Draw2d::use(ImageId image) {
+    if (m_batches.empty() || m_batches.back().image != image)
+        m_batches.push_back({image, static_cast<std::uint32_t>(m_vertices.size())});
 }
 
 void Draw2d::rect(Rect r, glm::vec4 color) {
+    use(0);
     // A zero-size UV rect samples one texel everywhere: the opaque texel at (0,0) of the atlas.
     quad(r.x, r.y, r.w, r.h, 0.5f / static_cast<float>(m_width), 0.5f / static_cast<float>(m_height), 0.0f, 0.0f,
          pack(color));
@@ -238,11 +277,13 @@ void Draw2d::line(glm::vec2 a, glm::vec2 b, float thickness, glm::vec4 color) {
     const glm::vec2 along = b - a;
     const float length = glm::length(along);
     if (length <= 0.0f) return;
+    use(0);
     const glm::vec2 side = glm::vec2(-along.y, along.x) * (thickness * 0.5f / length);
     quad({a + side, b + side, b - side, a - side}, pack(color));
 }
 
 void Draw2d::text(const Font& font, float x, float y, std::string_view text, glm::vec4 color, float scale) {
+    use(0);
     const std::uint32_t packed = pack(color);
     const float baseline = y + font.m_ascent * scale;
     for (const char c : text) {
@@ -261,6 +302,12 @@ void Draw2d::centred(const Font& font, Rect box, std::string_view text, glm::vec
     const float x = box.x + (box.w - font.width(text, scale)) * 0.5f;
     const float y = box.y + (box.h - font.lineHeight() * scale) * 0.5f;
     this->text(font, x, y, text, color, scale);
+}
+
+void Draw2d::image(Rect r, ImageId image, glm::vec4 tint) {
+    if (image == 0 || image > m_images.size()) return;
+    use(image);
+    quad(r.x, r.y, r.w, r.h, 0.0f, 0.0f, 1.0f, 1.0f, pack(tint));
 }
 
 void Draw2d::quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color) {
@@ -295,12 +342,20 @@ void Draw2d::end() {
 
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {*m_set}, {});
     cmd.bindVertexBuffers(0, {buffer.handle()}, {0});
-    const PushConstants push{
-        glm::vec2(static_cast<float>(frame.extent.width), static_cast<float>(frame.extent.height))};
-    cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eVertex, 0, push);
-    cmd.draw(static_cast<std::uint32_t>(m_vertices.size()), 1, 0, 0);
+    const glm::vec2 extent(static_cast<float>(frame.extent.width), static_cast<float>(frame.extent.height));
+    const auto total = static_cast<std::uint32_t>(m_vertices.size());
+    for (std::size_t i = 0; i < m_batches.size(); ++i) {
+        const Batch& batch = m_batches[i];
+        const std::uint32_t last = i + 1 < m_batches.size() ? m_batches[i + 1].first : total;
+        if (last == batch.first) continue; // its quads were dropped (over kMaxVertices)
+        const vk::DescriptorSet set = batch.image == 0 ? *m_set : *m_images[batch.image - 1].set;
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {set}, {});
+        const PushConstants push{extent, batch.image == 0 ? 0u : 1u};
+        cmd.pushConstants<PushConstants>(
+            *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, push);
+        cmd.draw(last - batch.first, 1, batch.first, 0);
+    }
 }
 
 } // namespace ow::ui

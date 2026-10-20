@@ -109,18 +109,12 @@ std::uint32_t TextureCache::addSlot(const gx::Image& image, SamplerMode mode) {
     return slot;
 }
 
-const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
-    if (auto it = m_images.find(key); it != m_images.end()) return it->second.get();
-    auto bytes = m_fs.read(key);
-    if (!bytes) {
-        log::warn("texture: {} not found", key);
-        return nullptr;
-    }
+std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, const vfs::FileSystem& fs,
+                                                   std::string_view path, gx::Uploader& uploader) {
+    auto bytes = fs.read(path);
+    if (!bytes) return std::unexpected(std::string("not found"));
     auto blp = formats::BlpFile::parse(*bytes);
-    if (!blp) {
-        log::warn("texture: {}: {}", key, blp.error());
-        return nullptr;
-    }
+    if (!blp) return std::unexpected(std::string(formats::describe(blp.error())));
     const auto levels = static_cast<std::uint32_t>(blp->levelCount());
     std::vector<std::uint8_t> data;
     std::vector<gx::Uploader::Region> regions;
@@ -141,21 +135,22 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
             data.insert(data.end(), img->pixels.begin(), img->pixels.end());
         }
     }
-    if (regions.empty()) {
-        log::warn("texture: {}: no decodable mip levels", key);
-        return nullptr;
-    }
-    auto image = gx::Image::create(m_device, gx::ImageDesc{.format = format,
-                                                           .width = blp->width(),
-                                                           .height = blp->height(),
-                                                           .mipLevels = static_cast<std::uint32_t>(regions.size())});
-    if (!image) {
-        log::error("texture: {}: allocation failed: {}", key, image.error());
-        return nullptr;
-    }
+    if (regions.empty()) return std::unexpected(std::string("no decodable mip levels"));
+    auto image = gx::Image::create(device, gx::ImageDesc{.format = format,
+                                                         .width = blp->width(),
+                                                         .height = blp->height(),
+                                                         .mipLevels = static_cast<std::uint32_t>(regions.size())});
+    if (!image) return std::unexpected("allocation failed: " + image.error());
     uploader.upload(*image, data, regions);
-    if (!uploader.ok()) {
-        log::error("texture: {}: upload failed: {}", key, uploader.error());
+    if (!uploader.ok()) return std::unexpected("upload failed: " + uploader.error());
+    return std::move(*image);
+}
+
+const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
+    if (auto it = m_images.find(key); it != m_images.end()) return it->second.get();
+    auto image = loadBlpImage(m_device, m_fs, key, uploader);
+    if (!image) {
+        log::warn("texture: {}: {}", key, image.error());
         return nullptr;
     }
     auto owned = std::make_unique<gx::Image>(std::move(*image));

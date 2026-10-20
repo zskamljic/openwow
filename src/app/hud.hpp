@@ -150,6 +150,7 @@ private:
 
     const gx::Device* m_device;
     std::unique_ptr<ui::Draw2d> m_draw;
+    std::unique_ptr<IconCache> m_icons;                  // spell icons, kept in m_draw: declared after it
     std::unique_ptr<SpellBar> m_spellBar;                // the action keys, cast bars, auras (T-0126)
     bool m_casting = false, m_cancelCastPressed = false; // Escape stops a cast before it clears the target
     bool m_targetNearest = false;                        // pressSlot: something to cast at

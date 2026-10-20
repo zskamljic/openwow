@@ -6,8 +6,8 @@
 // on the target and on us, and the red error line at the top (UIErrorsFrame).
 //
 // Like hud.hpp it stands in for FrameXML (ActionBarFrame, CastingBarFrame, TargetFrame's auras,
-// BuffFrame; T-0113/T-0114) and goes when that comes. Spell icons need textured 2D quads, which the
-// 2D layer does not draw yet, so slots and auras are labelled with the spell's name instead.
+// BuffFrame; T-0113/T-0114) and goes when that comes. Slots and auras show the spell's icon
+// (SpellIcon.dbc, through IconCache); a spell without one is labelled with its name instead.
 
 #include "ow/app/spellbook.hpp"
 #include "ow/client/spells.hpp"
@@ -41,6 +41,8 @@ class PlayerController;
 
 namespace ow::app {
 
+class IconCache;
+
 class SpellBar {
 public:
     // The keys of the first bar, in slot order.
@@ -71,10 +73,10 @@ public:
 
     // The bar, our cast bar and the error line (screen coordinates; `left` keeps clear of the chat
     // box), then the target's cast bar and auras under its frame at (x, y), and ours top right.
-    void draw(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, float width, float height,
-              float left) const;
-    void drawTarget(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, std::uint64_t target,
-                    float x, float y, float w) const;
+    void draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float width,
+              float height, float left) const;
+    void drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                    std::uint64_t target, float x, float y, float w) const;
 
     const Spellbook& book() const { return m_book; }
     // An attack spell's key was pressed since the last call: the HUD starts or stops the swing.
@@ -89,9 +91,11 @@ private:
                                                      std::uint32_t now) const;
     // What fits in a slot for this spell, cached: the name never changes, and the font is the HUD's one.
     const std::string& label(const ui::Font& font, const SpellInfo& info) const;
-    // A unit's auras as lines from (x, y) down, left-aligned or (alignRight) ending at x.
-    void drawAuras(ui::Draw2d& draw, const ui::Font& font, const std::flat_map<std::uint8_t, client::Aura>& auras,
-                   float x, float y, bool alignRight) const;
+    // A unit's auras as rows of icons from (x, y) down, `perRow` to a row, left-aligned or (alignRight)
+    // ending at x, each with its stack count and the time it has left.
+    void drawAuras(ui::Draw2d& draw, const ui::Font& font, IconCache& icons,
+                   const std::flat_map<std::uint8_t, client::Aura>& auras, float x, float y, bool alignRight,
+                   std::size_t perRow) const;
 
     Spellbook m_book;
     std::optional<std::size_t> m_pressed;
@@ -121,7 +125,6 @@ private:
     std::uint32_t m_now = 0; // the clock of the last update(), for draw()
     // draw()'s reusable storage, so a frame allocates nothing once the labels are known.
     mutable std::unordered_map<std::uint32_t, std::string> m_labels;
-    mutable std::string m_line;
 };
 
 } // namespace ow::app
