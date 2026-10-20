@@ -19,6 +19,7 @@ add_executable(ow_tests
     death_test.cpp
     detail_test.cpp
     equipment_test.cpp
+    file_test.cpp
     formats_overread_test.cpp
     lighting_test.cpp
     liquid_grid_test.cpp

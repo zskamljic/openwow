@@ -267,21 +267,30 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         (void)dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX);
         const auto* src = static_cast<const std::uint8_t*>(readback->data());
         std::ofstream out(*m_screenshotPath, std::ios::binary);
-        out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
-        const bool bgr =
-            m_swapchain->format() == vk::Format::eB8G8R8A8Srgb || m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
-        std::vector<std::uint8_t> row(extent.width * 3);
-        for (std::uint32_t y = 0; y < extent.height; ++y) {
-            for (std::uint32_t x = 0; x < extent.width; ++x) {
-                const auto* p = src + (static_cast<std::size_t>(y) * extent.width + x) * 4;
-                row[x * 3 + 0] = bgr ? p[2] : p[0];
-                row[x * 3 + 1] = p[1];
-                row[x * 3 + 2] = bgr ? p[0] : p[2];
+        if (!out) {
+            log::error("gx: cannot create screenshot {}", m_screenshotPath->string());
+        } else {
+            out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
+            const bool bgr = m_swapchain->format() == vk::Format::eB8G8R8A8Srgb ||
+                             m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
+            std::vector<std::uint8_t> row(extent.width * 3);
+            bool ok = true;
+            for (std::uint32_t y = 0; y < extent.height && ok; ++y) {
+                for (std::uint32_t x = 0; x < extent.width; ++x) {
+                    const auto* p = src + (static_cast<std::size_t>(y) * extent.width + x) * 4;
+                    row[x * 3 + 0] = bgr ? p[2] : p[0];
+                    row[x * 3 + 1] = p[1];
+                    row[x * 3 + 2] = bgr ? p[0] : p[2];
+                }
+                ok = core::writeBytes(out, row);
             }
-            core::writeBytes(out, row);
+            if (ok && out.flush()) {
+                log::info("gx: screenshot written to {} (frame {}, {:.2f}s)", m_screenshotPath->string(), m_frameIndex,
+                          static_cast<double>(time));
+            } else {
+                log::error("gx: failed writing screenshot to {}", m_screenshotPath->string());
+            }
         }
-        log::info("gx: screenshot written to {} (frame {}, {:.2f}s)", m_screenshotPath->string(), m_frameIndex,
-                  static_cast<double>(time));
         m_screenshotPath.reset();
     }
     ++m_frameIndex;

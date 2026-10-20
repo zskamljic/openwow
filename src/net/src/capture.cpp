@@ -1,7 +1,7 @@
 #include "ow/net/capture.hpp"
-#include "ow/core/file.hpp"
-
 #include "ow/core/bytes.hpp"
+#include "ow/core/file.hpp"
+#include "ow/core/log.hpp"
 
 #include <bit>
 #include <charconv>
@@ -80,6 +80,7 @@ std::vector<std::uint8_t> serializeCapture(const Capture& capture) {
 
 struct CaptureFileWriter::Impl {
     std::ofstream out;
+    bool failed = false; // a failed stream stays failed: said once, then the records are dropped
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 };
 
@@ -91,19 +92,21 @@ CaptureFileWriter::~CaptureFileWriter() = default;
 std::expected<CaptureFileWriter, std::string> CaptureFileWriter::create(const std::filesystem::path& path,
                                                                         std::uint32_t build) {
     auto impl = std::make_unique<Impl>();
-    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());
+    std::error_code ec; // a directory that can't be made shows as the open failing below
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
     impl->out.open(path, std::ios::binary | std::ios::trunc);
     if (!impl->out) return std::unexpected(std::format("cannot create {}", path.string()));
     Capture header;
     header.build = build;
     header.startUnixTime = static_cast<std::uint32_t>(std::time(nullptr));
     const auto bytes = serializeCapture(header);
-    core::writeBytes(impl->out, bytes);
-    impl->out.flush();
+    if (!core::writeBytes(impl->out, bytes) || !impl->out.flush())
+        return std::unexpected(std::format("cannot write {}", path.string()));
     return CaptureFileWriter(std::move(impl));
 }
 
 void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    if (m_impl->failed) return;
     core::ByteWriter record;
     const auto ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_impl->start);
@@ -114,8 +117,10 @@ void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::s
     record.put(static_cast<std::uint32_t>(payload.size()));
     record.bytes(payload);
     const auto& bytes = record.data();
-    core::writeBytes(m_impl->out, bytes);
-    m_impl->out.flush();
+    if (!core::writeBytes(m_impl->out, bytes) || !m_impl->out.flush()) {
+        m_impl->failed = true;
+        log::error("capture: cannot write packet {:#06x}; the capture ends here", opcode);
+    }
 }
 
 std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::path& header) {

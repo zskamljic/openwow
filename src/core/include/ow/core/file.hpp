@@ -13,9 +13,10 @@
 namespace ow::core {
 
 // Writes `bytes` to `out`; false when the stream failed.
-bool writeBytes(std::ostream& out, std::span<const std::uint8_t> bytes);
+[[nodiscard]] bool writeBytes(std::ostream& out, std::span<const std::uint8_t> bytes);
 
 // Creates (or truncates) `path` and writes `bytes` to it.
-std::expected<void, std::string> writeFile(const std::filesystem::path& path, std::span<const std::uint8_t> bytes);
+[[nodiscard]] std::expected<void, std::string> writeFile(const std::filesystem::path& path,
+                                                         std::span<const std::uint8_t> bytes);
 
 } // namespace ow::core
