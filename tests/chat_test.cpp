@@ -487,3 +487,33 @@ TEST_CASE("net: the chat type names are the client's, and unknown ones are not g
     CHECK(chatTypeName(ChatType::MonsterSay) == "Monster say");
     CHECK(chatTypeName(static_cast<std::uint8_t>(0x7A)) == "Chat");
 }
+
+TEST_CASE("net: a truncated channel notice tail is an error, not a silent default") {
+    // T-0140: a packet cut off after the name parsed as "we joined General, id 0" - the guid,
+    // flags and channel id were taken with getOr(0) although the reader writes them for their
+    // kinds (FUN_0050E120 / Channel::MakeNotifyPacket).
+    ow::core::ByteWriter truncated;
+    truncated.put(std::uint8_t{0x02}); // we joined: flags and channel id follow
+    truncated.cstring("General");
+    const auto joined = parseChannelNotice(std::move(truncated).data());
+    CHECK_FALSE(joined.has_value());
+    CHECK(joined.error() == std::string("truncated channel notice"));
+
+    ow::core::ByteWriter noGuid;
+    noGuid.put(std::uint8_t{0x00}); // somebody joined: their guid follows
+    noGuid.cstring("General");
+    CHECK_FALSE(parseChannelNotice(std::move(noGuid).data()).has_value());
+
+    ow::core::ByteWriter noId;
+    noId.put(std::uint8_t{0x03}); // we left: the channel id follows
+    noId.cstring("Trade");
+    CHECK_FALSE(parseChannelNotice(std::move(noId).data()).has_value());
+}
+
+TEST_CASE("net: |c only swallows the eight hex digits of a real colour code") {
+    // The client's own remover matches "|c%x%x%x%x%x%x%x%x" in Lua: without eight hex digits the
+    // bar code is text, not a colour (T-0140: the parser ate any eight characters).
+    CHECK(stripChatCodes("|cNOThex! r") == "|cNOThex! r");
+    CHECK(stripChatCodes("|c12") == "|c12");
+    CHECK(stripChatCodes("|c deadbeef") == "|c deadbeef");
+}

@@ -128,3 +128,39 @@ TEST_CASE("bytes: readVec3At") {
     CHECK(v[1] == doctest::Approx(2.0f));
     CHECK(v[2] == doctest::Approx(3.0f));
 }
+
+TEST_CASE("bytes: sizedString - the u32 counts the terminator, and the terminator is on the wire") {
+    // The wire convention of every name the protocols send (chat, resurrection, ...): the client's
+    // GetUInt32 + length-limited read (orig: FUN_0047B6B0), AzerothCore writes size + 1.
+    ow::core::ByteWriter w;
+    w.put(std::uint32_t{6}); // "hello" plus its terminator
+    w.cstring("hello");
+    core::ByteReader r(std::move(w).data());
+    CHECK(r.sizedString() == std::string("hello"));
+    CHECK(r.sizedString() == std::nullopt); // nothing left
+    CHECK_FALSE(r.ok());                    // that failed read poisons, like any other
+}
+
+TEST_CASE("bytes: sizedString - broken lengths fail and poison") {
+    // A length of 0 cannot carry a terminator; the length may also be missing.
+    const std::vector<std::vector<std::uint8_t>> broken{
+        {},
+        {0, 0, 0, 0},
+        {7, 0, 0, 0, 'h', 'i', 0}, // 7 > the bytes that follow
+    };
+    for (const auto& b : broken) {
+        core::ByteReader r(b);
+        CHECK(r.sizedString() == std::nullopt);
+        CHECK_FALSE(r.ok());
+    }
+
+    // A stretched string in the middle of a longer payload still positions the cursor right, so the
+    // field after it reads intact.
+    ow::core::ByteWriter mid;
+    mid.put(std::uint32_t{3}); // "ab" plus its terminator
+    mid.cstring("ab");
+    mid.put(std::uint8_t{0x2A});
+    core::ByteReader m(std::move(mid).data());
+    CHECK(m.sizedString() == std::string("ab"));
+    CHECK(m.get<std::uint8_t>() == 0x2A);
+}

@@ -137,6 +137,25 @@ public:
         return s;
     }
 
+    // A length-prefixed string: a u32 length that *counts the terminator*, and the bytes including
+    // that terminator. The wire convention of every protocol that sends names (chat, resurrection,
+    // ...): the client reads it with GetUInt32 plus a length-limited read (orig: FUN_0047B6B0) and
+    // AzerothCore's writers send `string.size() + 1`. Nullopt when the length or its bytes do not
+    // fit, or the length is 0 (the terminator can never be missing from the wire); the reader
+    // stays poisoned afterwards, like any other failed read.
+    std::optional<std::string> sizedString() {
+        const auto length = get<std::uint32_t>();
+        if (!length || !*length) {
+            m_ok = false; // a zero length cannot carry the terminator the wire promises
+            return std::nullopt;
+        }
+        const auto data = bytes(*length);
+        if (!data) return std::nullopt;
+        std::string s(asChars(*data));
+        if (!s.empty() && s.back() == '\0') s.pop_back(); // the length covers the terminator
+        return s;
+    }
+
     bool skip(std::size_t n) { return need(n) && (m_pos += n, true); }
 
     bool ok() const { return m_ok; }

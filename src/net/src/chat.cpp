@@ -4,41 +4,79 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <format>
 
 namespace ow::net {
 
 namespace {
 
-// A length-prefixed string: u32 (the length including the terminator) and the bytes. The client reads
-// it with GetUInt32 + a length-limited read (FUN_0047B6B0), the server writes `name.size() + 1`.
-std::optional<std::string> readSizedString(core::ByteReader& r) {
-    const auto length = r.get<std::uint32_t>();
-    if (!length) return std::nullopt;
-    const auto bytes = r.bytes(*length);
-    if (!bytes) return std::nullopt;
-    std::string s(core::asChars(*bytes));
-    if (!s.empty() && s.back() == '\0') s.pop_back(); // the length covers the terminator
-    return s;
-}
-
-// Reads a sized string into `out`; the returned text is the error, empty when it worked.
+// Reads a length-prefixed string into `out` (core::ByteReader::sizedString); the returned text is
+// the error, empty when it worked.
 std::string readInto(core::ByteReader& r, std::string& out) {
-    auto s = readSizedString(r);
+    auto s = r.sizedString();
     if (!s) return "truncated chat string";
     out = std::move(*s);
     return {};
 }
 
 // Does this receiver bring a name with it? Only the two kinds that have no name of their own - a
-// player and a pet - leave the slot out, and an empty guid means there is no receiver at all. This is
-// the client's own test (FUN_0050BE70): a non-empty guid whose high dword has a type nibble and is
-// not 0xf0400000-masked, which is how a player (a plain number, high dword 0) and a pet
-// (0xf1400000) both fall out. AzerothCore writes it as `receiverGUID && !IsPlayer() && !IsPet()`.
+// player and a pet - leave the slot out, and an empty guid means there is no receiver at all. This
+// is the client's own test (FUN_0050BE70): a non-empty guid whose high dword has a type nibble and
+// is not of the kind that comes with no name, which is how a player (a plain number, high dword 0)
+// and a pet (0xF1400000) both fall out. AzerothCore writes it as
+// `receiverGUID && !IsPlayer() && !IsPet()`.
+constexpr std::uint32_t kGuidTypeMask = 0xF0000000u;   // the type nibble in the high dword; players are type 0
+constexpr std::uint32_t kNoNameTypeMask = 0xF0F00000u; // narrows the one type that brings no name along
+constexpr std::uint32_t kNoNameType = 0xF0400000u;     // that type: items, which have no resident name
+
 bool wantsReceiverName(std::uint64_t guid) {
     const auto high = static_cast<std::uint32_t>(guid >> 32);
     if (guid == 0 || high == 0) return false; // nobody, or a player
-    return (high & 0xF0000000u) != 0 && (high & 0xF0F00000u) != 0xF0400000u;
+    return (high & kGuidTypeMask) != 0 && (high & kNoNameTypeMask) != kNoNameType;
+}
+
+// --- the layouts that precede the text ---------------------------------------------------------------
+//
+// The client's reader (FUN_0050BE70's switch) gives the four "speaker" layouts of SMSG_MESSAGECHAT
+// their own reads. Each of these returns the error, empty when it worked.
+
+// A receiver guid, plus the name a non-player non-pet receiver brings along.
+std::string receiverNameIfAny(core::ByteReader& r, ChatMessage& out) {
+    out.receiver = r.getOr<std::uint64_t>(0);
+    if (wantsReceiverName(out.receiver)) return readInto(r, out.receiverName);
+    return {};
+}
+
+// A creature (or Battle.net speaker) that names its sender, then a receiver that may name itself.
+std::string namedSenderThenReceiver(core::ByteReader& r, ChatMessage& out) {
+    if (auto e = readInto(r, out.senderName); !e.empty()) return e;
+    return receiverNameIfAny(r, out);
+}
+
+// A whisper from another realm: its sender, then the receiver guid.
+std::string foreignWhisperSender(core::ByteReader& r, ChatMessage& out) {
+    if (auto e = readInto(r, out.senderName); !e.empty()) return e;
+    out.receiver = r.getOr<std::uint64_t>(0);
+    return {};
+}
+
+// A battleground system line: only the receiver (aware of who is being told) and its name.
+std::string bgReceiver(core::ByteReader& r, ChatMessage& out) { return receiverNameIfAny(r, out); }
+
+// The remaining types name no one - except a GM's own chat, which names its sender here, and a
+// channel message, which names the channel (a plain null-terminated string, not a sized one: the
+// client reads it into a 0x80-byte stack buffer).
+std::string gmSenderOrChannelName(core::ByteReader& r, ChatMessage& out, bool gmMessage) {
+    if (gmMessage)
+        if (auto e = readInto(r, out.senderName); !e.empty()) return e;
+    if (out.type == ChatType::Channel) {
+        const auto name = r.cstring();
+        if (!name) return "truncated chat channel name";
+        out.channelName = *name;
+    }
+    out.receiver = r.getOr<std::uint64_t>(0);
+    return {};
 }
 
 } // namespace
@@ -54,6 +92,7 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
     out.flags = r.getOr<std::uint32_t>(0);
 
     // The type decides what comes before the text. Four groups, then the message itself.
+    std::string error;
     switch (out.type) {
     case ChatType::MonsterSay:
     case ChatType::MonsterParty:
@@ -62,43 +101,16 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
     case ChatType::MonsterEmote:
     case ChatType::RaidBossEmote:
     case ChatType::RaidBossWhisper:
-    case ChatType::Battlenet: {
-        if (auto e = readInto(r, out.senderName); !e.empty()) return std::unexpected(e);
-        out.receiver = r.getOr<std::uint64_t>(0);
-        // A receiver that is neither a player nor a pet brings its own name with it.
-        if (wantsReceiverName(out.receiver))
-            if (auto e = readInto(r, out.receiverName); !e.empty()) return std::unexpected(e);
-        break;
-    }
-    case ChatType::WhisperForeign: {
-        if (auto e = readInto(r, out.senderName); !e.empty()) return std::unexpected(e);
-        out.receiver = r.getOr<std::uint64_t>(0);
-        break;
-    }
+    case ChatType::Battlenet: error = namedSenderThenReceiver(r, out); break;
+    case ChatType::WhisperForeign: error = foreignWhisperSender(r, out); break;
     case ChatType::BgSystemNeutral:
     case ChatType::BgSystemAlliance:
-    case ChatType::BgSystemHorde: {
-        out.receiver = r.getOr<std::uint64_t>(0);
-        if (wantsReceiverName(out.receiver))
-            if (auto e = readInto(r, out.receiverName); !e.empty()) return std::unexpected(e);
-        break;
-    }
+    case ChatType::BgSystemHorde: error = bgReceiver(r, out); break;
     case ChatType::Achievement:
     case ChatType::GuildAchievement: out.receiver = r.getOr<std::uint64_t>(0); break;
-    default: {
-        // A GM's own chat names its sender here; a channel message names the channel (a plain
-        // null-terminated string, not a sized one - the client reads it into a 0x80 byte stack buffer).
-        if (gmMessage)
-            if (auto e = readInto(r, out.senderName); !e.empty()) return std::unexpected(e);
-        if (out.type == ChatType::Channel) {
-            const auto name = r.cstring();
-            if (!name) return std::unexpected("truncated chat channel name");
-            out.channelName = *name;
-        }
-        out.receiver = r.getOr<std::uint64_t>(0);
-        break;
+    default: error = gmSenderOrChannelName(r, out, gmMessage); break;
     }
-    }
+    if (!error.empty()) return std::unexpected(error);
 
     if (auto e = readInto(r, out.text); !e.empty()) return std::unexpected(e);
     out.chatTag = r.getOr<std::uint8_t>(0);
@@ -308,19 +320,31 @@ std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std
     out.name = *name;
     switch (*kind) {
     case 0x00:
-    case 0x01:
+    case 0x01: {
         out.kind = *kind == 0x00 ? ChannelNotice::Kind::Joined : ChannelNotice::Kind::Left;
-        out.guid = r.getOr<std::uint64_t>(0);
+        // The notice is about a member: the reader (FUN_0050E120) takes the guid, so a packet
+        // without one is a broken packet, not "we joined a channel nobody joined".
+        const auto guid = r.get<std::uint64_t>();
+        if (!guid) return std::unexpected("truncated channel notice");
+        out.guid = *guid;
         break;
-    case 0x02:
+    }
+    case 0x02: {
         out.kind = ChannelNotice::Kind::YouJoined;
-        out.flags = r.getOr<std::uint8_t>(0);
-        out.channelId = r.getOr<std::uint32_t>(0);
+        const auto flags = r.get<std::uint8_t>();
+        const auto channelId = r.get<std::uint32_t>();
+        if (!flags || !channelId) return std::unexpected("truncated channel notice");
+        out.flags = *flags;
+        out.channelId = *channelId;
         break;
-    case 0x03:
+    }
+    case 0x03: {
         out.kind = ChannelNotice::Kind::YouLeft;
-        out.channelId = r.getOr<std::uint32_t>(0);
+        const auto channelId = r.get<std::uint32_t>();
+        if (!channelId) return std::unexpected("truncated channel notice");
+        out.channelId = *channelId;
         break;
+    }
     case 0x04: out.kind = ChannelNotice::Kind::WrongPassword; break;
     case 0x05: out.kind = ChannelNotice::Kind::NotMember; break;
     case 0x06: out.kind = ChannelNotice::Kind::NotModerator; break;
@@ -396,9 +420,18 @@ std::string stripChatCodes(std::string_view text) {
         }
         if (i + 1 >= text.size()) break; // a trailing '|' is just a '|'
         switch (const char code = text[i + 1]; code) {
-        case 'c': // |cAARRGGBB: the bar, the 'c' and eight hex digits (the loop steps one more)
-            i += 1 + 8;
+        case 'c': {
+            // |cAARRGGBB: the bar, the 'c' and eight hex digits. The client's own remover matches
+            // "|c%x%x%x%x%x%x%x%x" in Lua, so a bar code without eight hex digits stays literal.
+            const auto hex8 = i + 9 < text.size() && std::all_of(text.data() + i + 2, text.data() + i + 10, [](char c) {
+                                  return std::isxdigit(static_cast<unsigned char>(c)) != 0;
+                              });
+            if (hex8)
+                i += 9;
+            else
+                out += text[i];
             break;
+        }
         case 'T': // |T: the text of an item link, which is shown
             hidden = false;
             i += 1;

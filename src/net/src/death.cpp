@@ -16,13 +16,11 @@ std::expected<ResurrectRequest, std::string> parseResurrectRequest(std::span<con
     core::ByteReader r(payload);
     ResurrectRequest out;
     out.resurrector = r.getOr<std::uint64_t>(0); // full u64, not packed (orig: GetGuid64)
-    const auto length = r.get<std::uint32_t>();
-    if (!length) return std::unexpected("truncated resurrect request");
-    const auto name = r.bytes(*length);
+    // The name is a length-prefixed string whose u32 counts its terminator
+    // (core::ByteReader::sizedString); AzerothCore writes `name.size() + 1`.
+    const auto name = r.sizedString();
     if (!name) return std::unexpected("truncated resurrect request name");
-    out.resurrectorName = core::asChars(*name);
-    // The name carries its own terminator (AzerothCore writes size + 1), so drop it.
-    if (!out.resurrectorName.empty() && out.resurrectorName.back() == '\0') out.resurrectorName.pop_back();
+    out.resurrectorName = std::move(*name);
     out.resurrectionSickness = r.getOr<std::uint8_t>(0);
     // The client reads a second byte here; the server only sends a u32 delay after the sickness byte
     // and only for an instant resurrection, so read what is there and stop.
