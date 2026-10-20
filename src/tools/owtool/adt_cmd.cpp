@@ -79,7 +79,8 @@ int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
             ++tiles;
             const auto adt = fmt::parseAdt(*data, false);
             if (!adt) {
-                if (++failed <= 5) std::println("parse failed: {}: {}", name, adt.error());
+                ++failed;
+                std::println("parse failed: {}: {}", name, adt.error());
                 return;
             }
             const auto flags = textureFlags(*data);

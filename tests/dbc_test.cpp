@@ -385,26 +385,25 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
     }
 }
 
-TEST_CASE("dbc: all 246 DBCs load and match schema record sizes" * doctest::skip(!ow::test::clientDir())) {
+TEST_CASE("dbc: all 245 DBCs load and match schema record sizes" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
 
     std::size_t loadedCount = 0;
-    std::size_t emptyCount = 0;
+    std::size_t removedCount = 0;
 
     for (const auto& schemaEntry : ow::db::schema::kAllSchemas) {
         std::string path = "DBFilesClient\\";
         path += schemaEntry.filename;
 
         auto data = fs.read(path);
-        REQUIRE_MESSAGE(data.has_value(), "Missing DBC file in client: ", schemaEntry.filename);
-
         if (schemaEntry.recordSize == 0) {
-            // Deleted / empty file in 3.3.5a (CharVariations.dbc)
-            CHECK(data->empty());
-            ++emptyCount;
+            // CharVariations.dbc: patch-enUS.MPQ deletes it (an MPQ delete marker), so it does not exist.
+            CHECK_FALSE(data.has_value());
+            ++removedCount;
             continue;
         }
+        REQUIRE_MESSAGE(data.has_value(), "Missing DBC file in client: ", schemaEntry.filename);
 
         auto dbc = ow::db::DbcFile::load(std::move(*data));
         REQUIRE_MESSAGE(dbc.has_value(), "Failed to load DBC: ", schemaEntry.filename);
@@ -416,10 +415,10 @@ TEST_CASE("dbc: all 246 DBCs load and match schema record sizes" * doctest::skip
         ++loadedCount;
     }
 
-    // 245 loaded valid DBCs + 1 empty (CharVariations.dbc) = 246 total!
+    // 245 DBCs load; the 246th name the archives list (CharVariations.dbc) is deleted by a patch.
     CHECK(loadedCount == 245);
-    CHECK(emptyCount == 1);
-    CHECK(loadedCount + emptyCount == 246);
+    CHECK(removedCount == 1);
+    CHECK(loadedCount + removedCount == 246);
 }
 
 namespace {

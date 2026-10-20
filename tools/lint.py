@@ -53,7 +53,7 @@ RULES = [
     Rule("naked-new", rx(r"\bnew\s+[A-Za-z_:]"),
          "owning raw pointer: use std::make_unique (or unique_ptr<T>(new T) for a private constructor)",
          dirs=("src", "hook", "tests"), unless=rx(r"unique_ptr<[^>]*>\s*\w*\s*\(\s*new\b")),
-    Rule("naked-delete", rx(r"\bdelete\s*(\[\])?\s*[A-Za-z_(*]"), "manual delete: ownership belongs in a smart pointer",
+    Rule("naked-delete", rx(r"\bdelete\b\s*(\[\])?\s*[A-Za-z_(*]"), "manual delete: ownership belongs in a smart pointer",
          dirs=("src", "hook", "tests")),
     Rule("c-alloc", rx(r"(?<![\w.>:])(malloc|calloc|realloc|free)\s*\("), "C allocation: use containers/smart pointers",
          dirs=("src", "hook", "tests")),

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -74,6 +75,9 @@ private:
     struct Prefetch;
     const Index& index() const;
     std::expected<std::vector<std::uint8_t>, ReadError> readArchives(const std::string& name) const;
+    // A name no listfile has: the archive that holds it, walking from the highest priority down;
+    // nothing when none does or a delete marker comes first.
+    std::optional<std::size_t> lookupUnlisted(const std::string& name) const;
 
     std::vector<std::unique_ptr<Archive>> m_archives; // index 0 = lowest priority
     std::unique_ptr<Index> m_index;                   // built lazily; reset by mount()

@@ -50,9 +50,19 @@ public:
         return std::unique_ptr<Archive>(new Archive(path, ArchiveHandle(raw)));
     }
 
-    bool has(const std::string& path) const {
+    // What the archive holds under `path`. A delete marker (MPQ_FILE_DELETE_MARKER, an empty entry a
+    // patch archive puts over a file of a lower one) is the client's "this file is gone": its lookup
+    // stops there and reports nothing (orig: FUN_0045F7D0 returns 4 on block flag 0x02000000, and
+    // SFile_LookupFile @ 0x0045FA10 ends its archive walk on it; docs/re/vfs.md).
+    enum class Entry { Absent, File, Deleted };
+    Entry lookup(const std::string& path) const {
         std::lock_guard lock(m_mutex);
-        return SFileHasFile(m_handle.get(), path.c_str());
+        HANDLE raw = nullptr;
+        if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw)) return Entry::Absent;
+        FileHandle file(raw);
+        DWORD flags = 0;
+        if (!SFileGetFileInfo(file.get(), SFileInfoFlags, &flags, sizeof flags, nullptr)) return Entry::File;
+        return (flags & MPQ_FILE_DELETE_MARKER) != 0 ? Entry::Deleted : Entry::File;
     }
 
     std::expected<std::vector<std::uint8_t>, ReadError> read(const std::string& path) const {
@@ -105,6 +115,7 @@ struct FileSystem::Index {
     struct Entry {
         std::string name;      // as spelled in the highest-priority listfile
         std::uint32_t archive; // index into m_archives of the highest-priority archive listing it
+        bool removed = false;  // that archive holds a delete marker for it: the file does not exist
     };
     mutable std::once_flag built;
     mutable std::unordered_map<std::string, Entry> entries; // key: lower-case, backslashes
@@ -177,15 +188,21 @@ const FileSystem::Index& FileSystem::index() const {
         const auto start = std::chrono::steady_clock::now();
         auto& entries = m_index->entries;
         // Highest priority first, so the first archive to list a name owns it.
+        std::size_t removed = 0;
         for (std::size_t i = m_archives.size(); i-- > 0;) {
             for (auto& name : m_archives[i]->listfile()) {
                 auto normalized = normalize(name);
                 auto key = core::toLowerAscii(normalized); // computed before `normalized` is moved below
-                entries.try_emplace(std::move(key), Index::Entry{std::move(normalized), static_cast<std::uint32_t>(i)});
+                const auto [it, fresh] = entries.try_emplace(
+                    std::move(key), Index::Entry{std::move(normalized), static_cast<std::uint32_t>(i)});
+                if (fresh && m_archives[i]->lookup(it->second.name) == Archive::Entry::Deleted) {
+                    it->second.removed = true;
+                    ++removed;
+                }
             }
         }
         log::debug(
-            "vfs: indexed {} files in {} ms", entries.size(),
+            "vfs: indexed {} files ({} removed by a patch) in {} ms", entries.size(), removed,
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
     });
     return *m_index;
@@ -218,8 +235,21 @@ bool FileSystem::matchMask(std::string_view mask, std::string_view path) {
 
 bool FileSystem::exists(std::string_view path) const {
     const auto name = normalize(path);
-    if (index().entries.contains(core::toLowerAscii(name))) return true;
-    return std::ranges::any_of(m_archives, [&](const auto& a) { return a->has(name); });
+    const auto& entries = index().entries;
+    if (const auto it = entries.find(core::toLowerAscii(name)); it != entries.end()) return !it->second.removed;
+    return lookupUnlisted(name).has_value();
+}
+
+std::optional<std::size_t> FileSystem::lookupUnlisted(const std::string& name) const {
+    // Highest priority first; a delete marker ends the walk as a file that does not exist.
+    for (std::size_t i = m_archives.size(); i-- > 0;) {
+        switch (m_archives[i]->lookup(name)) {
+        case Archive::Entry::Absent: continue;
+        case Archive::Entry::File: return i;
+        case Archive::Entry::Deleted: return std::nullopt;
+        }
+    }
+    return std::nullopt;
 }
 
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::read(std::string_view path) const {
@@ -266,18 +296,17 @@ void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) co
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(const std::string& name) const {
     const auto& entries = index().entries;
     if (auto it = entries.find(core::toLowerAscii(name)); it != entries.end()) {
+        if (it->second.removed) return std::unexpected(ReadError::NotFound);
         if (auto data = m_archives[it->second.archive]->read(name)) return data;
     }
-    for (const auto& archive : m_archives | std::views::reverse) {
-        if (archive->has(name)) return archive->read(name);
-    }
+    if (const auto archive = lookupUnlisted(name)) return m_archives[*archive]->read(name);
     return std::unexpected(ReadError::NotFound);
 }
 
 void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn, std::size_t limit) const {
     std::size_t reported = 0;
     for (const auto& [key, entry] : index().entries) {
-        if (!matchMask(mask, key)) continue;
+        if (entry.removed || !matchMask(mask, key)) continue;
         fn(entry.name);
         if (limit != 0 && ++reported >= limit) break;
     }

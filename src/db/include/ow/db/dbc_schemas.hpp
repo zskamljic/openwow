@@ -294,7 +294,8 @@ struct CharTitles {
     static constexpr std::uint32_t kId = 0;
 };
 
-/// CharVariations.dbc — empty (0 bytes) in 3.3.5a (superseded by CharSections.dbc).
+/// CharVariations.dbc — deleted in 3.3.5a: patch-enUS.MPQ holds an MPQ delete marker for it (superseded by
+/// CharSections.dbc; the client names it nowhere).
 struct CharVariations {
     static constexpr const char* kDbcFile = "CharVariations.dbc";
     static constexpr const char* kDbcName = "CharVariations.dbc";

@@ -49,6 +49,27 @@ TEST_CASE("vfs: the archive that wins is the one the original reads" * doctest::
     CHECK(size("DBFilesClient\\Achievement_Criteria.dbc") == 1045678u);
 }
 
+TEST_CASE("vfs: a patch's delete marker removes the file" * doctest::skip(!ow::test::clientDir())) {
+    // patch-3.MPQ deletes the old Hyjal tiles Kalimdor_45..50_12..16 that patch.MPQ and common-2.MPQ
+    // still hold in full (460992 bytes), and patch.MPQ deletes Creature\Nefarian (now
+    // Creature\Dragon). The client's lookup stops at the marker (SFile_LookupFile 0x0045FA10).
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    for (const auto* gone : {"World\\Maps\\Kalimdor\\Kalimdor_47_14.adt", "Creature\\Nefarian\\DragonNefarian.m2"}) {
+        CAPTURE(gone);
+        CHECK_FALSE(fs.exists(gone));
+        CHECK(fs.read(gone).error() == ow::vfs::ReadError::NotFound);
+    }
+    std::size_t listed = 0;
+    fs.list("World\\Maps\\Kalimdor\\Kalimdor_4?_1?.adt", [&](std::string_view name) {
+        ++listed;
+        CHECK(name.find("Kalimdor_47_14") == std::string_view::npos);
+    });
+    CHECK(listed > 0);
+    // Its neighbour outside the deleted block is still there.
+    CHECK(fs.read("World\\Maps\\Kalimdor\\Kalimdor_44_14.adt").value_or(std::vector<std::uint8_t>{}).size() == 460992u);
+}
+
 TEST_CASE("vfs: wildcard masks") {
     using ow::vfs::FileSystem;
     CHECK(FileSystem::matchMask("DBFilesClient\\*.dbc", "dbfilesclient\\map.dbc"));
@@ -65,7 +86,7 @@ TEST_CASE("vfs: index lists every DBC exactly once" * doctest::skip(!ow::test::c
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
     std::size_t dbcs = 0;
     fs.list("DBFilesClient\\*.dbc", [&](std::string_view) { ++dbcs; });
-    CHECK(dbcs == 246);
+    CHECK(dbcs == 245); // 246 listed; patch-enUS.MPQ deletes CharVariations.dbc
     CHECK(fs.indexedFileCount() > 200000);
 }
 

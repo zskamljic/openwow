@@ -15,8 +15,9 @@ alpha maps. Azeroth uses 4-bit maps.
 `specular` CVar on, the client loads each as `<name>_s.blp` (docs/re/lighting.md). 10 of the 774 have no `_s`
 sibling, and only one is on a playable map (`Generic\WaterBlue.blp`, `Northrend_30_18`, a layer whose alpha
 is all zero). `MTXF` (one u32 per MTEX entry, bit 0 = keep the plain texture) is in 55 tiles, and every
-flagged entry is a texture with no `_s` sibling. 30 tiles (Kalimdor among them) have no MCNK chunks at all
-and fail `parseAdt`: see T-0147.
+flagged entry is a texture with no `_s` sibling. The scan covers 5744 tiles and all parse (T-0147): the 30 that once "had
+no MCNK chunks" were MPQ delete markers read as empty files - patch-3.MPQ deletes the old Hyjal tiles
+`Kalimdor_45..50_12..16`, which Kalimdor.wdt's `MAIN` does not list either (docs/re/vfs.md).
 
 ## MCNK (256 per tile, 16×16)
 - 0x80-byte header. Sub-chunk offsets (`ofsHeight` 0x14, `ofsNormal` 0x18, `ofsLayer` 0x1C, `ofsAlpha` 0x24,

@@ -26,7 +26,8 @@ The `-stricmp` qsort described below is real, but it is **not** the lookup prior
 patch.MPQ on top). How the sorted table feeds the archive chain is still undecoded and no longer matters.
 Open questions:
 - Are `base-enUS.MPQ` and `backup-enUS.MPQ` loaded at all? **Answered: no** (hook log — never opened).
-- How are MPQ "delete marker" files handled?
+- How are MPQ "delete marker" files handled? **Answered (T-0147):** a marker hides the file. See
+  "Delete markers" below.
 
 ### History: why the order looked unconfirmed (superseded)
 
@@ -84,3 +85,25 @@ terrain heights are tile-local and make a clean discriminator.
 - **Performance:** archives are opened with `MPQ_OPEN_NO_LISTFILE | MPQ_OPEN_NO_ATTRIBUTES`, and ow::vfs builds its
   own merged listfile index (204,187 files, ~170 ms in release). `owtool mpq ls` went from 5.4 s to 0.25 s in release,
   and from 31 s to 1.0 s in debug.
+
+## Delete markers (T-0147)
+
+A patch archive can carry an empty entry with block flag `MPQ_FILE_DELETE_MARKER` (0x02000000; the
+3.3.5a archives show flags `0x82000000`) over a file that a lower-priority archive still holds. The
+client's per-archive probe `FUN_0045F7D0` returns 4 when the entry's flags have bit 25, and
+`SFile_LookupFile` (0x0045FA10) ends its walk down the archive chain at the first non-zero result but
+treats only 1 and 2 as found. So **a marker means the file does not exist**, whatever lies beneath it.
+
+The shipped set has 4911 markers: patch.MPQ 3610, patch-2.MPQ 1234, patch-3.MPQ 39, patch-enUS.MPQ 26,
+patch-enUS-2.MPQ 2 (mostly old minimap tiles and shaders, also 15 replaced FrameXML options/combat-log
+files, `World\Detail\*` (detail doodads load from `World\NoDXT\Detail`), `Creature\Nefarian\*`
+(now `Creature\Dragon`), `DBFilesClient\CharVariations.dbc`, and the 30 old Hyjal tiles
+`Kalimdor_45..50_12..16.adt`, which Kalimdor.wdt's MAIN does not list either). None of them is
+referenced by anything the client loads.
+
+`ow::vfs` matches it: the index marks a name whose highest-priority listing is a marker as removed, and
+`exists`, `read` and `list` treat it as absent; an unlisted name's archive walk stops at a marker. Before
+this, StormLib's empty entry was served as a 0-byte file. Looking up each listed name's flags adds about
+230 ms to the debug index build (705 → 937 ms). Not handled: a marker in an archive whose listfile does
+not name the file while a lower one does (none in the shipped set; the index trusts the listing archive).
+
