@@ -131,9 +131,9 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
 }
 
 // Water. We ask the terrain for the surface under the character and then:
-//   - deeper than kWadeHeight above the feet: we swim, with gravity off and the body drifting to
-//     kSwimDepth below the surface (so the head is out of it), Space rising and the crouch key
-//     sinking; at the surface a small bob. The motion itself is move()'s swept swim step, so the
+//   - deeper than kWadeHeight above the feet: we swim, with gravity off, Space rising and the crouch
+//     key sinking, and staying at our depth with neither; near the surface the body settles kSwimDepth
+//     below it (so the head is out of it), with a small bob. The motion itself is move()'s swept swim step, so the
 //     lake bed and the walls stop it;
 //   - shallower: we wade - walking as usual, slowed a little with the water over our legs;
 //   - no liquid under us: nothing changes.
@@ -148,15 +148,17 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
     if (m_liquidHeight && depth > (swimming() ? kUnswimHeight : kWadeHeight)) {
         const float surface = *m_liquidHeight;
         // "At the surface" means the body is at its floating depth, so the head is out of the water. The
-        // drift stops exactly there, so the test needs a little slack or the state flips on rounding.
+        // settling stops exactly there, so the test needs a little slack or the state flips on rounding.
         const bool atSurface = static_cast<float>(m_position.z) > surface - kSwimDepth * 1.25f;
         m_swim = atSurface ? SwimState::Surface : SwimState::Under;
         // Downward positive, like the packets and like the jump speed the client sends.
         const bool rise = in.jump, sink = in.sink;
         m_verticalSpeed = (rise ? -kSwimUpSpeed : 0.0f) + (sink ? kSwimDownSpeed : 0.0f);
-        // With neither key held we drift back to the floating depth, gently. Downward is positive, so
-        // rising towards the surface is negative here.
-        if (!rise && !sink)
+        // With neither key held we stay at our depth: the client's swim step moves vertically only for
+        // the ascend/descend/pitch flags (CMovement_SwimStep has no buoyancy). Only at the surface do we
+        // settle onto the floating depth, which keeps the head out of the water. Downward is positive,
+        // so rising towards the surface is negative here.
+        if (!rise && !sink && atSurface)
             m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt, -kSwimUpSpeed,
                                          kSwimUpSpeed);
         m_swimBob = atSurface

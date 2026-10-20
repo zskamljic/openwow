@@ -171,7 +171,9 @@ it, slides the rest along the contact plane and pushes off it by 0.001 (0x009E11
 after five contacts. `CMovement_ExecuteMove` @ 0x00762E00 picks it when `CMovement_MovesVertically`
 @ 0x0075EE00 says so (movement flags `& 0x2200000`, Swimming or Flying, via 0x0075EDA0); otherwise it
 drops the motion's z. `PlayerController::moveSwimming` does the same, so the lake bed and walls stop
-a swimmer. There is no lower depth limit: a dive ends on the bottom.
+a swimmer. There is no lower depth limit: a dive ends on the bottom. There is no buoyancy either: the swim step
+moves vertically only for Ascending/Descending (and the pitch), so with no key held a swimmer stays
+at its depth. We settle the body at the floating depth only near the surface.
 
 **What we did not RE.** The client's own liquid test - the code that sets `Swimming` 0x200000 from
 the depth (`Script_IsSwimming` @ 0x006124A0 reads that bit at `Player_C + 0xA30`). So the state

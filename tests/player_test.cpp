@@ -547,13 +547,23 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK_FALSE(player.moveState().swimming);
     CHECK(player.liquidHeight() == 1.0f);
 
-    // The lake is 4.0 deep: swimming, floating up to the surface.
+    // The lake is 4.0 deep: swimming. With no key held we stay at our depth - there is no buoyancy in the
+    // client's swim step - so we are still on the bottom a second later.
     surface = 4.0f;
     for (int i = 0; i < 60; ++i) player.update(0.016f, {}, collide);
     CHECK(player.swimming());
+    CHECK(player.swimState() == SwimState::Under);
     CHECK(player.moveState().swimming);
     const bool vertical = player.moveState().rising || player.moveState().sinking;
-    CHECK_FALSE(vertical); // floating on its own: no key is held, so no direction is reported
+    CHECK_FALSE(vertical); // no key is held, so no direction is reported
+    CHECK(player.position().z == doctest::Approx(0.0).epsilon(0.01));
+
+    // Space takes us up, and near the surface we settle at the floating depth and stay there.
+    PlayerInput up;
+    up.jump = true;
+    for (int i = 0; i < 90; ++i) player.update(0.016f, up, collide);
+    for (int i = 0; i < 60; ++i) player.update(0.016f, {}, collide);
+    CHECK(player.swimState() == SwimState::Surface);
     // Floating: the head stays out, so the feet are below the surface by roughly the swim depth and
     // never climb above it.
     const double feet = player.position().z;
@@ -563,8 +573,6 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK(std::abs(player.swimBob()) < 0.5f);
 
     // Space swims up; the crouch key swims down.
-    PlayerInput up;
-    up.jump = true;
     PlayerInput down;
     down.sink = true;
     for (int i = 0; i < 10; ++i) player.update(0.016f, down, collide);
