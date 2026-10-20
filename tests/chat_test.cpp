@@ -347,11 +347,11 @@ TEST_CASE("net: the channels of ChatChannels.dbc, by name and id") {
 }
 
 TEST_CASE("net: CMSG_JOIN_CHANNEL and CMSG_LEAVE_CHANNEL, as the client writes them") {
-    // FUN_00507A80: the opcode, the id, two zero bytes, the name, the password.
+    // FUN_00507A80: the id, two zero bytes, the name, the password. Its PutUInt32(0x97) before them
+    // is the packet header's opcode (every client writer starts that way), not part of the payload.
     const auto join = buildJoinChannel("General");
     REQUIRE(join);
     ow::core::ByteReader r(*join);
-    CHECK(r.get<std::uint32_t>() == 0x097);
     CHECK(r.get<std::uint32_t>() == 1); // General
     CHECK(r.get<std::uint8_t>() == 0);
     CHECK(r.get<std::uint8_t>() == 0);
@@ -362,7 +362,6 @@ TEST_CASE("net: CMSG_JOIN_CHANNEL and CMSG_LEAVE_CHANNEL, as the client writes t
     const auto leave = buildLeaveChannel("Trade");
     REQUIRE(leave);
     ow::core::ByteReader l(*leave);
-    CHECK(l.get<std::uint32_t>() == 0x098);
     CHECK(l.get<std::uint32_t>() == 2);
     CHECK(l.cstring() == "Trade");
     CHECK(l.remaining() == 0);
@@ -375,7 +374,6 @@ TEST_CASE("net: CMSG_CHANNEL_LIST asks about one channel, and the answer says wh
     // null-terminated string, the flags, and a count of (guid, flags) pairs.
     const auto query = buildChannelListQuery("General");
     ow::core::ByteReader q(query);
-    CHECK(q.get<std::uint32_t>() == 0x09A);
     CHECK(q.cstring() == "General");
     CHECK(q.remaining() == 0);
 

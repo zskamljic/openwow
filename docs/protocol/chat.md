@@ -109,9 +109,15 @@ there, in 0x2A9.
 `FUN_00507A80` and `FUN_005093F0`:
 
 ```
-join:  u32 0x097, u32 channelId, u8 0, u8 0, cstring name, cstring password
-leave: u32 0x098, u32 channelId, cstring name
+join:  u32 channelId, u8 0, u8 0, cstring name, cstring password
+leave: u32 channelId, cstring name
+list:  cstring name
 ```
+
+Each writer starts with `PutUInt32(opcode)`, as every client writer does: that u32 is the
+packet header's opcode, **not** payload. Until T-0162 openwow wrote it into the payload as well, so
+the server read the join's channel id as 0x97 (no such ChatChannels row: dropped silently) and the
+list query's name as "\x9A" (`ByteBufferException ... (opcode: 154)` on the worldserver console).
 
 The ids are ChatChannels.dbc's (`owtool dbc dump ChatChannels --csv`): General 1, Trade 2,
 LocalDefense 22, WorldDefense 23, GuildRecruitment 25, LookingForGroup 26.
@@ -132,10 +138,11 @@ with `SMSG_CHANNEL_LIST` (0x09B, the reader `FUN_00505DC0`) when we are on the c
 `Session` asks for all six channels once it is in the world and keeps what comes back in
 `joinedChannels()`, which is what `/1`..`/9` address.
 
-**On this server none of that answers** - see docs/re/server-quirks.md ("Chat channels"): the join
-is dropped because the server cannot resolve the player's zone (no `.vmap` files), and it does not
-put a logging-in player into the initial channels. The packets are byte-for-byte what the client
-writes; there is simply nothing on the other end here.
+The server does not put a logging-in player into the initial channels (docs/re/server-quirks.md),
+so the answers are NOT_MEMBER until something joins. Verified live (T-0162, 2026-10-20, Owtwo at
+Lake Everstill): `--say "/join General"` gets `SMSG_CHANNEL_NOTIFY` 0x02 (`02 "General" 18 01000000
+00000000`), the list query for General gets `SMSG_CHANNEL_LIST` with one member (`01 "General" 18
+01000000 eb03000000000000 00`), and the other five NOT_MEMBER (0x05).
 
 ## Verified live (2026-10-18, Northshire Valley, two clients)
 

@@ -190,7 +190,7 @@ line) and `session: chat 0x3ec type 0x9: psst, meet me here` (the whisper-inform
 server's own in gold and the whisper in purple. A whisper to a **GM** character is refused with
 `SMSG_CHAT_PLAYER_NOT_FOUND` until that character has used `.whispers on` once (run the client as
 `openwow/openwow` with `--say ".whispers on"`), which the chat box then shows as "Player Owshield
-not found.". Channel joins are dropped by this server, see docs/re/server-quirks.md.
+not found.". `--say "/join General"` joins a channel (the session then logs `we joined [General]`).
 
 ### Swimming (T-0125, T-0155)
 

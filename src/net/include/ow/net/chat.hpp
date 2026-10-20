@@ -173,7 +173,8 @@ struct ChannelInfo {
 [[nodiscard]] std::optional<std::uint32_t> channelId(std::string_view name);
 
 // CMSG_JOIN_CHANNEL (0x097): the id, two zero bytes, the name and the password. The client writes it
-// that way (FUN_00507A80) and AzerothCore reads it that way (HandleJoinChannel).
+// that way (FUN_00507A80) and AzerothCore reads it that way (HandleJoinChannel). The client's writers
+// start with PutUInt32(opcode), which becomes the header: it is not part of these payloads.
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(std::string_view name,
                                                                                      std::string_view password = {});
 // CMSG_LEAVE_CHANNEL (0x098): the id and the name (FUN_005093F0, HandleLeaveChannel).

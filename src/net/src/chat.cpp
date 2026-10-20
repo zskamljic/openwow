@@ -258,7 +258,6 @@ std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(std::stri
     const auto id = findChannelId(name);
     if (!id) return std::unexpected(std::format("no such channel: {}", name));
     core::ByteWriter w;
-    w.put(std::uint32_t{opcode::CMSG_JOIN_CHANNEL});
     w.put(*id);
     w.put(std::uint8_t{0}); // the client writes two zero bytes here (FUN_0047AFE0 twice)
     w.put(std::uint8_t{0});
@@ -271,7 +270,6 @@ std::expected<std::vector<std::uint8_t>, std::string> buildLeaveChannel(std::str
     const auto id = findChannelId(name);
     if (!id) return std::unexpected(std::format("no such channel: {}", name));
     core::ByteWriter w;
-    w.put(std::uint32_t{opcode::CMSG_LEAVE_CHANNEL});
     w.put(*id);
     w.cstring(name);
     return std::move(w).data();
@@ -279,7 +277,6 @@ std::expected<std::vector<std::uint8_t>, std::string> buildLeaveChannel(std::str
 
 std::vector<std::uint8_t> buildChannelListQuery(std::string_view name) {
     core::ByteWriter w;
-    w.put(std::uint32_t{opcode::CMSG_CHANNEL_LIST});
     w.cstring(name);
     return std::move(w).data();
 }
