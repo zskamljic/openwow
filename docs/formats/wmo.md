@@ -11,6 +11,9 @@ Reference: wowdev.wiki (WMO). Placement conversion: AzerothCore's vmap4_extracto
   0x28/0x2A/0x2C = trans/int/ext) is followed by sub-chunks: MOPY, MOVI (u16 indices), MOVT, MONR, MOTV (first UV
   set), MOBA (24-byte batches: start u32 at 0x0C, count u16, min/max vertex, flags u8, material u8), MOCV
   (BGRA vertex colours, baked interior lighting), MOLR, MODR, MOBN/MOBR, MLIQ.
+- The client ships **nine 0-byte group files**, all numbered past their root's MOHD group count (e.g.
+  `Ulduar_Ext01_007.wmo` and `_008.wmo`; the root has 7 groups). Nothing loads them; the T-0137 parser
+  sweep skips them. Every other group (9346) parses.
 - Group flags: 0x8 exterior, 0x2000 interior, 0x4 has MOCV, 0x1000 has MLIQ, 0x80000 its water is ocean.
   MOGP +0x34 is `groupLiquid` (see MLIQ below).
 
