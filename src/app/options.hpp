@@ -45,6 +45,7 @@ struct Options {
     bool playerMode = false;                             // --player: control the --character in third person
     bool autorun = false;                                // --autorun: hold forward (automated tests)
     bool autojump = false;                               // --autojump: hold jump (automated tests)
+    bool autosink = false;                               // --autosink: hold swim-down (automated tests)
     float autoDelay = 0.0f;                              // --autorun-delay: seconds before --autorun/--autojump start
     std::optional<client::LoginOptions> login;           // --login: play online
     std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world

@@ -133,9 +133,12 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
         const bool automate = f.t >= o.autoDelay;
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
-        const auto input = (hud && hud->chatOpen())
-                               ? ow::world::PlayerInput{}
-                               : ow::app::playerInput(window, o.autorun && automate, o.autojump && automate, wheel);
+        const auto input = (hud && hud->chatOpen()) ? ow::world::PlayerInput{}
+                                                    : ow::app::playerInput(window,
+                                                                           {.forward = o.autorun && automate,
+                                                                            .jump = o.autojump && automate,
+                                                                            .sink = o.autosink && automate},
+                                                                           wheel);
         scene.updatePlayer(f.dt, input, camera);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
@@ -199,10 +202,13 @@ public:
             case ow::world::SwimState::Surface: water = ", swimming at the surface"; break;
             case ow::world::SwimState::Under: water = ", swimming under"; break;
             }
+            // The terrain under us too, so a dive can be checked against the lake bed (T-0155).
+            const auto terrain =
+                scene.world() ? scene.world()->terrainHeight(player->position().x, player->position().y) : std::nullopt;
             ow::log::debug(
-                "player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}", player->position().x,
+                "player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}{}", player->position().x,
                 player->position().y, player->position().z, glm::degrees(player->orientation()), player->animation(),
-                player->airborne() ? " (airborne)" : "",
+                player->airborne() ? " (airborne)" : "", terrain ? std::format(", terrain at {:.2f}", *terrain) : "",
                 player->liquidHeight() ? std::format(", water at {:.1f}{}", *player->liquidHeight(), water) : "");
         }
         m_last = now;

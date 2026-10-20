@@ -21,7 +21,8 @@ int usage() {
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
         "                 | --creature DISPLAYID]\n"
-        "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autorun-delay S]]]\n"
+        "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autosink] "
+        "[--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--face DEG]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
@@ -124,6 +125,8 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.autorun = true;
     else if (a == "--autojump")
         o.autojump = true;
+    else if (a == "--autosink")
+        o.autosink = true;
     else if (a == "--autorun-delay")
         o.autoDelay = args.asFloat();
     else if (a == "--tab-after")
