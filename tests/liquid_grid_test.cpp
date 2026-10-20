@@ -34,7 +34,9 @@ formats::AdtLiquid flatLiquid(float low, float high, int height) {
     return l;
 }
 
-// The chunk the liquid lives in, at the tile position the test uses.
+// The chunk the liquid lives in, at the tile position the test uses. A chunk whose high corner is the
+// world origin is tile (32, 32)'s (formats::TileCoord::at), which is the tile the tests add it to: the
+// grid only looks at the tile under the point.
 formats::AdtFile adtWith(formats::AdtLiquid liquid, float chunkX, float chunkY) {
     formats::AdtFile adt;
     formats::AdtChunk chunk;
@@ -56,7 +58,7 @@ glm::dvec2 inChunk(double chunkX, double chunkY, int rows, int columns = 0) {
 TEST_CASE("liquid grid: the surface under a point is the MH2O height, interpolated") {
     LiquidGrid grid;
     // A lake at 5.0 that rises to 9.0 over four rows.
-    grid.addTile(0, 0, adtWith(flatLiquid(5.0f, 9.0f, 4), 0.0f, 0.0f));
+    grid.addTile(32, 32, adtWith(flatLiquid(5.0f, 9.0f, 4), 0.0f, 0.0f));
     CHECK(grid.tileCount() == 1);
 
     const auto atRow0 = grid.surfaceAt(inChunk(0.0, 0.0, 0));
@@ -80,14 +82,17 @@ TEST_CASE("liquid grid: no liquid, and cells without liquid, answer nothing") {
 
     auto liquid = flatLiquid(5.0f, 9.0f, 4);
     liquid.cells = 0x0000000000000001ull; // only cell (0, 0) has liquid
-    grid.addTile(0, 0, adtWith(liquid, 0.0f, 0.0f));
+    grid.addTile(32, 32, adtWith(liquid, 0.0f, 0.0f));
     CHECK(grid.surfaceAt(inChunk(0.0, 0.0, 0)).has);
     // Two rows down is a different cell: dry.
     CHECK_FALSE(grid.surfaceAt(inChunk(0.0, 0.0, 2)).has);
     // Past the instance's own rows: dry.
     CHECK_FALSE(grid.surfaceAt(inChunk(0.0, 0.0, 9)).has);
-    // Another tile's water is not ours.
-    grid.removeTile(0, 0);
+    // Water filed under another tile is not the water under this point.
+    LiquidGrid elsewhere;
+    elsewhere.addTile(31, 32, adtWith(liquid, 0.0f, 0.0f));
+    CHECK_FALSE(elsewhere.surfaceAt(inChunk(0.0, 0.0, 0)).has);
+    grid.removeTile(32, 32);
     CHECK(grid.tileCount() == 0);
     CHECK_FALSE(grid.surfaceAt(inChunk(0.0, 0.0, 0)).has);
 }
@@ -103,7 +108,7 @@ TEST_CASE("liquid grid: a tile with no liquids is not kept at all") {
     // A type the client could not resolve (0) is dropped, like the renderer drops it.
     auto unresolved = flatLiquid(1.0f, 2.0f, 1);
     unresolved.type = 0;
-    grid.addTile(0, 0, adtWith(unresolved, 0.0f, 0.0f));
+    grid.addTile(32, 32, adtWith(unresolved, 0.0f, 0.0f));
     CHECK(grid.tileCount() == 0);
 }
 
@@ -153,7 +158,7 @@ TEST_CASE("liquid grid: the higher surface wins when both a group and the terrai
     liquid.tiles = {0};
     liquid.heights.assign(4, 40.0f);
     LiquidGrid grid;
-    grid.addTile(0, 0, adtWith(flatLiquid(1.0f, 2.0f, 8), 0.0f, 0.0f));
+    grid.addTile(32, 32, adtWith(flatLiquid(1.0f, 2.0f, 8), 0.0f, 0.0f));
     // The group's grid starts at its corner, so place it where the terrain's water already is.
     grid.addWmoLiquid(liquid, 1, glm::dvec3(-20.0, -20.0, 5.0), glm::mat3(1.0f), 7);
     const auto both = grid.surfaceAt({-18.0, -18.0});

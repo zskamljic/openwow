@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <utility>
 
 namespace ow::world {
 
@@ -44,12 +46,15 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
     }
     if (!liquids.empty()) {
         // One line per tile with water, so a log says where the water is when the client is loaded.
+        float low = std::numeric_limits<float>::max(), high = std::numeric_limits<float>::lowest();
         for (const auto& l : liquids) {
-            const auto low = l.heights.empty() ? l.minHeight : *std::min_element(l.heights.begin(), l.heights.end());
-            const auto high = l.heights.empty() ? l.minHeight : *std::max_element(l.heights.begin(), l.heights.end());
-            log::debug("liquid: tile {},{} instance type {} at chunk ({:.0f}, {:.0f}), heights {:.1f}..{:.1f}", tx, ty,
-                       l.type, l.chunkOrigin.x, l.chunkOrigin.y, low, high);
+            const auto [lo, hi] = l.heights.empty()
+                                      ? std::pair{l.minHeight, l.minHeight}
+                                      : std::pair{std::ranges::min(l.heights), std::ranges::max(l.heights)};
+            low = std::min(low, lo);
+            high = std::max(high, hi);
         }
+        log::debug("liquid: tile {},{}: {} instances, heights {:.1f}..{:.1f}", tx, ty, liquids.size(), low, high);
     }
     if (liquids.empty())
         m_tiles.erase(tileKey(tx, ty));
@@ -101,11 +106,12 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
         if (!best.has || height > best.height) best = {true, height, true, g.type};
     }
 
-    // The tile's own MH2O. Vertex (r, c) is at (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize),
-    // which is what LiquidRenderer::addTile builds, so the two grids are the same grid.
-    for (const auto& [key, liquids] : m_tiles) {
-        (void)key;
-        for (const auto& l : liquids) {
+    // The MH2O of the tile under the point (a tile's instances never reach past it). Vertex (r, c) is at
+    // (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize), which is what LiquidRenderer::addTile
+    // builds, so the two grids are the same grid.
+    const auto tile = formats::TileCoord::at(static_cast<float>(xz.x), static_cast<float>(xz.y));
+    if (const auto it = m_tiles.find(tileKey(tile.tx, tile.ty)); it != m_tiles.end()) {
+        for (const auto& l : it->second) {
             const double r = (l.chunkOrigin.x - xz.x) / unit - l.y;
             const double c = (l.chunkOrigin.y - xz.y) / unit - l.x;
             if (r < 0.0 || c < 0.0) continue;

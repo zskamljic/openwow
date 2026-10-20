@@ -12,7 +12,6 @@
 
 #include <cstdint>
 #include <functional>
-#include <limits>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -66,10 +65,11 @@ struct MoveState {
     bool pitchUp = false, pitchDown = false;
 };
 
-// How deep the player is in the water, as the client works it out (T-0125). The server's own hint is
-// UNIT_FLAG_SWIMMING (0x8000 in UNIT_FIELD_FLAGS, AC's Unit::SetSwim), but the depth is ours: the
-// client floats the character so its head stays at the surface and swims when the water is deeper than
-// the wading height.
+// How deep the player is in the water (T-0125). The server's own hint is UNIT_FLAG_SWIMMING (0x8000 in
+// UNIT_FIELD_FLAGS, AC's Unit::SetSwim), but the depth test is ours: the character floats with its head
+// at the surface and swims when the water is deeper than a wading height. The client's own test (the
+// code that sets MovementInfo's Swimming flag 0x200000) has not been found; the thresholds in
+// player.cpp are our values, not the client's (docs/protocol/movement.md).
 enum class SwimState {
     Land,    // no liquid under us
     Wade,    // liquid under the feet, shallow enough to walk in it
@@ -90,9 +90,9 @@ public:
     // `origin` (World::collisionTriangles). Returns false where the world isn't loaded yet.
     using CollisionFn = std::function<bool(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                            std::vector<CollisionTriangle>& out)>;
-    // The surface height of the water under (x, y), or a value below any ground when there is none.
-    // The app wires this to World::liquidSurfaceAt() (T-0125); without it the player never swims.
-    using LiquidFn = std::function<float(const glm::dvec2& xz)>;
+    // The surface height of the water under (x, y), nullopt when there is none. The app wires this to
+    // World::liquidSurfaceAt() (T-0125); without it the player never swims.
+    using LiquidFn = std::function<std::optional<float>(const glm::dvec2& xz)>;
     void setLiquidFn(LiquidFn fn) { m_liquid = std::move(fn); }
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
@@ -155,7 +155,7 @@ public:
     // client applies at the surface.
     SwimState swimState() const { return m_swim; }
     bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
-    float liquidHeight() const { return m_liquidHeight; }
+    std::optional<float> liquidHeight() const { return m_liquidHeight; }
     float swimBob() const { return m_swimBob; }
     const glm::dvec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
@@ -193,14 +193,16 @@ private:
     void updateMoveState(const PlayerInput& in, float fwd, float side, const glm::vec2& velocity, bool wasAirborne,
                          float dt);
     void updateAnimation(float fwd, float side, bool moving, bool walk);
-    // The water: work out how deep we are, float us at the surface, and let the keys take us down.
-    void updateSwim(float dt, PlayerInput& in, const glm::vec2& velocity, bool moving);
+    // The water: work out how deep we are and the vertical speed that floats us at the surface or
+    // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
+    float updateSwim(float dt, PlayerInput& in);
     void updateSwimAnimation(float fwd, float side, bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
-    void moveOnGround(glm::vec3& p, const glm::vec2& step, bool followGround = true);
+    void moveOnGround(glm::vec3& p, const glm::vec2& step);
     bool stepUp(glm::vec3& p, const glm::vec2& step) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion);
+    void moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void startFalling();
     void land();
     // The swing timer: starts one immediately (the client resets the attacker's timer on the
@@ -214,10 +216,10 @@ private:
     float m_verticalSpeed = 0.0f;
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
-    // Swimming: the state, the surface under us (NaN when there is none), the bob phase, and the
-    // vertical control the keys give while swimming.
+    // Swimming: the state, the surface under us (none on land), the bob phase. While swimming,
+    // m_verticalSpeed is the swim's vertical speed (downward positive, like the packets).
     SwimState m_swim = SwimState::Land;
-    float m_liquidHeight = std::numeric_limits<float>::quiet_NaN();
+    std::optional<float> m_liquidHeight;
     float m_swimBob = 0.0f, m_swimTime = 0.0f;
     LiquidFn m_liquid;
     // Dead or a ghost: see setDead()/setGhost().

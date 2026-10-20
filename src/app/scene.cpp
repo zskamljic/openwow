@@ -95,9 +95,10 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     };
     // The water under the player (T-0125). Without a world - the offline preview, the front end - there
     // is no liquid at all, which the controller reads as "no water here".
-    m_player->setLiquidFn(m_world ? [this](const glm::dvec2& xz) {
+    m_player->setLiquidFn(m_world ? [this](const glm::dvec2& xz) -> std::optional<float> {
                                const auto surface = m_world->liquidSurfaceAt(xz);
-                               return surface.has ? surface.height : std::numeric_limits<float>::quiet_NaN();
+                               if (!surface.has) return std::nullopt;
+                               return surface.height;
                            }
                                          : world::PlayerController::LiquidFn{});
     m_player->update(dt, input, collide);

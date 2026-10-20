@@ -199,13 +199,11 @@ public:
             case ow::world::SwimState::Surface: water = ", swimming at the surface"; break;
             case ow::world::SwimState::Under: water = ", swimming under"; break;
             }
-            ow::log::debug("player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}",
-                           player->position().x, player->position().y, player->position().z,
-                           glm::degrees(player->orientation()), player->animation(),
-                           player->airborne() ? " (airborne)" : "",
-                           player->liquidHeight() == player->liquidHeight()
-                               ? std::format(", water at {:.1f}{}", player->liquidHeight(), water)
-                               : "");
+            ow::log::debug(
+                "player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}", player->position().x,
+                player->position().y, player->position().z, glm::degrees(player->orientation()), player->animation(),
+                player->airborne() ? " (airborne)" : "",
+                player->liquidHeight() ? std::format(", water at {:.1f}{}", *player->liquidHeight(), water) : "");
         }
         m_last = now;
         m_frames = 0;

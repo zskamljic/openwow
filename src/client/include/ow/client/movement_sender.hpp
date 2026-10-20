@@ -21,16 +21,16 @@ struct MoverState {
     bool forward = false, backward = false, strafeLeft = false, strafeRight = false;
     bool turnLeft = false, turnRight = false;
     bool walking = false;
-    bool airborne = false;
+    bool airborne = false; // jumping or falling
     // Swimming (T-0125): the swim state itself (its own start/stop packet), the pitch, and the
     // vertical control, which the movement info carries as Ascending/Descending.
     bool swimming = false, swimBackward = false;
     bool rising = false, sinking = false;
-    bool pitchUp = false, pitchDown = false; // jumping or falling
-    bool jumped = false;                     // the airborne phase started with a jump
-    std::uint32_t airTimeMs = 0;             // the current fall, or the last one after landing (sent as fallTime)
-    float takeoffAngle = 0;                  // direction of horizontal motion at take-off
-    float takeoffSpeed = 0;                  // horizontal speed at take-off (0 for a standing jump)
+    bool pitchUp = false, pitchDown = false;
+    bool jumped = false;         // the airborne phase started with a jump
+    std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
+    float takeoffAngle = 0;      // direction of horizontal motion at take-off
+    float takeoffSpeed = 0;      // horizontal speed at take-off (0 for a standing jump)
 };
 
 class MovementSender {

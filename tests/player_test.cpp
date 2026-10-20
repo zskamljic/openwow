@@ -519,27 +519,29 @@ TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
 }
 
 TEST_CASE("player: water decides between wading, floating at the surface and diving (T-0125)") {
-    // A flat "ground" at z = 0 and a water surface at 4.0: wading until the surface is more than the
+    // Flat ground at z = 0 and a water surface over it: wading until the surface is more than the
     // wading height above the feet, then swimming with the body kSwimDepth below the surface.
-    const auto collide = [](const glm::dvec3&, const glm::vec3&, const glm::vec3&, std::vector<CollisionTriangle>&) {
-        return false;
-    };
+    TestWorld world;
+    world.floor(0.0);
+    const auto collide = world.collide();
     PlayerController player({0.0, 0.0, 0.0});
-    float surface = std::numeric_limits<float>::quiet_NaN();
+    std::optional<float> surface;
     player.setLiquidFn([&](const glm::dvec2&) { return surface; });
 
     // No water: we are on land.
     player.update(0.016f, {}, collide);
     CHECK(player.swimState() == SwimState::Land);
     CHECK_FALSE(player.swimming());
+    CHECK_FALSE(player.liquidHeight());
 
     // A puddle 1.0 above our feet: we wade, we do not swim, and MoveState says so.
     surface = 1.0f;
     player.update(0.016f, {}, collide);
     CHECK(player.swimState() == SwimState::Wade);
     CHECK_FALSE(player.moveState().swimming);
+    CHECK(player.liquidHeight() == 1.0f);
 
-    // The lake is 4.0 deep under us: swimming at the surface.
+    // The lake is 4.0 deep: swimming, floating up to the surface.
     surface = 4.0f;
     for (int i = 0; i < 60; ++i) player.update(0.016f, {}, collide);
     CHECK(player.swimming());
@@ -549,38 +551,94 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     // Floating: the head stays out, so the feet are below the surface by roughly the swim depth and
     // never climb above it.
     const double feet = player.position().z;
-    CHECK(feet < surface);
-    CHECK(surface - feet < 2.5);
+    CHECK(feet < *surface);
+    CHECK(*surface - feet < 2.5);
     // And the bob is a small oscillation around that, not a jump.
     CHECK(std::abs(player.swimBob()) < 0.5f);
 
     // Space swims up; the crouch key swims down.
     PlayerInput up;
     up.jump = true;
+    PlayerInput down;
+    down.sink = true;
+    for (int i = 0; i < 10; ++i) player.update(0.016f, down, collide);
     const auto before = player.position().z;
     player.update(0.016f, up, collide);
     CHECK(player.position().z > before);
     CHECK(player.moveState().rising);
     CHECK_FALSE(player.moveState().sinking);
-    PlayerInput down;
-    down.sink = true;
     const auto mid = player.position().z;
     player.update(0.016f, down, collide);
     CHECK(player.position().z < mid);
     CHECK(player.moveState().sinking);
     CHECK(player.moveState().swimming);
 
-    // Diving deep and staying there is possible, and the head is still out of the water.
+    // Holding Space never takes the feet above the floating depth.
+    for (int i = 0; i < 200; ++i) player.update(0.016f, up, collide);
+    CHECK(player.position().z <= *surface - 0.25 * 1.6 + 0.2);
+
+    // Diving all the way down ends on the lake bed, under water and still swimming.
     for (int i = 0; i < 400; ++i) player.update(0.016f, down, collide);
     CHECK(player.swimState() == SwimState::Under);
-    CHECK(player.position().z < surface);
+    CHECK(player.position().z >= -0.01);
+    CHECK(player.position().z < 0.1);
 
-    // Climbing out at the shore: no liquid under us any more, and we are back on our feet.
-    surface = std::numeric_limits<float>::quiet_NaN();
-    player.teleport({0.0, 0.0, surface + 3.0f}, 0.0f);
+    // The water drains away (walking out at the shore): no liquid under us any more, and we stand on
+    // the bottom of what was the lake.
+    surface.reset();
     player.update(0.016f, {}, collide);
     CHECK(player.swimState() == SwimState::Land);
     CHECK_FALSE(player.moveState().swimming);
-    // Standing on the bottom of a lake with no water over it is just standing.
     CHECK_FALSE(player.airborne());
+    CHECK(player.position().z == doctest::Approx(0.0).epsilon(0.01));
+}
+
+// T-0152's reproduction: water 3 yards deep over a floor at z = 0, crouch held for 3 s. The dive went
+// to z = -1.8 before the swim motion became a swept move (CMovement_SwimStep).
+TEST_CASE("player: diving stops at the lake bed, and swimming along it slides over it (T-0155)") {
+    TestWorld world;
+    world.floor(0.0);
+    PlayerController player({0.0, 0.0, 0.0});
+    player.setLiquidFn([](const glm::dvec2&) { return 3.0f; });
+    run(player, {}, world, 1.0f);
+    REQUIRE(player.swimming());
+    PlayerInput down;
+    down.sink = true;
+    run(player, down, world, 3.0f);
+    CHECK(player.position().z >= -0.01);
+
+    // Forward while pressed onto the bed: we move along it instead of stopping or sinking into it.
+    down.forward = true;
+    const double x0 = player.position().x;
+    run(player, down, world, 1.0f);
+    CHECK(player.position().x > x0 + 2.0);
+    CHECK(player.position().z >= -0.01);
+}
+
+TEST_CASE("player: swimming into a wall under water is stopped by it (T-0155)") {
+    TestWorld world;
+    world.floor(-10.0);
+    world.block({3, -50, -10}, {4, 50, 10}); // a wall across the way at x = 3
+    PlayerController player({0.0, 0.0, -2.0});
+    player.setLiquidFn([](const glm::dvec2&) { return 0.0f; });
+    run(player, forward(), world, 2.0f);
+    REQUIRE(player.swimming());
+    CHECK(player.position().x < 3.0 - player.shape().radius + 0.05);
+}
+
+TEST_CASE("player: wading is slower, and still stops at walls (T-0155)") {
+    TestWorld world;
+    world.floor(0.0);
+    world.block({3, -50, 0}, {4, 50, 10}); // a wall across the way at x = 3
+    PlayerController dry({0.0, 0.0, 0.0}), wet({0.0, 0.0, 0.0});
+    wet.setLiquidFn([](const glm::dvec2&) { return 1.5f; }); // knee to waist deep: wading
+    run(dry, forward(), world, 0.25f);
+    run(wet, forward(), world, 0.25f);
+    REQUIRE(wet.swimState() == SwimState::Wade);
+    CHECK(wet.position().x < dry.position().x * 0.95);
+    CHECK(wet.position().x > dry.position().x * 0.4);
+    // Run on into the wall: the slowdown used to be subtracted after the collision sweep.
+    run(wet, forward(), world, 3.0f);
+    CHECK(wet.position().x < 3.0 - wet.shape().radius + 0.05);
+    CHECK(wet.position().x > 2.0);
 }
