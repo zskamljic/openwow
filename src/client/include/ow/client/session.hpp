@@ -5,6 +5,11 @@
 // (connect -> characters / createCharacter -> enterWorld). Received packets are read on a network thread (as the
 // original's WowConnection does) and handled on the main thread in update(), which keeps the object manager current and
 // answers what the server expects answered (time sync, pings, movement acks).
+//
+// Threads: a Session belongs to the thread that calls update() (the main thread). Every member
+// function, the accessors included, must be called from that thread only. The network thread
+// touches nothing but the inbox (m_inbox, m_threadError under m_inboxMutex), the two atomics and
+// net::WorldSession::receive(), which may run beside send() (world_session.hpp).
 // Protocol notes: docs/protocol/world.md, docs/protocol/movement.md.
 
 #include "ow/client/movement_sender.hpp"
@@ -273,6 +278,7 @@ private:
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
+    void onCancelCombat(const net::WorldPacket& p, std::uint32_t now);
     // A spell packet SpellState takes as it is: `Parse` reads the payload, `Apply` (a SpellState member,
     // with or without the clock) takes the result.
     template <auto Parse, auto Apply> void onSpellPacket(const net::WorldPacket& p, std::uint32_t now);

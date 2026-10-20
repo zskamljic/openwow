@@ -53,6 +53,22 @@ std::optional<float net::MoveSpeeds::*> speedChange(std::uint32_t op) {
     }
 }
 
+// Whether a speed opcode carries the unit's MovementInfo before the speed: MSG_MOVE_SET_*_SPEED does
+// (guid, MovementInfo, speed), SMSG_SPLINE_SET_*_SPEED does not (guid, speed). Named per opcode, so
+// a new speed opcode cannot fall into the wrong layout by its number.
+bool carriesMovementInfo(std::uint32_t op) {
+    using namespace opcode;
+    switch (op) {
+    case MSG_MOVE_SET_WALK_SPEED:
+    case MSG_MOVE_SET_RUN_SPEED:
+    case MSG_MOVE_SET_RUN_BACK_SPEED:
+    case MSG_MOVE_SET_SWIM_SPEED:
+    case MSG_MOVE_SET_SWIM_BACK_SPEED:
+    case MSG_MOVE_SET_TURN_RATE: return true;
+    default: return false;
+    }
+}
+
 // The acknowledgement of a forced speed change (only the four the handler table registers).
 std::uint32_t speedAckOpcode(std::uint32_t op) {
     using namespace opcode;
@@ -255,6 +271,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING, SMSG_ATTACKSWING_DEADTARGET,
                               SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
+        t.emplace(SMSG_CANCEL_COMBAT, &Session::onCancelCombat);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
         // The spell packets SpellState takes as they are: parse, then hand over.
         t.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
@@ -335,6 +352,8 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     if (!destroyed) return parseError(p, "destroy object", destroyed.error());
     m_objects.destroy(destroyed->guid);
     m_spells.forget(destroyed->guid);
+    // The client keeps a unit's attack target on the unit itself, so it goes with the object.
+    m_attacks.erase(destroyed->guid);
 }
 
 const net::PlayerName* Session::playerName(std::uint64_t guid) {
@@ -429,11 +448,10 @@ void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
 }
 
 void Session::onUnitSpeed(const net::WorldPacket& p, std::uint32_t) {
-    // Another unit's speed: MSG_MOVE_SET_*_SPEED (guid, MovementInfo, speed) or
-    // SMSG_SPLINE_SET_*_SPEED (guid, speed).
+    // Another unit's speed (carriesMovementInfo says which of the two layouts).
     core::ByteReader r(p.payload);
     const auto guid = net::readPackedGuid(r);
-    if (p.opcode < opcode::SMSG_SPLINE_SET_RUN_SPEED) (void)net::readMovementInfo(r);
+    if (carriesMovementInfo(p.opcode)) (void)net::readMovementInfo(r);
     const auto speed = r.getOr<float>(0);
     if (!r.ok()) return parseError(p, "speed", "truncated");
     if (auto* o = m_objects.find(guid))
@@ -479,6 +497,14 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     if (!error) return;
     m_swingErrors.push_back(*error);
     log::debug("session: swing refused ({:#x})", p.opcode);
+}
+
+// The server ended our combat (an empty packet; AzerothCore's Unit::CombatStop). The client stops
+// its own swing if it still has a target: it sends CMSG_ATTACKSTOP itself and lets SMSG_ATTACKSTOP
+// clear the target. orig: NetClient_HandleCancelCombat @ 0x006E2210 -> 0x006E1660 (docs/protocol/combat.md)
+void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
+    log::debug("session: the server cancelled our combat");
+    stopAttack();
 }
 
 template <auto Parse, auto Apply> void Session::onSpellPacket(const net::WorldPacket& p, std::uint32_t now) {

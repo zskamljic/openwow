@@ -26,7 +26,7 @@ mistake, it makes the server throw `ByteBufferException` (for the request) or pr
 | `0x147` `SMSG_ATTACKSWING_CANT_ATTACK` | S>C | none |
 | `0x148` `SMSG_ATTACKSWING_DEADTARGET` | S>C | none |
 | `0x14A` `SMSG_ATTACKERSTATEUPDATE` | S>C | packed attacker, packed target, then see below |
-| `0x14E` `SMSG_CANCEL_COMBAT` | S>C | (not handled yet) |
+| `0x14E` `SMSG_CANCEL_COMBAT` | S>C | none: the server ended *our* combat (see below) |
 
 One handler serves all of them: **`FUN_00756800`**, whose assert strings name the file
 (`.\\UnitCombat_C.cpp`). It switches on the opcode:
@@ -183,9 +183,24 @@ No packet carries an animation, so both sides animate a swinging unit from its o
   takes the best one the model has - 2H, else 1H, else unarmed. Kobold.m2, for instance, has
   Attack1H but no Attack2H, and playing 18 there would have fallen back to standing still.
 
+## SMSG_CANCEL_COMBAT
+
+An empty packet. AzerothCore sends it from `Unit::CombatStop` (after its own `SMSG_ATTACKSTOP` when the
+player was swinging), from some auras and when an attacker loses its target. The client has its own
+handler, `0x006E2210` (registered by `0x006E83B0`): it ignores the payload, looks up the **active
+player** and calls `0x006E1660` on it, which
+
+1. if the player still has an attack target (`unit+0xA20/0xA24`, test `0x0071AF90`) or a swing
+   timer (`unit+0xA28`), sends `CMSG_ATTACKSTOP` itself (`0x007559E0`, which also sets `unit+0xA2C`,
+   "stop asked for") and cancels the pending on-next-swing spells (`0x00806480`: Attributes `0x404`);
+2. clears the auto-repeat spell (Auto Shot, Shoot) and some per-player flags, and fires the
+   tutorial/UI events for leaving combat.
+
+The target itself is cleared by the `SMSG_ATTACKSTOP` that answers. `Session::onCancelCombat` does
+step 1's attack stop; we have no on-next-swing or auto-repeat spells yet.
+
 ## Not done
 
-- `SMSG_CANCEL_COMBAT` (the target left combat, e.g. ran out of range) is not handled.
 - Sheathing, ranged attacks and the off-hand swing (`hitInfo & 0x4`) are T-0076/T-0078.
 - Spells are T-0126; they use `meleeSpellId` and much more of this packet.
 - Our own death is T-0075: the HUD already says "Dead", but the character keeps playing.
