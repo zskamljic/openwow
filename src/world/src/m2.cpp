@@ -324,6 +324,10 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
     std::ranges::stable_sort(model.batches, {}, &Model::Batch::pass);
 }
 
+bool M2Renderer::hasModel(const std::string& path) const {
+    return m_models.contains(core::toLowerAscii(formats::m2Path(path)));
+}
+
 M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
     const auto key = core::toLowerAscii(formats::m2Path(path));
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();

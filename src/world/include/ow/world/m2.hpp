@@ -114,6 +114,8 @@ public:
     std::size_t instanceCount() const { return m_instances.size(); }
     std::size_t particleCount() const { return m_particles ? m_particles->particleCount() : 0; }
     std::size_t modelCount() const { return m_models.size(); }
+    // Whether `path` was loaded already (or failed, which is not retried): placing it reads nothing.
+    bool hasModel(const std::string& path) const;
 
 private:
     struct Model;

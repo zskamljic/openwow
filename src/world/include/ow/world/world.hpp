@@ -153,8 +153,13 @@ public:
     // setUnitTransform, or one hung on a unit's M2 attachment point (20 head, 21/22 the spell hands,
     // ...). Both are units for everything else - animation, removal - and an attached one goes when
     // its parent does. 0 when the model fails, or the parent's model has no such point.
+    // Both read the model's files on the spot unless modelReady() said true for it before.
     std::uint32_t addModel(const std::string& model);
     std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model);
+    // True when `model` can be placed without waiting on the archives: it is loaded (or failed), or
+    // a worker thread has read its files. Otherwise starts that read and returns false; ask again
+    // on a later frame.
+    bool modelReady(const std::string& model);
 
     // Height of the ground (terrain or WMO floor) under world (x, y): the highest surface at most
     // `stepUp` yards above `position.z`. nullopt where nothing is loaded below.
@@ -180,6 +185,7 @@ private:
           vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
           std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s);
     struct Streamer;
+    struct ModelLoader;
     struct ChunkHeights {
         std::array<float, 3> position;
         std::array<float, formats::kChunkVertices> heights;
@@ -218,6 +224,7 @@ private:
     double m_streamDistance = formats::kTileSize;
     std::map<int, TileState> m_tiles;                           // loaded, by tileKey
     std::unordered_map<std::uint32_t, int> m_wmoRefs, m_m2Refs; // tiles listing each placement
+    std::unique_ptr<ModelLoader> m_modelLoader;                 // modelReady's reads; never null
     std::unique_ptr<Streamer> m_streamer;                       // declared last: its thread stops first
 };
 

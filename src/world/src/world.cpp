@@ -46,6 +46,20 @@ std::optional<std::string> testForcedFailure(std::string_view stage) {
     if (wanted == nullptr || *wanted == '\0' || std::string_view(wanted) != stage) return std::nullopt;
     return std::format("forced failure at '{}' (OW_FORCE_WORLD_FAILURE)", stage);
 }
+
+// Reads an M2, its first skin and its textures into the file system's prefetch cache, so the main
+// thread only parses and uploads them. `once(path)` is false for a path already read. Loader threads.
+template <class Once> void prefetchM2(const vfs::FileSystem& fs, const std::string& modelPath, Once&& once) {
+    const auto path = formats::m2Path(modelPath);
+    if (!once(path)) return;
+    auto bytes = fs.read(path);
+    if (!bytes) return;
+    if (auto model = formats::parseM2(*bytes))
+        for (const auto& t : model->textures)
+            if (once(t.filename)) fs.prefetch(t.filename);
+    fs.keep(path, std::move(*bytes));
+    fs.prefetch(formats::m2SkinPath(path, 0));
+}
 } // namespace
 
 // --- FrameUniforms ------------------------------------------------------------------
@@ -114,7 +128,7 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
              vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
              std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s)
     : m_device(device), m_fs(fs), m_textures(std::move(textures)), m_uniforms(std::move(uniforms)),
-      m_m2s(std::move(m2s)) {
+      m_m2s(std::move(m2s)), m_modelLoader(std::make_unique<ModelLoader>(fs)) {
     if (auto lights = LightSystem::load(db))
         m_lights = std::make_unique<LightSystem>(std::move(*lights));
     else
@@ -140,6 +154,7 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
 
 World::~World() {
     m_streamer.reset();
+    m_modelLoader.reset();
     m_device.device().waitIdle(); // lint: allow(wait-idle) teardown: one wait for every renderer below
     m_device.destroyRetired();    // retired tiles hold descriptor sets from the renderers' pools
     m_liquids.reset();
@@ -217,17 +232,7 @@ private:
         const auto once = [&](const std::string& path) {
             return !path.empty() && m_seen.insert(core::toLowerAscii(path)).second;
         };
-        const auto m2 = [&](const std::string& modelPath) {
-            const auto path = formats::m2Path(modelPath);
-            if (!once(path)) return;
-            auto bytes = m_fs.read(path);
-            if (!bytes) return;
-            if (auto model = formats::parseM2(*bytes))
-                for (const auto& t : model->textures)
-                    if (once(t.filename)) m_fs.prefetch(t.filename);
-            m_fs.keep(path, std::move(*bytes));
-            m_fs.prefetch(formats::m2SkinPath(path, 0));
-        };
+        const auto m2 = [&](const std::string& modelPath) { prefetchM2(m_fs, modelPath, once); };
         for (const auto& t : adt.textures)
             if (once(t)) m_fs.prefetch(t);
         for (const auto& p : adt.wmos) {
@@ -257,6 +262,52 @@ private:
     std::condition_variable_any m_wake;
     std::deque<std::pair<int, int>> m_requests;
     std::deque<Result> m_done;
+    std::jthread m_thread; // last: started after everything it uses, stopped and joined first
+};
+
+// Reads the models placed one at a time (spell effects) on a worker thread, as the Streamer does a
+// tile's (T-0156): the main thread then only parses and uploads them, and the first cast of a spell
+// does not wait on the archives.
+struct World::ModelLoader {
+    explicit ModelLoader(const vfs::FileSystem& fs) : m_fs(fs), m_thread([this](std::stop_token stop) { run(stop); }) {}
+
+    // True once the files of `key` (a lower-cased .m2 path) have been read; asks for them the first time.
+    bool ready(const std::string& key) {
+        {
+            std::scoped_lock lock(m_mutex);
+            if (m_done.contains(key)) return true;
+            if (!m_asked.insert(key).second) return false;
+            m_requests.push_back(key);
+        }
+        m_wake.notify_one();
+        return false;
+    }
+
+private:
+    void run(std::stop_token stop) {
+        const auto once = [&](const std::string& path) {
+            return !path.empty() && m_seen.insert(core::toLowerAscii(path)).second;
+        };
+        while (true) {
+            std::string key;
+            {
+                std::unique_lock lock(m_mutex);
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) return;
+                key = std::move(m_requests.front());
+                m_requests.pop_front();
+            }
+            prefetchM2(m_fs, key, once);
+            std::scoped_lock lock(m_mutex);
+            m_done.insert(std::move(key));
+        }
+    }
+
+    std::unordered_set<std::string> m_seen; // worker thread only
+    const vfs::FileSystem& m_fs;
+    std::mutex m_mutex;
+    std::condition_variable_any m_wake;
+    std::deque<std::string> m_requests;
+    std::unordered_set<std::string> m_asked, m_done;
     std::jthread m_thread; // last: started after everything it uses, stopped and joined first
 };
 
@@ -317,6 +368,10 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
     }
     uploader.flush();
     return id;
+}
+
+bool World::modelReady(const std::string& model) {
+    return m_m2s->hasModel(model) || m_modelLoader->ready(core::toLowerAscii(formats::m2Path(model)));
 }
 
 std::uint32_t World::addModel(const std::string& model) {

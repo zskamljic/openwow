@@ -60,6 +60,15 @@ spell has no missile). An effect that is not held by a state is removed after it
 (0.5..3 s). The animations go through the presenter (other units) and the player controller (us)
 while the unit stands; moving and swinging win.
 
+**Effect models load off the main thread** (T-0156). `World::modelReady` has the world's model loader
+thread read an M2, its skin and its textures into the file system's prefetch cache, the way the tile
+streamer reads a tile's; placing the model then only parses and uploads it. A kit whose models are not
+read yet waits (its animation starts at once) and is placed on the first frame they are: a precast for
+as long as its cast lasts, anything else for at most 1 s, after which it is dropped (a missile that
+waits that long is skipped and its impact plays). `SMSG_SPELL_START` asks for all of the spell's kits
+and its missile, so a cast-time spell has them read before it goes off. Live with Fireball: the first
+precast waited 161 ms, the first cast/impact kit 33 ms, later casts not at all.
+
 Not done yet: sounds (`SoundID`, `MissileSound`), camera shakes, the character procs (glows and
 colour changes, `CharProc`/`CharParam*`), the weapon effects, state/channel/area kits, missile
 arcs (`SpellMissile`/`SpellMissileMotion`), the missile's start at the hand bones (ours starts at

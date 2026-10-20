@@ -68,10 +68,22 @@ private:
     const Kit* kit(std::uint32_t kitId);
     std::string effectModel(std::uint32_t effectNameId) const;
 
-    // Hangs `kit`'s models on `guid` and starts its animation; the models stay until `until` (0:
-    // until the state that started them ends - the precast, which endPrecast() takes away).
+    // Whether every model of `kit` can be placed without waiting on the archives (World::modelReady);
+    // asks for the ones that can't.
+    bool ready(const Kit& kit, world::World& world);
+    // Asks for the models of all of a spell's kits and its missile, so they are read while it casts.
+    void warm(const Visual& visual, world::World& world);
+    // Starts `kit`'s animation on `guid`, and its models now or, while their files are being read,
+    // on the first update() that finds them ready (m_waiting). `held`: a precast's, kept in m_precast.
+    void startKit(const Kit& kit, std::uint64_t guid, world::World& world, const UnitOf& unitOf, std::uint32_t now,
+                  bool held);
+    // Hangs `kit`'s models on `guid`; they stay for their animation's length, or (`held`) until the
+    // precast that started them ends: endPrecast() takes the returned ids away.
     std::vector<std::uint32_t> playKit(const Kit& kit, std::uint64_t guid, world::World& world, const UnitOf& unitOf,
                                        std::uint32_t now, bool held);
+    // Sends the spell's missile from the caster's chest at `target`; false when it can't be placed.
+    bool launchMissile(const Visual& visual, std::uint32_t spellId, std::uint64_t caster, std::uint64_t target,
+                       world::World& world, const UnitOf& unitOf, std::uint32_t now);
     void endPrecast(std::uint64_t caster, world::World& world);
     void impact(std::uint32_t spellId, std::uint64_t target, world::World& world, const UnitOf& unitOf,
                 std::uint32_t now);
@@ -103,6 +115,21 @@ private:
         std::uint32_t last = 0;
     };
     std::vector<Missile> m_missiles;
+    // Kits and missiles whose models' files are still being read. Kit pointers point into m_kits,
+    // whose nodes never move.
+    struct Waiting {
+        const Kit* kit = nullptr;
+        std::uint64_t guid = 0;
+        std::uint32_t since = 0;
+        bool held = false;
+    };
+    std::vector<Waiting> m_waiting;
+    struct WaitingMissile {
+        std::uint32_t spellId = 0;
+        std::uint64_t caster = 0, target = 0;
+        std::uint32_t since = 0;
+    };
+    std::vector<WaitingMissile> m_waitingMissiles;
 };
 
 } // namespace ow::app
