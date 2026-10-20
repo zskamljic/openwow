@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <utility>
 
 namespace ow::world {
@@ -44,17 +43,14 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
         copy.heights = l.heights; // format 2 has no heights: the surface is flat at minHeight
         liquids.push_back(std::move(copy));
     }
-    if (!liquids.empty()) {
-        // One line per tile with water, so a log says where the water is when the client is loaded.
-        float low = std::numeric_limits<float>::max(), high = std::numeric_limits<float>::lowest();
-        for (const auto& l : liquids) {
-            const auto [lo, hi] = l.heights.empty()
-                                      ? std::pair{l.minHeight, l.minHeight}
-                                      : std::pair{std::ranges::min(l.heights), std::ranges::max(l.heights)};
-            low = std::min(low, lo);
-            high = std::max(high, hi);
-        }
-        log::debug("liquid: tile {},{}: {} instances, heights {:.1f}..{:.1f}", tx, ty, liquids.size(), low, high);
+    // One line per MH2O instance, with the chunk it is in: docs/TESTING.md finds the water to walk into
+    // from these (the chunk nearest the character is where to face).
+    for (const auto& l : liquids) {
+        const auto [low, high] = l.heights.empty()
+                                     ? std::pair{l.minHeight, l.minHeight}
+                                     : std::pair{std::ranges::min(l.heights), std::ranges::max(l.heights)};
+        log::debug("liquid: tile {},{} instance type {} at chunk ({:.0f}, {:.0f}), heights {:.1f}..{:.1f}", tx, ty,
+                   l.type, l.chunkOrigin.x, l.chunkOrigin.y, low, high);
     }
     if (liquids.empty())
         m_tiles.erase(tileKey(tx, ty));

@@ -72,7 +72,7 @@ struct MoveState {
 // player.cpp are our values, not the client's (docs/protocol/movement.md).
 enum class SwimState {
     Land,    // no liquid under us
-    Wade,    // liquid under the feet, shallow enough to walk in it
+    Wade,    // the surface above the feet, shallow enough to walk in it
     Surface, // swimming, at the surface: SwimIdle, bobbing
     Under    // swimming, below the surface
 };

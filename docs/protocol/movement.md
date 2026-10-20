@@ -148,8 +148,8 @@ answer:
 
 | State | When |
 |---|---|
-| `Land` | no liquid under the feet |
-| `Wade` | liquid under the feet, the surface less than 1.9 yards above them (slower the deeper it is) |
+| `Land` | no liquid, or the surface below the feet (a bridge over a lake) |
+| `Wade` | the surface above the feet, but less than 1.9 yards above them (slower the deeper it is) |
 | `Surface` | deeper: swimming, the body held `kSwimDepth` 1.6 yards below the surface so the head is out, plus a small bob |
 | `Under` | swimming deeper (Space rises 3 y/s, the crouch key sinks 5 y/s) |
 

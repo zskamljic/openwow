@@ -534,6 +534,12 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK_FALSE(player.swimming());
     CHECK_FALSE(player.liquidHeight());
 
+    // Water far below us (a bridge over a lake): still on land, though the surface is known.
+    surface = -10.0f;
+    player.update(0.016f, {}, collide);
+    CHECK(player.swimState() == SwimState::Land);
+    CHECK(player.liquidHeight() == -10.0f);
+
     // A puddle 1.0 above our feet: we wade, we do not swim, and MoveState says so.
     surface = 1.0f;
     player.update(0.016f, {}, collide);

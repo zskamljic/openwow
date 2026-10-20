@@ -179,7 +179,8 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
         return 1.0f;
     }
 
-    m_swim = m_liquidHeight ? SwimState::Wade : SwimState::Land;
+    // Liquid somewhere under us is not wading: on a bridge 15 yards above a lake we are on land.
+    m_swim = m_liquidHeight && depth > 0.0f ? SwimState::Wade : SwimState::Land;
     m_swimBob = 0.0f;
     m_move.swimming = m_move.swimBackward = false;
     m_move.rising = m_move.sinking = m_move.pitchUp = m_move.pitchDown = false;
