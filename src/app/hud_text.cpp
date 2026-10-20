@@ -4,7 +4,9 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 
+#include <algorithm>
 #include <format>
+#include <iterator>
 
 namespace ow::app {
 namespace {
@@ -25,6 +27,9 @@ constexpr vec4 kErrorWord{1.0f, 0.4f, 0.4f, 1.0f};
 constexpr vec4 kOurs{1.0f, 1.0f, 1.0f, 1.0f};
 constexpr vec4 kWhisper{0.75f, 0.6f, 1.0f, 1.0f};
 constexpr vec4 kChannel{0.65f, 0.9f, 0.65f, 1.0f};
+// MirrorTimer.lua's MirrorTimerColors, by type.
+constexpr vec4 kMirrorTimerColors[] = {{1.0f, 0.9f, 0.0f, 1.0f}, {0.0f, 0.5f, 1.0f, 1.0f}, {1.0f, 0.7f, 0.0f, 1.0f}};
+static_assert(std::size(kMirrorTimerColors) == net::kMirrorTimerTypes);
 
 } // namespace
 
@@ -120,6 +125,35 @@ std::string_view levelText(std::uint32_t level, std::uint32_t rank, UnitTextBuff
 std::string_view healthText(const object::Object& o, UnitTextBuffer& buf) {
     if (object::isDead(o)) return "Dead";
     return core::formatTo(buf, "{} / {}", o.u32(uf::UNIT_FIELD_HEALTH), o.u32(uf::UNIT_FIELD_MAXHEALTH));
+}
+
+// orig: the type switch in NetClient_HandleMirrorTimer @ 0x00519A50 (and 0x005199A0, 0x00513EA0)
+std::string_view mirrorTimerName(std::uint32_t type) {
+    switch (static_cast<net::MirrorTimerType>(type)) {
+    case net::MirrorTimerType::Exhaustion: return "EXHAUSTION";
+    case net::MirrorTimerType::Breath: return "BREATH";
+    case net::MirrorTimerType::FeignDeath: return "FEIGNDEATH";
+    }
+    return "UNKNOWN";
+}
+
+std::string_view mirrorTimerLabelKey(std::uint32_t type) {
+    switch (static_cast<net::MirrorTimerType>(type)) {
+    case net::MirrorTimerType::Exhaustion: return "EXHAUSTION_LABEL";
+    case net::MirrorTimerType::Breath: return "BREATH_LABEL";
+    case net::MirrorTimerType::FeignDeath: return "FEIGNDEATH_LABEL";
+    }
+    return "UNKNOWN_LABEL";
+}
+
+vec4 mirrorTimerColor(std::uint32_t type) {
+    return type < std::size(kMirrorTimerColors) ? kMirrorTimerColors[type] : kMirrorTimerColors[2];
+}
+
+float mirrorTimerFill(const client::MirrorTimer& timer, std::uint32_t now) {
+    if (timer.max == 0) return 0.0f;
+    const auto value = std::clamp<std::int64_t>(timer.progressAt(now), 0, timer.max);
+    return static_cast<float>(value) / static_cast<float>(timer.max);
 }
 
 } // namespace ow::app

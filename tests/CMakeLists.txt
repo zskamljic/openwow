@@ -19,6 +19,7 @@ add_executable(ow_tests
     cvar_test.cpp
     dbc_test.cpp
     death_test.cpp
+    mirror_timer_test.cpp
     detail_test.cpp
     equipment_test.cpp
     file_test.cpp

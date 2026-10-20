@@ -274,6 +274,9 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
             t.emplace(op, &Session::onSwingError);
         t.emplace(SMSG_CANCEL_COMBAT, &Session::onCancelCombat);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
+        t.emplace(SMSG_START_MIRROR_TIMER, &Session::onStartMirrorTimer);
+        t.emplace(SMSG_PAUSE_MIRROR_TIMER, &Session::onPauseMirrorTimer);
+        t.emplace(SMSG_STOP_MIRROR_TIMER, &Session::onStopMirrorTimer);
         // The spell packets SpellState takes as they are: parse, then hand over.
         t.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
         t.emplace(SMSG_ACTION_BUTTONS, &Session::onSpellPacket<net::parseActionButtons, &SpellState::actionButtons>);
@@ -355,6 +358,8 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     m_spells.forget(destroyed->guid);
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(destroyed->guid);
+    // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
+    if (destroyed->guid == playerGuid()) m_mirrorTimers = {};
 }
 
 const net::PlayerName* Session::playerName(std::uint64_t guid) {
@@ -422,6 +427,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_teleport = tp;
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
+    m_mirrorTimers = {}; // our player object goes too, and with it the timers (see onDestroyObject)
 }
 
 void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t t) {
@@ -780,6 +786,45 @@ void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
     log::debug("session: {} ({:#x}) wants to resurrect us{}",
                request->resurrectorName.empty() ? "someone" : request->resurrectorName, request->resurrector,
                request->resurrectionSickness ? " (sickness)" : "");
+}
+
+// orig: NetClient_HandleMirrorTimer @ 0x00519A50. The client keeps only types 0..2 and ignores the
+// rest after logging them; the tutorial it triggers for the first fatigue/breath bar is not ours.
+void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
+    const auto start = net::parseStartMirrorTimer(p.payload);
+    if (!start) return parseError(p, "start mirror timer", start.error());
+    log::debug("session: mirror timer {} started at {}/{} ms, scale {}{}", start->type, start->value, start->max,
+               start->scale, start->paused ? " (paused)" : "");
+    if (start->type >= m_mirrorTimers.size()) return;
+    m_mirrorTimers[start->type] = MirrorTimer{.value = start->value,
+                                              .max = start->max,
+                                              .scale = start->scale,
+                                              .paused = start->paused != 0,
+                                              .spellId = start->spellId,
+                                              .startedAt = t};
+}
+
+// The client hands a pause to the UI only; its MirrorTimerFrame then stops moving the bar, which
+// MirrorTimer::progressAt does by holding the value reached now.
+void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
+    const auto pause = net::parsePauseMirrorTimer(p.payload);
+    if (!pause) return parseError(p, "pause mirror timer", pause.error());
+    log::debug("session: mirror timer {} {}", pause->type, pause->paused ? "paused" : "resumed");
+    if (pause->type >= m_mirrorTimers.size() || !m_mirrorTimers[pause->type]) return;
+    auto& timer = *m_mirrorTimers[pause->type];
+    const bool paused = pause->paused != 0;
+    if (paused == timer.paused) return;
+    // Rebase on the value now, so it holds there (pausing) or runs on from there (resuming).
+    timer.value = static_cast<std::uint32_t>(std::clamp<std::int64_t>(timer.progressAt(t), 0, timer.max));
+    timer.startedAt = t;
+    timer.paused = paused;
+}
+
+void Session::onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t) {
+    const auto type = net::parseStopMirrorTimer(p.payload);
+    if (!type) return parseError(p, "stop mirror timer", type.error());
+    log::debug("session: mirror timer {} stopped", *type);
+    if (*type < m_mirrorTimers.size()) m_mirrorTimers[*type].reset();
 }
 
 std::optional<net::ResurrectRequest> Session::takeResurrectRequest() {

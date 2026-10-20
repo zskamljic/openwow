@@ -55,6 +55,9 @@ constexpr float kChatW = 420;          // the chat box's width; the action bar k
 constexpr float kClickSlop = 4.0f;     // pixels a press may move and still be a click, not a drag
 constexpr std::uint32_t kPickMs = 100; // how stale the mouse-over may get while the mouse is still
 constexpr int kRingSegments = 40;
+// MirrorTimer.xml: 206x26 frames under the top edge from 96 px down, a 195x13 bar on half-black.
+constexpr float kMirrorTop = 96, kMirrorFrameH = 26, kMirrorBarW = 195, kMirrorBarH = 13;
+constexpr vec4 kMirrorBack{0.0f, 0.0f, 0.0f, 0.5f};
 // How long a damage number stays up, how far it rises (pixels) and the fade at the end.
 constexpr std::uint32_t kFloatMs = 1400;
 constexpr float kFloatRise = 46.0f, kFadeStartMs = 700.0f;
@@ -755,6 +758,7 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
                                kMargin + kFrameH + 4, kFrameW);
     }
     drawLifeState(session);
+    drawMirrorTimers(session);
     drawChat(session);
     m_spellBar->draw(*m_draw, m_body, *m_icons, session, m_width, m_height, kMargin + kChatW + kMargin);
     m_draw->end();
@@ -814,6 +818,40 @@ void Hud::drawLifeState(const client::Session& session) {
     for (const auto& line : lines) {
         shadowed(m_body, kMargin, y, line, kDead);
         y += m_body.lineHeight() + 2.0f;
+    }
+}
+
+// orig: MirrorTimer.lua's MirrorTimer_Show / MirrorTimerFrame_OnUpdate over the session's timers
+// (NetClient_HandleMirrorTimer @ 0x00519A50). The label is the timer's spell when it names one,
+// else GlobalStrings' BREATH_LABEL etc. (0x005199A0).
+void Hud::drawMirrorTimers(const client::Session& session) {
+    const auto& timers = session.mirrorTimers();
+    for (auto& bar : m_mirrorBars)
+        if (bar.type && !timers[*bar.type]) bar.type.reset(); // MIRROR_TIMER_STOP hides the frame
+    for (std::uint32_t type = 0; type < timers.size(); ++type) {
+        if (!timers[type]) continue;
+        auto it = std::ranges::find(m_mirrorBars, std::optional{type}, &MirrorBar::type);
+        if (it == m_mirrorBars.end())
+            it = std::ranges::find(m_mirrorBars, std::optional<std::uint32_t>{}, &MirrorBar::type);
+        if (it->type == type && it->spellId == timers[type]->spellId && !it->label.empty()) continue;
+        it->type = type;
+        it->spellId = timers[type]->spellId;
+        const auto* spell = it->spellId ? m_spellBar->book().find(it->spellId) : nullptr;
+        it->label = spell ? spell->name : m_spellBar->book().text(mirrorTimerLabelKey(type));
+    }
+    const auto now = session.now();
+    float y = kMirrorTop;
+    for (const auto& bar : m_mirrorBars) {
+        if (bar.type) {
+            const ui::Rect back{(m_width - kMirrorBarW) * 0.5f, y + 2.0f, kMirrorBarW, kMirrorBarH};
+            m_draw->rect(back, kMirrorBack);
+            const float fill = mirrorTimerFill(*timers[*bar.type], now);
+            m_draw->rect({back.x, back.y, back.w * fill, back.h}, mirrorTimerColor(*bar.type));
+            m_draw->border(back, 1.0f, kBorder);
+            shadowed(m_body, back.x + (back.w - m_body.width(bar.label)) * 0.5f,
+                     back.y + (back.h - m_body.lineHeight()) * 0.5f, bar.label, kText);
+        }
+        y += kMirrorFrameH; // the frames are anchored one under the other, shown or not
     }
 }
 

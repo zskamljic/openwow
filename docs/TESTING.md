@@ -218,8 +218,8 @@ The status line names the state and the heights, so a capture's log is enough:
 (`animation 42` is `Swim`; on the bed z equals `terrain at`). `characters.position_z` after logout
 says the same from the server's side.
 
-Two traps: **the server drowns a character** that stays under for about a minute (our client has no
-breath bar yet), and **a FIFO swapchain drops to 1 fps** when the window is covered or the screen
+Two traps: **the server drowns a character** that stays under for about a minute (the breath bar at
+the top shows how long is left; `-v` logs `session: mirror timer 1 started at ...`), and **a FIFO swapchain drops to 1 fps** when the window is covered or the screen
 blanks, which freezes an unattended run - pass `--novsync`, but then `--frames` goes by at ~200 fps
 (1100 frames is 8 s).
 

@@ -102,6 +102,31 @@ TEST_CASE("hud: unit frame numbers") {
     CHECK_FALSE(powerShown(rabbit));
 }
 
+// The client extrapolates from the start packet (Script_GetMirrorTimerProgress 0x00517AA0); the bar
+// clamps, and a paused timer holds still (MirrorTimerFrame_OnUpdate).
+TEST_CASE("hud: mirror timers run from their start, clamp and hold while paused") {
+    using ow::client::MirrorTimer;
+    const MirrorTimer breath{.value = 60000, .max = 60000, .scale = -1, .startedAt = 1000};
+    CHECK(breath.progressAt(1000) == 60000);
+    CHECK(breath.progressAt(31000) == 30000);
+    CHECK(mirrorTimerFill(breath, 31000) == doctest::Approx(0.5f));
+    CHECK(breath.progressAt(91000) == -30000);     // the client does not clamp ...
+    CHECK(mirrorTimerFill(breath, 91000) == 0.0f); // ... the status bar does
+
+    const MirrorTimer refill{.value = 30000, .max = 60000, .scale = 10, .startedAt = 0};
+    CHECK(mirrorTimerFill(refill, 1500) == doctest::Approx(0.75f));
+    CHECK(mirrorTimerFill(refill, 9000) == 1.0f);
+
+    MirrorTimer paused = breath;
+    paused.paused = true;
+    CHECK(paused.progressAt(31000) == 60000);
+
+    CHECK(mirrorTimerName(1) == "BREATH");
+    CHECK(mirrorTimerName(7) == "UNKNOWN");
+    CHECK(mirrorTimerLabelKey(0) == "EXHAUSTION_LABEL");
+    CHECK(mirrorTimerColor(1).b == 1.0f);
+}
+
 TEST_CASE("hud: the unattended run fires each key once, --cast-every again and again") {
     Options o;
     o.tabAfter = 2.0f;

@@ -76,4 +76,14 @@ using UnitTextBuffer = core::FormatBuffer<32>;
 // "Dead", or "current / max".
 [[nodiscard]] std::string_view healthText(const object::Object& o, UnitTextBuffer& buf);
 
+// The mirror timer bars (breath, fatigue, feign death; MirrorTimer.lua). The name the UI gets for a
+// net::MirrorTimerType ("BREATH", ...; "UNKNOWN" past feign death, as 0x00519A50 says).
+[[nodiscard]] std::string_view mirrorTimerName(std::uint32_t type);
+// The GlobalStrings key of the bar's label when the timer names no spell (0x005199A0: "%s_LABEL").
+[[nodiscard]] std::string_view mirrorTimerLabelKey(std::uint32_t type);
+// MirrorTimerColors: fatigue yellow, breath blue, feign death orange.
+[[nodiscard]] glm::vec4 mirrorTimerColor(std::uint32_t type);
+// How full the bar is, 0..1: the value now over the maximum, clamped as the status bar does.
+[[nodiscard]] float mirrorTimerFill(const client::MirrorTimer& timer, std::uint32_t now);
+
 } // namespace ow::app

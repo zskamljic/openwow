@@ -18,6 +18,7 @@
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
+#include "ow/net/mirror_timer.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/world_session.hpp"
@@ -80,6 +81,24 @@ struct CombatEvent {
 // What every unit is attacking, from SMSG_ATTACKSTART/STOP. The unit swings on its own clock, so
 // this is what the presenter needs to animate it; flat_map because it is read every frame.
 using AttackTargets = std::flat_map<std::uint64_t, std::uint64_t>;
+
+// A mirror timer (breath, fatigue, feign death) as the client keeps it: what the start packet said
+// and when it arrived (the slot at 0x00BD0B80 + 28 * type, docs/protocol/mirror-timer.md).
+struct MirrorTimer {
+    std::uint32_t value = 0, max = 0; // ms, as of `startedAt`
+    std::int32_t scale = 0;           // change per ms: -1 running out, > 0 refilling
+    bool paused = false;
+    std::uint32_t spellId = 0;   // names the bar when set (feign death), else the type's label
+    std::uint32_t startedAt = 0; // the client clock
+    // The value now, in ms. orig: Script_GetMirrorTimerProgress @ 0x00517AA0 - value + scale *
+    // elapsed, not clamped (the status bar clamps). A paused timer holds the value it paused at, as
+    // MirrorTimerFrame's OnUpdate stops reading while paused.
+    std::int64_t progressAt(std::uint32_t now) const {
+        if (paused) return value;
+        return value + std::int64_t{scale} * static_cast<std::int32_t>(now - startedAt);
+    }
+};
+using MirrorTimers = std::array<std::optional<MirrorTimer>, net::kMirrorTimerTypes>;
 
 class Logon;
 
@@ -223,6 +242,8 @@ public:
     std::vector<ChatLine> takeChatLines();
     // The names of the channels we are in, by the server's own notices (joined/left).
     std::vector<std::string> joinedChannels() const { return m_channels; }
+    // The breath, fatigue and feign-death timers the server is running on us, by net::MirrorTimerType.
+    const MirrorTimers& mirrorTimers() const { return m_mirrorTimers; }
     // What `attacker` is attacking, or 0.
     std::uint64_t attackTargetOf(std::uint64_t attacker) const {
         const auto it = m_attacks.find(attacker);
@@ -285,6 +306,9 @@ private:
     void onSpellDamage(const net::WorldPacket& p, std::uint32_t now);
     void onPeriodicLog(const net::WorldPacket& p, std::uint32_t now);
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
+    void onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
+    void onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
+    void onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onNotification(const net::WorldPacket& p, std::uint32_t now);
@@ -338,6 +362,7 @@ private:
     std::vector<LifeEvent> m_lifeEvents;
     std::optional<net::ResurrectRequest> m_resurrectRequest;
     std::uint64_t m_corpseGuid = 0;
+    MirrorTimers m_mirrorTimers;
     bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
 
     // Network thread -> main thread.

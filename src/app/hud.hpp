@@ -22,6 +22,7 @@
 #include "ow/ui/text_field.hpp"
 #include "ow/world/camera.hpp"
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -137,6 +138,8 @@ private:
 
     // Our own life: "You are dead", the release prompt and a healer's offer.
     void drawLifeState(const client::Session& session);
+    // The breath/fatigue/feign-death bars at the top (MirrorTimer1..3).
+    void drawMirrorTimers(const client::Session& session);
     // The chat box: the last lines and the edit line.
     void drawChat(client::Session& session);
 
@@ -215,6 +218,14 @@ private:
     bool m_releaseSpirit = false, m_acceptResurrect = false, m_declineResurrect = false;
     bool m_releasePressed = false; // we asked the server to release our spirit
     std::optional<net::ResurrectRequest> m_resurrectRequest;
+    // The three mirror timer frames: which timer each shows and its label, built when the timer
+    // takes the frame (MirrorTimer_Show gives a new timer the first frame that is free).
+    struct MirrorBar {
+        std::optional<std::uint32_t> type;
+        std::uint32_t spellId = 0;
+        std::string label;
+    };
+    std::array<MirrorBar, net::kMirrorTimerTypes> m_mirrorBars;
 };
 
 } // namespace ow::app
