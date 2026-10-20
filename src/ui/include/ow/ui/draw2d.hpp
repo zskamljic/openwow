@@ -6,7 +6,7 @@
 // layout: docs/re/ui.md, T-0114) will grow from here.
 //
 //   auto draw = Draw2d::create(gpu.device(), gpu.colorFormat());
-//   auto font = draw->addFont(ttf, 16.0f);          // FreeType, into the shared atlas
+//   auto font = draw->addFont(ttf, 16.0f);          // FreeType, into the shared atlas (GlyphAtlas)
 //   draw->build(gpu.device());                      // uploads the atlas once
 //   ...
 //   auto icon = draw->addImage(std::move(gpuImage));   // any time; its upload flushed before end()
@@ -19,6 +19,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <flat_map>
 #include <memory>
 #include <span>
 #include <string>
@@ -40,8 +41,8 @@ struct Rect {
     [[nodiscard]] bool contains(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
-// One rasterised size of a font. The glyph bitmaps live in the Draw2d's shared atlas, so a Font is
-// a plain value (metrics plus where each glyph is) and is cheap to copy or store.
+// One rasterised size of a font. The glyph bitmaps live in a GlyphAtlas (the Draw2d's), so a Font
+// is metrics plus where each glyph is.
 class Font {
 public:
     [[nodiscard]] float pixelSize() const { return m_pixelSize; }
@@ -49,21 +50,49 @@ public:
     [[nodiscard]] float lineHeight() const { return m_lineHeight; }
     // Pixels from the top of a line to its baseline.
     [[nodiscard]] float ascent() const { return m_ascent; }
-    // The width of `text` on one line. Bytes without a glyph (including UTF-8 continuation bytes)
-    // contribute nothing.
+    // The width of `text` (UTF-8) on one line. Code points the font has no glyph for add nothing.
     [[nodiscard]] float width(std::string_view text, float scale = 1.0f) const;
+    // Whether the font has `c` (a space counts: it has an advance).
+    [[nodiscard]] bool has(char32_t c) const;
 
 private:
     friend class Draw2d;
+    friend class GlyphAtlas;
     // A glyph's quad in pixels relative to the pen (the pen is on the baseline) and its rect in the
-    // atlas in texels. w == 0 means "no glyph" (space and control codes).
+    // atlas in texels. w == 0 means nothing to draw (a space).
     struct Glyph {
         float x = 0, y = 0, w = 0, h = 0;
         float u = 0, v = 0, uw = 0, vh = 0;
         float advance = 0;
     };
-    std::array<Glyph, 128> m_glyphs{}; // ASCII, indexed by the byte
+    // The glyph for `c`, null when the font has none.
+    [[nodiscard]] const Glyph* glyph(char32_t c) const;
+    std::array<Glyph, 128> m_ascii{};       // indexed by the byte; advance 0 = none
+    std::flat_map<char32_t, Glyph> m_other; // everything past ASCII the font maps
     float m_pixelSize = 0, m_ascent = 0, m_lineHeight = 0;
+};
+
+// The CPU side of Draw2d's glyph atlas: FreeType renders fonts into one R8 image, packed shelf by
+// shelf, with an opaque texel at (0,0) for solid rects. Apart from Draw2d so it is testable
+// without a GPU.
+class GlyphAtlas {
+public:
+    static constexpr std::uint32_t kSize = 1024; // texels a side: the glue's 16 and 34 px fonts fit
+
+    GlyphAtlas();
+    // Rasterises every character `ttf` maps from U+0020 on (FRIZQT__.TTF: Latin-1 and a few
+    // hundred more) at `pixelSize`.
+    std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize);
+    [[nodiscard]] std::span<const std::uint8_t> pixels() const { return m_pixels; }
+    // The texel solid rects sample, in uv.
+    [[nodiscard]] static glm::vec2 solidUv() { return glm::vec2(0.5f / static_cast<float>(kSize)); }
+
+private:
+    // Places one glyph's bitmap; false when it no longer fits.
+    bool pack(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY);
+
+    std::vector<std::uint8_t> m_pixels;
+    std::uint32_t m_penX = 1, m_penY = 0, m_rowHeight = 1; // past the solid texel
 };
 
 // An image added to a Draw2d (addImage); 0 is none.
@@ -131,8 +160,6 @@ private:
     };
 
     static std::uint32_t pack(glm::vec4 color);
-    // Places one glyph's bitmap in the atlas; false when it no longer fits.
-    bool packGlyph(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY);
     // Starts a new batch when the next quads sample another texture than the last ones.
     void use(ImageId image);
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);
@@ -150,12 +177,10 @@ private:
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
     std::array<gx::Buffer, gx::Renderer::kFramesInFlight> m_buffers;
-    std::vector<std::uint8_t> m_pixels;
+    GlyphAtlas m_glyphs;
     std::vector<Vertex> m_vertices;
     std::vector<Batch> m_batches; // this frame's, in drawing order
     const gx::FrameContext* m_frame = nullptr;
-    std::uint32_t m_width = 0, m_height = 0; // atlas size in texels
-    std::uint32_t m_penX = 0, m_penY = 0, m_rowHeight = 0;
     bool m_built = false, m_overflowed = false;
 };
 

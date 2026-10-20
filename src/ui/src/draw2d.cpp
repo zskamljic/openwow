@@ -1,6 +1,7 @@
 #include "ow/ui/draw2d.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/utf8.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/pipelines.hpp"
 
@@ -18,9 +19,8 @@
 namespace ow::ui {
 namespace {
 
-// The atlas and the per-frame vertex buffers: one frame of the glue screens is a few hundred
+// The per-frame vertex buffers: one frame of the glue screens is a few hundred
 // glyphs, so 4096 quads is a hard ceiling we never reach (extra draws are dropped, not corrupt).
-constexpr std::uint32_t kAtlasSize = 512;
 constexpr std::uint32_t kGlyphPadding = 1;
 constexpr std::size_t kMaxVertices = 4096 * 6;
 
@@ -54,26 +54,101 @@ std::uint32_t Draw2d::pack(glm::vec4 color) {
     return byte(color.r) | byte(color.g) << 8 | byte(color.b) << 16 | byte(color.a) << 24;
 }
 
+const Font::Glyph* Font::glyph(char32_t c) const {
+    if (c < m_ascii.size()) return m_ascii[c].advance > 0.0f || m_ascii[c].w > 0.0f ? &m_ascii[c] : nullptr;
+    const auto it = m_other.find(c);
+    return it == m_other.end() ? nullptr : &it->second;
+}
+
+bool Font::has(char32_t c) const { return glyph(c) != nullptr; }
+
 float Font::width(std::string_view text, float scale) const {
     float total = 0.0f;
-    for (const char c : text) {
-        if (static_cast<unsigned char>(c) >= m_glyphs.size()) continue;
-        total += m_glyphs[static_cast<unsigned char>(c)].advance;
+    for (std::size_t at = 0; at < text.size();) {
+        const auto c = core::decodeUtf8(text, at);
+        at += c.length;
+        if (const Glyph* g = glyph(c.value)) total += g->advance;
     }
     return total * scale;
+}
+
+GlyphAtlas::GlyphAtlas() : m_pixels(static_cast<std::size_t>(kSize) * kSize, 0) {
+    m_pixels[0] = 0xFF; // the opaque texel solid rects sample
+}
+
+bool GlyphAtlas::pack(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY) {
+    const std::uint32_t paddedW = w + kGlyphPadding, paddedH = h + kGlyphPadding;
+    if (m_penX + paddedW > kSize) { // next shelf
+        m_penX = 0;
+        m_penY += m_rowHeight;
+        m_rowHeight = 0;
+    }
+    if (m_penY + paddedH > kSize) return false;
+    outX = m_penX;
+    outY = m_penY;
+    m_penX += paddedW;
+    m_rowHeight = std::max(m_rowHeight, paddedH);
+    return true;
+}
+
+std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> ttf, float pixelSize) {
+    if (ttf.empty()) return std::unexpected("draw2d: the font file is empty");
+    FtLibrary library;
+    if (!library.handle) return std::unexpected("draw2d: FT_Init_FreeType failed");
+    FtFace face;
+    if (FT_New_Memory_Face(library.handle, reinterpret_cast<const FT_Byte*>(ttf.data()),
+                           static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0)
+        return std::unexpected("draw2d: FreeType cannot read the font");
+    if (FT_Set_Pixel_Sizes(face.handle, 0, static_cast<FT_UInt>(std::lround(pixelSize))) != 0)
+        return std::unexpected("draw2d: FreeType cannot set the pixel size");
+
+    Font font;
+    font.m_pixelSize = pixelSize;
+    font.m_ascent = static_cast<float>(face.handle->size->metrics.ascender) / 64.0f;
+    font.m_lineHeight = static_cast<float>(face.handle->size->metrics.height) / 64.0f;
+    std::vector<std::pair<char32_t, Font::Glyph>> other; // sorted for the flat_map below
+    FT_UInt index = 0;
+    for (FT_ULong c = FT_Get_First_Char(face.handle, &index); index != 0;
+         c = FT_Get_Next_Char(face.handle, c, &index)) {
+        if (c < 0x20 || c == 0x7F || c > 0x10FFFF) continue; // control codes draw nothing
+        if (FT_Load_Glyph(face.handle, index, FT_LOAD_RENDER) != 0) continue;
+        const FT_GlyphSlot slot = face.handle->glyph;
+        Font::Glyph glyph;
+        glyph.advance = static_cast<float>(slot->advance.x) / 64.0f;
+        if (slot->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY && slot->bitmap.width != 0 && slot->bitmap.rows != 0) {
+            std::uint32_t x = 0, y = 0;
+            if (!pack(slot->bitmap.width, slot->bitmap.rows, x, y))
+                return std::unexpected(
+                    std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, kSize, kSize));
+            for (std::uint32_t row = 0; row < slot->bitmap.rows; ++row)
+                std::memcpy(m_pixels.data() + (y + row) * kSize + x, slot->bitmap.buffer + row * slot->bitmap.pitch,
+                            slot->bitmap.width);
+            constexpr float size = kSize;
+            glyph.x = static_cast<float>(slot->bitmap_left);
+            glyph.y = -static_cast<float>(slot->bitmap_top); // the pen sits on the baseline
+            glyph.w = static_cast<float>(slot->bitmap.width);
+            glyph.h = static_cast<float>(slot->bitmap.rows);
+            glyph.u = static_cast<float>(x) / size;
+            glyph.v = static_cast<float>(y) / size;
+            glyph.uw = glyph.w / size;
+            glyph.vh = glyph.h / size;
+        }
+        if (c < font.m_ascii.size())
+            font.m_ascii[c] = glyph;
+        else
+            other.emplace_back(static_cast<char32_t>(c), glyph);
+    }
+    std::ranges::sort(other, {}, &std::pair<char32_t, Font::Glyph>::first);
+    for (auto& [c, glyph] : other) font.m_other.emplace_hint(font.m_other.end(), c, glyph);
+    return font;
 }
 
 std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Device& device,
                                                                    vk::Format colorFormat) try {
     std::unique_ptr<Draw2d> draw(new Draw2d());
     draw->m_device = &device;
-    draw->m_width = draw->m_height = kAtlasSize;
-    draw->m_pixels.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize, 0);
-    draw->m_pixels[0] = 0xFF; // the opaque texel solid rects sample
-    draw->m_penX = 1;
-    draw->m_rowHeight = 1;
-
-    auto atlas = gx::Image::create(device, {.format = vk::Format::eR8Unorm, .width = kAtlasSize, .height = kAtlasSize});
+    auto atlas = gx::Image::create(
+        device, {.format = vk::Format::eR8Unorm, .width = GlyphAtlas::kSize, .height = GlyphAtlas::kSize});
     if (!atlas) return std::unexpected("draw2d: atlas: " + atlas.error());
     draw->m_atlas = std::move(*atlas);
 
@@ -141,70 +216,16 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
     return std::unexpected(std::format("draw2d: {}", e.what()));
 }
 
-bool Draw2d::packGlyph(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY) {
-    const std::uint32_t paddedW = w + kGlyphPadding, paddedH = h + kGlyphPadding;
-    if (m_penX + paddedW > m_width) { // next shelf
-        m_penX = 0;
-        m_penY += m_rowHeight;
-        m_rowHeight = 0;
-    }
-    if (m_penY + paddedH > m_height) return false;
-    outX = m_penX;
-    outY = m_penY;
-    m_penX += paddedW;
-    m_rowHeight = std::max(m_rowHeight, paddedH);
-    return true;
-}
-
 std::expected<Font, std::string> Draw2d::addFont(std::span<const std::byte> ttf, float pixelSize) {
     if (m_built) return std::unexpected("draw2d: the atlas is already built");
-    if (ttf.empty()) return std::unexpected("draw2d: the font file is empty");
-    FtLibrary library;
-    if (!library.handle) return std::unexpected("draw2d: FT_Init_FreeType failed");
-    FtFace face;
-    if (FT_New_Memory_Face(library.handle, reinterpret_cast<const FT_Byte*>(ttf.data()),
-                           static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0)
-        return std::unexpected("draw2d: FreeType cannot read the font");
-    if (FT_Set_Pixel_Sizes(face.handle, 0, static_cast<FT_UInt>(std::lround(pixelSize))) != 0)
-        return std::unexpected("draw2d: FreeType cannot set the pixel size");
-
-    Font font;
-    font.m_pixelSize = pixelSize;
-    font.m_ascent = static_cast<float>(face.handle->size->metrics.ascender) / 64.0f;
-    font.m_lineHeight = static_cast<float>(face.handle->size->metrics.height) / 64.0f;
-    for (std::uint32_t c = 32; c < font.m_glyphs.size(); ++c) {
-        if (FT_Load_Char(face.handle, c, FT_LOAD_RENDER) != 0) continue;
-        const FT_GlyphSlot slot = face.handle->glyph;
-        Font::Glyph& glyph = font.m_glyphs[c];
-        glyph.advance = static_cast<float>(slot->advance.x) / 64.0f;
-        if (slot->bitmap.pixel_mode != FT_PIXEL_MODE_GRAY || slot->bitmap.width == 0 || slot->bitmap.rows == 0)
-            continue;
-        std::uint32_t x = 0, y = 0;
-        if (!packGlyph(slot->bitmap.width, slot->bitmap.rows, x, y)) {
-            m_overflowed = true;
-            return std::unexpected(
-                std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, m_width, m_height));
-        }
-        for (std::uint32_t row = 0; row < slot->bitmap.rows; ++row) {
-            std::memcpy(m_pixels.data() + (y + row) * m_width + x, slot->bitmap.buffer + row * slot->bitmap.pitch,
-                        slot->bitmap.width);
-        }
-        glyph.x = static_cast<float>(slot->bitmap_left);
-        glyph.y = -static_cast<float>(slot->bitmap_top); // the pen sits on the baseline
-        glyph.w = static_cast<float>(slot->bitmap.width);
-        glyph.h = static_cast<float>(slot->bitmap.rows);
-        glyph.u = static_cast<float>(x) / static_cast<float>(m_width);
-        glyph.v = static_cast<float>(y) / static_cast<float>(m_height);
-        glyph.uw = glyph.w / static_cast<float>(m_width);
-        glyph.vh = glyph.h / static_cast<float>(m_height);
-    }
-    return font;
+    return m_glyphs.addFont(ttf, pixelSize);
 }
 
 std::expected<void, std::string> Draw2d::build(gx::Uploader& uploader) {
     if (m_built) return {};
-    const gx::Uploader::Region region{.offset = 0, .size = m_pixels.size()};
-    uploader.upload(m_atlas, m_pixels, std::span(&region, 1));
+    const auto pixels = m_glyphs.pixels();
+    const gx::Uploader::Region region{.offset = 0, .size = pixels.size()};
+    uploader.upload(m_atlas, pixels, std::span(&region, 1));
     uploader.flush();
     if (!uploader.ok()) return std::unexpected("draw2d: atlas upload: " + uploader.error());
     m_built = true;
@@ -262,8 +283,7 @@ void Draw2d::use(ImageId image) {
 void Draw2d::rect(Rect r, glm::vec4 color) {
     use(0);
     // A zero-size UV rect samples one texel everywhere: the opaque texel at (0,0) of the atlas.
-    quad(r.x, r.y, r.w, r.h, 0.5f / static_cast<float>(m_width), 0.5f / static_cast<float>(m_height), 0.0f, 0.0f,
-         pack(color));
+    quad(r.x, r.y, r.w, r.h, GlyphAtlas::solidUv().x, GlyphAtlas::solidUv().y, 0.0f, 0.0f, pack(color));
 }
 
 void Draw2d::border(Rect r, float thickness, glm::vec4 color) {
@@ -286,15 +306,16 @@ void Draw2d::text(const Font& font, float x, float y, std::string_view text, glm
     use(0);
     const std::uint32_t packed = pack(color);
     const float baseline = y + font.m_ascent * scale;
-    for (const char c : text) {
-        const auto index = static_cast<unsigned char>(c);
-        if (index >= font.m_glyphs.size()) continue;
-        const Font::Glyph& glyph = font.m_glyphs[index];
-        if (glyph.w > 0.0f) {
-            quad(x + glyph.x * scale, baseline + glyph.y * scale, glyph.w * scale, glyph.h * scale, glyph.u, glyph.v,
-                 glyph.uw, glyph.vh, packed);
+    for (std::size_t at = 0; at < text.size();) {
+        const auto c = core::decodeUtf8(text, at);
+        at += c.length;
+        const Font::Glyph* glyph = font.glyph(c.value);
+        if (!glyph) continue;
+        if (glyph->w > 0.0f) {
+            quad(x + glyph->x * scale, baseline + glyph->y * scale, glyph->w * scale, glyph->h * scale, glyph->u,
+                 glyph->v, glyph->uw, glyph->vh, packed);
         }
-        x += glyph.advance * scale;
+        x += glyph->advance * scale;
     }
 }
 
@@ -329,7 +350,7 @@ void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) 
         m_overflowed = true;
         return;
     }
-    const glm::vec2 solid(0.5f / static_cast<float>(m_width), 0.5f / static_cast<float>(m_height)); // see rect()
+    const glm::vec2 solid = GlyphAtlas::solidUv(); // see rect()
     for (const std::size_t i : {0u, 1u, 2u, 0u, 2u, 3u}) m_vertices.push_back(Vertex{corners[i], solid, color});
 }
 

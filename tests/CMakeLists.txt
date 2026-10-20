@@ -25,6 +25,7 @@ add_executable(ow_tests
     file_test.cpp
     formats_overread_test.cpp
     frame_script_test.cpp
+    glyph_atlas_test.cpp
     hud_test.cpp
     lighting_test.cpp
     liquid_grid_test.cpp
@@ -43,6 +44,7 @@ add_executable(ow_tests
     strings_test.cpp
     targeting_test.cpp
     text_field_test.cpp
+    utf8_test.cpp
     textures_test.cpp
     ui_test.cpp
     update_object_test.cpp
