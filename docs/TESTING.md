@@ -192,24 +192,36 @@ server's own in gold and the whisper in purple. A whisper to a **GM** character 
 `openwow/openwow` with `--say ".whispers on"`), which the chat box then shows as "Player Owshield
 not found.". Channel joins are dropped by this server, see docs/re/server-quirks.md.
 
-### Swimming (T-0125)
+### Swimming (T-0125, T-0155)
 
-SDL runs offscreen here, so a run cannot be steered with the keyboard. `--face DEG` points the
-character that way once (the mouse's stand-in) and `--autorun` holds forward, which is enough to walk
-a character into water and back out:
+SDL runs offscreen for unattended runs, so a run cannot be steered with the keyboard. `--face DEG`
+points the character that way once (the mouse's stand-in), `--autorun` holds forward and `--autosink`
+holds swim-down (the crouch key); `--autorun-delay S` starts them S seconds after launch.
+
+**`LakeEverstill` puts the character on the Lakeshire bridge**, 15 yards above the water (z 71.6, the
+surface is 56.2, the bed 45.5): running along the bridge (`--face -25` or `155`) never gets wet. The
+reliable way in is by hand: jump off the north side of the bridge (turn ~90 degrees left from the
+spawn facing). The server saves the position on logout, so after that one jump every later run starts
+in the lake:
 
 ```sh
-# A lake with a bank: the game_tele is on the shore, the surface is ~15 yards below it.
-tools/server.sh cmd "tele name Owtwo LakeEverstill"
+tools/server.sh cmd "revive Owtwo"; tools/server.sh cmd "tele name Owtwo LakeEverstill"
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # jump in, close the window
+# from then on, starting in the water: dive, then slide along the bed
 build/debug/src/app/openwow --login owtest:owtest --char Owtwo \
-    --face -25 --autorun --frames 1500 --capture swim.owpk -v
+    --autorun --autosink --autorun-delay 3 --frames 1200 --capture swim.owpk -v
 owtool pkt dump swim.owpk | grep -E '0x0CA|0x0CB'    # MSG_MOVE_START_SWIM / STOP_SWIM
 ```
 
-The status line names the state, so a capture's log is enough:
-`player at (-9362.8, -2275.2, 54.56) facing -25 deg, animation 42, water at 56.2, swimming under`
-(`animation 42` is `Swim`, `water at` is the surface under the feet). Walking the other way
-(`--face 105`) sends `MSG_MOVE_STOP_SWIM` and puts us back on the bank.
+The status line names the state and the heights, so a capture's log is enough:
+`player at (-9331.6, -2235.2, 45.90) facing 26 deg, animation 42, terrain at 45.90, water at 56.2, swimming under`
+(`animation 42` is `Swim`; on the bed z equals `terrain at`). `characters.position_z` after logout
+says the same from the server's side.
+
+Two traps: **the server drowns a character** that stays under for about a minute (our client has no
+breath bar yet), and **a FIFO swapchain drops to 1 fps** when the window is covered or the screen
+blanks, which freezes an unattended run - pass `--novsync`, but then `--frames` goes by at ~200 fps
+(1100 frames is 8 s).
 
 Which water is where: `--login -v` logs one `liquid: tile X,Y instance type T at chunk (x, y),
 heights lo..hi` line per MH2O instance in the loaded tiles, so the nearest chunk to the character's
