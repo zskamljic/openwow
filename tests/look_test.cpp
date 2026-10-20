@@ -67,12 +67,55 @@ TEST_CASE("look: a corpse is its owner's model, lying where they fell") {
 
     Object corpse(0x3, ow::object::ObjectTypeId::Corpse);
     CHECK(looks.of(corpse).kind == Look::Kind::None); // nothing yet
-    // CORPSE_FIELD_DISPLAY_ID is the owner's CreatureDisplayInfo (a player's own, so the character
-    // model); the death pose is the presenter's business, not the look's.
+    // CORPSE_FIELD_DISPLAY_ID is the owner's CreatureDisplayInfo; without the tables to say it is a
+    // character model it is drawn as that display. The death pose is the presenter's business.
     corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 49}});
     const auto look = looks.of(corpse);
     CHECK(look.kind == Look::Kind::Creature);
     CHECK(look.displayId == 49);
+    // Bones (CORPSE_FIELD_FLAGS 1) have no body (T-0163).
+    corpse.applyValues({{uf::CORPSE_FIELD_FLAGS, 0x1}});
+    CHECK(looks.of(corpse).kind == Look::Kind::None);
+}
+
+TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const ow::db::Database db(fs);
+    const LookResolver looks(db);
+
+    // What the server writes (Player::CreateCorpse): BYTES_1 = 0, race, gender, skin; BYTES_2 = face,
+    // hair style, hair colour, facial hair; ITEM[i] = ItemDisplayInfo id | inventory type << 24.
+    Object corpse(0x3, ow::object::ObjectTypeId::Corpse);
+    corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 49}, // human male: a character model (flag 4)
+                        {uf::CORPSE_FIELD_BYTES_1, 0x05000100},
+                        {uf::CORPSE_FIELD_BYTES_2, 0x06030204},
+                        {uf::CORPSE_FIELD_ITEM + 0, 1000 | (1u << 24)},     // a helm
+                        {uf::CORPSE_FIELD_ITEM + 14, 2000 | (16u << 24)},   // a cloak
+                        {uf::CORPSE_FIELD_ITEM + 15, 1542 | (21u << 24)},   // the Worn Shortsword
+                        {uf::CORPSE_FIELD_ITEM + 16, 1684 | (14u << 24)},   // a shield
+                        {uf::CORPSE_FIELD_ITEM + 17, 3000 | (15u << 24)}}); // a bow: not on a corpse
+    const auto look = looks.of(corpse);
+    REQUIRE(look.kind == Look::Kind::Character);
+    CHECK(look.character == ow::world::CharacterAppearance{1, 0, 5, 4, 2, 3, 6});
+    CHECK(look.equipment.displayIds[0] == 1000);
+    CHECK(look.equipment.displayIds[14] == 2000);
+    CHECK(look.equipment.displayIds[15] == 1542);
+    CHECK(look.equipment.inventoryTypes[15] == 21);
+    CHECK(look.equipment.displayIds[16] == 1684);
+    CHECK(look.equipment.inventoryTypes[16] == ow::world::kInventoryTypeShield);
+    CHECK(look.equipment.displayIds[17] == 0);
+
+    // The helm and cloak the owner hid (flags 8 and 0x10) stay off the corpse too.
+    corpse.applyValues({{uf::CORPSE_FIELD_FLAGS, 0x08 | 0x10}});
+    const auto hidden = looks.of(corpse);
+    CHECK(hidden.equipment.displayIds[0] == 0);
+    CHECK(hidden.equipment.displayIds[14] == 0);
+    CHECK(hidden.equipment.displayIds[15] == 1542);
+
+    // A display whose model is not a character model stays a creature (856: a wolf).
+    corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 856}, {uf::CORPSE_FIELD_FLAGS, 0}});
+    CHECK(looks.of(corpse).kind == Look::Kind::Creature);
 }
 
 TEST_CASE("look: every values update bumps the object's version") {

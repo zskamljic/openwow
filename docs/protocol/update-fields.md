@@ -428,3 +428,20 @@ Indices are absolute 32-bit word indices into an object's value array. The same 
 | `0x0021` | `CORPSE_FIELD_FLAGS` | 1 | INT | PUBLIC | `0x00ac793c` |
 | `0x0022` | `CORPSE_FIELD_DYNAMIC_FLAGS` | 1 | INT | DYNAMIC | `0x00ac7950` |
 | `0x0023` | `CORPSE_FIELD_PAD` | 1 | INT | NONE | `0x00ac7964` |
+
+How the client dresses a corpse (`CGCorpse_C_BuildModel` 0x00705B20, `.\Corpse_C.cpp`; T-0149):
+
+- `CORPSE_FIELD_FLAGS` bit 0x01 (bones): no body is built from the fields below. 0x08 leaves the helm off,
+  0x10 the cloak (the owner's "hide helm/cloak" choice). AzerothCore also sets 0x04 on every corpse and 0x20
+  when it can be looted.
+- `CORPSE_FIELD_DISPLAY_ID` is looked up in CreatureDisplayInfo, then its CreatureModelData. A model whose
+  flags have bit 0x04 (every `Character\<Race>\<Gender>` model; their flags are 0x804) is dressed as a
+  character. Any other model is drawn as an ordinary creature display.
+- The character's appearance: `CORPSE_FIELD_BYTES_1` bytes 1, 2, 3 = race, gender, skin (byte 0 unused);
+  `CORPSE_FIELD_BYTES_2` bytes 0..3 = face, hair style, hair colour, facial hair.
+- `CORPSE_FIELD_ITEM[0..18]` are the equipment slots: the low 24 bits are the ItemDisplayInfo id, and the
+  server puts the inventory type in the top byte (`display | inventoryType << 24`). The main and off hand are
+  hung on the hands. The ranged slot (17) is skipped.
+- The pose is animation 6 (Dead), or 0x84 when the corpse is under water (`FUN_0077F1E0` decides which).
+
+openwow: `ow::app::LookResolver::of` / `corpseEquipment` (src/app/look.cpp). The bones model is T-0163.

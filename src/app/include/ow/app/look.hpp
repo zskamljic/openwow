@@ -50,6 +50,10 @@ public:
     // their display ids and inventory types (a shield hangs on its own attachment point). Items the
     // client's Item.dbc lacks need an item query (T-0078).
     world::Equipment visibleEquipment(const object::Object& o) const;
+    // A corpse's equipment: CORPSE_FIELD_ITEM holds ItemDisplayInfo ids (low 24 bits) and the inventory
+    // type (top byte), less the helm and cloak its flags hide and the ranged slot, which the client
+    // does not hang on a corpse (CGCorpse_C_BuildModel, 0x00705B20).
+    static world::Equipment corpseEquipment(const object::Object& o);
 
     // The model, textures and geosets to draw for a look (not for Kind::None).
     static std::expected<world::CharacterLook, std::string> resolve(const Look& look,
@@ -58,6 +62,8 @@ public:
 private:
     const db::DbcStore<db::schema::Item>* m_items = nullptr;
     const db::DbcStore<db::schema::GameObjectDisplayInfo>* m_gameObjectDisplays = nullptr;
+    const db::DbcStore<db::schema::CreatureDisplayInfo>* m_creatureDisplays = nullptr;
+    const db::DbcStore<db::schema::CreatureModelData>* m_creatureModels = nullptr;
 };
 
 } // namespace ow::app

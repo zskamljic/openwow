@@ -15,6 +15,12 @@ namespace uf = net::uf;
 // GAMEOBJECT_BYTES_1 byte 1: the gameobject type.
 constexpr std::uint8_t kGoTypeMoTransport = 15;
 
+// CORPSE_FIELD_FLAGS, as CGCorpse_C_BuildModel (0x00705B20) tests them.
+constexpr std::uint32_t kCorpseBones = 0x01, kCorpseHideHelm = 0x08, kCorpseHideCloak = 0x10;
+// CreatureModelData flag 4: a character model, dressed from race/skin/face/hair instead of the
+// display's own textures.
+constexpr std::uint32_t kModelCharacter = 0x04;
+
 template <typename Schema> const db::DbcStore<Schema>* tableOrNull(const db::Database& db) {
     const auto table = db.table<Schema>();
     if (!table) {
@@ -28,7 +34,9 @@ template <typename Schema> const db::DbcStore<Schema>* tableOrNull(const db::Dat
 
 LookResolver::LookResolver(const db::Database& db)
     : m_items(tableOrNull<db::schema::Item>(db)),
-      m_gameObjectDisplays(tableOrNull<db::schema::GameObjectDisplayInfo>(db)) {}
+      m_gameObjectDisplays(tableOrNull<db::schema::GameObjectDisplayInfo>(db)),
+      m_creatureDisplays(tableOrNull<db::schema::CreatureDisplayInfo>(db)),
+      m_creatureModels(tableOrNull<db::schema::CreatureModelData>(db)) {}
 
 world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
     world::Equipment equipment;
@@ -42,6 +50,22 @@ world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
             equipment.inventoryTypes[slot] =
                 static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kInventoryType));
         }
+    }
+    return equipment;
+}
+
+world::Equipment LookResolver::corpseEquipment(const object::Object& o) {
+    using world::EquipmentSlot;
+    world::Equipment equipment;
+    const auto flags = o.u32(uf::CORPSE_FIELD_FLAGS);
+    for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
+        const auto s = static_cast<EquipmentSlot>(slot);
+        if (s == EquipmentSlot::Ranged) continue;
+        if (s == EquipmentSlot::Head && (flags & kCorpseHideHelm) != 0) continue;
+        if (s == EquipmentSlot::Back && (flags & kCorpseHideCloak) != 0) continue;
+        const auto item = o.u32(static_cast<std::uint16_t>(uf::CORPSE_FIELD_ITEM + slot));
+        equipment.displayIds[slot] = item & 0xFFFFFF;
+        equipment.inventoryTypes[slot] = static_cast<std::uint8_t>(item >> 24);
     }
     return equipment;
 }
@@ -80,11 +104,28 @@ Look LookResolver::of(const object::Object& o) const {
         return look;
     }
     case net::ObjectTypeId::Corpse: {
-        // A corpse is a creature model lying where its owner fell: CORPSE_FIELD_DISPLAY_ID is the
-        // owner's CreatureDisplayInfo, which for a player is their native display (so the character
-        // model itself, drawn in the death pose).
+        // orig: CGCorpse_C_BuildModel @ 0x00705B20 (Corpse_C.cpp). A corpse is its owner's model lying where they fell:
+        // CORPSE_FIELD_DISPLAY_ID is the owner's native display. When that display's model is a
+        // character model (CreatureModelData flag 4), the client dresses it as the character was:
+        // race, gender and skin from CORPSE_FIELD_BYTES_1 bytes 1..3, face, hair style, hair colour and
+        // facial hair from CORPSE_FIELD_BYTES_2, and the gear in CORPSE_FIELD_ITEM. A display of any
+        // other model is drawn as a creature. Bones (flag 1) skip both; their model is T-0163.
+        if ((o.u32(uf::CORPSE_FIELD_FLAGS) & kCorpseBones) != 0) return look;
         const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
         if (display == 0) return look;
+        const auto info = m_creatureDisplays ? m_creatureDisplays->find(display) : std::nullopt;
+        const auto model = info && m_creatureModels
+                               ? m_creatureModels->find(info->getUInt32(db::schema::CreatureDisplayInfo::kModelId))
+                               : std::nullopt;
+        if (model && (model->getUInt32(db::schema::CreatureModelData::kFlags) & kModelCharacter) != 0) {
+            look.kind = Look::Kind::Character;
+            look.character = {o.byte(uf::CORPSE_FIELD_BYTES_1, 1), o.byte(uf::CORPSE_FIELD_BYTES_1, 2),
+                              o.byte(uf::CORPSE_FIELD_BYTES_1, 3), o.byte(uf::CORPSE_FIELD_BYTES_2, 0),
+                              o.byte(uf::CORPSE_FIELD_BYTES_2, 1), o.byte(uf::CORPSE_FIELD_BYTES_2, 2),
+                              o.byte(uf::CORPSE_FIELD_BYTES_2, 3)};
+            look.equipment = corpseEquipment(o);
+            return look;
+        }
         look.kind = Look::Kind::Creature;
         look.displayId = display;
         return look;
