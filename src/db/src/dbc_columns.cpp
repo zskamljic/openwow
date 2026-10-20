@@ -4,6 +4,7 @@
 #include "ow/db/dbc_columns.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <span>
@@ -17,11 +18,9 @@ namespace {
 // one small value must not become a string column. Two different values that both start non-empty
 // strings cannot be neighbours (1 and 2), which makes them real evidence.
 constexpr std::uint32_t kMaxAccidentalOffset = 16;
-
 // Floats outside this magnitude are integers in practice (IDs, masks, -1 as 0xFFFFFFFF).
 constexpr float kMinFloat = 1e-6f;
 constexpr float kMaxFloat = 1e8f;
-
 struct ColumnStats {
     bool anyNonZero = false;
     bool allStrings = true;
@@ -91,6 +90,62 @@ std::vector<ColumnType> inferColumnTypes(const DbcFile& dbc) {
     }
     std::vector<ColumnType> types(columns);
     std::ranges::transform(stats, types.begin(), classify);
+    return types;
+}
+
+// ---- Declared layouts ----------------------------------------------------------
+
+// ChrRaces.dbc, 69 columns (wowdev.wiki/DB/ChrRaces, 3.3.5; matches db::schema::ChrRaces's
+// constants: kClientPrefix 24, kClientFileString 44, kName 56, kNameFemale 124, kNameMale 192
+// locstrings - each 17 columns, the 17th being the locale mask - and the three
+// FacialHair/HairCustomization strings). kId, the display ids, kBaseLanguage and every
+// `k*Sound*` count column are ints: values like 12 land mid-string in the block ("NORMAL")
+// and are exactly what the inference would print if it guessed.
+constexpr std::array kChrRacesRuns{
+    DbcColumnRun{0, 6, ColumnType::Int},    DbcColumnRun{6, 1, ColumnType::String},
+    DbcColumnRun{7, 4, ColumnType::Int},    DbcColumnRun{11, 1, ColumnType::String},
+    DbcColumnRun{12, 2, ColumnType::Int},   DbcColumnRun{14, 16, ColumnType::String},
+    DbcColumnRun{30, 1, ColumnType::Int},   DbcColumnRun{31, 16, ColumnType::String},
+    DbcColumnRun{47, 1, ColumnType::Int},   DbcColumnRun{48, 16, ColumnType::String},
+    DbcColumnRun{64, 1, ColumnType::Int},   DbcColumnRun{65, 3, ColumnType::String},
+    DbcColumnRun{68, 1, ColumnType::Int},
+};
+
+// ChrClasses.dbc, 60 columns (wowdev.wiki/DB/ChrClasses, 3.3.5; matches db::schema::ChrClasses:
+// kPetNameToken 12 string, kName 16, kNameFemale 84, kNameMale 152 locstrings, kFilename 220
+// string; the rest ints).
+constexpr std::array kChrClassesRuns{
+    DbcColumnRun{0, 3, ColumnType::Int},    DbcColumnRun{3, 1, ColumnType::String},
+    DbcColumnRun{4, 16, ColumnType::String}, DbcColumnRun{20, 1, ColumnType::Int},
+    DbcColumnRun{21, 16, ColumnType::String}, DbcColumnRun{37, 1, ColumnType::Int},
+    DbcColumnRun{38, 16, ColumnType::String}, DbcColumnRun{54, 1, ColumnType::Int},
+    DbcColumnRun{55, 1, ColumnType::String}, DbcColumnRun{56, 4, ColumnType::Int},
+};
+
+constexpr std::array kTableLayouts{
+    DbcTableLayout{"ChrRaces.dbc", kChrRacesRuns},
+    DbcTableLayout{"ChrClasses.dbc", kChrClassesRuns},
+};
+
+const DbcTableLayout* findTableLayout(std::string_view filename) {
+    if (filename.starts_with("DBFilesClient\\") || filename.starts_with("DBFilesClient/")) {
+        filename = filename.substr(14);
+    }
+    for (const auto& layout : kTableLayouts) {
+        if (layout.filename == filename) return &layout;
+    }
+    return nullptr;
+}
+
+std::vector<ColumnType> columnTypes(const DbcFile& dbc, std::string_view filename) {
+    auto types = inferColumnTypes(dbc);
+    const DbcTableLayout* layout = findTableLayout(filename);
+    if (!layout) return types;
+    for (const auto& run : layout->runs) {
+        for (std::uint32_t c = run.firstColumn; c < run.firstColumn + run.count; ++c) {
+            if (c < types.size()) types[c] = run.type;
+        }
+    }
     return types;
 }
 

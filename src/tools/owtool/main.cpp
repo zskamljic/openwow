@@ -401,7 +401,7 @@ std::optional<ow::db::DbcFile> loadDbc(const ow::vfs::FileSystem& fs, std::strin
 int dbcDump(const ow::vfs::FileSystem& fs, std::string_view name, bool csv) {
     const auto dbc = loadDbc(fs, name);
     if (!dbc) return 1;
-    const auto types = ow::db::inferColumnTypes(*dbc);
+    const auto types = ow::db::columnTypes(*dbc, normalizeDbcPath(name));
     if (!csv) {
         std::println("# {}: {} records, {} fields, {} bytes/record, {} string block", normalizeDbcPath(name),
                      dbc->recordCount(), dbc->fieldCount(), dbc->recordSize(), dbc->stringBlockSize());
@@ -414,7 +414,7 @@ int dbcDump(const ow::vfs::FileSystem& fs, std::string_view name, bool csv) {
 int dbcColumns(const ow::vfs::FileSystem& fs, std::string_view name) {
     const auto dbc = loadDbc(fs, name);
     if (!dbc) return 1;
-    const auto types = ow::db::inferColumnTypes(*dbc);
+    const auto types = ow::db::columnTypes(*dbc, normalizeDbcPath(name));
     if (types.empty()) {
         std::println("{}: records are not {} 4-byte fields", normalizeDbcPath(name), dbc->fieldCount());
         return 0;

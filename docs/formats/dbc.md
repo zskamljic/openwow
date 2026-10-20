@@ -43,7 +43,16 @@ offsets from the client's spell code must have 0x100 added past 0x220 before the
 
 ## Column types in our tools
 
-`ow::db::inferColumnTypes` (`dbc_columns.hpp`) decides each column's type from **all** its values:
+`ow::db::columnTypes` (`dbc_columns.hpp`) decides each column's type:
+
+- **Declared layouts.** ChrRaces.dbc and ChrClasses.dbc are typed field by field (wowdev.wiki's
+  3.3.5 layout, matching `db::schema`'s named constants), so a mixed schema cannot print an integer
+  as text: the locstrings are all-string columns with an int mask at the 17th slot, and the ids,
+  flags and sound counts stay ints even where their values land in the string block (ChrRaces' kId
+  values hit block offsets "Hu", flags 12 points into "NORMAL"). Add a table when its columns are
+  pinned by the schema's constants or wowdev.wiki. Empty locale slots of a locstring print as `""`,
+  not `0`.
+- **Everything else infers from the data** (`inferColumnTypes`), from **all** its values:
 
 - **string:** every non-zero value starts a non-empty string in the block (the byte before it is a
   NUL), and the values are not a single small number repeated. Offset 1 always starts a string,
@@ -53,9 +62,9 @@ offsets from the client's spell code must have 0x100 added past 0x220 before the
 
 Checked against the real files: `Item` is all integers, AreaTable's name is a string and its
 elevation and ambient multiplier are floats, Spell's speed (field 47) is a float, and its name,
-rank, description and tooltip (136, 153, 170, 187) are strings (`tests/dbc_test.cpp`). It is
-inference, not the client's own table. A column that is all zeros in this data is reported as int,
-even if the client reads it as a string.
+rank, description and tooltip (136, 153, 170, 187) are strings (`tests/dbc_test.cpp`); ChrRaces and
+ChrClasses are typed from their declared layouts. Inference is not the client's own table: a column
+that is all zeros in this data is reported as int even if the client reads it as a string.
 
 ## owtool
 
