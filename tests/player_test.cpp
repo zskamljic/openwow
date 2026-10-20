@@ -587,9 +587,14 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK(player.moveState().sinking);
     CHECK(player.moveState().swimming);
 
-    // Holding Space never takes the feet above the floating depth.
-    for (int i = 0; i < 200; ++i) player.update(0.016f, up, collide);
-    CHECK(player.position().z <= *surface - 0.25 * 1.6 + 0.2);
+    // Holding Space never takes the feet above the floating depth, so it never ends the swim and turns
+    // into a jump out of open water.
+    for (int i = 0; i < 200; ++i) {
+        player.update(0.016f, up, collide);
+        REQUIRE(player.swimming());
+        REQUIRE_FALSE(player.airborne());
+    }
+    CHECK(player.position().z <= *surface - 1.6 + 0.2);
 
     // Diving all the way down ends on the lake bed, under water and still swimming.
     for (int i = 0; i < 400; ++i) player.update(0.016f, down, collide);

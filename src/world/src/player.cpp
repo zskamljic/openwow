@@ -164,8 +164,9 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
         m_swimBob = atSurface
                         ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
                         : 0.0f;
-        // Never rise further than the surface lets the head out: the swim step must not climb past it.
-        const float highest = surface - kSwimDepth * 0.25f + m_swimBob;
+        // Never rise above the floating depth. Higher, the water over the feet drops below kUnswimHeight,
+        // swimming ends, and the held Space turns into a jump out of open water (seen live, T-0155).
+        const float highest = surface - kSwimDepth + m_swimBob;
         if (m_verticalSpeed < 0.0f)
             m_verticalSpeed = std::max(m_verticalSpeed, -(highest - static_cast<float>(m_position.z)) / dt);
         m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
