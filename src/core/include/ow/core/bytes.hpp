@@ -141,14 +141,11 @@ public:
     // that terminator. The wire convention of every protocol that sends names (chat, resurrection,
     // ...): the client reads it with GetUInt32 plus a length-limited read (orig: FUN_0047B6B0) and
     // AzerothCore's writers send `string.size() + 1`. Nullopt when the length or its bytes do not
-    // fit, or the length is 0 (the terminator can never be missing from the wire); the reader
-    // stays poisoned afterwards, like any other failed read.
+    // fit; the reader stays poisoned afterwards, like any other failed read. A length of 0 is an
+    // empty string, not an error: the client's reader (CDataStore::GetDataInSitu) accepts it.
     std::optional<std::string> sizedString() {
         const auto length = get<std::uint32_t>();
-        if (!length || !*length) {
-            m_ok = false; // a zero length cannot carry the terminator the wire promises
-            return std::nullopt;
-        }
+        if (!length) return std::nullopt;
         const auto data = bytes(*length);
         if (!data) return std::nullopt;
         std::string s(asChars(*data));

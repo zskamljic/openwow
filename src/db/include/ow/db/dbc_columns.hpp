@@ -1,7 +1,7 @@
 #pragma once
 /// @file dbc_columns.hpp
 /// Column types of a DBC file, inferred from the data.
-
+///
 /// WDBC headers carry no field types, and `db::schema` only names the fields its users read. The
 /// client knows each column's type from its generated record readers (e.g. AreaTable's at
 /// 0x008A9C60 turns string offsets into pointers). Tools that print arbitrary files infer the type

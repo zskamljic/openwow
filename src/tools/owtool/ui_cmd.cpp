@@ -40,7 +40,7 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
             p.fail("unknown option");
     }
     if (p.failed()) {
-        std::println(stderr, "{}", p.what());
+        std::println(stderr, "owtool ui load: {}", p.what());
         return 2;
     }
     ow::ui::FrameRegistry registry(game ? std::span<const std::string_view>(ow::ui::kGameFrameTypes)

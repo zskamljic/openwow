@@ -28,7 +28,7 @@ std::string readInto(core::ByteReader& r, std::string& out) {
 // `receiverGUID && !IsPlayer() && !IsPet()`.
 constexpr std::uint32_t kGuidTypeMask = 0xF0000000u;   // the type nibble in the high dword; players are type 0
 constexpr std::uint32_t kNoNameTypeMask = 0xF0F00000u; // narrows the one type that brings no name along
-constexpr std::uint32_t kNoNameType = 0xF0400000u;     // that type: items, which have no resident name
+constexpr std::uint32_t kNoNameType = 0xF0400000u;     // that type: pets (high guid 0xF140...)
 
 bool wantsReceiverName(std::uint64_t guid) {
     const auto high = static_cast<std::uint32_t>(guid >> 32);

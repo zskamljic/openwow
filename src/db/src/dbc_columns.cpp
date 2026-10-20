@@ -3,6 +3,8 @@
 
 #include "ow/db/dbc_columns.hpp"
 
+#include "ow/core/strings.hpp"
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -18,9 +20,11 @@ namespace {
 // one small value must not become a string column. Two different values that both start non-empty
 // strings cannot be neighbours (1 and 2), which makes them real evidence.
 constexpr std::uint32_t kMaxAccidentalOffset = 16;
+
 // Floats outside this magnitude are integers in practice (IDs, masks, -1 as 0xFFFFFFFF).
 constexpr float kMinFloat = 1e-6f;
 constexpr float kMaxFloat = 1e8f;
+
 struct ColumnStats {
     bool anyNonZero = false;
     bool allStrings = true;
@@ -128,11 +132,14 @@ constexpr std::array kTableLayouts{
 };
 
 const DbcTableLayout* findTableLayout(std::string_view filename) {
-    if (filename.starts_with("DBFilesClient\\") || filename.starts_with("DBFilesClient/")) {
-        filename = filename.substr(14);
+    // MPQ paths are case-insensitive: `owtool dbc dump chrraces` must find ChrRaces.dbc's layout.
+    constexpr std::string_view kDir = "DBFilesClient";
+    if (filename.size() > kDir.size() && core::iequals(filename.substr(0, kDir.size()), kDir) &&
+        (filename[kDir.size()] == '\\' || filename[kDir.size()] == '/')) {
+        filename.remove_prefix(kDir.size() + 1);
     }
     for (const auto& layout : kTableLayouts) {
-        if (layout.filename == filename) return &layout;
+        if (core::iequals(layout.filename, filename)) return &layout;
     }
     return nullptr;
 }

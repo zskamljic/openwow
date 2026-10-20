@@ -662,4 +662,8 @@ TEST_CASE("dbc: the schema's declared layout wins for tables that have one") {
     CHECK(types[schema::ChrRaces::kClientPrefix / 4] == ow::db::ColumnType::String);
     CHECK(types[schema::ChrRaces::kName / 4] == ow::db::ColumnType::String);
     CHECK(types[0] == ow::db::ColumnType::Int);
+    // MPQ paths are case-insensitive, so the lookup is too.
+    CHECK(ow::db::columnTypes(*file, "dbfilesclient/chrraces.DBC") == types);
+    CHECK(ow::db::findTableLayout("CHRCLASSES.dbc") == ow::db::findTableLayout("ChrClasses.dbc"));
+    CHECK(ow::db::findTableLayout("DBFilesClientChrRaces.dbc") == nullptr);
 }

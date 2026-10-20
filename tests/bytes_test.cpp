@@ -150,10 +150,9 @@ TEST_CASE("bytes: sizedString - the u32 counts the terminator, and the terminato
 }
 
 TEST_CASE("bytes: sizedString - broken lengths fail and poison") {
-    // A length of 0 cannot carry a terminator; the length may also be missing.
+    // The length may be missing, or longer than what follows.
     const std::vector<std::vector<std::uint8_t>> broken{
         {},
-        {0, 0, 0, 0},
         {7, 0, 0, 0, 'h', 'i', 0}, // 7 > the bytes that follow
     };
     for (const auto& b : broken) {
@@ -171,4 +170,14 @@ TEST_CASE("bytes: sizedString - broken lengths fail and poison") {
     core::ByteReader m(std::move(mid).data());
     CHECK(m.sizedString() == std::string("ab"));
     CHECK(m.get<std::uint8_t>() == 0x2A);
+}
+
+TEST_CASE("bytes: sizedString - a zero length is an empty string, as the client reads it") {
+    // CDataStore::GetDataInSitu (0x0047B6B0) bounds-checks 0 bytes, which always passes, so the
+    // client takes such a name as empty and reads on. Failing here would drop the whole packet.
+    const std::vector<std::uint8_t> zero{0, 0, 0, 0, 0x2A};
+    core::ByteReader r(zero);
+    CHECK(r.sizedString() == std::string());
+    CHECK(r.ok());
+    CHECK(r.get<std::uint8_t>() == 0x2A);
 }

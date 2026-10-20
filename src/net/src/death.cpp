@@ -18,7 +18,7 @@ std::expected<ResurrectRequest, std::string> parseResurrectRequest(std::span<con
     out.resurrector = r.getOr<std::uint64_t>(0); // full u64, not packed (orig: GetGuid64)
     // The name is a length-prefixed string whose u32 counts its terminator
     // (core::ByteReader::sizedString); AzerothCore writes `name.size() + 1`.
-    const auto name = r.sizedString();
+    auto name = r.sizedString();
     if (!name) return std::unexpected("truncated resurrect request name");
     out.resurrectorName = std::move(*name);
     out.resurrectionSickness = r.getOr<std::uint8_t>(0);
