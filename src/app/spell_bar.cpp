@@ -35,6 +35,13 @@ constexpr vec4 kCastFailed{1.0f, 0.0f, 0.0f, 1.0f};
 constexpr vec4 kError{1.0f, 0.1f, 0.1f, 1.0f};
 constexpr vec4 kHelpful{0.6f, 0.85f, 1.0f, 1.0f};
 constexpr vec4 kHarmful{1.0f, 0.45f, 0.4f, 1.0f};
+// ActionButton_UpdateUsable's icon colours, and the hotkey's when out of range (ActionButton_OnUpdate).
+constexpr vec4 kUsable{1.0f, 1.0f, 1.0f, 1.0f};
+constexpr vec4 kNoPower{0.5f, 0.5f, 1.0f, 1.0f};
+constexpr vec4 kUnusable{0.4f, 0.4f, 0.4f, 1.0f};
+constexpr vec4 kOutOfRange{1.0f, 0.1f, 0.1f, 1.0f};
+
+constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
 
 constexpr float kSlotSize = 40.0f, kSlotGap = 4.0f, kMargin = 16.0f;
 constexpr float kCastW = 240.0f, kCastH = 18.0f;
@@ -135,6 +142,15 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
                                                : 0;
         consider(c->start, duration);
     }
+    // The category's: every spell of it waits out the CategoryRecoveryTime of the one that was cast.
+    // orig: the cooldown list walk 0x00807980 (an entry carries its spell's category and that time).
+    if (info && info->category != 0) {
+        for (const auto& [other, c] : session.spells().cooldowns()) {
+            if (other == spellId) continue;
+            const auto* o = m_book.find(other);
+            if (o && o->category == info->category && o->categoryRecovery != 0) consider(c.start, o->categoryRecovery);
+        }
+    }
     if (info && info->gcd != 0) {
         if (const auto it = m_gcd.find(info->gcdCategory); it != m_gcd.end())
             consider(it->second.start, it->second.duration);
@@ -142,44 +158,87 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
     return {left, whole};
 }
 
+std::string SpellBar::refusal(std::uint8_t result, const SpellInfo& spell) const {
+    if (result == net::cast_result::NoPower) return m_book.text(noPowerError(spell.powerType));
+    return m_book.castError(result);
+}
+
+UnitState SpellBar::self(const client::Session& session, const world::PlayerController* player) {
+    const auto* o = session.objects().find(session.playerGuid());
+    UnitState u = o ? unitState(*o) : UnitState{};
+    u.dead = session.dead();
+    if (player) {
+        const auto& p = player->position();
+        u.position = {p.x, p.y, p.z};
+        const auto& m = player->moveState();
+        u.moving = m.forward || m.backward || m.strafeLeft || m.strafeRight || m.airborne || m.rising || m.sinking;
+    }
+    m_selfAuras.clear();
+    if (const auto* auras = session.spells().aurasOf(session.playerGuid()))
+        for (const auto& [slot, a] : *auras) m_selfAuras.push_back(a.slot.spellId);
+    u.auras = m_selfAuras;
+    return u;
+}
+
+std::optional<CastTarget> SpellBar::castTarget(const client::Session& session, const Target& target) {
+    const auto* o = target.guid != 0 ? session.objects().find(target.guid) : nullptr;
+    if (!o) return std::nullopt;
+    CastTarget t;
+    t.unit = unitState(*o);
+    const auto at = o->estimate(session.now());
+    t.unit.position = {at.position.x, at.position.y, at.position.z};
+    t.unit.moving = at.moving;
+    t.canAttack = target.hostile;
+    t.friendly = target.friendly;
+    m_targetAuras.clear();
+    if (const auto* auras = session.spells().aurasOf(target.guid))
+        for (const auto& [slot, a] : *auras) m_targetAuras.push_back(a.slot.spellId);
+    t.unit.auras = m_targetAuras;
+    return t;
+}
+
+// orig: Spell_C_CastSpell @ 0x0080CCE0, in its order: dead, a cast in progress, the cooldown, the
+// range (when the target is one the spell takes), Spell_C_CheckCast's caster state, then the target.
+// Each refusal is the client's own: an error line and no packet (docs/re/spell-rules.md).
 void SpellBar::cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId,
                     const Target& target) {
+    namespace cr = net::cast_result;
     const auto now = session.now();
     const auto* info = m_book.find(spellId);
     if (!info || info->passive) return; // the client does nothing for a passive one
+    const auto me = self(session, player);
+    if (me.dead && (info->attributes[0] & kAttr0CastableWhileDead) == 0)
+        return error(m_book.castError(cr::CasterDead), now);
     if (info->attack) {
         m_attackToggle = true;
         return;
     }
-    if (session.dead()) return error(m_book.text("ERR_PLAYER_DEAD"), now);
-    if (session.spells().castOf(session.playerGuid())) return error(m_book.text("SPELL_FAILED_SPELL_IN_PROGRESS"), now);
-    if (cooldown(session, spellId, now).first > 0) return error(m_book.text("SPELL_FAILED_NOT_READY"), now);
+    if (session.spells().castOf(session.playerGuid())) return error(m_book.castError(cr::SpellInProgress), now);
+    if (cooldown(session, spellId, now).first > 0) return error(m_book.castError(cr::NotReady), now);
 
-    net::SpellTargets targets;
+    const auto other = castTarget(session, target);
+    CastTarget mine{me, true, false, true, true};
+    // Who it goes to: the target when it is one the spell takes; a helpful spell goes to ourselves
+    // otherwise (the client's autoSelfCast), and with no target at all, so does one that takes anyone.
+    const CastTarget* to = nullptr;
     switch (info->target) {
     case SpellTarget::None: break;
     case SpellTarget::Enemy:
-        if (target.guid == 0) return error(m_book.text("ERR_GENERIC_NO_TARGET"), now);
-        if (!target.hostile) return error(m_book.text("SPELL_FAILED_BAD_TARGETS"), now);
-        targets.mask = net::target_flag::Unit;
-        targets.unit = target.guid;
+        if (other && targetFits(*info, *other)) to = &*other;
         break;
-    case SpellTarget::Friend:
-        // Not a friend in the target: the spell goes to ourselves (the client's autoSelfCast).
-        targets.mask = net::target_flag::Unit;
-        targets.unit = target.friendly ? target.guid : session.playerGuid();
-        break;
-    case SpellTarget::Any:
-        targets.mask = net::target_flag::Unit;
-        targets.unit = target.guid != 0 ? target.guid : session.playerGuid();
-        break;
+    case SpellTarget::Friend: to = other && other->friendly && targetFits(*info, *other) ? &*other : &mine; break;
+    case SpellTarget::Any: to = !other ? &mine : targetFits(*info, *other) ? &*other : nullptr; break;
     }
-    if (m_faceTarget && player && targets.unit != 0 && targets.unit != session.playerGuid()) {
-        if (const auto* o = session.objects().find(targets.unit)) {
-            const auto& self = player->position();
-            const auto at = o->estimate(now).position;
-            player->faceToward(std::atan2(at.y - self.y, at.x - self.x));
-        }
+    if (to && !to->self)
+        if (const auto r = checkRange(*info, me, *to)) return error(refusal(*r, *info), now);
+    if (const auto r = checkCast(*info, me)) return error(refusal(*r, *info), now);
+    if (info->target != SpellTarget::None && !to)
+        return error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);
+
+    net::SpellTargets targets;
+    if (to) {
+        targets.mask = net::target_flag::Unit;
+        targets.unit = to->self ? session.playerGuid() : target.guid;
     }
     session.castSpell(spellId, targets);
     // The global cooldown starts with the request, before the server has said anything; a refusal
@@ -192,7 +251,17 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
 void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {
     const auto now = session.now();
     m_now = now;
-    if (m_pressed) {
+    if (m_pressed && m_faceTarget) {
+        // Turn this frame, cast the next (pressSlot()).
+        m_faceTarget = false;
+        const auto* o =
+            target.guid != 0 && target.guid != session.playerGuid() ? session.objects().find(target.guid) : nullptr;
+        if (player && o) {
+            const auto& me = player->position();
+            const auto at = o->estimate(now).position;
+            player->faceToward(std::atan2(at.y - me.y, at.x - me.x));
+        }
+    } else if (m_pressed) {
         const auto slot = session.spells().actionBar()[*m_pressed];
         if (slot != 0 && net::actionType(slot) == net::action_type::Spell)
             cast(session, player, net::actionId(slot), target);
@@ -222,6 +291,27 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         }
     }
     std::erase_if(m_errors, [&](const Error& e) { return now - e.at >= kErrorMs; });
+    updateSlots(session, player, target);
+}
+
+// IsUsableAction and IsActionInRange for each slot, as ActionButton.lua asks them.
+void SpellBar::updateSlots(const client::Session& session, const world::PlayerController* player,
+                           const Target& target) {
+    const auto me = self(session, player);
+    const auto other = castTarget(session, target);
+    const auto& bar = session.spells().actionBar();
+    for (std::size_t i = 0; i < kSlots; ++i) {
+        auto& state = m_slotState[i];
+        state = {};
+        const auto slot = bar[i];
+        const auto* info =
+            slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
+        if (!info || info->passive) continue;
+        state.unusable = checkUsable(*info, me, other ? &*other : nullptr);
+        // orig: Script_IsSpellInRange @ 0x00541C60: nothing without a target the spell takes.
+        if (other && info->target != SpellTarget::None && targetFits(*info, *other))
+            state.inRange = !checkRange(*info, me, *other).has_value();
+    }
 }
 
 const std::string& SpellBar::label(const ui::Font& font, const SpellInfo& info) const {
@@ -280,9 +370,13 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         draw.rect(r, info ? kSlot : kSlotEmpty);
         draw.border(r, 1.0f, kSlotBorder);
+        const auto& state = m_slotState[i];
         if (info) {
+            const vec4 tint = !state.unusable                                ? kUsable
+                              : *state.unusable == net::cast_result::NoPower ? kNoPower
+                                                                             : kUnusable;
             if (const auto icon = icons.get(info->icon))
-                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon); // inside the border
+                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon, tint); // inside the border
             else
                 draw.centred(font, {r.x, r.y + 8, r.w, r.h - 8}, label(font, *info), kText, 0.62f);
             const auto [remaining, whole] = cooldown(session, info->id, now);
@@ -294,7 +388,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
                 if (remaining >= 2000) draw.centred(font, r, seconds(remaining, buf), kText, 0.8f);
             }
         }
-        shadowed(draw, font, r.x + 3, r.y + 1, kKeys[i], kKeyText, 0.6f);
+        shadowed(draw, font, r.x + 3, r.y + 1, kKeys[i], state.inRange == false ? kOutOfRange : kKeyText, 0.6f);
     }
 
     // Our cast bar, above the action bar (CastingBarFrame).

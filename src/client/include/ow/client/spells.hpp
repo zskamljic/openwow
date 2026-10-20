@@ -99,6 +99,8 @@ public:
     [[nodiscard]] const std::flat_map<std::uint64_t, UnitCast>& casts() const { return m_casts; }
     // Our cooldown on `spellId` as the server set it, or null.
     [[nodiscard]] const Cooldown* cooldownOf(std::uint32_t spellId) const;
+    // All of them, by spell id: a spell's category cooldown also holds the others of its category.
+    [[nodiscard]] const std::unordered_map<std::uint32_t, Cooldown>& cooldowns() const { return m_cooldowns; }
     // The auras on `unit` by slot (empty slots are left out).
     [[nodiscard]] const std::flat_map<std::uint8_t, Aura>* aurasOf(std::uint64_t unit) const;
 

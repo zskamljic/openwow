@@ -13,6 +13,7 @@ add_executable(ow_tests
     collision_test.cpp
     combat_test.cpp
     spell_test.cpp
+    spell_rules_test.cpp
     spellbook_test.cpp
     cvar_test.cpp
     dbc_test.cpp

@@ -99,6 +99,32 @@ struct CastFailed {
 // the GlobalStrings key of the message it shows (orig: FUN_007FCCA0). 0 is "SUCCESS", unknown values "UNKNOWN".
 [[nodiscard]] std::string_view castResultName(std::uint8_t result);
 
+// The SpellCastResults the client also gives itself, before it sends a cast (docs/re/spell-rules.md).
+namespace cast_result {
+inline constexpr std::uint8_t AffectingCombat = 0x01;
+inline constexpr std::uint8_t BadImplicitTargets = 0x0B;
+inline constexpr std::uint8_t BadTargets = 0x0C;
+inline constexpr std::uint8_t CasterAuraState = 0x16;
+inline constexpr std::uint8_t CasterDead = 0x17;
+inline constexpr std::uint8_t Confused = 0x1A;
+inline constexpr std::uint8_t Fleeing = 0x22;
+inline constexpr std::uint8_t Moving = 0x33;
+inline constexpr std::uint8_t NotMounted = 0x40;
+inline constexpr std::uint8_t NotReady = 0x43;
+inline constexpr std::uint8_t NotShapeshift = 0x44;
+inline constexpr std::uint8_t NotStanding = 0x45;
+inline constexpr std::uint8_t NoPower = 0x55;
+inline constexpr std::uint8_t OnlyShapeshift = 0x5E;
+inline constexpr std::uint8_t OnlyStealthed = 0x5F;
+inline constexpr std::uint8_t OutOfRange = 0x61;
+inline constexpr std::uint8_t Pacified = 0x62;
+inline constexpr std::uint8_t Silenced = 0x68;
+inline constexpr std::uint8_t SpellInProgress = 0x69;
+inline constexpr std::uint8_t Stunned = 0x6C;
+inline constexpr std::uint8_t TargetAuraState = 0x6F;
+inline constexpr std::uint8_t TooClose = 0x80;
+} // namespace cast_result
+
 // SMSG_SPELL_FAILURE and SMSG_SPELL_FAILED_OTHER: someone's cast was interrupted (orig:
 // FUN_00809C70 and FUN_00806AD0, which read the same thing).
 struct SpellFailure {

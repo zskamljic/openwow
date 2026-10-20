@@ -9,6 +9,7 @@
 // BuffFrame; T-0113/T-0114) and goes when that comes. Slots and auras show the spell's icon
 // (SpellIcon.dbc, through IconCache); a spell without one is labelled with its name instead.
 
+#include "ow/app/spell_rules.hpp"
 #include "ow/app/spellbook.hpp"
 #include "ow/client/spells.hpp"
 
@@ -53,7 +54,9 @@ public:
     // A key press (SDL keycode); true when it was one of the bar's keys.
     bool key(std::uint32_t keycode);
     // Presses slot `slot` from the code (--cast-every), turning to face the target first - the
-    // client does not, but an unattended run has nobody to turn the character.
+    // client does not, but an unattended run has nobody to turn the character. The cast goes a
+    // frame later, after the turn's MSG_MOVE_SET_FACING (the server refuses a cast it sees us
+    // facing away for).
     void pressSlot(std::size_t slot) {
         m_pressed = slot;
         m_faceTarget = true;
@@ -67,8 +70,9 @@ public:
         std::uint64_t guid = 0;
         bool hostile = false, friendly = false;
     };
-    // Once per frame: casts what was pressed, starts the global cooldown, and turns the session's
-    // spell events into the cast bar's states and the error line.
+    // Once per frame: casts what was pressed (the client's own refusals first, spell_rules.hpp),
+    // starts the global cooldown, turns the session's spell events into the cast bar's states and
+    // the error line, and works out which slots are usable and in range.
     void update(client::Session& session, world::PlayerController* player, const Target& target);
 
     // The bar, our cast bar and the error line (screen coordinates; `left` keeps clear of the chat
@@ -86,6 +90,12 @@ private:
     // Asks the server to cast `spellId` at what the spell wants, or says why not.
     void cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId, const Target& target);
     void error(std::string text, std::uint32_t now);
+    // The client's message for a refusal of `spell`.
+    std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
+    // We and the target as the rules see us; the aura lists live in m_selfAuras/m_targetAuras.
+    UnitState self(const client::Session& session, const world::PlayerController* player);
+    std::optional<CastTarget> castTarget(const client::Session& session, const Target& target);
+    void updateSlots(const client::Session& session, const world::PlayerController* player, const Target& target);
     // ms of cooldown left on `spellId` (its own, its category's, the global one), and the whole of it.
     std::pair<std::uint32_t, std::uint32_t> cooldown(const client::Session& session, std::uint32_t spellId,
                                                      std::uint32_t now) const;
@@ -99,6 +109,13 @@ private:
 
     Spellbook m_book;
     std::optional<std::size_t> m_pressed;
+    // ActionButton_UpdateUsable and the range dot: per slot, from the last update().
+    struct SlotState {
+        std::optional<std::uint8_t> unusable; // NO_POWER: the blue "not enough mana"
+        std::optional<bool> inRange;          // nothing when the spell has no target to be in range of
+    };
+    std::array<SlotState, kSlots> m_slotState{};
+    std::vector<std::uint32_t> m_selfAuras, m_targetAuras;
     bool m_faceTarget = false;
     bool m_attackToggle = false;
 

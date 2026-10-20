@@ -1,0 +1,147 @@
+# Spell rules: what the client refuses before it sends a cast
+
+The client checks a cast itself before it sends `CMSG_CAST_SPELL` (0x0080AC90). A refused cast shows the
+same text the server would send for that `SpellCastResult` (through `Spell_C_CancelCast` 0x00808200), and
+no packet goes out. The same checks colour the action buttons: Lua's `IsUsableSpell` and `IsSpellInRange`.
+Our version is `ow::app` `spell_rules.hpp` (pure functions, `tests/spell_rules_test.cpp`), used by the
+interim HUD's `SpellBar` (T-0151).
+
+## SpellRec in memory
+
+`ClientDb<SpellRec>::GetRecord` (0x004CFD20) copies a 680-byte record. Up to the locstrings the layout is
+the disk one (`db::schema::Spell` offsets: 0x11C `Effect[0]`, 0x158 `EffectImplicitTargetA[0]`). Each
+locstring is one pointer in memory instead of 17 dwords, so after them **memory = disk − 256**: 0x230 is
+`ManaCostPercentage` (disk 816), 0x258 `PreventionType` (856), 0x284 `SchoolMask` (900), 0x290 `PowerDisplayId`.
+
+Unit update fields are read through `unit+0xD0`, which points at the unit block (field index − 6):
++0x48 health, +0x4C power[type], +0xD4 `UNIT_FIELD_FLAGS`, +0xF0 `UNIT_FIELD_COMBATREACH`, +0x124
+`UNIT_DYNAMIC_FLAGS`, +0x1C8 `BASE_MANA`, +0x1D3 `BYTES_2` byte 3 (form), +0x1F4/+0x210 the power cost
+modifier/multiplier arrays.
+
+## The cast path: `Spell_C_CastSpell` 0x0080CCE0
+
+Lua `CastSpell`/`UseAction` → 0x0080DA80 (a toggled aura cancels; the current melee swing, autorepeat or
+cast spell stops) → 0x0080DA40 → **0x0080CCE0**, which refuses in this order:
+
+1. passive (`Attributes & 0x40`): nothing.
+2. lost control (charmed/vehicle bits): `CANT_DO_THAT_RIGHT_NOW`.
+3. dead (unit vtable +0x128) unless `Attributes & 0x800000`: `CASTER_DEAD`.
+4. `Effect[0] == ATTACK (78)`: starts the swing instead.
+5. a cast in progress: `SPELL_IN_PROGRESS`.
+6. on cooldown (0x00805F60): "not ready".
+7. reagents, totems, equipped items (0x008091D0, 0x008093D0) — **not done by us**.
+8. `Spell_C_CheckTargetAndRange` (0x00809610) with report on: when the target is one the spell takes and
+   is out of reach, `OUT_OF_RANGE` (too far) or `TOO_CLOSE`.
+9. `Spell_C_CheckCast` (0x00739650), below.
+10. target resolution (0x0080C790): a target that does not fit gives `BAD_TARGETS` ("Invalid target");
+    none at all `BAD_IMPLICIT_TARGETS`, or the targeting cursor. Our bar has no cursor yet and says
+    `ERR_GENERIC_NO_TARGET` ("You have no target."), as before; a helpful spell with no friendly target
+    goes to the caster (autoSelfCast).
+
+### `Spell_C_CheckCast` 0x00739650
+
+Each refusal goes through 0x00808200. In order (what we do is marked ✓):
+
+| Check | Result |
+|---|---|
+| arena rules | NOT_IN_ARENA / ONLY_IN_ARENA |
+| cooldown | NOT_READY ✓ (done before, step 6) |
+| `Spell_C_HasPower` 0x008017E0 | NO_POWER ✓ |
+| pets, charms, summons | ALREADY_HAVE_*, NO_PET |
+| alive: charmed | CHARMED |
+| stunned (`UNIT_FLAGS & 0x40000`), unless `Ex5 & 8` or `Ex7 & 0x100000` | STUNNED ✓ |
+| silenced (`0x2000`) with `PreventionType == 1` | SILENCED ✓ |
+| pacified (`0x20000`) with `PreventionType == 2` | PACIFIED ✓ |
+| fleeing (`0x800000`), unless `Ex5 & 0x20000` / `Ex7 & 0x100000` | FLEEING ✓ |
+| confused (`0x400000`), unless `Ex5 & 0x40000` / `Ex7 & 0x100000` | CONFUSED ✓ |
+| (each of the above lets through an aura the spell ignores) | PREVENTED_BY_MECHANIC |
+| sheathed, mounted-only | NOT_UNSHEATHED, ONLY_MOUNTED |
+| mounted, unless `Attributes & 0x1000000`, or the player's own cast with `autoDismount` (not on a taxi; a flying mount also needs `autoDismountFlying`) | NOT_MOUNTED ✓ |
+| not standing (vtable +0x138), unless `Attributes & 0x8000000`, or the player's own cast with `autoStand` | NOT_STANDING ✓ |
+| day/night, under/above water | ONLY_DAYTIME, ... |
+| moving (`movement flags & 0xC0100F`, no location target): a channel with `ChannelInterruptFlags & 0x18`, or `InterruptFlags & 1` without `Ex2 & 0x20` and a cast time (0x007FF180) or `AuraInterruptFlags & 0x18` | MOVING ✓ |
+| shapeshift (0x0072BAC0) | ONLY_SHAPESHIFT / NOT_SHAPESHIFT ✓ |
+| stealth (0x0072BC20) | ONLY_STEALTHED ✓ |
+| in combat with `Attributes & 0x10000000` | AFFECTING_COMBAT ✓ |
+| caster aura state / not / aura spell / exclude aura spell | CASTER_AURASTATE ✓ |
+| reputation, skills, ... | REPUTATION, ... |
+
+0x0072BAC0: a form in `StancesNot` → NOT_SHAPESHIFT; in `Stances` → fine; shapeshifted with
+`Attributes & 0x10000` → NOT_SHAPESHIFT (also when the form's SpellShapeshiftForm flags have 0x400 —
+not read by us); unshifted with `Ex2 & 0x80000` → fine; otherwise any `Stances` → ONLY_SHAPESHIFT. Aura
+275 (ignore shapeshift) overrides each. The cast path forgives NOT_SHAPESHIFT when 0x0071B130 says so
+(0x0071B130: the player's own cast with `autoUnshift`, not on a taxi, unless the form's SpellShapeshiftForm flags have 0x100); we do the CVar part.
+
+## `IsUsableSpell`: `Spell_C_CanCast` 0x0080B5D0 + `Spell_C_HasPower`
+
+`Script_IsUsableSpell` (0x00541680) returns `usable, notEnoughMana`: usable when 0x0080B5D0 and
+0x008017E0 both pass; `notEnoughMana` when only the power fails. 0x0080B5D0 is a quieter twin of the
+cast checks: trade skills (`Effect[0] == 47`) always usable; dead; arena; lost control; form; stealth;
+combat; caster aura rules; then **the target's** aura rules, and only when the spell has one of them
+does it ask the target's relation by `ImplicitTargetA[0]` (6 attackable, 21 friendly, 35 party, 57/61
+raid).
+
+ActionButton.lua colours the icon from it: usable white, not enough mana `(0.5, 0.5, 1.0)`, otherwise
+`0.4` grey. Its range dot / hotkey turns `(1.0, 0.1, 0.1)` when `IsActionInRange` is 0.
+
+## Power cost: 0x008012F0, 0x008017E0
+
+```
+cost  = ManaCost + (vt+0x13C(spell)/5 - BaseLevel) * ManaCostPerLevel     ; per level: creature spells
+cost += ManaCostPercentage * basePower(type) / 100                          ; 0x0071B770
+cost  = round((cost + min modifier[school]) * (1 + min multiplier[school])) ; 0x005EE050, 0x005EE0B0
+cost  = spellmods SPELLMOD_COST (0xE); creature level scaling; max(cost, 0)
+```
+
+`basePower`: mana `BASE_MANA`, health `BASE_HEALTH`, rage and runic power 1000, focus and energy 100,
+runes 1. Enough power: health `cost < health`, runes the rune state, otherwise `cost <= power[type]`.
+We do not apply spell mods (talents) or the rune state yet.
+
+The refusal text for NO_POWER is not `SPELL_FAILED_NO_POWER` (GlobalStrings has none): 0x00808200 posts
+the game error `0x12F + powerType` from the table at 0x00A439C8 — `ERR_OUT_OF_MANA`, `_RAGE`, `_FOCUS`,
+`_ENERGY`, `ERR_NOT_HAPPY_ENOUGH` (pet happiness, 0x180), `_RUNES`, `_RUNIC_POWER` — and
+`ERR_OUT_OF_HEALTH` (0x133) for health. A spell with a `PowerDisplayId` names that power instead.
+ONLY_SHAPESHIFT's "Must be in %s" is filled with the names of the forms in `Stances`, joined by ", ".
+
+## Targets and range: 0x00809610, 0x007FF480, 0x00803850
+
+**Target mask.** `Targets` (read as a u16) plus, per `EffectImplicitTargetA`: 6, 53 → enemy 0x80;
+21, 45 → ally 0x100; 25, 63..71, 74, 75 → any unit 0x2; 35 → party 0x8; 57, 61 → raid 0x4; 23 →
+gameobject 0x800; 26 → gameobject item 0x4000; 1 clears dead-unit 0x400; 5 (pet) clears 0x8000 and
+checks the pet instead.
+
+**A unit target fits** unless it is untargetable (`UNIT_FLAGS & 0x10000`, unless `Ex6 & 0x1000000`),
+the wrong creature type (`TargetCreatureType`), dead without `UNIT_DYNFLAG_DEAD`/corpse bits/`Ex2 & 1`,
+or alive for a dead-unit spell. Then it must match one of: party/raid member and friendly, ally and
+friendly, enemy and attackable, any-unit and not `UNIT_FLAGS & 0x100`; a dead player's corpse fits the
+friendly-corpse (0x8000) or enemy-corpse (0x200) bit by reaction.
+
+**Range** (0x007FF480; the friendly half of SpellRange when the target is friendly):
+
+- `Attributes & 0x404` (on next swing): max 100 yards.
+- SpellRange flags 1 (melee): min 0, max `max(5, reachA + reachB + 4/3)`.
+- otherwise min/max from SpellRange; flags 2 (ranged) adds `max(5, reaches + 4/3)` to the min; a unit
+  or corpse target adds both combat reaches to the max (and to a non-zero min unless ranged).
+- both units moving (`0x100D`), for melee or at a player: +8/3 (0x00A437D0) on the max.
+- `Attributes & 2`: the ranged weapon's `RangedModRange` / 100; then SPELLMOD_RANGE (5). Neither done by us.
+
+0x00803850 compares 3D squared distance: `min² > d²` is too close, `max² < d²` out of range.
+
+## Cooldowns
+
+The cooldown list walk (0x00807980, behind 0x00809000) matches an entry by spell, by **category** (the
+entry carries its spell's `Category` and `CategoryRecoveryTime`; a SpellCategory with flag 2 matches
+too) and by global-cooldown category (`StartRecoveryCategory`). So one spell's category cooldown holds
+every spell of that category; our `SpellBar::cooldown` does the same.
+
+## Facing
+
+None of these paths checks facing; `UNIT_NOT_INFRONT` comes from the server. The client's player turns
+by hand long before casting, so the facing packet is always first. Our scripted `--cast-every` turns
+the character and now casts a frame later, after `MSG_MOVE_SET_FACING` went out.
+
+## Not done yet (T-0151 follow-ups)
+
+Reagents/totems/equipped items, the targeting cursor, pets, spell mods, runes, SpellShapeshiftForm's
+flags, the item/macro action slots, action bar pages, the pet bar, CMSG_CAST_SPELL's missile-trajectory
+form.

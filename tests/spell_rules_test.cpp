@@ -1,0 +1,282 @@
+#include "ow/app/spell_rules.hpp"
+#include "ow/app/spellbook.hpp"
+#include "ow/db/database.hpp"
+#include "ow/net/spell.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "test_env.hpp"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstdint>
+
+using namespace ow::app;
+namespace cr = ow::net::cast_result;
+
+namespace {
+
+// A level-10 caster with 200 of 300 base mana, standing at the origin.
+UnitState caster() {
+    UnitState u;
+    u.player = true;
+    u.health = 150;
+    u.power[0] = 200;
+    u.baseMana = 300;
+    u.level = 10;
+    u.combatReach = 1.5f;
+    return u;
+}
+
+// Fireball-like: 30 mana, a 2.5 s cast, 35 yards at an enemy.
+SpellInfo bolt() {
+    SpellInfo s;
+    s.id = 1;
+    s.manaCost = 30;
+    s.castTime = 2500;
+    s.maxRange = s.maxRangeFriendly = 35.0f;
+    s.target = SpellTarget::Enemy;
+    s.implicitTargetA = {6, 0, 0};
+    s.schoolMask = 4;
+    s.interruptFlags = 0x0F;
+    return s;
+}
+
+CastTarget enemyAt(float x) {
+    CastTarget t;
+    t.unit.health = 100;
+    t.unit.combatReach = 1.5f;
+    t.unit.position = {x, 0.0f, 0.0f};
+    t.canAttack = true;
+    return t;
+}
+
+} // namespace
+
+TEST_CASE("spell rules: power cost, percentage of base mana, school modifiers") {
+    auto s = bolt();
+    auto u = caster();
+    CHECK(powerCost(s, u) == 30);
+    s.manaCostPct = 10; // 10% of base mana on top
+    CHECK(powerCost(s, u) == 60);
+    u.costModifier[2] = -5; // school 2 (fire, mask 4)
+    CHECK(powerCost(s, u) == 55);
+    u.costMultiplier[2] = -0.5f; // (60 - 5) * 0.5, rounded
+    CHECK(powerCost(s, u) == 28);
+    u.costModifier[2] = -1000;
+    CHECK(powerCost(s, u) == 0); // never negative
+
+    // Health costs need more than the cost (a cast must not kill), mana only as much.
+    s = bolt();
+    u = caster();
+    u.power[0] = 30;
+    CHECK(hasPower(s, u));
+    u.power[0] = 29;
+    CHECK_FALSE(hasPower(s, u));
+    s.powerType = -2;
+    s.manaCost = 150;
+    CHECK_FALSE(hasPower(s, u));
+    s.manaCost = 149;
+    CHECK(hasPower(s, u));
+    CHECK(noPowerError(0) == "ERR_OUT_OF_MANA");
+    CHECK(noPowerError(1) == "ERR_OUT_OF_RAGE");
+    CHECK(noPowerError(-2) == "ERR_OUT_OF_HEALTH");
+}
+
+TEST_CASE("spell rules: the caster's state, in Spell_C_CheckCast's order") {
+    auto s = bolt();
+    auto u = caster();
+    CHECK_FALSE(checkCast(s, u));
+    u.power[0] = 0;
+    CHECK(checkCast(s, u) == cr::NoPower);
+    u = caster();
+    u.flags = 0x00040000; // stunned
+    CHECK(checkCast(s, u) == cr::Stunned);
+    s.attributes[5] = 0x8; // usable while stunned
+    CHECK_FALSE(checkCast(s, u));
+    s = bolt();
+    u.flags = 0x00002000; // silenced: only a spell silence prevents
+    CHECK_FALSE(checkCast(s, u));
+    s.preventionType = 1;
+    CHECK(checkCast(s, u) == cr::Silenced);
+    s = bolt();
+    u = caster();
+    u.mounted = true;
+    // The player's own cast: autoDismount and autoStand ("1" by default) let it through, and the server
+    // dismounts or stands it up; with them off the client refuses.
+    constexpr AutoActions kOff{false, false, false};
+    CHECK_FALSE(checkCast(s, u));
+    CHECK(checkCast(s, u, kOff) == cr::NotMounted);
+    u.flags = 0x00100000; // on a taxi nothing dismounts it
+    CHECK(checkCast(s, u) == cr::NotMounted);
+    u.flags = 0;
+    u.mounted = false;
+    u.standState = 1; // sitting
+    CHECK_FALSE(checkCast(s, u));
+    CHECK(checkCast(s, u, kOff) == cr::NotStanding);
+    u.standState = 0;
+    u.moving = true; // a cast time and InterruptFlags' movement bit
+    CHECK(checkCast(s, u) == cr::Moving);
+    s.castTime = 0; // instants are cast on the run
+    CHECK_FALSE(checkCast(s, u));
+    u.moving = false;
+    s.attributes[0] = 0x10000000; // not in combat
+    u.flags = 0x00080000;
+    CHECK(checkCast(s, u) == cr::AffectingCombat);
+    s = bolt();
+    u = caster();
+    s.casterAuraState = 3;
+    CHECK(checkCast(s, u) == cr::CasterAuraState);
+    u.auraState = 1u << 2;
+    CHECK_FALSE(checkCast(s, u));
+    s = bolt();
+    std::array<std::uint32_t, 1> auras{77};
+    s.excludeCasterAuraSpell = 77;
+    CHECK_FALSE(checkCast(s, u));
+    u.auras = auras;
+    CHECK(checkCast(s, u) == cr::CasterAuraState);
+}
+
+TEST_CASE("spell rules: shapeshift forms and stealth") {
+    auto s = bolt();
+    auto u = caster();
+    s.stances = 1u << 0; // only in form 1
+    CHECK(checkCast(s, u) == cr::OnlyShapeshift);
+    u.form = 1;
+    CHECK_FALSE(checkCast(s, u));
+    u.form = 5;
+    CHECK(checkCast(s, u) == cr::OnlyShapeshift);
+    s.stances = 0;
+    s.attributes[0] = 0x00010000; // not while shapeshifted
+    CHECK(checkCast(s, u, AutoActions{true, true, false}) == cr::NotShapeshift);
+    CHECK_FALSE(checkCast(s, u)); // autoUnshift
+    s.attributes[0] = 0;
+    s.stancesNot = 1u << 4;
+    CHECK(checkCast(s, u, AutoActions{true, true, false}) == cr::NotShapeshift);
+    s = bolt();
+    u = caster();
+    s.attributes[0] = 0x00020000; // only stealthed
+    CHECK(checkCast(s, u) == cr::OnlyStealthed);
+    u.stealthed = true;
+    CHECK_FALSE(checkCast(s, u));
+}
+
+TEST_CASE("spell rules: IsUsableSpell - dead, target auras, then power") {
+    auto s = bolt();
+    auto u = caster();
+    CHECK_FALSE(checkUsable(s, u, nullptr));
+    u.dead = true;
+    CHECK(checkUsable(s, u, nullptr) == cr::CasterDead);
+    s.attributes[0] = 0x00800000; // castable while dead
+    CHECK_FALSE(checkUsable(s, u, nullptr));
+    s = bolt();
+    u = caster();
+    u.power[0] = 10;
+    CHECK(checkUsable(s, u, nullptr) == cr::NoPower);
+    s.effect[0] = 47; // a trade skill is always usable
+    CHECK_FALSE(checkUsable(s, u, nullptr));
+    s = bolt();
+    u = caster();
+    s.targetAuraState = 2; // Execute-like: the target below 20% health
+    CHECK(checkUsable(s, u, nullptr) == cr::TargetAuraState);
+    auto t = enemyAt(10.0f);
+    CHECK(checkUsable(s, u, &t) == cr::TargetAuraState);
+    t.unit.auraState = 1u << 1;
+    CHECK_FALSE(checkUsable(s, u, &t));
+    t.canAttack = false; // the relation is only asked here, by the first implicit target
+    CHECK(checkUsable(s, u, &t) == cr::BadTargets);
+}
+
+TEST_CASE("spell rules: what a spell may be cast at") {
+    auto s = bolt();
+    auto t = enemyAt(10.0f);
+    CHECK((spellTargetMask(s) & 0x80) != 0);
+    CHECK(targetFits(s, t));
+    t.canAttack = false;
+    CHECK_FALSE(targetFits(s, t));
+    t.canAttack = true;
+    t.unit.health = 0; // a dead enemy, without the dead dynamic flag
+    CHECK_FALSE(targetFits(s, t));
+    t.unit.flags = 0x00010000; // untargetable
+    t.unit.health = 100;
+    CHECK_FALSE(targetFits(s, t));
+    s.attributes[6] = 0x01000000;
+    CHECK(targetFits(s, t));
+
+    // Ally spells take friends; resurrection (a dead-unit spell) only the dead.
+    SpellInfo heal;
+    heal.implicitTargetA = {21, 0, 0};
+    CastTarget friendT;
+    friendT.unit.health = 50;
+    friendT.friendly = true;
+    CHECK(targetFits(heal, friendT));
+    friendT.friendly = false;
+    CHECK_FALSE(targetFits(heal, friendT));
+    SpellInfo rez;
+    rez.targets = 0x8000 | 0x0400; // a friendly corpse, dead units
+    rez.implicitTargetA = {21, 0, 0};
+    friendT.friendly = true;
+    CHECK_FALSE(targetFits(rez, friendT)); // alive
+    friendT.unit.health = 0;
+    friendT.unit.player = true;
+    CHECK(targetFits(rez, friendT));
+}
+
+TEST_CASE("spell rules: range, with both combat reaches") {
+    const auto u = caster();
+    auto s = bolt();
+    auto t = enemyAt(0.0f);
+    auto r = spellRange(s, u, t);
+    CHECK(r.min == doctest::Approx(0.0f));
+    CHECK(r.max == doctest::Approx(38.0f)); // 35 + 1.5 + 1.5
+    t.unit.position.x = 38.0f;
+    CHECK_FALSE(checkRange(s, u, t));
+    t.unit.position.x = 38.1f;
+    CHECK(checkRange(s, u, t) == cr::OutOfRange);
+
+    // A minimum range (a hunter's shot): too close inside it; the reaches move it out too.
+    s.minRange = 5.0f;
+    r = spellRange(s, u, t);
+    CHECK(r.min == doctest::Approx(8.0f));
+    t.unit.position.x = 7.0f;
+    CHECK(checkRange(s, u, t) == cr::TooClose);
+
+    // Melee: both reaches and a third more, at least 5 yards; +8/3 when both move.
+    s = bolt();
+    s.rangeFlags = 1;
+    r = spellRange(s, u, t);
+    CHECK(r.max == doctest::Approx(5.0f)); // 1.5 + 1.5 + 4/3 = 4.33 -> 5
+    t.unit.combatReach = 3.0f;
+    CHECK(spellRange(s, u, t).max == doctest::Approx(1.5f + 3.0f + 4.0f / 3.0f));
+    auto moving = u;
+    moving.moving = true;
+    t.unit.moving = true;
+    CHECK(spellRange(s, moving, t).max == doctest::Approx(1.5f + 3.0f + 4.0f / 3.0f + 8.0f / 3.0f));
+
+    // Friendly targets use the friendly half of SpellRange.
+    s = bolt();
+    s.maxRangeFriendly = 40.0f;
+    t = enemyAt(0.0f);
+    t.friendly = true;
+    CHECK(spellRange(s, u, t).max == doctest::Approx(43.0f));
+    s.attributes[0] = 0x4; // on next swing: the client does not limit it
+    CHECK(spellRange(s, u, t).max == doctest::Approx(100.0f));
+}
+
+TEST_CASE("spell rules: a mage's first spells, read from the client's data" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const ow::db::Database db(fs);
+    const Spellbook book(db, fs);
+    const auto* fireball = book.find(133);
+    REQUIRE(fireball);
+    CHECK(fireball->powerType == 0);
+    CHECK(fireball->maxRange == doctest::Approx(35.0f));
+    CHECK(fireball->castTime > 0);
+    CHECK((spellTargetMask(*fireball) & 0x80) != 0);
+    auto u = caster();
+    u.power[0] = 0;
+    CHECK(checkUsable(*fireball, u, nullptr) == cr::NoPower);
+    u.power[0] = 1000;
+    u.moving = true;
+    CHECK(checkCast(*fireball, u) == cr::Moving);
+}

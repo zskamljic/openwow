@@ -117,16 +117,49 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.visual = row->getUInt32(S::kSpellVisual0);
     info.passive = (row->getUInt32(S::kAttributes) & kAttrPassive) != 0;
     info.attack = row->getUInt32(S::kEffect0) == kEffectAttack;
+    for (std::uint32_t a = 0; a < info.attributes.size(); ++a)
+        info.attributes[a] = row->getUInt32(S::kAttributes + a * 4);
+    const auto u64 = [&](std::uint32_t offset) {
+        return row->getUInt32(offset) | (std::uint64_t{row->getUInt32(offset + 4)} << 32);
+    };
+    info.stances = u64(S::kStances);
+    info.stancesNot = u64(S::kStancesNot);
+    info.targets = row->getUInt32(S::kTargets);
+    info.targetCreatureType = row->getUInt32(S::kTargetCreatureType);
+    info.casterAuraState = row->getUInt32(S::kCasterAuraState);
+    info.targetAuraState = row->getUInt32(S::kTargetAuraState);
+    info.casterAuraStateNot = row->getUInt32(S::kCasterAuraStateNot);
+    info.targetAuraStateNot = row->getUInt32(S::kTargetAuraStateNot);
+    info.casterAuraSpell = row->getUInt32(S::kCasterAuraSpell);
+    info.targetAuraSpell = row->getUInt32(S::kTargetAuraSpell);
+    info.excludeCasterAuraSpell = row->getUInt32(S::kExcludeCasterAuraSpell);
+    info.excludeTargetAuraSpell = row->getUInt32(S::kExcludeTargetAuraSpell);
+    info.powerType = row->getInt32(S::kPowerType);
+    info.manaCost = row->getUInt32(S::kManaCost);
+    info.manaCostPerLevel = row->getUInt32(S::kManaCostPerLevel);
+    info.manaCostPct = row->getUInt32(S::kManaCostPercentage);
+    info.baseLevel = row->getUInt32(S::kBaseLevel);
+    info.preventionType = row->getUInt32(S::kPreventionType);
+    info.interruptFlags = row->getUInt32(S::kInterruptFlags);
+    info.auraInterruptFlags = row->getUInt32(S::kAuraInterruptFlags);
+    info.channelInterruptFlags = row->getUInt32(S::kChannelInterruptFlags);
+    for (std::uint32_t e = 0; e < 3; ++e) {
+        info.effect[e] = row->getUInt32(S::kEffect0 + e * 4);
+        info.implicitTargetA[e] = row->getUInt32(S::kEffectImplicitTargetA0 + e * 4);
+    }
     // The first effect that names a unit target decides; the others are what it does to it.
     for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e)
-        info.target = targetOf(row->getUInt32(S::kEffectImplicitTargetA0 + e * 4));
+        info.target = targetOf(info.implicitTargetA[e]);
     if (const auto times = m_db.table<schema::SpellCastTimes>())
         if (const auto t = times->get().find(row->getUInt32(S::kCastingTimeIndex)))
             info.castTime = static_cast<std::uint32_t>(std::max(0, t->getInt32(schema::SpellCastTimes::kBase)));
     if (const auto ranges = m_db.table<schema::SpellRange>()) {
         if (const auto r = ranges->get().find(row->getUInt32(S::kRangeIndex))) {
+            info.minRange = r->getFloat(schema::SpellRange::kRangeMin0);
+            info.minRangeFriendly = r->getFloat(schema::SpellRange::kRangeMin0 + 4);
             info.maxRange = r->getFloat(schema::SpellRange::kRangeMax0);
             info.maxRangeFriendly = r->getFloat(schema::SpellRange::kRangeMax0 + 4);
+            info.rangeFlags = r->getUInt32(schema::SpellRange::kFlags);
         }
     }
     if (const auto icons = m_db.table<schema::SpellIcon>())

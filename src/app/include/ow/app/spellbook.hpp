@@ -5,6 +5,7 @@
 // (Interface\FrameXML\GlobalStrings.lua). The session reports what the server said (ow/client/spells.hpp);
 // this turns ids into names, times and rules. Loaded on first use, one spell at a time.
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -47,6 +48,22 @@ struct SpellInfo {
     // Auto Attack and its kind: the first effect is SPELL_EFFECT_ATTACK (78). The client does not cast
     // these, it starts or stops the melee swing (orig: Script_IsAttackSpell @ 0x00541420 tests Effect[0]).
     bool attack = false;
+
+    // What the client's own checks read (spell_rules.hpp, docs/re/spell-rules.md).
+    std::array<std::uint32_t, 8> attributes{}; // Attributes, AttributesEx .. AttributesEx7
+    std::uint64_t stances = 0, stancesNot = 0; // bit form-1
+    std::uint32_t targets = 0;                 // Spell.dbc's Targets: target_flag bits it accepts
+    std::uint32_t targetCreatureType = 0;      // bit type-1
+    std::uint32_t casterAuraState = 0, targetAuraState = 0, casterAuraStateNot = 0, targetAuraStateNot = 0;
+    std::uint32_t casterAuraSpell = 0, targetAuraSpell = 0, excludeCasterAuraSpell = 0, excludeTargetAuraSpell = 0;
+    std::int32_t powerType = 0; // 0 mana, 1 rage, 2 focus, 3 energy, 5 runes, 6 runic power, -2 health
+    std::uint32_t manaCost = 0, manaCostPerLevel = 0, manaCostPct = 0;
+    std::uint32_t baseLevel = 0;
+    float minRange = 0.0f, minRangeFriendly = 0.0f; // yards
+    std::uint32_t rangeFlags = 0;                   // SpellRange.dbc: 1 melee, 2 ranged
+    std::uint32_t preventionType = 0;               // 1: silence stops it, 2: pacify does
+    std::uint32_t interruptFlags = 0, auraInterruptFlags = 0, channelInterruptFlags = 0;
+    std::array<std::uint32_t, 3> effect{}, implicitTargetA{};
 };
 
 class Spellbook {
