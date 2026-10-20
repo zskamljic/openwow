@@ -44,6 +44,13 @@ the whole file moves the header to the end and `ghidra.sh import` then fails (`t
 
 `globals.tsv` columns: `address`, `name`, `status`, `type`, `notes`.
 
+> convention (T-0142): whenever `src/` code carries a `// orig: <address>` comment, the
+> `functions.tsv` row for that address must exist and the `reimpl` column must name our counterpart;
+> a row that has `reimpl` filled is at least `reimpl` status in the ladder. Adding the row is part of
+> writing the reimplementation, not bookkeeping for later - review checks this by hand against
+> `grep -rn '// orig:' src/`. (The mapping - which comment belongs to which row - is too fuzzy to
+> automate today.)
+
 Status meanings:
 - `guess`: plausible name, weak evidence (e.g. it's a caller of something known).
 - `named`: strong evidence for the name (assert/error string, RTTI, Lua registration table, cross-checked public source).

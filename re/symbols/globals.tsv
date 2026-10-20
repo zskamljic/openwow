@@ -1,8 +1,10 @@
 address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E2EC4	kHalf	understood	float	0.5
+0x009E3004	kParticleSubstepSeconds	understood	float	0.1: the emitter update loop splits frame time into sub-steps of at most this (0x0097ACB0, docs/re/particles.md "Update")
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
 0x009E8258	NetConnection::vftable	understood	void*[0x1F]	the realm/auth connection's vtable, installed by RealmConnection_ctor (0x004650E0). Slot +0x3C (address 0x009E8294) is NetClient_SendAuthSession (0x00464830), called by NetClient_OnConnected (0x00464350); +0x3D is NetClient_OnConnected itself; +0x38 is NetClient::HandleData (0x00632460); +0x14 is the realm-list callback used by RealmConnection_SMSG_REALM_LIST. docs/re/network.md
+0x009E8CD0	kParticleMinScale	understood	float	0x38d1b717 = 1e-4: the floor on the per-region scale variation (docs/re/particles.md "Drawing": max(0.0001, 1 + randSigned·scaleVariation)); our kMinScale in particles.cpp
 0x009E8CE4	kSplinePackedScale	understood	float	0.25: unit of the packed spline offsets (Spline_UnpackOffset)
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
@@ -644,6 +646,7 @@ address	name	status	type	notes
 0x00C5D638	g_netMessagesProcessed	guess	uint32_t	incremented in NetClient::ProcessMessage
 0x00C5DE9C	g_dbLocale	guess	int	locale index the generated DBC record readers use to pick one of a locstring's 16 offsets (AreaTableRec_Read 0x008A9C60). docs/formats/dbc.md
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
+0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
 0x00CDF7D0	g_liquidDepthTable0	understood	float[256]	min(1, i/42), built at startup by 0x79E3C0 (in .data's uninitialised tail) (T-0098)
