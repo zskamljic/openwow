@@ -165,13 +165,20 @@ every other direction: `MSG_MOVE_START_SWIM` 0x0CA / `MSG_MOVE_STOP_SWIM` 0x0CB,
 sinking are *not* packets: they ride along in the next heartbeat. Swimming counts as "moving" for
 the heartbeat rule - without that the server never learns our depth.
 
-**What we did not RE.** The client's own liquid test (`Script_IsSwimming` @ 0x006124A0 reads a bit
-on the player object, `Player_C + 0xA30 & 0x200000`, which we did not map to a named field) and
-its swim physics (`CMovement_SwimStep` @ 0x00760B40 is a swept move with the same slide-and-fall
-handling as the walk step). Ours are a plain state machine with collision; the walking physics are
-ours too, and the two agree on the packets, which is what the server sees. The server side is
-`UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_FIELD_FLAGS` (AC's `Unit::SetSwim`), which we do not read
-yet - our depth is computed locally.
+**The swim motion is the client's** (T-0155): `CMovement_SwimStep` @ 0x00760B40 sweeps the unit
+shape along the frame's whole motion, horizontal and vertical together; at a contact it moves up to
+it, slides the rest along the contact plane and pushes off it by 0.001 (0x009E1134), and gives up
+after five contacts. `CMovement_ExecuteMove` @ 0x00762E00 picks it when `CMovement_MovesVertically`
+@ 0x0075EE00 says so (movement flags `& 0x2200000`, Swimming or Flying, via 0x0075EDA0); otherwise it
+drops the motion's z. `PlayerController::moveSwimming` does the same, so the lake bed and walls stop
+a swimmer. There is no lower depth limit: a dive ends on the bottom.
+
+**What we did not RE.** The client's own liquid test - the code that sets `Swimming` 0x200000 from
+the depth (`Script_IsSwimming` @ 0x006124A0 reads that bit at `Player_C + 0xA30`). So the state
+machine above and its 1.9 / 0.9 / 1.6 yard values are **ours**, as are the bob, the 3 / 5 y/s
+vertical speeds, the wading slowdown and the camera lift. The two agree on the packets, which is
+what the server sees. The server side is `UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_FIELD_FLAGS` (AC's
+`Unit::SetSwim`), which we do not read yet - our depth is computed locally.
 
 ## Open items
 
