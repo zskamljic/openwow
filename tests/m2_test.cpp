@@ -231,3 +231,78 @@ TEST_CASE("m2: particle emitters of the Stormwind brazier" * doctest::skip(!ow::
     CHECK(embers.blendMode == 4);
     CHECK(embers.drag == doctest::Approx(0.25f));
 }
+
+// Ribbons (M2Ribbon, 176 bytes). The client indexes them with that stride and reads the materials
+// M2Array's pointer at +0x20 (FUN_00820F40, the "Ribbon: model=%s index=%d" setup), so stride and
+// the 0x1C materials array are the client's; the other offsets follow wowdev.wiki's M2Ribbon. A
+// shifted offset turns these round numbers into garbage.
+TEST_CASE("m2: the ribbon of the rocket missile" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto bytes = fs.read("SPELLS\\Missle_rocket02.M2");
+    REQUIRE(bytes.has_value());
+    const auto m = parseM2(*bytes);
+    REQUIRE(m.has_value());
+    REQUIRE(m->ribbons.size() == 1);
+    const auto& r = m->ribbons[0];
+    CHECK(r.id == -1);
+    CHECK(r.bone == 7);
+    REQUIRE(r.textures.size() == 1);
+    REQUIRE(r.materials.size() == 1);
+    CHECK(r.textures[0] < m->textures.size());
+    CHECK(r.materials[0] < m->materials.size());
+    CHECK(r.edgesPerSecond == doctest::Approx(15.0f));
+    CHECK(r.edgeLifetime == doctest::Approx(0.43f));
+    CHECK(r.gravity == 0.0f);
+    CHECK(r.tileRows == 1);
+    CHECK(r.tileColumns == 1);
+    REQUIRE_FALSE(r.heightAbove.empty());
+    REQUIRE_FALSE(r.alpha.empty());
+    CHECK(r.heightAbove.sequences[0].values[0] == doctest::Approx(2.0f / 9.0f));
+    CHECK(r.heightBelow.sequences[0].values[0] == doctest::Approx(2.0f / 9.0f));
+    CHECK(r.alpha.sequences[0].values[0] == doctest::Approx(0.5f).epsilon(0.001)); // fixed16 0x4000
+}
+
+// Every ribbon the spell models ship: the fields must be in range, which they are not when an
+// offset slips (the static floats would read neighbouring arrays' counts and offsets).
+TEST_CASE("m2: every spell model's ribbons are in range" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    std::vector<std::string> names;
+    fs.list("Spells\\*.m2", [&](std::string_view name) { names.emplace_back(name); });
+    REQUIRE(names.size() > 100);
+    std::size_t ribbons = 0, bad = 0;
+    for (const auto& name : names) {
+        const auto bytes = fs.read(name);
+        if (!bytes) continue;
+        const auto m = parseM2(*bytes);
+        if (!m) continue;
+        for (const auto& r : m->ribbons) {
+            ++ribbons;
+            const auto inUnit = [](float v) { return v >= 0.0f && v <= 1.0f; };
+            const auto trackIn = [](const auto& track, auto ok) {
+                return std::ranges::all_of(track.sequences,
+                                           [&](const auto& k) { return std::ranges::all_of(k.values, ok); });
+            };
+            const bool good =
+                r.bone < m->bones.size() &&
+                std::ranges::all_of(
+                    r.textures, [&](auto t) { return t < m->textures.size(); }) &&
+                std::ranges::all_of(
+                    r.materials, [&](auto t) { return t < m->materials.size(); }) &&
+                r.edgesPerSecond >= 0.0f && r.edgesPerSecond <= 1000.0f && r.edgeLifetime >= 0.0f &&
+                r.edgeLifetime <= 100.0f && std::abs(r.gravity) <= 1000.0f && r.tileRows >= 1 && r.tileRows <= 64 &&
+                r.tileColumns >= 1 && r.tileColumns <= 64 && trackIn(r.alpha, inUnit) &&
+                trackIn(
+                    r.color, [&](const M2Vec3& c) { return inUnit(c[0]) && inUnit(c[1]) && inUnit(c[2]); }) &&
+                trackIn(
+                    r.heightAbove, [](float v) { return std::abs(v) <= 100.0f; }) &&
+                trackIn(
+                    r.heightBelow, [](float v) { return std::abs(v) <= 100.0f; }) &&
+                trackIn(r.visible, [](std::uint8_t v) { return v <= 1; });
+            if (!good && ++bad <= 5) FAIL_CHECK("ribbon out of range in ", name); // name the first few
+        }
+    }
+    CHECK(ribbons > 100);
+    CHECK(bad == 0);
+}
