@@ -26,13 +26,20 @@ public:
     void insert(std::string_view utf8);
     // Removes the last code point; does nothing when empty.
     void backspace();
-    void clear() { m_text.clear(); }
+    void clear() {
+        m_text.clear();
+        m_stars.clear();
+    }
 
-    // What the screen draws: the text, or one '*' per code point when the field is masked.
-    [[nodiscard]] std::string display() const;
+    // What the screen draws: the text, or one '*' per code point when the field is masked. A view
+    // into the field, valid until the next edit (drawn every frame, so never a copy).
+    [[nodiscard]] std::string_view display() const { return m_masked ? m_stars : m_text; }
 
 private:
+    void edited(); // keeps m_stars in step with m_text
+
     std::string m_text;
+    std::string m_stars; // display() of a masked field
     std::size_t m_maxLength;
     bool m_masked;
 };

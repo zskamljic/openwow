@@ -1,7 +1,6 @@
 #include "screens.hpp"
 
-#include "palette.hpp"
-
+#include "ow/app/palette.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
@@ -300,6 +299,7 @@ void FrontEnd::collectWork() {
     case Screen::Login:
         m_screen = Screen::Realms;
         m_realmIndex = 0;
+        buildRealmLabels();
         if (m_logon) {
             const std::span<const net::Realm> realms = m_logon->realms();
             log::info("front end: realm list: {} realm(s)", realms.size());
@@ -311,6 +311,7 @@ void FrontEnd::collectWork() {
     case Screen::Realms:
         m_screen = Screen::Characters;
         m_charIndex = namedCharacter().value_or(0); // --char preselects, like the client's last-played
+        buildCharacterLabels();
         log::info("front end: {} character(s) on the realm", m_characters.size());
         for (const net::CharacterInfo& c : m_characters)
             log::info("front end:   '{}' level {} {} {}, area {}", c.name, c.level, raceName(c.race, c.gender),
@@ -587,6 +588,25 @@ std::string FrontEnd::realmDetail(const net::Realm& realm) const {
                        realm.characters == 1 ? "" : "s");
 }
 
+void FrontEnd::buildRealmLabels() {
+    m_realmsHeader = m_logon ? std::format("{} — logged in as {}", m_loginOptions.host, m_logon->account()) : "";
+    m_realmLabels.clear();
+    if (m_logon)
+        for (const net::Realm& realm : m_logon->realms()) m_realmLabels.push_back(realmDetail(realm));
+}
+
+void FrontEnd::buildCharacterLabels() {
+    const std::string realm =
+        (m_logon && m_realmIndex < m_logon->realms().size()) ? m_logon->realms()[m_realmIndex].name : std::string{};
+    m_charactersHeader = m_characters.empty() ? std::format("{} — this account has no characters", realm)
+                                              : std::format("{} — {} character{}", realm, m_characters.size(),
+                                                            m_characters.size() == 1 ? "" : "s");
+    m_characterLabels.clear();
+    for (const net::CharacterInfo& c : m_characters)
+        m_characterLabels.push_back(std::format("Level {} {} {} · {}", c.level, raceName(c.race, c.gender),
+                                                className(c.cls, c.gender), zoneName(c.zone)));
+}
+
 // --- drawing -----------------------------------------------------------------------------------
 
 void FrontEnd::draw(const gx::FrameContext& frame) {
@@ -633,7 +653,7 @@ void FrontEnd::drawLogin(float w, float h) {
         m_draw->rect(field, kField);
         m_draw->border(field, focused ? 2.0f : 1.0f, focused ? kGold : kBorder);
         const ui::TextField& value = i == 0 ? m_user : (i == 1 ? m_password : m_server);
-        const std::string shown = value.display();
+        const std::string_view shown = value.display();
         const float textY = field.y + (field.h - m_body.lineHeight()) * 0.5f;
         m_draw->text(m_body, field.x + 10, textY, shown, kText);
         if (focused) {
@@ -650,9 +670,7 @@ void FrontEnd::drawLogin(float w, float h) {
 
 void FrontEnd::drawRealms(float w, float h) {
     m_draw->centred(m_title, {0, h * 0.09f, w, 46}, "Choose a Realm", kGold);
-    if (m_logon)
-        m_draw->centred(m_body, {0, h * 0.09f + 50.0f, w, 22},
-                        std::format("{} — logged in as {}", m_loginOptions.host, m_logon->account()), kDim);
+    m_draw->centred(m_body, {0, h * 0.09f + 50.0f, w, 22}, m_realmsHeader, kDim);
 
     const std::span<const net::Realm> realms = m_logon ? m_logon->realms() : std::span<const net::Realm>{};
     for (std::size_t i = 0; i < realms.size(); ++i) {
@@ -662,7 +680,7 @@ void FrontEnd::drawRealms(float w, float h) {
         m_draw->rect(row, selected ? kSelected : (row.contains(m_mouseX, m_mouseY) ? kHover : kPanel));
         if (selected) m_draw->border(row, 1.0f, kGold);
         m_draw->text(m_body, row.x + 16, row.y + 6, realm.name, realm.locked ? kDim : kText, 1.15f);
-        m_draw->text(m_body, row.x + 16, row.y + 31, realmDetail(realm), kDim, 0.85f);
+        if (i < m_realmLabels.size()) m_draw->text(m_body, row.x + 16, row.y + 31, m_realmLabels[i], kDim, 0.85f);
         if (realm.locked) m_draw->text(m_body, row.x + row.w - 76, row.y + 6, "Locked", kLocked, 1.0f);
     }
 
@@ -676,13 +694,7 @@ void FrontEnd::drawRealms(float w, float h) {
 void FrontEnd::drawCharacters(float w, float h) {
     const ui::Rect column = rowRect(0, w, h); // the title sits over the list, the model takes the rest
     m_draw->centred(m_title, {column.x, h * 0.09f, column.w, 46}, "Choose a Character", kGold);
-    const std::string realm =
-        (m_logon && m_realmIndex < m_logon->realms().size()) ? m_logon->realms()[m_realmIndex].name : std::string{};
-    m_draw->centred(m_body, {column.x, h * 0.09f + 50.0f, column.w, 22},
-                    m_characters.empty() ? std::format("{} — this account has no characters", realm)
-                                         : std::format("{} — {} character{}", realm, m_characters.size(),
-                                                       m_characters.size() == 1 ? "" : "s"),
-                    kDim);
+    m_draw->centred(m_body, {column.x, h * 0.09f + 50.0f, column.w, 22}, m_charactersHeader, kDim);
 
     for (std::size_t i = 0; i < m_characters.size(); ++i) {
         const net::CharacterInfo& c = m_characters[i];
@@ -691,10 +703,8 @@ void FrontEnd::drawCharacters(float w, float h) {
         m_draw->rect(row, selected ? kSelected : (row.contains(m_mouseX, m_mouseY) ? kHover : kPanel));
         if (selected) m_draw->border(row, 1.0f, kGold);
         m_draw->text(m_body, row.x + 16, row.y + 6, c.name, kText, 1.15f);
-        m_draw->text(m_body, row.x + 16, row.y + 31,
-                     std::format("Level {} {} {} · {}", c.level, raceName(c.race, c.gender), className(c.cls, c.gender),
-                                 zoneName(c.zone)),
-                     kDim, 0.85f);
+        if (i < m_characterLabels.size())
+            m_draw->text(m_body, row.x + 16, row.y + 31, m_characterLabels[i], kDim, 0.85f);
     }
 
     const ui::Rect button = bottomButton(w, h);

@@ -4,8 +4,7 @@
 // --character/--creature (as the player in player mode, or as a preview unit), and moves the
 // player and its camera each frame. A map change is another load().
 
-#include "options.hpp"
-
+#include "ow/app/options.hpp"
 #include "ow/core/random.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/player.hpp"

@@ -1,0 +1,36 @@
+#include "ow/app/scripted_run.hpp"
+
+namespace ow::app {
+namespace {
+
+// Once, the first time `t` reaches `at`.
+bool once(const std::optional<float>& at, float t, bool& done) {
+    if (!at || done || t < *at) return false;
+    done = true;
+    return true;
+}
+
+} // namespace
+
+ScriptedRun::Due ScriptedRun::due(float t) {
+    const Options& o = *m_options;
+    Due due;
+    due.tab = once(o.tabAfter, t, m_tabbed);
+    due.attackNearest = once(o.attackAfter, t, m_attacked);
+    if (o.castEvery && t >= *o.castEvery && t >= m_nextCast) {
+        due.castSlot = true;
+        m_nextCast = t + *o.castEvery;
+    }
+    due.releaseSpirit = once(o.releaseAfter, t, m_released);
+    const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty();
+    due.speak = anythingToSay && once(o.autoDelay, t, m_spoken);
+    return due;
+}
+
+std::optional<float> ScriptedRun::faceOnce() {
+    if (!m_options->face || m_faced) return std::nullopt;
+    m_faced = true;
+    return m_options->face;
+}
+
+} // namespace ow::app

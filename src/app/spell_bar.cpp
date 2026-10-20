@@ -1,9 +1,10 @@
 #include "spell_bar.hpp"
 
 #include "icons.hpp"
-#include "palette.hpp"
 
+#include "ow/app/palette.hpp"
 #include "ow/client/session.hpp"
+#include "ow/core/format.hpp"
 #include "ow/core/log.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/player.hpp"
@@ -81,14 +82,11 @@ std::string slotLabel(const ui::Font& font, std::string_view name, float width, 
 }
 
 // A time left as the client shows it, written into `buf` (no allocation): "2m", "14", "3.5".
-using SecondsBuffer = std::array<char, 16>;
+using SecondsBuffer = core::FormatBuffer<16>;
 std::string_view seconds(std::uint32_t ms, SecondsBuffer& buf) {
-    const auto view = [&](const auto& written) {
-        return std::string_view(buf.data(), static_cast<std::size_t>(written.out - buf.data()));
-    };
-    if (ms >= 60'000) return view(std::format_to_n(buf.data(), buf.size(), "{}m", (ms + 59'999) / 60'000));
-    if (ms >= 10'000) return view(std::format_to_n(buf.data(), buf.size(), "{}", (ms + 999) / 1000));
-    return view(std::format_to_n(buf.data(), buf.size(), "{:.1f}", ms / 1000.0));
+    if (ms >= 60'000) return core::formatTo(buf, "{}m", (ms + 59'999) / 60'000);
+    if (ms >= 10'000) return core::formatTo(buf, "{}", (ms + 999) / 1000);
+    return core::formatTo(buf, "{:.1f}", ms / 1000.0);
 }
 
 // The spell's name, or nothing for one Spell.dbc does not have (a view: draw() must not copy it).
@@ -344,8 +342,7 @@ void SpellBar::drawAuras(ui::Draw2d& draw, const ui::Font& font, IconCache& icon
         // The client marks a debuff with a coloured border (DebuffTypeColor); ours is the harmful colour.
         if ((a.slot.flags & net::aura_flag::Negative) != 0) draw.border(r, 1.0f, kHarmful);
         if (a.slot.stack > 1) {
-            const auto count = std::format_to_n(buf.data(), buf.size(), "{}", a.slot.stack);
-            const std::string_view text(buf.data(), static_cast<std::size_t>(count.out - buf.data()));
+            const std::string_view text = core::formatTo(buf, "{}", a.slot.stack);
             shadowed(draw, font, r.x + r.w - font.width(text, kAuraTextScale) - 1.0f, r.y + r.h - textH, text, kText,
                      kAuraTextScale);
         }

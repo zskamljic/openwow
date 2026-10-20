@@ -1,0 +1,68 @@
+// openwow's command line (T-0138): parseOptions lives in ow_app so it can be tested.
+
+#include "ow/app/options.hpp"
+
+#include <doctest/doctest.h>
+
+#include <initializer_list>
+#include <string>
+#include <vector>
+
+namespace {
+
+// parseOptions over `args`, as if they followed the program name.
+std::expected<ow::app::Options, std::string> parse(std::initializer_list<const char*> args) {
+    std::vector<std::string> storage{"openwow"};
+    storage.insert(storage.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    for (auto& s : storage) argv.push_back(s.data());
+    return ow::app::parseOptions(static_cast<int>(argv.size()), argv.data());
+}
+
+} // namespace
+
+TEST_CASE("options: a bare openwow shows the front end") {
+    const auto o = parse({});
+    REQUIRE(o);
+    CHECK(o->frontEnd());
+    CHECK_FALSE(o->online());
+}
+
+TEST_CASE("options: --login, --server and --char fill in the login") {
+    const auto o = parse({"--login", "owtest:secret", "--server", "example.org:8086", "--char", "Owmage"});
+    REQUIRE(o);
+    REQUIRE(o->login);
+    CHECK(o->login->user == "owtest");
+    CHECK(o->login->password == "secret");
+    CHECK(o->login->host == "example.org");
+    CHECK(o->login->port == 8086);
+    CHECK(o->login->character == "Owmage");
+    CHECK_FALSE(o->frontEnd()); // --login goes straight into the world
+}
+
+TEST_CASE("options: the unattended run's timings") {
+    const auto o = parse({"--login", "a:b", "--tab-after", "2", "--attack-after", "3.5", "--cast-every", "4",
+                          "--cast-slot", "20", "--say", "hello", "--whisper", "Owtwo", "psst"});
+    REQUIRE(o);
+    CHECK(o->tabAfter == 2.0f);
+    CHECK(o->attackAfter == 3.5f);
+    CHECK(o->castEvery == 4.0f);
+    CHECK(o->castSlot == 12); // clamped to the bar
+    CHECK(o->sayText == "hello");
+    CHECK(o->whisperTo.first == "Owtwo");
+    CHECK(o->whisperTo.second == "psst");
+}
+
+TEST_CASE("options: a screenshot implies 60 frames") {
+    const auto o = parse({"--screenshot", "out.ppm"});
+    REQUIRE(o);
+    CHECK(o->maxFrames == 60u);
+}
+
+TEST_CASE("options: mistakes are reported, not thrown") {
+    CHECK_FALSE(parse({"--frobnicate"}));
+    CHECK_FALSE(parse({"--login", "nocolon"}));
+    CHECK_FALSE(parse({"--tab-after", "soon"}));
+    CHECK_FALSE(parse({"--ui-step", "4"}));
+    CHECK_FALSE(parse({"--server", "host:0"}));
+}

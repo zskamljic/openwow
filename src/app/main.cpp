@@ -21,10 +21,11 @@
 #include "hud.hpp"
 #include "input.hpp"
 #include "online.hpp"
-#include "options.hpp"
 #include "scene.hpp"
 #include "screens.hpp"
 
+#include "ow/app/options.hpp"
+#include "ow/app/scripted_run.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
@@ -84,6 +85,23 @@ bool loadMap(ow::app::Scene& scene, const ow::app::Options& o) {
     auto loaded = scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera);
     if (!loaded) ow::log::error("{}", loaded.error());
     return loaded.has_value();
+}
+
+// The keys an unattended run presses (ScriptedRun says which are due).
+void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options& o, ow::app::Hud& hud,
+                   ow::client::Session& session) {
+    if (due.tab) hud.pressTab();
+    if (due.attackNearest) hud.pressAttackNearest();
+    // --cast-every: with --tab-after, a fight fought with spells and no keyboard (T-0126).
+    if (due.castSlot) hud.pressSlot(static_cast<std::size_t>(o.castSlot - 1));
+    // --release-after: the R key, so a run can walk its ghost out of the graveyard (T-0075).
+    if (due.releaseSpirit) hud.pressReleaseSpirit();
+    // The chat box without a keyboard (T-0124): the same lines the box would send, once.
+    if (due.speak) {
+        if (o.sayText) hud.say(session, *o.sayText);
+        if (o.yellText) session.say(*o.yellText, ow::net::ChatType::Yell);
+        if (!o.whisperTo.first.empty()) session.whisper(o.whisperTo.first, o.whisperTo.second);
+    }
 }
 
 void logFrameTimes(std::vector<float> ms) {
@@ -294,9 +312,8 @@ int main(int argc, char** argv) {
 
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;
-    float hudSince = 0.0f; // when it came up, for --tab-after and --attack-after
-    bool tabbed = false, attacking = false, released = false, spoken = false, faced = false;
-    float nextCast = 0.0f; // --cast-every
+    float hudSince = 0.0f;          // when it came up: the scripted run counts from there
+    ow::app::ScriptedRun script(o); // --tab-after, --attack-after, --cast-every, --say, ...
     const auto startHud = [&](float now) -> bool {
         auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
         if (!created) {
@@ -357,41 +374,14 @@ int main(int argc, char** argv) {
         if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
-            if (hud && o.tabAfter && !tabbed && f.t - hudSince >= *o.tabAfter) {
-                hud->pressTab();
-                tabbed = true;
-            }
-            if (hud && o.attackAfter && !attacking && f.t - hudSince >= *o.attackAfter) {
-                hud->pressAttackNearest();
-                attacking = true;
-            }
-            // --cast-every presses an action key again and again (T-0126): with --tab-after, a fight
-            // fought with spells and no keyboard.
-            if (hud && o.castEvery && f.t - hudSince >= *o.castEvery && f.t >= nextCast) {
-                hud->pressSlot(static_cast<std::size_t>(o.castSlot - 1));
-                nextCast = f.t + *o.castEvery;
-            }
-            // --release-after fires once, S seconds after the attack did: the R key's stand-in, so an
-            // unattended run can walk its ghost out of the graveyard (T-0075).
-            if (hud && o.releaseAfter && !released && f.t - hudSince >= *o.releaseAfter) {
-                hud->pressReleaseSpirit();
-                released = true;
-            }
-            // The chat box without a keyboard (T-0124): the same lines the box would send, once.
-            if (hud && session && f.t - hudSince >= o.autoDelay && !spoken) {
-                spoken = true;
-                if (o.sayText) hud->say(*session, *o.sayText);
-                if (o.yellText) session->say(*o.yellText, ow::net::ChatType::Yell);
-                if (!o.whisperTo.first.empty()) session->whisper(o.whisperTo.first, o.whisperTo.second);
-            }
+            if (hud && session) pressScripted(script.due(f.t - hudSince), o, *hud, *session);
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             // --face DEG points the character that way once, the mouse's stand-in: with --autorun the
             // run then walks in that direction, which is how it reaches water it cannot steer into. It
             // goes after stepWorld, because the login teleport puts the server's own facing there.
-            if (o.face && !faced && scene.player()) {
-                ow::log::debug("--face {} deg (was {:.0f})", *o.face, glm::degrees(scene.player()->orientation()));
-                scene.player()->faceToward(glm::radians(*o.face));
-                faced = true;
+            if (const auto face = scene.player() ? script.faceOnce() : std::nullopt) {
+                ow::log::debug("--face {} deg (was {:.0f})", *face, glm::degrees(scene.player()->orientation()));
+                scene.player()->faceToward(glm::radians(*face));
             }
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});
         }

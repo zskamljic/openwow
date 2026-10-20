@@ -10,9 +10,9 @@
 // of their own so the screen keeps drawing; a future hands the result back to the main thread. A
 // step owns everything it touches, so quitting or stepping back never waits for one (T-0139).
 
-#include "options.hpp"
 #include "preview.hpp"
 
+#include "ow/app/options.hpp"
 #include "ow/client/logon.hpp"
 #include "ow/client/session.hpp"
 #include "ow/gx/renderer.hpp"
@@ -114,6 +114,9 @@ private:
     [[nodiscard]] std::string className(std::uint8_t cls, std::uint8_t gender) const;
     [[nodiscard]] std::string zoneName(std::uint32_t area) const;
     [[nodiscard]] std::string realmDetail(const net::Realm& realm) const;
+    // The realm and character screens' text, built when their lists arrive rather than every frame.
+    void buildRealmLabels();
+    void buildCharacterLabels();
 
     void drawLogin(float w, float h);
     void drawRealms(float w, float h);
@@ -136,6 +139,8 @@ private:
     std::shared_ptr<const client::Logon> m_logon; // shared (read-only) with a connect step while it runs
     std::unique_ptr<client::Session> m_session;
     std::vector<net::CharacterInfo> m_characters;
+    std::string m_realmsHeader, m_charactersHeader;
+    std::vector<std::string> m_realmLabels, m_characterLabels; // one per row
     std::size_t m_realmIndex = 0, m_charIndex = 0;
 
     std::future<StepResult> m_work; // valid while a step is in flight

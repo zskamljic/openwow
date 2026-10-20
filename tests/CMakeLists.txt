@@ -3,6 +3,7 @@
 add_executable(ow_tests
     main.cpp
     adt_test.cpp
+    app_options_test.cpp
     args_test.cpp
     blp_test.cpp
     bytes_test.cpp
@@ -23,6 +24,7 @@ add_executable(ow_tests
     file_test.cpp
     formats_overread_test.cpp
     frame_script_test.cpp
+    hud_test.cpp
     lighting_test.cpp
     liquid_grid_test.cpp
     liquid_test.cpp

@@ -703,6 +703,7 @@ address	name	status	signature	reimpl	notes
 0x00511FB0	Script_IsDesaturateSupported	named	void __cdecl(void* L)		Lua registration entry "IsDesaturateSupported"; table 0x00ac80b0
 0x00511FE0	Script_GetThreatStatusColor	named	void __cdecl(void* L)		Lua registration entry "GetThreatStatusColor"; table 0x00ac80b0
 0x00512090	Script_ConsoleAddMessage	named	void __cdecl(void* L)		Lua registration entry "ConsoleAddMessage"; table 0x00ac80b0
+0x00512A30	Unit_IsSelfOrGroupMember	named	bool __cdecl(uint64_t* guid)		True for the active player, its charm/summon or a party member (0x0052D310), else a raid member (0x00573200). Script_UnitIsDead uses it to see through Feign Death.
 0x005131D0	GameUI_TabCandidateCompare	reimpl	int __cdecl(const TabCandidate* a, const TabCandidate* b)	ow::app::sortTabCandidates	qsort comparator of the Tab list (16-byte entries: guid, distSq, inFront): inFront first, then distSq ascending. docs/re/targeting.md
 0x00514050	CGUnit_C::IsFriendlyTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) >= 4, or flag 0x4000000 of this+0x964 +0xC. Used by CanAttack 0x00729740
 0x00514080	CGUnit_C::IsHostileTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) <= 1 (CALL 0x007251C0, SETLE)
@@ -937,6 +938,7 @@ address	name	status	signature	reimpl	notes
 0x0052CF00	Script_SetOptOutOfLoot	named	void __cdecl(void* L)		Lua registration entry "SetOptOutOfLoot"; table 0x00acc6d0
 0x0052CF60	Script_GetPartyAssignment	named	void __cdecl(void* L)		Lua registration entry "GetPartyAssignment"; table 0x00acc6d0
 0x0052D000	Script_CanChangePlayerDifficulty	named	void __cdecl(void* L)		Lua registration entry "CanChangePlayerDifficulty"; table 0x00acc6d0
+0x0052D310	Party_IsSelfOrMember	named	bool __cdecl(uint64_t* guid)		False for guid 0; true for the active player (0x004D3790), the guid in its unit block's first slot (charm, else summon), or one of the party slots at 0x00BD1948.
 0x0052D990	Script_LeaveParty	named	void __cdecl(void* L)		Lua registration entry "LeaveParty"; table 0x00acc6d0
 0x0052D9C0	Script_SilenceMember	named	void __cdecl(void* L)		Lua registration entry "SilenceMember"; table 0x00acc6d0
 0x0052DAF0	Script_UnSilenceMember	named	void __cdecl(void* L)		Lua registration entry "UnSilenceMember"; table 0x00acc6d0
@@ -2381,7 +2383,7 @@ address	name	status	signature	reimpl	notes
 0x0060F100	Script_UnitPowerType	named	void __cdecl(void* L)		Lua registration entry "UnitPowerType"; table 0x00ad21d8
 0x0060F350	Script_UnitOnTaxi	named	void __cdecl(void* L)		Lua registration entry "UnitOnTaxi"; table 0x00ad21d8
 0x0060F3D0	Script_UnitIsFeignDeath	named	void __cdecl(void* L)		Lua registration entry "UnitIsFeignDeath"; table 0x00ad21d8
-0x0060F480	Script_UnitIsDead	named	void __cdecl(void* L)		Lua registration entry "UnitIsDead"; table 0x00ad21d8
+0x0060F480	Script_UnitIsDead	understood	void __cdecl(void* L)	ow::object::isDead	Lua registration entry "UnitIsDead"; table 0x00ad21d8. Dead when UNIT_FIELD_HEALTH (unit block +0x48) <= 0, or UNIT_DYNAMIC_FLAGS (+0x124) & 0x20 (Feign Death) unless 0x00512A30 says the unit is us, our charm/summon or in our party/raid (0x0052D310, 0x00573200).
 0x0060F580	Script_UnitIsGhost	named	void __cdecl(void* L)		Lua registration entry "UnitIsGhost"; table 0x00ad21d8
 0x0060F680	Script_UnitIsDeadOrGhost	named	void __cdecl(void* L)		Lua registration entry "UnitIsDeadOrGhost"; table 0x00ad21d8
 0x0060F790	Script_UnitIsConnected	named	void __cdecl(void* L)		Lua registration entry "UnitIsConnected"; table 0x00ad21d8

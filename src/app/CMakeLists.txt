@@ -1,11 +1,11 @@
 # The app's testable parts (public headers under include/ow/app/); the rest is the executable.
-add_library(ow_app STATIC look.cpp spell_rules.cpp spellbook.cpp targeting.cpp)
+add_library(ow_app STATIC hud_text.cpp look.cpp options.cpp scripted_run.cpp spell_rules.cpp spellbook.cpp targeting.cpp)
 add_library(ow::app ALIAS ow_app)
 target_include_directories(ow_app PUBLIC include)
-target_link_libraries(ow_app PUBLIC ow::core ow::db ow::net ow::object ow::world)
+target_link_libraries(ow_app PUBLIC ow::client ow::core ow::db ow::gx ow::net ow::object ow::world)
 openwow_target_warnings(ow_app)
 
-add_executable(openwow main.cpp hud.cpp icons.cpp input.cpp online.cpp options.cpp preview.cpp scene.cpp screens.cpp
+add_executable(openwow main.cpp hud.cpp icons.cpp input.cpp online.cpp preview.cpp scene.cpp screens.cpp
     spell_bar.cpp spell_visuals.cpp)
 target_link_libraries(openwow PRIVATE ow::app ow::core ow::gx ow::ui ow::vfs ow::db ow::world ow::client SDL3::SDL3)
 openwow_target_warnings(openwow)

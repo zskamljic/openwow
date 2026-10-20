@@ -13,6 +13,7 @@
 
 #include "spell_bar.hpp"
 
+#include "ow/app/hud_text.hpp"
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/net/chat.hpp"  // net::ChatType
@@ -131,7 +132,8 @@ private:
 
     // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
     int reactionOf(const object::Object& o, const client::Session& session) const;
-    std::string nameOf(const object::Object& o, client::Session& session) const;
+    // A view into the session's name cache (stable while the session lives): drawn every frame, never copied.
+    std::string_view nameOf(const object::Object& o, client::Session& session) const;
 
     // Our own life: "You are dead", the release prompt and a healer's offer.
     void drawLifeState(const client::Session& session);
@@ -180,12 +182,6 @@ private:
     };
     // The interim chat box: what has been said (the newest last, capped) and the line being typed.
     // Enter opens it, Enter again sends, Escape closes it - the client's own chat frame is T-0114.
-    struct ChatEntry {
-        std::uint64_t sender = 0;
-        net::ChatType type = net::ChatType::Say;
-        std::string name, text;
-        bool ours = false, notification = false;
-    };
     static constexpr std::size_t kMaxChatLines = 40;
     // The longest line the box takes, in bytes (the client's chat edit box takes 255).
     static constexpr std::size_t kMaxChatInput = 250;
@@ -196,7 +192,7 @@ private:
     net::ChatType m_chatType = net::ChatType::Say;
     // Our own last lines are kept out of the object manager's way: the HUD needs the *name* of a
     // sender, which the packet does not carry for most types.
-    std::string nameOf(std::uint64_t guid, client::Session& session) const;
+    std::string_view nameOf(std::uint64_t guid, client::Session& session) const;
 
     std::vector<FloatingText> m_floating;
     // Units the server refused a swing against (--attack-after skips them and takes the next).
@@ -207,6 +203,8 @@ private:
     float m_mouseX = -1, m_mouseY = -1;
     float m_pressX = 0, m_pressY = 0, m_dragged = 0;
     bool m_pressed = false;
+    bool m_mouseMoved = false;    // since the last mouse-over pick
+    std::uint32_t m_lastPick = 0; // client clock
     std::optional<std::pair<float, float>> m_click;
     std::optional<std::pair<float, float>> m_rightClick; // a right press: start attacking
     bool m_rightDown = false;

@@ -26,6 +26,7 @@ std::size_t clampToCodePoint(std::string_view text, std::size_t maxLength) {
 void TextField::setText(std::string text) {
     text.resize(clampToCodePoint(text, m_maxLength));
     m_text = std::move(text);
+    edited();
 }
 
 void TextField::insert(std::string_view utf8) {
@@ -39,6 +40,7 @@ void TextField::insert(std::string_view utf8) {
         }
         at += length;
     }
+    edited();
 }
 
 void TextField::backspace() {
@@ -46,13 +48,14 @@ void TextField::backspace() {
     std::size_t cut = m_text.size() - 1;
     while (cut > 0 && isContinuation(m_text[cut])) --cut;
     m_text.erase(cut);
+    edited();
 }
 
-std::string TextField::display() const {
-    if (!m_masked) return m_text;
+void TextField::edited() {
+    if (!m_masked) return;
     std::size_t codePoints = 0;
     for (const char c : m_text) codePoints += isContinuation(c) ? 0 : 1;
-    return std::string(codePoints, '*');
+    m_stars.assign(codePoints, '*');
 }
 
 } // namespace ow::ui

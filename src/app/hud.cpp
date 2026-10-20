@@ -2,9 +2,9 @@
 
 #include "icons.hpp"
 #include "online.hpp"
-#include "palette.hpp"
 #include "screens.hpp"
 
+#include "ow/app/palette.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/device.hpp"
@@ -34,20 +34,8 @@ constexpr vec4 kPanel{0.04f, 0.05f, 0.08f, 0.78f};
 constexpr vec4 kBarBack{0.0f, 0.0f, 0.0f, 0.6f};
 constexpr vec4 kHealth{0.0f, 0.8f, 0.0f, 1.0f};
 constexpr vec4 kDead{0.5f, 0.5f, 0.5f, 1.0f};
-// Chat: our own lines, whispers, channel lines, the server's, and the panel behind them.
-constexpr vec4 kOurs{1.0f, 1.0f, 1.0f, 1.0f};
-constexpr vec4 kWhisper{0.75f, 0.6f, 1.0f, 1.0f};
-constexpr vec4 kChannel{0.65f, 0.9f, 0.65f, 1.0f};
+// The panel behind the chat box.
 constexpr vec4 kChatPanel{0.0f, 0.0f, 0.0f, 0.35f};
-// Combat text: what we dealt, what we took, a crit, and the words for a refused swing. The client's
-// own colours (CombatText.lua) are yellow crits, white damage and grey/white miss words.
-constexpr vec4 kDamage{1.0f, 1.0f, 1.0f, 1.0f};
-constexpr vec4 kDamageTaken{1.0f, 0.35f, 0.3f, 1.0f};
-constexpr vec4 kCrit{1.0f, 0.82f, 0.0f, 1.0f};
-constexpr vec4 kSpellDamage{1.0f, 1.0f, 0.3f, 1.0f};
-constexpr vec4 kHeal{0.2f, 1.0f, 0.2f, 1.0f};
-constexpr vec4 kMissWord{0.85f, 0.85f, 0.85f, 1.0f};
-constexpr vec4 kErrorWord{1.0f, 0.4f, 0.4f, 1.0f};
 // Name and ring colours by reaction: hostile, unfriendly, neutral, friendly; friendly players blue.
 constexpr vec4 kHostile{1.0f, 0.15f, 0.1f, 1.0f};
 constexpr vec4 kUnfriendly{1.0f, 0.5f, 0.0f, 1.0f};
@@ -60,12 +48,12 @@ constexpr vec4 kFriendlyPlayer{0.35f, 0.6f, 1.0f, 1.0f};
 constexpr vec4 kPowerColors[] = {{0.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 0.5f, 0.25f, 1.0f},
                                  {1.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 1.0f, 1.0f}, {0.5f, 0.5f, 0.5f, 1.0f},
                                  {0.0f, 0.82f, 1.0f, 1.0f}};
-// Rage and runic power are kept in tenths.
-constexpr bool powerInTenths(std::uint8_t type) { return type == 1 || type == 6; }
+static_assert(std::size(kPowerColors) == kPowerTypes);
 
 constexpr float kFrameW = 232, kFrameH = 64, kMargin = 16;
-constexpr float kChatW = 420;      // the chat box's width; the action bar keeps clear of it
-constexpr float kClickSlop = 4.0f; // pixels a press may move and still be a click, not a drag
+constexpr float kChatW = 420;          // the chat box's width; the action bar keeps clear of it
+constexpr float kClickSlop = 4.0f;     // pixels a press may move and still be a click, not a drag
+constexpr std::uint32_t kPickMs = 100; // how stale the mouse-over may get while the mouse is still
 constexpr int kRingSegments = 40;
 // How long a damage number stays up, how far it rises (pixels) and the fade at the end.
 constexpr std::uint32_t kFloatMs = 1400;
@@ -92,31 +80,6 @@ constexpr std::uint32_t kNotSelectable = 0x2000000;
 
 using object::isDead;
 using object::isUnit;
-
-// The word for a swing that dealt nothing, from the victim state SMSG_ATTACKERSTATEUPDATE carries.
-// The client builds the same list from its own table (FUN_0074D4C0 / FUN_0074D4F0).
-std::string_view missWord(std::uint32_t victimState) {
-    switch (victimState) {
-    case 2: return "Dodge";
-    case 3: return "Parry";
-    case 4:
-    case 5: return "Block";
-    case 6: return "Miss";
-    default: return {};
-    }
-}
-
-// What a refused swing says (FUN_006CEE70). The client puts these in the chat frame; there is no
-// chat yet (T-0124), so they float over us instead.
-std::string_view swingErrorText(net::SwingError error) {
-    switch (error) {
-    case net::SwingError::NotInRange: return "Out of range";
-    case net::SwingError::BadFacing: return "Wrong facing";
-    case net::SwingError::DeadTarget: return "Target is dead";
-    case net::SwingError::CantAttack: return "Unable to attack";
-    }
-    return {};
-}
 
 vec4 reactionColor(int reaction, bool player) {
     if (reaction <= kReactionHostile) return kHostile;
@@ -159,6 +122,7 @@ bool Hud::handle(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_MOTION:
         m_mouseX = e.motion.x;
         m_mouseY = e.motion.y;
+        m_mouseMoved = true;
         if (m_pressed) m_dragged += std::abs(e.motion.xrel) + std::abs(e.motion.yrel);
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -175,6 +139,7 @@ bool Hud::handle(const SDL_Event& e) {
         }
         return true;
     case SDL_EVENT_MOUSE_BUTTON_UP:
+        m_mouseMoved = true; // the mouse-over was off while the button was held
         if (e.button.button == SDL_BUTTON_RIGHT) m_rightDown = false;
         if (m_pressed && m_dragged <= kClickSlop && e.button.button == SDL_BUTTON_LEFT)
             m_click = std::pair{m_pressX, m_pressY};
@@ -242,7 +207,7 @@ bool Hud::handle(const SDL_Event& e) {
 
 // The name to show for a sender: the packet carries one only for the types that have no name of
 // their own, so the rest come from the name cache (which asks the server once per guid).
-std::string Hud::nameOf(std::uint64_t guid, client::Session& session) const {
+std::string_view Hud::nameOf(std::uint64_t guid, client::Session& session) const {
     if (guid == session.playerGuid()) return session.character().name;
     if (const auto* n = session.playerName(guid)) return n->name;
     return {};
@@ -486,33 +451,21 @@ void Hud::retryAttack(client::Session& session, world::PlayerController* player)
 void Hud::collectCombatText(client::Session& session) {
     const auto now = session.now();
     std::erase_if(m_floating, [&](const FloatingText& f) { return now - f.born >= kFloatMs; });
-    const auto push = [&](std::uint64_t guid, std::string text, glm::vec4 color) {
+    const auto push = [&](CombatText text) {
         float offset = 0.0f;
         for (const auto& f : m_floating)
-            if (f.guid == guid && now - f.born < 400) offset += kFloatStack;
-        m_floating.push_back({guid, std::move(text), color, now, offset});
+            if (f.guid == text.guid && now - f.born < 400) offset += kFloatStack;
+        m_floating.push_back({text.guid, std::move(text.text), text.color, now, offset});
     };
     for (const auto& event : session.takeCombatEvents()) {
         if (event.target == m_attacking) ++m_hitsOnTarget; // it is being hit after all
-        const auto word = missWord(event.victimState);
-        if (!word.empty() && event.damage == 0) {
-            push(event.target, std::string(word), kMissWord);
-            log::debug("hud: {:#x} -> {:#x}: {}", event.attacker, event.target, word);
-            continue;
-        }
-        const bool taken = event.target == session.playerGuid();
-        if (event.heal) {
-            push(event.target, std::format("+{}", event.damage), kHeal);
-            continue;
-        }
-        // A spell's damage is yellow over the victim, a swing's white (the client's CombatText).
-        const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : event.spellId ? kSpellDamage : kDamage;
-        push(event.target, std::format("{}", event.damage), color);
+        auto text = combatText(event, session.playerGuid());
         log::debug("hud: {:#x} -> {:#x}: {}{} at {:.1f}s", event.attacker, event.target, event.crit ? "critical " : "",
-                   event.damage, event.at / 1000.0);
+                   text.text, event.at / 1000.0);
+        push(std::move(text));
     }
     for (const auto error : session.takeSwingErrors()) {
-        push(0, std::string(swingErrorText(error)), kErrorWord);
+        push(swingErrorText(error));
         // Out of range and wrong facing are not refusals of the target, only of the moment: we are
         // walking towards it and asking again. "Cannot attack" and "dead target" are about the target.
         if (error == net::SwingError::CantAttack || error == net::SwingError::DeadTarget) refuseTarget(session);
@@ -606,7 +559,14 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     m_click.reset();
     m_rightClick.reset();
     m_attackPressed = 0;
-    m_mouseOver = m_pressed ? 0 : unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+    // The unit under the mouse: picked again when the mouse moved, else a few times a second for the
+    // units and the camera that move under a still cursor - not a full pick every frame.
+    if (m_pressed) {
+        m_mouseOver = 0;
+    } else if (const auto now = session.now(); std::exchange(m_mouseMoved, false) || now - m_lastPick >= kPickMs) {
+        m_mouseOver = unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+        m_lastPick = now;
+    }
     if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead())
         if (const auto* o = nearestAttackable(session)) setTarget(session, o->guid());
     SpellBar::Target spellTarget{m_target};
@@ -628,17 +588,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     collectCombatText(session);
     // Chat: keep what the session drained, and put our own lines in as we send them (the server
     // does not echo them back).
-    for (const auto& line : session.takeChatLines()) {
-        ChatEntry entry;
-        entry.sender = line.sender;
-        entry.type = line.type;
-        entry.notification = line.notification;
-        entry.ours = line.sender == session.playerGuid();
-        // Only what the packet carried; a missing sender name is filled in at draw time.
-        entry.name = line.senderName;
-        entry.text = line.text;
-        m_chat.push_back(std::move(entry));
-    }
+    for (const auto& line : session.takeChatLines()) m_chat.push_back(ChatEntry::from(line, session.playerGuid()));
     if (m_chat.size() > kMaxChatLines) m_chat.erase(m_chat.begin(), m_chat.end() - kMaxChatLines);
 
     // What the server made of CMSG_SET_SELECTION: our own UNIT_FIELD_TARGET (debug output only).
@@ -658,7 +608,7 @@ int Hud::reactionOf(const object::Object& o, const client::Session& session) con
     return m_factions.reaction(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
 
-std::string Hud::nameOf(const object::Object& o, client::Session& session) const {
+std::string_view Hud::nameOf(const object::Object& o, client::Session& session) const {
     if (o.guid() == session.playerGuid()) return session.character().name;
     if (o.type() == net::ObjectTypeId::Player) {
         if (const auto* name = session.playerName(o.guid())) return name->name;
@@ -681,15 +631,13 @@ void Hud::drawUnitFrame(float x, float y, const object::Object& o, client::Sessi
     m_draw->border(frame, 1.0f,
                    isTarget ? reactionColor(reactionOf(o, session), o.type() == net::ObjectTypeId::Player) : kBorder);
 
-    const std::string name = nameOf(o, session);
+    const std::string_view name = nameOf(o, session);
     shadowed(m_body, x + 8, y + 4, name.empty() ? "..." : name, kText);
-    std::string level = std::format("{}", o.u32(uf::UNIT_FIELD_LEVEL));
-    if (o.type() == net::ObjectTypeId::Unit) {
-        if (const auto* c = session.creatureName(o.u32(uf::OBJECT_FIELD_ENTRY), o.guid())) {
-            if (c->rank == 1 || c->rank == 2) level += "+"; // elite, rare elite
-            if (c->rank == 3) level = "??";                 // boss
-        }
-    }
+    std::uint32_t rank = 0;
+    if (o.type() == net::ObjectTypeId::Unit)
+        if (const auto* c = session.creatureName(o.u32(uf::OBJECT_FIELD_ENTRY), o.guid())) rank = c->rank;
+    UnitTextBuffer buf;
+    const std::string_view level = levelText(o.u32(uf::UNIT_FIELD_LEVEL), rank, buf);
     shadowed(m_body, x + kFrameW - 8 - m_body.width(level), y + 4, level, kGold);
 
     const ui::Rect healthBar{x + 8, y + 26, kFrameW - 16, 14};
@@ -699,25 +647,14 @@ void Hud::drawUnitFrame(float x, float y, const object::Object& o, client::Sessi
         const float f = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f);
         m_draw->rect({healthBar.x, healthBar.y, healthBar.w * f, healthBar.h}, kHealth);
     }
-    const std::string healthText = isDead(o) ? "Dead" : std::format("{} / {}", health, maxHealth);
-    m_draw->centred(m_body, healthBar, healthText, isDead(o) ? kDead : kText, 0.8f);
+    m_draw->centred(m_body, healthBar, healthText(o, buf), isDead(o) ? kDead : kText, 0.8f);
 
-    const auto powerType = o.byte(uf::UNIT_FIELD_BYTES_0, 3);
-    if (powerType < std::size(kPowerColors)) {
-        const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + powerType);
-        const auto maxField = static_cast<std::uint16_t>(uf::UNIT_FIELD_MAXPOWER1 + powerType);
-        auto power = o.u32(field), maxPower = o.u32(maxField);
-        if (maxPower > 0) {
-            if (powerInTenths(powerType)) {
-                power /= 10;
-                maxPower /= 10;
-            }
-            const ui::Rect powerBar{x + 8, y + 44, kFrameW - 16, 12};
-            m_draw->rect(powerBar, kBarBack);
-            const float f = std::clamp(static_cast<float>(power) / static_cast<float>(maxPower), 0.0f, 1.0f);
-            m_draw->rect({powerBar.x, powerBar.y, powerBar.w * f, powerBar.h}, kPowerColors[powerType]);
-            m_draw->centred(m_body, powerBar, std::format("{} / {}", power, maxPower), kText, 0.75f);
-        }
+    if (const auto power = powerShown(o)) {
+        const ui::Rect powerBar{x + 8, y + 44, kFrameW - 16, 12};
+        m_draw->rect(powerBar, kBarBack);
+        const float f = std::clamp(static_cast<float>(power->current) / static_cast<float>(power->max), 0.0f, 1.0f);
+        m_draw->rect({powerBar.x, powerBar.y, powerBar.w * f, powerBar.h}, kPowerColors[power->type]);
+        m_draw->centred(m_body, powerBar, core::formatTo(buf, "{} / {}", power->current, power->max), kText, 0.75f);
     }
 }
 
@@ -736,7 +673,7 @@ void Hud::drawNames(client::Session& session, const world::World& world, const O
         if (glm::distance(top, camera.position) > 100.0) return; // the client's name distance is a CVar too
         const auto at = projectToScreen(camera, top, m_width, m_height);
         if (!at || at->x < 0 || at->y < 0 || at->x > m_width || at->y > m_height) return;
-        const std::string name = nameOf(o, session);
+        const std::string_view name = nameOf(o, session);
         if (name.empty()) return;
         const vec4 color = isDead(o) ? kDead : reactionColor(reactionOf(o, session), player);
         const float w = m_body.width(name);
@@ -841,30 +778,18 @@ void Hud::drawChat(client::Session& session) {
     for (std::size_t i = first; i < m_chat.size(); ++i) {
         auto& entry = m_chat[i];
         // The name of a sender that the packet did not carry comes from the session's cache, which
-        // asks the server for it - so the line is drawn again (and the name appears) as soon as the
+        // asks the server for it - so the line is built again (and the name appears) as soon as the
         // answer is in, as long as it is still in the box. That is what the client does too.
-        if (entry.name.empty() && !entry.notification && entry.sender != 0) entry.name = nameOf(entry.sender, session);
-        std::string prefix;
-        glm::vec4 color = kText;
-        // The server's own lines: a notification, or the type-0 system messages (module
-        // announcements, zone names, most of what a fresh server says on login).
-        if (entry.notification || entry.type == net::ChatType::System) {
-            prefix = "[server] ";
-            color = kGold;
-        } else if (entry.type == net::ChatType::Whisper || entry.type == net::ChatType::WhisperInform) {
-            prefix = entry.ours ? "to " + entry.name + ": " : entry.name + " whispers: ";
-            color = kWhisper;
-        } else if (entry.type == net::ChatType::Channel) {
-            prefix = "[" + std::string(entry.name.empty() ? entry.text : entry.name) + "] ";
-            color = kChannel;
-        } else if (!entry.name.empty()) {
-            prefix = entry.name + ": ";
-            color = entry.ours ? kOurs : kText;
-        }
-        shadowed(m_body, kMargin + 6.0f, y, prefix + net::stripChatCodes(entry.text), color);
+        if (entry.needsName())
+            if (const auto name = nameOf(entry.sender, session); !name.empty()) entry.setName(name);
+        shadowed(m_body, kMargin + 6.0f, y, entry.line, entry.color);
         y += line;
     }
-    if (m_chatOpen) shadowed(m_body, kMargin + 6.0f, y + line, m_chatInput.text() + "|", kGold);
+    if (m_chatOpen) {
+        const std::string_view typed = m_chatInput.text();
+        shadowed(m_body, kMargin + 6.0f, y + line, typed, kGold);
+        shadowed(m_body, kMargin + 6.0f + m_body.width(typed), y + line, "|", kGold); // the caret
+    }
 }
 
 // What the client's unit frame says about our own life. The client draws "Release Spirit" on our
