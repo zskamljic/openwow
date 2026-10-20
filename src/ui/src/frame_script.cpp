@@ -334,14 +334,21 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
 void FrameScript::fireEvent(std::string_view event, std::span<const std::string> args) {
     const auto it = m_eventFrames.find(event);
     if (it == m_eventFrames.end()) return;
-    // A copy: a handler may register or unregister frames (or fire another event) while we go.
-    const std::vector<Frame*> frames = it->second;
+    // A snapshot: a handler may register or unregister frames (or fire another event) while we go.
+    // It goes on the end of m_dispatch, so a nested event stacks its own above ours and the vector's
+    // capacity is reused instead of a new allocation per event. By index, as a nested event may
+    // reallocate it. Truncated by hand rather than by a destructor: a Lua error may longjmp past
+    // this frame, which would leave a few stale entries below later snapshots and nothing worse.
+    const std::size_t base = m_dispatch.size();
+    m_dispatch.insert(m_dispatch.end(), it->second.begin(), it->second.end());
+    const std::size_t end = m_dispatch.size();
     lua_State* L = state();
-    for (Frame* frame : frames) {
+    for (std::size_t i = base; i < end; ++i) {
         lua_pushlstring(L, event.data(), event.size());
         for (const auto& a : args) lua_pushlstring(L, a.data(), a.size());
-        run(*frame, "OnEvent", static_cast<int>(args.size()) + 1);
+        run(*m_dispatch[i], "OnEvent", static_cast<int>(args.size()) + 1);
     }
+    m_dispatch.resize(base);
 }
 
 void FrameScript::registerEvent(Frame& frame, std::string_view event) {

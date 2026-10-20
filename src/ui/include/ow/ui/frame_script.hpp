@@ -95,6 +95,8 @@ public:
     /// arguments. The frames are the ones registered when the event fires: a handler that registers or
     /// unregisters frames changes the next event, not this one.
     void fireEvent(std::string_view event, std::span<const std::string> args = {});
+    /// Room in fireEvent's snapshot buffer, in frames: it stops growing once warm (tests).
+    [[nodiscard]] std::size_t dispatchCapacity() const { return m_dispatch.capacity(); }
     /// RegisterEvent and friends: the frame's own list (Frame::events) and the index fireEvent uses.
     void registerEvent(Frame& frame, std::string_view event);
     void unregisterEvent(Frame& frame, std::string_view event);
@@ -130,6 +132,8 @@ private:
     /// the frames and never destroys one while the UI lives.
     std::unordered_map<std::string, std::vector<Frame*>, core::CaseInsensitiveHash, core::CaseInsensitiveEqual>
         m_eventFrames;
+    /// fireEvent's snapshots of the frames to call, one slice per nested event (see fireEvent).
+    std::vector<Frame*> m_dispatch;
 };
 
 /// IsObjectType: a frame is also a "Frame" (a CheckButton also a "Button", the model types a "Model"),

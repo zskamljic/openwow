@@ -214,3 +214,49 @@ TEST_CASE("frame script: Click runs PreClick, OnClick and PostClick on an enable
 </Script></Ui>)");
     CHECK(ui.global("LOG") == "PreClick:RightButton:true OnClick:RightButton:true PostClick:RightButton:true ");
 }
+
+namespace {
+
+// FIRE_INNER() from Lua: fires "INNER" from inside a handler, as the client does when a handler's API
+// call raises an event of its own.
+int fireInner(lua_State* L) {
+    auto* script = static_cast<ow::ui::FrameScript*>(lua_touserdata(L, lua_upvalueindex(1)));
+    script->fireEvent("INNER");
+    return 0;
+}
+
+} // namespace
+
+TEST_CASE("frame script: an event fired inside a handler stacks on the outer one, without allocating once warm") {
+    UiFixture ui;
+    lua_pushlightuserdata(ui.vm.state(), ui.script.get());
+    lua_pushcclosure(ui.vm.state(), fireInner, 1);
+    lua_setfield(ui.vm.state(), LUA_GLOBALSINDEX, "FIRE_INNER");
+    loadXml(ui, R"(<Ui><Script>
+    LOG = ""
+    local function frame(tag, f)
+        local frame = CreateFrame("Frame")
+        frame:SetScript("OnEvent", function(self, event) LOG = LOG .. tag .. ":" .. event .. " "; if f then f() end end)
+        return frame
+    end
+    LATE = frame("late")
+    local a = frame("a", FIRE_INNER)
+    local b = frame("b")
+    local c = frame("c", function() LATE:RegisterEvent("OUTER") end)
+    local d = frame("d")
+    a:RegisterEvent("OUTER"); b:RegisterEvent("OUTER")
+    c:RegisterEvent("INNER"); d:RegisterEvent("INNER")
+</Script></Ui>)");
+    ui.script->fireEvent("OUTER");
+    // The inner event runs in full inside a's handler; LATE, registered during it, hears the next OUTER.
+    CHECK(ui.global("LOG") == "a:OUTER c:INNER d:INNER b:OUTER ");
+    CHECK(errors(ui).empty());
+
+    ui.vm.run("LOG = ''", "t");
+    ui.script->fireEvent("OUTER"); // warm: three outer frames (LATE now too) and the two inner ones
+    CHECK(ui.global("LOG") == "a:OUTER c:INNER d:INNER b:OUTER late:OUTER ");
+    const auto warm = ui.script->dispatchCapacity();
+    CHECK(warm >= 5); // both slices at once
+    for (int i = 0; i < 50; ++i) ui.script->fireEvent("OUTER");
+    CHECK(ui.script->dispatchCapacity() == warm);
+}
