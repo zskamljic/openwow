@@ -122,29 +122,35 @@ public:
     // "HOST", "HOST:PORT" or "[IPv6]" / "[IPv6]:PORT" in one argument, e.g. --server
     // 127.0.0.1:3724 or --server [::1]:3724; the port defaults to `defaultPort`.
     [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> asHostPort(std::uint16_t defaultPort) {
-        const std::string s = text();
-        const std::string_view sv = s;
+        auto parsed = parseHostPort(text(), defaultPort);
+        if (!parsed) record("expected HOST or HOST:PORT (port 1..65535)");
+        return parsed;
+    }
+    // The same rule for text that is not an argument (the login screen's server field).
+    [[nodiscard]] static std::optional<std::pair<std::string, std::uint16_t>> parseHostPort(std::string_view sv,
+                                                                                            std::uint16_t defaultPort) {
         std::string host;
         std::string_view portText;
-        if (!s.empty() && s.front() == '[') {
+        if (!sv.empty() && sv.front() == '[') {
             const auto close = sv.find(']');
-            if (close == std::string_view::npos) return hostPortError();
-            host = s.substr(1, close - 1);
+            if (close == std::string_view::npos) return std::nullopt;
+            host = sv.substr(1, close - 1);
             if (close + 1 == sv.size()) return std::pair{std::move(host), defaultPort}; // wrapped, no port
-            if (sv[close + 1] != ':') return hostPortError();
+            if (sv[close + 1] != ':') return std::nullopt;
             portText = sv.substr(close + 2);
         } else {
+            if (sv.empty()) return std::nullopt;
             const auto colon = sv.rfind(':');
-            if (colon == std::string_view::npos) return std::pair{s, defaultPort};
-            if (colon == 0) return hostPortError();
+            if (colon == std::string_view::npos) return std::pair{std::string(sv), defaultPort};
+            if (colon == 0) return std::nullopt;
             // Several colons without brackets: a bare IPv6 literal such as "::1", where the last
             // colon belongs to the address rather than to a port.
-            if (sv.find(':') != colon) return std::pair{s, defaultPort};
-            host = s.substr(0, colon);
+            if (sv.find(':') != colon) return std::pair{std::string(sv), defaultPort};
+            host = sv.substr(0, colon);
             portText = sv.substr(colon + 1);
         }
         const auto port = parsePort(portText);
-        if (!port) return hostPortError();
+        if (!port) return std::nullopt;
         return std::pair{std::move(host), *port};
     }
 
@@ -215,12 +221,6 @@ private:
         if (port == 0) return std::unexpected("port must not be 0 (expected 1..65535)");
         if (port > 65535) return std::unexpected("port out of range (maximum 65535)");
         return static_cast<std::uint16_t>(port);
-    }
-
-    // The one message for every way asHostPort's value can be wrong, whichever branch found it.
-    [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> hostPortError() {
-        record("expected HOST or HOST:PORT (port 1..65535)");
-        return std::nullopt;
     }
 
     template <typename T> static bool parse(std::string_view s, T& out) noexcept {

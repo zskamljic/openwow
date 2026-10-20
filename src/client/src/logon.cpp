@@ -26,7 +26,7 @@ std::expected<std::size_t, std::string> Logon::defaultRealm(const LoginOptions& 
     return static_cast<std::size_t>(std::distance(m_realms.begin(), it));
 }
 
-std::expected<std::unique_ptr<Session>, std::string> Logon::connectTo(std::size_t index, const LoginOptions& o) {
+std::expected<std::unique_ptr<Session>, std::string> Logon::connectTo(std::size_t index, const LoginOptions& o) const {
     if (index >= m_realms.size()) return std::unexpected(std::format("realm {} is not in the realm list", index));
     const net::Realm& realm = m_realms[index];
     log::info("session: realm '{}' at {}", realm.name, realm.address);

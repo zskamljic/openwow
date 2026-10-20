@@ -1,4 +1,5 @@
-// The glue screens' text fields (T-0117): editing state only, so it is testable without a GPU.
+// The glue screens' and the chat line's text fields (T-0117, T-0139): editing state only, so it is
+// testable without a GPU.
 
 #include "ow/ui/text_field.hpp"
 
@@ -38,7 +39,7 @@ TEST_CASE("text field: maxLength is a byte budget") {
     CHECK(field.maxLength() == 4);
 }
 
-TEST_CASE("text field: a masked field shows one star per byte") {
+TEST_CASE("text field: a masked field shows one star per character") {
     TextField password(64, true);
     CHECK(password.masked());
     password.insert("hunter2");
@@ -50,4 +51,24 @@ TEST_CASE("text field: a masked field shows one star per byte") {
     TextField plain;
     plain.insert("openwow");
     CHECK(plain.display() == "openwow");
+}
+
+// "é" is two bytes (C3 A9), "€" three (E2 82 AC): each edit keeps them whole (T-0139).
+TEST_CASE("text field: UTF-8 code points stay whole") {
+    TextField field;
+    field.insert("caf\xC3\xA9");
+    field.backspace(); // the whole "é", not its second byte
+    CHECK(field.text() == "caf");
+
+    TextField small(4);
+    small.insert("ab\xE2\x82\xAC"); // "ab€" is 5 bytes: the euro does not fit and is not cut
+    CHECK(small.text() == "ab");
+    small.insert("\xC3\xA9"); // two bytes do fit
+    CHECK(small.text() == "ab\xC3\xA9");
+    small.setText("a\xE2\x82\xAC\xC3\xA9"); // clamped before the "é" that would straddle byte 4
+    CHECK(small.text() == "a\xE2\x82\xAC");
+
+    TextField password(64, true);
+    password.insert("p\xC3\xA4ss");
+    CHECK(password.display() == "****");
 }

@@ -1,7 +1,9 @@
 #pragma once
 
 // One text field's edit state: the glue screens (T-0117) use it for the account, password and
-// server boxes. Pure logic (no GPU, no SDL), so it is unit-tested; the screen draws display().
+// server boxes, the HUD for the chat line. Pure logic (no GPU, no SDL), so it is unit-tested; the
+// screen draws display(). The text is UTF-8 and every edit keeps whole code points: a half one
+// would be sent to the server as broken text. maxLength counts bytes, as the server's limits do.
 
 #include <cstddef>
 #include <string>
@@ -18,15 +20,15 @@ public:
     [[nodiscard]] std::size_t maxLength() const { return m_maxLength; }
     [[nodiscard]] bool empty() const { return m_text.empty(); }
 
-    // Replaces the contents, clamped to maxLength.
+    // Replaces the contents, clamped to maxLength (at a code point boundary).
     void setText(std::string text);
-    // Appends the printable bytes of `utf8` up to maxLength (control bytes and DEL are dropped).
+    // Appends the code points of `utf8` while they fit in maxLength (control bytes and DEL are dropped).
     void insert(std::string_view utf8);
-    // Removes the last byte; does nothing when empty.
+    // Removes the last code point; does nothing when empty.
     void backspace();
     void clear() { m_text.clear(); }
 
-    // What the screen draws: the text, or one '*' per byte when the field is masked.
+    // What the screen draws: the text, or one '*' per code point when the field is masked.
     [[nodiscard]] std::string display() const;
 
 private:

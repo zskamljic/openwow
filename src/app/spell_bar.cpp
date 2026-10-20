@@ -1,6 +1,7 @@
 #include "spell_bar.hpp"
 
 #include "icons.hpp"
+#include "palette.hpp"
 
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
@@ -20,13 +21,13 @@ namespace ow::app {
 namespace {
 
 using glm::vec4;
+using palette::kBorder;
+using palette::kText;
 
 constexpr vec4 kSlot{0.04f, 0.05f, 0.08f, 0.78f};
-constexpr vec4 kSlotBorder{0.42f, 0.36f, 0.20f, 1.0f};
 constexpr vec4 kSlotEmpty{0.04f, 0.05f, 0.08f, 0.35f};
 constexpr vec4 kCooldownShade{0.0f, 0.0f, 0.0f, 0.65f};
 constexpr vec4 kKeyText{0.75f, 0.75f, 0.75f, 1.0f};
-constexpr vec4 kText{0.94f, 0.92f, 0.84f, 1.0f};
 constexpr vec4 kBarBack{0.0f, 0.0f, 0.0f, 0.6f};
 // CastingBarFrame's colours: casting, done, failed (CastingBarFrame.lua's SetStatusBarColor calls).
 constexpr vec4 kCasting{1.0f, 0.7f, 0.0f, 1.0f};
@@ -369,7 +370,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
         const SpellInfo* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         draw.rect(r, info ? kSlot : kSlotEmpty);
-        draw.border(r, 1.0f, kSlotBorder);
+        draw.border(r, 1.0f, kBorder);
         const auto& state = m_slotState[i];
         if (info) {
             const vec4 tint = !state.unusable                                ? kUsable
@@ -397,7 +398,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
         const auto* info = m_book.find(c->spellId);
         draw.rect(cast, kBarBack);
         draw.rect({cast.x, cast.y, cast.w * c->progress(now), cast.h}, kCasting);
-        draw.border(cast, 1.0f, kSlotBorder);
+        draw.border(cast, 1.0f, kBorder);
         draw.centred(font, cast, nameOf(info), kText, 0.8f);
     } else if (m_ending && now - m_ending->at < kEndingMs) {
         const float alpha = 1.0f - static_cast<float>(now - m_ending->at) / kEndingMs;

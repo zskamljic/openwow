@@ -6,9 +6,9 @@
 // real GlueXML screens (T-0113/T-0114), kept in src/app so it can be deleted again; --map, --login
 // and --bootstrap never touch it.
 //
-// The blocking steps (auth, world connect, character list, entering the world) each run on a worker
-// with std::async so the screen keeps drawing; the future is the handshake that hands the result
-// back to the main thread.
+// The blocking steps (auth, world connect, character list, entering the world) each run on a thread
+// of their own so the screen keeps drawing; a future hands the result back to the main thread. A
+// step owns everything it touches, so quitting or stepping back never waits for one (T-0139).
 
 #include "options.hpp"
 #include "preview.hpp"
@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -74,10 +75,20 @@ private:
 
     enum class Screen { Login, Realms, Characters, Done };
 
-    // One blocking step. On success the worker has filled the member the next screen reads.
-    using Work = std::function<std::expected<void, std::string>()>;
+    // One blocking step's outcome. The step gets its inputs copied or moved in and hands back what
+    // it built here; collectWork() moves that into the members the next screen reads.
+    struct StepResult {
+        std::string error; // empty: the step worked
+        std::shared_ptr<const client::Logon> logon;
+        std::unique_ptr<client::Session> session;
+        std::vector<net::CharacterInfo> characters;
+    };
+    using Work = std::move_only_function<void(StepResult&)>;
+    // Runs `work` on a detached thread. It must not touch the FrontEnd: an abandoned step finishes
+    // on its own and drops what it built.
     void startWork(Work work, std::string status);
     void collectWork();
+    void abandonWork();                    // stop waiting for the step in flight (Escape, quitting)
     bool submit();                         // the login screen: start the auth step
     bool pickRealm(std::size_t index);     // the realm screen: connect and ask for the characters
     bool pickCharacter(std::size_t index); // the character screen: enter the world
@@ -122,12 +133,12 @@ private:
     std::string m_message; // the status/error line under the panel
     bool m_messageIsError = false;
 
-    std::optional<client::Logon> m_logon;
+    std::shared_ptr<const client::Logon> m_logon; // shared (read-only) with a connect step while it runs
     std::unique_ptr<client::Session> m_session;
     std::vector<net::CharacterInfo> m_characters;
     std::size_t m_realmIndex = 0, m_charIndex = 0;
 
-    std::optional<std::future<std::expected<void, std::string>>> m_work;
+    std::future<StepResult> m_work; // valid while a step is in flight
     Screen m_screen = Screen::Login;
     bool m_busy = false, m_finished = false;
     // --ui-step: how many steps to run on their own before holding for the capture. -1: none.

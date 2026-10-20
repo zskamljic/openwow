@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 
 namespace ow::app {
 
@@ -15,7 +16,8 @@ Scene::Scene(gx::Renderer& renderer, const vfs::FileSystem& fs, const db::Databa
 
 Scene::~Scene() = default;
 
-bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const world::Camera& camera) {
+std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 position, float yaw,
+                                             const world::Camera& camera) {
     m_world.reset(); // waits for the GPU and frees the old map before the new one is built
     m_player.reset();
     if (!m_randomTable) {
@@ -28,10 +30,7 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
     }
     auto world = world::World::create(m_renderer.device(), m_fs, m_db, m_renderer.colorFormat(),
                                       gx::Renderer::kDepthFormat, *m_randomTable);
-    if (!world) {
-        log::error("{}", world.error());
-        return false;
-    }
+    if (!world) return std::unexpected(world.error());
     m_world = std::move(*world);
     m_world->timeOfDay = m_options.timeOfDay;
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
@@ -39,21 +38,15 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
     m_world->setSpecular(m_options.specular);
     m_world->setStreamDistance(m_options.radius * formats::kTileSize);
     auto loaded = m_world->loadAround(map, position.x, position.y);
-    if (!loaded) {
-        log::error("{}", loaded.error());
-        return false;
-    }
+    if (!loaded) return std::unexpected(std::format("map {}: {}", map, loaded.error()));
     if (*loaded == 0) log::warn("no terrain tiles around ({}, {})", position.x, position.y);
 
     const auto& character = m_options.character;
     const auto& creature = m_options.creatureDisplay;
-    if ((!character && !creature) || !m_world->characters()) return true;
+    if ((!character && !creature) || !m_world->characters()) return {};
     auto look = character ? m_world->characters()->character(*character, m_options.equipment)
                           : m_world->characters()->creature(*creature);
-    if (!look) {
-        log::error("{}", look.error());
-        return false;
-    }
+    if (!look) return std::unexpected(look.error());
     const auto id = m_world->addUnit(*look);
     m_unitScale = look->scale;
     if (m_options.playerMode) {
@@ -78,7 +71,7 @@ bool Scene::load(const std::string& map, glm::dvec3 position, float yaw, const w
         m_world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
     }
     log::info("unit {}: {}", id, look->model);
-    return true;
+    return {};
 }
 
 void Scene::setGhostLook(bool ghost) {

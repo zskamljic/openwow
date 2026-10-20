@@ -33,7 +33,8 @@ public:
 
     // Blocks: connects to realms()[index] and stops at character select, where Session::characters()
     // and Session::enterWorld() take over.
-    std::expected<std::unique_ptr<Session>, std::string> connectTo(std::size_t index, const LoginOptions& options);
+    std::expected<std::unique_ptr<Session>, std::string> connectTo(std::size_t index,
+                                                                   const LoginOptions& options) const;
 
 private:
     Logon(net::AuthClient auth, std::vector<net::Realm> realms)

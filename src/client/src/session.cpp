@@ -7,6 +7,7 @@
 #include "ow/net/movement.hpp"
 #include "ow/net/update_fields.hpp" // net::uf:: the update field ids
 #include "ow/net/update_object.hpp"
+#include "ow/object/unit.hpp"
 
 #include <algorithm>
 #include <expected>
@@ -701,7 +702,7 @@ void Session::onNotification(const net::WorldPacket& p, std::uint32_t now) {
 // when the server has built the corpse and moved us to the graveyard.
 bool Session::dead() const {
     const auto* self = m_objects.find(playerGuid());
-    return self && self->u32(net::uf::UNIT_FIELD_MAXHEALTH) != 0 && self->u32(net::uf::UNIT_FIELD_HEALTH) == 0;
+    return self && object::isDead(*self, playerGuid()); // our own Feign Death is not dying
 }
 
 // PLAYER_FLAGS_GHOST is 0x10 in the server (Player.h:463). The client reads the same bit out of the

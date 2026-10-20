@@ -79,6 +79,13 @@ std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::ap
     return session;
 }
 
+// The world for o.mapName at the camera; false (logged) when it cannot be shown.
+bool loadMap(ow::app::Scene& scene, const ow::app::Options& o) {
+    auto loaded = scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera);
+    if (!loaded) ow::log::error("{}", loaded.error());
+    return loaded.has_value();
+}
+
 void logFrameTimes(std::vector<float> ms) {
     if (ms.empty()) return;
     std::ranges::sort(ms);
@@ -270,7 +277,7 @@ int main(int argc, char** argv) {
 
     // Declared after the renderer so it is destroyed first: its GPU resources need the device.
     ow::app::Scene scene(gpu, fs, db, o);
-    if (!o.mapName.empty() && !scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera)) return 1;
+    if (!o.mapName.empty() && !loadMap(scene, o)) return 1;
     ow::app::ObjectPresenter presenter(db);
     if (session && scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
 
@@ -325,7 +332,7 @@ int main(int argc, char** argv) {
                     ow::log::error("{}", applied.error());
                     return 1;
                 }
-                if (!scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera)) return 1;
+                if (!loadMap(scene, o)) return 1;
                 if (scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
                 ow::log::info("front end: in the world as '{}' on map {}", session->character().name, o.mapName);
                 if (!startHud(f.t)) return 1;

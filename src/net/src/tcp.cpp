@@ -50,7 +50,12 @@ std::expected<TcpStream, std::string> TcpStream::connect(const std::string& host
         int one = 1;
         setsockopt(stream.m_fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
         if (::connect(stream.m_fd, ai->ai_addr, ai->ai_addrlen) == 0) return stream;
-        lastError = errnoText(std::format("connect {}:{}", host, port).c_str());
+        // A blocking connect that runs into SO_SNDTIMEO fails with EINPROGRESS ("Operation now in
+        // progress"), which reads like anything but a timeout.
+        if (errno == EINPROGRESS)
+            lastError = std::format("connect {}:{}: no answer within {} ms", host, port, timeout.count());
+        else
+            lastError = errnoText(std::format("connect {}:{}", host, port).c_str());
     }
     return std::unexpected(lastError);
 }

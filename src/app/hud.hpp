@@ -18,6 +18,7 @@
 #include "ow/net/chat.hpp"  // net::ChatType
 #include "ow/net/death.hpp" // net::ResurrectRequest
 #include "ow/ui/draw2d.hpp"
+#include "ow/ui/text_field.hpp"
 #include "ow/world/camera.hpp"
 
 #include <cstdint>
@@ -87,8 +88,6 @@ public:
     // text straight away. `script` is the text of a command line (already prefixed).
     void openChat();
     bool chatOpen() const { return m_chatOpen; }
-    void typeChat(const std::string& text);  // append to the edit line (SDL text input)
-    void backspaceChat();                    // one character
     void sendChat(client::Session& session); // Enter: the line goes to the server
     void cancelChat() {
         m_chatOpen = false;
@@ -188,8 +187,10 @@ private:
         bool ours = false, notification = false;
     };
     static constexpr std::size_t kMaxChatLines = 40;
+    // The longest line the box takes, in bytes (the client's chat edit box takes 255).
+    static constexpr std::size_t kMaxChatInput = 250;
     std::vector<ChatEntry> m_chat;
-    std::string m_chatInput;
+    ui::TextField m_chatInput{kMaxChatInput};
     bool m_chatOpen = false, m_sendChatPressed = false; // Enter while the box is open
     // What the box sends next: a channel (from the type bar) or nothing.
     net::ChatType m_chatType = net::ChatType::Say;

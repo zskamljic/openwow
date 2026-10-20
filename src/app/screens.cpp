@@ -1,5 +1,9 @@
 #include "screens.hpp"
 
+#include "palette.hpp"
+
+#include "ow/core/args.hpp"
+#include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
@@ -10,13 +14,15 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <format>
-#include <fstream>
+#include <future>
+#include <memory>
 #include <span>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 #include <glm/glm.hpp>
@@ -25,6 +31,9 @@ namespace ow::app {
 namespace {
 
 using glm::vec4;
+using palette::kBorder;
+using palette::kGold;
+using palette::kText;
 
 // The screens' palette: dark panels with the client's gold trim.
 constexpr vec4 kBackground{0.02f, 0.03f, 0.06f, 1.0f};
@@ -32,9 +41,6 @@ constexpr vec4 kPanel{0.06f, 0.07f, 0.10f, 0.92f};
 constexpr vec4 kField{0.11f, 0.12f, 0.16f, 1.0f};
 constexpr vec4 kHover{0.13f, 0.14f, 0.19f, 1.0f};
 constexpr vec4 kSelected{0.17f, 0.19f, 0.27f, 1.0f};
-constexpr vec4 kBorder{0.42f, 0.36f, 0.20f, 1.0f};
-constexpr vec4 kGold{1.00f, 0.82f, 0.00f, 1.0f};
-constexpr vec4 kText{0.94f, 0.92f, 0.84f, 1.0f};
 constexpr vec4 kDim{0.62f, 0.60f, 0.55f, 1.0f};
 constexpr vec4 kError{0.95f, 0.36f, 0.30f, 1.0f};
 constexpr vec4 kLocked{0.62f, 0.32f, 0.30f, 1.0f};
@@ -55,27 +61,6 @@ constexpr const char* kSystemFonts[] = {
 
 constexpr std::size_t kServerChars = 24; // what fits in the server field on one line
 
-std::vector<std::uint8_t> readFile(const char* path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
-    std::vector<std::uint8_t> out;
-    for (char c = 0; in.get(c);) out.push_back(static_cast<std::uint8_t>(c));
-    return out;
-}
-
-// "host", "host:port", or nothing.
-std::optional<std::pair<std::string, std::uint16_t>> parseServer(std::string_view text, std::uint16_t fallback) {
-    const auto colon = text.rfind(':');
-    const std::string host{text.substr(0, colon == std::string_view::npos ? text.size() : colon)};
-    if (host.empty()) return std::nullopt;
-    if (colon == std::string_view::npos) return std::pair{host, fallback};
-    const std::string_view digits = text.substr(colon + 1);
-    std::uint16_t port = fallback;
-    const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), port);
-    if (digits.empty() || parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size()) return std::nullopt;
-    return std::pair{host, port};
-}
-
 // The name of `id` in a table whose localised names are plain + female + male: the 3.3.5a data
 // leaves the two gendered ones empty (checked in ChrRaces/ChrClasses of the reference client), so
 // the plain one is the answer unless a gender-specific name really exists.
@@ -94,10 +79,10 @@ std::vector<std::uint8_t> loadScreenFont(const vfs::FileSystem& fs) {
     if (auto fromClient = fs.read("Fonts\\FRIZQT__.TTF"); fromClient && !fromClient->empty())
         return std::move(*fromClient);
     for (const char* path : kSystemFonts) {
-        auto ttf = readFile(path);
-        if (!ttf.empty()) {
+        auto ttf = core::readFile(path);
+        if (ttf && !ttf->empty()) {
             log::warn("screens: the client's Fonts\\FRIZQT__.TTF is not available; using {}", path);
-            return ttf;
+            return std::move(*ttf);
         }
     }
     return {};
@@ -160,6 +145,7 @@ std::expected<std::unique_ptr<FrontEnd>, std::string> FrontEnd::create(SDL_Windo
 }
 
 FrontEnd::~FrontEnd() {
+    abandonWork(); // never wait for a connect: the step's thread ends on its own
     SDL_StopTextInput(m_window);
     // Frames we submitted may still read the 2D layer's buffer/pipeline/descriptor set.
     if (m_draw && m_device) m_draw->release(*m_device);
@@ -240,6 +226,7 @@ bool FrontEnd::handle(const SDL_Event& e) {
 }
 
 void FrontEnd::back() {
+    abandonWork(); // Escape during a step: it may finish, but nobody is waiting any more
     if (m_screen == Screen::Realms) {
         // The auth session is only useful to the realms screen; the next login makes a new one.
         m_logon.reset();
@@ -257,25 +244,56 @@ void FrontEnd::back() {
 }
 
 void FrontEnd::startWork(Work work, std::string status) {
+    std::promise<StepResult> promise;
+    auto future = promise.get_future();
+    try {
+        // Detached, not joined: a std::async future (or a jthread) would make ~FrontEnd wait for a
+        // connect that can take the whole timeout. Whatever the step throws becomes its error.
+        std::thread([work = std::move(work), promise = std::move(promise)]() mutable {
+            StepResult result;
+            try {
+                work(result);
+            } catch (const std::exception& e) {
+                result.error = e.what();
+            } catch (...) {
+                result.error = "the step failed with an unknown exception";
+            }
+            promise.set_value(std::move(result));
+        }).detach();
+    } catch (const std::system_error& e) {
+        m_message = std::format("cannot start the step: {}", e.what());
+        m_messageIsError = true;
+        m_autoBlocked = true;
+        log::error("front end: {}", m_message);
+        return;
+    }
+    m_work = std::move(future);
     m_message = std::move(status);
     m_messageIsError = false;
     m_busy = true;
-    m_work = std::async(std::launch::async, std::move(work));
+}
+
+void FrontEnd::abandonWork() {
+    if (!m_work.valid()) return;
+    log::info("front end: not waiting for '{}' any more; it ends on its own thread", m_message);
+    m_work = {};
+    m_busy = false;
 }
 
 void FrontEnd::collectWork() {
-    if (!m_work) return;
-    if (m_work->wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-    const std::expected<void, std::string> result = m_work->get();
-    m_work.reset();
+    if (!m_work.valid() || m_work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    StepResult result = m_work.get();
     m_busy = false;
-    if (!result) {
-        m_message = result.error();
+    if (result.logon) m_logon = std::move(result.logon);
+    if (result.session) m_session = std::move(result.session);
+    if (!result.error.empty()) {
+        m_message = result.error;
         m_messageIsError = true;
         m_autoBlocked = true; // do not immediately retry the step that just failed
-        log::error("front end: {}", result.error());
+        log::error("front end: {}", result.error);
         return;
     }
+    if (m_screen == Screen::Realms) m_characters = std::move(result.characters);
     ++m_stepsDone;
     m_message.clear();
     switch (m_screen) {
@@ -373,9 +391,9 @@ bool FrontEnd::submit() {
         m_focus = 1;
         return false;
     }
-    const auto server = parseServer(m_server.text(), m_loginOptions.port);
+    const auto server = core::ArgParser::parseHostPort(m_server.text(), m_loginOptions.port);
     if (!server) {
-        m_message = "Server must be HOST or HOST:PORT";
+        m_message = "Server must be HOST or HOST:PORT (port 1..65535)";
         m_messageIsError = true;
         m_focus = 2;
         return false;
@@ -385,11 +403,13 @@ bool FrontEnd::submit() {
     std::tie(m_loginOptions.host, m_loginOptions.port) = *server;
 
     startWork(
-        [this]() -> std::expected<void, std::string> {
-            auto logon = client::Logon::login(m_loginOptions);
-            if (!logon) return std::unexpected(logon.error());
-            m_logon = std::move(*logon);
-            return {};
+        [options = m_loginOptions](StepResult& out) {
+            auto logon = client::Logon::login(options);
+            if (!logon) {
+                out.error = std::move(logon.error());
+                return;
+            }
+            out.logon = std::make_shared<client::Logon>(std::move(*logon));
         },
         std::format("Contacting {}:{}…", m_loginOptions.host, m_loginOptions.port));
     return true;
@@ -407,14 +427,19 @@ bool FrontEnd::pickRealm(std::size_t index) {
     }
     const std::string name = realm.name;
     startWork(
-        [this, index]() -> std::expected<void, std::string> {
-            auto session = m_logon->connectTo(index, m_loginOptions);
-            if (!session) return std::unexpected(session.error());
+        [logon = m_logon, options = m_loginOptions, index](StepResult& out) {
+            auto session = logon->connectTo(index, options);
+            if (!session) {
+                out.error = std::move(session.error());
+                return;
+            }
             auto characters = (*session)->characters();
-            if (!characters) return std::unexpected(characters.error());
-            m_characters = std::move(*characters);
-            m_session = std::move(*session);
-            return {};
+            if (!characters) {
+                out.error = std::move(characters.error());
+                return;
+            }
+            out.characters = std::move(*characters);
+            out.session = std::move(*session);
         },
         std::format("Connecting to {}…", name));
     return true;
@@ -425,10 +450,11 @@ bool FrontEnd::pickCharacter(std::size_t index) {
     if (index >= m_characters.size()) return false;
     m_charIndex = index;
     const std::string name = m_characters[index].name;
+    // The session goes with the step and comes back with its result, entered or not.
     startWork(
-        [this, name]() -> std::expected<void, std::string> {
-            if (auto entered = m_session->enterWorld(name); !entered) return std::unexpected(entered.error());
-            return {};
+        [session = std::move(m_session), name](StepResult& out) mutable {
+            if (auto entered = session->enterWorld(name); !entered) out.error = std::move(entered.error());
+            out.session = std::move(session);
         },
         std::format("Entering the world as {}…", name));
     return true;

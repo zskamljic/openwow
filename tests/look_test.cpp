@@ -4,6 +4,7 @@
 #include "ow/db/database.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/object/unit.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
@@ -148,4 +149,20 @@ TEST_CASE("look: worn items, a shield in the off hand, and a gear change" * doct
     CHECK(unarmed.equipment.displayIds[16] == 0);
     p.applyValues({{visibleItem(16), 1957}});
     CHECK(looks.of(p) == armed);
+}
+
+// One rule for "dead" (T-0139): the HUD, the presenter and the session used to disagree on it.
+TEST_CASE("unit: dead is no health, or Feign Death's flag on anyone but us (0x0060F480)") {
+    Object hunter(0x4, ow::object::ObjectTypeId::Player);
+    hunter.applyValues({{uf::UNIT_FIELD_HEALTH, 100}, {uf::UNIT_FIELD_MAXHEALTH, 100}});
+    CHECK(ow::object::isUnit(hunter));
+    CHECK_FALSE(ow::object::isDead(hunter));
+    hunter.applyValues({{uf::UNIT_DYNAMIC_FLAGS, ow::object::kDynamicFlagDead}}); // feigning
+    CHECK(ow::object::isDead(hunter));
+    CHECK_FALSE(ow::object::isDead(hunter, 0x4)); // we know we only feign
+    hunter.applyValues({{uf::UNIT_FIELD_HEALTH, 0}, {uf::UNIT_DYNAMIC_FLAGS, 0}});
+    CHECK(ow::object::isDead(hunter, 0x4));
+
+    const Object chest(0x5, ow::object::ObjectTypeId::GameObject);
+    CHECK_FALSE(ow::object::isUnit(chest));
 }

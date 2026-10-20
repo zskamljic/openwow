@@ -54,10 +54,9 @@ std::expected<Capture, std::string> parseCapture(const std::vector<std::uint8_t>
 }
 
 std::expected<Capture, std::string> readCapture(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::unexpected(std::format("cannot open {}", path.string()));
-    std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return parseCapture(bytes);
+    const auto bytes = core::readFile(path);
+    if (!bytes) return std::unexpected(bytes.error());
+    return parseCapture(*bytes);
 }
 
 std::vector<std::uint8_t> serializeCapture(const Capture& capture) {

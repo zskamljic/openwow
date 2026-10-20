@@ -6,6 +6,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
 #include "ow/world/world.hpp"
 
 #include <cmath>
@@ -85,7 +86,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     if (const auto ground = world.groundHeight(pose.position, 2.0); ground && std::abs(*ground - pose.position.z) < 2.0)
         pose.position.z = *ground;
     pose.rotation = glm::angleAxis(e.orientation, glm::vec3(0.0f, 0.0f, 1.0f));
-    if (o.u32(uf::UNIT_FIELD_HEALTH) == 0 && o.u32(uf::UNIT_FIELD_MAXHEALTH) != 0) {
+    if (object::isDead(o)) { // Feign Death too: the client shows it as death
         pose.animation = world::anim::kDeath;
         pose.loop = false;
     } else if (const auto spell = m_spells.animationOf(o.guid(), now); spell && !e.moving && !attacking) {
@@ -169,7 +170,7 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
 
     objects.forEach([&](const object::Object& o) {
         if (o.guid() == self) return;
-        const bool isUnit = o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
+        const bool isUnit = object::isUnit(o);
         const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
         const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
         if (!isUnit && !isGameObject && !isCorpse) return;
@@ -236,8 +237,8 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
             if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", tp->mapId));
             log::info("moving to map {} ({})", tp->mapId, *directory);
             objects.clear(); // their world units die with the old world
-            if (!scene.load(*directory, to, tp->orientation, camera))
-                return std::unexpected(std::format("cannot load map {}", *directory));
+            if (auto loaded = scene.load(*directory, to, tp->orientation, camera); !loaded)
+                return std::unexpected(std::format("cannot load map {}: {}", *directory, loaded.error()));
             session.finishWorldPort();
         } else if (auto* player = scene.player()) {
             player->teleport(to, tp->orientation);

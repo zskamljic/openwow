@@ -2,6 +2,7 @@
 
 #include "icons.hpp"
 #include "online.hpp"
+#include "palette.hpp"
 #include "screens.hpp"
 
 #include "ow/client/session.hpp"
@@ -9,6 +10,7 @@
 #include "ow/gx/device.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/object/unit.hpp"
 #include "ow/world/world.hpp"
 
 #include <SDL3/SDL.h>
@@ -24,11 +26,11 @@ namespace {
 
 namespace uf = net::uf;
 using glm::vec4;
+using palette::kBorder;
+using palette::kGold;
+using palette::kText;
 
 constexpr vec4 kPanel{0.04f, 0.05f, 0.08f, 0.78f};
-constexpr vec4 kBorder{0.42f, 0.36f, 0.20f, 1.0f};
-constexpr vec4 kGold{1.00f, 0.82f, 0.00f, 1.0f};
-constexpr vec4 kText{0.94f, 0.92f, 0.84f, 1.0f};
 constexpr vec4 kBarBack{0.0f, 0.0f, 0.0f, 0.6f};
 constexpr vec4 kHealth{0.0f, 0.8f, 0.0f, 1.0f};
 constexpr vec4 kDead{0.5f, 0.5f, 0.5f, 1.0f};
@@ -70,8 +72,6 @@ constexpr std::uint32_t kFloatMs = 1400;
 constexpr float kFloatRise = 46.0f, kFadeStartMs = 700.0f;
 // Numbers of several swings on one unit are stacked instead of drawn on top of each other.
 constexpr float kFloatStack = 14.0f;
-// The longest line the chat box takes (the client's chat frame is 255 wide; ours is a plain string).
-constexpr std::size_t kMaxInput = 250;
 // How often we ask for a swing again while the server refuses it (we are walking into reach), and
 // how long we keep asking while standing next to it before the server's silence counts.
 constexpr std::uint32_t kRetrySwingMs = 500, kServerRefusalMs = 1500;
@@ -85,20 +85,13 @@ constexpr std::uint32_t kReachTimeoutMs = 15000;
 // 0x100000 (the client's CanAttack rejects them too), 0x2000000 not selectable (orig: 0x00729740).
 constexpr std::uint32_t kNoAttackFlags = 0x2 | 0x80 | 0x10000 | 0x100000 | 0x2000000;
 constexpr std::uint32_t kUnitFlagPlayerControlled = 0x8;
-constexpr std::uint32_t kDynamicFlagDead = 0x20;
 // UNIT_FIELD_BYTES_2 byte 1.
 constexpr std::uint8_t kPvpFlag = 0x1, kSanctuary = 0x8;
 // UNIT_FIELD_FLAGS 0x2000000: not selectable at all (clicks pass through it).
 constexpr std::uint32_t kNotSelectable = 0x2000000;
 
-bool isUnit(const object::Object& o) {
-    return o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
-}
-
-bool isDead(const object::Object& o) {
-    return (o.u32(uf::UNIT_FIELD_HEALTH) == 0 && o.u32(uf::UNIT_FIELD_MAXHEALTH) != 0) ||
-           (o.u32(uf::UNIT_DYNAMIC_FLAGS) & kDynamicFlagDead) != 0;
-}
+using object::isDead;
+using object::isUnit;
 
 // The word for a swing that dealt nothing, from the victim state SMSG_ATTACKERSTATEUPDATE carries.
 // The client builds the same list from its own table (FUN_0074D4C0 / FUN_0074D4F0).
@@ -191,7 +184,9 @@ bool Hud::handle(const SDL_Event& e) {
         // Text goes to the chat box, which opens by itself - as in the client, where typing opens the
         // chat frame if it is closed. SDL gives a zero-terminated string.
         const std::string_view typed{e.text.text};
-        if (!typed.empty() && typed.find('\0') == std::string_view::npos) typeChat(std::string{typed});
+        if (typed.empty()) return true;
+        if (!m_chatOpen) openChat();
+        m_chatInput.insert(typed);
         return true;
     }
     case SDL_EVENT_KEY_DOWN:
@@ -201,7 +196,7 @@ bool Hud::handle(const SDL_Event& e) {
             if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
                 m_sendChatPressed = true;
             } else if (e.key.key == SDLK_BACKSPACE) {
-                backspaceChat();
+                m_chatInput.backspace();
             } else if (e.key.key == SDLK_ESCAPE) {
                 cancelChat();
             }
@@ -258,21 +253,6 @@ void Hud::openChat() {
     m_chatInput.clear();
 }
 
-void Hud::typeChat(const std::string& text) {
-    if (!m_chatOpen) openChat();
-    // The client's chat line takes what fits; ours grows until the box is full.
-    if (m_chatInput.size() + text.size() > kMaxInput) return;
-    m_chatInput += text;
-}
-
-void Hud::backspaceChat() {
-    if (m_chatInput.empty()) return;
-    // Only whole UTF-8 sequences go: a half code point would be sent as broken text.
-    std::size_t cut = m_chatInput.size() - 1;
-    while (cut > 0 && (static_cast<unsigned char>(m_chatInput[cut]) & 0xC0) == 0x80) --cut;
-    m_chatInput.erase(cut);
-}
-
 // What a line means is net::parseChatCommand's business (it is the client's own command table that
 // this stands in for, until the real chat frame arrives with T-0114); here we only turn the answer
 // into the packet it asks for.
@@ -300,7 +280,8 @@ void Hud::say(client::Session& session, const std::string& text) {
 }
 
 void Hud::sendChat(client::Session& session) {
-    const auto line = std::exchange(m_chatInput, std::string());
+    const std::string line = m_chatInput.text();
+    m_chatInput.clear();
     m_chatOpen = false;
     say(session, line);
 }
@@ -883,7 +864,7 @@ void Hud::drawChat(client::Session& session) {
         shadowed(m_body, kMargin + 6.0f, y, prefix + net::stripChatCodes(entry.text), color);
         y += line;
     }
-    if (m_chatOpen) shadowed(m_body, kMargin + 6.0f, y + line, m_chatInput + "|", kGold);
+    if (m_chatOpen) shadowed(m_body, kMargin + 6.0f, y + line, m_chatInput.text() + "|", kGold);
 }
 
 // What the client's unit frame says about our own life. The client draws "Release Spirit" on our

@@ -13,6 +13,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,7 +43,8 @@ public:
 
     // (Re)creates the world for `map` around `position` and spawns the configured unit: the player
     // facing `yaw`, or a preview unit at --unit-at (default: 5 yards in front of `camera`).
-    bool load(const std::string& map, glm::dvec3 position, float yaw, const world::Camera& camera);
+    std::expected<void, std::string> load(const std::string& map, glm::dvec3 position, float yaw,
+                                          const world::Camera& camera);
 
     world::World* world() { return m_world.get(); }                               // null before load()
     world::PlayerController* player() { return m_player ? &*m_player : nullptr; } // null unless player mode

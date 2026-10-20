@@ -1,10 +1,9 @@
 #include "ow/core/random.hpp"
 
+#include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
 
 #include <cstring>
-#include <fstream>
-#include <iterator>
 #include <span>
 #include <vector>
 
@@ -14,7 +13,7 @@ namespace {
 constexpr std::uint32_t kBuildTimestamp = 0x4C2452FE; // 3.3.5a (12340) PE header TimeDateStamp
 constexpr std::uint32_t kTableVa = 0x009F1700;
 
-template <typename T> std::optional<T> readAt(std::span<const char> bytes, std::size_t offset) {
+template <typename T> std::optional<T> readAt(std::span<const std::uint8_t> bytes, std::size_t offset) {
     if (offset + sizeof(T) > bytes.size()) return std::nullopt;
     T value;
     std::memcpy(&value, bytes.data() + offset, sizeof(T));
@@ -22,7 +21,7 @@ template <typename T> std::optional<T> readAt(std::span<const char> bytes, std::
 }
 
 // File offset of a virtual address in a PE32 image.
-std::optional<std::size_t> fileOffset(std::span<const char> pe, std::uint32_t va) {
+std::optional<std::size_t> fileOffset(std::span<const std::uint8_t> pe, std::uint32_t va) {
     const auto peOffset = readAt<std::uint32_t>(pe, 0x3C);
     if (!peOffset) return std::nullopt;
     const auto sectionCount = readAt<std::uint16_t>(pe, *peOffset + 6);
@@ -44,10 +43,10 @@ std::optional<std::size_t> fileOffset(std::span<const char> pe, std::uint32_t va
 } // namespace
 
 std::optional<RandomTable> loadRandomTable(const std::filesystem::path& exe) {
-    std::ifstream in(exe, std::ios::binary);
-    if (!in) return std::nullopt;
-    const std::vector<char> bytes{std::istreambuf_iterator<char>(in), {}};
-    const std::span<const char> pe(bytes);
+    const auto file = readFile(exe);
+    if (!file) return std::nullopt;
+    const std::vector<std::uint8_t>& bytes = *file;
+    const std::span<const std::uint8_t> pe(bytes);
     const auto peOffset = readAt<std::uint32_t>(pe, 0x3C);
     if (!peOffset || readAt<std::uint32_t>(pe, *peOffset) != 0x00004550u ||
         readAt<std::uint32_t>(pe, *peOffset + 8) != kBuildTimestamp) {
