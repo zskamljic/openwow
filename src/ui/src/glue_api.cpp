@@ -33,8 +33,9 @@ int createFrame(lua_State* L) {
     }
     const char* inherits = luaL_optstring(L, 4, "");
     if (script.registry().frameType(type).empty()) return luaL_error(L, "CreateFrame: Unknown frame type '%s'", type);
-    Frame* frame =
-        script.frameFactory != nullptr ? script.frameFactory->createFrameFromLua(type, name, parent, inherits) : nullptr;
+    Frame* frame = script.frameFactory != nullptr
+                       ? script.frameFactory->createFrameFromLua(type, name, parent, inherits)
+                       : nullptr;
     if (frame == nullptr) return luaL_error(L, "CreateFrame: couldn't create a %s", type);
     script.push(*frame);
     return 1;
