@@ -93,6 +93,15 @@ TEST_CASE("args: an out-of-range number is an error, not UB") {
     CHECK(args2.asPort(3724) == 3724);
     CHECK(args2.failed());
     CHECK(args2.error() == std::string("port out of range (maximum 65535)"));
+
+    // Port 0 is no port at all: parsePort rejects it for asPort exactly as it does for the PORT
+    // half of asHostPort (the two used to disagree - asHostPort rejected 0, asPort accepted it).
+    Argv zero({"prog", "--port", "0"});
+    core::ArgParser args3(static_cast<int>(zero.owned.size()), zero);
+    CHECK(args3.next());
+    CHECK(args3.asPort(3724) == 3724);
+    CHECK(args3.failed());
+    CHECK(args3.error() == std::string("port must not be 0 (expected 1..65535)"));
 }
 
 TEST_CASE("args: a missing value is reported like a malformed one") {
@@ -192,7 +201,25 @@ TEST_CASE("args: HOST[:PORT] in one argument") {
     CHECK(p.next());
     CHECK(p.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"example.org", 3724});
 
-    for (const char* bad : {"host:", "host:0", "host:70000", "host:x", ":3724"}) {
+    // IPv6: brackets delimit the address so its colons cannot be mistaken for a port, and the
+    // bracketed form works without a port too. A bare "::1" (no brackets, several colons) is one
+    // host as well - the last colon belongs to the address, not to a port.
+    Argv v6({"prog", "--server", "[::1]:8086"});
+    core::ArgParser a6(static_cast<int>(v6.owned.size()), v6);
+    CHECK(a6.next());
+    CHECK(a6.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"::1", 8086});
+    CHECK_FALSE(a6.failed());
+
+    for (const char* host6 : {"[::1]", "::1"}) {
+        Argv b6({"prog", "--server", host6});
+        core::ArgParser c6(static_cast<int>(b6.owned.size()), b6);
+        CHECK(c6.next());
+        CHECK(c6.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"::1", 3724});
+        CHECK_FALSE(c6.failed());
+    }
+
+    for (const char* bad :
+         {"host:", "host:0", "host:70000", "host:x", ":3724", "[::1", "[::1]x", "[::1]:", "[::1]:0", "[::1]:70000"}) {
         Argv b({"prog", "--server", bad});
         core::ArgParser parser(static_cast<int>(b.owned.size()), b);
         CHECK(parser.next());

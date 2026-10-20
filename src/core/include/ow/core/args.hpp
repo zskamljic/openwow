@@ -30,6 +30,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <span>
 #include <string>
@@ -86,13 +87,20 @@ public:
     [[nodiscard]] std::int32_t asInt32(std::int32_t fallback = 0) {
         return static_cast<std::int32_t>(integral<std::int32_t>(fallback));
     }
+    // A destination port: all digits, 1..65535 - the same policy as the PORT half of asHostPort,
+    // because both come from parsePort. `fallback` comes back when the value is missing or wrong
+    // (which is also recorded as an error).
     [[nodiscard]] std::uint16_t asPort(std::uint16_t fallback = 0) {
-        const auto v = integral<std::uint32_t>(fallback);
-        if (v > 65535) {
-            record("port out of range (maximum 65535)");
+        if (!hasValue()) {
+            recordValueMissing("a number");
             return fallback;
         }
-        return static_cast<std::uint16_t>(v);
+        auto port = parsePort(m_argv[m_i++]);
+        if (!port) {
+            record(std::move(port.error()));
+            return fallback;
+        }
+        return *port;
     }
     [[nodiscard]] double asDouble(double fallback = 0.0) { return realImpl(fallback); }
     [[nodiscard]] float asFloat(float fallback = 0.0f) {
@@ -111,18 +119,33 @@ public:
         return out;
     }
 
-    // "HOST" or "HOST:PORT" in one argument, e.g. --server 127.0.0.1:3724; the port defaults to
-    // `defaultPort`.
+    // "HOST", "HOST:PORT" or "[IPv6]" / "[IPv6]:PORT" in one argument, e.g. --server
+    // 127.0.0.1:3724 or --server [::1]:3724; the port defaults to `defaultPort`.
     [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> asHostPort(std::uint16_t defaultPort) {
         const std::string s = text();
-        const auto colon = s.rfind(':');
-        if (colon == std::string::npos) return std::pair{s, defaultPort};
-        std::uint32_t port = 0;
-        if (colon == 0 || !parse(s.substr(colon + 1), port) || port == 0 || port > 65535) {
-            record("expected HOST or HOST:PORT (port 1..65535)");
-            return std::nullopt;
+        const std::string_view sv = s;
+        std::string host;
+        std::string_view portText;
+        if (!s.empty() && s.front() == '[') {
+            const auto close = sv.find(']');
+            if (close == std::string_view::npos) return hostPortError();
+            host = s.substr(1, close - 1);
+            if (close + 1 == sv.size()) return std::pair{std::move(host), defaultPort}; // wrapped, no port
+            if (sv[close + 1] != ':') return hostPortError();
+            portText = sv.substr(close + 2);
+        } else {
+            const auto colon = sv.rfind(':');
+            if (colon == std::string_view::npos) return std::pair{s, defaultPort};
+            if (colon == 0) return hostPortError();
+            // Several colons without brackets: a bare IPv6 literal such as "::1", where the last
+            // colon belongs to the address rather than to a port.
+            if (sv.find(':') != colon) return std::pair{s, defaultPort};
+            host = s.substr(0, colon);
+            portText = sv.substr(colon + 1);
         }
-        return std::pair{s.substr(0, colon), static_cast<std::uint16_t>(port)};
+        const auto port = parsePort(portText);
+        if (!port) return hostPortError();
+        return std::pair{std::move(host), *port};
     }
 
     // "HH:MM", e.g. --time 19:30.
@@ -183,6 +206,23 @@ public:
     }
 
 private:
+    // The one port parser: all digits, 1..65535. asPort and the PORT half of asHostPort both
+    // come through here, so the two cannot drift into different policies again (asHostPort used
+    // to reject 0 while asPort accepted it).
+    [[nodiscard]] std::expected<std::uint16_t, std::string> parsePort(std::string_view s) {
+        std::uint32_t port = 0;
+        if (s.empty() || !parse(s, port)) return std::unexpected("expected a number, got '" + std::string(s) + "'");
+        if (port == 0) return std::unexpected("port must not be 0 (expected 1..65535)");
+        if (port > 65535) return std::unexpected("port out of range (maximum 65535)");
+        return static_cast<std::uint16_t>(port);
+    }
+
+    // The one message for every way asHostPort's value can be wrong, whichever branch found it.
+    [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> hostPortError() {
+        record("expected HOST or HOST:PORT (port 1..65535)");
+        return std::nullopt;
+    }
+
     template <typename T> static bool parse(std::string_view s, T& out) noexcept {
         if (s.empty()) return false;
         if (s.front() == '+') s.remove_prefix(1); // from_chars rejects a leading '+'; std::stoi took it

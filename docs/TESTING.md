@@ -126,7 +126,7 @@ Unset, the seam is inert (any other value is ignored), so it costs one `getenv` 
 
 ```sh
 tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
-build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --server HOST[:PORT], --realm NAME
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --server HOST[:PORT] (or [IPv6]:PORT), --realm NAME
     # same controls as the offline player; -v logs every 2 s the object count and each other player's
     # estimated position. --autorun/--autojump [--autorun-delay S] and --capture FILE.owpk for automation.
 ```

@@ -263,6 +263,23 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
     return chunk;
 }
 
+// The header both placement records start with (MODF and MDDF lay it out identically): nameId
+// into the name-id table (MWID/MMID), the unique id, then position and rotation. `modelOut` is
+// the path the name-id entry points at. Returns false when nameId points past the end of the
+// table, so the caller can name its own record (MODF/MDDF) in the error.
+bool readPlacementHeader(std::span<const std::uint8_t> data, std::size_t offset,
+                         std::span<const std::uint8_t> nameIdTable, std::span<const std::uint8_t> nameData,
+                         std::string& modelOut, std::uint32_t& uniqueIdOut, std::span<float, 3> positionOut,
+                         std::span<float, 3> rotationOut) {
+    const auto nameId = core::readAt<std::uint32_t>(data, offset);
+    if (nameId * 4 + 4 > nameIdTable.size()) return false;
+    modelOut = stringAt(nameData, core::readAt<std::uint32_t>(nameIdTable, nameId * 4));
+    uniqueIdOut = core::readAt<std::uint32_t>(data, offset + 4);
+    for (std::size_t k = 0; k < 3; ++k) positionOut[k] = core::readAt<float>(data, offset + 8 + k * 4);
+    for (std::size_t k = 0; k < 3; ++k) rotationOut[k] = core::readAt<float>(data, offset + 20 + k * 4);
+    return true;
+}
+
 // MODF placements, their names through MWID into MWMO.
 std::expected<std::vector<AdtWmoPlacement>, std::string> readWmoPlacements(std::span<const std::uint8_t> modf,
                                                                            std::span<const std::uint8_t> mwid,
@@ -270,12 +287,8 @@ std::expected<std::vector<AdtWmoPlacement>, std::string> readWmoPlacements(std::
     std::vector<AdtWmoPlacement> out;
     for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
         AdtWmoPlacement p;
-        const auto nameId = core::readAt<std::uint32_t>(modf, o);
-        if (nameId * 4 + 4 > mwid.size()) return std::unexpected("MODF references a missing MWID entry");
-        p.model = stringAt(mwmo, core::readAt<std::uint32_t>(mwid, nameId * 4));
-        p.uniqueId = core::readAt<std::uint32_t>(modf, o + 4);
-        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(modf, o + 8 + k * 4);
-        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(modf, o + 20 + k * 4);
+        if (!readPlacementHeader(modf, o, mwid, mwmo, p.model, p.uniqueId, p.position, p.rotation))
+            return std::unexpected("MODF references a missing MWID entry");
         for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = core::readAt<float>(modf, o + 32 + k * 4);
         p.flags = core::readAt<std::uint16_t>(modf, o + 56);
         p.doodadSet = core::readAt<std::uint16_t>(modf, o + 58);
@@ -292,12 +305,8 @@ std::expected<std::vector<AdtDoodadPlacement>, std::string> readDoodadPlacements
     std::vector<AdtDoodadPlacement> out;
     for (std::size_t o = 0; o + 36 <= mddf.size(); o += 36) {
         AdtDoodadPlacement p;
-        const auto nameId = core::readAt<std::uint32_t>(mddf, o);
-        if (nameId * 4 + 4 > mmid.size()) return std::unexpected("MDDF references a missing MMID entry");
-        p.model = stringAt(mmdx, core::readAt<std::uint32_t>(mmid, nameId * 4));
-        p.uniqueId = core::readAt<std::uint32_t>(mddf, o + 4);
-        for (std::size_t k = 0; k < 3; ++k) p.position[k] = core::readAt<float>(mddf, o + 8 + k * 4);
-        for (std::size_t k = 0; k < 3; ++k) p.rotation[k] = core::readAt<float>(mddf, o + 20 + k * 4);
+        if (!readPlacementHeader(mddf, o, mmid, mmdx, p.model, p.uniqueId, p.position, p.rotation))
+            return std::unexpected("MDDF references a missing MMID entry");
         p.scale = static_cast<float>(core::readAt<std::uint16_t>(mddf, o + 32)) / 1024.0f;
         p.flags = core::readAt<std::uint16_t>(mddf, o + 34);
         out.push_back(std::move(p));

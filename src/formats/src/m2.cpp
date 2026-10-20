@@ -141,10 +141,6 @@ std::string stringArray(std::span<const std::uint8_t> d, std::size_t o) {
     return a.count > 0 && fits(d, a, 1) ? stringAt(d.subspan(a.offset, a.count), 0) : std::string();
 }
 
-M2Vec2 readVec2At(std::span<const std::uint8_t> d, std::size_t o) {
-    return {core::readAt<float>(d, o), core::readAt<float>(d, o + 4)};
-}
-
 // M2Particle (476 bytes; layout in docs/formats/m2.md): the static fields.
 void readParticleStatic(M2ParticleEmitter& p, std::span<const std::uint8_t> d, std::size_t o) {
     p.id = core::readAt<std::int32_t>(d, o);
@@ -169,14 +165,15 @@ void readParticleStatic(M2ParticleEmitter& p, std::span<const std::uint8_t> d, s
                                     [](auto src, std::size_t q) { return core::readVec3At<M2Vec3>(src, q); });
     p.alpha = readLifeCurve<float>(
         d, o + 0x114, 2, [](auto src, std::size_t q) { return core::readAt<std::int16_t>(src, q) / 32767.0f; });
-    p.scale = readLifeCurve<M2Vec2>(d, o + 0x124, 8, readVec2At);
-    p.scaleVariation = readVec2At(d, o + 0x134);
+    p.scale = readLifeCurve<M2Vec2>(d, o + 0x124, 8,
+                                    [](auto src, std::size_t q) { return core::readVec2At<M2Vec2>(src, q); });
+    p.scaleVariation = core::readVec2At<M2Vec2>(d, o + 0x134);
     p.headCell = readLifeCurve<std::uint16_t>(d, o + 0x13C, 2, u16);
     p.tailCell = readLifeCurve<std::uint16_t>(d, o + 0x14C, 2, u16);
     p.tailLength = core::readAt<float>(d, o + 0x15C);
     p.twinkleSpeed = core::readAt<float>(d, o + 0x160);
     p.twinklePercent = core::readAt<float>(d, o + 0x164);
-    p.twinkleScale = readVec2At(d, o + 0x168);
+    p.twinkleScale = core::readVec2At<M2Vec2>(d, o + 0x168);
     p.burstMultiplier = core::readAt<float>(d, o + 0x170);
     p.drag = core::readAt<float>(d, o + 0x174);
     p.baseSpin = core::readAt<float>(d, o + 0x178);

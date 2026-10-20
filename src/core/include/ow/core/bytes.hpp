@@ -200,6 +200,12 @@ template <typename T> [[nodiscard]] T readAt(std::span<const std::uint8_t> d, st
     return v;
 }
 
+// Reads two consecutive floats (x, y). `T` may be a struct or an array; the one readVec2 for the
+// whole tree, exactly as readVec3At below is the one readVec3.
+template <typename T> [[nodiscard]] T readVec2At(std::span<const std::uint8_t> d, std::size_t off) {
+    return T{readAt<float>(d, off), readAt<float>(d, off + 4)};
+}
+
 // Reads three consecutive floats (x, y, z). `T` may be a struct or an array; this is the one
 // readVec3 for the whole tree - the three copies that used to exist differed only in whether
 // they took an offset or a reader.
