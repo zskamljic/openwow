@@ -100,7 +100,7 @@ std::string checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
 }
 
 int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
-    std::size_t models = 0, failed = 0, emitters = 0, ribbons = 0, bad = 0;
+    std::size_t models = 0, failed = 0, emitters = 0, ribbons = 0, badEmitters = 0, badRibbons = 0;
     std::map<std::string, std::size_t> histogram;
     fs.list(
         mask,
@@ -116,7 +116,8 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
             for (const auto& p : m->particleEmitters) {
                 ++emitters;
                 if (const auto why = checkParticle(*m, p); !why.empty()) {
-                    if (++bad <= 10) std::println("bad emitter in {}: {}", name, why);
+                    // Own budget: bad emitters must not spend the ribbon messages' allowance.
+                    if (++badEmitters <= 10) std::println("bad emitter in {}: {}", name, why);
                     continue;
                 }
                 ++histogram[std::format("type {}", p.emitterType)];
@@ -129,16 +130,16 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
             }
             for (const auto& r : m->ribbons) {
                 ++ribbons;
-                if (const auto why = checkRibbon(*m, r); !why.empty() && ++bad <= 10)
+                if (const auto why = checkRibbon(*m, r); !why.empty() && ++badRibbons <= 10)
                     std::println("bad ribbon in {}: {}", name, why);
             }
             return;
         },
         0);
     std::println("{} models ({} failed to parse), {} particle emitters, {} ribbons, {} failed the checks", models,
-                 failed, emitters, ribbons, bad);
+                 failed, emitters, ribbons, badEmitters + badRibbons);
     for (const auto& [key, n] : histogram) std::println("  {:24} {}", key, n);
-    return failed == 0 && bad == 0 ? 0 : 1;
+    return failed == 0 && badEmitters + badRibbons == 0 ? 0 : 1;
 }
 
 } // namespace

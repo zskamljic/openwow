@@ -7,13 +7,13 @@
 // `scan` exists to answer "which encodings does this client actually ship?", which is
 // what decided the decoder's scope; it reads every matching file and reports failures.
 
+#include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/formats/decode.hpp"
 #include "ow/formats/png.hpp"
 #include "ow/vfs/filesystem.hpp"
 
-#include <charconv>
 #include <cstdio>
 #include <cstring>
 #include <format>
@@ -66,18 +66,16 @@ int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args
     const std::string& path = args[0];
     const std::string& outPath = args[1];
     std::size_t level = 0;
-    for (std::size_t i = 2; i < args.size(); ++i) {
-        // from_chars, so "--level 99999999999999999999" is a usage error, not std::out_of_range
-        // thrown out of main.
-        std::uint32_t v = 0;
-        const std::string& t = args[i + (i + 1 < args.size() ? 1 : 0)];
-        const auto r = std::from_chars(t.data(), t.data() + t.size(), v);
-        if (args[i] != "--level" || i + 1 >= args.size() || r.ec != std::errc{} || r.ptr != t.data() + t.size()) {
-            ow::log::error("{}: expected --level N", args[i]);
-            return 2;
-        }
-        level = v;
-        ++i;
+    ow::core::ArgParser p{std::span{args}.subspan(2), "owtool blp topng"};
+    while (p.next()) {
+        if (p.is("--level"))
+            level = p.asUInt(level); // from_chars junk/overflow rejection handled by ArgParser
+        else
+            p.fail("unknown option");
+    }
+    if (p.failed()) {
+        ow::log::error("owtool blp topng: {}", p.what());
+        return 2;
     }
 
     std::vector<std::uint8_t> data;
@@ -103,16 +101,16 @@ int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args
 // `--limit N` after the mask; nullopt (and a message) if anything else is there.
 std::optional<std::size_t> parseLimit(std::span<const std::string> args) {
     std::size_t limit = 0;
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        std::uint32_t v = 0;
-        const std::string& t = args[i + (i + 1 < args.size() ? 1 : 0)];
-        const auto r = std::from_chars(t.data(), t.data() + t.size(), v);
-        if (args[i] != "--limit" || i + 1 >= args.size() || r.ec != std::errc{} || r.ptr != t.data() + t.size()) {
-            ow::log::error("{}: expected --limit N", args[i]);
-            return std::nullopt;
-        }
-        limit = v;
-        ++i;
+    ow::core::ArgParser p{args, "owtool blp scan"};
+    while (p.next()) {
+        if (p.is("--limit"))
+            limit = p.asUInt(limit);
+        else
+            p.fail("unknown option");
+    }
+    if (p.failed()) {
+        ow::log::error("owtool blp scan: {}", p.what());
+        return std::nullopt;
     }
     return limit;
 }

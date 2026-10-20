@@ -237,3 +237,67 @@ TEST_CASE("args: an empty argument list is simply empty") {
     CHECK_FALSE(args.failed());
     CHECK(args.what().empty());
 }
+
+// owtool's per-command dispatch passes a vector of strings; the old hand-rolled loops in
+// blp_cmd/ui_cmd re-implemented number parsing and lost the "which flag failed" attribution.
+TEST_CASE("args: a span of strings walks flags and consumes values like argv does") {
+    const std::vector<std::string> args{"--limit", "12", "--name", "world", "--flag"};
+    core::ArgParser p{std::span{args}, "owtool scan"};
+
+    std::size_t limit = 0;
+    std::string name;
+    bool flag = false;
+    while (p.next()) {
+        if (p.is("--limit"))
+            limit = static_cast<std::size_t>(p.asUInt(limit));
+        else if (p.is("--name"))
+            name = p.text();
+        else if (p.is("--flag"))
+            flag = true;
+        else
+            p.fail("unknown option");
+    }
+
+    CHECK_FALSE(p.failed());
+    CHECK(limit == 12);
+    CHECK(name == "world");
+    CHECK(flag);
+}
+
+TEST_CASE("args: span entry point records the first error and attributes it to its flag") {
+    // The old blp_cmd loop parsed args[i+1] before knowing args[i] was --limit, so "--level junk"
+    // could be reported against the wrong token and "--limit" as the last argument slipped through
+    // unreported (bounds by accident).
+    const std::vector<std::string> args{"--limit", "junk", "--bogus"};
+    core::ArgParser p{std::span{args}, "owtool scan"};
+    CHECK(p.next());
+    CHECK(p.asUInt() == 0);
+    CHECK(p.error() == std::string("expected a number, got 'junk'"));
+    while (p.next()) p.fail("unknown option"); // first error wins: later failures do not overwrite
+    CHECK(p.error() == std::string("expected a number, got 'junk'"));
+    CHECK(p.what() == std::string("--limit: expected a number, got 'junk'"));
+}
+
+TEST_CASE("args: span entry point reports a flag with no value") {
+    const std::vector<std::string> args{"--limit"};
+    core::ArgParser p{std::span{args}, "owtool scan"};
+    CHECK(p.next());
+    CHECK(p.asUInt() == 0);
+    CHECK(p.error() == std::string("missing value (expected a number)"));
+}
+
+TEST_CASE("args: an empty span finds no flags") {
+    const std::vector<std::string> args;
+    core::ArgParser p{std::span{args}, "prog"};
+    CHECK_FALSE(p.next());
+    CHECK_FALSE(p.failed());
+    CHECK(p.what().empty());
+}
+
+// The strings are copied, so a vector that dies with the call is safe: the parser owns its argv.
+TEST_CASE("args: span entry point owns the copied strings") {
+    core::ArgParser p{std::vector<std::string>{"--name", "world"}, "prog"};
+    CHECK(p.next());
+    CHECK(p.text() == "world");
+    CHECK_FALSE(p.failed());
+}

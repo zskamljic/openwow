@@ -10,12 +10,12 @@
 // one per line and `frame NAME` / `region NAME` tagged, which is what the original's frame list is
 // diffed against (T-0146: `tools/orig-lua.sh` with a `GetObjectType()` walk over the globals).
 
+#include "ow/core/args.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/ui/frame_xml.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdio>
 #include <print>
 #include <string>
@@ -28,22 +28,20 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     int debugLevel = 0;
     bool game = false;
     bool listFrames = false;
-    for (std::size_t i = 1; i < args.size(); ++i) {
-        if (args[i] == "--game") {
+    ow::core::ArgParser p{std::span{args}.subspan(1), "owtool ui load"};
+    while (p.next()) {
+        if (p.is("--game"))
             game = true;
-        } else if (args[i] == "--list-frames") {
+        else if (p.is("--list-frames"))
             listFrames = true;
-        } else if (args[i] == "--debug" && i + 1 < args.size()) {
-            const auto& value = args[++i];
-            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), debugLevel);
-            if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) {
-                std::println(stderr, "--debug wants a number, got '{}'", value);
-                return 2;
-            }
-        } else {
-            std::println(stderr, "unknown option {}", args[i]);
-            return 2;
-        }
+        else if (p.is("--debug"))
+            debugLevel = p.asInt32(debugLevel); // the client's FrameXML_Debug levels are small ints
+        else
+            p.fail("unknown option");
+    }
+    if (p.failed()) {
+        std::println(stderr, "{}", p.what());
+        return 2;
     }
     ow::ui::FrameRegistry registry(game ? std::span<const std::string_view>(ow::ui::kGameFrameTypes)
                                         : std::span<const std::string_view>(ow::ui::kGlueFrameTypes));

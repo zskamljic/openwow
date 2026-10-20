@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +42,25 @@ namespace ow::core {
 class ArgParser {
 public:
     ArgParser(int argc, const char* const* argv) noexcept : m_argc(argc), m_argv(argv) {}
+
+    // For callers that already have the arguments split into a vector (owtool's per-command
+    // dispatch): the strings are copied (owned storage below) and a pointer array is built from
+    // them, so the (argc, argv) parser below sees pointers that stay valid for this parser's
+    // lifetime.
+    explicit ArgParser(std::span<const std::string> args, std::string_view program)
+        : m_argc(static_cast<int>(args.size()) + 1), m_i(1) {
+        m_stringArgv.reserve(args.size() + 1);
+        m_stringArgv.emplace_back(program);
+        for (const auto& a : args) m_stringArgv.emplace_back(a);
+        m_stringPtrs.reserve(m_stringArgv.size());
+        for (const auto& s : m_stringArgv) m_stringPtrs.push_back(s.c_str());
+        m_argv = m_stringPtrs.data();
+    }
+
+    ArgParser(const ArgParser&) = delete; // the argv views alias m_stringArgv
+    ArgParser& operator=(const ArgParser&) = delete;
+    ArgParser(ArgParser&&) = delete;
+    ArgParser& operator=(ArgParser&&) = delete;
 
     // Advances to the next option. False once the arguments are exhausted. Options consumed as
     // values by text()/asUInt()/... are stepped over, so the loop only ever sees flags.
@@ -216,6 +236,11 @@ private:
     std::string_view m_flag;
     std::string_view m_errorFlag;
     std::optional<std::string> m_error;
+
+    // Storage for the span constructor: owned copies of `program` and `args`, plus the pointer
+    // array built from them (argv[0] is `program`).
+    std::vector<std::string> m_stringArgv;
+    std::vector<const char*> m_stringPtrs;
 };
 
 } // namespace ow::core

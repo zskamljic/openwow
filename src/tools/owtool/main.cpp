@@ -221,11 +221,9 @@ int runPkt(const std::vector<std::string>& args) {
 int runAuth(const std::vector<std::string>& args) {
     std::string host = "127.0.0.1", user, pass;
     std::uint16_t port = 3724;
-    // ArgParser wants (argc, argv), so bridge the already-split vector. It also catches a flag
-    // with no value, which the old `args.size() % 2` guard only caught by accident of parity.
-    std::vector<const char*> argv{"owtool auth"};
-    for (const auto& a : args) argv.push_back(a.c_str());
-    ow::core::ArgParser p(static_cast<int>(argv.size()), argv.data());
+    // The span entry point also catches a flag with no value, which the old `args.size() % 2` guard
+    // only caught by accident of parity.
+    ow::core::ArgParser p{args, "owtool auth"};
     while (p.next()) {
         if (p.is("--host"))
             host = p.text();
