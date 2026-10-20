@@ -102,12 +102,12 @@ std::vector<ColumnType> inferColumnTypes(const DbcFile& dbc) {
 // `k*Sound*` count column are ints: values like 12 land mid-string in the block ("NORMAL")
 // and are exactly what the inference would print if it guessed.
 constexpr std::array kChrRacesRuns{
-    DbcColumnRun{0, 6, ColumnType::Int},    DbcColumnRun{6, 1, ColumnType::String},
-    DbcColumnRun{7, 4, ColumnType::Int},    DbcColumnRun{11, 1, ColumnType::String},
-    DbcColumnRun{12, 2, ColumnType::Int},   DbcColumnRun{14, 16, ColumnType::String},
-    DbcColumnRun{30, 1, ColumnType::Int},   DbcColumnRun{31, 16, ColumnType::String},
-    DbcColumnRun{47, 1, ColumnType::Int},   DbcColumnRun{48, 16, ColumnType::String},
-    DbcColumnRun{64, 1, ColumnType::Int},   DbcColumnRun{65, 3, ColumnType::String},
+    DbcColumnRun{0, 6, ColumnType::Int},  DbcColumnRun{6, 1, ColumnType::String},
+    DbcColumnRun{7, 4, ColumnType::Int},  DbcColumnRun{11, 1, ColumnType::String},
+    DbcColumnRun{12, 2, ColumnType::Int}, DbcColumnRun{14, 16, ColumnType::String},
+    DbcColumnRun{30, 1, ColumnType::Int}, DbcColumnRun{31, 16, ColumnType::String},
+    DbcColumnRun{47, 1, ColumnType::Int}, DbcColumnRun{48, 16, ColumnType::String},
+    DbcColumnRun{64, 1, ColumnType::Int}, DbcColumnRun{65, 3, ColumnType::String},
     DbcColumnRun{68, 1, ColumnType::Int},
 };
 
@@ -115,11 +115,11 @@ constexpr std::array kChrRacesRuns{
 // kPetNameToken 12 string, kName 16, kNameFemale 84, kNameMale 152 locstrings, kFilename 220
 // string; the rest ints).
 constexpr std::array kChrClassesRuns{
-    DbcColumnRun{0, 3, ColumnType::Int},    DbcColumnRun{3, 1, ColumnType::String},
-    DbcColumnRun{4, 16, ColumnType::String}, DbcColumnRun{20, 1, ColumnType::Int},
+    DbcColumnRun{0, 3, ColumnType::Int},      DbcColumnRun{3, 1, ColumnType::String},
+    DbcColumnRun{4, 16, ColumnType::String},  DbcColumnRun{20, 1, ColumnType::Int},
     DbcColumnRun{21, 16, ColumnType::String}, DbcColumnRun{37, 1, ColumnType::Int},
     DbcColumnRun{38, 16, ColumnType::String}, DbcColumnRun{54, 1, ColumnType::Int},
-    DbcColumnRun{55, 1, ColumnType::String}, DbcColumnRun{56, 4, ColumnType::Int},
+    DbcColumnRun{55, 1, ColumnType::String},  DbcColumnRun{56, 4, ColumnType::Int},
 };
 
 constexpr std::array kTableLayouts{

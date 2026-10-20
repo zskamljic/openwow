@@ -579,17 +579,16 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
           schema::ChrRaces::kHairCustomization})
         CHECK(races[field / 4] == ColumnType::String);
     // The locstrings: every locale slot is a string offset (wowdev: 16 locales + 1 mask column).
-    for (const std::uint32_t base : {schema::ChrRaces::kName, schema::ChrRaces::kNameFemale,
-                                     schema::ChrRaces::kNameMale}) {
+    for (const std::uint32_t base :
+         {schema::ChrRaces::kName, schema::ChrRaces::kNameFemale, schema::ChrRaces::kNameMale}) {
         for (std::uint32_t locale = 0; locale < ow::db::kLocStringFieldCount - 1; ++locale)
-            CHECK_MESSAGE(races[base / 4 + locale] == ColumnType::String, "ChrRaces locstring slot ", base,
-                          "+", locale * 4);
+            CHECK_MESSAGE(races[base / 4 + locale] == ColumnType::String, "ChrRaces locstring slot ", base, "+",
+                          locale * 4);
         CHECK(races[base / 4 + ow::db::kLocStringFieldCount - 1] == ColumnType::Int); // the mask
     }
     // The numeric columns: kId, kFlags, display ids, kBaseLanguage, kCreatureType etc. Values like 12
     // point mid-string into the block ("NORMAL" -> "RMAL"); they must not print as text.
-    for (std::size_t column : {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 68})
-        CHECK(races[column] == ColumnType::Int);
+    for (std::size_t column : {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 68}) CHECK(races[column] == ColumnType::Int);
 
     const auto classes = types("ChrClasses.dbc");
     REQUIRE(classes.size() == schema::ChrClasses::kRecordSize / 4);
@@ -600,8 +599,8 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
     for (const std::uint32_t base :
          {schema::ChrClasses::kName, schema::ChrClasses::kNameFemale, schema::ChrClasses::kNameMale})
         for (std::uint32_t locale = 0; locale < ow::db::kLocStringFieldCount - 1; ++locale)
-            CHECK_MESSAGE(classes[base / 4 + locale] == ColumnType::String, "ChrClasses locstring slot ", base,
-                          "+", locale * 4);
+            CHECK_MESSAGE(classes[base / 4 + locale] == ColumnType::String, "ChrClasses locstring slot ", base, "+",
+                          locale * 4);
     CHECK(classes[schema::ChrClasses::kName / 4 + ow::db::kLocStringFieldCount - 1] == ColumnType::Int);
 
     // The second file's layout must agree with the first: both name/female/male locstrings end in an
@@ -610,8 +609,8 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
     SUBCASE("the two files' schemas agree on the locstring convention") {
         for (const std::uint32_t base :
              {schema::ChrRaces::kName, schema::ChrRaces::kNameFemale, schema::ChrRaces::kNameMale}) {
-            CHECK(races[base / 4] == ColumnType::String);             // enUS (and enGB)
-            CHECK(races[base / 4 + 68 / 4 - 1] == ColumnType::Int);   // the mask
+            CHECK(races[base / 4] == ColumnType::String);           // enUS (and enGB)
+            CHECK(races[base / 4 + 68 / 4 - 1] == ColumnType::Int); // the mask
         }
         for (const std::uint32_t base :
              {schema::ChrClasses::kName, schema::ChrClasses::kNameFemale, schema::ChrClasses::kNameMale}) {
@@ -622,22 +621,23 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
 }
 
 // Tables without a declared layout keep their inferred types.
-TEST_CASE("dbc: a table with no declared layout falls back to inference" *
-          doctest::skip(!ow::test::clientDir())) {
+TEST_CASE("dbc: a table with no declared layout falls back to inference" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
-    const auto data = fs.read("DBFilesClient\\Map.dbc");
+    auto data = fs.read("DBFilesClient\\Map.dbc");
     REQUIRE(data.has_value());
     auto dbc = ow::db::DbcFile::load(std::move(*data));
     REQUIRE(dbc.has_value());
-    CHECK(ow::db::columnTypes(*dbc, "DBFilesClient\\Map.dbc") == ow::db::inferColumnTypes(*dbc));
+    const auto declared = ow::db::columnTypes(*dbc, "DBFilesClient\\Map.dbc");
+    CHECK(declared == ow::db::inferColumnTypes(*dbc));
 }
 
 // The synthetic file has no layout either, and an unknown filename must not find one.
 TEST_CASE("dbc: unknown filenames never match a declared layout") {
     const auto file = ow::db::DbcFile::load(createSyntheticDbc());
     REQUIRE(file.has_value());
-    CHECK(ow::db::columnTypes(*file, "Test.dbc") == ow::db::inferColumnTypes(*file));
+    const auto declared = ow::db::columnTypes(*file, "Test.dbc");
+    CHECK(declared == ow::db::inferColumnTypes(*file));
 }
 
 // A mixed schema must not print an integer as text: the T-0117 ChrRaces case. The dump's field
