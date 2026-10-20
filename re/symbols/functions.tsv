@@ -107,7 +107,7 @@ address	name	status	signature	reimpl	notes
 0x004943C0	OsEvent_HandleInput_Unk	guess	bool __cdecl(int* event, int arg)		one of the input-event handlers (0x00494490, 0x004945A0, 0x00494730, 0x004947A0, 0x00494890, 0x00495470 too); each stores event time (event[3]) into g_lastInputEventTime 0x00B499A4
 0x0049CAD0	Script_IsProtected	named	void __cdecl(void* L)		Lua registration entry "IsProtected"; table 0x00ac1480
 0x0049CB60	Script_CanChangeProtectedState	named	void __cdecl(void* L)		Lua registration entry "CanChangeProtectedState"; table 0x00ac1480
-0x0049CBD0	Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac1480
+0x0049CBD0	Script_SetParent	reimpl	void __cdecl(void* L)	ow::ui::setParent	Lua registration entry "SetParent"; table 0x00ac1480. Walks up from the new parent (+0x94) and raises "%s:SetParent(): Would create a loop parenting to %s" (0x009EC368) via luaL_error 0x0084F280 when it meets the frame; nil parent refused for fonts/textures only. docs/re/ui.md
 0x0049CE50	Script_GetRect	named	void __cdecl(void* L)		Lua registration entry "GetRect"; table 0x00ac1480
 0x0049CF90	Script_GetCenter	named	void __cdecl(void* L)		Lua registration entry "GetCenter"; table 0x00ac1480
 0x0049D0B0	Script_GetLeft	named	void __cdecl(void* L)		Lua registration entry "GetLeft"; table 0x00ac1480
@@ -2804,6 +2804,7 @@ address	name	status	signature	reimpl	notes
 0x00818F60	FrameScript_RunFile	reimpl	int __cdecl(const char* path, const char* addon, void* md5, void* log)	ow::ui::FrameXmlLoader::runLua	collapses \..\, chunk name "@%s" (0x00A44880), "Error loading %s" (level 2) when unreadable. docs/re/ui.md
 0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel
 0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8
+0x00819EA0	FrameScript_RunScript	reimpl	void __cdecl(int ref, CScriptObject* object, int nargs, int taint, void* event)	ow::ui::FrameScript::run	saves/sets globals this, event, arg1..argN (names built in the static buffer 0x00AF57F4, "arg" + digits, VsnprintfBuf past 9), pcall with the securecall error handler, restores them in reverse. docs/re/ui.md "Running a handler"
 0x0081B720	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00af5848
 0x0081B7B0	Script_CreateFont	named	void __cdecl(void* L)		Lua registration entry "CreateFont"; table 0x00af5848
 0x0081B820	Script_GetCurrentKeyBoardFocus	named	void __cdecl(void* L)		Lua registration entry "GetCurrentKeyBoardFocus"; table 0x00af5848
@@ -2821,8 +2822,11 @@ address	name	status	signature	reimpl	notes
 0x0084DBD0	lua_gettop	understood	int __cdecl(void* L)		(L->top - L->base) >> 4; the shift is why a TValue is 16 bytes. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084DCC0	lua_insert	understood	void __cdecl(void* L, int idx)		Shifts values up out of the way then copies into idx - the insert shape, not remove. Also the clearest view of the per-value taint at TValue+0xC. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084DF60	lua_isstring	understood	int __cdecl(void* L, int idx)		True for tt == LUA_TSTRING (4) or tt == LUA_TNUMBER (3), with an &luaO_nilobject check first - which is why strlenutf8 accepts numbers. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084EF30	lua_error	understood	int __cdecl(lua_State* L)		tail-calls luaG_errormsg 0x00850830; Lua 5.1 lapi.c. docs/re/lua.md
 0x0084EF50	lua_next	understood	int __cdecl(void* L, int idx)		Pops the key, pushes the next key and value (top += 0x10) or nothing at all when the table is exhausted (top -= 0x10); table.wipe's loop. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084EF90	lua_concat	understood	void __cdecl(void* L, int n)		n >= 2 concatenates and pops n-1; n == 0 pushes "" with the current taint; n == 1 does nothing. Previously recorded in docs/re/lua.md as lua_remove, which made Script_strjoin look unimplementable. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084F210	luaL_where	understood	void __cdecl(lua_State* L, int level)		lua_getstack + getinfo "Sl", pushes "%s:%d: " or ""; Lua 5.1 lauxlib.c. docs/re/lua.md
+0x0084F280	luaL_error	understood	int __cdecl(lua_State* L, const char* fmt, ...)		luaL_where(L,1), lua_pushvfstring, lua_concat 2, lua_error; every Script_* message goes through it. docs/re/lua.md
 0x0084F960	luaL_checktype	understood	void __cdecl(void* L, int narg, int t)		lua_type(L, narg) != t, then the "%s expected, got %s" error. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084F9F0	luaL_checklstring	understood	const char* __cdecl(void* L, int narg, size_t* len)		Same "%s expected, got %s" error path; the third argument is the length out-parameter (may be NULL). stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084FBD0	luaL_optint	understood	int __cdecl(void* L, int narg, int d)		Returns d when the argument is absent or nil, otherwise luaL_checkint. strreplace's maxcount default. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).

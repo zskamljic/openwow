@@ -18,13 +18,17 @@ namespace ow::ui {
 /// Reads a file of the UI by its MPQ-style path ("Interface\GlueXML\GlueParent.xml").
 using FileReader = std::function<std::optional<std::string>(std::string_view path)>;
 
-class FrameXmlLoader {
+class FrameXmlLoader final : private FrameFactory {
 public:
     /// `debugLevel` is the client's FrameXML_Debug level: above 0, the log lists every file,
     /// template and frame; at 0 only units with errors appear.
-    /// Frames get their Lua side through `script` (tables, handlers, OnLoad); it also learns from
-    /// the loader how to make frames for CreateFrame.
+    /// Frames get their Lua side through `script` (tables, handlers, OnLoad), which must outlive the
+    /// loader. The loader is also the script's FrameFactory: CreateFrame works while it lives, so a
+    /// running UI keeps its loader.
     FrameXmlLoader(FileReader reader, FrameRegistry& registry, FrameScript& script, int debugLevel = 0);
+    ~FrameXmlLoader();
+    FrameXmlLoader(const FrameXmlLoader&) = delete;
+    FrameXmlLoader& operator=(const FrameXmlLoader&) = delete;
 
     /// orig: 0x00814340. False when the TOC cannot be read.
     bool loadToc(std::string_view tocPath, LoadLog& log);
@@ -35,6 +39,8 @@ public:
     Frame* createFrame(const XmlNode& node, Frame* parent, LoadLog& log);
 
 private:
+    Frame* createFrameFromLua(std::string_view type, std::string_view name, Frame* parent,
+                              std::string_view inherits) override;
     bool runLua(std::string_view path, LoadLog& log);
     void loadTopLevel(const XmlNode& element, std::string_view path, LoadLog& log);
     void addVirtual(const XmlNode& element, LoadLog& log);
@@ -53,8 +59,9 @@ private:
     FrameRegistry& m_registry;
     FrameScript& m_script;
     int m_debugLevel;
-    /// Handlers compiled from a node, shared by every frame that node (or a template) makes, as
-    /// the client caches them in the node (orig: 0x0048FEF0). Registry references.
+    /// Handlers compiled from a node, compiled once for every frame that node (or a template) makes,
+    /// as the client caches them in the node (orig: 0x0048FEF0). Registry references the loader owns;
+    /// each frame gets a reference of its own to the function.
     std::unordered_map<const XmlNode*, int> m_compiled;
 };
 

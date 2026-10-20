@@ -1,4 +1,5 @@
 #include "test_env.hpp"
+#include "ui_fixture.hpp"
 
 #include "ow/core/bytes.hpp"
 #include "ow/ui/frame_xml.hpp"
@@ -19,33 +20,7 @@
 
 namespace {
 
-// A UI made of in-memory files, loaded with the glue frame types at debug level 1 unless told
-// otherwise.
-struct UiFixture {
-    std::map<std::string, std::string> files;
-    ow::ui::FrameRegistry registry{ow::ui::kGlueFrameTypes};
-    ow::ui::ScriptVm vm = *ow::ui::ScriptVm::create();
-    std::unique_ptr<ow::ui::FrameScript> script = ow::ui::FrameScript::create(vm, registry);
-    ow::ui::LoadLog log;
-
-    std::string load(std::string_view toc, int debugLevel = 1) {
-        const auto reader = [this](std::string_view path) -> std::optional<std::string> {
-            const auto it = files.find(std::string(path));
-            return it == files.end() ? std::nullopt : std::optional(it->second);
-        };
-        ow::ui::FrameXmlLoader loader(reader, registry, *script, debugLevel);
-        loader.loadToc(toc, log);
-        return log.text();
-    }
-
-    std::string global(const char* name) {
-        lua_getfield(vm.state(), LUA_GLOBALSINDEX, name);
-        const char* value = lua_tostring(vm.state(), -1);
-        std::string out = value != nullptr ? value : "<nil>";
-        lua_pop(vm.state(), 1);
-        return out;
-    }
-};
+using ow::test::UiFixture;
 
 std::string names(const ow::ui::Frame& frame) {
     std::string out;
@@ -248,7 +223,6 @@ C:RegisterEvent("PONG")
     CHECK(ui.vm.errors().empty());
 }
 
-// (Frames are created at load: CreateFrame after the loader is gone is T-0153.)
 TEST_CASE("ui: a handler may register and unregister frames while an event is delivered") {
     UiFixture ui;
     ui.files["T.toc"] = "A.lua\n";

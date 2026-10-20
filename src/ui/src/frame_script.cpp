@@ -9,6 +9,7 @@
 #include "ow_lua.h"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <optional>
 #include <span>
@@ -140,6 +141,19 @@ std::optional<std::string_view> find(std::span<const Handler> handlers, std::str
     return std::nullopt;
 }
 
+// "arg<n>" without allocating: a trivially destructible buffer, reused for every name.
+class ArgName {
+public:
+    const char* operator()(int n) {
+        const auto [end, ec] = std::to_chars(m_text + 3, std::end(m_text) - 1, n);
+        *(ec == std::errc{} ? end : m_text + 3) = '\0';
+        return m_text;
+    }
+
+private:
+    char m_text[16] = "arg";
+};
+
 void restoreGlobal(lua_State* L, const char* name, int savedIndex) {
     lua_pushvalue(L, savedIndex);
     lua_setfield(L, LUA_GLOBALSINDEX, name);
@@ -253,6 +267,19 @@ int FrameScript::globalFunction(std::string_view name) {
     return luaL_ref(L, LUA_REGISTRYINDEX);
 }
 
+int FrameScript::copyRef(int ref) {
+    if (ref == 0) return 0;
+    lua_State* L = state();
+    lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+    return luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) {
+    const int old = frame.script(script);
+    frame.setScript(script, ref);
+    if (old != 0 && old != ref) luaL_unref(state(), LUA_REGISTRYINDEX, old);
+}
+
 bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
     lua_State* L = state();
     const int function = frame.script(script);
@@ -264,8 +291,10 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
     const bool isEvent = core::iequals(script, "OnEvent") && nargs > 0;
     lua_checkstack(L, 2 * nargs + 8);
 
-    // Save and set the globals: this, event, then arg1.. for the arguments after the event.
-    std::vector<std::string> argNames;
+    // Save and set the globals: this, event, then arg1.. for the arguments after the event. The
+    // name is built in a buffer as the client does (0x00AF57F4): nothing here may need a destructor,
+    // because a metamethod on _G can raise and longjmp past this frame.
+    ArgName argName;
     push(frame);
     const int self = lua_gettop(L);
     lua_getfield(L, LUA_GLOBALSINDEX, "this");
@@ -280,11 +309,12 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
         lua_setfield(L, LUA_GLOBALSINDEX, "event");
     }
     const int oldArgs = lua_gettop(L) + 1;
-    for (int i = isEvent ? 1 : 0; i < nargs; ++i) {
-        argNames.push_back(std::format("arg{}", argNames.size() + 1));
-        lua_getfield(L, LUA_GLOBALSINDEX, argNames.back().c_str());
-        lua_pushvalue(L, first + i);
-        lua_setfield(L, LUA_GLOBALSINDEX, argNames.back().c_str());
+    const int argCount = isEvent ? nargs - 1 : nargs;
+    for (int i = 0; i < argCount; ++i) {
+        const char* name = argName(i + 1);
+        lua_getfield(L, LUA_GLOBALSINDEX, name);
+        lua_pushvalue(L, first + nargs - argCount + i);
+        lua_setfield(L, LUA_GLOBALSINDEX, name);
     }
 
     lua_rawgeti(L, LUA_REGISTRYINDEX, function);
@@ -294,8 +324,7 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
     const bool ok = m_vm.call(nargs + 1, 0);
     ow_taint_end(L, scope);
 
-    for (std::size_t i = argNames.size(); i-- > 0;)
-        restoreGlobal(L, argNames[i].c_str(), oldArgs + static_cast<int>(i));
+    for (int i = argCount; i-- > 0;) restoreGlobal(L, argName(i + 1), oldArgs + i);
     if (isEvent) restoreGlobal(L, "event", oldEvent);
     restoreGlobal(L, "this", oldThis);
     lua_settop(L, first - 1);

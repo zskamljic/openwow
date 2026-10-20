@@ -78,16 +78,24 @@ std::string siblingPath(std::string_view base, std::string_view file) {
 
 FrameXmlLoader::FrameXmlLoader(FileReader reader, FrameRegistry& registry, FrameScript& script, int debugLevel)
     : m_reader(std::move(reader)), m_registry(registry), m_script(script), m_debugLevel(debugLevel) {
-    // CreateFrame(type, name, parent, inherits) builds the element the XML would have had.
-    m_script.createFrameFromLua = [this](std::string_view type, std::string_view name, Frame* parent,
-                                         std::string_view inherits) -> Frame* {
-        XmlNode node;
-        node.name = std::string(type);
-        if (!name.empty()) node.attributes.emplace_back("name", std::string(name));
-        if (!inherits.empty()) node.attributes.emplace_back("inherits", std::string(inherits));
-        LoadLog ignored; // the client's CreateFrame reports to the Lua caller, not to a load log
-        return createFrame(m_registry.keep(std::move(node)), parent, ignored);
-    };
+    m_script.frameFactory = this;
+}
+
+FrameXmlLoader::~FrameXmlLoader() {
+    if (m_script.frameFactory == this) m_script.frameFactory = nullptr;
+    for (const auto& [node, ref] : m_compiled)
+        if (ref != 0) luaL_unref(m_script.state(), LUA_REGISTRYINDEX, ref);
+}
+
+// CreateFrame(type, name, parent, inherits) builds the element the XML would have had.
+Frame* FrameXmlLoader::createFrameFromLua(std::string_view type, std::string_view name, Frame* parent,
+                                          std::string_view inherits) {
+    XmlNode node;
+    node.name = std::string(type);
+    if (!name.empty()) node.attributes.emplace_back("name", std::string(name));
+    if (!inherits.empty()) node.attributes.emplace_back("inherits", std::string(inherits));
+    LoadLog ignored; // the client's CreateFrame reports to the Lua caller, not to a load log
+    return createFrame(m_registry.keep(std::move(node)), parent, ignored);
 }
 
 bool FrameXmlLoader::loadToc(std::string_view tocPath, LoadLog& log) {
@@ -337,7 +345,7 @@ void FrameXmlLoader::loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& 
             if (ref == 0)
                 log.warning(
                     std::format("Frame {}: Unknown function {} in element {}", frameName, *function, element.name));
-            frame.setScript(element.name, ref);
+            m_script.setHandler(frame, element.name, ref);
             continue;
         }
         int ref = 0;
@@ -351,7 +359,7 @@ void FrameXmlLoader::loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& 
                 log.error(compiled.error());
             m_compiled.emplace(&element, ref);
         }
-        frame.setScript(element.name, ref);
+        m_script.setHandler(frame, element.name, m_script.copyRef(ref));
     }
 }
 

@@ -38,6 +38,11 @@ Region& regionSelf(lua_State* L) {
     return static_cast<Region&>(object);
 }
 
+// A name for a message: the client's "<unnamed>" when there is none.
+const char* displayName(const ScriptObject& object) {
+    return object.name().empty() ? "<unnamed>" : object.name().c_str();
+}
+
 void pushString(lua_State* L, const std::string& s) {
     if (s.empty())
         lua_pushnil(L);
@@ -70,11 +75,19 @@ int getParent(lua_State* L) {
 }
 
 // Show/Hide: OnShow/OnHide run on every frame whose visibility changes, the frame before its
-// children (the client's order between siblings is not reversed yet).
+// children (the client's order between siblings is not reversed yet). The children are the ones the
+// frame had before its handler ran: a handler that adds or reparents children changes the list. The
+// copy is a Lua userdata on the stack, not a vector, because Lua raises by longjmp.
 void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
+    lua_State* L = script.state();
     script.run(frame, nowVisible ? "OnShow" : "OnHide");
-    for (Frame* child : frame.children())
-        if (child->shown) visibilityChanged(script, *child, nowVisible);
+    const std::size_t count = frame.children().size();
+    luaL_checkstack(L, 1, "frame tree too deep");
+    auto* copy = static_cast<Frame**>(lua_newuserdata(L, count * sizeof(Frame*)));
+    std::ranges::copy(frame.children(), copy);
+    for (std::size_t i = 0; i < count; ++i)
+        if (copy[i]->parent() == &frame && copy[i]->shown) visibilityChanged(script, *copy[i], nowVisible);
+    lua_pop(L, 1);
 }
 void setShown(lua_State* L, bool shown) {
     ScriptObject& object = self(L);
@@ -128,9 +141,13 @@ ScriptObject* objectArgument(lua_State* L, int index) {
 int setParent(lua_State* L) {
     ScriptObject& object = self(L);
     if (!object.isFrame()) return 0; // a region keeps its frame until T-0114 moves regions
+    auto& frame = static_cast<Frame&>(object);
     ScriptObject* parent = objectArgument(L, 2);
-    static_cast<Frame&>(object).reparent(parent != nullptr && parent->isFrame() ? static_cast<Frame*>(parent)
-                                                                                : nullptr);
+    Frame* newParent = parent != nullptr && parent->isFrame() ? static_cast<Frame*>(parent) : nullptr;
+    // orig: Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the frame.
+    if (!frame.reparent(newParent))
+        return luaL_error(L, "%s:SetParent(): Would create a loop parenting to %s", displayName(frame),
+                          displayName(*newParent));
     return 0;
 }
 
@@ -247,15 +264,14 @@ int setScript(lua_State* L) {
     Frame& frame = frameSelf(L);
     const char* name = luaL_checkstring(L, 2);
     if (!FrameScript::handlerFormat(frame.type(), name))
-        return luaL_error(L, "%s:SetScript(): %s doesn't have a \"%s\" script",
-                          frame.name().empty() ? "<unnamed>" : frame.name().c_str(), frame.type().c_str(), name);
-    if (const int old = frame.script(name); old != 0) luaL_unref(L, LUA_REGISTRYINDEX, old);
+        return luaL_error(L, "%s:SetScript(): %s doesn't have a \"%s\" script", displayName(frame),
+                          frame.type().c_str(), name);
+    int ref = 0;
     if (lua_isfunction(L, 3)) {
         lua_pushvalue(L, 3);
-        frame.setScript(name, luaL_ref(L, LUA_REGISTRYINDEX));
-    } else {
-        frame.setScript(name, 0);
+        ref = luaL_ref(L, LUA_REGISTRYINDEX);
     }
+    owner(L).setHandler(frame, name, ref);
     return 0;
 }
 int getScript(lua_State* L) {
@@ -287,8 +303,8 @@ int hookScript(lua_State* L) {
     const char* name = luaL_checkstring(L, 2);
     luaL_checktype(L, 3, LUA_TFUNCTION);
     if (!FrameScript::handlerFormat(frame.type(), name))
-        return luaL_error(L, "%s:HookScript(): %s doesn't have a \"%s\" script",
-                          frame.name().empty() ? "<unnamed>" : frame.name().c_str(), frame.type().c_str(), name);
+        return luaL_error(L, "%s:HookScript(): %s doesn't have a \"%s\" script", displayName(frame),
+                          frame.type().c_str(), name);
     const int old = frame.script(name);
     if (old == 0) {
         lua_pushvalue(L, 3);
@@ -296,9 +312,8 @@ int hookScript(lua_State* L) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, old);
         lua_pushvalue(L, 3);
         lua_pushcclosure(L, hookedHandler, 2);
-        luaL_unref(L, LUA_REGISTRYINDEX, old);
     }
-    frame.setScript(name, luaL_ref(L, LUA_REGISTRYINDEX));
+    owner(L).setHandler(frame, name, luaL_ref(L, LUA_REGISTRYINDEX));
     return 0;
 }
 

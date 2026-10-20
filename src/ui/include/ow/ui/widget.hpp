@@ -78,14 +78,16 @@ public:
     void addChild(Frame& child) { m_children.push_back(&child); }
     void removeChild(Frame& child) { std::erase(m_children, &child); }
     void addRegion(Region& region) { m_regions.push_back(&region); }
-    /// SetParent: moves the frame under `parent` (or to the top level).
-    void reparent(Frame* parent);
+    /// SetParent: moves the frame under `parent` (or to the top level). False, and nothing changes,
+    /// when `parent` is the frame itself or one of its descendants.
+    [[nodiscard]] bool reparent(Frame* parent);
 
     /// Shown here and in every ancestor (the client's IsVisible).
     [[nodiscard]] bool visible() const noexcept;
 
     /// Script handlers by name ("OnLoad"): Lua registry references, 0 = none.
     [[nodiscard]] int script(std::string_view name) const;
+    /// Stores the reference only: FrameScript::setHandler is what releases the one it replaces.
     void setScript(std::string_view name, int ref);
     [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
 

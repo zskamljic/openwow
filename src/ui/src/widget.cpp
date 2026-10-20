@@ -29,10 +29,13 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
     return region;
 }
 
-void Frame::reparent(Frame* parent) {
+bool Frame::reparent(Frame* parent) {
+    for (const Frame* f = parent; f != nullptr; f = f->parent())
+        if (f == this) return false;
     if (this->parent() != nullptr) this->parent()->removeChild(*this);
     setParent(parent);
     if (parent != nullptr) parent->addChild(*this);
+    return true;
 }
 
 bool Frame::visible() const noexcept {

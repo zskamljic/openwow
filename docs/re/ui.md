@@ -197,7 +197,31 @@ vtables), animation groups @ `0x00497800` and animations @ `0x00497500`.
 `FrameScript_RunScript` @ `0x00819EA0(ref, object, nargs, taint, isEvent)`: it saves the globals
 `this`, `event`, `arg1..argN`, sets them, calls `pcall(fn, self, args...)` with the securecall error
 handler, and restores them. **So a handler sees `this`/`self` and `event` as globals, not parameters** -
-which is why GlueXML's `function(self)` style handlers work at all.
+which is why GlueXML's `function(self)` style handlers work at all. The `argN` names are written into
+one static buffer (`0x00AF57F4`: `"arg"`, then one digit stored directly or two through `VsnprintfBuf`),
+so the client allocates nothing per call; ours builds them in a stack buffer for the same reason, and
+because a metamethod on `_G` can raise and `longjmp` past anything with a destructor.
+
+### Who owns a handler
+
+The client compiles a `<Scripts>` element once and caches the function in the XML node (`0x0048FEF0`), so
+every frame a template makes runs the same function. Ours keeps that cache in the loader, but each frame
+holds a registry reference **of its own** to it: `SetScript`, `HookScript` and a later `<Scripts>` element
+release the frame's old reference through `FrameScript::setHandler`, and that must never free a
+function another frame still runs (it did before T-0153: `FA:SetScript("OnShow", nil)` freed FB's handler,
+and the next `luaL_ref` reused its slot).
+
+### Changing the tree from a handler
+
+Handlers may create frames, register events and reparent frames while the tree is being walked:
+`OnShow`/`OnHide` reach the children the frame had before its handler ran (and still has), and events
+go to a copy of the registered list. `SetParent` refuses a loop as the client does (`Script_SetParent`
+@ `0x0049CBD0` walks up from the new parent): `"%s:SetParent(): Would create a loop parenting to %s"`,
+raised through `luaL_error` (`0x0084F280`).
+
+`CreateFrame` needs the XML loader, which applies the templates: the loader registers itself as the
+`FrameScript`'s `FrameFactory` and withdraws when it is destroyed, so a running UI keeps its loader;
+without one, `CreateFrame` raises `"CreateFrame: couldn't create a <type>"`.
 
 ### Delivering events
 

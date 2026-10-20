@@ -563,6 +563,7 @@ address	name	status	type	notes
 0x00AF574C	typeid_CXMLAttribute	named	class TypeDescriptor	RTTI type descriptor .?AVCXMLAttribute@@
 0x00AF576C	Script_securecallErrorHandlerKey	understood	int	Registry key (0xffffffff = -1) holding securecall's error handler; the client pushes it with lua_rawgeti 0x0084e670 before lua_pcall 0x0084ec50. We use our own C handler, with the same measured effect (0 results on error). docs/re/lua.md
 0x00AF57A8	typeid_?AV?$TSExplicitList@UFrameScript_EventObject@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UFrameScript_EventObject@@$0?CCCCCCCD@@@ (not demangled)
+0x00AF57F4	FrameScript_argNameBuffer	understood	char[7]	"arg" then the number written at 0x00AF57F7 by FrameScript_RunScript 0x00819EA0 (one digit stored directly, two via VsnprintfBuf)
 0x00AF57FC	typeid_EVENTLISTENERNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUEVENTLISTENERNODE@@
 0x00AF581C	typeid_FrameScript_EventObject	named	struct TypeDescriptor	RTTI type descriptor .?AUFrameScript_EventObject@@
 0x00AF58E8	typeid_M2Element	named	struct TypeDescriptor	RTTI type descriptor .?AUM2Element@@

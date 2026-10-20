@@ -21,6 +21,7 @@ add_executable(ow_tests
     equipment_test.cpp
     file_test.cpp
     formats_overread_test.cpp
+    frame_script_test.cpp
     lighting_test.cpp
     liquid_grid_test.cpp
     liquid_test.cpp

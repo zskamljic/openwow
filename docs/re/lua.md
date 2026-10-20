@@ -58,6 +58,9 @@ comparing the body against the vendored `third_party/lua51/src`:
 | `0x0084DF60` | `lua_isstring` | `tt == 4 \|\| tt == 3`, with a `&luaO_nilobject` check first |
 | `0x0084EF50` | `lua_next` | `top += 0x10` when there is a next pair, `top -= 0x10` when the traversal ends |
 | `0x0084EF90` | `lua_concat` | `n >= 2` concatenates and pops `n-1`; `n == 0` pushes `""` |
+| `0x0084EF30` | `lua_error` | one call to `luaG_errormsg` (`0x00850830`), `return 0` |
+| `0x0084F210` | `luaL_where` | `lua_getstack` + `"Sl"` info, then `"%s:%d: "` or an empty string |
+| `0x0084F280` | `luaL_error` | `luaL_where(L, 1)`, `lua_pushvfstring`, `lua_concat(L, 2)`, `lua_error`; every `Script_*` message |
 | `0x0084F960` | `luaL_checktype` | `lua_type != t`, then the `"%s expected, got %s"` error |
 | `0x0084F9F0` | `luaL_checklstring` | the same error path, with a third argument (the length out-parameter) |
 | `0x0084FBD0` | `luaL_optint` | returns the default when the argument is absent or nil |

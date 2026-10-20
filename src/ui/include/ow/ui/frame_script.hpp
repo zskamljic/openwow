@@ -9,7 +9,6 @@
 #include "ow/ui/widget.hpp"
 
 #include <expected>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -28,6 +27,19 @@ class CVarRegistry;
 namespace ow::ui {
 
 class LoadLog;
+
+/// Makes frames for CreateFrame: the XML loader, which knows how to apply templates.
+class FrameFactory {
+public:
+    virtual Frame* createFrameFromLua(std::string_view type, std::string_view name, Frame* parent,
+                                      std::string_view inherits) = 0;
+
+protected:
+    FrameFactory() = default;
+    ~FrameFactory() = default;
+    FrameFactory(const FrameFactory&) = default;
+    FrameFactory& operator=(const FrameFactory&) = default;
+};
 
 class FrameScript {
 public:
@@ -67,6 +79,12 @@ public:
                                                    std::string_view code);
     /// A registry reference to the global function `name`, or 0 when there is none.
     int globalFunction(std::string_view name);
+    /// A new registry reference to the value `ref` refers to (0 stays 0): every frame owns the
+    /// references in its handler list, even when one XML node made the function for many frames.
+    int copyRef(int ref);
+    /// Sets `frame`'s handler `script` to the reference `ref` (0 = none), which the frame takes
+    /// over, and releases the one it had.
+    void setHandler(Frame& frame, std::string_view script, int ref);
 
     /// Runs `frame`'s handler `script` with the `nargs` values on top of the stack (popped either way),
     /// as the client's FrameScript_RunScript (0x00819EA0): `this`, `event` (for OnEvent) and
@@ -82,10 +100,9 @@ public:
     void unregisterEvent(Frame& frame, std::string_view event);
     void unregisterAllEvents(Frame& frame);
 
-    /// Creates a frame from Lua (CreateFrame): set by the XML loader, which knows how to apply
-    /// templates. Null until then.
-    std::function<Frame*(std::string_view type, std::string_view name, Frame* parent, std::string_view inherits)>
-        createFrameFromLua;
+    /// Creates a frame from Lua (CreateFrame). A non-owning observer: the XML loader sets it and
+    /// clears it again before it dies, so CreateFrame works while a loader lives. Null until then.
+    FrameFactory* frameFactory = nullptr;
 
     /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer.
     Frame* focus = nullptr;
