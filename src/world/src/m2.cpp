@@ -559,7 +559,7 @@ bool M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
     if (sequence >= model.sequenceLoaded.size()) return false;
     if (model.sequenceLoaded[sequence]) return true;
     model.sequenceLoaded[sequence] = 1; // try once
-    // TODO(T-0054): load .anim files on the loader thread; this read happens on the main thread.
+    // TODO(T-0053): load .anim files on the loader thread; this read happens on the main thread.
     const auto& seq = model.anim.sequences[sequence];
     const auto animPath = formats::m2AnimPath(model.path, seq.id, seq.variation);
     const auto m2Bytes = m_fs.read(model.path);

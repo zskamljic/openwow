@@ -20,7 +20,7 @@ namespace {
 constexpr std::uint32_t kMaxFrames = 64;
 // One repeat per 4 cells (0x00A40410 in 0x7CE390), before LiquidType's texture matrix.
 constexpr float kAdtUvPerYard = 0.06f;
-constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0047): the client base is 0.24 (0x7A7B00), before its texture matrix
+constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0121): the client base is 0.24 (0x7A7B00), before its texture matrix
 
 struct PushConstants {
     glm::vec4 offset;  // xyz: mesh origin - camera, w: depth scale (LiquidType float 2)
