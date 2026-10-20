@@ -45,10 +45,10 @@ TEST_CASE("frame script: frames made from one <Scripts> node own their handlers"
     FA:Hide(); FA:Show()
   </Script>
 </Ui>)");
+    INFO(errors(ui));
     CHECK(ui.global("WRONG") == "<nil>");
     CHECK(ui.global("SHOWN") == "1");
     CHECK(ui.vm.errors().empty());
-    INFO(errors(ui));
 }
 
 TEST_CASE("frame script: a node's own handler replaces its template's") {
@@ -94,9 +94,9 @@ TEST_CASE("frame script: an OnEvent handler may create frames") {
     CreateFrame("Frame"):RegisterEvent("OTHER")
 </Script></Ui>)");
     ui.script->fireEvent("TEST");
+    INFO(errors(ui));
     CHECK(ui.global("DONE") == "1");
     CHECK(ui.vm.errors().empty());
-    INFO(errors(ui));
 }
 
 TEST_CASE("frame script: an OnShow handler may add children to its parent") {
@@ -110,10 +110,10 @@ TEST_CASE("frame script: an OnShow handler may add children to its parent") {
     P:Show()
     COUNT = P:GetNumChildren()
 </Script></Ui>)");
+    INFO(errors(ui));
     CHECK(ui.global("COUNT") == "202");
     CHECK(ui.global("LATE") == "1"); // a child that was there before the handler ran still hears it
     CHECK(ui.vm.errors().empty());
-    INFO(errors(ui));
 }
 
 TEST_CASE("frame script: CreateFrame needs a live loader, and fails cleanly without one") {
