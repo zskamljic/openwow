@@ -271,7 +271,7 @@ bool readPlacementHeader(std::span<const std::uint8_t> data, std::size_t offset,
                          std::span<const std::uint8_t> nameIdTable, std::span<const std::uint8_t> nameData,
                          std::string& modelOut, std::uint32_t& uniqueIdOut, std::span<float, 3> positionOut,
                          std::span<float, 3> rotationOut) {
-    const auto nameId = core::readAt<std::uint32_t>(data, offset);
+    const std::size_t nameId = core::readAt<std::uint32_t>(data, offset); // size_t: nameId * 4 must not wrap
     if (nameId * 4 + 4 > nameIdTable.size()) return false;
     modelOut = stringAt(nameData, core::readAt<std::uint32_t>(nameIdTable, nameId * 4));
     uniqueIdOut = core::readAt<std::uint32_t>(data, offset + 4);

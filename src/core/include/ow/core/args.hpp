@@ -209,7 +209,7 @@ private:
     // The one port parser: all digits, 1..65535. asPort and the PORT half of asHostPort both
     // come through here, so the two cannot drift into different policies again (asHostPort used
     // to reject 0 while asPort accepted it).
-    [[nodiscard]] std::expected<std::uint16_t, std::string> parsePort(std::string_view s) {
+    [[nodiscard]] static std::expected<std::uint16_t, std::string> parsePort(std::string_view s) {
         std::uint32_t port = 0;
         if (s.empty() || !parse(s, port)) return std::unexpected("expected a number, got '" + std::string(s) + "'");
         if (port == 0) return std::unexpected("port must not be 0 (expected 1..65535)");
