@@ -91,11 +91,15 @@ void peek(std::string_view args) {
         appendResult(std::format("ERROR: cannot read {} dwords at {:#010x}", count, address));
         return;
     }
+    // One open around the loop: appendResult opens (and flushes) the file per line, which made
+    // a 1024-dword peek do the work 1024 times.
+    std::ofstream out(kResultFile, std::ios::binary | std::ios::app);
+    if (!out) return;
     for (unsigned long i = 0; i < count; ++i) {
         const std::uintptr_t at = address + i * 4;
         std::uint32_t raw = 0;
         std::memcpy(&raw, reinterpret_cast<const void*>(at), sizeof raw);
-        appendResult(std::format("{:#010x}\t{:08x}\t{}", at, raw, std::bit_cast<float>(raw)));
+        out << std::format("{:#010x}\t{:08x}\t{}", at, raw, std::bit_cast<float>(raw)) << '\n';
     }
 }
 

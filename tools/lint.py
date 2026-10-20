@@ -70,7 +70,8 @@ RULES = [
     Rule("dbc-loader", rx(r"DBFilesClient\\\\"), "load DBCs through ow::db (one loader, see T-0067)",
          dirs=("src",), exempt=("src/db/", "src/tools/owtool/"), on_strings=True),
     Rule("case-helper", rx(r"^\s*(static\s+)?(inline\s+)?std::string\s+(lower|lowercase|toLower|upper|uppercase|toUpper)\w*\s*\("),
-         "string helpers live in ow::core (see T-0068); don't write another one", dirs=("src",), exempt=("src/core/",)),
+         "string helpers live in ow::core (see T-0068) and, for the hook that cannot link it, in "
+         "hook/dll/text.hpp - don't write another one (see T-0135)", dirs=("src", "hook"), exempt=("src/core/", "hook/dll/text.hpp")),
     Rule("byte-cast", rx(r"reinterpret_cast<\s*const\s+(std::)?(uint8_t|byte|char)\s*\*\s*>\s*\(\s*\w+(\.|->)data\(\)"),
          "viewing bytes as text or text as bytes: use core::asBytes / core::asChars / core::writeBytes (see T-0089)",
          dirs=("src",), exempt=("src/core/",)),

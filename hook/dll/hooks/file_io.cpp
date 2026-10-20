@@ -7,15 +7,15 @@
 
 #include "hooks.hpp"
 #include "log.hpp"
+#include "text.hpp"
 
 #include <windows.h>
 
-#include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -40,14 +40,8 @@ using SFileLookupFn = int(__cdecl*)(void* mpq, const char* name, int a3, std::ui
 SFileLookupFn s_sfileLookup = nullptr;
 std::string s_traceFile; // lower case; empty = off
 
-std::string lower(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-}
-
 // The archive object's path: a ".mpq" string stored inline or behind a pointer in its first 1 KB.
-std::string archivePath(const void* archive) {
+std::string resolveArchivePath(const void* archive) {
     constexpr std::size_t kScan = 1024, kMaxPath = 260;
     const auto base = reinterpret_cast<std::uintptr_t>(archive);
     if (base == 0 || !hooks::readableMemory(base, kScan)) return "?";
@@ -69,17 +63,41 @@ std::string archivePath(const void* archive) {
     return "?";
 }
 
+// Matching lookups usually hit the same archive (the client reads one MPQ over and over), and every
+// resolve walks 1 KB of the archive object with up to three VirtualQuery allocations per candidate,
+// so memoize the walk on the pointer. The archives live for the process, so the one-slot cache
+// cannot go stale on a freed pointer; the detours run on the client's file threads too, hence the lock.
+// The `valid` flag matters: an unset cache would otherwise match the first nullptr archive and
+// report "" instead of "?" for it.
+const void* s_cachedArchive = nullptr;
+std::string s_cachedPath;
+bool s_cachedPathValid = false;
+std::mutex s_pathMutex;
+
+std::string archivePath(const void* archive) {
+    std::lock_guard lock(s_pathMutex);
+    if (s_cachedPathValid && archive == s_cachedArchive) return s_cachedPath;
+    s_cachedPath = resolveArchivePath(archive);
+    s_cachedArchive = archive;
+    s_cachedPathValid = true;
+    return s_cachedPath;
+}
+
 int __cdecl sfileLookup(void* mpq, const char* name, int a3, std::uint32_t a4, int a5, void** archiveOut,
                         void* entryOut, int a8, char* scratch) {
     const int result = s_sfileLookup(mpq, name, a3, a4, a5, archiveOut, entryOut, a8, scratch);
-    // Some callers (FUN_00461180) pass a non-pointer such as -1 here: check before reading.
     constexpr std::size_t kMaxName = 260;
-    const auto at = reinterpret_cast<std::uintptr_t>(name);
-    if (at < 0x10000 || !hooks::readableMemory(at, 1)) return result;
-    const std::size_t room = hooks::readableMemory(at, kMaxName) ? kMaxName : 0x1000 - (at & 0xFFF);
+    // Some callers (FUN_00461180) pass a non-pointer such as -1 for `name`: check before reading.
+    const auto nameAt = reinterpret_cast<std::uintptr_t>(name);
+    if (nameAt < 0x10000 || !hooks::readableMemory(nameAt, 1)) return result;
+    // The `archiveOut` slot gets the same guard: "some callers" pass non-pointers here as well,
+    // and a readable check beats a crash when they do.
+    const auto outAt = reinterpret_cast<std::uintptr_t>(archiveOut);
+    const bool outReadable = outAt >= 0x10000 && hooks::readableMemory(outAt, sizeof(void*));
+    const std::size_t room = hooks::readableMemory(nameAt, kMaxName) ? kMaxName : 0x1000 - (nameAt & 0xFFF);
     const std::string_view text(name, strnlen(name, room));
     if (lower(text).find(s_traceFile) != std::string::npos) {
-        void* archive = archiveOut != nullptr ? *archiveOut : nullptr;
+        void* archive = outReadable ? *archiveOut : nullptr;
         log::print("file: lookup {} -> {} archive {} {}", text, result, archive, archivePath(archive));
     }
     return result;
