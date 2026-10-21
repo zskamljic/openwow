@@ -12,6 +12,7 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/m2.hpp"
+#include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 
@@ -30,14 +31,6 @@ class FileSystem;
 }
 
 namespace ow::world {
-
-// Converts an ADT/WDT placement (MODF/MDDF: position (x, y=up, z), rotation in degrees) into a
-// world transform: world = rotation * modelPoint + position.
-struct Placement {
-    glm::dvec3 position{0.0};
-    glm::mat3 rotation{1.0f};
-};
-Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees);
 
 // A WMO group's liquid at one placement, for the LiquidRenderer.
 struct PlacedWmoLiquid {

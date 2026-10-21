@@ -1,0 +1,233 @@
+// Collision and floor queries on real models, without a GPU (T-0178): Northshire Abbey's WMO, an Elwynn
+// stone fence and the Elwynn terrain tile 32_48. Each query is checked against a brute-force reading
+// of the same geometry (every BSP face, every triangle), not against itself.
+#include "ow/formats/adt.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/scene_collision.hpp"
+#include "test_env.hpp"
+
+#include <doctest/doctest.h>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <cmath>
+#include <optional>
+#include <set>
+#include <vector>
+
+using namespace ow::world;
+
+namespace {
+
+constexpr const char* kAbbey = "World\\wmo\\Azeroth\\Buildings\\NSabbey\\NSabbey.wmo";
+constexpr const char* kFence = "World\\AZEROTH\\ELWYNN\\PASSIVEDOODADS\\ELWYNNFENCES\\ElwynnStoneFence.m2";
+
+// The highest triangle at or below `p` (model space) of every group holding p in x/y, from all the faces
+// the group's BSP lists, walked without the tree; each group's search starts at most at its top.
+std::optional<float> bruteFloor(const WmoCollision& wmo, const glm::vec3& p) {
+    std::optional<float> best;
+    for (const auto& g : wmo.groups) {
+        const auto& b = g.bounds;
+        if (p.x < b[0] || p.y < b[1] || p.x > b[3] || p.y > b[4] || p.z < b[2]) continue;
+        const float top = std::min(p.z, b[5]);
+        for (const auto face : std::set<std::uint16_t>(g.bspFaces.begin(), g.bspFaces.end())) {
+            const std::size_t i = std::size_t{face} * 3;
+            if (i + 2 >= g.indices.size()) continue;
+            const auto& a = g.positions[g.indices[i]];
+            const auto& v = g.positions[g.indices[i + 1]];
+            const auto& c = g.positions[g.indices[i + 2]];
+            const float d = (v[1] - c[1]) * (a[0] - c[0]) + (c[0] - v[0]) * (a[1] - c[1]);
+            if (std::abs(d) < 1e-6f) continue;
+            const float s = ((v[1] - c[1]) * (p.x - c[0]) + (c[0] - v[0]) * (p.y - c[1])) / d;
+            const float t = ((c[1] - a[1]) * (p.x - c[0]) + (a[0] - c[0]) * (p.y - c[1])) / d;
+            if (s < 0.0f || t < 0.0f || s + t > 1.0f) continue;
+            const float z = s * a[2] + t * v[2] + (1.0f - s - t) * c[2];
+            if (z <= top && (!best || z > *best)) best = z;
+        }
+    }
+    return best;
+}
+
+// The highest of `triangles` straight below (0, 0, 0): they are relative to the query's origin.
+std::optional<float> floorUnderOrigin(const std::vector<CollisionTriangle>& triangles) {
+    std::optional<float> best;
+    for (const auto& t : triangles) {
+        const auto &a = t.v[0], &b = t.v[1], &c = t.v[2];
+        const float d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+        if (std::abs(d) < 1e-9f) continue;
+        const float s = ((b.y - c.y) * -c.x + (c.x - b.x) * -c.y) / d;
+        const float u = ((c.y - a.y) * -c.x + (a.x - c.x) * -c.y) / d;
+        if (s < -1e-5f || u < -1e-5f || s + u > 1.0f + 1e-5f) continue;
+        const float z = s * a.z + u * b.z + (1.0f - s - u) * c.z;
+        if (z <= 1e-3f && (!best || z > *best)) best = z;
+    }
+    return best;
+}
+
+Placement turned(const glm::dvec3& position, float degrees) {
+    return {position, glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(degrees), glm::vec3(0, 0, 1)))};
+}
+
+} // namespace
+
+TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and placed" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto abbey = loadWmoCollision(fs, kAbbey);
+    REQUIRE(abbey);
+    CHECK(abbey->groups.size() == 14);
+    CHECK(abbey->groupSlot.size() == 14);
+
+    // A grid over the building at three heights: the BSP walk finds what every face says.
+    const Placement here;
+    const auto at = turned({-8900.0, -150.0, 100.0}, 90.0f);
+    int floors = 0;
+    for (float x = -34.0f; x < 55.0f; x += 3.7f) {
+        for (float y = -52.0f; y < 37.0f; y += 3.1f) {
+            for (const float z : {5.0f, 20.0f, 60.0f}) {
+                const glm::vec3 p(x, y, z);
+                const auto expected = bruteFloor(*abbey, p);
+                const auto floor = floorBelow(*abbey, here, glm::dvec3(p));
+                REQUIRE(floor.has_value() == expected.has_value());
+                if (!floor) continue;
+                ++floors;
+                CHECK(*floor == doctest::Approx(*expected).epsilon(1e-4));
+                // The same building turned and moved: the same floor, moved with it.
+                const auto placed = floorBelow(*abbey, at, at.position + glm::dvec3(at.rotation * p));
+                REQUIRE(placed);
+                CHECK(*placed == doctest::Approx(at.position.z + *expected).epsilon(1e-6));
+            }
+        }
+    }
+    CHECK(floors > 500);
+    CHECK_FALSE(floorBelow(*abbey, here, {200.0, 0.0, 10.0})); // outside the building
+    CHECK_FALSE(floorBelow(*abbey, here, {0.0, 0.0, -5.0}));   // under it
+}
+
+TEST_CASE("scene collision: Northshire Abbey's rooms and their way outside" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto abbey = loadWmoCollision(fs, kAbbey);
+    REQUIRE(abbey);
+    const auto at = turned({100.0, 200.0, 30.0}, 37.0f);
+    const auto spot = [&](float x, float y, float z) {
+        return locate(*abbey, at, at.position + glm::dvec3(at.rotation * glm::vec3(x, y, z)));
+    };
+    // Group 3 (interior, flags 0x2805) has a portal to an exterior group: outdoors stays drawn.
+    const auto side = spot(-20.0f, 21.75f, 8.35f);
+    REQUIRE(side);
+    CHECK(side->interior);
+    CHECK(side->outdoorVisible);
+    // Group 0, the nave (0x2A05), has none.
+    const auto nave = spot(-8.45f, 9.95f, 12.7f);
+    REQUIRE(nave);
+    CHECK(nave->interior);
+    CHECK_FALSE(nave->outdoorVisible);
+    CHECK(nave->drop > 0.0f);
+    // Above the roof, inside the exterior group 5's box (0x209): not indoors.
+    const auto roof = spot(-9.85f, 11.65f, 80.0f);
+    REQUIRE(roof);
+    CHECK_FALSE(roof->interior);
+    CHECK_FALSE(spot(300.0f, 0.0f, 0.0f));
+}
+
+TEST_CASE("scene collision: the walls and floor around a point in the abbey" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto abbey = loadWmoCollision(fs, kAbbey);
+    REQUIRE(abbey);
+    const auto at = turned({-8900.0, -150.0, 100.0}, 90.0f);
+    const glm::vec3 local(-8.45f, 9.95f, 12.7f);
+    const auto floor = floorBelow(*abbey, at, at.position + glm::dvec3(at.rotation * local));
+    REQUIRE(floor);
+    // A unit's box on that floor: its triangles include the floor right under it, facing up.
+    const glm::dvec3 origin = at.position + glm::dvec3(at.rotation * glm::vec3(local.x, local.y, 0.0f));
+    const glm::dvec3 feet(origin.x, origin.y, *floor);
+    std::vector<CollisionTriangle> near;
+    collisionTriangles(*abbey, at, feet, {-1.0f, -1.0f, -0.5f}, {1.0f, 1.0f, 2.0f}, near);
+    REQUIRE_FALSE(near.empty());
+    const auto under = floorUnderOrigin(near);
+    REQUIRE(under);
+    CHECK(*under == doctest::Approx(0.0f).epsilon(1e-3));
+    // Far from the building: nothing.
+    std::vector<CollisionTriangle> none;
+    collisionTriangles(*abbey, at, feet + glm::dvec3(500.0, 0.0, 0.0), {-1.0f, -1.0f, -0.5f}, {1.0f, 1.0f, 2.0f}, none);
+    CHECK(none.empty());
+}
+
+TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto fence = loadM2Collision(fs, kFence);
+    REQUIRE(fence);
+    CHECK(fence->triangles.size() == 52 * 3);
+    CHECK(fence->boundsMax.y == doctest::Approx(5.573f).epsilon(1e-3)); // 5.6 yards long, along y
+    CHECK(fence->boundsMax.z == doctest::Approx(1.285f).epsilon(1e-3));
+
+    const glm::dvec3 position(-8900.0, -150.0, 50.0);
+    const glm::mat3 twice(2.0f);
+    const glm::vec3 local(0.0f, 2.8f, 3.0f); // above the middle of the wall
+    const auto top = floorBelow(*fence, glm::dvec3(0.0), glm::mat3(1.0f), glm::dvec3(local));
+    REQUIRE(top);
+    CHECK(*top > 1.0);
+    CHECK(*top <= 1.2851);
+    const auto scaled = floorBelow(*fence, position, twice, position + glm::dvec3(twice * local));
+    REQUIRE(scaled);
+    CHECK(*scaled == doctest::Approx(position.z + 2.0 * *top));
+    CHECK_FALSE(floorBelow(*fence, position, twice, position + glm::dvec3(5.0, 2.8, 3.0))); // beside it
+
+    // A box straddling the wall gets its triangles, the same ones the floor came from.
+    std::vector<CollisionTriangle> near;
+    const glm::dvec3 origin(position.x, position.y + 5.6, position.z + 2.0 * *top);
+    collisionTriangles(*fence, position, twice, origin, {-1.0f, -1.0f, -0.5f}, {1.0f, 1.0f, 1.0f}, near);
+    REQUIRE_FALSE(near.empty());
+    const auto under = floorUnderOrigin(near);
+    REQUIRE(under);
+    CHECK(*under == doctest::Approx(0.0f).epsilon(1e-3));
+    std::vector<CollisionTriangle> none;
+    collisionTriangles(*fence, position, twice, origin + glm::dvec3(0.0, 0.0, 10.0), {-1.0f, -1.0f, -0.5f},
+                       {1.0f, 1.0f, 1.0f}, none);
+    CHECK(none.empty());
+}
+
+TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto bytes = fs.read(ow::formats::adtPath("Azeroth", 32, 48));
+    REQUIRE(bytes);
+    const auto adt = ow::formats::parseAdt(*bytes, false);
+    REQUIRE(adt);
+    TerrainCollision ground;
+    ground.addTile(32, 48, *adt);
+
+    // Points across the chunks: the height and the triangle mesh under a unit's box say the same.
+    int checked = 0;
+    for (std::size_t i = 0; i < adt->chunks.size(); i += 7) {
+        const auto& c = adt->chunks[i];
+        for (const float f : {0.13f, 0.52f, 0.91f}) {
+            const double x = c.position[0] - f * ow::formats::kChunkSize;
+            const double y = c.position[1] - (1.0f - f) * ow::formats::kChunkSize;
+            REQUIRE(ground.hasTileAt(x, y));
+            const auto h = ground.height(x, y);
+            const auto direct = ow::formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x),
+                                                           static_cast<float>(y));
+            REQUIRE(h.has_value() == direct.has_value());
+            if (!h) continue; // a hole
+            CHECK(*h == doctest::Approx(*direct));
+            std::vector<CollisionTriangle> near;
+            ground.collisionTriangles({x, y, *h + 0.5}, {-0.5f, -0.5f, -1.0f}, {0.5f, 0.5f, 1.0f}, near);
+            const auto under = floorUnderOrigin(near);
+            REQUIRE(under);
+            CHECK(*under == doctest::Approx(-0.5f).epsilon(1e-3));
+            ++checked;
+        }
+    }
+    CHECK(checked > 50);
+
+    ground.removeTile(32, 48);
+    const auto& c = adt->chunks.front();
+    CHECK_FALSE(ground.hasTileAt(c.position[0] - 1.0, c.position[1] - 1.0));
+    CHECK_FALSE(ground.height(c.position[0] - 1.0, c.position[1] - 1.0));
+}

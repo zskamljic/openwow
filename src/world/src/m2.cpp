@@ -82,7 +82,7 @@ struct M2Renderer::Model {
     std::vector<BatchState> state; // parallel to batches
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
 
-    std::vector<glm::vec3> collision;         // collision triangles, 3 vertices each (model space)
+    M2Collision collision;                    // what units run into
     formats::M2Model anim;                    // animation data (vertices dropped)
     std::string path;                         // .m2 path (re-read to load .anim files)
     std::vector<std::uint8_t> sequenceLoaded; // per sequence: keys present
@@ -139,10 +139,7 @@ struct M2Renderer::Model {
         sequenceLoaded.resize(m2.sequences.size());
         for (std::size_t i = 0; i < m2.sequences.size(); ++i) sequenceLoaded[i] = !m2.isExternal(i);
         if (sequence < sequenceLoaded.size()) sequenceLoaded[sequence] = sequenceKeysLoaded;
-        for (auto i : m2.collisionIndices) {
-            const auto& p = m2.collisionPositions[i];
-            collision.emplace_back(p[0], p[1], p[2]);
-        }
+        collision = M2Collision::from(m2);
         m2.collisionIndices = {};
         m2.collisionPositions = {};
         m2.vertices = {};
@@ -417,51 +414,17 @@ void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> plac
 
 std::optional<double> M2Renderer::floorBelow(const glm::dvec3& point) const {
     std::optional<double> best;
-    for (const auto& inst : m_instances) {
-        if (inst.model->collision.empty()) continue;
-        const glm::dvec2 d(point.x - inst.centre.x, point.y - inst.centre.y);
-        if (glm::dot(d, d) > inst.radius * inst.radius || point.z < inst.centre.z - inst.radius) continue;
-        // Cast the downward ray in model space (placements may tilt and scale): Moller-Trumbore.
-        const glm::mat3 inv = glm::inverse(inst.rotationScale);
-        const glm::vec3 origin = inv * glm::vec3(point - inst.position);
-        const glm::vec3 dir = inv * glm::vec3(0.0f, 0.0f, -1.0f); // world displacement (0, 0, -t)
-        const auto& tri = inst.model->collision;
-        for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
-            const glm::vec3 e1 = tri[i + 1] - tri[i], e2 = tri[i + 2] - tri[i];
-            const glm::vec3 p = glm::cross(dir, e2);
-            const float det = glm::dot(e1, p);
-            if (std::abs(det) < 1e-8f) continue;
-            const glm::vec3 s = origin - tri[i];
-            const float u = glm::dot(s, p) / det;
-            if (u < 0.0f || u > 1.0f) continue;
-            const glm::vec3 q = glm::cross(s, e1);
-            const float v = glm::dot(dir, q) / det;
-            if (v < 0.0f || u + v > 1.0f) continue;
-            const float t = glm::dot(e2, q) / det;
-            if (t < 0.0f) continue;
-            const double z = point.z - t;
-            if (!best || z > *best) best = z;
-        }
-    }
+    for (const auto& inst : m_instances)
+        if (const auto z = world::floorBelow(inst.model->collision, inst.position, inst.rotationScale, point);
+            z && (!best || *z > *best))
+            best = z;
     return best;
 }
 
 void M2Renderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                     std::vector<CollisionTriangle>& out) const {
-    const glm::dvec3 centre = origin + glm::dvec3((lo + hi) * 0.5f);
-    const double radius = glm::length(hi - lo) * 0.5;
-    for (const auto& inst : m_instances) {
-        if (inst.model->collision.empty() || glm::length(centre - inst.centre) > inst.radius + radius) continue;
-        const glm::vec3 shift(inst.position - origin);
-        const auto& tri = inst.model->collision;
-        for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
-            const glm::vec3 a = inst.rotationScale * tri[i] + shift, b = inst.rotationScale * tri[i + 1] + shift,
-                            c = inst.rotationScale * tri[i + 2] + shift;
-            const glm::vec3 tLo = glm::min(glm::min(a, b), c), tHi = glm::max(glm::max(a, b), c);
-            if (glm::any(glm::lessThan(tHi, lo)) || glm::any(glm::greaterThan(tLo, hi))) continue;
-            if (auto t = CollisionTriangle::make(a, b, c)) out.push_back(*t);
-        }
-    }
+    for (const auto& inst : m_instances)
+        world::collisionTriangles(inst.model->collision, inst.position, inst.rotationScale, origin, lo, hi, out);
 }
 
 void M2Renderer::remove(std::uint64_t owner) {

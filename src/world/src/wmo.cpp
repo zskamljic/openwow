@@ -39,20 +39,6 @@ constexpr double kTileSize = formats::kTileSize;
 
 } // namespace
 
-Placement placementToWorld(const std::array<float, 3>& p, const std::array<float, 3>& rotDeg) {
-    // Placement space: (x, y = up, z), origin at the map corner, axes flipped relative to the
-    // world. Rotation: R = Rz(rot.y + 180°) * Ry(rot.x) * Rx(rot.z) (the 180° accounts for the
-    // x/y flip). Reference: AzerothCore's vmap extractor (read, not copied); docs/formats/wmo.md.
-    Placement out;
-    out.position = {32.0 * kTileSize - p[2], 32.0 * kTileSize - p[0], p[1]};
-    glm::mat4 r(1.0f);
-    r = glm::rotate(r, glm::radians(rotDeg[1] + 180.0f), glm::vec3(0, 0, 1));
-    r = glm::rotate(r, glm::radians(rotDeg[0]), glm::vec3(0, 1, 0));
-    r = glm::rotate(r, glm::radians(rotDeg[2]), glm::vec3(1, 0, 0));
-    out.rotation = glm::mat3(r);
-    return out;
-}
-
 struct WmoRenderer::Model {
     struct Batch {
         std::uint32_t firstIndex = 0, indexCount = 0;
@@ -63,13 +49,10 @@ struct WmoRenderer::Model {
         gx::Buffer vertices, indices;
         std::vector<Batch> batches;
         std::uint32_t flags = 0;
-        // CPU copy for point queries: bounds, positions, indices, BSP and portal range only.
-        formats::WmoGroup collision;
+        std::array<float, 6> bounds{}; // MOGP's box, for culling
     };
     std::vector<Group> groups;
-    std::vector<int> groupSlot; // file group index -> index into `groups`, -1 if it failed to load
-    std::vector<formats::WmoPortalRef> portalRefs;
-    glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f};
+    WmoCollision collision; // what units walk on; its groups match `groups`
     struct Doodad {
         std::string path; // M2 path
         glm::vec3 position;
@@ -135,8 +118,6 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, formats::WmoGroup& grou
         std::copy_n(group.normals[i].data(), 3, v.normal);
         std::copy_n(group.uvs[i].data(), 2, v.uv);
         v.color = i < group.colors.size() ? group.colors[i] : 0xFFFFFFFFu;
-        model.boundsMin = glm::min(model.boundsMin, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
-        model.boundsMax = glm::max(model.boundsMax, glm::vec3(v.pos[0], v.pos[1], v.pos[2]));
     }
     if (group.liquid) model.liquids.push_back({*group.liquid, formats::wmoLiquidType(root.flags, group)});
     Model::Group g;
@@ -157,18 +138,9 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, formats::WmoGroup& grou
     }
     g.vertices = std::move(mesh->vertices);
     g.indices = std::move(mesh->indices);
-    auto& c = g.collision;
-    c.flags = group.flags;
-    c.bounds = group.bounds;
-    c.portalStart = group.portalStart;
-    c.portalCount = group.portalCount;
-    c.positions = std::move(group.positions);
-    c.indices = std::move(group.indices);
-    c.bspNodes = std::move(group.bspNodes);
-    c.bspFaces = std::move(group.bspFaces);
-    c.faceFlags = std::move(group.faceFlags);
-    model.groupSlot[index] = static_cast<int>(model.groups.size());
+    g.bounds = group.bounds;
     model.groups.push_back(std::move(g));
+    model.collision.addGroup(index, group); // after the mesh: it moves the positions and indices out
     return true;
 }
 
@@ -196,8 +168,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         materialTextures.push_back(static_cast<int>(model->textures.back().slot()));
     }
 
-    model->portalRefs = root->portalRefs;
-    model->groupSlot.assign(root->groupCount, -1);
+    model->collision = WmoCollision(*root);
     for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
         const auto groupPath = formats::wmoGroupPath(path, gi);
         auto bytes = m_fs.read(groupPath);
@@ -264,102 +235,39 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
             }
         }
         for (const auto& l : m->liquids) placed.liquids.push_back({&l.liquid, l.type, inst.placement, p.uniqueId});
-        const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
-        inst.centre = inst.placement.position + glm::dvec3(inst.placement.rotation * centre);
-        inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5;
+        const auto& c = m->collision;
+        inst.centre =
+            inst.placement.position + glm::dvec3(inst.placement.rotation * ((c.boundsMin + c.boundsMax) * 0.5f));
+        inst.radius = glm::length(c.boundsMax - c.boundsMin) * 0.5;
         m_residency.acquire(m->key);
         m_instances.push_back(inst);
     }
     return placed;
 }
 
-// Approximation of the original's camera group lookup (docs/formats/wmo.md#indoor-culling): the
-// group whose bounds contain the point and whose floor (found through its BSP) is closest below.
+// The group of whichever placement has the nearest floor below the point (wmo.md#indoor-culling).
 WmoRenderer::CameraLocation WmoRenderer::locate(const glm::dvec3& point) const {
-    CameraLocation out;
-    const Model* bestModel = nullptr;
-    const Model::Group* bestGroup = nullptr;
-    float bestDrop = std::numeric_limits<float>::max();
-    for (const auto& inst : m_instances) {
-        if (glm::length(point - inst.centre) > inst.radius) continue;
-        const glm::vec3 q = glm::transpose(inst.placement.rotation) * glm::vec3(point - inst.placement.position);
-        for (const auto& g : inst.model->groups) {
-            const auto& b = g.collision.bounds;
-            if (q.x < b[0] || q.y < b[1] || q.z < b[2] || q.x > b[3] || q.y > b[4] || q.z > b[5]) continue;
-            const auto floor = g.collision.floorBelow({q.x, q.y, q.z});
-            if (!floor || q.z - *floor >= bestDrop) continue;
-            bestDrop = q.z - *floor;
-            bestModel = inst.model;
-            bestGroup = &g;
-        }
-    }
-    if (!bestGroup) return out;
-    const auto flags = bestGroup->collision.flags;
-    out.interior = (flags & 0x2000) != 0 && (flags & 0x8) == 0;
-    if (!out.interior) return out;
-    // Outdoors stays visible when a portal of this group leads straight to an exterior group.
-    out.outdoorVisible = false;
-    const auto& c = bestGroup->collision;
-    for (std::size_t i = c.portalStart;
-         i < std::size_t{c.portalStart} + c.portalCount && i < bestModel->portalRefs.size(); ++i) {
-        const auto other = bestModel->portalRefs[i].group;
-        if (other >= bestModel->groupSlot.size() || bestModel->groupSlot[other] < 0) continue;
-        if (bestModel->groups[static_cast<std::size_t>(bestModel->groupSlot[other])].flags & 0x8)
-            out.outdoorVisible = true;
-    }
-    return out;
+    std::optional<WmoSpot> best;
+    for (const auto& inst : m_instances)
+        if (const auto spot = world::locate(inst.model->collision, inst.placement, point);
+            spot && (!best || spot->drop < best->drop))
+            best = spot;
+    if (!best) return {};
+    return {best->interior, best->outdoorVisible};
 }
 
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
     std::optional<double> best;
-    for (const auto& inst : m_instances) {
-        if (glm::length(point - inst.centre) > inst.radius) continue;
-        const glm::vec3 q = glm::transpose(inst.placement.rotation) * glm::vec3(point - inst.placement.position);
-        for (const auto& g : inst.model->groups) {
-            const auto& b = g.collision.bounds;
-            if (q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] || q.z < b[2]) continue;
-            const auto floor = g.collision.floorBelow({q.x, q.y, std::min(q.z, b[5])});
-            if (!floor) continue;
-            const double z =
-                (inst.placement.position + glm::dvec3(inst.placement.rotation * glm::vec3(q.x, q.y, *floor))).z;
-            if (!best || z > *best) best = z;
-        }
-    }
+    for (const auto& inst : m_instances)
+        if (const auto z = world::floorBelow(inst.model->collision, inst.placement, point); z && (!best || *z > *best))
+            best = z;
     return best;
 }
 
 void WmoRenderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                      std::vector<CollisionTriangle>& out) const {
-    const glm::dvec3 centre = origin + glm::dvec3((lo + hi) * 0.5f);
-    const double radius = glm::length(hi - lo) * 0.5;
-    for (const auto& inst : m_instances) {
-        if (glm::length(centre - inst.centre) > inst.radius + radius) continue;
-        // The box in model space (WMO placements only rotate): bounds of its rotated corners.
-        const glm::mat3 toModel = glm::transpose(inst.placement.rotation);
-        const glm::vec3 offset(origin - inst.placement.position);
-        glm::vec3 mlo(std::numeric_limits<float>::max()), mhi(std::numeric_limits<float>::lowest());
-        for (int i = 0; i < 8; ++i) {
-            const glm::vec3 corner((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
-            const glm::vec3 m = toModel * (offset + corner);
-            mlo = glm::min(mlo, m);
-            mhi = glm::max(mhi, m);
-        }
-        const glm::vec3 shift(inst.placement.position - origin);
-        for (const auto& g : inst.model->groups) {
-            const auto& c = g.collision;
-            const auto& b = c.bounds;
-            if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) continue;
-            c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {
-                const std::size_t i = face * 3;
-                if (i + 2 >= c.indices.size() || !c.collides(face)) return;
-                const auto world = [&](std::size_t k) {
-                    const auto& p = c.positions[c.indices[i + k]];
-                    return inst.placement.rotation * glm::vec3(p[0], p[1], p[2]) + shift;
-                };
-                if (auto t = CollisionTriangle::make(world(0), world(1), world(2))) out.push_back(*t);
-            });
-        }
-    }
+    for (const auto& inst : m_instances)
+        world::collisionTriangles(inst.model->collision, inst.placement, origin, lo, hi, out);
 }
 
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {
@@ -376,7 +284,7 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
         pc.model = glm::mat4(inst.placement.rotation);
         pc.model[3] = glm::vec4(offset, 1.0f);
         for (const auto& g : inst.model->groups) {
-            const auto& gb = g.collision.bounds;
+            const auto& gb = g.bounds;
             const glm::vec3 lo(gb[0], gb[1], gb[2]), hi(gb[3], gb[4], gb[5]);
             if (!camera.frustum.intersectsSphere(offset + inst.placement.rotation * ((lo + hi) * 0.5f),
                                                  glm::length(hi - lo) * 0.5f))

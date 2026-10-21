@@ -12,6 +12,7 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/liquid_grid.hpp"
+#include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
 
 #include <glm/glm.hpp>
@@ -187,14 +188,8 @@ private:
           std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s);
     struct Streamer;
     struct ModelLoader;
-    struct ChunkHeights {
-        std::array<float, 3> position;
-        std::array<float, formats::kChunkVertices> heights;
-        std::uint16_t holes;
-    };
     struct TileState {
         std::vector<std::uint32_t> wmoIds, m2Ids; // placements this tile lists (MODF / MDDF uniqueIds)
-        std::vector<ChunkHeights> heights;        // 256, row-major by chunk (indexY, indexX); for groundHeight
     };
     static int tileKey(int tx, int ty) { return formats::TileCoord{tx, ty}.key(); }
     bool wanted(formats::TileCoord tile, const glm::dvec3& position, double distance) const;
@@ -214,6 +209,7 @@ private:
     std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;       // null when LiquidType.dbc is missing
     LiquidGrid m_liquidGrid;                         // the same water, kept for queries (swimming)
+    TerrainCollision m_ground;                       // the loaded tiles' heights, for walking
     std::unique_ptr<CharacterLibrary> m_characters;
     bool m_outdoor = true;  // last frame's indoor culling state (for logging)
     bool m_specular = true; // the client's `specular` CVar (setSpecular)

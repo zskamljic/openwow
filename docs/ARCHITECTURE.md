@@ -37,7 +37,7 @@ The original client is our **specification**. We use it in two ways:
 | formats | `src/formats` | BLP, M2/skin/anim, WMO, ADT/WDT/WDL, ZMP, LIT … parsers | `CMap`, `CM2Model`, … |
 | net | `src/net` | auth (SRP6 / grunt), realm list, world socket, packet buffers | `ClientConnection`, `NetClient`, `CDataStore` |
 | gx | `src/gx` | rendering abstraction plus Vulkan backend, shaders | `CGxDevice` |
-| world | `src/world` | map streaming, terrain, liquids, sky/lighting, culling | `CWorld`, `CMap`, `CMapArea`, `CMapChunk` |
+| world | `src/world` | map streaming, terrain, liquids, sky/lighting, culling; what units walk on (`world::WmoCollision`, `M2Collision`, `TerrainCollision` in `scene_collision.hpp`: no GPU, so tests load real models) | `CWorld`, `CMap`, `CMapArea`, `CMapChunk` |
 | model | `src/model` | M2 animation, particles, ribbons, attachments | `CM2Model`, `CM2Shared` |
 | object | `src/object` | object manager, update fields, units/players/gameobjects | `ClntObjMgr`, `CGObject_C`, `CGUnit_C`, … |
 | ui | `src/ui` | widget engine (frames, textures, fontstrings …), FrameXML/GlueXML loader, layout; plus the interim `Draw2d`/`Font`/`TextField` 2D layer (`ow::gx` + FreeType) the front end uses | `CSimpleFrame`, `CLayoutFrame`, `CSimpleTop` |

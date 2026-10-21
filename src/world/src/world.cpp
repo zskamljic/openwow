@@ -420,14 +420,7 @@ std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t
 
 std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m2s->unitBounds(id); }
 
-std::optional<double> World::terrainHeight(double x, double y) const {
-    const auto at = formats::TileCoord::chunkAt(x, y);
-    const auto it = m_tiles.find(at.tile.key());
-    if (it == m_tiles.end() || it->second.heights.empty()) return std::nullopt;
-    const auto& c = it->second.heights[at.index()];
-    const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
-    return h ? std::optional<double>(*h) : std::nullopt;
-}
+std::optional<double> World::terrainHeight(double x, double y) const { return m_ground.height(x, y); }
 
 std::optional<double> World::groundHeight(const glm::dvec3& position, double stepUp) const {
     const double top = position.z + stepUp;
@@ -441,51 +434,10 @@ std::optional<double> World::groundHeight(const glm::dvec3& position, double ste
 
 bool World::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                std::vector<CollisionTriangle>& out) const {
-    // Terrain: the cells of the chunks under the box, four triangles each around the cell's inner
-    // vertex (as formats::terrainHeight splits them), facing up.
-    constexpr double kTile = 1600.0 / 3.0, kUnit = formats::kUnitSize;
-    const double x0 = origin.x + lo.x, x1 = origin.x + hi.x, y0 = origin.y + lo.y, y1 = origin.y + hi.y;
-    // Global chunk rows count down from the map's high x (rows) and high y (columns).
-    constexpr int kLast = formats::kTilesPerRow * 16 - 1;
-    const auto chunkIndex = [](double w) {
-        return static_cast<int>(std::floor((formats::kTilesPerRow / 2.0 - w / kTile) * 16.0));
-    };
-    for (int row = std::max(chunkIndex(x1), 0); row <= std::min(chunkIndex(x0), kLast); ++row) {
-        for (int col = std::max(chunkIndex(y1), 0); col <= std::min(chunkIndex(y0), kLast); ++col) {
-            const auto it = m_tiles.find(tileKey(col / 16, row / 16));
-            if (it == m_tiles.end() || it->second.heights.empty()) continue;
-            const auto& c = it->second.heights[static_cast<std::size_t>((row % 16) * 16 + col % 16)];
-            const auto cell = [&](float corner, double w) {
-                return std::clamp(static_cast<int>(std::floor((corner - w) / kUnit)), 0, 7);
-            };
-            const auto vertex = [&](float r, float q, std::size_t i) {
-                return glm::vec3(static_cast<float>(c.position[0] - r * kUnit - origin.x),
-                                 static_cast<float>(c.position[1] - q * kUnit - origin.y),
-                                 static_cast<float>(c.position[2] + c.heights[i] - origin.z));
-            };
-            for (int r = cell(c.position[0], x1); r <= cell(c.position[0], x0); ++r) {
-                for (int q = cell(c.position[1], y1); q <= cell(c.position[1], y0); ++q) {
-                    if (c.holes & (1u << ((r / 2) * 4 + (q / 2)))) continue;
-                    const auto rf = static_cast<float>(r), qf = static_cast<float>(q);
-                    const auto outer = [&](int dr, int dq) {
-                        return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),
-                                      static_cast<std::size_t>((r + dr) * 17 + q + dq));
-                    };
-                    const glm::vec3 centre = vertex(rf + 0.5f, qf + 0.5f, static_cast<std::size_t>(r * 17 + 9 + q));
-                    const std::array<glm::vec3, 4> ring{outer(0, 0), outer(0, 1), outer(1, 1), outer(1, 0)};
-                    for (std::size_t k = 0; k < 4; ++k) {
-                        auto t = CollisionTriangle::make(centre, ring[k], ring[(k + 1) % 4]);
-                        if (t && t->normal.z < 0.0f) t = CollisionTriangle::make(centre, ring[(k + 1) % 4], ring[k]);
-                        if (t) out.push_back(*t);
-                    }
-                }
-            }
-        }
-    }
+    m_ground.collisionTriangles(origin, lo, hi, out);
     m_wmos->collisionTriangles(origin, lo, hi, out);
     m_m2s->collisionTriangles(origin, lo, hi, out);
-    const auto here = formats::TileCoord::chunkAt(origin.x, origin.y).tile;
-    return m_tiles.contains(here.key());
+    return m_ground.hasTileAt(origin.x, origin.y);
 }
 
 void World::update(const glm::dvec3& position) {
@@ -540,9 +492,7 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
         return;
     }
     TileState tile;
-    tile.heights.resize(256);
-    for (const auto& c : adt.chunks)
-        if (c.indexX < 16 && c.indexY < 16) tile.heights[c.indexY * 16 + c.indexX] = {c.position, c.heights, c.holes};
+    m_ground.addTile(tx, ty, adt);
     for (const auto& p : adt.wmos)
         if (std::ranges::find(tile.wmoIds, p.uniqueId) == tile.wmoIds.end()) tile.wmoIds.push_back(p.uniqueId);
     for (const auto& p : adt.doodads)
@@ -578,6 +528,7 @@ void World::removeTile(int key) {
     m_terrain->removeTile(tile.tx, tile.ty);
     if (m_details) m_details->removeTile(tile.tx, tile.ty);
     m_liquidGrid.removeTile(tile.tx, tile.ty);
+    m_ground.removeTile(tile.tx, tile.ty);
     if (m_liquids) m_liquids->removeTile(tile.tx, tile.ty);
     // A placement goes when the last tile listing it does.
     for (const auto id : it->second.wmoIds) {

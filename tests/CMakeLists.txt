@@ -19,6 +19,7 @@ add_executable(ow_tests
     spell_test.cpp
     pet_test.cpp
     residency_test.cpp
+    scene_collision_test.cpp
     session_test.cpp
     stand_state_test.cpp
     spell_rules_test.cpp

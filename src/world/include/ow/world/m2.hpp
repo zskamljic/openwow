@@ -12,6 +12,7 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/particles.hpp"
+#include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
 

@@ -1,0 +1,116 @@
+#pragma once
+
+// What units walk on and run into, kept apart from the GPU objects that draw it, so it can be built and
+// queried without a device (tests load real models through load*Collision). The renderers own one
+// collision object per model and the placements; World owns the terrain's (T-0178).
+//   WmoCollision      a WMO's groups: BSP, collision triangles, flags, portals
+//   M2Collision       a doodad's collision mesh
+//   TerrainCollision  the loaded tiles' chunk heights and holes
+// The queries take world positions; collisionTriangles appends triangles relative to `origin`, as
+// World::collisionTriangles hands them to the sweep (collision.hpp).
+
+#include "ow/formats/adt.hpp"
+#include "ow/formats/m2.hpp"
+#include "ow/formats/wmo.hpp"
+#include "ow/world/collision.hpp"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::world {
+
+// A WMO's world transform: world = rotation * model + position (WMO placements do not scale).
+struct Placement {
+    glm::dvec3 position{0.0};
+    glm::mat3 rotation{1.0f};
+};
+// Converts an ADT/WDT placement (MODF/MDDF: position (x, y=up, z), rotation in degrees) into a
+// world transform: world = rotation * modelPoint + position.
+Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees);
+
+struct WmoCollision {
+    // Per loaded group, in the order they were added: only the collision fields are filled (bounds,
+    // flags, portal range, positions, indices, BSP, face flags).
+    std::vector<formats::WmoGroup> groups;
+    std::vector<int> groupSlot; // file group index -> index into `groups`, -1 if it failed to load
+    std::vector<formats::WmoPortalRef> portalRefs;
+    glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f}; // of every group's vertices
+
+    WmoCollision() = default;
+    // Sizes groupSlot and takes the portal references from the root.
+    explicit WmoCollision(const formats::WmoRoot& root);
+    // Takes over the collision fields of file group `index` (moves its positions, indices and BSP out)
+    // and extends the bounds.
+    void addGroup(std::uint32_t index, formats::WmoGroup& group);
+};
+
+// Reads a WMO root and its groups for collision alone.
+std::expected<WmoCollision, std::string> loadWmoCollision(const vfs::FileSystem& fs, std::string_view path);
+
+// Where a point is in one placed WMO: the group whose bounds hold it with the nearest floor below
+// (`drop` yards down), whether that group is an interior, and whether a portal of it leads straight
+// outside. The camera's indoor culling (docs/formats/wmo.md#indoor-culling).
+struct WmoSpot {
+    float drop = 0.0f;
+    bool interior = false;
+    bool outdoorVisible = true;
+};
+std::optional<WmoSpot> locate(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
+// World height of the highest floor of the placed WMO straight below `point`.
+std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
+void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,
+                        const glm::vec3& hi, std::vector<CollisionTriangle>& out);
+
+struct M2Collision {
+    std::vector<glm::vec3> triangles; // 3 vertices each, model space
+    glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
+
+    // From the parsed model's collision indices and positions (which it leaves in place).
+    static M2Collision from(const formats::M2Model& m2);
+    [[nodiscard]] bool empty() const { return triangles.empty(); }
+};
+
+// Reads an M2 (.mdx/.mdl paths are mapped to .m2) for its collision mesh alone.
+std::expected<M2Collision, std::string> loadM2Collision(const vfs::FileSystem& fs, std::string_view path);
+
+// A doodad's world transform: world = rotationScale * model + position (doodads may scale and tilt).
+std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
+                                 const glm::dvec3& point);
+void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
+                        const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                        std::vector<CollisionTriangle>& out);
+
+class TerrainCollision {
+public:
+    void addTile(int tx, int ty, const formats::AdtFile& adt);
+    void removeTile(int tx, int ty);
+    [[nodiscard]] bool hasTileAt(double x, double y) const;
+    // The terrain surface at world (x, y); nullopt in a hole or where no tile is loaded.
+    [[nodiscard]] std::optional<double> height(double x, double y) const;
+    // The cells of the chunks under the box [lo, hi] around `origin`, four triangles each around the
+    // cell's inner vertex (as formats::terrainHeight splits them), facing up.
+    void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                            std::vector<CollisionTriangle>& out) const;
+
+private:
+    struct Chunk {
+        std::array<float, 3> position;
+        std::array<float, formats::kChunkVertices> heights;
+        std::uint16_t holes;
+    };
+    std::map<int, std::vector<Chunk>> m_tiles; // by TileCoord::key; 256 chunks, row-major (indexY, indexX)
+};
+
+} // namespace ow::world
