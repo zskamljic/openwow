@@ -111,6 +111,91 @@ std::optional<std::uint8_t> checkTargetAuras(const SpellInfo& spell, const CastT
 
 } // namespace
 
+std::uint32_t CarriedItems::count(std::uint32_t entry) const {
+    std::uint32_t n = 0;
+    for (const auto& [e, c] : bags)
+        if (e == entry) n += c;
+    return n;
+}
+
+std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
+    namespace cr = net::cast_result;
+    // orig: 0x008091D0. Totems are carried, not used up.
+    for (const auto totem : spell.totems)
+        if (totem != 0 && items.count(totem) == 0) return ItemRefusal{cr::Totems, totem};
+    // Reagents, unless 0x00800D60 waives them: an arena's preparation (UNIT_FLAG_PREPARATION) for a spell with
+    // AttributesEx5 0x2, or our PLAYER_NO_REAGENT_COST family flags covering this spell of our class's family.
+    constexpr std::uint32_t kUnitFlagPreparation = 0x20, kAttr5NoReagentWhilePrep = 0x2;
+    bool waived = (caster.flags & kUnitFlagPreparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0;
+    if (!waived && spell.spellFamily != 0 && spell.spellFamily == items.playerFamily)
+        for (std::size_t i = 0; i < 3; ++i)
+            waived = waived || (items.noReagentCost[i] & spell.spellFamilyFlags[i]) != 0;
+    if (!waived)
+        for (std::size_t i = 0; i < spell.reagents.size(); ++i)
+            if (spell.reagents[i] != 0 && items.count(spell.reagents[i]) < spell.reagentCounts[i])
+                return ItemRefusal{cr::Reagents, spell.reagents[i]};
+
+    // orig: 0x008093D0. Nothing to wear for a spell on an item (Targets 0x10), or with no class or subclass mask.
+    constexpr std::uint32_t kTargetItem = 0x10, kAttr0Ranged = 0x2, kAttr3MainHand = 0x400, kAttr3OffHand = 0x1000000;
+    if ((spell.targets & kTargetItem) != 0 || spell.equippedItemClass < 0 || spell.equippedItemSubClassMask == 0)
+        return std::nullopt;
+    const auto attr3 = spell.attributes[3];
+    std::uint32_t slots = (attr3 & kAttr3MainHand)               ? 1u << kMainHandSlot
+                          : (attr3 & kAttr3OffHand)              ? 1u << kOffHandSlot
+                          : (spell.attributes[0] & kAttr0Ranged) ? 1u << kRangedSlot
+                                                                 : 0xFFFFFFFFu;
+    // orig: 0x006DE230. A disarmed hand holds nothing (UNIT_FLAG_DISARMED, UNIT_FLAG2_DISARM_OFFHAND/_RANGED).
+    constexpr std::uint32_t kDisarmed = 0x200000, kDisarmOffhand = 0x80, kDisarmRanged = 0x400;
+    if (caster.flags & kDisarmed) slots &= ~(1u << kMainHandSlot);
+    if (caster.flags2 & kDisarmOffhand) slots &= ~(1u << kOffHandSlot);
+    if (caster.flags2 & kDisarmRanged) slots &= ~(1u << kRangedSlot);
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto& w = items.worn[slot];
+        if ((slots & (1u << slot)) == 0 || !w || w->broken) continue;
+        if (w->itemClass == spell.equippedItemClass && (spell.equippedItemSubClassMask & (1u << w->subClass)) != 0)
+            return std::nullopt;
+    }
+    const auto result = (attr3 & kAttr3MainHand)  ? cr::EquippedItemClassMainHand
+                        : (attr3 & kAttr3OffHand) ? cr::EquippedItemClassOffHand
+                                                  : cr::EquippedItemClass;
+    return ItemRefusal{result, static_cast<std::uint32_t>(spell.equippedItemClass), spell.equippedItemSubClassMask};
+}
+
+CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
+                          const db::DbcStore<db::schema::Item>* itemTable) {
+    namespace uf = net::uf;
+    CarriedItems out;
+    const auto* me = objects.find(self);
+    if (!me) return out;
+    const auto carry = [&](std::uint64_t guid) {
+        if (const auto* item = guid ? objects.find(guid) : nullptr)
+            out.bags.emplace_back(item->u32(uf::OBJECT_FIELD_ENTRY),
+                                  std::max(item->u32(uf::ITEM_FIELD_STACK_COUNT), 1u));
+    };
+    constexpr std::size_t kBackpackSlots = 16, kFirstBagSlot = 19, kMaxBagSlots = 36; // a bag holds at most 36
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)));
+        if (!item) continue;
+        if (slot >= kFirstBagSlot) { // a bag: what is in it counts as carried
+            const auto n = std::min<std::size_t>(item->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
+            for (std::size_t i = 0; i < n; ++i)
+                carry(item->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i)));
+            continue;
+        }
+        const auto row = itemTable ? itemTable->find(item->u32(uf::OBJECT_FIELD_ENTRY)) : std::nullopt;
+        if (!row) continue; // not in Item.dbc: unknown until the item query (T-0189)
+        out.worn[slot] = CarriedItems::Worn{static_cast<std::int32_t>(row->getUInt32(db::schema::Item::kClass)),
+                                            row->getUInt32(db::schema::Item::kSubclass),
+                                            item->u32(uf::ITEM_FIELD_MAXDURABILITY) > 0 &&
+                                                item->u32(uf::ITEM_FIELD_DURABILITY) == 0};
+    }
+    for (std::size_t i = 0; i < kBackpackSlots; ++i)
+        carry(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i)));
+    for (std::size_t i = 0; i < out.noReagentCost.size(); ++i)
+        out.noReagentCost[i] = me->u32(static_cast<std::uint16_t>(uf::PLAYER_NO_REAGENT_COST_1 + i));
+    return out;
+}
+
 UnitState unitState(const object::Object& o) {
     UnitState u;
     u.player = o.type() == net::ObjectTypeId::Player;
@@ -122,6 +207,7 @@ UnitState unitState(const object::Object& o) {
     u.baseHealth = static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_BASE_HEALTH));
     u.level = o.u32(uf::UNIT_FIELD_LEVEL);
     u.flags = o.u32(uf::UNIT_FIELD_FLAGS);
+    u.flags2 = o.u32(uf::UNIT_FIELD_FLAGS_2);
     u.dynamicFlags = o.u32(uf::UNIT_DYNAMIC_FLAGS);
     u.auraState = o.u32(uf::UNIT_FIELD_AURASTATE);
     u.form = o.byte(uf::UNIT_FIELD_BYTES_2, 3);

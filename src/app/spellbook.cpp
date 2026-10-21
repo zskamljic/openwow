@@ -125,6 +125,17 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.stances = u64(S::kStances);
     info.stancesNot = u64(S::kStancesNot);
     info.targets = row->getUInt32(S::kTargets);
+    for (std::size_t i = 0; i < info.totems.size(); ++i)
+        info.totems[i] = row->getUInt32(S::kTotem0 + 4 * static_cast<std::uint32_t>(i));
+    for (std::size_t i = 0; i < info.reagents.size(); ++i) {
+        info.reagents[i] = row->getUInt32(S::kReagent0 + 4 * static_cast<std::uint32_t>(i));
+        info.reagentCounts[i] = row->getUInt32(S::kReagentCount0 + 4 * static_cast<std::uint32_t>(i));
+    }
+    info.equippedItemClass = static_cast<std::int32_t>(row->getUInt32(S::kEquippedItemClass));
+    info.equippedItemSubClassMask = row->getUInt32(S::kEquippedItemSubClassMask);
+    info.spellFamily = row->getUInt32(S::kSpellFamilyName);
+    for (std::size_t i = 0; i < info.spellFamilyFlags.size(); ++i)
+        info.spellFamilyFlags[i] = row->getUInt32(S::kSpellFamilyFlags0 + 4 * static_cast<std::uint32_t>(i));
     info.targetCreatureType = row->getUInt32(S::kTargetCreatureType);
     info.casterAuraState = row->getUInt32(S::kCasterAuraState);
     info.targetAuraState = row->getUInt32(S::kTargetAuraState);

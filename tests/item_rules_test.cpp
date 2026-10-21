@@ -1,0 +1,125 @@
+// The item checks before a cast (T-0165): totems, reagents and the equipped item, as 0x008091D0 and 0x008093D0
+// test them.
+
+#include "ow/app/spell_rules.hpp"
+#include "ow/net/spell.hpp"
+
+#include <doctest/doctest.h>
+
+using namespace ow::app;
+namespace cr = ow::net::cast_result;
+
+namespace {
+
+constexpr std::uint32_t kRune = 17031; // Rune of Teleportation
+constexpr std::int32_t kWeapon = 2;
+constexpr std::uint32_t kDagger = 15, kSword = 7, kBow = 2;
+
+SpellInfo teleport() {
+    SpellInfo s;
+    s.reagents[0] = kRune;
+    s.reagentCounts[0] = 1;
+    return s;
+}
+
+SpellInfo needsWeapon(std::uint32_t subClassMask) {
+    SpellInfo s;
+    s.equippedItemClass = kWeapon;
+    s.equippedItemSubClassMask = subClassMask;
+    return s;
+}
+
+CarriedItems wearing(std::size_t slot, std::uint32_t subClass, bool broken = false) {
+    CarriedItems items;
+    items.worn[slot] = CarriedItems::Worn{kWeapon, subClass, broken};
+    return items;
+}
+
+} // namespace
+
+TEST_CASE("item rules: reagents are counted across the backpack and the bags") {
+    const UnitState me;
+    CarriedItems items;
+    const auto missing = checkItems(teleport(), me, items);
+    REQUIRE(missing);
+    CHECK(missing->result == cr::Reagents);
+    CHECK(missing->arg1 == kRune);
+
+    items.bags = {{kRune, 1}};
+    CHECK_FALSE(checkItems(teleport(), me, items));
+
+    auto portal = teleport();
+    portal.reagentCounts[0] = 2;
+    CHECK(checkItems(portal, me, items)); // one is not two
+    items.bags.emplace_back(kRune, 1);    // ... but a second stack in another bag makes two
+    CHECK_FALSE(checkItems(portal, me, items));
+}
+
+TEST_CASE("item rules: reagents are waived in an arena's preparation, and by our no-reagent-cost flags") {
+    auto spell = teleport();
+    CarriedItems items; // no rune
+    UnitState preparing;
+    preparing.flags = 0x20;                     // UNIT_FLAG_PREPARATION
+    CHECK(checkItems(spell, preparing, items)); // only for AttributesEx5 0x2 spells
+    spell.attributes[5] = 0x2;
+    CHECK_FALSE(checkItems(spell, preparing, items));
+
+    auto mage = teleport();
+    mage.spellFamily = 3;
+    mage.spellFamilyFlags = {0, 0x40, 0};
+    items.playerFamily = 3;
+    items.noReagentCost = {0, 0x40, 0};
+    CHECK_FALSE(checkItems(mage, UnitState{}, items));
+    items.playerFamily = 8; // the flags are ours only for our own class's spells
+    CHECK(checkItems(mage, UnitState{}, items));
+}
+
+TEST_CASE("item rules: totems are carried, not used up, and come before the reagents") {
+    SpellInfo spell = teleport();
+    spell.totems[0] = 5175; // Earth Totem
+    CarriedItems items;
+    const auto r = checkItems(spell, UnitState{}, items);
+    REQUIRE(r);
+    CHECK(r->result == cr::Totems);
+    CHECK(r->arg1 == 5175);
+    items.bags = {{5175, 1}};
+    CHECK(checkItems(spell, UnitState{}, items)->result == cr::Reagents);
+}
+
+TEST_CASE("item rules: the equipped weapon, by class and subclass, and which hand") {
+    const auto daggers = needsWeapon(1u << kDagger);
+    CHECK_FALSE(checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kDagger)));
+    const auto none = checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kSword));
+    REQUIRE(none);
+    CHECK(none->result == cr::EquippedItemClass);
+    CHECK(none->arg1 == kWeapon);
+    CHECK(none->arg2 == 1u << kDagger);
+    // A broken one counts as not worn.
+    CHECK(checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kDagger, true)));
+
+    // AttributesEx3 0x400: the main hand only (a dagger in the off hand does not do); 0x1000000: the off hand.
+    auto mainHand = daggers;
+    mainHand.attributes[3] = 0x400;
+    CHECK(checkItems(mainHand, UnitState{}, wearing(kOffHandSlot, kDagger))->result == cr::EquippedItemClassMainHand);
+    auto offHand = daggers;
+    offHand.attributes[3] = 0x1000000;
+    CHECK(checkItems(offHand, UnitState{}, wearing(kMainHandSlot, kDagger))->result == cr::EquippedItemClassOffHand);
+    CHECK_FALSE(checkItems(offHand, UnitState{}, wearing(kOffHandSlot, kDagger)));
+
+    // A ranged spell (Attributes 0x2) looks in the ranged slot.
+    auto shoot = needsWeapon(1u << kBow);
+    shoot.attributes[0] = 0x2;
+    CHECK_FALSE(checkItems(shoot, UnitState{}, wearing(kRangedSlot, kBow)));
+    CHECK(checkItems(shoot, UnitState{}, wearing(kMainHandSlot, kBow)));
+
+    // Disarmed: the main hand holds nothing.
+    UnitState disarmed;
+    disarmed.flags = 0x200000;
+    CHECK(checkItems(daggers, disarmed, wearing(kMainHandSlot, kDagger)));
+
+    // Nothing to wear for a spell on an item, or without a class or mask.
+    auto onItem = daggers;
+    onItem.targets = 0x10;
+    CHECK_FALSE(checkItems(onItem, UnitState{}, CarriedItems{}));
+    CHECK_FALSE(checkItems(SpellInfo{}, UnitState{}, CarriedItems{}));
+}

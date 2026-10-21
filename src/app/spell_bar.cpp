@@ -113,7 +113,22 @@ std::optional<std::size_t> slotOfKey(std::uint32_t key) {
 
 } // namespace
 
-SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs) : m_book(db, fs) {
+namespace {
+
+template <typename Schema> const db::DbcStore<Schema>* optionalTable(const db::Database& db) {
+    const auto table = db.table<Schema>();
+    if (table) return &table->get();
+    log::warn("spellbar: {}", table.error());
+    return nullptr;
+}
+
+} // namespace
+
+SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs)
+    : m_book(db, fs), m_items(optionalTable<db::schema::Item>(db)),
+      m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
+      m_subClassMasks(optionalTable<db::schema::ItemSubClassMask>(db)),
+      m_classes(optionalTable<db::schema::ChrClasses>(db)) {
     if (const auto forms = db.table<db::schema::SpellShapeshiftForm>())
         m_forms = &forms->get();
     else
@@ -191,6 +206,36 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
             consider(it->second.start, it->second.duration);
     }
     return {left, whole};
+}
+
+// orig: 0x00808200's cases. 0x1D..0x1F name the item kind: ItemSubClassMask.dbc's row for exactly that class and
+// mask, else the first ItemSubClass.dbc row of the class whose subclass bit is in the mask (0x007FEA30; its
+// DisplayName). 0x64/0x83 name the item, from the item cache - which we have no queries for yet (T-0189), so a
+// reagent says the client's own generic text, as it does while the name is not cached.
+std::string SpellBar::itemRefusal(const ItemRefusal& r) const {
+    namespace cr = net::cast_result;
+    const auto withName = [&](std::string_view name) {
+        std::string text = m_book.castError(r.result);
+        if (const auto at = text.find("%s"); at != std::string::npos) text.replace(at, 2, name);
+        return text;
+    };
+    if (r.result == cr::Reagents) return m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC");
+    if (r.result != cr::EquippedItemClass && r.result != cr::EquippedItemClassMainHand &&
+        r.result != cr::EquippedItemClassOffHand)
+        return withName({});
+    constexpr std::uint32_t kMaskClass = 0, kMaskMask = 4, kMaskName = 8;            // ItemSubClassMask.dbc
+    constexpr std::uint32_t kSubClassClass = 0, kSubClassId = 4, kSubClassName = 40; // ItemSubClass.dbc
+    if (m_subClassMasks)
+        for (const auto row : *m_subClassMasks)
+            if (row.getUInt32(kMaskClass) == r.arg1 && row.getUInt32(kMaskMask) == r.arg2)
+                return withName(row.getLocString(kMaskName));
+    if (m_subClasses)
+        for (const auto row : *m_subClasses) {
+            const auto bit = row.getUInt32(kSubClassId);
+            if (row.getUInt32(kSubClassClass) == r.arg1 && bit < 32 && (r.arg2 & (1u << bit)) != 0)
+                return withName(row.getLocString(kSubClassName));
+        }
+    return withName({});
 }
 
 std::string SpellBar::refusal(std::uint8_t result, const SpellInfo& spell) const {
@@ -278,6 +323,14 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     if (to && !to->self)
         if (const auto r = checkRange(*info, me, *to)) return error(refusal(*r, *info), now);
     if (const auto r = checkCast(*info, me)) return error(refusal(*r, *info), now);
+    {
+        auto items = carriedItems(session.objects(), session.playerGuid(), m_items);
+        const auto* self = session.objects().find(session.playerGuid());
+        const auto cls = self ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : 0;
+        if (const auto row = m_classes && cls ? m_classes->find(cls) : std::nullopt)
+            items.playerFamily = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
+        if (const auto r = checkItems(*info, me, items)) return error(itemRefusal(*r), now);
+    }
     if (info->target != SpellTarget::None && !to)
         return error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);
 

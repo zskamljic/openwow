@@ -116,6 +116,8 @@ private:
     void error(std::string text, std::uint32_t now);
     // The client's message for a refusal of `spell`.
     std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
+    // The message for an item refusal, with what it names (the client's formatter 0x00808200).
+    std::string itemRefusal(const ItemRefusal& refusal) const;
     // We and the target as the rules see us; the aura lists live in m_selfAuras/m_targetAuras.
     UnitState self(const client::Session& session, const world::PlayerController* player);
     std::optional<CastTarget> castTarget(const client::Session& session, const Target& target);
@@ -138,6 +140,11 @@ private:
     std::optional<std::uint32_t> m_macroPressed; // a macro slot's macro id, for takeMacro()
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
+    // For the item checks and their messages (checkItems, itemRefusal).
+    const db::DbcStore<db::schema::Item>* m_items = nullptr;
+    const db::DbcStore<db::schema::ItemSubClass>* m_subClasses = nullptr;
+    const db::DbcStore<db::schema::ItemSubClassMask>* m_subClassMasks = nullptr;
+    const db::DbcStore<db::schema::ChrClasses>* m_classes = nullptr;
     int m_page = 1, m_bonusOffset = 0;
     // ActionButton_UpdateUsable and the range dot: per slot, from the last update().
     struct SlotState {

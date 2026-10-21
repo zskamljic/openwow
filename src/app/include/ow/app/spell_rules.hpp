@@ -9,6 +9,8 @@
 // what is left out.
 
 #include "ow/app/spellbook.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
 
 #include <glm/vec3.hpp>
 
@@ -17,9 +19,15 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace ow::object {
 class Object;
+}
+
+namespace ow::object {
+class ObjectManager;
 }
 
 namespace ow::app {
@@ -33,6 +41,7 @@ struct UnitState {
     std::int32_t baseMana = 0, baseHealth = 0;
     std::uint32_t level = 0;
     std::uint32_t flags = 0;        // UNIT_FIELD_FLAGS
+    std::uint32_t flags2 = 0;       // UNIT_FIELD_FLAGS_2
     std::uint32_t dynamicFlags = 0; // UNIT_DYNAMIC_FLAGS
     std::uint32_t auraState = 0;    // UNIT_FIELD_AURASTATE: bit n-1 is aura state n
     std::uint8_t form = 0;          // UNIT_FIELD_BYTES_2 byte 3: the shapeshift form, 0 for none
@@ -87,6 +96,40 @@ struct AutoActions {
     bool unshift = true;  // autoUnshift (0x0071B130): NOT_SHAPESHIFT, not on a taxi
 };
 std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& caster, const AutoActions& autos = {});
+
+// What the player carries and wears, as the item checks see it (built from our own item objects).
+inline constexpr std::size_t kEquipmentSlots = 23; // 0..18 worn, 19..22 the bags (the client's slot loop bound)
+inline constexpr std::size_t kMainHandSlot = 15, kOffHandSlot = 16, kRangedSlot = 17;
+struct CarriedItems {
+    struct Worn {
+        std::int32_t itemClass = 0;
+        std::uint32_t subClass = 0;
+        bool broken = false; // durability 0 out of a maximum above 0: it counts as not worn
+    };
+    std::array<std::optional<Worn>, kEquipmentSlots> worn;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> bags; // item entry, how many (backpack and bags together)
+    std::array<std::uint32_t, 3> noReagentCost{};              // PLAYER_NO_REAGENT_COST_1..3: family flags
+    std::uint32_t playerFamily = 0;                            // our class's SpellFamilyName
+    [[nodiscard]] std::uint32_t count(std::uint32_t entry) const;
+};
+// Why the item checks refuse, with what the message names: an item id (reagents, totems) or the item class and
+// subclass mask (an equipped weapon or armour).
+struct ItemRefusal {
+    std::uint8_t result = 0;
+    std::uint32_t arg1 = 0, arg2 = 0;
+};
+// The totems, reagents and equipped item a spell needs, in the client's order: totems (0x83 TOTEMS), reagents (0x64
+// REAGENTS, skipped in an arena's preparation for AttributesEx5 0x2 spells and for the family flags our
+// PLAYER_NO_REAGENT_COST covers), then the equipped item (0x1D EQUIPPED_ITEM_CLASS, 0x1E _MAINHAND, 0x1F _OFFHAND).
+// orig: 0x008091D0 and 0x008093D0. Not done: totem categories and ammo (both need the item query, T-0189), and the
+// extra reagent a spell needs when that reagent is also the item casting it.
+std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items);
+
+// What `self` carries and wears, read from our own objects: PLAYER_FIELD_INV_SLOT_HEAD's 23 guids (worn, then the
+// bags), each bag's CONTAINER_FIELD_SLOT_1.., the backpack's PLAYER_FIELD_PACK_SLOT_1..16, every item's entry and
+// stack count; Item.dbc gives a worn item's class and subclass. `playerFamily` is the caller's (ChrClasses).
+CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
+                          const db::DbcStore<db::schema::Item>* itemTable);
 
 // Whether `target` is a kind of unit `spell` takes. orig: the target half of 0x00809610.
 bool targetFits(const SpellInfo& spell, const CastTarget& target);

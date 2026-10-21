@@ -140,8 +140,38 @@ None of these paths checks facing; `UNIT_NOT_INFRONT` comes from the server. The
 by hand long before casting, so the facing packet is always first. Our scripted `--cast-every` turns
 the character and now casts a frame later, after `MSG_MOVE_SET_FACING` went out.
 
-## Not done yet (T-0151 follow-ups)
+## What it needs carried or worn (T-0165)
 
-Reagents/totems/equipped items, the targeting cursor, pets, spell mods, runes, SpellShapeshiftForm's
-flags, the item/macro action slots, action bar pages, the pet bar, CMSG_CAST_SPELL's missile-trajectory
-form.
+`0x008091D0`, in this order:
+- **Totems** (Spell.dbc Totem[2], item ids): each must be carried (bags or backpack), not used up - else 0x83
+  `TOTEMS` ("Requires %s").
+- **Totem categories** (TotemCategory[2]): any carried item of that category - else 0x82. *Not done*: an item's
+  category comes from the item query (T-0189).
+- **Reagents** (Reagent[8], ReagentCount[8]): enough of each carried - else 0x64 `REAGENTS`. Waived by `0x00800D60`
+  in an arena's preparation (UNIT_FLAG_PREPARATION 0x20) for AttributesEx5 0x2 spells, and when our
+  PLAYER_NO_REAGENT_COST_1..3 flags meet the spell's SpellFamilyFlags for a spell of our class's family
+  (ChrClasses.SpellClassSet). *Not done*: one more is needed when the reagent is also the item casting the spell
+  (its ItemStats spells, T-0189).
+
+`0x008093D0`: the **equipped item**, skipped for a spell on an item (Targets 0x10) or without EquippedItemClass /
+SubClassMask. The slots looked at: the main hand for AttributesEx3 0x400, the off hand for 0x1000000, the ranged slot
+for Attributes 0x2 (ranged), else any of the 23. `0x006DE230` skips a disarmed hand (UNIT_FLAG_DISARMED for the main
+hand, UNIT_FLAG2 0x80 the off hand, 0x400 ranged) and a broken item (durability 0 of a maximum above 0), then wants
+the item's class and its subclass bit in the mask. Else 0x1E (main hand), 0x1F (off hand) or 0x1D - "Must have a %s
+equipped", the name from ItemSubClassMask.dbc (that class and mask exactly) or else the first ItemSubClass.dbc row of
+the class whose bit is in the mask (DisplayName; `0x007FEA30`). *Not done*: ammo for a ranged weapon (0x34, its
+AmmoType from the item query).
+
+A reagent's or totem's message names the item from the item cache; the client queries an uncached one and shows
+the message when the name arrives. Without item queries we say `ERR_SPELL_FAILED_REAGENTS_GENERIC` ("Missing
+reagent").
+
+Ours: `checkItems` and `carriedItems` (spell_rules.hpp), `SpellBar::itemRefusal`. Verified live: Owmage, taught
+Teleport: Stormwind, is refused "Missing reagent" without a rune and sends no CMSG_CAST_SPELL; Owbot's Sinister
+Strike (a dagger) passes with its dagger worn.
+
+## Not done yet
+
+The targeting cursor (0x0080C790 / 0x0080BC80 pending target), pets, SPELLMOD_COST/RANGE (talents), runes,
+SpellShapeshiftForm's flags (0x400/0x100), a ranged weapon's RangedModRange, the moving leeway's 0x00716FA0
+condition, CMSG_CAST_SPELL's missile-trajectory form (flag 2), and the item-query parts above: T-0200.

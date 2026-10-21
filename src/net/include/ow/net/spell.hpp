@@ -107,6 +107,9 @@ inline constexpr std::uint8_t BadTargets = 0x0C;
 inline constexpr std::uint8_t CasterAuraState = 0x16;
 inline constexpr std::uint8_t CasterDead = 0x17;
 inline constexpr std::uint8_t Confused = 0x1A;
+inline constexpr std::uint8_t EquippedItemClass = 0x1D;
+inline constexpr std::uint8_t EquippedItemClassMainHand = 0x1E;
+inline constexpr std::uint8_t EquippedItemClassOffHand = 0x1F;
 inline constexpr std::uint8_t Fleeing = 0x22;
 inline constexpr std::uint8_t Moving = 0x33;
 inline constexpr std::uint8_t NotMounted = 0x40;
@@ -118,11 +121,13 @@ inline constexpr std::uint8_t OnlyShapeshift = 0x5E;
 inline constexpr std::uint8_t OnlyStealthed = 0x5F;
 inline constexpr std::uint8_t OutOfRange = 0x61;
 inline constexpr std::uint8_t Pacified = 0x62;
+inline constexpr std::uint8_t Reagents = 0x64;
 inline constexpr std::uint8_t Silenced = 0x68;
 inline constexpr std::uint8_t SpellInProgress = 0x69;
 inline constexpr std::uint8_t Stunned = 0x6C;
 inline constexpr std::uint8_t TargetAuraState = 0x6F;
 inline constexpr std::uint8_t TooClose = 0x80;
+inline constexpr std::uint8_t Totems = 0x83;
 } // namespace cast_result
 
 // SMSG_SPELL_FAILURE and SMSG_SPELL_FAILED_OTHER: someone's cast was interrupted (orig:
