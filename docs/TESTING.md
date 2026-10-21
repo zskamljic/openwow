@@ -255,29 +255,32 @@ again attaches to it. A character that died (`pinfo <name>` says "Alive ?: No") 
 
 ### Bones: drown a character and revive it (T-0163)
 
-`LakeEverstill` starts on the bridge (see Swimming). A recipe that worked the first time (2026-10-21, Owtwo,
-level 3): jump off the bridge, sink, drown, release, then have the server spawn the bones while the client is
-online:
+What worked on 2026-10-21 (Owtwo, level 3), after several tries - each step is its own run, and the server saves
+the position at logout, so the next run starts where the last one ended:
 
 ```sh
-# off the bridge (--face 245), across it (--autorun --autojump), then to the bed and stay under:
-# the breath bar runs out after 60 s and the character dies ~10 s later
-build/debug/src/app/openwow --login owtest:owtest --char Owtwo \
-    --face 245 --autorun --autojump --autosink --release-after 90 --frames 1200 -v
-# the spirit is sitting at the body; the client is still in the world - revive it **online**:
-tools/server.sh cmd "revive Owtwo"
+tools/server.sh cmd "tele name Owtwo LakeEverstill"            # the Lakeshire bridge
+# 1. into the lake: off the bridge's side, over the rail (ends swimming at about (-9399, -2376))
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo --face 245 --autorun --autojump --autorun-delay 3 --frames 560
+# 2. drown and release: sink to the bed and stay (no --autorun, or the character swims off), the breath bar runs out
+#    after 60 s and the character dies ~10 s later; --release-after counts from the HUD, so leave it room
+build/debug/src/app/openwow --novsync --login owtest:owtest --char Owtwo --autosink --autorun-delay 2 \
+    --release-after 100 --frames 30000 -v           # --novsync: ~200 fps, so 30000 frames is ~2.5 minutes
+# 3. revive **while a client is online** (release first: bones are made from a corpse, and there is none before)
+build/debug/src/app/openwow --novsync --login owtest:owtest --char Owtwo --frames 6000 -v &
+sleep 15; tools/server.sh cmd "revive Owtwo"
 ```
 
-`revive` (AzerothCore's HandleReviveCommand) calls SpawnCorpseBones: a corpse with `CORPSE_FIELD_FLAGS 1`
-appears where the body died, and the client draws it as the race's skeleton - `-v` logs
-`corpse 0x0...: World\Generic\PassiveDoodads\DeathSkeletons\<Race><Gender>DeathSkeleton.mdx`
-(orig: CGCorpse_C_GetModelPath 0x00705670, fetch the model path from `CORPSE_FIELD_FLAGS & 1`). Reviving
-offline (owbot) does not do this: that path is OfflineResurrect, and the bones only appear at the next login.
+`revive` (AzerothCore's HandleReviveCommand) calls SpawnCorpseBones on the corpse, which stays where the body died,
+while the character comes back at the graveyard where its ghost was. An offline `revive` is OfflineResurrect: no
+bones until the next login (then the corpse turns into bones at login). Going back to the spot, `-v` logs
+`corpse 0x...: World\Generic\PassiveDoodads\DeathSkeletons\<Race><Gender>DeathSkeleton.mdx` per bones in range
+(orig: CGCorpse_C_GetModelPath 0x00705670).
 
-Two caveats: the bones live **60 minutes** (AzerothCore's `Corpse::IsExpired`), and the murlocs on the lake
-bed kill a level 3 on the way - script the way down, don't steer it by hand. As in Swimming, a covered window
-drops the frame rate without `--novsync`; underwater frames go by slowly, so any `--frames` that keeps the run
-alive past `--release-after` (1500 is plenty) works.
+Caveats: bones live **60 minutes** (AzerothCore's `Corpse::IsExpired`); the murlocs on the lake bed kill a level 3
+that swims around down there; a rock on the bed stops a straight swim, so check the death position in the `-v`
+status lines before planning the way back; and without `--novsync` a covered window drops to a few fps, which
+stretches every `--frames` count.
 
 ## Native headless client (owbot)
 

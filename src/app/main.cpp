@@ -165,7 +165,7 @@ public:
 private:
     float m_frameMs; // ms per frame; 0: the wall clock
     std::chrono::steady_clock::time_point m_start, m_last;
-    float m_pinned = 0.0f; // ms the synthetic clock has run for
+    float m_pinned = 0.0f; // seconds the synthetic clock has run for
 };
 
 // What happens in the world this frame: the server's part, then the player (or the free camera).

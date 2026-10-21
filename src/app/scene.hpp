@@ -52,9 +52,6 @@ public:
     // Draws our own unit as a spirit (translucent, World::setUnitGhost). Remembered, so the renderer
     // is only touched when the state changes.
     void setGhostLook(bool ghost);
-    // The default preview placement happens in load(), when the tile under the unit may not have
-    // arrived yet; updatePreview() finishes the job from here. `pending`: snap needed.
-    void settlePreviewUnit();
     // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);
     // {0, 0} when it has none. Read once, at load().
     std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
@@ -67,6 +64,9 @@ public:
     void updatePreview(const glm::dvec3& cameraPosition);
 
 private:
+    // The default preview placement happens in load(), when the tile under the unit may not have
+    // arrived yet; updatePreview() finishes the job: it snaps the unit to the ground once the tile is in.
+    void settlePreviewUnit();
     gx::Renderer& m_renderer;
     const vfs::FileSystem& m_fs;
     const db::Database& m_db;

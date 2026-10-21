@@ -99,7 +99,8 @@ private:
     bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
-    // Declaration order matters: the catalog is outlived by m_spells, which holds a reference.
+    // Declaration order matters: m_spells holds a reference to the catalog, so the catalog comes first
+    // (and is destroyed last).
     DbVisualCatalog m_catalog;
     LookResolver m_looks;
     SpellVisuals m_spells;
