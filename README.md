@@ -26,6 +26,18 @@ export OPENWOW_CLIENT_DIR=/path/to/wow-3.3.5a
 ./build/debug/src/tools/owtool/owtool mpq ls 'DBFilesClient\*.dbc'
 ```
 
+## Task board
+
+Work is tracked in a local, untracked `.agentwork/` directory. To view it as a live web page:
+
+```sh
+.agentwork/bin/board.sh          # or: .agentwork/bin/board.sh <port>   (default 8765)
+# then open http://127.0.0.1:8765/board.html
+```
+
+The page reads `BOARD.md`, `claims/` and `log/` in the browser and polls them, so it never needs
+regenerating. The server binds to `127.0.0.1` only; stop it with Ctrl+C.
+
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): engine design, module map, dependencies
