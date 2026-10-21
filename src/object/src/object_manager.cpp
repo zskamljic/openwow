@@ -85,11 +85,22 @@ void Object::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {
     if (move.facingAngle) m_orientation = *move.facingAngle;
 }
 
+namespace {
+
+// Milliseconds from `then` to `now` on the client clock, 0 when `now` is earlier (a caller with a stale clock):
+// read as signed, so a time just before `then` does not wrap to ~49 days, and the clock's own wrap still works.
+std::uint32_t elapsedSince(std::uint32_t now, std::uint32_t then) {
+    const auto d = static_cast<std::int32_t>(now - then);
+    return d > 0 ? static_cast<std::uint32_t>(d) : 0;
+}
+
+} // namespace
+
 Object::Estimate Object::estimate(std::uint32_t now) const {
     using namespace net::movement_flag;
     Estimate e{m_position, m_orientation};
     if (m_spline) {
-        const auto at = net::evaluatePath(*m_spline, now - m_splineStart);
+        const auto at = net::evaluatePath(*m_spline, elapsedSince(now, m_splineStart));
         e.position = at.position;
         e.moving = !at.finished;
         e.walking = !(m_spline->flags & net::spline_flag::Flying) && m_spline->duration > 0 &&
@@ -109,7 +120,7 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
     }
     if (!m_movement) return e;
     const auto flags = m_movement->flags;
-    const float dt = static_cast<float>(std::min(now - m_movementTime, kMaxExtrapolationMs)) / 1000.0f;
+    const float dt = static_cast<float>(std::min(elapsedSince(now, m_movementTime), kMaxExtrapolationMs)) / 1000.0f;
     if (flags & TurnMask) e.orientation += ((flags & TurnLeft) ? 1.0f : -1.0f) * m_speeds.turnRate * dt;
     if (!(flags & MoveMask) || (flags & Root)) return e;
     // Direction relative to the facing: forward +x, strafe left +y (as the player controller).

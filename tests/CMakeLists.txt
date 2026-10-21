@@ -42,6 +42,7 @@ add_executable(ow_tests
     movement_sender_test.cpp
     movement_test.cpp
     net_test.cpp
+    object_test.cpp
     particles_test.cpp
     player_test.cpp
     strings_test.cpp
