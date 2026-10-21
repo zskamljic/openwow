@@ -119,6 +119,22 @@ so 1 accepts, 0 declines.
 `--release-after S` is the R key's stand-in for unattended runs, next to `--attack-after`; the
 client's own button lives on the unit frame (T-0114).
 
+## Bones (T-0163)
+
+The server turns a corpse into **bones** when its owner comes back some other way (a spirit healer, a
+`revive`, dying again) or after 3 days: the same CORPSE object with `CORPSE_FIELD_FLAGS` bit 1 set and
+the items cleared (AzerothCore `Map::ConvertCorpseToBones`; bones last an hour). The client draws no body
+for them: `CGCorpse_C_GetModelPath` @ `0x00705670` (CGCorpse_C_BuildModel's model path) loads
+`World\Generic\PassiveDoodads\DeathSkeletons\<Race><Gender>DeathSkeleton.mdx`, the race being
+ChrRaces' clientFileString for `CORPSE_FIELD_BYTES_1` byte 1 (`Human`, `Scourge`, ...) and the gender
+`Male`/`Female` from byte 2 (the table at `0x00AD6628`). The model brings its own texture
+(`DEATHSKELETONSKIN.BLP`). Ours: `LookResolver::bonesModel`, drawn as a `Look::Kind::Model`.
+
+Verified live (2026-10-21): Owtwo drowned in Lake Everstill, released, and `revive Owtwo` from the
+console **while it was online** (an offline revive does not make bones until the next login) left
+bones at the lake bed; swimming back there, `-v` logs `corpse 0xf101...: ...\HumanMaleDeathSkeleton.mdx` and the
+skeleton lies on the bed.
+
 ## Not done
 
 - **Reclaiming the corpse** (`CMSG_ALTER_APPEARANCE`, 0x426) needs the corpse loot window (T-0116).

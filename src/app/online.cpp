@@ -196,6 +196,7 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                 if (shown.look.kind != Look::Kind::None) {
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
                         shown.unit = world.addUnit(*resolved);
+                        if (isCorpse) log::debug("corpse {:#x}: {}", o.guid(), resolved->model);
                         shown.lookScale = resolved->scale;
                         // Which attack animations this model can swing with (World, T-0078 will
                         // make this depend on the weapon instead).

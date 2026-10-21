@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 
 namespace ow::db {
@@ -24,16 +25,16 @@ namespace ow::app {
 
 struct Look {
     enum class Kind : std::uint8_t {
-        None,       // nothing to draw (no display id yet, a transport, a WMO)
-        Character,  // a player in its own form: race, customisation and what it wears
-        Creature,   // CreatureDisplayInfo id (also players shapeshifted or morphed)
-        GameObject, // an M2 from GameObjectDisplayInfo
+        None,      // nothing to draw (no display id yet, a transport, a WMO)
+        Character, // a player in its own form: race, customisation and what it wears
+        Creature,  // CreatureDisplayInfo id (also players shapeshifted or morphed)
+        Model,     // an M2 with its own textures: a gameobject (GameObjectDisplayInfo) or bones
     };
     Kind kind = Kind::None;
     world::CharacterAppearance character; // Character
     world::Equipment equipment;           // Character
-    std::uint32_t displayId = 0;          // Creature, GameObject
-    std::string model;                    // GameObject
+    std::uint32_t displayId = 0;          // Creature, a gameobject's Model
+    std::string model;                    // Model
 
     bool operator==(const Look&) const = default;
 };
@@ -55,6 +56,10 @@ public:
     // does not hang on a corpse (CGCorpse_C_BuildModel, 0x00705B20).
     static world::Equipment corpseEquipment(const object::Object& o);
 
+    // The skeleton the client draws for bones of this race and gender (CORPSE_FIELD_BYTES_1 bytes 1, 2);
+    // nullopt for a race ChrRaces.dbc does not have.
+    std::optional<std::string> bonesModel(std::uint8_t race, std::uint8_t gender) const;
+
     // The model, textures and geosets to draw for a look (not for Kind::None).
     static std::expected<world::CharacterLook, std::string> resolve(const Look& look,
                                                                     const world::CharacterLibrary& library);
@@ -64,6 +69,7 @@ private:
     const db::DbcStore<db::schema::GameObjectDisplayInfo>* m_gameObjectDisplays = nullptr;
     const db::DbcStore<db::schema::CreatureDisplayInfo>* m_creatureDisplays = nullptr;
     const db::DbcStore<db::schema::CreatureModelData>* m_creatureModels = nullptr;
+    const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;
 };
 
 } // namespace ow::app

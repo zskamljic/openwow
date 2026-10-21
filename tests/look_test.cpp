@@ -2,6 +2,7 @@
 
 #include "ow/app/look.hpp"
 #include "ow/db/database.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/object/unit.hpp"
@@ -74,7 +75,7 @@ TEST_CASE("look: a corpse is its owner's model, lying where they fell") {
     const auto look = looks.of(corpse);
     CHECK(look.kind == Look::Kind::Creature);
     CHECK(look.displayId == 49);
-    // Bones (CORPSE_FIELD_FLAGS 1) have no body (T-0163).
+    // Bones (CORPSE_FIELD_FLAGS 1) have no body; without ChrRaces.dbc there is no skeleton either.
     corpse.applyValues({{uf::CORPSE_FIELD_FLAGS, 0x1}});
     CHECK(looks.of(corpse).kind == Look::Kind::None);
 }
@@ -117,6 +118,18 @@ TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * d
     // A display whose model is not a character model stays a creature (856: a wolf).
     corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 856}, {uf::CORPSE_FIELD_FLAGS, 0}});
     CHECK(looks.of(corpse).kind == Look::Kind::Creature);
+    // Bones: the race's skeleton (0x00705670), a model that exists for every playable race and gender.
+    corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 49}, {uf::CORPSE_FIELD_FLAGS, 0x1}});
+    const auto bones = looks.of(corpse);
+    REQUIRE(bones.kind == Look::Kind::Model);
+    CHECK(bones.model == "World\\Generic\\PassiveDoodads\\DeathSkeletons\\HumanMaleDeathSkeleton.mdx");
+    for (std::uint8_t race : {1, 2, 3, 4, 5, 6, 7, 8, 10, 11})
+        for (std::uint8_t gender : {0, 1}) {
+            const auto model = looks.bonesModel(race, gender);
+            REQUIRE(model);
+            CHECK_MESSAGE(fs.exists(ow::formats::m2Path(*model)), *model);
+        }
+    CHECK_FALSE(looks.bonesModel(200, 0));
 }
 
 TEST_CASE("look: every values update bumps the object's version") {

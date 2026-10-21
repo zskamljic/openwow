@@ -6,6 +6,8 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 
+#include <format>
+
 namespace ow::app {
 
 namespace {
@@ -36,7 +38,8 @@ LookResolver::LookResolver(const db::Database& db)
     : m_items(tableOrNull<db::schema::Item>(db)),
       m_gameObjectDisplays(tableOrNull<db::schema::GameObjectDisplayInfo>(db)),
       m_creatureDisplays(tableOrNull<db::schema::CreatureDisplayInfo>(db)),
-      m_creatureModels(tableOrNull<db::schema::CreatureModelData>(db)) {}
+      m_creatureModels(tableOrNull<db::schema::CreatureModelData>(db)), m_races(tableOrNull<db::schema::ChrRaces>(db)) {
+}
 
 world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
     world::Equipment equipment;
@@ -98,7 +101,7 @@ Look LookResolver::of(const object::Object& o) const {
         if (!row) return look;
         std::string model(row->getString(db::schema::GameObjectDisplayInfo::kModel));
         if (model.empty() || core::iendsWith(model, ".wmo")) return look; // WMO gameobjects: only transports seen
-        look.kind = Look::Kind::GameObject;
+        look.kind = Look::Kind::Model;
         look.displayId = display;
         look.model = std::move(model);
         return look;
@@ -109,8 +112,14 @@ Look LookResolver::of(const object::Object& o) const {
         // character model (CreatureModelData flag 4), the client dresses it as the character was:
         // race, gender and skin from CORPSE_FIELD_BYTES_1 bytes 1..3, face, hair style, hair colour and
         // facial hair from CORPSE_FIELD_BYTES_2, and the gear in CORPSE_FIELD_ITEM. A display of any
-        // other model is drawn as a creature. Bones (flag 1) skip both; their model is T-0163.
-        if ((o.u32(uf::CORPSE_FIELD_FLAGS) & kCorpseBones) != 0) return look;
+        // other model is drawn as a creature. Bones (flag 1) are neither: see bonesModel().
+        if ((o.u32(uf::CORPSE_FIELD_FLAGS) & kCorpseBones) != 0) {
+            if (auto model = bonesModel(o.byte(uf::CORPSE_FIELD_BYTES_1, 1), o.byte(uf::CORPSE_FIELD_BYTES_1, 2))) {
+                look.kind = Look::Kind::Model;
+                look.model = std::move(*model);
+            }
+            return look;
+        }
         const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
         if (display == 0) return look;
         const auto info = m_creatureDisplays ? m_creatureDisplays->find(display) : std::nullopt;
@@ -134,12 +143,24 @@ Look LookResolver::of(const object::Object& o) const {
     }
 }
 
+// orig: CGCorpse_C_GetModelPath @ 0x00705670. Bones are a skeleton lying on the ground, one model per race
+// and gender: ChrRaces' clientFileString ("Human", "Scourge", ...) and "Male"/"Female" (the table at
+// 0x00AD6628) in World\Generic\PassiveDoodads\DeathSkeletons\. A race ChrRaces lacks gets nothing.
+std::optional<std::string> LookResolver::bonesModel(std::uint8_t race, std::uint8_t gender) const {
+    const auto row = m_races ? m_races->find(race) : std::nullopt;
+    if (!row) return std::nullopt;
+    const auto name = row->getString(db::schema::ChrRaces::kClientFileString);
+    if (name.empty()) return std::nullopt;
+    return std::format("World\\Generic\\PassiveDoodads\\DeathSkeletons\\{}{}DeathSkeleton.mdx", name,
+                       gender == 0 ? "Male" : "Female");
+}
+
 std::expected<world::CharacterLook, std::string> LookResolver::resolve(const Look& look,
                                                                        const world::CharacterLibrary& library) {
     switch (look.kind) {
     case Look::Kind::Character: return library.character(look.character, look.equipment);
     case Look::Kind::Creature: return library.creature(look.displayId);
-    case Look::Kind::GameObject: { // its textures come with the model
+    case Look::Kind::Model: { // its textures come with the model
         world::CharacterLook model;
         model.model = look.model;
         return model;
