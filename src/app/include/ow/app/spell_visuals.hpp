@@ -11,10 +11,10 @@
 // camera shakes, the character procs (glows), area kits, missile arcs (SpellMissileMotion) and the
 // missile's start at the hand bones - the missile starts at the caster's chest height instead.
 
-#include <span>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>

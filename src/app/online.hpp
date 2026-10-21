@@ -98,9 +98,9 @@ private:
     bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
-    LookResolver m_looks;
-    // Member before m_spells, so the catalog outlives it.
+    // Declaration order matters: the catalog is outlived by m_spells, which holds a reference.
     DbVisualCatalog m_catalog;
+    LookResolver m_looks;
     SpellVisuals m_spells;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
 };

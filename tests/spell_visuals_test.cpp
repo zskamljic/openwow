@@ -8,9 +8,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <map>
 #include <ranges>
-#include <algorithm>
 #include <set>
 #include <string>
 #include <string_view>
@@ -57,8 +57,8 @@ public:
     std::vector<std::string> asked, added;
     std::vector<Attachment> attached;
     std::vector<std::uint32_t> removed;
-    std::map<std::uint32_t, glm::dvec3> chestOfUnit;   // by unit id
-    std::map<std::uint32_t, glm::dvec3> positionOf;    // setUnitTransform, latest per id
+    std::map<std::uint32_t, glm::dvec3> chestOfUnit; // by unit id
+    std::map<std::uint32_t, glm::dvec3> positionOf;  // setUnitTransform, latest per id
     std::uint32_t next = 0;
     std::uint32_t duration = 700; // unitAnimationDuration, what a kit's model reports
 
@@ -132,16 +132,15 @@ bool askedFor(const FakeModelHost& world, std::string_view model) {
 // How many standalone models were added (the world effect, the missile): a lifetime count, since
 // removal is separate.
 int addedCount(const FakeModelHost& world, std::string_view model) {
-    return static_cast<int>(std::ranges::count_if(world.added, [&](const std::string& m) {
-        return std::string_view(m) == model;
-    }));
+    return static_cast<int>(
+        std::ranges::count_if(world.added, [&](const std::string& m) { return std::string_view(m) == model; }));
 }
 
 // One update with these events; `casting` says who still has a cast running that frame.
 void step(SpellVisuals& visuals, ModelHost& world, std::vector<client::SpellEvent> events, std::uint32_t now,
           std::map<std::uint64_t, bool> casting = {}) {
-    visuals.update(events, world, [&](std::uint64_t guid) { return casting.contains(guid) && casting.at(guid); },
-                   kUnitOf, now);
+    visuals.update(
+        events, world, [&](std::uint64_t guid) { return casting.contains(guid) && casting.at(guid); }, kUnitOf, now);
 }
 
 // Every spell in these tests: the fireball shape - precast kit 5, cast kit 6, impact kit 7, a
@@ -199,8 +198,7 @@ TEST_CASE("spell visuals: ready() asks for every model of a kit, and a ready kit
 
     // Every model of the cast kit (both hands and the world effect) and the impact kit was asked;
     // the ask is what starts the read, so a model never asked never becomes ready.
-    for (const auto* model : {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"})
-        CHECK(askedFor(s.world, model));
+    for (const auto* model : {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"}) CHECK(askedFor(s.world, model));
     CHECK_EQ(s.world.placed(kCasterUnit, "FireHand.m2"), 2);
     CHECK_EQ(addedCount(s.world, "FlameBase.m2"), 1); // the world effect stands alone, at the chest
     CHECK_EQ(s.world.placed(kTargetUnit, "CombatWound.m2"), 1);
@@ -235,9 +233,9 @@ TEST_CASE("spell visuals: the precast waits for its models while the cast lasts,
     // The cast goes off: the precast is taken away (and only then the cast kit + impact run).
     s.world.ready = {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"};
     step(v, s.world, {goCast(kCaster, kTarget, 101)}, 400);
-    CHECK_EQ(s.world.removed.size(), 3); // the precast's three models
+    CHECK_EQ(s.world.removed.size(), 3);                     // the precast's three models
     CHECK_EQ(s.world.placed(kCasterUnit, "FireHand.m2"), 2); // the cast kit's, still there
-    CHECK_EQ(addedCount(s.world, "FlameBase.m2"), 2); // ...from the cast kit
+    CHECK_EQ(addedCount(s.world, "FlameBase.m2"), 2);        // ...from the cast kit
     CHECK_EQ(s.world.placed(kTargetUnit, "CombatWound.m2"), 1);
     CHECK(v.animationOf(kCaster, 500) == std::optional{std::pair{std::uint16_t{33}, false}});
 }
@@ -318,14 +316,14 @@ TEST_CASE("spell visuals: a missile flies from the caster's chest to the target'
 
     step(v, s.world, {goCast(kCaster, kTarget, 101)}, 0);
     REQUIRE_EQ(s.world.added.size(), 1ul);
-    const auto missile = s.world.next; // addModel returned it as the last id
+    const auto missile = s.world.next;                                    // addModel returned it as the last id
     CHECK_EQ(s.world.positionOf.at(missile), glm::dvec3(0.0, 0.0, 30.0)); // it starts at the chest
 
     v.update({}, s.world, {}, kUnitOf, 1000); // 1 s in: halfway
     CHECK(s.world.removed.empty());
     CHECK_EQ(s.world.positionOf.at(missile), glm::dvec3(0.0, 10.0, 30.0));
 
-    v.update({}, s.world, {}, kUnitOf, 2000); // 2 s: there it lands
+    v.update({}, s.world, {}, kUnitOf, 2000);                   // 2 s: there it lands
     CHECK_EQ(s.world.placed(kTargetUnit, "CombatWound.m2"), 1); // the impact plays where it lands
     CHECK(std::ranges::find(s.world.removed, missile) != s.world.removed.end());
     CHECK(v.activeEffects() == 1); // the impact kit's effect, whose 700 ms still runs
@@ -360,7 +358,7 @@ TEST_CASE("spell visuals: clear() forgets everything (a map change)") {
     auto v = s.make();
     step(v, s.world, {startCast(kCaster, 101, 1500)}, 0, {{kCaster, true}});
     REQUIRE_EQ(s.world.attached.size(), 2ul); // the two hands; the world effect stands alone
-    CHECK(v.activeEffects() == 0); // a held precast is not in the end-effects count
+    CHECK(v.activeEffects() == 0);            // a held precast is not in the end-effects count
     v.clear();
     // (clear() sends no removeUnit: after a map change the whole world is gone with it)
     // After the clear the cast comes back from scratch on the next Start.
