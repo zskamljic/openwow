@@ -1,6 +1,6 @@
 #include "spell_visuals.hpp"
 
-#include "ow/client/session.hpp"
+#include "ow/client/spells.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -47,7 +47,8 @@ glm::dvec3 centreOf(const world::UnitBounds& b) { return b.position + glm::dvec3
 
 } // namespace
 
-std::string SpellVisuals::effectModel(std::uint32_t effectNameId) const {
+// The catalog for real play: the DBC rows of Spell*, SpellVisual* as cached pointers.
+std::string DbVisualCatalog::effectModel(std::uint32_t effectNameId) const {
     if (effectNameId == 0) return {};
     const auto names = m_db.table<schema::SpellVisualEffectName>();
     if (!names) return {};
@@ -55,7 +56,7 @@ std::string SpellVisuals::effectModel(std::uint32_t effectNameId) const {
     return row ? std::string(row->getString(schema::SpellVisualEffectName::kFileName)) : std::string{};
 }
 
-const SpellVisuals::Visual* SpellVisuals::visual(std::uint32_t spellId) {
+const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     if (const auto it = m_visuals.find(spellId); it != m_visuals.end()) return it->second ? &*it->second : nullptr;
     auto& slot = m_visuals[spellId];
     const auto [spells, visuals] = [&] {
@@ -68,7 +69,7 @@ const SpellVisuals::Visual* SpellVisuals::visual(std::uint32_t spellId) {
     const auto row = visuals->find(spell->getUInt32(schema::Spell::kSpellVisual0));
     if (!row) return nullptr;
     using V = schema::SpellVisual;
-    Visual v;
+    SpellVisualData v;
     v.precastKit = row->getUInt32(V::kPrecastKit);
     v.castKit = row->getUInt32(V::kCastKit);
     v.impactKit = row->getUInt32(V::kImpactKit);
@@ -78,7 +79,7 @@ const SpellVisuals::Visual* SpellVisuals::visual(std::uint32_t spellId) {
     return &*slot;
 }
 
-const SpellVisuals::Kit* SpellVisuals::kit(std::uint32_t kitId) {
+const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
     if (kitId == 0) return nullptr;
     if (const auto it = m_kits.find(kitId); it != m_kits.end()) return it->second ? &*it->second : nullptr;
     auto& slot = m_kits[kitId];
@@ -86,7 +87,7 @@ const SpellVisuals::Kit* SpellVisuals::kit(std::uint32_t kitId) {
     if (!kits) return nullptr;
     const auto row = kits->get().find(kitId);
     if (!row) return nullptr;
-    Kit k;
+    SpellKitData k;
     if (const auto a = row->getUInt32(schema::SpellVisualKit::kAnimId); a != kNone && a != 0)
         k.animation = static_cast<std::uint16_t>(a);
     for (const auto& [field, attachment] : kKitAttachments)
@@ -97,27 +98,58 @@ const SpellVisuals::Kit* SpellVisuals::kit(std::uint32_t kitId) {
     return &*slot;
 }
 
-std::optional<glm::dvec3> SpellVisuals::chest(std::uint64_t guid, const world::World& world,
-                                              const UnitOf& unitOf) const {
-    const auto unit = unitOf(guid);
-    const auto bounds = unit ? world.unitBounds(unit) : std::nullopt;
-    if (!bounds) return std::nullopt;
-    return centreOf(*bounds);
+bool WorldModelHost::modelReady(const std::string& model) { return m_world.modelReady(model); }
+
+std::uint32_t WorldModelHost::addModel(const std::string& model) { return m_world.addModel(model); }
+
+std::uint32_t WorldModelHost::attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model) {
+    return m_world.attachModel(parent, attachmentId, model);
 }
 
-bool SpellVisuals::ready(const Kit& k, world::World& world) {
+void WorldModelHost::removeUnit(std::uint32_t id) { m_world.removeUnit(id); }
+
+void WorldModelHost::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) {
+    m_world.setUnitTransform(id, position, rotation);
+}
+
+std::uint32_t WorldModelHost::unitAnimationDuration(std::uint32_t id) const {
+    return m_world.unitAnimationDuration(id);
+}
+
+std::optional<glm::dvec3> WorldModelHost::chestOf(std::uint32_t unit) const {
+    const auto bounds = m_world.unitBounds(unit);
+    return bounds ? std::optional{centreOf(*bounds)} : std::nullopt;
+}
+
+// Each spell or kit goes to the catalog once; a miss is cached too (map nodes never move, so the
+// pointers kept in m_waiting stay valid).
+const SpellVisualData* SpellVisuals::visual(std::uint32_t spellId) {
+    if (const auto it = m_visuals.find(spellId); it != m_visuals.end()) return it->second;
+    const auto* v = m_catalog.visualOf(spellId);
+    m_visuals.emplace(spellId, v);
+    return v;
+}
+
+const SpellKitData* SpellVisuals::kit(std::uint32_t kitId) {
+    if (const auto it = m_kits.find(kitId); it != m_kits.end()) return it->second;
+    const auto* k = m_catalog.kitOf(kitId);
+    m_kits.emplace(kitId, k);
+    return k;
+}
+
+bool SpellVisuals::ready(const SpellKitData& k, ModelHost& world) {
     bool all = k.worldEffect.empty() || world.modelReady(k.worldEffect);
     for (const auto& [attachment, model] : k.effects) all = world.modelReady(model) && all; // asks for every one
     return all;
 }
 
-void SpellVisuals::warm(const Visual& v, world::World& world) {
+void SpellVisuals::warm(const SpellVisualData& v, ModelHost& world) {
     for (const auto kitId : {v.precastKit, v.castKit, v.impactKit})
         if (const auto* k = kit(kitId)) ready(*k, world);
     if (!v.missileModel.empty()) world.modelReady(v.missileModel);
 }
 
-void SpellVisuals::startKit(const Kit& k, std::uint64_t guid, world::World& world, const UnitOf& unitOf,
+void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost& world, const UnitOf& unitOf,
                             std::uint32_t now, bool held) {
     if (unitOf(guid) == 0) return;
     if (k.animation) m_animations[guid] = {*k.animation, held, held ? 0 : now + kOneShotAnimationMs};
@@ -129,18 +161,18 @@ void SpellVisuals::startKit(const Kit& k, std::uint64_t guid, world::World& worl
     if (held) std::ranges::copy(placed, std::back_inserter(m_precast[guid]));
 }
 
-bool SpellVisuals::launchMissile(const Visual& v, std::uint32_t spellId, std::uint64_t caster, std::uint64_t target,
-                                 world::World& world, const UnitOf& unitOf, std::uint32_t now) {
-    const auto from = chest(caster, world, unitOf);
+bool SpellVisuals::launchMissile(const SpellVisualData& v, std::uint32_t spellId, std::uint64_t caster,
+                                 std::uint64_t target, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
+    const auto from = chestOf(caster, world, unitOf);
     if (!from) return false;
     const auto id = world.addModel(v.missileModel);
     if (id == 0) return false;
-    world.setUnitTransform(id, *from, 0.0f);
+    world.setUnitTransform(id, *from, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
     m_missiles.push_back({id, spellId, target, *from, v.speed, now});
     return true;
 }
 
-std::vector<std::uint32_t> SpellVisuals::playKit(const Kit& k, std::uint64_t guid, world::World& world,
+std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uint64_t guid, ModelHost& world,
                                                  const UnitOf& unitOf, std::uint32_t now, bool held) {
     std::vector<std::uint32_t> placed;
     const auto unit = unitOf(guid);
@@ -160,16 +192,16 @@ std::vector<std::uint32_t> SpellVisuals::playKit(const Kit& k, std::uint64_t gui
         keep(id);
     }
     if (!k.worldEffect.empty()) {
-        if (const auto bounds = world.unitBounds(unit)) {
+        if (const auto centre = chestOf(guid, world, unitOf)) {
             const auto id = world.addModel(k.worldEffect);
-            if (id != 0) world.setUnitTransform(id, bounds->position, 0.0f);
+            if (id != 0) world.setUnitTransform(id, *centre, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
             keep(id);
         }
     }
     return placed;
 }
 
-void SpellVisuals::endPrecast(std::uint64_t caster, world::World& world) {
+void SpellVisuals::endPrecast(std::uint64_t caster, ModelHost& world) {
     std::erase_if(m_waiting, [&](const Waiting& w) { return w.held && w.guid == caster; });
     if (const auto it = m_precast.find(caster); it != m_precast.end()) {
         for (const auto id : it->second) world.removeUnit(id);
@@ -179,16 +211,23 @@ void SpellVisuals::endPrecast(std::uint64_t caster, world::World& world) {
         m_animations.erase(it);
 }
 
-void SpellVisuals::impact(std::uint32_t spellId, std::uint64_t target, world::World& world, const UnitOf& unitOf,
+void SpellVisuals::impact(std::uint32_t spellId, std::uint64_t target, ModelHost& world, const UnitOf& unitOf,
                           std::uint32_t now) {
     const auto* v = visual(spellId);
     if (!v) return;
     if (const auto* k = kit(v->impactKit)) startKit(*k, target, world, unitOf, now, false);
 }
 
-void SpellVisuals::update(const client::Session& session, world::World& world, const UnitOf& unitOf,
-                          std::uint32_t now) {
-    for (const auto& e : session.spellEvents()) {
+// The spell's start of the flight from the caster's chest to the target's; a missed model is 0 and
+// the impact plays at once. `chestOf` looks the caster's unit up for the start point.
+std::optional<glm::dvec3> SpellVisuals::chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) const {
+    const auto unit = unitOf(guid);
+    return unit ? world.chestOf(unit) : std::nullopt;
+}
+
+void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost& world, const CastingOf& casting,
+                          const UnitOf& unitOf, std::uint32_t now) {
+    for (const auto& e : events) {
         switch (e.kind) {
         case client::SpellEvent::Kind::Start: {
             if (e.castTime == 0) break; // an instant: its go follows in the same breath
@@ -227,7 +266,7 @@ void SpellVisuals::update(const client::Session& session, world::World& world, c
     // waits as long as its cast lasts; the others are dropped once they would show after the moment
     // they belong to. A missile that waits too long is skipped and the spell lands at once.
     std::erase_if(m_waiting, [&](const Waiting& w) {
-        if (w.held ? !session.spells().castOf(w.guid) : now - w.since > kMaxWaitMs) return true;
+        if (w.held ? !casting(w.guid) : now - w.since > kMaxWaitMs) return true;
         if (!ready(*w.kit, world)) return false;
         log::debug("spell visuals: a kit's models were read in {} ms", now - w.since);
         auto placed = playKit(*w.kit, w.guid, world, unitOf, now, w.held);
@@ -248,12 +287,12 @@ void SpellVisuals::update(const client::Session& session, world::World& world, c
     // A cast that is gone without a word (its caster went out of range): its precast goes too.
     for (auto it = m_precast.begin(); it != m_precast.end();) {
         const auto caster = (it++)->first;
-        if (!session.spells().castOf(caster)) endPrecast(caster, world);
+        if (!casting(caster)) endPrecast(caster, world);
     }
 
     // The missiles fly straight at their target's chest; a target that is gone takes its missile.
     std::erase_if(m_missiles, [&](Missile& m) {
-        const auto to = chest(m.target, world, unitOf);
+        const auto to = chestOf(m.target, world, unitOf);
         if (!to) {
             world.removeUnit(m.unit);
             return true;

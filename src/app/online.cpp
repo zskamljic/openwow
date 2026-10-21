@@ -286,9 +286,10 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.
     const auto me = session.playerGuid();
+    WorldModelHost host{*world};
     objects.spells().update(
-        session, *world, [&](std::uint64_t guid) { return guid == me ? scene.playerUnit() : objects.unitOf(guid); },
-        session.now());
+        session.spellEvents(), host, [&](std::uint64_t guid) { return session.spells().castOf(guid) != nullptr; },
+        [&](std::uint64_t guid) { return guid == me ? scene.playerUnit() : objects.unitOf(guid); }, session.now());
     if (const auto spell = objects.spells().animationOf(me, session.now()))
         player->setSpellAnimation(spell->first, spell->second);
     else

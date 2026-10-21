@@ -11,6 +11,7 @@
 // camera shakes, the character procs (glows), area kits, missile arcs (SpellMissileMotion) and the
 // missile's start at the hand bones - the missile starts at the caster's chest height instead.
 
+#include <span>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -19,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
 namespace ow::client {
@@ -34,16 +36,96 @@ class World;
 
 namespace ow::app {
 
+// What a spell looks like, as far as the player reads from the DBCs (Spell.dbc, SpellVisual.dbc).
+struct SpellVisualData {
+    std::uint32_t precastKit = 0, castKit = 0, impactKit = 0;
+    std::string missileModel; // empty: no missile, the impact plays at once
+    float speed = 0.0f;       // Spell.dbc's, yards per second (0: the impact plays at once too)
+};
+// SpellVisualKit.dbc: an animation and the models to hang on attachment points.
+struct SpellKitData {
+    std::optional<std::uint16_t> animation;
+    std::vector<std::pair<std::uint32_t, std::string>> effects; // attachment id, model
+    std::string worldEffect;
+};
+
+// The DBC lookups SpellVisuals runs them through: a narrow seam so tests can feed synthetic kits
+// (SpellVisuals keeps nothing itself, so a kit pointer given here must stay valid, orderly: the
+// concrete DbVisualCatalog keeps stable pointers by caching each row in its map).
+class VisualCatalog {
+public:
+    virtual ~VisualCatalog() = default;
+    virtual const SpellVisualData* visualOf(std::uint32_t spellId) = 0; // null: that spell has none
+    virtual const SpellKitData* kitOf(std::uint32_t kitId) = 0;         // null: none (or the id is 0)
+};
+
+// The pieces of world::World that the spell visuals touch, as an interface so the wait-for-models
+// paths can be tested without a GPU. `chestOf` is the unit's centre (world::UnitBounds' middle);
+// ready() must call modelReady even for models it asked before (it is the ask that starts the read).
+class ModelHost {
+public:
+    virtual ~ModelHost() = default;
+    virtual bool modelReady(const std::string& model) = 0;
+    // Standalone instances (missiles, a world effect) and things hung on a unit's attachment point.
+    // Both return 0 when the model cannot be placed; removing it is removeUnit.
+    virtual std::uint32_t addModel(const std::string& model) = 0;
+    virtual std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model) = 0;
+    virtual void removeUnit(std::uint32_t id) = 0;
+    // Full rotation (a missile: its facing and pitch).
+    virtual void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) = 0;
+    // ms of the unit's current sequence (0 if unknown).
+    virtual std::uint32_t unitAnimationDuration(std::uint32_t id) const = 0;
+    virtual std::optional<glm::dvec3> chestOf(std::uint32_t unit) const = 0;
+};
+
+// The real catalog: SpellVisual.dbc and friends, cached by id (the cache also holds misses, so a
+// row looked up and absent stays absent).
+class DbVisualCatalog : public VisualCatalog {
+public:
+    explicit DbVisualCatalog(const db::Database& db) : m_db(db) {}
+
+    const SpellVisualData* visualOf(std::uint32_t spellId) override;
+    const SpellKitData* kitOf(std::uint32_t kitId) override;
+
+private:
+    std::string effectModel(std::uint32_t effectNameId) const;
+
+    const db::Database& m_db;
+    std::unordered_map<std::uint32_t, std::optional<SpellVisualData>> m_visuals; // by spell id
+    std::unordered_map<std::uint32_t, std::optional<SpellKitData>> m_kits;
+};
+
+// The real host: forwards to the world::World the game already has.
+class WorldModelHost final : public ModelHost {
+public:
+    explicit WorldModelHost(world::World& world) : m_world(world) {}
+
+    bool modelReady(const std::string& model) override;
+    std::uint32_t addModel(const std::string& model) override;
+    std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model) override;
+    void removeUnit(std::uint32_t id) override;
+    void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) override;
+    std::uint32_t unitAnimationDuration(std::uint32_t id) const override;
+    std::optional<glm::dvec3> chestOf(std::uint32_t unit) const override;
+
+private:
+    world::World& m_world;
+};
+
 class SpellVisuals {
 public:
-    explicit SpellVisuals(const db::Database& db) : m_db(db) {}
+    explicit SpellVisuals(VisualCatalog& catalog) : m_catalog(catalog) {}
 
     // The world unit drawing a guid (0 for none): the presenter's, or our own player's.
     using UnitOf = std::function<std::uint32_t(std::uint64_t guid)>;
+    // Whether a unit's cast is still running (session.spells().castOf(guid) != null).
+    using CastingOf = std::function<bool(std::uint64_t guid)>;
 
     // Once per frame after the units were placed: starts the kits of this frame's spell events,
-    // moves the missiles, and ends what has run its course.
-    void update(const client::Session& session, world::World& world, const UnitOf& unitOf, std::uint32_t now);
+    // moves the missiles, and ends what has run its course. `casting` says which casts are still
+    // running (the session's castOf()); a precast waits while it does.
+    void update(std::span<const client::SpellEvent> events, ModelHost& world, const CastingOf& casting,
+                const UnitOf& unitOf, std::uint32_t now);
     // The animation a spell has `guid` play now, and whether it loops; nullopt when none does.
     std::optional<std::pair<std::uint16_t, bool>> animationOf(std::uint64_t guid, std::uint32_t now) const;
     // The world was recreated (a map change): every unit id is gone, nothing to remove.
@@ -52,46 +134,34 @@ public:
     std::size_t activeEffects() const { return m_effects.size() + m_missiles.size(); }
 
 private:
-    // SpellVisual.dbc, as far as it is used here.
-    struct Visual {
-        std::uint32_t precastKit = 0, castKit = 0, impactKit = 0;
-        std::string missileModel; // empty: no missile, the impact plays at once
-        float speed = 0.0f;       // Spell.dbc's, yards per second (0: the impact plays at once too)
-    };
-    // SpellVisualKit.dbc: an animation and the models to hang on attachment points.
-    struct Kit {
-        std::optional<std::uint16_t> animation;
-        std::vector<std::pair<std::uint32_t, std::string>> effects; // attachment id, model
-        std::string worldEffect;
-    };
-    const Visual* visual(std::uint32_t spellId);
-    const Kit* kit(std::uint32_t kitId);
-    std::string effectModel(std::uint32_t effectNameId) const;
+    // Log the (possibly null) lookups so each spell or kit is fetched from the catalog once.
+    const SpellVisualData* visual(std::uint32_t spellId);
+    const SpellKitData* kit(std::uint32_t kitId);
 
-    // Whether every model of `kit` can be placed without waiting on the archives (World::modelReady);
-    // asks for the ones that can't.
-    bool ready(const Kit& kit, world::World& world);
+    // Whether every model of `kit` can be placed without waiting (ModelHost::modelReady); asks
+    // for the ones that can't.
+    bool ready(const SpellKitData& kit, ModelHost& world);
     // Asks for the models of all of a spell's kits and its missile, so they are read while it casts.
-    void warm(const Visual& visual, world::World& world);
+    void warm(const SpellVisualData& visual, ModelHost& world);
     // Starts `kit`'s animation on `guid`, and its models now or, while their files are being read,
     // on the first update() that finds them ready (m_waiting). `held`: a precast's, kept in m_precast.
-    void startKit(const Kit& kit, std::uint64_t guid, world::World& world, const UnitOf& unitOf, std::uint32_t now,
-                  bool held);
+    void startKit(const SpellKitData& kit, std::uint64_t guid, ModelHost& world, const UnitOf& unitOf,
+                  std::uint32_t now, bool held);
     // Hangs `kit`'s models on `guid`; they stay for their animation's length, or (`held`) until the
     // precast that started them ends: endPrecast() takes the returned ids away.
-    std::vector<std::uint32_t> playKit(const Kit& kit, std::uint64_t guid, world::World& world, const UnitOf& unitOf,
-                                       std::uint32_t now, bool held);
+    std::vector<std::uint32_t> playKit(const SpellKitData& kit, std::uint64_t guid, ModelHost& world,
+                                       const UnitOf& unitOf, std::uint32_t now, bool held);
     // Sends the spell's missile from the caster's chest at `target`; false when it can't be placed.
-    bool launchMissile(const Visual& visual, std::uint32_t spellId, std::uint64_t caster, std::uint64_t target,
-                       world::World& world, const UnitOf& unitOf, std::uint32_t now);
-    void endPrecast(std::uint64_t caster, world::World& world);
-    void impact(std::uint32_t spellId, std::uint64_t target, world::World& world, const UnitOf& unitOf,
-                std::uint32_t now);
-    std::optional<glm::dvec3> chest(std::uint64_t guid, const world::World& world, const UnitOf& unitOf) const;
+    bool launchMissile(const SpellVisualData& visual, std::uint32_t spellId, std::uint64_t caster, std::uint64_t target,
+                       ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
+    void endPrecast(std::uint64_t caster, ModelHost& world);
+    void impact(std::uint32_t spellId, std::uint64_t target, ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
+    // The guid's unit's chest (the missile's start and end point); nullopt when the unit is gone.
+    std::optional<glm::dvec3> chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) const;
 
-    const db::Database& m_db;
-    std::unordered_map<std::uint32_t, std::optional<Visual>> m_visuals; // by spell id
-    std::unordered_map<std::uint32_t, std::optional<Kit>> m_kits;
+    VisualCatalog& m_catalog;
+    std::unordered_map<std::uint32_t, const SpellVisualData*> m_visuals; // by spell id
+    std::unordered_map<std::uint32_t, const SpellKitData*> m_kits;
 
     // Models with an end: the cast and impact kits' effects (the model's own animation length).
     struct Timed {
@@ -115,10 +185,10 @@ private:
         std::uint32_t last = 0;
     };
     std::vector<Missile> m_missiles;
-    // Kits and missiles whose models' files are still being read. Kit pointers point into m_kits,
-    // whose nodes never move.
+    // Kits and missiles whose models' files are still being read. Kit pointers come from the
+    // catalog, whose concrete instances cache every row, so they never move.
     struct Waiting {
-        const Kit* kit = nullptr;
+        const SpellKitData* kit = nullptr;
         std::uint64_t guid = 0;
         std::uint32_t since = 0;
         bool held = false;

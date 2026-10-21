@@ -51,7 +51,7 @@ class Scene;
 // move) are left out for T-0061.
 class ObjectPresenter {
 public:
-    explicit ObjectPresenter(const db::Database& db) : m_looks(db), m_spells(db) {}
+    explicit ObjectPresenter(const db::Database& db) : m_catalog(db), m_looks(db), m_spells(m_catalog) {}
     // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
     // something animate their swings; the server never sends those animations.
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
@@ -99,6 +99,8 @@ private:
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
     LookResolver m_looks;
+    // Member before m_spells, so the catalog outlives it.
+    DbVisualCatalog m_catalog;
     SpellVisuals m_spells;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
 };
