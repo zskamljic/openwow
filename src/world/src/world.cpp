@@ -359,8 +359,10 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
         m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
         for (const auto& item : look.attachments) { // helm, shoulders, weapons: texture type 2
             auto skin = std::make_shared<ModelAppearance>();
-            if (!item.texture.empty())
-                skin->textures[std::to_underlying(TextureType::ObjectSkin)] = m_textures->slot(item.texture, uploader);
+            if (!item.texture.empty()) {
+                skin->held.push_back(m_textures->acquire(item.texture, uploader));
+                skin->textures[std::to_underlying(TextureType::ObjectSkin)] = skin->held.back().slot();
+            }
             const auto point = std::to_underlying(item.attachment);
             if (m_m2s->attachUnit(id, point, item.model, std::move(skin), uploader) == 0)
                 log::debug("world: {} not attached (point {})", item.model, point);
@@ -606,6 +608,10 @@ void World::setSpecular(bool enabled) {
 }
 
 void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
+    // What nobody has used for the grace period goes: models first, so their textures go idle too.
+    m_wmos->collect();
+    m_m2s->collect();
+    m_textures->collect();
     Camera camera = viewCamera;
     LightState light;
     if (m_lights) {

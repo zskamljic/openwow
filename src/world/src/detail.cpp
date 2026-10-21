@@ -213,6 +213,7 @@ struct DetailDoodadRenderer::Model {
     };
     gx::Buffer vertices, indices;
     std::vector<Batch> batches;
+    std::vector<TextureRef> textures; // what the batches show
     std::uint32_t bucket = 0;
 };
 
@@ -299,7 +300,10 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
             if (texIndex >= 0 && static_cast<std::size_t>(texIndex) < m2->textures.size()) {
                 const auto& tex = m2->textures[static_cast<std::size_t>(texIndex)];
                 const auto mode = static_cast<SamplerMode>(((tex.flags & 1) ? 0 : 1) | ((tex.flags & 2) ? 0 : 2));
-                if (tex.type == 0) batch.texture = static_cast<int>(m_textures.slot(tex.filename, uploader, mode));
+                if (tex.type == 0) {
+                    model->textures.push_back(m_textures.acquire(tex.filename, uploader, mode));
+                    batch.texture = static_cast<int>(model->textures.back().slot());
+                }
             }
         }
         model->batches.push_back(batch);

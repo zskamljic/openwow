@@ -7,7 +7,10 @@
 
 #include "ow/formats/image.hpp"
 #include "ow/gx/resources.hpp"
+#include "ow/world/residency.hpp"
+#include "ow/world/texture_ref.hpp"
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -44,37 +47,58 @@ class TextureCache {
 public:
     static constexpr std::uint32_t kSlots = 4096;
     static constexpr std::uint32_t kFallbackSlot = 0; // 1x1 magenta: missing or broken textures
+    // With fewer free slots than this, idle slots go as soon as no frame in flight can use them.
+    static constexpr std::uint32_t kLowWater = 256;
 
     // The fallback image in slot 0 is allocated and uploaded here, so a cache either exists with a
     // usable slot 0 or does not exist at all. The constructor this replaces logged and returned,
     // leaving the fallback that every lookup relies on unwritten (docs/ARCHITECTURE.md, error policy).
     [[nodiscard]] static std::expected<std::unique_ptr<TextureCache>, std::string> create(const gx::Device& device,
                                                                                           const vfs::FileSystem& fs);
+    // Every TextureRef must be gone by now: World destroys its renderers first.
     ~TextureCache();
 
-    // Slot of the texture at `path` with `mode` addressing, loading it on first use. Uploads are
-    // recorded into `uploader`: flush it before the slot is sampled. Never fails: problems log a
-    // warning and return kFallbackSlot.
-    std::uint32_t slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
-    // Slot of the specular sibling of the texture at `path`: the client loads "<name>_s.blp" instead
+    // The texture at `path` with `mode` addressing, loading it on first use. Uploads are recorded into
+    // `uploader`: flush it before the slot is sampled. Never fails: problems log a warning and give
+    // kFallbackSlot.
+    TextureRef acquire(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
+    // The specular sibling of the texture at `path`: the client loads "<name>_s.blp" instead
     // when the `specular` CVar is on (CMapArea_LoadTileTexture 0x007D6980) - the same RGB with the
     // specular mask in the alpha channel (docs/re/lighting.md). Falls back to the plain texture when
     // there is no _s sibling, which never shows on a playable 12340 map (T-0116, see the definition).
-    std::uint32_t specularSlot(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
-    // Slot of a generated RGBA image (e.g. a composited character skin) cached under `key`; `make`
-    // runs only on the first request. Mipmaps are box-filtered on the CPU.
-    std::uint32_t slot(std::string_view key, const std::function<formats::Image()>& make, gx::Uploader& uploader,
+    TextureRef acquireSpecular(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
+    // A generated RGBA image (e.g. a composited character skin) cached under `key`; `make` runs only
+    // when it is not loaded. Mipmaps are box-filtered on the CPU.
+    TextureRef acquire(std::string_view key, const std::function<formats::Image()>& make, gx::Uploader& uploader,
                        SamplerMode mode = SamplerMode::Repeat);
+
+    // Once per frame: frees the slots idle past their grace period (or, low on slots, the oldest idle
+    // ones the GPU is done with) and their images.
+    void collect();
 
     vk::DescriptorSetLayout layout() const { return *m_layout; }
     vk::DescriptorSet set() const { return *m_set; }
     std::size_t textureCount() const { return m_images.size(); }
+    // Slots held or idle, the fallback included.
+    std::size_t slotCount() const { return m_nextSlot - m_free.size(); }
 
 private:
+    friend class TextureRef;
+    struct Image {
+        std::unique_ptr<gx::Image> image;
+        std::uint32_t slots = 0; // slots showing it (one per sampler mode)
+    };
+    struct Slot {
+        std::string key, imageKey; // m_slots' and m_images' keys
+    };
     TextureCache(const gx::Device& device, const vfs::FileSystem& fs) : m_device(device), m_fs(fs) {}
-    std::uint32_t addSlot(const gx::Image& image, SamplerMode mode);
+    void writeSlot(std::uint32_t slot, const gx::Image& image, SamplerMode mode);
     const gx::Image* load(const std::string& key, gx::Uploader& uploader);
-    std::uint32_t slotFor(const std::string& key, const gx::Image* image, SamplerMode mode);
+    TextureRef find(const std::string& slotKey);
+    TextureRef slotFor(const std::string& slotKey, const std::string& imageKey, SamplerMode mode);
+    void release(std::uint32_t slot);
+    void freeSlot(std::uint32_t slot);
+    void collect(std::size_t pressure);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
@@ -82,8 +106,11 @@ private:
     vk::raii::DescriptorSetLayout m_layout{nullptr};
     vk::raii::DescriptorPool m_pool{nullptr};
     vk::raii::DescriptorSet m_set{nullptr};
-    std::unordered_map<std::string, std::unique_ptr<gx::Image>> m_images; // key: lower-case path
-    std::unordered_map<std::string, std::uint32_t> m_slots;               // key: path + '|' + mode
+    std::unordered_map<std::string, Image> m_images;        // key: lower-case path, or "generated:" + key
+    std::unordered_map<std::string, std::uint32_t> m_slots; // key: image key + '|' + mode; failures map to 0
+    std::vector<Slot> m_slotKeys;                           // by slot
+    std::vector<std::uint32_t> m_free;                      // freed slots, reused before new ones
+    Residency<std::uint32_t> m_residency;                   // which slots are held
     std::uint32_t m_nextSlot = 0;
 };
 

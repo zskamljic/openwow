@@ -62,8 +62,10 @@ public:
     // sets (set 0 plus the placement's set) for the M2 renderer and their group liquids.
     Placed addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
     // Removes the placement with this MODF uniqueId (its doodads and liquids live in the M2 and
-    // liquid renderers). Models stay cached.
+    // liquid renderers). The model stays cached for a while (Residency).
     void remove(std::uint32_t uniqueId);
+    // Once per frame: frees the models no placement has used for the grace period, and their textures.
+    void collect();
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
 
     // Where a world-space point (the camera) is: inside an interior WMO group, and whether that
@@ -107,6 +109,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
+    Residency<std::string> m_residency; // models' keys, held by their instances
 };
 
 } // namespace ow::world

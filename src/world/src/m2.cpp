@@ -91,6 +91,7 @@ struct M2Renderer::Model {
     bool billboards = false;                  // bone matrices depend on the viewer: computed per instance
     bool animatedBatches = false;
     std::vector<std::uint32_t> emitterTextures; // texture slot per particle emitter
+    std::vector<TextureRef> textures;           // what the batches and emitters show
     std::vector<glm::mat4> pose;                // CPU copy of the shared pose (particle emitters' bones)
     std::uint64_t poseFrame = ~std::uint64_t{0}, stateFrame = ~std::uint64_t{0};
     std::int32_t boneOffset = -1;
@@ -311,7 +312,8 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
             batch.textureType = tex.type;
             if (tex.type == 0) { // replaceable textures come from the instance's ModelAppearance
                 const auto mode = static_cast<SamplerMode>(((tex.flags & 1) ? 0 : 1) | ((tex.flags & 2) ? 0 : 2));
-                batch.texture = static_cast<int>(m_textures.slot(tex.filename, uploader, mode));
+                model.textures.push_back(m_textures.acquire(tex.filename, uploader, mode));
+                batch.texture = static_cast<int>(model.textures.back().slot());
             }
         }
         batch.color =
@@ -365,8 +367,11 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     addBatches(*model, *m2, *skin, uploader);
     for (const auto& e : m2->particleEmitters) {
         std::uint32_t texture = TextureCache::kFallbackSlot;
-        if (e.texture < m2->textures.size() && m2->textures[e.texture].type == 0)
-            texture = m_textures.slot(m2->textures[e.texture].filename, uploader, SamplerMode::Clamp);
+        if (e.texture < m2->textures.size() && m2->textures[e.texture].type == 0) {
+            model->textures.push_back(
+                m_textures.acquire(m2->textures[e.texture].filename, uploader, SamplerMode::Clamp));
+            texture = model->textures.back().slot();
+        }
         model->emitterTextures.push_back(texture);
     }
     model->adopt(std::move(*m2), sequence, standLoaded);
@@ -398,6 +403,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
     inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5 * scale;
+    m_residency.acquire(m->path);
     m_instances.push_back(inst);
 }
 
@@ -459,7 +465,11 @@ void M2Renderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& l
 }
 
 void M2Renderer::remove(std::uint64_t owner) {
-    std::erase_if(m_instances, [&](const Instance& i) { return i.owner == owner; });
+    std::erase_if(m_instances, [&](const Instance& i) {
+        if (i.owner != owner) return false;
+        m_residency.release(i.model->path, m_device.frame());
+        return true;
+    });
     if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
 }
 
@@ -468,6 +478,7 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
     Model* m = model(path, uploader);
     if (!m) return 0;
     const UnitId id = m_nextUnit++;
+    m_residency.acquire(m->path);
     m_units.emplace(
         id, Instance{
                 m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance), {}, m_nextInstanceId++});
@@ -517,7 +528,18 @@ void M2Renderer::removeUnit(UnitId id) {
             std::erase(siblings->second, id);
         m_attached.erase(it);
     }
-    m_units.erase(id);
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        m_residency.release(it->second.model->path, m_device.frame());
+        m_units.erase(it);
+    }
+}
+
+// The particle system forgets an instance 600 frames after its last update (kForgetAfterFrames), well
+// inside the grace period, so no particle state points at a model freed here.
+void M2Renderer::collect() {
+    const auto keys = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);
+    for (const auto& key : keys) m_models.erase(key); // no frame in flight draws it any more; its textures go idle
+    if (!keys.empty()) log::debug("m2: freed {} models, {} cached", keys.size(), m_models.size());
 }
 
 UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,

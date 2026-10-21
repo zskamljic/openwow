@@ -161,12 +161,14 @@ const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId,
         std::string path = type.texture;
         path.replace(percent, 2, std::to_string(i));
         if (!m_fs.exists(path)) break;
-        a.frames.push_back(m_textures.slot(path, uploader, SamplerMode::Repeat));
+        a.textures.push_back(m_textures.acquire(path, uploader, SamplerMode::Repeat));
+        a.frames.push_back(a.textures.back().slot());
     }
     if (a.frames.empty()) {
-        if (percent == std::string::npos && !type.texture.empty())
-            a.frames.push_back(m_textures.slot(type.texture, uploader, SamplerMode::Repeat));
-        else
+        if (percent == std::string::npos && !type.texture.empty()) {
+            a.textures.push_back(m_textures.acquire(type.texture, uploader, SamplerMode::Repeat));
+            a.frames.push_back(a.textures.back().slot());
+        } else
             a.frames.push_back(TextureCache::kFallbackSlot);
     }
     return m_animations.emplace(typeId, std::move(a)).first->second;

@@ -82,6 +82,8 @@ struct WmoRenderer::Model {
         std::uint32_t type;
     };
     std::vector<Liquid> liquids;
+    std::vector<TextureRef> textures; // the materials'
+    std::string key;                  // m_models' key
 };
 
 WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -185,13 +187,15 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         log::warn("wmo: {}: {}", path, root.error());
         return nullptr;
     }
+    auto model = std::make_unique<Model>();
+    model->key = key;
     std::vector<int> materialTextures;
     for (const auto& m : root->materials) {
         const auto mode = static_cast<SamplerMode>(((m.flags & 0x40) ? 1 : 0) | ((m.flags & 0x80) ? 2 : 0));
-        materialTextures.push_back(static_cast<int>(m_textures.slot(m.texture1, uploader, mode)));
+        model->textures.push_back(m_textures.acquire(m.texture1, uploader, mode));
+        materialTextures.push_back(static_cast<int>(model->textures.back().slot()));
     }
 
-    auto model = std::make_unique<Model>();
     model->portalRefs = root->portalRefs;
     model->groupSlot.assign(root->groupCount, -1);
     for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
@@ -224,8 +228,18 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
 }
 
 void WmoRenderer::remove(std::uint32_t uniqueId) {
-    std::erase_if(m_instances, [&](const Instance& i) { return i.uniqueId == uniqueId; });
+    std::erase_if(m_instances, [&](const Instance& i) {
+        if (i.uniqueId != uniqueId) return false;
+        m_residency.release(i.model->key, m_device.frame());
+        return true;
+    });
     m_placedIds.erase(uniqueId);
+}
+
+void WmoRenderer::collect() {
+    const auto keys = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);
+    for (const auto& key : keys) m_models.erase(key); // no frame in flight draws it any more
+    if (!keys.empty()) log::debug("wmo: freed {} models, {} cached", keys.size(), m_models.size());
 }
 
 WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
@@ -253,6 +267,7 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
         const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
         inst.centre = inst.placement.position + glm::dvec3(inst.placement.rotation * centre);
         inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5;
+        m_residency.acquire(m->key);
         m_instances.push_back(inst);
     }
     return placed;

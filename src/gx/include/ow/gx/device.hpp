@@ -56,6 +56,9 @@ public:
     // Destroys everything retired, now. Only after waitIdle(), and before destroying anything a retired
     // object refers to (e.g. the descriptor pool of a retired descriptor set).
     void destroyRetired() const { m_retired.clear(); }
+    // The frame being recorded (or last submitted): something last used now is free of the GPU once
+    // frame() has reached this plus the frames in flight, as retire() counts.
+    std::uint64_t frame() const { return m_frame; }
     std::size_t retiredCount() const { return m_retired.size(); }
 
     Device(const Device&) = delete;

@@ -67,8 +67,11 @@ public:
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
     void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out) const;
-    // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). Models stay cached.
+    // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). The model stays
+    // cached for a while (Residency).
     void remove(std::uint64_t owner);
+    // Once per frame: frees the models no instance or unit has used for the grace period, and their textures.
+    void collect();
 
     // Units (characters, creatures): movable instances with their own appearance. Returns 0 if the
     // model fails to load.
@@ -179,6 +182,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models;         // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
+    Residency<std::string> m_residency;           // models' keys (Model::path), held by instances and units
     std::unordered_map<UnitId, Instance> m_units; // node-based: Visible keeps pointers into it
     struct Attached {
         UnitId parent;

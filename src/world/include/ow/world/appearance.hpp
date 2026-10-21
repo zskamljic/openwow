@@ -3,10 +3,13 @@
 // Per-instance look of an M2: textures for its replaceable texture types and which skin sections
 // (geosets) are drawn. Characters and creatures fill this in (character.hpp); doodads have none.
 
+#include "ow/world/texture_ref.hpp"
+
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace ow::world {
 
@@ -65,6 +68,7 @@ enum class TextureType : std::uint8_t {
 struct ModelAppearance {
     static constexpr std::size_t kTypes = 16;
     std::array<std::uint32_t, kTypes> textures{}; // TextureCache slot per texture type; 0 = not set
+    std::vector<TextureRef> held;                 // keeps those slots
     std::optional<GeosetSelection> geosets;       // nullopt = draw every section
 };
 

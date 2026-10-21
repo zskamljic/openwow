@@ -97,7 +97,8 @@ public:
 
 private:
     struct Animation {
-        std::vector<std::uint32_t> frames; // texture slots
+        std::vector<std::uint32_t> frames; // texture slots, held by `textures`
+        std::vector<TextureRef> textures;
         std::uint32_t periodMs = 1250;
     };
     struct Vertex;

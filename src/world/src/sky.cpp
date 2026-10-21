@@ -22,8 +22,8 @@ SkyRenderer::SkyRenderer(const gx::Device& device, const FrameUniforms& uniforms
                          vk::Format colorFormat, vk::Format depthFormat)
     : m_uniforms(uniforms), m_textures(textures) {
     gx::Uploader uploader(device); // orig: Sky_Init 0x007F2790 loads both sprites
-    m_sunTexture = textures.slot("Textures\\sunCenter.blp", uploader, SamplerMode::Clamp);
-    m_moonTexture = textures.slot("Textures\\moon.blp", uploader, SamplerMode::Clamp);
+    m_sunTexture = textures.acquire("Textures\\sunCenter.blp", uploader, SamplerMode::Clamp);
+    m_moonTexture = textures.acquire("Textures\\moon.blp", uploader, SamplerMode::Clamp);
     uploader.flush();
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
     const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eFragment, .size = sizeof(PushConstants)};
@@ -46,8 +46,9 @@ void SkyRenderer::draw(const gx::FrameContext& frame, const LightState& light) c
     frame.cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
     frame.cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                                  {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
-    const PushConstants pc{glm::vec4(light.sunDirection, light.sunSize), glm::vec4(light.moonDirection, light.moonSize),
-                           glm::ivec4(static_cast<int>(m_sunTexture), static_cast<int>(m_moonTexture), 0, 0)};
+    const PushConstants pc{
+        glm::vec4(light.sunDirection, light.sunSize), glm::vec4(light.moonDirection, light.moonSize),
+        glm::ivec4(static_cast<int>(m_sunTexture.slot()), static_cast<int>(m_moonTexture.slot()), 0, 0)};
     frame.cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eFragment, 0, pc);
     frame.cmd.draw(3, 1, 0, 0); // fullscreen triangle generated in the vertex shader
 }

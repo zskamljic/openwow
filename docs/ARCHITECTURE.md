@@ -115,6 +115,10 @@ returns an error to the tile loader, which logs it and leaves the tile unloaded;
 - World pipelines share descriptor sets: set 0 = scene uniforms (`world::FrameUniforms`: viewProj, sun, fog),
   set 1 = the bindless texture table (`world::TextureCache`, 4096 slots, update-after-bind). Draws pass texture
   *slots* in push constants. Geometry is camera-relative (double-precision offsets on the CPU).
+- Cached GPU data is held, not kept forever: a slot is held by a `world::TextureRef` (terrain tiles, WMO/M2/detail
+  models, appearances), a model by its placements and units. What nobody holds idles for `kIdleGraceFrames` (~30 s)
+  so a respawn or a tile on the unload boundary takes it back without a reload, then goes once no frame in flight
+  can use it (`world::Residency`; low on slots, the oldest idle ones go at once). A freed slot shows the fallback.
 - Post-processing: with `RendererOptions::glow` (default; `openwow --no-glow` turns it off) the scene renders
   into `gx::Glow`'s offscreen image instead of the swapchain, and the glow passes write the swapchain image
   (docs/re/glow.md). The scene sets the frame's strength through `FrameContext::glow`.

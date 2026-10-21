@@ -43,6 +43,7 @@ struct TerrainRenderer::Tile {
     gx::Buffer vertices, indices;
     gx::Image alpha;
     vk::raii::DescriptorSet set{nullptr};
+    std::vector<TextureRef> textures; // MTEX order; released with the tile, after its last frame
     struct ChunkDraw {
         std::uint32_t firstIndex = 0, indexCount = 0;
         glm::ivec4 textures{-1};
@@ -210,15 +211,14 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     if (!uploader.ok()) return std::unexpected("terrain: upload failed: " + uploader.error());
 
     // --- textures (bindless slots) + alpha descriptor set ---
-    std::vector<int> slots;
     for (const auto& name : adt.textures)
-        slots.push_back(
-            static_cast<int>(m_specular ? m_textures.specularSlot(name, uploader) : m_textures.slot(name, uploader)));
+        tile->textures.push_back(m_specular ? m_textures.acquireSpecular(name, uploader)
+                                            : m_textures.acquire(name, uploader));
     for (auto& c : tile->chunks) {
         for (int l = 0; l < 4; ++l) {
             if (c.textures[l] >= 0)
-                c.textures[l] = c.textures[l] < static_cast<int>(slots.size())
-                                    ? slots[static_cast<std::size_t>(c.textures[l])]
+                c.textures[l] = c.textures[l] < static_cast<int>(tile->textures.size())
+                                    ? static_cast<int>(tile->textures[static_cast<std::size_t>(c.textures[l])].slot())
                                     : static_cast<int>(TextureCache::kFallbackSlot);
         }
     }

@@ -5,6 +5,7 @@
 #include "ow/formats/blp.hpp"
 #include "ow/formats/decode.hpp"
 #include "ow/gx/device.hpp"
+#include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
@@ -84,18 +85,36 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
     uploader.upload(*fallbackOwned, magenta, std::span(&region, 1));
     if (!uploader.ok()) return std::unexpected(std::format("fallback upload: {}", uploader.error()));
     uploader.flush();
-    cache->addSlot(*fallbackOwned, SamplerMode::Repeat);
-    cache->m_images.emplace("", std::move(fallbackOwned));
+    cache->m_nextSlot = 1;
+    cache->m_slotKeys.resize(1);
+    cache->writeSlot(kFallbackSlot, *fallbackOwned, SamplerMode::Repeat);
+    cache->m_images.emplace("", Image{std::move(fallbackOwned), 1});
     return cache;
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
 TextureCache::~TextureCache() {
+    if (const auto held = m_residency.size() - m_residency.idleCount(); held != 0)
+        log::warn("texture: {} slots still held when the cache goes", held);
     m_set = vk::raii::DescriptorSet(nullptr); // before the pool
 }
 
-std::uint32_t TextureCache::addSlot(const gx::Image& image, SamplerMode mode) {
-    const std::uint32_t slot = m_nextSlot++;
+TextureRef& TextureRef::operator=(TextureRef&& other) noexcept {
+    if (this != &other) {
+        reset();
+        m_cache = std::exchange(other.m_cache, nullptr);
+        m_slot = std::exchange(other.m_slot, 0);
+    }
+    return *this;
+}
+
+void TextureRef::reset() {
+    if (m_cache) m_cache->release(m_slot);
+    m_cache = nullptr;
+    m_slot = 0;
+}
+
+void TextureCache::writeSlot(std::uint32_t slot, const gx::Image& image, SamplerMode mode) {
     const vk::DescriptorImageInfo info{*m_samplers[static_cast<std::size_t>(mode)], image.view(),
                                        vk::ImageLayout::eShaderReadOnlyOptimal};
     m_device.device().updateDescriptorSets(
@@ -106,7 +125,6 @@ std::uint32_t TextureCache::addSlot(const gx::Image& image, SamplerMode mode) {
                                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
                                .pImageInfo = &info},
         {});
-    return slot;
 }
 
 std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, const vfs::FileSystem& fs,
@@ -147,24 +165,41 @@ std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, con
 }
 
 const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
-    if (auto it = m_images.find(key); it != m_images.end()) return it->second.get();
+    if (auto it = m_images.find(key); it != m_images.end()) return it->second.image.get();
     auto image = loadBlpImage(m_device, m_fs, key, uploader);
     if (!image) {
         log::warn("texture: {}: {}", key, image.error());
         return nullptr;
     }
     auto owned = std::make_unique<gx::Image>(std::move(*image));
-    return m_images.emplace(key, std::move(owned)).first->second.get();
+    return m_images.emplace(key, Image{std::move(owned), 0}).first->second.image.get();
 }
 
-std::uint32_t TextureCache::slot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
+namespace {
+std::string slotKeyOf(const std::string& imageKey, SamplerMode mode) {
+    return imageKey + '|' + static_cast<char>('0' + static_cast<int>(mode));
+}
+} // namespace
+
+TextureRef TextureCache::find(const std::string& slotKey) {
+    const auto it = m_slots.find(slotKey);
+    if (it == m_slots.end() || it->second == kFallbackSlot) return {};
+    m_residency.acquire(it->second);
+    return TextureRef(this, it->second);
+}
+
+TextureRef TextureCache::acquire(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
     const auto key = core::toLowerAscii(path);
-    const auto slotKey = key + '|' + static_cast<char>('0' + static_cast<int>(mode));
-    if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
-    return slotFor(slotKey, key.empty() ? nullptr : load(key, uploader), mode);
+    const auto slotKey = slotKeyOf(key, mode);
+    if (m_slots.contains(slotKey)) return find(slotKey);
+    if (key.empty() || !load(key, uploader)) {
+        m_slots.emplace(slotKey, kFallbackSlot); // not retried
+        return {};
+    }
+    return slotFor(slotKey, key, mode);
 }
 
-std::uint32_t TextureCache::specularSlot(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
+TextureRef TextureCache::acquireSpecular(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
     const std::string specular = specularPath(path);
     // The client has no fallback: it loads only the _s name (orig: CMapArea_LoadTileTexture
     // 0x007D6980), and a failed load leaves the layer with a null texture, whose look is unmeasured.
@@ -173,19 +208,21 @@ std::uint32_t TextureCache::specularSlot(std::string_view path, gx::Uploader& up
     // on Northrend_30_18 chunk (3,10), has an all-zero alpha map; the rest are on EmeraldDream and
     // development_nonweighted. MTXF & 1 (keep the plain texture) is not read: in 12340 it marks only
     // textures with no _s sibling, which this fallback already handles the same way.
-    if (specular != path && m_fs.exists(specular)) return slot(specular, uploader, mode);
-    return slot(path, uploader, mode);
+    if (specular != path && m_fs.exists(specular)) return acquire(specular, uploader, mode);
+    return acquire(path, uploader, mode);
 }
 
-std::uint32_t TextureCache::slot(std::string_view key, const std::function<formats::Image()>& make,
+TextureRef TextureCache::acquire(std::string_view key, const std::function<formats::Image()>& make,
                                  gx::Uploader& uploader, SamplerMode mode) {
     const std::string imageKey = "generated:" + std::string(key);
-    const auto slotKey = imageKey + '|' + static_cast<char>('0' + static_cast<int>(mode));
-    if (auto it = m_slots.find(slotKey); it != m_slots.end()) return it->second;
-    const gx::Image* image = nullptr;
-    if (auto it = m_images.find(imageKey); it != m_images.end()) {
-        image = it->second.get();
-    } else if (auto rgba = make(); !rgba.empty()) {
+    const auto slotKey = slotKeyOf(imageKey, mode);
+    if (m_slots.contains(slotKey)) return find(slotKey);
+    if (!m_images.contains(imageKey)) {
+        auto rgba = make();
+        if (rgba.empty()) {
+            m_slots.emplace(slotKey, kFallbackSlot); // not retried
+            return {};
+        }
         // Box-filtered mip chain, level 0 first.
         const std::uint32_t width = rgba.width, height = rgba.height;
         std::vector<std::uint8_t> data;
@@ -215,28 +252,69 @@ std::uint32_t TextureCache::slot(std::string_view key, const std::function<forma
                                                              .mipLevels = static_cast<std::uint32_t>(regions.size())});
         if (!img) {
             log::error("texture: {}: mip allocation failed: {}", imageKey, img.error());
-            return kFallbackSlot;
+            return {};
         }
         uploader.upload(*img, data, regions);
         if (!uploader.ok()) {
             log::error("texture: {}: upload failed: {}", imageKey, uploader.error());
-            return kFallbackSlot;
+            return {};
         }
-        auto owned = std::make_unique<gx::Image>(std::move(*img));
-        image = m_images.emplace(imageKey, std::move(owned)).first->second.get();
+        m_images.emplace(imageKey, Image{std::make_unique<gx::Image>(std::move(*img)), 0});
     }
-    return slotFor(slotKey, image, mode);
+    return slotFor(slotKey, imageKey, mode);
 }
 
-std::uint32_t TextureCache::slotFor(const std::string& slotKey, const gx::Image* image, SamplerMode mode) {
-    if (!image || m_nextSlot >= kSlots) {
-        if (image) log::error("texture: bindless table full ({} slots)", kSlots);
-        m_slots.emplace(slotKey, kFallbackSlot);
-        return kFallbackSlot;
+// A new slot for a loaded image. A full table first frees what it can; if nothing is idle, the
+// fallback (and the image stays unshown, freed with the next collect if no slot takes it).
+TextureRef TextureCache::slotFor(const std::string& slotKey, const std::string& imageKey, SamplerMode mode) {
+    if (m_free.empty() && m_nextSlot >= kSlots) collect(kLowWater);
+    auto& image = m_images.at(imageKey);
+    std::uint32_t slot = 0;
+    if (!m_free.empty()) {
+        slot = m_free.back();
+        m_free.pop_back();
+    } else if (m_nextSlot < kSlots) {
+        slot = m_nextSlot++;
+        m_slotKeys.resize(m_nextSlot);
+    } else {
+        log::error("texture: bindless table full ({} slots held)", kSlots);
+        if (image.slots == 0) m_images.erase(imageKey);
+        return {}; // not remembered: a slot may be free next time
     }
-    const auto s = addSlot(*image, mode);
-    m_slots.emplace(slotKey, s);
-    return s;
+    writeSlot(slot, *image.image, mode);
+    ++image.slots;
+    m_slotKeys[slot] = {slotKey, imageKey};
+    m_slots.emplace(slotKey, slot);
+    m_residency.acquire(slot);
+    return TextureRef(this, slot);
+}
+
+void TextureCache::release(std::uint32_t slot) {
+    if (slot != kFallbackSlot) m_residency.release(slot, m_device.frame());
+}
+
+void TextureCache::collect() {
+    const auto available = kSlots - slotCount();
+    collect(available < kLowWater ? kLowWater - available : 0);
+}
+
+void TextureCache::collect(std::size_t pressure) {
+    const auto slots = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames, pressure);
+    for (const auto slot : slots) freeSlot(slot);
+    if (!slots.empty())
+        log::debug("texture: freed {} slots, {} in use, {} images", slots.size(), slotCount(), m_images.size());
+}
+
+// No frame in flight uses `slot` any more (Residency::collect): it shows the fallback until it is
+// reused, so a stale index draws magenta instead of a destroyed image.
+void TextureCache::freeSlot(std::uint32_t slot) {
+    auto& keys = m_slotKeys[slot];
+    m_slots.erase(keys.key);
+    if (const auto it = m_images.find(keys.imageKey); it != m_images.end() && --it->second.slots == 0)
+        m_images.erase(it);
+    writeSlot(slot, *m_images.at("").image, SamplerMode::Repeat);
+    keys = {};
+    m_free.push_back(slot);
 }
 
 } // namespace ow::world

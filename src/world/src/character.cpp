@@ -302,22 +302,25 @@ ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs
                             gx::Uploader& uploader) {
     ModelAppearance out;
     out.geosets = look.geosets;
-    const auto set = [&](TextureType type, std::uint32_t slot) { out.textures[static_cast<std::size_t>(type)] = slot; };
+    const auto set = [&](TextureType type, TextureRef ref) {
+        out.textures[static_cast<std::size_t>(type)] = ref.slot();
+        out.held.push_back(std::move(ref));
+    };
     if (!look.bakedBody.empty()) {
-        set(TextureType::Body, textures.slot(look.bakedBody, uploader));
+        set(TextureType::Body, textures.acquire(look.bakedBody, uploader));
     } else if (!look.body.empty()) {
         std::string key = "composite:";
         for (const auto& l : look.body)
             key += std::format("{}@{};", l.texture, l.region ? static_cast<int>(*l.region) : -1);
-        set(TextureType::Body, textures.slot(key, [&] { return compositeBody(fs, look.body); }, uploader));
+        set(TextureType::Body, textures.acquire(key, [&] { return compositeBody(fs, look.body); }, uploader));
     }
-    if (!look.hair.empty()) set(TextureType::Hair, textures.slot(look.hair, uploader));
-    if (!look.cape.empty()) set(TextureType::ObjectSkin, textures.slot(look.cape, uploader));
-    if (!look.skinExtra.empty()) set(TextureType::SkinExtra, textures.slot(look.skinExtra, uploader));
+    if (!look.hair.empty()) set(TextureType::Hair, textures.acquire(look.hair, uploader));
+    if (!look.cape.empty()) set(TextureType::ObjectSkin, textures.acquire(look.cape, uploader));
+    if (!look.skinExtra.empty()) set(TextureType::SkinExtra, textures.acquire(look.skinExtra, uploader));
     for (std::size_t i = 0; i < 3; ++i)
         if (!look.monster[i].empty())
             set(static_cast<TextureType>(std::to_underlying(TextureType::Monster1) + i),
-                textures.slot(look.monster[i], uploader));
+                textures.acquire(look.monster[i], uploader));
     return out;
 }
 

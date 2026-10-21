@@ -22,7 +22,7 @@ public:
 private:
     const FrameUniforms& m_uniforms;
     const TextureCache& m_textures;
-    std::uint32_t m_sunTexture = 0, m_moonTexture = 0;
+    TextureRef m_sunTexture, m_moonTexture;
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
 };
