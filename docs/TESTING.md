@@ -89,6 +89,11 @@ build/debug/src/app/openwow --bootstrap                       # no client data: 
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quits
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm
                                                               # automation: save frame 120 and exit
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 --frames 120 --screenshot a.ppm
+                                                              # --frame-ms N: a synthetic clock (N ms per
+                                                              # frame). Two runs write identical files: the
+                                                              # wall clock makes the idle animation and the
+                                                              # flame particles differ between runs (T-0102)
 magick out.ppm out.png                                        # PNG for viewing (ImageMagick is installed)
 build/release/src/app/openwow --map Azeroth --pos X Y Z --novsync --no-validate --stats --frames 600
                                                               # frame time avg/p50/p99/max at exit
