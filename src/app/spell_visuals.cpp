@@ -1,4 +1,4 @@
-#include "spell_visuals.hpp"
+#include "ow/app/spell_visuals.hpp"
 
 #include "ow/client/spells.hpp"
 #include "ow/core/log.hpp"
