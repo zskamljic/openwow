@@ -67,11 +67,13 @@ TEST_CASE("item rules: reagents are waived in an arena's preparation, and by our
     auto mage = teleport();
     mage.spellFamily = 3;
     mage.spellFamilyFlags = {0, 0x40, 0};
-    items.playerFamily = 3;
     items.noReagentCost = {0, 0x40, 0};
-    CHECK_FALSE(checkItems(mage, UnitState{}, items));
-    items.playerFamily = 8; // the flags are ours only for our own class's spells
-    CHECK(checkItems(mage, UnitState{}, items));
+    UnitState aMage;
+    aMage.family = 3;
+    CHECK_FALSE(checkItems(mage, aMage, items));
+    UnitState aRogue;
+    aRogue.family = 8; // the flags are ours only for our own class's spells
+    CHECK(checkItems(mage, aRogue, items));
 }
 
 TEST_CASE("item rules: totems are carried, not used up, and come before the reagents") {

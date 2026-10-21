@@ -507,4 +507,16 @@ std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId) {
     return std::move(w).data();
 }
 
+std::expected<SpellModifierUpdate, std::string> parseSpellModifier(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SpellModifierUpdate out;
+    out.bit = r.getOr<std::uint8_t>(0);
+    out.op = r.getOr<std::uint8_t>(0);
+    out.value = r.getOr<std::int32_t>(0);
+    if (!r.ok()) return std::unexpected("truncated spell modifier");
+    if (out.bit >= kSpellModifierBits || out.op >= kSpellModifierOps)
+        return std::unexpected("spell modifier out of range");
+    return out;
+}
+
 } // namespace ow::net

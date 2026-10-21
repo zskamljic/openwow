@@ -266,6 +266,8 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
             t.emplace(op, &Session::onForcedSpeedChange);
         t.emplace(SMSG_ACCOUNT_DATA_TIMES, &Session::onAccountDataTimes);
         t.emplace(SMSG_UPDATE_ACCOUNT_DATA, &Session::onUpdateAccountData);
+        t.emplace(SMSG_SET_FLAT_SPELL_MODIFIER, &Session::onSpellModifier);
+        t.emplace(SMSG_SET_PCT_SPELL_MODIFIER, &Session::onSpellModifier);
         t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
         t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
         t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
@@ -911,6 +913,15 @@ const Macro* Session::macro(std::uint32_t id) const {
         for (const auto& m : set)
             if (m.id == id) return &m;
     return nullptr;
+}
+
+// orig: 0x007FDC60 - both opcodes, the value replacing what that bit and op had.
+void Session::onSpellModifier(const net::WorldPacket& p, std::uint32_t) {
+    const auto update = net::parseSpellModifier(p.payload);
+    if (!update) return parseError(p, "spell modifier", update.error());
+    const bool pct = p.opcode == opcode::SMSG_SET_PCT_SPELL_MODIFIER;
+    m_spells.spellModifier(*update, pct);
+    log::debug("session: spell modifier bit {} op {} = {}{}", update->bit, update->op, update->value, pct ? "%" : "");
 }
 
 // orig: 0x005D6B90. A zero guid takes the bar away (the pet died, was dismissed or unsummoned).

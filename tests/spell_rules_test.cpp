@@ -1,5 +1,6 @@
 #include "ow/app/spell_rules.hpp"
 #include "ow/app/spellbook.hpp"
+#include "ow/client/spells.hpp"
 #include "ow/db/database.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -152,6 +153,16 @@ TEST_CASE("spell rules: shapeshift forms and stealth") {
     s.attributes[0] = 0;
     s.stancesNot = 1u << 4;
     CHECK(checkCast(s, u, AutoActions{true, true, false}) == cr::NotShapeshift);
+    // SpellShapeshiftForm flags: 0x400 casts only the form's own spells, 0x100 keeps autoUnshift from leaving it.
+    s.stancesNot = 0;
+    u.formFlags = 0x400;
+    CHECK(checkCast(s, u, AutoActions{true, true, false}) == cr::NotShapeshift);
+    CHECK_FALSE(checkCast(s, u)); // autoUnshift still leaves the form
+    s.stances = 1u << 4;
+    CHECK_FALSE(checkCast(s, u, AutoActions{true, true, false})); // its own stance spell
+    s.stances = 0;
+    u.formFlags = 0x400 | 0x100;
+    CHECK(checkCast(s, u) == cr::NotShapeshift);
     s = bolt();
     u = caster();
     s.attributes[0] = 0x00020000; // only stealthed
@@ -248,8 +259,9 @@ TEST_CASE("spell rules: range, with both combat reaches") {
     t.unit.combatReach = 3.0f;
     CHECK(spellRange(s, u, t).max == doctest::Approx(1.5f + 3.0f + 4.0f / 3.0f));
     auto moving = u;
-    moving.moving = true;
-    t.unit.moving = true;
+    moving.runningLeeway = true;
+    CHECK(spellRange(s, moving, t).max == doctest::Approx(1.5f + 3.0f + 4.0f / 3.0f)); // the target stands
+    t.unit.runningLeeway = true;
     CHECK(spellRange(s, moving, t).max == doctest::Approx(1.5f + 3.0f + 4.0f / 3.0f + 8.0f / 3.0f));
 
     // Friendly targets use the friendly half of SpellRange.
@@ -279,4 +291,45 @@ TEST_CASE("spell rules: a mage's first spells, read from the client's data" * do
     u.power[0] = 1000;
     u.moving = true;
     CHECK(checkCast(*fireball, u) == cr::Moving);
+}
+
+TEST_CASE("spell rules: talents' spell modifiers on cost and range, for our class's spells only") {
+    ow::client::SpellModifiers mods;
+    const auto at = [](std::size_t bit, std::uint8_t op) { return bit * ow::net::kSpellModifierOps + op; };
+    auto s = bolt();
+    s.spellFamily = 3;
+    s.spellFamilyFlags = {0x1, 0, 0x2}; // bits 0 and 65
+    auto u = caster();
+    u.family = 3;
+    CHECK_FALSE(spellModifier(s, u, kSpellModCost)); // no table: not ours
+    u.modifiers = &mods;
+    CHECK_FALSE(spellModifier(s, u, kSpellModCost)); // all zero
+
+    // Summed over the spell's bits; other bits and other ops do not count.
+    mods.flat[at(0, kSpellModCost)] = -4;
+    mods.pct[at(65, kSpellModCost)] = -10;
+    mods.pct[at(65, kSpellModRange)] = 20;
+    mods.pct[at(1, kSpellModCost)] = -50;
+    const auto cost = spellModifier(s, u, kSpellModCost);
+    REQUIRE(cost);
+    CHECK(cost->first == -4);
+    CHECK(cost->second == 90);
+    CHECK(powerCost(s, u) == 23); // (30 - 4) * 90 / 100, in integers
+    mods.pct[at(0, kSpellModCost)] = -200;
+    CHECK(spellModifier(s, u, kSpellModCost)->second == 0); // never below 0%
+    CHECK(powerCost(s, u) == 0);
+    mods.pct[at(0, kSpellModCost)] = 0;
+
+    // Range: (35 + flat) * pct%, then the reaches.
+    CHECK(spellRange(s, u, enemyAt(0.0f)).max == doctest::Approx(35.0f * 1.2f + 3.0f));
+    mods.flat[at(65, kSpellModRange)] = 5;
+    CHECK(spellRange(s, u, enemyAt(0.0f)).max == doctest::Approx(40.0f * 1.2f + 3.0f));
+
+    // Another class's spell, or one with AttributesEx3 0x20000000, takes none.
+    u.family = 8;
+    CHECK(powerCost(s, u) == 30);
+    u.family = 3;
+    s.attributes[3] = 0x20000000;
+    CHECK(powerCost(s, u) == 30);
+    CHECK(spellRange(s, u, enemyAt(0.0f)).max == doctest::Approx(38.0f));
 }

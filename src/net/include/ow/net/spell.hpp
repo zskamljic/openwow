@@ -99,6 +99,16 @@ struct CastFailed {
 // the GlobalStrings key of the message it shows (orig: FUN_007FCCA0). 0 is "SUCCESS", unknown values "UNKNOWN".
 [[nodiscard]] std::string_view castResultName(std::uint8_t result);
 
+// SMSG_SET_FLAT_SPELL_MODIFIER (0x266) / SMSG_SET_PCT_SPELL_MODIFIER (0x267): what our talents and auras add to
+// our class's spells - u8 SpellFamilyFlags bit (0..95), u8 modifier op (0..30: 0 damage, 5 range, 14 cost, ...),
+// i32 value (the total for that bit and op, not a change). orig: 0x007FDC60, stored at bit * 31 + op.
+struct SpellModifierUpdate {
+    std::uint8_t bit = 0, op = 0;
+    std::int32_t value = 0;
+};
+inline constexpr std::size_t kSpellModifierBits = 96, kSpellModifierOps = 31;
+[[nodiscard]] std::expected<SpellModifierUpdate, std::string> parseSpellModifier(std::span<const std::uint8_t> payload);
+
 // The SpellCastResults the client also gives itself, before it sends a cast (docs/re/spell-rules.md).
 namespace cast_result {
 inline constexpr std::uint8_t AffectingCombat = 0x01;

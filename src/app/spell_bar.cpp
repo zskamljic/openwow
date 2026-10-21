@@ -252,7 +252,16 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
         u.position = {p.x, p.y, p.z};
         const auto& m = player->moveState();
         u.moving = m.forward || m.backward || m.strafeLeft || m.strafeRight || m.airborne || m.rising || m.sinking;
+        // 0x00716FA0: forward, strafing or falling, faster than twice the walk speed (walking and swimming are not).
+        u.runningLeeway = (m.forward || m.strafeLeft || m.strafeRight || m.airborne) && !m.walking && !m.swimming;
     }
+    // Ours alone: the class's spell family (ChrClasses.SpellClassSet), the talents' spell modifiers, and our
+    // form's SpellShapeshiftForm flags.
+    if (const auto row = o && m_classes ? m_classes->find(o->byte(net::uf::UNIT_FIELD_BYTES_0, 1)) : std::nullopt)
+        u.family = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
+    u.modifiers = &session.spells().modifiers();
+    if (const auto row = u.form != 0 && m_forms ? m_forms->find(u.form) : std::nullopt)
+        u.formFlags = row->getUInt32(db::schema::SpellShapeshiftForm::kFlags);
     m_selfAuras.clear();
     if (const auto* auras = session.spells().aurasOf(session.playerGuid()))
         for (const auto& [slot, a] : *auras) m_selfAuras.push_back(a.slot.spellId);
@@ -268,6 +277,7 @@ std::optional<CastTarget> SpellBar::castTarget(const client::Session& session, c
     const auto at = o->estimate(session.now());
     t.unit.position = {at.position.x, at.position.y, at.position.z};
     t.unit.moving = at.moving;
+    t.unit.runningLeeway = at.moving && !at.walking && !at.backward;
     t.canAttack = target.hostile;
     t.friendly = target.friendly;
     m_targetAuras.clear();
@@ -324,11 +334,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         if (const auto r = checkRange(*info, me, *to)) return error(refusal(*r, *info), now);
     if (const auto r = checkCast(*info, me)) return error(refusal(*r, *info), now);
     {
-        auto items = carriedItems(session.objects(), session.playerGuid(), m_items);
-        const auto* self = session.objects().find(session.playerGuid());
-        const auto cls = self ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : 0;
-        if (const auto row = m_classes && cls ? m_classes->find(cls) : std::nullopt)
-            items.playerFamily = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
+        const auto items = carriedItems(session.objects(), session.playerGuid(), m_items);
         if (const auto r = checkItems(*info, me, items)) return error(itemRefusal(*r), now);
     }
     if (info->target != SpellTarget::None && !to)

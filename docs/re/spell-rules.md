@@ -67,10 +67,10 @@ Each refusal goes through 0x00808200. In order (what we do is marked ✓):
 | reputation, skills, ... | REPUTATION, ... |
 
 0x0072BAC0: a form in `StancesNot` → NOT_SHAPESHIFT; in `Stances` → fine; shapeshifted with
-`Attributes & 0x10000` → NOT_SHAPESHIFT (also when the form's SpellShapeshiftForm flags have 0x400 —
-not read by us); unshifted with `Ex2 & 0x80000` → fine; otherwise any `Stances` → ONLY_SHAPESHIFT. Aura
+`Attributes & 0x10000` → NOT_SHAPESHIFT (also when the form's SpellShapeshiftForm flags have 0x400; the
+flags are SpellShapeshiftForm.dbc's u32 after the name, in memory at +0xC); unshifted with `Ex2 & 0x80000` → fine; otherwise any `Stances` → ONLY_SHAPESHIFT. Aura
 275 (ignore shapeshift) overrides each. The cast path forgives NOT_SHAPESHIFT when 0x0071B130 says so
-(0x0071B130: the player's own cast with `autoUnshift`, not on a taxi, unless the form's SpellShapeshiftForm flags have 0x100); we do the CVar part.
+(0x0071B130: the player's own cast with `autoUnshift`, not on a taxi, unless the form's SpellShapeshiftForm flags have 0x100). Its flying-mount case (a second CVar, movement flag 0x2000000) waits for flying.
 
 ## `IsUsableSpell`: `Spell_C_CanCast` 0x0080B5D0 + `Spell_C_HasPower`
 
@@ -90,12 +90,13 @@ ActionButton.lua colours the icon from it: usable white, not enough mana `(0.5, 
 cost  = ManaCost + (vt+0x13C(spell)/5 - BaseLevel) * ManaCostPerLevel     ; per level: creature spells
 cost += ManaCostPercentage * basePower(type) / 100                          ; 0x0071B770
 cost  = round((cost + min modifier[school]) * (1 + min multiplier[school])) ; 0x005EE050, 0x005EE0B0
-cost  = spellmods SPELLMOD_COST (0xE); creature level scaling; max(cost, 0)
+cost  = (cost + flat) * pct / 100 if SPELLMOD_COST (0xE) applies, in integers   ; 0x007FD970
+cost  = creature level scaling; max(cost, 0)
 ```
 
 `basePower`: mana `BASE_MANA`, health `BASE_HEALTH`, rage and runic power 1000, focus and energy 100,
 runes 1. Enough power: health `cost < health`, runes the rune state, otherwise `cost <= power[type]`.
-We do not apply spell mods (talents) or the rune state yet.
+We do not apply the rune state yet.
 
 The refusal text for NO_POWER is not `SPELL_FAILED_NO_POWER` (GlobalStrings has none): 0x00808200 posts
 the game error `0x12F + powerType` from the table at 0x00A439C8 — `ERR_OUT_OF_MANA`, `_RAGE`, `_FOCUS`,
@@ -122,8 +123,22 @@ friendly-corpse (0x8000) or enemy-corpse (0x200) bit by reaction.
 - SpellRange flags 1 (melee): min 0, max `max(5, reachA + reachB + 4/3)`.
 - otherwise min/max from SpellRange; flags 2 (ranged) adds `max(5, reaches + 4/3)` to the min; a unit
   or corpse target adds both combat reaches to the max (and to a non-zero min unless ranged).
-- both units moving (`0x100D`), for melee or at a player: +8/3 (0x00A437D0) on the max.
-- `Attributes & 2`: the ranged weapon's `RangedModRange` / 100; then SPELLMOD_RANGE (5). Neither done by us.
+- both units moving forward, strafing or falling (movement flags `0x100D`) and each faster than twice its walk
+  speed (0x00716FA0 is 0: its current speed, 0x00987570, `> 2 * walkSpeed`; walking and swimming never are),
+  for melee or at a player: +8/3 (0x00A437D0) on the max.
+- `Attributes & 2`: max `*=` the ranged weapon's `RangedModRange` / 100 (not done by us: the item query); then
+  SPELLMOD_RANGE (5): max = `(max + flat) * pct / 100`. The reaches and the leeway are added after both.
+
+## Spell modifiers (SPELLMOD_*)
+
+SMSG_SET_FLAT_SPELL_MODIFIER 0x266 / SMSG_SET_PCT_SPELL_MODIFIER 0x267, both 0x007FDC60: u8 bit (a
+SpellFamilyFlags bit, 0..95), u8 op (0..30), i32 value, stored as the new total at `bit * 31 + op` in the flat
+table 0x00D3C658 or the percent table 0x00D397D8.
+
+0x007FD970 (spell, op) → (flat, pct): nothing (0, 100) unless the spell's SpellFamilyName is the player's
+(0x00D397B4, ChrClasses.SpellClassSet) and it lacks `AttributesEx3 & 0x20000000`; else it sums both tables over
+every family bit the spell has, and if either sum is non-zero, pct = `max(sum + 100, 0)` and it applies. Users
+so far: cost (op 14) and range (op 5); ours: `ow::app::spellModifier`.
 
 0x00803850 compares 3D squared distance: `min² > d²` is too close, `max² < d²` out of range.
 
@@ -172,6 +187,6 @@ Strike (a dagger) passes with its dagger worn.
 
 ## Not done yet
 
-The targeting cursor (0x0080C790 / 0x0080BC80 pending target), pets, SPELLMOD_COST/RANGE (talents), runes,
-SpellShapeshiftForm's flags (0x400/0x100), a ranged weapon's RangedModRange, the moving leeway's 0x00716FA0
-condition, CMSG_CAST_SPELL's missile-trajectory form (flag 2), and the item-query parts above: T-0200.
+The targeting cursor (0x0080C790 / 0x0080BC80 pending target), pets, runes, a ranged weapon's RangedModRange,
+CMSG_CAST_SPELL's missile-trajectory form (flag 2), the other spell modifier ops (cast time, cooldown, ...), and
+the item-query parts above: T-0201.

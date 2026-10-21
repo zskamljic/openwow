@@ -22,6 +22,9 @@
 #include <utility>
 #include <vector>
 
+namespace ow::client {
+struct SpellModifiers;
+}
 namespace ow::object {
 class Object;
 }
@@ -45,6 +48,7 @@ struct UnitState {
     std::uint32_t dynamicFlags = 0; // UNIT_DYNAMIC_FLAGS
     std::uint32_t auraState = 0;    // UNIT_FIELD_AURASTATE: bit n-1 is aura state n
     std::uint8_t form = 0;          // UNIT_FIELD_BYTES_2 byte 3: the shapeshift form, 0 for none
+    std::uint32_t formFlags = 0;    // that form's SpellShapeshiftForm.dbc flags (0x400 no spells, 0x100 no unshift)
     bool stealthed = false;         // UNIT_FIELD_BYTES_1 byte 2, UNIT_STAND_FLAGS_CREEP
     std::uint8_t standState = 0;    // UNIT_FIELD_BYTES_1 byte 0: 0 standing
     bool mounted = false;           // UNIT_FIELD_MOUNTDISPLAYID set
@@ -53,6 +57,13 @@ struct UnitState {
     std::array<float, 7> costMultiplier{};      // UNIT_FIELD_POWER_COST_MULTIPLIER, by school
     glm::vec3 position{};
     bool moving = false;
+    // Moving forward, strafing or falling (movement flags 0x100D) faster than twice the walk speed: what
+    // 0x00716FA0 and the range leeway ask of both units.
+    bool runningLeeway = false;
+    // Our class's SpellFamilyName (ChrClasses.SpellClassSet) and our talents' and auras' spell modifiers: the
+    // caster's only (null for anyone else).
+    std::uint32_t family = 0;
+    const client::SpellModifiers* modifiers = nullptr;
     std::span<const std::uint32_t> auras; // the spell ids of its auras, for the aura-spell rules
 };
 
@@ -73,6 +84,13 @@ std::uint32_t spellTargetMask(const SpellInfo& spell);
 
 // What casting `spell` costs `caster` in its power type. orig: 0x008012F0.
 std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster);
+
+// What the caster's spell modifiers add to `spell` for modifier op `op` (5 range, 14 cost, ...): the flat sum and
+// the percentage (100 + the percent sum, at least 0) over the spell's SpellFamilyFlags bits; nullopt when nothing
+// applies - another class's spell, AttributesEx3 0x20000000, or all zero. orig: 0x007FD970.
+inline constexpr std::uint8_t kSpellModRange = 5, kSpellModCost = 14;
+std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
+                                                                   std::uint8_t op);
 // orig: 0x008017E0.
 bool hasPower(const SpellInfo& spell, const UnitState& caster);
 // The GameError the client shows for a cast it has no power for ("ERR_OUT_OF_MANA").
@@ -109,7 +127,6 @@ struct CarriedItems {
     std::array<std::optional<Worn>, kEquipmentSlots> worn;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> bags; // item entry, how many (backpack and bags together)
     std::array<std::uint32_t, 3> noReagentCost{};              // PLAYER_NO_REAGENT_COST_1..3: family flags
-    std::uint32_t playerFamily = 0;                            // our class's SpellFamilyName
     [[nodiscard]] std::uint32_t count(std::uint32_t entry) const;
 };
 // Why the item checks refuse, with what the message names: an item id (reagents, totems) or the item class and
@@ -127,7 +144,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
 
 // What `self` carries and wears, read from our own objects: PLAYER_FIELD_INV_SLOT_HEAD's 23 guids (worn, then the
 // bags), each bag's CONTAINER_FIELD_SLOT_1.., the backpack's PLAYER_FIELD_PACK_SLOT_1..16, every item's entry and
-// stack count; Item.dbc gives a worn item's class and subclass. `playerFamily` is the caller's (ChrClasses).
+// stack count; Item.dbc gives a worn item's class and subclass.
 CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
                           const db::DbcStore<db::schema::Item>* itemTable);
 

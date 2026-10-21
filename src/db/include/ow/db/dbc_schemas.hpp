@@ -2215,6 +2215,8 @@ struct SpellShapeshiftForm {
     static constexpr std::uint32_t kId = 0;
     // The bonus action bar the form shows (1..4; 0 none). Read by 0x005A83C0 at the in-memory record's +4.
     static constexpr std::uint32_t kBonusActionBar = 4;
+    // After the name locstring (8..0x4C): 0x400 casts nothing but its own stance spells, 0x100 no auto-unshift.
+    static constexpr std::uint32_t kFlags = 76;
     // 8 x u32 preset spells (a possess-style bar); after the name locstring (8..0x4C), flags, creature type,
     // attack icon, combat round time and 4 display ids. 0x005A7C50 tests them (in memory at +0x2C).
     static constexpr std::uint32_t kPresetSpell = 108;

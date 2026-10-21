@@ -70,6 +70,12 @@ struct Aura {
     }
 };
 
+// What our talents and auras add to our class's spells, per SpellFamilyFlags bit and modifier op: the client's two
+// tables at 0x00D3C658 (flat) and 0x00D397D8 (percent), set by SMSG_SET_FLAT/PCT_SPELL_MODIFIER.
+struct SpellModifiers {
+    std::array<std::int32_t, net::kSpellModifierBits * net::kSpellModifierOps> flat{}, pct{};
+};
+
 class SpellState {
 public:
     void setSelf(std::uint64_t self) { m_self = self; }
@@ -85,6 +91,11 @@ public:
     void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
     void clearCooldown(const net::CooldownEvent& event);
     void auraUpdate(const net::AuraUpdate& update, std::uint32_t now);
+    void spellModifier(const net::SpellModifierUpdate& update, bool pct) {
+        (pct ? m_modifiers.pct : m_modifiers.flat)[std::size_t{update.bit} * net::kSpellModifierOps + update.op] =
+            update.value;
+    }
+    [[nodiscard]] const SpellModifiers& modifiers() const { return m_modifiers; }
     // The unit is gone (SMSG_DESTROY_OBJECT): its cast and auras with it.
     void forget(std::uint64_t guid);
 
@@ -108,6 +119,7 @@ public:
 
 private:
     std::uint64_t m_self = 0;
+    SpellModifiers m_modifiers;
     std::vector<std::uint32_t> m_known;
     std::array<std::uint32_t, net::kActionButtons> m_actions{};
     std::flat_map<std::uint64_t, UnitCast> m_casts;

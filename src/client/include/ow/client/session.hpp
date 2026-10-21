@@ -327,6 +327,7 @@ private:
     void onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPetSpells(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellModifier(const net::WorldPacket& p, std::uint32_t now);
     void onAccountDataTimes(const net::WorldPacket& p, std::uint32_t now);
     void onUpdateAccountData(const net::WorldPacket& p, std::uint32_t now);
     void onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t now);

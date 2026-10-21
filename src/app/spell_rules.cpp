@@ -1,5 +1,6 @@
 #include "ow/app/spell_rules.hpp"
 
+#include "ow/client/spells.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
@@ -54,13 +55,16 @@ bool hasAuraState(const UnitState& u, std::uint32_t state) {
 
 bool hasAura(const UnitState& u, std::uint32_t spellId) { return std::ranges::contains(u.auras, spellId); }
 
-// The shapeshift rules. orig: 0x0072BAC0 (SpellShapeshiftForm's own "cannot cast" flag is not read yet).
+// The shapeshift rules. orig: 0x0072BAC0.
 std::optional<std::uint8_t> checkForm(const SpellInfo& spell, const UnitState& caster) {
     const auto formBit = caster.form != 0 ? std::uint64_t{1} << ((caster.form - 1) & 63) : 0;
     if ((spell.stancesNot & formBit) != 0) return cr::NotShapeshift;
     if ((spell.stances & formBit) != 0) return std::nullopt;
     if (caster.form != 0) {
-        if ((spell.attributes[0] & kAttr0NotShapeshift) != 0) return cr::NotShapeshift;
+        // A form whose SpellShapeshiftForm flags have 0x400 allows only its own stance spells.
+        constexpr std::uint32_t kFormNoSpells = 0x400;
+        if ((spell.attributes[0] & kAttr0NotShapeshift) != 0 || (caster.formFlags & kFormNoSpells) != 0)
+            return cr::NotShapeshift;
     } else if ((spell.attributes[2] & kAttr2NoShapeshiftNeeded) != 0) {
         return std::nullopt;
     }
@@ -127,7 +131,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
     // AttributesEx5 0x2, or our PLAYER_NO_REAGENT_COST family flags covering this spell of our class's family.
     constexpr std::uint32_t kUnitFlagPreparation = 0x20, kAttr5NoReagentWhilePrep = 0x2;
     bool waived = (caster.flags & kUnitFlagPreparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0;
-    if (!waived && spell.spellFamily != 0 && spell.spellFamily == items.playerFamily)
+    if (!waived && spell.spellFamily != 0 && spell.spellFamily == caster.family)
         for (std::size_t i = 0; i < 3; ++i)
             waived = waived || (items.noReagentCost[i] & spell.spellFamilyFlags[i]) != 0;
     if (!waived)
@@ -258,6 +262,22 @@ std::uint32_t spellTargetMask(const SpellInfo& spell) {
     return mask;
 }
 
+std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
+                                                                   std::uint8_t op) {
+    constexpr std::uint32_t kAttr3NoSpellMods = 0x20000000;
+    if (!caster.modifiers || spell.spellFamily == 0 || spell.spellFamily != caster.family) return std::nullopt;
+    if ((spell.attributes[3] & kAttr3NoSpellMods) != 0) return std::nullopt;
+    std::int32_t flat = 0, pct = 0;
+    for (std::size_t bit = 0; bit < net::kSpellModifierBits; ++bit) {
+        if ((spell.spellFamilyFlags[bit / 32] & (1u << (bit % 32))) == 0) continue;
+        const auto at = bit * net::kSpellModifierOps + op;
+        flat += caster.modifiers->flat[at];
+        pct += caster.modifiers->pct[at];
+    }
+    if (flat == 0 && pct == 0) return std::nullopt;
+    return std::pair{flat, std::max(pct + 100, 0)};
+}
+
 std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
     // The client scales ManaCostPerLevel by a level from the unit's vtable (+0x13C, divided by 5);
     // the caster's level is what it amounts to for a player (only creature spells use it).
@@ -288,8 +308,11 @@ std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
         multiplier = std::min(multiplier.value_or(caster.costMultiplier[s]), caster.costMultiplier[s]);
     }
     const auto scaled = static_cast<float>(cost + modifier.value_or(0)) * (multiplier.value_or(0.0f) + 1.0f);
-    // Talents' SPELLMOD_COST (aura mods the client keeps per spell family) are not applied yet.
-    return std::max(static_cast<std::int32_t>(std::lround(scaled)), 0);
+    auto rounded = static_cast<std::int32_t>(std::lround(scaled));
+    // SPELLMOD_COST: (cost + flat) * pct / 100, in integers as the client does it.
+    if (const auto mod = spellModifier(spell, caster, kSpellModCost))
+        rounded = (rounded + mod->first) * mod->second / 100;
+    return std::max(rounded, 0);
 }
 
 bool hasPower(const SpellInfo& spell, const UnitState& caster) {
@@ -356,8 +379,11 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
             (spell.castTime > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0))
             return cr::Moving;
     }
-    // The form's own SpellShapeshiftForm flag 0x100 (no auto-unshift) is not read yet.
-    if (const auto r = checkForm(spell, caster); r && !(*r == cr::NotShapeshift && autos.unshift && !onTaxi)) return r;
+    // autoUnshift forgives NOT_SHAPESHIFT (the client leaves the form first), except on a taxi and in a form whose
+    // flags have 0x100 (0x0071B130). Its flying case (a second CVar) waits for flying.
+    constexpr std::uint32_t kFormNoUnshift = 0x100;
+    const bool unshift = autos.unshift && !onTaxi && (caster.formFlags & kFormNoUnshift) == 0;
+    if (const auto r = checkForm(spell, caster); r && !(*r == cr::NotShapeshift && unshift)) return r;
     if ((attr[0] & kAttr0OnlyStealthed) != 0 && !caster.stealthed) return cr::OnlyStealthed;
     if ((attr[0] & kAttr0NotInCombat) != 0 && (caster.flags & kUnitFlagInCombat) != 0) return cr::AffectingCombat;
     return checkCasterAuras(spell, caster);
@@ -403,11 +429,14 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
         extra = reaches;
         if (r.min != 0.0f && (spell.rangeFlags & 2) == 0) r.min += extra;
     }
-    // Both moving: a little more, for melee or at a player. The client also requires something of
-    // each unit through 0x00716FA0, which is not read yet.
-    if (caster.moving && target.unit.moving && ((spell.rangeFlags & 1) != 0 || target.unit.player))
+    // Both running (0x00716FA0 for each: forward, strafing or falling faster than twice the walk speed): a little
+    // more, for melee or at a player.
+    if (caster.runningLeeway && target.unit.runningLeeway && ((spell.rangeFlags & 1) != 0 || target.unit.player))
         extra += kMovingLeeway;
-    // A ranged weapon's RangedModRange (Attributes & 2) and SPELLMOD_RANGE are not applied yet.
+    // SPELLMOD_RANGE: (range + flat) * pct / 100, before the reaches. A ranged weapon's RangedModRange (Attributes
+    // & 2, the item query) is not applied yet.
+    if (const auto mod = spellModifier(spell, caster, kSpellModRange))
+        r.max = (r.max + static_cast<float>(mod->first)) * static_cast<float>(mod->second) * 0.01f;
     r.max += extra;
     return r;
 }

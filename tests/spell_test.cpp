@@ -1,5 +1,9 @@
+#include "session_fixture.hpp"
+
+#include "ow/client/spells.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/net/movement.hpp" // writePackedGuid
+#include "ow/net/opcodes.hpp"
 #include "ow/net/spell.hpp"
 
 #include <doctest/doctest.h>
@@ -379,4 +383,29 @@ TEST_CASE("spell state: the cast count skips 0") {
         CHECK(last != 0);
     }
     CHECK(last == 300 - 255);
+}
+
+TEST_CASE("spell modifiers: SMSG_SET_FLAT/PCT_SPELL_MODIFIER set a bit and op's total") {
+    const auto modifier = [](std::uint8_t bit, std::uint8_t op, std::int32_t value) {
+        ByteWriter w; // Player::SendSpellModifier's order: bit, op, value
+        w.put(bit).put(op).put(value);
+        return std::move(w).data();
+    };
+    const auto m = parseSpellModifier(modifier(65, 14, -10));
+    REQUIRE(m);
+    CHECK(m->bit == 65);
+    CHECK(m->op == 14);
+    CHECK(m->value == -10);
+    CHECK_FALSE(parseSpellModifier(std::vector<std::uint8_t>{1, 2, 3}));
+    CHECK_FALSE(parseSpellModifier(modifier(96, 0, 1))); // only 96 family bits
+    CHECK_FALSE(parseSpellModifier(modifier(0, 31, 1))); // and 31 ops
+
+    ow::test::SessionFixture f;
+    const auto& mods = f.session().spells().modifiers();
+    f.deliver(opcode::SMSG_SET_FLAT_SPELL_MODIFIER, modifier(3, 5, 4));
+    f.deliver(opcode::SMSG_SET_PCT_SPELL_MODIFIER, modifier(3, 5, 20));
+    CHECK(mods.flat[3 * kSpellModifierOps + 5] == 4);
+    CHECK(mods.pct[3 * kSpellModifierOps + 5] == 20);
+    f.deliver(opcode::SMSG_SET_FLAT_SPELL_MODIFIER, modifier(3, 5, 6)); // a total, not a change
+    CHECK(mods.flat[3 * kSpellModifierOps + 5] == 6);
 }
