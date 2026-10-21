@@ -80,6 +80,8 @@ inline constexpr std::uint32_t MSG_MOVE_UNROOT = 0x0ED;
 inline constexpr std::uint32_t MSG_MOVE_HEARTBEAT = 0x0EE;
 inline constexpr std::uint32_t MSG_MOVE_KNOCK_BACK = 0x0F1;
 inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
+// u32 stand state (CGPlayer_C_RequestStandState 0x006DCB40)
+inline constexpr std::uint32_t CMSG_STANDSTATECHANGE = 0x101;
 inline constexpr std::uint32_t SMSG_ACTION_BUTTONS = 0x129; // 144 action bar slots (FUN_006D8750)
 inline constexpr std::uint32_t SMSG_INITIAL_SPELLS = 0x12A; // known spells + cooldowns at login (FUN_006DF050)
 inline constexpr std::uint32_t CMSG_CAST_SPELL = 0x12E;

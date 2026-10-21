@@ -24,7 +24,7 @@ int usage() {
         "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autosink] "
         "[--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
-        "                [--tab-after S]] [--attack-after S] [--release-after S] [--face DEG]\n"
+        "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--bootstrap]\n"
@@ -137,6 +137,8 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.castEvery = args.asFloat();
     else if (a == "--cast-slot")
         o.castSlot = std::clamp(args.asInt32(), 1, 12);
+    else if (a == "--sit-after") // sit down after S seconds (the X key, unattended)
+        o.sitAfter = args.asFloat();
     else if (a == "--release-after") // release the spirit after S seconds (the R key, unattended)
         o.releaseAfter = args.asFloat();
     else if (a == "--face") // point the character somewhere once, degrees

@@ -79,6 +79,8 @@ public:
     // Starts attacking the nearest attackable unit from the code.
     void pressAttackNearest() { m_attackNearest = true; }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
+    // The X key: sit down when standing, stand up otherwise (--sit-after, unattended).
+    void pressSitStand() { m_sitStandPressed = true; }
     // Presses action slot `slot` (0: the "1" key) from the code (--cast-every). With nothing
     // targeted it targets the nearest attackable unit first, as --attack-after does.
     void pressSlot(std::size_t slot) {
@@ -109,6 +111,8 @@ public:
     [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }
 
 private:
+    // Death, ghost, the resurrect answers and the sit/stand key, from update().
+    void updateLife(client::Session& session);
     explicit Hud(const gx::Device& device);
 
     void setTarget(client::Session& session, std::uint64_t guid);
@@ -216,6 +220,7 @@ private:
     bool m_tabPressed = false, m_tabReverse = false, m_clearPressed = false;
     // Death and ghost: the keys of the buttons the client puts on the unit frame (see handle()).
     bool m_releaseSpirit = false, m_acceptResurrect = false, m_declineResurrect = false;
+    bool m_sitStandPressed = false;
     bool m_releasePressed = false; // we asked the server to release our spirit
     std::optional<net::ResurrectRequest> m_resurrectRequest;
     // The three mirror timer frames: which timer each shows and its label, built when the timer

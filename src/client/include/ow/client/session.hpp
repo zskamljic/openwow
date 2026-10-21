@@ -168,6 +168,13 @@ public:
     // refuses the swing it does not like with one of the SMSG_ATTACKSWING_* answers.
     void attack(std::uint64_t target);
     void stopAttack();
+    // Our stand state: UNIT_FIELD_BYTES_1 byte 0 of our own object (0 standing, 1 sitting, 3 asleep,
+    // 4..6 on a chair, 8 kneeling), which only the server changes. requestStandState asks it for
+    // another (CMSG_STANDSTATECHANGE) unless the client would refuse: not while dead, feigning death,
+    // on a flight path or channelling, and sitting down only while standing still. Returns whether
+    // it asked. Starting to move, attacking and casting (SpellBar) ask to stand up, as the client does.
+    std::uint8_t standState() const;
+    bool requestStandState(std::uint8_t state);
 
     // Our own life state, straight out of our own object's fields, which is all the client has too:
     // dead is UNIT_FIELD_HEALTH 0, ghost is the PLAYER_FLAGS ghost bit the server sets once it has

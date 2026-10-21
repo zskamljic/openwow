@@ -186,6 +186,12 @@ bool Hud::handle(const SDL_Event& e) {
             m_releaseSpirit = true;
             return true;
         }
+        // X sits down and stands up again (the client's SITORSTAND binding); swimming, it is a crouch key
+        // and sinks us instead (input.cpp), and the session refuses to sit while we swim.
+        if (e.key.key == SDLK_X) {
+            m_sitStandPressed = true;
+            return true;
+        }
         if (e.key.key == SDLK_Y) {
             m_acceptResurrect = true;
             return true;
@@ -487,12 +493,9 @@ void Hud::refuseTarget(client::Session& session) {
     if (m_rightDown) m_attackNearest = true; // keep looking while the button is still held
 }
 
-void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
-                 const ObjectPresenter& presenter, const world::Camera& camera) {
-    if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
-    if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) m_attacking = 0;
-    // Death, ghost and the requests around them. Nothing else in the HUD applies while we are dead:
-    // no target, no attack, no picking - the client takes the input away the same way.
+// Death, ghost and the requests around them, and the X key. Nothing else in the HUD applies while we
+// are dead: no target, no attack, no picking - the client takes the input away the same way.
+void Hud::updateLife(client::Session& session) {
     for (const auto event : session.takeLifeEvents()) {
         switch (event.kind) {
         case client::Session::LifeEvent::Kind::Died:
@@ -523,6 +526,19 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         m_releasePressed = true; // so the prompt shows what we asked for
         session.releaseSpirit();
     }
+    if (m_sitStandPressed) {
+        m_sitStandPressed = false;
+        // orig: Script_SitStandOrDescendStart @ 0x0051B1D0 - sit when standing, else stand (not while
+        // flying, where the key descends).
+        if (!session.dead()) session.requestStandState(session.standState() == 0 ? 1 : 0);
+    }
+}
+
+void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
+                 const ObjectPresenter& presenter, const world::Camera& camera) {
+    if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
+    if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) m_attacking = 0;
+    updateLife(session);
     if (m_sendChatPressed) {
         m_sendChatPressed = false;
         sendChat(session);

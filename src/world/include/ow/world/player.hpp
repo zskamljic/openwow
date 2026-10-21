@@ -44,7 +44,48 @@ inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18
 // Swimming (AnimationData.dbc rows 41..45, `owtool dbc dump AnimationData`): idle at the surface,
 // moving forward, strafing left/right and backwards.
 inline constexpr std::uint16_t kSwimIdle = 41, kSwim = 42, kSwimLeft = 43, kSwimRight = 44, kSwimBackwards = 45;
+// The stand states' animations (AnimationData.dbc rows 96..104 and 114..116): sitting on the ground,
+// sleeping and kneeling each go down, hold and come back up; the three chair heights only hold.
+inline constexpr std::uint16_t kSitGroundDown = 96, kSitGround = 97, kSitGroundUp = 98, kSleepDown = 99, kSleep = 100,
+                               kSleepUp = 101, kSitChairLow = 102, kSitChairMed = 103, kSitChairHigh = 104,
+                               kKneelStart = 114, kKneelLoop = 115, kKneelEnd = 116;
 } // namespace anim
+
+// UNIT_FIELD_BYTES_1 byte 0, the unit's stand state (the server's UnitStandStateType). Dead (7) is
+// drawn from the health instead, and Submerged (9) has no animation of its own.
+namespace stand {
+inline constexpr std::uint8_t kStand = 0, kSit = 1, kSitChair = 2, kSleep = 3, kSitLowChair = 4, kSitMediumChair = 5,
+                              kSitHighChair = 6, kDead = 7, kKneel = 8, kSubmerged = 9;
+} // namespace stand
+
+struct StandAnimation {
+    std::uint16_t animation = anim::kStand;
+    bool loop = true; // false for the going-down and getting-up one-shots
+};
+// The animation a unit in stand state `state` plays when it has nothing better to do, given the state
+// it was in before (`previous`, the same as `state` once a change has played out); nullopt when the
+// state has none and the unit just stands. Sitting down from standing goes through SitGroundDown,
+// standing up from a seat through SitGroundUp, and so on. Plain SitChair (2) has no animation in the
+// client either: the server sits a player on a chair with one of the three heights.
+// orig: 0x0071E1F0 (CGUnit_C's stand-state case of the animation chooser 0x00724500; docs/re/stand-state.md)
+std::optional<StandAnimation> standAnimation(std::uint8_t state, std::uint8_t previous);
+
+// Plays a unit's stand state the way the client does: when the state changes, the transition
+// (standAnimation(new, old)) once to its end, then the held animation (standAnimation(new, new)). The
+// client remembers the previous state per unit (CGUnit_C + 0x9F8) and updates it as soon as it picked
+// the transition; the one-shot's end makes it pick again.
+class StandAnimator {
+public:
+    // `state` is this frame's stand state. `idle`: nothing else (moving, a swing, a spell) is playing,
+    // so the stand state may. `finished`: the one-shot the unit is playing has reached its end. Returns
+    // the animation to play while idle; nullopt means stand (or what else is playing).
+    std::optional<StandAnimation> update(std::uint8_t state, bool idle, bool finished);
+    std::uint8_t state() const { return m_state.value_or(stand::kStand); }
+
+private:
+    std::optional<std::uint8_t> m_state;        // what we last saw; empty before the first update
+    std::optional<StandAnimation> m_transition; // the one-shot playing out, if any
+};
 
 // What the controller did this frame, in the terms the movement packets use (MovementInfo flags,
 // fall time, jump velocity). Read by the network layer to decide which MSG_MOVE_* to send.
@@ -129,6 +170,15 @@ public:
         m_spellLoop = loop;
     }
 
+    // Our own stand state (UNIT_FIELD_BYTES_1 byte 0, from the server) and whether the animation the
+    // model plays has reached its end (World::unitAnimationFinished). While we stand still, sitting,
+    // sleeping and kneeling play their animations; moving wins, and the session asks the server to
+    // stand us up when we start (Session::updateMover).
+    void setStandState(std::uint8_t state, bool animationFinished) {
+        m_standState = state;
+        m_animationFinished = animationFinished;
+    }
+
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
     bool rooted = false; // SMSG_FORCE_MOVE_ROOT: no walking or jumping
@@ -165,6 +215,7 @@ public:
     bool animationLoops() const {
         if (m_dead) return false; // lying there is the end of the death animation
         if (m_spellAnimation && m_animation == *m_spellAnimation) return m_spellLoop;
+        if (m_standAnimation && m_animation == m_standAnimation->animation) return m_standAnimation->loop;
         return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
     }
     // Any of the common set's melee swings (they are one-shots, and only the two we are playing
@@ -227,6 +278,11 @@ private:
     std::uint16_t m_animation = anim::kStand;
     std::optional<std::uint16_t> m_spellAnimation; // setSpellAnimation
     bool m_spellLoop = true;
+    // The stand state (setStandState) and the animation it plays this frame, if any.
+    std::uint8_t m_standState = stand::kStand;
+    bool m_animationFinished = false;
+    StandAnimator m_stand;
+    std::optional<StandAnimation> m_standAnimation;
     MoveState m_move;
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
     // seconds. `m_nextSwing` counts down to the next one; the two animations the caller picked

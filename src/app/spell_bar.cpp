@@ -44,6 +44,7 @@ constexpr vec4 kUnusable{0.4f, 0.4f, 0.4f, 1.0f};
 constexpr vec4 kOutOfRange{1.0f, 0.1f, 0.1f, 1.0f};
 
 constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
+constexpr std::uint32_t kAttr0CastableWhileSitting = 0x08000000; // as spell_rules.cpp
 
 constexpr float kSlotSize = 40.0f, kSlotGap = 4.0f, kMargin = 16.0f;
 constexpr float kCastW = 240.0f, kCastH = 18.0f;
@@ -239,6 +240,9 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.mask = net::target_flag::Unit;
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
+    // autoStand: casting from a seat stands us up first (checkCast let it through for that), as the
+    // client's cast path does (0x00731260: RequestStandState(0) when the stand state is not 0).
+    if (me.standState != 0 && (info->attributes[0] & kAttr0CastableWhileSitting) == 0) session.requestStandState(0);
     session.castSpell(spellId, targets);
     // The global cooldown starts with the request, before the server has said anything; a refusal
     // takes it back (update()).

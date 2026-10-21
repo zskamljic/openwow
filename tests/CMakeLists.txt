@@ -14,6 +14,7 @@ add_executable(ow_tests
     collision_test.cpp
     combat_test.cpp
     spell_test.cpp
+    stand_state_test.cpp
     spell_rules_test.cpp
     spell_visuals_test.cpp
     spellbook_test.cpp

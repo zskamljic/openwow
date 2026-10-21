@@ -21,6 +21,49 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
 
 void PlayerController::faceToward(float angle) { m_orientation = angle; }
 
+std::optional<StandAnimation> standAnimation(std::uint8_t state, std::uint8_t previous) {
+    // orig: 0x0071E1F0. The client's switch on the current state, with the previous one (CGUnit_C +
+    // 0x9F8) choosing between the transition and the held animation.
+    switch (state) {
+    case stand::kStand:
+        if (previous == stand::kSit) return StandAnimation{anim::kSitGroundUp, false};
+        if (previous == stand::kSleep) return StandAnimation{anim::kSleepUp, false};
+        if (previous == stand::kKneel) return StandAnimation{anim::kKneelEnd, false};
+        return std::nullopt;
+    case stand::kSit:
+        // The client also keeps SitGroundDown while it is still playing it (FUN_00717260 == 0x60).
+        if (previous == stand::kStand) return StandAnimation{anim::kSitGroundDown, false};
+        return StandAnimation{anim::kSitGround, true};
+    case stand::kSleep:
+        if (previous == stand::kStand) return StandAnimation{anim::kSleepDown, false};
+        return StandAnimation{anim::kSleep, true};
+    case stand::kSitLowChair: return StandAnimation{anim::kSitChairLow, true};
+    case stand::kSitMediumChair: return StandAnimation{anim::kSitChairMed, true};
+    case stand::kSitHighChair: return StandAnimation{anim::kSitChairHigh, true};
+    case stand::kKneel:
+        if (previous == stand::kStand) return StandAnimation{anim::kKneelStart, false};
+        return StandAnimation{anim::kKneelLoop, true};
+    default: return std::nullopt; // SitChair, Dead (drawn from the health), Submerged
+    }
+}
+
+std::optional<StandAnimation> StandAnimator::update(std::uint8_t state, bool idle, bool finished) {
+    if (!m_state) m_state = state; // first sight: the held animation, as for a unit already sitting
+    if (state != *m_state) {
+        // A change: the transition from where we were. The previous state is the new one from now on,
+        // as in the client, so once the one-shot is done the held animation follows.
+        m_transition = standAnimation(state, *m_state);
+        // Busy (running off, swinging) the moment passes unseen: the client picks the other animation
+        // and still remembers the new state.
+        if (m_transition && (m_transition->loop || !idle)) m_transition.reset();
+        m_state = state;
+    } else if (m_transition && (finished || !idle)) {
+        m_transition.reset(); // played out, or something else took over and the moment has passed
+    }
+    if (!idle) return std::nullopt;
+    return m_transition ? m_transition : standAnimation(state, state);
+}
+
 void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1, std::uint16_t swing2) {
     if (attacking == m_combat && attacking && swing1 == m_swingNext && swing2 == m_swingAnim) return;
     m_combat = attacking;
@@ -126,6 +169,8 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     move(dt, velocity * dt, collide);
     updateMoveState(in, fwd, side, velocity, wasAirborne, dt);
     updateSwimAnimation(fwd, side, moving);
+    const bool idle = !m_airborne && !moving && !swimming() && !m_spellAnimation;
+    m_standAnimation = m_stand.update(m_standState, idle, m_animationFinished);
     if (!swimming()) updateAnimation(fwd, side, moving, in.walk);
     updateCombat(dt);
 }
@@ -226,6 +271,7 @@ void PlayerController::updateCombat(float dt) {
         m_animation = m_swingAnim;
     } else if (isAttackSwing(m_animation)) {
         m_animation = m_spellAnimation.value_or(anim::kStand); // back on our feet until the next swing
+        m_standAnimation.reset();
     }
 }
 
@@ -337,8 +383,10 @@ void PlayerController::updateAnimation(float fwd, float side, bool moving, bool 
             m_animation = side > 0.0f ? anim::kShuffleLeft : anim::kShuffleRight;
     } else if (m_animation == anim::kJumpEnd && m_stateTime < kLandingTime) {
         // landing
+    } else if (m_spellAnimation) {
+        m_animation = *m_spellAnimation;
     } else {
-        m_animation = m_spellAnimation.value_or(anim::kStand);
+        m_animation = m_standAnimation ? m_standAnimation->animation : anim::kStand;
     }
 }
 

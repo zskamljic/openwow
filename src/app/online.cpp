@@ -98,6 +98,16 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     } else if (e.moving) {
         pose.animation = e.backward ? world::anim::kWalkBackwards : e.walking ? world::anim::kWalk : world::anim::kRun;
     }
+    // Nothing else chose an animation: the stand state's (sitting, sleeping, kneeling, a chair). The
+    // animator sees every frame, so it notices a change even while the unit is busy.
+    const bool idle = pose.animation == world::anim::kStand;
+    const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
+    if (standState != shown.stand.state())
+        log::debug("unit {:#x}: stand state {} -> {}", o.guid(), shown.stand.state(), standState);
+    if (const auto seated = shown.stand.update(standState, idle, world.unitAnimationFinished(shown.unit))) {
+        pose.animation = seated->animation;
+        pose.loop = seated->loop;
+    }
     return pose;
 }
 
@@ -182,7 +192,7 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
             shown.valuesVersion = o.valuesVersion();
             if (auto look = m_looks.of(o); inserted || look != shown.look) {
                 if (shown.unit) world.removeUnit(shown.unit);
-                shown = Shown{.look = std::move(look), .valuesVersion = o.valuesVersion(), .seen = true};
+                shown = Shown{.look = std::move(look), .valuesVersion = o.valuesVersion(), .seen = true, .stand = {}};
                 if (shown.look.kind != Look::Kind::None) {
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
                         shown.unit = world.addUnit(*resolved);
@@ -267,6 +277,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // so (Session::dead/ghost). Dead we lie still; a ghost walks, in the server's (slower) speeds,
     // and is drawn translucent. The server sends the ghost's speeds in the next update block.
     player->setDead(session.dead());
+    player->setStandState(session.standState(), world->unitAnimationFinished(scene.playerUnit()));
     player->setGhost(session.ghost());
     if (session.ghost() && self) {
         player->runSpeed = self->speeds().run;

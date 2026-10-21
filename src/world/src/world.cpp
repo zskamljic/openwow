@@ -404,6 +404,8 @@ bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool l
 
 std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
 
+bool World::unitAnimationFinished(std::uint32_t id) const { return m_m2s->unitAnimationFinished(id); }
+
 bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const {
     return m_m2s->unitHasAnimation(id, animationId);
 }

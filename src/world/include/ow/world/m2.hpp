@@ -91,6 +91,9 @@ public:
     bool setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     // Duration in ms of the unit's current sequence (0 if unknown).
     std::uint32_t unitAnimationDuration(UnitId id) const;
+    // Whether the unit's current animation is a one-shot that has reached its end (it holds the last
+    // frame then). False for a loop and for a unit without an animation.
+    bool unitAnimationFinished(UnitId id) const;
     // Whether the unit's model has this animation (AnimationData.dbc id) at all. Not every model
     // carries every one: Kobold.m2 has Attack1H but no Attack2H.
     bool unitHasAnimation(UnitId id, std::uint16_t animationId) const;

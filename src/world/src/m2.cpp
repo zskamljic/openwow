@@ -637,6 +637,12 @@ std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {
     return it->second.anim->sequence < seqs.size() ? seqs[it->second.anim->sequence].duration : 0;
 }
 
+bool M2Renderer::unitAnimationFinished(UnitId id) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || !it->second.anim || it->second.anim->loop) return false;
+    return it->second.anim->time >= static_cast<double>(unitAnimationDuration(id));
+}
+
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
     for (const auto& d : instances) add(d, false, uploader);
 }

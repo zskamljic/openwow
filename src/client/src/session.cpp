@@ -5,6 +5,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/net/movement.hpp"
+#include "ow/net/stand_state.hpp"
 #include "ow/net/update_fields.hpp" // net::uf:: the update field ids
 #include "ow/net/update_object.hpp"
 #include "ow/object/unit.hpp"
@@ -467,6 +468,8 @@ void Session::onUnitSpeed(const net::WorldPacket& p, std::uint32_t) {
 
 void Session::attack(std::uint64_t target) {
     if (target == 0) return stopAttack();
+    // orig: ClientServices_SendAttackSwing @ 0x006E2610 stands us up before it sends the swing.
+    if (standState() != 0) requestStandState(0);
     send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
 }
 
@@ -857,7 +860,46 @@ std::optional<Teleport> Session::takeTeleport() { return std::exchange(m_telepor
 
 void Session::finishWorldPort() { send(opcode::MSG_MOVE_WORLDPORT_ACK); }
 
+std::uint8_t Session::standState() const {
+    const auto* self = m_objects.find(playerGuid());
+    return self ? self->byte(net::uf::UNIT_FIELD_BYTES_1, 0) : 0;
+}
+
+// orig: CGPlayer_C_RequestStandState @ 0x006DCB40. Its checks, as far as they are known: our health
+// (field 0x18) above 0, no UNIT_FLAG_TAXI_FLIGHT (0x100000), no feign death (UNIT_FIELD_FLAGS_2 bit 1),
+// no channelled spell (the client lets one through whose Attributes have 0x8000000, castable while
+// sitting; we refuse them all), and for any state but standing none of the movement flags 0x2E0100F
+// (moving, falling, swimming, flying), for sitting and sleeping not turning either (0x30). Four more
+// (CGUnit_C + 0x9C0/0xA38/0xA60, FUN_0056C220, FUN_00714AC0) are not understood; docs/re/stand-state.md.
+bool Session::requestStandState(std::uint8_t state) {
+    namespace uf = net::uf;
+    constexpr std::uint32_t kTaxiFlight = 0x100000, kFeignDeath = 0x1;
+    constexpr std::uint8_t kSit = 1, kSleep = 3;
+    const auto* self = m_objects.find(playerGuid());
+    if (!self || self->u32(uf::UNIT_FIELD_HEALTH) == 0) return false;
+    if ((self->u32(uf::UNIT_FIELD_FLAGS) & kTaxiFlight) != 0 || (self->u32(uf::UNIT_FIELD_FLAGS_2) & kFeignDeath) != 0)
+        return false;
+    if (self->u32(uf::UNIT_CHANNEL_SPELL) != 0) return false;
+    const auto& m = m_moverState;
+    const bool turning = m.turnLeft || m.turnRight;
+    if ((state == kSit || state == kSleep) && turning) return false;
+    if (state != 0 && (m.forward || m.backward || m.strafeLeft || m.strafeRight || m.airborne || m.swimming))
+        return false;
+    send(opcode::CMSG_STANDSTATECHANGE, net::buildStandStateChange(state));
+    log::debug("session: asked to change stand state {} -> {}", standState(), state);
+    return true;
+}
+
 void Session::updateMover(const MoverState& state) {
+    // Starting to move stands us up: the client asks for it as the movement begins (FUN_00727400 ends
+    // with RequestStandState(0) when the stand state is not 0), and the server stands us up too.
+    const auto translating = [](const MoverState& s) {
+        return s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne;
+    };
+    if (translating(state) && !translating(m_moverState) && standState() != 0) {
+        m_moverState = state;
+        requestStandState(0);
+    }
     m_moverState = state;
     m_movePackets.clear();
     m_mover.update(state, now(), m_movePackets);

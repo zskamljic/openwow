@@ -84,6 +84,7 @@ private:
         std::uint16_t swing = 0;                  // ... and which of the two it is
         std::array<std::uint16_t, 2> swingAnim{}; // the pair the model carries, alternating
         bool seen = false;
+        world::StandAnimator stand; // units: sitting, sleeping, kneeling (T-0166)
     };
     struct Pose {
         glm::dvec3 position;

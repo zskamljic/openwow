@@ -145,6 +145,11 @@ openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north
 `openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
 road, left of centre: crop and enlarge it. The window is clamped to the screen size.
 
+**Sitting (T-0166)**: X sits down and stands up (in water it sinks, like C). `--sit-after S` presses it once,
+S seconds after the HUD came up; moving stands the character up again, as in the client. Another player's
+sitting shows the same way: run a second `openwow` as Owshield with `--sit-after` and watch it from Owtwo
+(`-v` logs `unit 0x...: stand state 0 -> 1`).
+
 **Melee (T-0123)**: `--attack-after S` makes the client attack the nearest hostile after S seconds in
 the world (the right mouse button does it by hand, and releasing it stops again), so a fight can be
 recorded unattended. It walks to what it picks, asks for swings when close enough, and moves on when

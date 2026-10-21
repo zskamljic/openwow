@@ -141,6 +141,7 @@ public:
     void removeUnit(std::uint32_t id);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
+    bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.
     bool unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const;
     // The two attack animations to alternate for this unit (M2Renderer::unitSwingAnimations).

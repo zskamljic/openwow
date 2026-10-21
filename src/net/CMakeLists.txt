@@ -11,6 +11,7 @@ add_library(ow_net STATIC
     src/death.cpp
     src/mirror_timer.cpp
     src/srp6.cpp
+    src/stand_state.cpp
     src/tcp.cpp
     src/movement.cpp
     src/query.cpp

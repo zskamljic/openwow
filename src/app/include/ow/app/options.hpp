@@ -54,6 +54,7 @@ struct Options {
     int castSlot = 1;                                    // --cast-slot N: which one (1..12, the key "1" by default)
     std::optional<float> face;           // --face DEG: point the character that way once; with --autorun it
                                          // then walks that way (the mouse's stand-in, for unattended runs)
+    std::optional<float> sitAfter;       // --sit-after: press X (sit down / stand up) S seconds in
     std::optional<float> releaseAfter;   // --release-after: release our spirit S seconds after --attack-after fired
                                          // (the R key's stand-in, for unattended runs)
     std::optional<std::string> sayText;  // --say TEXT: say it once in the world (the box, unattended)
