@@ -32,6 +32,25 @@ enum class SpellTarget {
     Any,    // TARGET_UNIT_TARGET_ANY (25)
 };
 
+// Spell.dbc attribute bits the rules read (Attributes is word 0, AttributesEx word 1, ...).
+// Shared by spell_rules.cpp and spell_bar.cpp; one definition here (T-0179).
+constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404; // either of the two on-next-swing bits
+constexpr std::uint32_t kAttr0NotShapeshift = 0x00010000;
+constexpr std::uint32_t kAttr0OnlyStealthed = 0x00020000;
+constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
+constexpr std::uint32_t kAttr0CastableWhileMounted = 0x01000000;
+constexpr std::uint32_t kAttr0CastableWhileSitting = 0x08000000;
+constexpr std::uint32_t kAttr0NotInCombat = 0x10000000;
+constexpr std::uint32_t kAttr1Channeled = 0x00000044; // either channel bit
+constexpr std::uint32_t kAttr2MoveWhileCasting = 0x00000020;
+constexpr std::uint32_t kAttr5UsableWhileStunned = 0x00000008;
+constexpr std::uint32_t kAttr5UsableWhileFeared = 0x00020000;
+constexpr std::uint32_t kAttr5UsableWhileConfused = 0x00040000;
+constexpr std::uint32_t kAttr7UsableWhileControlLost = 0x00100000; // the bit 0x00739650 tests with each one
+constexpr std::uint32_t kAttr2CanTargetDead = 0x00000001;
+constexpr std::uint32_t kAttr2NoShapeshiftNeeded = 0x00080000;
+constexpr std::uint32_t kAttr6CanTargetUntargetable = 0x01000000;
+
 struct SpellInfo {
     std::uint32_t id = 0;
     std::string name, rank;
