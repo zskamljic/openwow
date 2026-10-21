@@ -156,6 +156,13 @@ openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north
 `openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
 road, left of centre: crop and enlarge it. The window is clamped to the screen size.
 
+**Pets (T-0196)**: the warlock **Owlock** (account owtest) did not start with Summon Imp on this server; teach it
+from the console, then summon and press the pet bar unattended:
+`tools/server.sh cmd "player learn Owlock 688"`, then
+`openwow --novsync --login owtest:owtest --char Owlock --cast-spell-after 2 688 --pet-action-after 20 3 -v`
+(`--cast-spell-after S ID` casts a spell that is not on the bar, `--pet-action-after S N` presses pet slot N; by hand
+Ctrl+1..0). `-v` logs `session: pet 0x... (family 23)` and `session: pet action 0x7000000`.
+
 **Sitting (T-0166)**: X sits down and stands up (in water it sinks, like C). `--sit-after S` presses it once,
 S seconds after the HUD came up; moving stands the character up again, as in the client. Another player's
 sitting shows the same way: run a second `openwow` as Owshield with `--sit-after` and watch it from Owtwo

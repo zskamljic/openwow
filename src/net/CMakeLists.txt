@@ -14,6 +14,7 @@ add_library(ow_net STATIC
     src/stand_state.cpp
     src/tcp.cpp
     src/movement.cpp
+    src/pet.cpp
     src/query.cpp
     src/update_object.cpp
     src/world_session.cpp)

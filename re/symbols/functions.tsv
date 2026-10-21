@@ -2056,7 +2056,8 @@ address	name	status	signature	reimpl	notes
 0x005D3BD0	Script_GetPetFoodTypes	named	void __cdecl(void* L)		Lua registration entry "GetPetFoodTypes"; table 0x00ad0c30
 0x005D3CE0	Script_GetPetIcon	named	void __cdecl(void* L)		Lua registration entry "GetPetIcon"; table 0x00ad0c30
 0x005D3D80	Script_GetPetTalentTree	named	void __cdecl(void* L)		Lua registration entry "GetPetTalentTree"; table 0x00ad0c30
-0x005D4EC0	Script_GetPetActionInfo	named	void __cdecl(void* L)		Lua registration entry "GetPetActionInfo"; table 0x00ad0c30
+0x005D4210	PetInfo_SendPetAction	reimpl	void __cdecl(uint32* action, uint64* target, int arg)	ow::client::Session::petAction + ow::net::buildPetAction	every pet bar press ends here: per kind (1/8..0x11 spell checks, 6 reaction 0x005D2FF0, 7 command: stay/follow 0x005D3020, attack starts the pet's melee) then CMSG_PET_ACTION 0x175 = u64 pet guid (0x00C23500), u32 action, u64 target (g_targetGuid unless given). docs/re/action-bar.md
+0x005D4EC0	Script_GetPetActionInfo	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "GetPetActionInfo"; table 0x00ad0c30
 0x005D5280	Script_GetPetActionCooldown	named	void __cdecl(void* L)		Lua registration entry "GetPetActionCooldown"; table 0x00ad0c30
 0x005D53C0	Script_GetPetActionsUsable	named	void __cdecl(void* L)		Lua registration entry "GetPetActionsUsable"; table 0x00ad0c30
 0x005D5400	Script_GetPetActionSlotUsable	named	void __cdecl(void* L)		Lua registration entry "GetPetActionSlotUsable"; table 0x00ad0c30
@@ -2064,7 +2065,7 @@ address	name	status	signature	reimpl	notes
 0x005D54F0	Script_PetDefensiveMode	named	void __cdecl(void* L)		Lua registration entry "PetDefensiveMode"; table 0x00ad0c30
 0x005D5520	Script_PetAggressiveMode	named	void __cdecl(void* L)		Lua registration entry "PetAggressiveMode"; table 0x00ad0c30
 0x005D5550	Script_PetWait	named	void __cdecl(void* L)		Lua registration entry "PetWait"; table 0x00ad0c30
-0x005D5580	Script_PetFollow	named	void __cdecl(void* L)		Lua registration entry "PetFollow"; table 0x00ad0c30
+0x005D5580	Script_PetFollow	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "PetFollow"; table 0x00ad0c30
 0x005D55B0	Script_PetAttack	named	void __cdecl(void* L)		Lua registration entry "PetAttack"; table 0x00ad0c30
 0x005D5640	Script_PetStopAttack	named	void __cdecl(void* L)		Lua registration entry "PetStopAttack"; table 0x00ad0c30
 0x005D5650	Script_PetAbandon	named	void __cdecl(void* L)		Lua registration entry "PetAbandon"; table 0x00ad0c30
@@ -2074,7 +2075,8 @@ address	name	status	signature	reimpl	notes
 0x005D5A10	Script_IsPetAttackAction	named	void __cdecl(void* L)		Lua registration entry "IsPetAttackAction"; table 0x00ad0c30
 0x005D65C0	Script_PickupPetAction	named	void __cdecl(void* L)		Lua registration entry "PickupPetAction"; table 0x00ad0c30
 0x005D66F0	Script_TogglePetAutocast	named	void __cdecl(void* L)		Lua registration entry "TogglePetAutocast"; table 0x00ad0c30
-0x005D67B0	Script_CastPetAction	named	void __cdecl(void* L)		Lua registration entry "CastPetAction"; table 0x00ad0c30
+0x005D67B0	Script_CastPetAction	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "CastPetAction"; table 0x00ad0c30
+0x005D6B90	NetClient_HandlePetSpells	reimpl	int __cdecl(void* ctx, uint32 opcode, uint32 time, CDataStore* msg)	ow::net::parsePetSpells + ow::client::Session::onPetSpells	SMSG_PET_SPELLS 0x179: u64 pet (0: clear the bar), u16 family, u32 duration, u32 state (react, command), 10 x u32 slots, u8 n + n x u32 spells, u8 n + n x (u32 spell, u16 category, u32 cd, u32 category cd | flag<<31). docs/re/action-bar.md
 0x005D6F60	Script_ContainerIDToInventoryID	named	void __cdecl(void* L)		Lua registration entry "ContainerIDToInventoryID"; table 0x00ad0d50
 0x005D6FF0	Script_GetMaxArenaCurrency	named	void __cdecl(void* L)		Lua registration entry "GetMaxArenaCurrency"; table 0x00ad0d50
 0x005D7180	Script_SetBagPortraitTexture	named	void __cdecl(void* L)		Lua registration entry "SetBagPortraitTexture"; table 0x00ad0d50

@@ -263,6 +263,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         for (const auto op : {SMSG_FORCE_WALK_SPEED_CHANGE, SMSG_FORCE_RUN_SPEED_CHANGE,
                               SMSG_FORCE_RUN_BACK_SPEED_CHANGE, SMSG_FORCE_SWIM_SPEED_CHANGE})
             t.emplace(op, &Session::onForcedSpeedChange);
+        t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
         t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
         t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
         for (const auto op : {MSG_MOVE_SET_WALK_SPEED, MSG_MOVE_SET_RUN_SPEED, MSG_MOVE_SET_RUN_BACK_SPEED,
@@ -872,6 +873,38 @@ bool Session::logout(std::chrono::milliseconds wait) {
 std::optional<Teleport> Session::takeTeleport() { return std::exchange(m_teleport, std::nullopt); }
 
 void Session::finishWorldPort() { send(opcode::MSG_MOVE_WORLDPORT_ACK); }
+
+// orig: 0x005D6B90. A zero guid takes the bar away (the pet died, was dismissed or unsummoned).
+void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t) {
+    auto spells = net::parsePetSpells(p.payload);
+    if (!spells) return parseError(p, "pet spells", spells.error());
+    if (spells->pet == 0) {
+        if (m_pet) log::debug("session: our pet's bar is gone");
+        m_pet.reset();
+        return;
+    }
+    log::debug("session: pet {:#x} (family {}), {} spells, react {} command {}", spells->pet, spells->family,
+               spells->spells.size(), spells->reactState(), spells->commandState());
+    m_pet = std::move(*spells);
+}
+
+// orig: 0x005D4210 (CastPetAction, PetAttack, PetFollow, ... all end here). The client's own checks before
+// sending (a spell's range and cooldown, an attack's target) are the caller's.
+void Session::petAction(std::size_t slot, std::uint64_t target) {
+    if (!m_pet || slot >= net::kPetActionSlots) return;
+    const auto action = m_pet->actions[slot];
+    // An empty slot, or an empty spell slot (kind 1, id 0, as the server fills them): the client finds no spell
+    // for it and sends nothing.
+    if (action == 0 || (net::petActionKind(action) == 1 && net::petActionId(action) == 0)) return;
+    send(opcode::CMSG_PET_ACTION, net::buildPetAction(m_pet->pet, action, target));
+    // The client shows the new mode at once (0x005D2FF0 for a reaction, 0x005D3020 for stay/follow).
+    const auto id = net::petActionId(action);
+    if (net::petActionKind(action) == net::pet_action::Reaction)
+        m_pet->state = (m_pet->state & ~0xFFu) | (id & 0xFF);
+    else if (net::petActionKind(action) == net::pet_action::Command && id < net::pet_action::kCommandAttack)
+        m_pet->state = (m_pet->state & ~0xFF00u) | ((id & 0xFF) << 8);
+    log::debug("session: pet action {:#x} at {:#x}", action, target);
+}
 
 std::uint8_t Session::standState() const {
     const auto* self = m_objects.find(playerGuid());

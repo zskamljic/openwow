@@ -83,6 +83,9 @@ public:
     void stepActionPage(int direction) { m_spellBar->stepPage(direction); }
     // The X key: sit down when standing, stand up otherwise (--sit-after, unattended).
     void pressSitStand() { m_sitStandPressed = true; }
+    // A spell from the spellbook (--cast-spell-after) and a pet bar slot (--pet-action-after), from the code.
+    void castSpell(std::uint32_t spellId) { m_spellBar->pressSpell(spellId); }
+    void pressPetSlot(std::size_t slot) { m_spellBar->pressPetSlot(slot); }
     // Presses action slot `slot` (0: the "1" key) from the code (--cast-every). With nothing
     // targeted it targets the nearest attackable unit first, as --attack-after does.
     void pressSlot(std::size_t slot) {

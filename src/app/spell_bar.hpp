@@ -54,8 +54,9 @@ public:
 
     // A key press (SDL keycode); true when it was one of the bar's keys: 1..9, 0, -, = press a button,
     // with Shift held 1..6 pick the page (ACTIONPAGE1..6) and Up/Down step it (PREVIOUS/NEXTACTIONPAGE),
-    // as WTF\DefaultBindings.wtf binds them.
-    bool key(std::uint32_t keycode, bool shift = false);
+    // with Ctrl held 1..0 press the pet bar (BONUSACTIONBUTTON1..10 -> PetActionButtonDown); as
+    // WTF\DefaultBindings.wtf binds them.
+    bool key(std::uint32_t keycode, bool shift = false, bool ctrl = false);
     // Shift+mouse wheel: -1 the previous page (wheel up), +1 the next one.
     void stepPage(int direction) { m_page = direction < 0 ? previousActionPage(m_page) : nextActionPage(m_page); }
     int page() const { return m_page; }
@@ -69,6 +70,10 @@ public:
         m_pressed = slot;
         m_faceTarget = true;
     }
+    // A spell that is not on the bar, as a click on it in the spellbook casts it (--cast-spell-after).
+    void pressSpell(std::uint32_t spellId) { m_pressedSpell = spellId; }
+    // A pet bar slot (0..9) from the code (--pet-action-after); Ctrl+1..0 by hand.
+    void pressPetSlot(std::size_t slot) { m_petPressed = slot; }
     // Escape: stops our cast in progress (the client's SpellStopCasting comes before clearing the
     // target). True when there was one to stop.
     bool cancel(client::Session& session);
@@ -87,6 +92,10 @@ public:
     // box), then the target's cast bar and auras under its frame at (x, y), and ours top right.
     void draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float width,
               float height, float left) const;
+    // The pet's bar above ours, when we have a pet: spells by icon, commands and modes by their icons, the
+    // pet's current mode and stay/follow outlined (PetActionBarFrame).
+    void drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float x,
+                    float y) const;
     void drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
                     std::uint64_t target, float x, float y, float w) const;
 
@@ -117,6 +126,8 @@ private:
 
     Spellbook m_book;
     std::optional<std::size_t> m_pressed;
+    std::optional<std::size_t> m_petPressed;     // a pet bar slot (0..9) pressed since the last update()
+    std::optional<std::uint32_t> m_pressedSpell; // pressSpell()
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
     int m_page = 1, m_bonusOffset = 0;

@@ -20,6 +20,7 @@
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
 #include "ow/net/mirror_timer.hpp"
+#include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/world_session.hpp"
@@ -177,6 +178,10 @@ public:
     // on a flight path or channelling, and sitting down only while standing still. Returns whether
     // it asked. Starting to move, attacking and casting (SpellBar) ask to stand up, as the client does.
     std::uint8_t standState() const;
+    // Our pet's action bar (SMSG_PET_SPELLS); empty while we have none. petAction presses slot `slot`
+    // (0..9) on `target` (0: none; the client passes our target): CMSG_PET_ACTION with the slot as it is.
+    const std::optional<net::PetSpells>& pet() const { return m_pet; }
+    void petAction(std::size_t slot, std::uint64_t target);
     bool requestStandState(std::uint8_t state);
 
     // Our own life state, straight out of our own object's fields, which is all the client has too:
@@ -317,6 +322,7 @@ private:
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
     void onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
+    void onPetSpells(const net::WorldPacket& p, std::uint32_t now);
     void onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
@@ -372,6 +378,7 @@ private:
     std::optional<net::ResurrectRequest> m_resurrectRequest;
     std::uint64_t m_corpseGuid = 0;
     MirrorTimers m_mirrorTimers;
+    std::optional<net::PetSpells> m_pet;
     bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
 
     // Network thread -> main thread.

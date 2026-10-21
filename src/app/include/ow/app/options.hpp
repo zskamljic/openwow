@@ -54,6 +54,9 @@ struct Options {
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
     std::optional<float> castEvery;                      // --cast-every S: press an action key every S seconds (T-0126)
     int castSlot = 1;                                    // --cast-slot N: which one (1..12, the key "1" by default)
+    std::optional<std::pair<float, std::uint32_t>> castSpell; // --cast-spell-after S ID: cast spell ID once, as a
+                                                              // click in the spellbook would (T-0196)
+    std::optional<std::pair<float, int>> petAction;           // --pet-action-after S N: press pet slot N (1..10) once
     std::optional<float> face;           // --face DEG: point the character that way once; with --autorun it
                                          // then walks that way (the mouse's stand-in, for unattended runs)
     std::optional<float> sitAfter;       // --sit-after: press X (sit down / stand up) S seconds in

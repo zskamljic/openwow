@@ -46,6 +46,16 @@ constexpr vec4 kUnusable{0.4f, 0.4f, 0.4f, 1.0f};
 constexpr vec4 kOutOfRange{1.0f, 0.1f, 0.1f, 1.0f};
 
 constexpr float kSlotSize = 40.0f, kSlotGap = 4.0f, kMargin = 16.0f;
+constexpr float kPetSlotSize = 30.0f; // PetActionButton is smaller than an ActionButton
+// The pet commands' and modes' icons, by id (PET_<name>_TEXTURE in GlobalStrings.lua; the names are the
+// client's tables at 0x00A1A8C0 and "PASSIVE" + 0x20 * id, which GetPetActionInfo formats).
+constexpr std::array<std::string_view, 4> kPetCommandIcons{
+    "Interface\\Icons\\Spell_Nature_TimeStop", "Interface\\Icons\\Ability_Tracking",
+    "Interface\\Icons\\Ability_GhoulFrenzy",
+    "Interface\\Icons\\Spell_Shadow_Teleport"}; // stay, follow, attack, dismiss
+constexpr std::array<std::string_view, 3> kPetModeIcons{
+    "Interface\\Icons\\Ability_Seal", "Interface\\Icons\\Ability_Defend",
+    "Interface\\Icons\\Ability_Racial_BloodRage"}; // passive, defensive, aggressive
 constexpr float kCastW = 240.0f, kCastH = 18.0f;
 constexpr std::uint32_t kEndingMs = 1000; // the done/failed bar holds, then fades (CastingBarFrame)
 constexpr std::uint32_t kErrorMs = 3000;  // UIErrorsFrame's hold + fade
@@ -109,7 +119,14 @@ SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs) : m_book(d
         log::warn("spellbar: {} - no bonus bars for stances and forms", forms.error());
 }
 
-bool SpellBar::key(std::uint32_t keycode, bool shift) {
+bool SpellBar::key(std::uint32_t keycode, bool shift, bool ctrl) {
+    if (ctrl) {
+        if (const auto slot = slotOfKey(keycode); slot && *slot < net::kPetActionSlots) {
+            m_petPressed = slot; // CastPetAction(id), which the client runs on the key's release
+            return true;
+        }
+        return false;
+    }
     if (shift) {
         if (keycode >= SDLK_1 && keycode <= SDLK_6) {
             m_page = static_cast<int>(keycode - SDLK_1) + 1; // ChangeActionBarPage(n)
@@ -276,6 +293,17 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         if (bonus != m_bonusOffset) log::debug("spellbar: bonus bar {} -> {}", m_bonusOffset, bonus);
         m_bonusOffset = bonus;
     }
+    if (m_pressedSpell) {
+        log::debug("spellbar: casting spell {} from the book", *m_pressedSpell);
+        cast(session, player, *m_pressedSpell, target);
+        m_pressedSpell.reset();
+    }
+    if (m_petPressed) {
+        // orig: CastPetAction -> 0x005D4210: the action goes to our target (an attack needs one; the server
+        // refuses what it does not like with SMSG_PET_ACTION_FEEDBACK, which is not handled yet).
+        session.petAction(*m_petPressed, target.guid);
+        m_petPressed.reset();
+    }
     if (m_pressed && m_faceTarget) {
         // Turn this frame, cast the next (pressSlot()).
         m_faceTarget = false;
@@ -387,6 +415,8 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
     const auto& bar = session.spells().actionBar();
     static constexpr std::array<std::string_view, kSlots> kKeys{"1", "2", "3", "4", "5", "6",
                                                                 "7", "8", "9", "0", "-", "="};
+    // The pet's bar just above ours, its left edge with ours (PetActionBarFrame sits over the main bar).
+    if (session.pet()) drawPetBar(draw, font, icons, session, x0, y0 - kPetSlotSize - 6.0f);
     // The page number right of the bar, as ActionBarFrame shows it between its page arrows.
     static constexpr std::array<std::string_view, kActionBarPages> kPages{"1", "2", "3", "4", "5", "6"};
     shadowed(draw, font, x0 + barW + 8.0f, y0 + kSlotSize * 0.3f, kPages[static_cast<std::size_t>(m_page - 1)], kText);
@@ -468,6 +498,35 @@ void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
     if (const auto* auras = session.spells().aurasOf(target))
         drawAuras(draw, font, icons, *auras, x + 4, y, false,
                   static_cast<std::size_t>((w - 4 + kAuraGap) / (kAuraSize + kAuraGap)));
+}
+
+void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                          float x, float y) const {
+    const auto& pet = *session.pet();
+    static constexpr std::array<std::string_view, net::kPetActionSlots> kKeys{"1", "2", "3", "4", "5",
+                                                                              "6", "7", "8", "9", "0"};
+    for (std::size_t i = 0; i < net::kPetActionSlots; ++i) {
+        const ui::Rect r{x + i * (kPetSlotSize + kSlotGap), y, kPetSlotSize, kPetSlotSize};
+        const auto action = pet.actions[i];
+        const auto id = net::petActionId(action);
+        const auto kind = net::petActionKind(action);
+        std::string_view iconPath;
+        bool active = false; // the mode or stay/follow the pet is in: outlined, as the client checks it
+        if (net::isPetSpellAction(action)) {
+            if (const auto* info = m_book.find(id)) iconPath = info->icon;
+        } else if (kind == net::pet_action::Command && id < kPetCommandIcons.size()) {
+            iconPath = kPetCommandIcons[id];
+            active = id < net::pet_action::kCommandAttack && id == pet.commandState();
+        } else if (kind == net::pet_action::Reaction && id < kPetModeIcons.size()) {
+            iconPath = kPetModeIcons[id];
+            active = id == pet.reactState();
+        }
+        draw.rect(r, action != 0 ? kSlot : kSlotEmpty);
+        if (const auto icon = iconPath.empty() ? 0 : icons.get(iconPath))
+            draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon);
+        draw.border(r, active ? 2.0f : 1.0f, active ? palette::kGold : kBorder);
+        shadowed(draw, font, r.x + 2, r.y + 1, kKeys[i], kKeyText, 0.5f);
+    }
 }
 
 } // namespace ow::app

@@ -23,6 +23,8 @@ ScriptedRun::Due ScriptedRun::due(float t) {
     }
     due.releaseSpirit = once(o.releaseAfter, t, m_released);
     due.sitStand = once(o.sitAfter, t, m_sat);
+    due.castSpell = o.castSpell && once(o.castSpell->first, t, m_castSpell);
+    due.petAction = o.petAction && once(o.petAction->first, t, m_petAction);
     const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty();
     due.speak = anythingToSay && once(o.autoDelay, t, m_spoken);
     return due;

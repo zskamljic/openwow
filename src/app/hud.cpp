@@ -201,7 +201,8 @@ bool Hud::handle(const SDL_Event& e) {
             return true;
         }
         // 1..9, 0, -, =: the bar's buttons; with Shift, 1..6 and Up/Down: its pages.
-        if (m_spellBar->key(e.key.key, (e.key.mod & SDL_KMOD_SHIFT) != 0)) return true;
+        if (m_spellBar->key(e.key.key, (e.key.mod & SDL_KMOD_SHIFT) != 0, (e.key.mod & SDL_KMOD_CTRL) != 0))
+            return true;
         if (e.key.key == SDLK_ESCAPE && m_casting) { // the client's Escape stops a cast first...
             m_cancelCastPressed = true;
             return true;
