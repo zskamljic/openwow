@@ -204,7 +204,7 @@ ow::core::ByteWriter charEnumRecord(std::uint64_t guid, std::string_view name) {
     w.put(guid);
     w.cstring(name);
     w.put<std::uint8_t>(1);                         // human
-    w.put<std::uint8_t>(3);                         // warrior
+    w.put<std::uint8_t>(3);                         // hunter (the pet below is its)
     w.put<std::uint8_t>(0);                         // male
     w.put<std::uint8_t>(3);                         // skin
     w.put<std::uint8_t>(5);                         // face

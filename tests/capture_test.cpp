@@ -78,7 +78,7 @@ TEST_CASE("capture: loadOpcodeNames reads an Opcodes.h snippet") {
                "    CMSG_PING                  = 0x001EE2,\n"
                "\n"
                "    SMSG_AUTH_CHALLENGE        = 0x1DC1,\n"
-               "    // MSG_MOVE_HEARTBEAT   = 0x00XXX has to sit alone: it is not hex either way\n"
+               "    // MSG_MOVE_JUMP        = 0x0BB, commented out: not a definition\n"
                "    MSG_MOVE_HEARTBEAT         = 0x1D9,\n"
                "};\n";
     }
@@ -95,5 +95,17 @@ TEST_CASE("capture: loadOpcodeNames reads an Opcodes.h snippet") {
         out << "// no definitions here: UNIT_GUID = 0x1 does not count\n";
     }
     CHECK_FALSE(ow::net::loadOpcodeNames(empty).has_value());
+
+    // More than 8 hex digits does not fit an opcode: the line is not a definition (it used to wrap to 0).
+    const auto wide = ow::test::tempDir("capture") / "Opcodes-wide.h";
+    {
+        std::ofstream out(wide);
+        out << "    CMSG_TOO_WIDE = 0x123456789,\n    SMSG_FINE = 0x2A,\n";
+    }
+    const auto narrow = ow::net::loadOpcodeNames(wide);
+    REQUIRE(narrow.has_value());
+    CHECK(narrow->size() == 1);
+    CHECK(narrow->at(0x2A) == "SMSG_FINE");
+    CHECK_FALSE(narrow->contains(0));
     CHECK_FALSE(ow::net::loadOpcodeNames(ow::test::tempDir("capture") / "openwow-no-such.h").has_value());
 }

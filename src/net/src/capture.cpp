@@ -125,13 +125,14 @@ void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::s
 std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::path& header) {
     std::ifstream in(header);
     if (!in) return std::unexpected(std::format("cannot open {}", header.string()));
-    static const std::regex line(R"(^\s*((?:C|S|U)?MSG_\w+)\s*=\s*0x([0-9A-Fa-f]+))");
+    // At most 8 hex digits, so from_chars cannot overflow; a longer value is not an opcode.
+    static const std::regex line(R"(^\s*((?:C|S|U)?MSG_\w+)\s*=\s*0x([0-9A-Fa-f]{1,8})\b)");
     OpcodeNames names;
     std::string text;
     std::smatch m;
     while (std::getline(in, text)) {
         if (std::regex_search(text, m, line)) {
-            // The regex already guarantees hex digits, so from_chars cannot fail here.
+            // The regex guarantees 1..8 hex digits, so from_chars can neither fail nor overflow here.
             const std::string hex = m[2].str();
             std::uint32_t opcode = 0;
             (void)std::from_chars(hex.data(), hex.data() + hex.size(), opcode, 16);
