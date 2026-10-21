@@ -247,6 +247,32 @@ AzerothCore keeps a disconnected character in the world for a while (docs/re/ser
 again attaches to it. A character that died (`pinfo <name>` says "Alive ?: No") comes back with
 `tools/server.sh cmd "revive <name>"`.
 
+### Bones: drown a character and revive it (T-0163)
+
+`LakeEverstill` starts on the bridge (see Swimming). A recipe that worked the first time (2026-10-21, Owtwo,
+level 3): jump off the bridge, sink, drown, release, then have the server spawn the bones while the client is
+online:
+
+```sh
+# off the bridge (--face 245), across it (--autorun --autojump), then to the bed and stay under:
+# the breath bar runs out after 60 s and the character dies ~10 s later
+build/debug/src/app/openwow --login owtest:owtest --char Owtwo \
+    --face 245 --autorun --autojump --autosink --release-after 90 --frames 1200 -v
+# the spirit is sitting at the body; the client is still in the world - revive it **online**:
+tools/server.sh cmd "revive Owtwo"
+```
+
+`revive` (AzerothCore's HandleReviveCommand) calls SpawnCorpseBones: a corpse with `CORPSE_FIELD_FLAGS 1`
+appears where the body died, and the client draws it as the race's skeleton - `-v` logs
+`corpse 0x0...: World\Generic\PassiveDoodads\DeathSkeletons\<Race><Gender>DeathSkeleton.mdx`
+(orig: CGCorpse_C_GetModelPath 0x00705670, fetch the model path from `CORPSE_FIELD_FLAGS & 1`). Reviving
+offline (owbot) does not do this: that path is OfflineResurrect, and the bones only appear at the next login.
+
+Two caveats: the bones live **60 minutes** (AzerothCore's `Corpse::IsExpired`), and the murlocs on the lake
+bed kill a level 3 on the way - script the way down, don't steer it by hand. As in Swimming, a covered window
+drops the frame rate without `--novsync`; underwater frames go by slowly, so any `--frames` that keeps the run
+alive past `--release-after` (1500 is plenty) works.
+
 ## Native headless client (owbot)
 
 ```sh
