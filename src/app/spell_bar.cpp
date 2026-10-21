@@ -6,6 +6,8 @@
 #include "ow/client/session.hpp"
 #include "ow/core/format.hpp"
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
+#include "ow/net/update_fields.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/player.hpp"
 
@@ -100,7 +102,25 @@ std::optional<std::size_t> slotOfKey(std::uint32_t key) {
 
 } // namespace
 
-bool SpellBar::key(std::uint32_t keycode) {
+SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs) : m_book(db, fs) {
+    if (const auto forms = db.table<db::schema::SpellShapeshiftForm>())
+        m_forms = &forms->get();
+    else
+        log::warn("spellbar: {} - no bonus bars for stances and forms", forms.error());
+}
+
+bool SpellBar::key(std::uint32_t keycode, bool shift) {
+    if (shift) {
+        if (keycode >= SDLK_1 && keycode <= SDLK_6) {
+            m_page = static_cast<int>(keycode - SDLK_1) + 1; // ChangeActionBarPage(n)
+            return true;
+        }
+        if (keycode == SDLK_UP || keycode == SDLK_DOWN) {
+            stepPage(keycode == SDLK_UP ? -1 : 1);
+            return true;
+        }
+        return false;
+    }
     const auto slot = slotOfKey(keycode);
     if (!slot) return false;
     m_pressed = slot;
@@ -251,6 +271,11 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
 void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {
     const auto now = session.now();
     m_now = now;
+    if (const auto* me = session.objects().find(session.playerGuid())) {
+        const auto bonus = bonusBarOffset(me->byte(net::uf::UNIT_FIELD_BYTES_2, 3), m_forms);
+        if (bonus != m_bonusOffset) log::debug("spellbar: bonus bar {} -> {}", m_bonusOffset, bonus);
+        m_bonusOffset = bonus;
+    }
     if (m_pressed && m_faceTarget) {
         // Turn this frame, cast the next (pressSlot()).
         m_faceTarget = false;
@@ -262,7 +287,7 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
             player->faceToward(std::atan2(at.y - me.y, at.x - me.x));
         }
     } else if (m_pressed) {
-        const auto slot = session.spells().actionBar()[*m_pressed];
+        const auto slot = session.spells().actionBar()[slotOf(*m_pressed)];
         if (slot != 0 && net::actionType(slot) == net::action_type::Spell)
             cast(session, player, net::actionId(slot), target);
         else if (slot != 0)
@@ -303,7 +328,7 @@ void SpellBar::updateSlots(const client::Session& session, const world::PlayerCo
     for (std::size_t i = 0; i < kSlots; ++i) {
         auto& state = m_slotState[i];
         state = {};
-        const auto slot = bar[i];
+        const auto slot = bar[slotOf(i)];
         const auto* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         if (!info || info->passive) continue;
@@ -362,9 +387,12 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
     const auto& bar = session.spells().actionBar();
     static constexpr std::array<std::string_view, kSlots> kKeys{"1", "2", "3", "4", "5", "6",
                                                                 "7", "8", "9", "0", "-", "="};
+    // The page number right of the bar, as ActionBarFrame shows it between its page arrows.
+    static constexpr std::array<std::string_view, kActionBarPages> kPages{"1", "2", "3", "4", "5", "6"};
+    shadowed(draw, font, x0 + barW + 8.0f, y0 + kSlotSize * 0.3f, kPages[static_cast<std::size_t>(m_page - 1)], kText);
     for (std::size_t i = 0; i < kSlots; ++i) {
         const ui::Rect r{x0 + i * (kSlotSize + kSlotGap), y0, kSlotSize, kSlotSize};
-        const auto slot = bar[i];
+        const auto slot = bar[slotOf(i)];
         const SpellInfo* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         draw.rect(r, info ? kSlot : kSlotEmpty);

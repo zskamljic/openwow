@@ -79,6 +79,8 @@ public:
     // Starts attacking the nearest attackable unit from the code.
     void pressAttackNearest() { m_attackNearest = true; }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
+    // Shift+mouse wheel: the action bar's previous (-1, wheel up) or next (+1) page.
+    void stepActionPage(int direction) { m_spellBar->stepPage(direction); }
     // The X key: sit down when standing, stand up otherwise (--sit-after, unattended).
     void pressSitStand() { m_sitStandPressed = true; }
     // Presses action slot `slot` (0: the "1" key) from the code (--cast-every). With nothing

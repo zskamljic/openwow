@@ -131,7 +131,11 @@ bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app
         } else if (ui != nullptr) {
             if (!ui->handle(e)) running = false;
         } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
-            wheel += e.wheel.y;
+            // Shift+wheel pages the action bar (SHIFT-MOUSEWHEELUP is PREVIOUSACTIONPAGE); otherwise it zooms.
+            if (hud != nullptr && (SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && e.wheel.y != 0.0f)
+                hud->stepActionPage(e.wheel.y > 0.0f ? -1 : 1);
+            else
+                wheel += e.wheel.y;
         } else if (hud != nullptr && hud->handle(e)) {
             continue;
         } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {

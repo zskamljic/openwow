@@ -9,6 +9,7 @@
 // BuffFrame; T-0113/T-0114) and goes when that comes. Slots and auras show the spell's icon
 // (SpellIcon.dbc, through IconCache); a spell without one is labelled with its name instead.
 
+#include "ow/app/action_bar.hpp"
 #include "ow/app/spell_rules.hpp"
 #include "ow/app/spellbook.hpp"
 #include "ow/client/spells.hpp"
@@ -49,10 +50,17 @@ public:
     // The keys of the first bar, in slot order.
     static constexpr std::size_t kSlots = net::kSlotsPerBar;
 
-    SpellBar(const db::Database& db, const vfs::FileSystem& fs) : m_book(db, fs) {}
+    SpellBar(const db::Database& db, const vfs::FileSystem& fs);
 
-    // A key press (SDL keycode); true when it was one of the bar's keys.
-    bool key(std::uint32_t keycode);
+    // A key press (SDL keycode); true when it was one of the bar's keys: 1..9, 0, -, = press a button,
+    // with Shift held 1..6 pick the page (ACTIONPAGE1..6) and Up/Down step it (PREVIOUS/NEXTACTIONPAGE),
+    // as WTF\DefaultBindings.wtf binds them.
+    bool key(std::uint32_t keycode, bool shift = false);
+    // Shift+mouse wheel: -1 the previous page (wheel up), +1 the next one.
+    void stepPage(int direction) { m_page = direction < 0 ? previousActionPage(m_page) : nextActionPage(m_page); }
+    int page() const { return m_page; }
+    // The action slot (0..143) button `button` (0..11) shows now: the page, or the form's bonus bar on page 1.
+    std::size_t slotOf(std::size_t button) const { return actionSlot(m_page, m_bonusOffset, button); }
     // Presses slot `slot` from the code (--cast-every), turning to face the target first - the
     // client does not, but an unattended run has nobody to turn the character. The cast goes a
     // frame later, after the turn's MSG_MOVE_SET_FACING (the server refuses a cast it sees us
@@ -109,6 +117,9 @@ private:
 
     Spellbook m_book;
     std::optional<std::size_t> m_pressed;
+    // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
+    const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
+    int m_page = 1, m_bonusOffset = 0;
     // ActionButton_UpdateUsable and the range dot: per slot, from the last update().
     struct SlotState {
         std::optional<std::uint8_t> unusable; // NO_POWER: the blue "not enough mana"

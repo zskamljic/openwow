@@ -1726,15 +1726,17 @@ address	name	status	signature	reimpl	notes
 0x005A6DC0	Script_GetGuildBankTransaction	named	void __cdecl(void* L)		Lua registration entry "GetGuildBankTransaction"; table 0x00acf8d0
 0x005A7110	Script_QueryGuildBankText	named	void __cdecl(void* L)		Lua registration entry "QueryGuildBankText"; table 0x00acf8d0
 0x005A7180	Script_SetGuildBankText	named	void __cdecl(void* L)		Lua registration entry "SetGuildBankText"; table 0x00acf8d0
+0x005A7C50	SpellShapeshiftForm_HasPresetSpells	reimpl	bool __cdecl(SpellShapeshiftFormRec* form)	ow::app::bonusBarOffset	any of the 8 preset spells (in-memory +0x2C, file +0x6C) set: the form shows the possess bar (5). docs/re/action-bar.md
 0x005A7D10	Script_GetActionCount	named	void __cdecl(void* L)		Lua registration entry "GetActionCount"; table 0x00acf9e0
 0x005A7D90	Script_GetActionText	named	void __cdecl(void* L)		Lua registration entry "GetActionText"; table 0x00acf9e0
 0x005A7E60	Script_IsUsableAction	named	void __cdecl(void* L)		Lua registration entry "IsUsableAction"; table 0x00acf9e0
-0x005A7F20	Script_GetBonusBarOffset	named	void __cdecl(void* L)		Lua registration entry "GetBonusBarOffset"; table 0x00acf9e0
-0x005A7F60	Script_ChangeActionBarPage	named	void __cdecl(void* L)		Lua registration entry "ChangeActionBarPage"; table 0x00acf9e0
-0x005A7FD0	Script_GetActionBarPage	named	void __cdecl(void* L)		Lua registration entry "GetActionBarPage"; table 0x00acf9e0
+0x005A7F20	Script_GetBonusBarOffset	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "GetBonusBarOffset"; table 0x00acf9e0; returns 0x00C1E59C (set by 0x005A83C0)
+0x005A7F60	Script_ChangeActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "ChangeActionBarPage"; table 0x00acf9e0; page 1..6 (luaL_error outside), stored 0-based in 0x00C1E598, fires ACTIONBAR_PAGE_CHANGED (0xAF)
+0x005A7FD0	Script_GetActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "GetActionBarPage"; table 0x00acf9e0
 0x005A8220	Script_HasAction	named	void __cdecl(void* L)		Lua registration entry "HasAction"; table 0x00acf9e0
 0x005A8290	Script_SetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "SetActionBarToggles"; table 0x00acf9e0
 0x005A8330	Script_GetMultiCastTotemSpells	named	void __cdecl(void* L)		Lua registration entry "GetMultiCastTotemSpells"; table 0x00acf9e0
+0x005A83C0	ActionBar_UpdateBonusBarOffset	reimpl	void __cdecl()	ow::app::bonusBarOffset	sets 0x00C1E59C (GetBonusBarOffset) from the active player's form (UNIT_FIELD_BYTES_2 byte 3, via 0x0071AF70) in SpellShapeshiftForm.dbc: preset spells -> 5, else BonusActionBar (+4); 0x00C1E5A0 (possess/vehicle) forces 5; fires UPDATE_BONUS_ACTIONBAR (0xB4), and ACTIONBAR_PAGE_CHANGED (0xAF) when leaving 5. docs/re/action-bar.md
 0x005A8720	Script_IsStackableAction	named	void __cdecl(void* L)		Lua registration entry "IsStackableAction"; table 0x00acf9e0
 0x005A8790	Script_GetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "GetActionBarToggles"; table 0x00acf9e0
 0x005A8820	Script_IsPossessBarVisible	named	void __cdecl(void* L)		Lua registration entry "IsPossessBarVisible"; table 0x00acf9e0
@@ -2800,7 +2802,7 @@ address	name	status	signature	reimpl	notes
 0x00809C70	Spell_C_HandleSpellFailure	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseSpellFailure	SMSG_SPELL_FAILURE: pguid caster, u8 castCount, u32 spell, u8 reason
 0x00809E30	Script_SpellStopTargeting	named	void __cdecl(void* L)		Lua registration entry "SpellStopTargeting"; table 0x00af51c8
 0x00809EA0	Script_SpellStopCasting	named	void __cdecl(void* L)		Lua registration entry "SpellStopCasting"; table 0x00af51c8
-0x0080AC90	Spell_C_SendCastSpell	reimpl	void __cdecl(char)	ow::net::buildCastSpell	builds CMSG_CAST_SPELL (0x12E): u8 castCount, u32 spell, u8 flags (2 missile trajectory: +2 floats + move), targets (0x009AB8B0); 0x1F0 (CMSG_PET_CAST_SPELL) for a pet
+0x0080AC90	Spell_C_SendCastSpell	reimpl	void __cdecl(char)	ow::net::buildCastSpell	builds CMSG_CAST_SPELL (0x12E): u8 castCount, u32 spell, u8 flags (2 missile trajectory: +2 floats + move), targets (0x009AB8B0); 0x1F0 (CMSG_PET_CAST_SPELL) for a pet. Item branch: CMSG_USE_ITEM 0xAB = u8 bag (0x006D29F0 of the container guid; 0xFF backpack), u8 slot (0x00589C00), u8 castCount, u32 spell, u64 item guid, u32 glyph index, then the shared u8 flags + targets (docs/re/action-bar.md)
 0x0080B5D0	Spell_C_CanCast	understood	bool __cdecl(void* unit, SpellRec* spell, uint64_t* target, void* item, bool ignoreControl)	ow::app::checkUsable	Lua IsUsableSpell/IsUsableItem: dead, arena, control, form, stealth, combat, caster/target aura rules (target relation only then). docs/re/spell-rules.md
 0x0080BC80	Spell_C_ApplyPendingTarget	named	bool __cdecl(void* target, void* cast)		targeting-cursor completion: fills the pending cast's target from a unit by the pending mask, range-checks (0x00803850) and sends 0x0080AC90. docs/re/spell-rules.md
 0x0080CCE0	Spell_C_CastSpell	understood	bool __cdecl(void* unit, int spellId, void* item, uint64_t target, void* cast, void* arg)	ow::app::SpellBar::cast	order: passive, lost control, CASTER_DEAD, attack, SPELL_IN_PROGRESS, cooldown, items, 0x00809610 range, 0x00739650, target resolution 0x0080C790 (BAD_TARGETS / BAD_IMPLICIT_TARGETS / targeting cursor). docs/re/spell-rules.md
