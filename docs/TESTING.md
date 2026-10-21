@@ -107,6 +107,8 @@ build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --f
                                                               # fly west at 400 yd/s: logs each streamed tile
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 \
     --character 1,1,9,12,9,4,3 --unit-at -8946.5 -132.5 84 180   # race,gender,skin,face,hair,colour,facial
+    # add --unit-anim 69 (an AnimationData.dbc id: 69 dance) to loop an animation on it; -v logs an .anim read
+
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 --creature 176   # CreatureDisplayInfo id
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 120 --character 1,0,2,3,4,2,3 --player
     # offline player: W/S forward/back, A/D turn, Q/E strafe, Space jump, / walk, left drag orbits the

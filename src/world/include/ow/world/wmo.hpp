@@ -12,6 +12,7 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/m2.hpp"
+#include "ow/world/model_prep.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/world.hpp"
@@ -59,6 +60,10 @@ public:
     void remove(std::uint32_t uniqueId);
     // Once per frame: frees the models no placement has used for the grace period, and their textures.
     void collect();
+    // While a tile is added: the models its streaming thread prepared, taken instead of preparing them again.
+    void setAssets(TileAssets* assets) { m_assets = assets; }
+    // Told which models are loaded, so the streaming thread skips them.
+    void setResidentKeys(ResidentKeys* keys) { m_resident = keys; }
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
 
     // Where a world-space point (the camera) is: inside an interior WMO group, and whether that
@@ -87,8 +92,8 @@ private:
     };
     const Model* model(const std::string& path, gx::Uploader& uploader);
     // Appends group `index` as GPU buffers, batches and collision data; false if the upload fails.
-    bool addGroup(const formats::WmoRoot& root, formats::WmoGroup& group, std::uint32_t index,
-                  std::span<const int> materialTextures, Model& model, gx::Uploader& uploader);
+    bool addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepared, std::span<const int> materialTextures,
+                  Model& model, gx::Uploader& uploader);
     vk::raii::Pipeline createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended);
     void drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const;
 
@@ -103,6 +108,8 @@ private:
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
     Residency<std::string> m_residency; // models' keys, held by their instances
+    TileAssets* m_assets = nullptr;
+    ResidentKeys* m_resident = nullptr;
 };
 
 } // namespace ow::world

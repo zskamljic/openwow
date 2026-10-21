@@ -21,13 +21,46 @@
 
 namespace ow::world {
 
+// The vertex layout of terrain.vert.
+struct TerrainVertex {
+    float pos[3];
+    float normal[3];
+    float uv[2];
+    // MCCV vertex colour, R,G,B,A. The file stores B,G,R,A (D3DDECLTYPE_D3DCOLOR's memory layout,
+    // and the order our own ground-clutter tint already reads, src/world/src/detail.cpp); the build
+    // swaps it so the shader sees R,G,B,A like the client's terrain vertex program does.
+    // Chunks without MCCV leave it at 255 and the shader ignores it (pc.vertexColors).
+    std::uint8_t color[4];
+};
+static_assert(sizeof(TerrainVertex) == 36);
+
+struct TerrainChunkDraw {
+    std::uint32_t firstIndex = 0, indexCount = 0;
+    glm::ivec4 textures{-1}; // MTEX indices of layers 0..3 until the tile is added, then bindless slots
+    glm::vec3 centre{0.0f};  // bounding sphere, tile-relative
+    float radius = 0.0f;
+    bool vertexColors = false; // the chunk has MCCV
+};
+
+// A tile's mesh and alpha layers built on the CPU, so the streaming thread can build it (T-0202).
+struct TerrainMesh {
+    glm::dvec3 origin{0.0}; // the tile's high corner (chunk 0's position), z = 0; vertices are relative to it
+    std::vector<TerrainVertex> vertices;
+    std::vector<std::uint32_t> indices; // holes left out
+    std::vector<TerrainChunkDraw> chunks;
+    std::vector<std::uint8_t> alpha; // 256 layers of 64x64 RGBA: alpha of layers 1..3, A = shadow
+};
+TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty);
+
 class TerrainRenderer {
 public:
     TerrainRenderer(const gx::Device& device, TextureCache& textures, const FrameUniforms& uniforms,
                     vk::Format colorFormat, vk::Format depthFormat);
     ~TerrainRenderer();
 
-    std::expected<void, std::string> addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader);
+    // `prepared`: the mesh the streaming thread built for this tile (taken), or null to build it here.
+    std::expected<void, std::string> addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader,
+                                             TerrainMesh* prepared = nullptr);
     // Frees the tile's GPU resources: the caller makes sure no frame in flight still uses them.
     void removeTile(int tx, int ty);
     void draw(const gx::FrameContext& frame, const Camera& camera) const;

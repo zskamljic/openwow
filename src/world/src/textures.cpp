@@ -7,6 +7,7 @@
 #include "ow/gx/device.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/model_prep.hpp"
 
 #include <algorithm>
 #include <format>
@@ -127,51 +128,71 @@ void TextureCache::writeSlot(std::uint32_t slot, const gx::Image& image, Sampler
         {});
 }
 
-std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, const vfs::FileSystem& fs,
-                                                   std::string_view path, gx::Uploader& uploader) {
+std::expected<DecodedTexture, std::string> decodeBlp(const vfs::FileSystem& fs, std::string_view path) {
     auto bytes = fs.read(path);
     if (!bytes) return std::unexpected(std::string("not found"));
     auto blp = formats::BlpFile::parse(*bytes);
     if (!blp) return std::unexpected(std::string(formats::describe(blp.error())));
     const auto levels = static_cast<std::uint32_t>(blp->levelCount());
-    std::vector<std::uint8_t> data;
-    std::vector<gx::Uploader::Region> regions;
-    vk::Format format = bcFormat(*blp);
-    if (format != vk::Format::eUndefined) {
+    DecodedTexture out{bcFormat(*blp), blp->width(), blp->height(), {}, {}};
+    if (out.format != vk::Format::eUndefined) {
         for (std::uint32_t l = 0; l < levels; ++l) {
             auto mip = blp->mipData(l);
             if (!mip) break;
-            regions.push_back({l, 0, data.size(), mip->size()});
-            data.insert(data.end(), mip->begin(), mip->end());
+            out.regions.push_back({l, 0, out.data.size(), mip->size()});
+            out.data.insert(out.data.end(), mip->begin(), mip->end());
         }
     } else {
-        format = vk::Format::eR8G8B8A8Unorm;
+        out.format = vk::Format::eR8G8B8A8Unorm;
         for (std::uint32_t l = 0; l < levels; ++l) {
             auto img = formats::decodeMip(*blp, l);
             if (!img) break;
-            regions.push_back({l, 0, data.size(), img->pixels.size()});
-            data.insert(data.end(), img->pixels.begin(), img->pixels.end());
+            out.regions.push_back({l, 0, out.data.size(), img->pixels.size()});
+            out.data.insert(out.data.end(), img->pixels.begin(), img->pixels.end());
         }
     }
-    if (regions.empty()) return std::unexpected(std::string("no decodable mip levels"));
-    auto image = gx::Image::create(device, gx::ImageDesc{.format = format,
-                                                         .width = blp->width(),
-                                                         .height = blp->height(),
-                                                         .mipLevels = static_cast<std::uint32_t>(regions.size())});
+    if (out.regions.empty()) return std::unexpected(std::string("no decodable mip levels"));
+    return out;
+}
+
+namespace {
+std::expected<gx::Image, std::string> uploadTexture(const gx::Device& device, const DecodedTexture& texture,
+                                                    gx::Uploader& uploader) {
+    auto image =
+        gx::Image::create(device, gx::ImageDesc{.format = texture.format,
+                                                .width = texture.width,
+                                                .height = texture.height,
+                                                .mipLevels = static_cast<std::uint32_t>(texture.regions.size())});
     if (!image) return std::unexpected("allocation failed: " + image.error());
-    uploader.upload(*image, data, regions);
+    uploader.upload(*image, texture.data, texture.regions);
     if (!uploader.ok()) return std::unexpected("upload failed: " + uploader.error());
     return std::move(*image);
+}
+} // namespace
+
+std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, const vfs::FileSystem& fs,
+                                                   std::string_view path, gx::Uploader& uploader) {
+    auto texture = decodeBlp(fs, path);
+    if (!texture) return std::unexpected(texture.error());
+    return uploadTexture(device, *texture, uploader);
 }
 
 const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
     if (auto it = m_images.find(key); it != m_images.end()) return it->second.image.get();
-    auto image = loadBlpImage(m_device, m_fs, key, uploader);
+    // The streaming thread may have decoded it already (TileAssets); otherwise decode it here.
+    auto decoded = m_assets ? TileAssets::take(m_assets->textures, key) : std::nullopt;
+    if (!decoded) {
+        log::debug("texture: {} decoded on the main thread", key);
+        decoded = decodeBlp(m_fs, key);
+    }
+    auto image = *decoded ? uploadTexture(m_device, **decoded, uploader)
+                          : std::expected<gx::Image, std::string>(std::unexpected(decoded->error()));
     if (!image) {
         log::warn("texture: {}: {}", key, image.error());
         return nullptr;
     }
     auto owned = std::make_unique<gx::Image>(std::move(*image));
+    if (m_resident) m_resident->add(key);
     return m_images.emplace(key, Image{std::move(owned), 0}).first->second.image.get();
 }
 
@@ -278,7 +299,10 @@ TextureRef TextureCache::slotFor(const std::string& slotKey, const std::string& 
         m_slotKeys.resize(m_nextSlot);
     } else {
         log::error("texture: bindless table full ({} slots held)", kSlots);
-        if (image.slots == 0) m_images.erase(imageKey);
+        if (image.slots == 0) {
+            if (m_resident) m_resident->remove(imageKey);
+            m_images.erase(imageKey);
+        }
         return {}; // not remembered: a slot may be free next time
     }
     writeSlot(slot, *image.image, mode);
@@ -310,8 +334,10 @@ void TextureCache::collect(std::size_t pressure) {
 void TextureCache::freeSlot(std::uint32_t slot) {
     auto& keys = m_slotKeys[slot];
     m_slots.erase(keys.key);
-    if (const auto it = m_images.find(keys.imageKey); it != m_images.end() && --it->second.slots == 0)
+    if (const auto it = m_images.find(keys.imageKey); it != m_images.end() && --it->second.slots == 0) {
+        if (m_resident) m_resident->remove(keys.imageKey);
         m_images.erase(it);
+    }
     writeSlot(slot, *m_images.at("").image, SamplerMode::Repeat);
     keys = {};
     m_free.push_back(slot);

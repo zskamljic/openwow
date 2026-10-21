@@ -11,6 +11,7 @@
 #include "ow/world/appearance.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/model_prep.hpp"
 #include "ow/world/particles.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
@@ -73,6 +74,10 @@ public:
     void remove(std::uint64_t owner);
     // Once per frame: frees the models no instance or unit has used for the grace period, and their textures.
     void collect();
+    // While a tile is added: the models its streaming thread prepared, taken instead of preparing them again.
+    void setAssets(TileAssets* assets) { m_assets = assets; }
+    // Told which models are loaded, so the streaming thread skips them.
+    void setResidentKeys(ResidentKeys* keys) { m_resident = keys; }
 
     // Units (characters, creatures): movable instances with their own appearance. Returns 0 if the
     // model fails to load.
@@ -148,6 +153,15 @@ private:
         std::optional<Anim> anim; // units only; doodads share their model's Stand pose
         std::uint64_t id = 0;     // stable identity (keys per-instance state such as particles)
         bool ghost = false;       // a spirit at the graveyard: drawn translucent (units only)
+        // An animation asked for whose .anim file is still being read: it starts once the keys are in,
+        // and `anim` plays on until then (a frame or a few).
+        struct Pending {
+            std::uint16_t animation = 0;
+            std::size_t index = 0; // the sequence (not the data sequence: its blend time)
+            bool loop = true;
+            float rate = 1.0f;
+        };
+        std::optional<Pending> pending;
     };
     struct Visible {
         const Instance* instance;
@@ -167,8 +181,14 @@ private:
     // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.
     std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
                             const Instance::Anim* anim = nullptr);
-    // Makes sure the keys of data sequence `sequence` are loaded (reads its .anim file if needed).
-    bool ensureSequence(Model& model, std::size_t sequence);
+    // Whether the keys of data sequence `sequence` are there; an .anim file not read yet is asked of
+    // the reader thread (Loading until it arrives, see applyAnimFiles).
+    enum class Keys : std::uint8_t { Missing, Loaded, Loading, Failed };
+    Keys ensureSequence(Model& model, std::size_t sequence);
+    // Puts the .anim files the reader has finished into their models, then starts the units' pending
+    // animations whose keys are now there.
+    void applyAnimFiles();
+    void startAnimation(Instance& inst, std::uint16_t animationId, std::size_t index, bool loop, float rate);
     void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
     void advanceUnitAnimations(double dtMs);
     void updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
@@ -183,7 +203,9 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models;         // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
-    Residency<std::string> m_residency;           // models' keys (Model::path), held by instances and units
+    Residency<std::string> m_residency; // models' keys (Model::path), held by instances and units
+    TileAssets* m_assets = nullptr;
+    ResidentKeys* m_resident = nullptr;
     std::unordered_map<UnitId, Instance> m_units; // node-based: Visible keeps pointers into it
     struct Attached {
         UnitId parent;
@@ -206,6 +228,8 @@ private:
     double m_lastTime = -1.0; // frame.time of the previous prepare(), seconds
     bool m_boneOverflowLogged = false;
     std::unique_ptr<ParticleSystem> m_particles; // particle emitters of the visible instances
+    struct AnimReader;
+    std::unique_ptr<AnimReader> m_animReader; // last: its thread stops before what it uses goes
 };
 
 } // namespace ow::world

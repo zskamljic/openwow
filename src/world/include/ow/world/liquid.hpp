@@ -62,6 +62,10 @@ struct LiquidTypes {
     const Type& find(std::uint32_t id) const;
 };
 
+// The files of a liquid type's animation: its "%d" pattern numbered from 1 until a frame is missing, or the
+// one texture a type without a pattern names. Empty: the fallback texture.
+std::vector<std::string> liquidFramePaths(const vfs::FileSystem& fs, const LiquidTypes::Type& type);
+
 // The depth ramp's v coordinate for a vertex's depth byte (MH2O depth, MLIQ data byte 0). Table 0
 // saturates at 42, table 1 at 255.
 // orig: tables built by 0x79E3C0, picked by LiquidType int 0 in Liquid_GetDepthTable @ 0x79B870
@@ -75,6 +79,8 @@ glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, b
 
 class LiquidRenderer {
 public:
+    // LiquidType.dbc as loaded; read-only, so the streaming thread may read it too.
+    const LiquidTypes& types() const { return m_types; }
     LiquidRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                    const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat, LiquidTypes types);
     ~LiquidRenderer();

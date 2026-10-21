@@ -328,13 +328,15 @@ void DetailDoodadRenderer::removeTile(int tileX, int tileY) {
     std::erase_if(m_chunks, [&](const Chunk& c) { return c.tileX == tileX && c.tileY == tileY; });
 }
 
-void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader) {
+void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader,
+                                   std::vector<DetailChunk>* prepared) {
+    if (prepared && prepared->size() != adt.chunks.size()) prepared = nullptr;
     std::unordered_set<std::uint32_t> seenEffects;
-    for (const auto& c : adt.chunks) {
+    for (std::size_t i = 0; i < adt.chunks.size(); ++i) {
         Chunk chunk;
         chunk.tileX = tileX;
         chunk.tileY = tileY;
-        chunk.source = DetailChunk::from(c, tileX, tileY);
+        chunk.source = prepared ? std::move((*prepared)[i]) : DetailChunk::from(adt.chunks[i], tileX, tileY);
         chunk.centre = chunk.source.origin - glm::dvec3(formats::kChunkSize * 0.5, formats::kChunkSize * 0.5, 0.0);
         for (std::uint32_t l = 0; l < chunk.source.layerCount; ++l) {
             const auto effectId = chunk.source.layerEffects[l];

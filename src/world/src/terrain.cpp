@@ -17,17 +17,7 @@ namespace {
 
 constexpr std::uint32_t kMaxTiles = 81; // radius 4
 
-struct Vertex {
-    float pos[3];
-    float normal[3];
-    float uv[2];
-    // MCCV vertex colour, R,G,B,A. The file stores B,G,R,A (D3DDECLTYPE_D3DCOLOR's memory layout,
-    // and the order our own ground-clutter tint already reads, src/world/src/detail.cpp); the build
-    // swaps it so the shader sees R,G,B,A like the client's terrain vertex program does.
-    // Chunks without MCCV leave it at 255 and the shader ignores it (pc.vertexColors).
-    std::uint8_t color[4];
-};
-static_assert(sizeof(Vertex) == 36);
+using Vertex = TerrainVertex;
 
 struct PushConstants {
     glm::vec4 offsetAndLayer;  // xyz: tile origin - camera, w: alpha-array layer (chunk index)
@@ -44,13 +34,7 @@ struct TerrainRenderer::Tile {
     gx::Image alpha;
     vk::raii::DescriptorSet set{nullptr};
     std::vector<TextureRef> textures; // MTEX order; released with the tile, after its last frame
-    struct ChunkDraw {
-        std::uint32_t firstIndex = 0, indexCount = 0;
-        glm::ivec4 textures{-1};
-        glm::vec3 centre{0.0f}; // bounding sphere, tile-relative
-        float radius = 0.0f;
-        bool vertexColors = false; // the chunk has MCCV
-    };
+    using ChunkDraw = TerrainChunkDraw;
     std::vector<ChunkDraw> chunks;
 };
 
@@ -116,23 +100,19 @@ void TerrainRenderer::removeTile(int tx, int ty) {
     gx::retireIf(m_device, m_tiles, [&](const std::unique_ptr<Tile>& t) { return t->tx == tx && t->ty == ty; });
 }
 
-std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile& adt, int tx, int ty,
-                                                          gx::Uploader& uploader) {
-    if (m_tiles.size() >= kMaxTiles) return std::unexpected(std::format("terrain: more than {} tiles", kMaxTiles));
-    const formats::TileCoord coord{tx, ty};
-    auto tile = std::make_unique<Tile>();
-    tile->tx = tx;
-    tile->ty = ty;
+TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
+    TerrainMesh out;
     // TileCoord::origin() carries WoW's tx-from-y transposition and is the tile's high corner
     // (chunk 0); vertices below are relative to it. See ow/formats/adt.hpp.
-    const auto [ox, oy] = coord.origin();
-    tile->origin = {ox, oy, 0.0};
+    const auto [ox, oy] = formats::TileCoord{tx, ty}.origin();
+    out.origin = {ox, oy, 0.0};
 
     // --- geometry ---
-    std::vector<Vertex> vertices;
-    std::vector<std::uint32_t> indices;
+    auto& vertices = out.vertices;
+    auto& indices = out.indices;
     vertices.reserve(256 * formats::kChunkVertices);
-    std::vector<std::uint8_t> alpha(64 * 64 * 4 * 256, 0);
+    auto& alpha = out.alpha;
+    alpha.assign(64 * 64 * 4 * 256, 0);
     for (std::size_t ci = 0; ci < adt.chunks.size(); ++ci) {
         const auto& c = adt.chunks[ci];
         const auto base = static_cast<std::uint32_t>(vertices.size());
@@ -144,8 +124,8 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
             const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
             const auto& n = c.normals[static_cast<std::size_t>(i)];
             Vertex v{};
-            v.pos[0] = static_cast<float>(p[0] - tile->origin.x);
-            v.pos[1] = static_cast<float>(p[1] - tile->origin.y);
+            v.pos[0] = static_cast<float>(p[0] - out.origin.x);
+            v.pos[1] = static_cast<float>(p[1] - out.origin.y);
             v.pos[2] = p[2];
             const glm::vec3 normal = glm::normalize(glm::vec3(n[0], n[1], n[2]) / 127.0f + glm::vec3(0, 0, 1e-4f));
             v.normal[0] = normal.x;
@@ -164,7 +144,7 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
             }
             vertices.push_back(v);
         }
-        Tile::ChunkDraw draw;
+        TerrainChunkDraw draw;
         glm::vec3 lo(1e9f), hi(-1e9f);
         for (auto i = base; i < vertices.size(); ++i) {
             const glm::vec3 p(vertices[i].pos[0], vertices[i].pos[1], vertices[i].pos[2]);
@@ -185,7 +165,7 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
         for (std::size_t l = 0; l < c.layers.size() && l < 4; ++l)
             draw.textures[static_cast<int>(l)] = static_cast<int>(c.layers[l].textureId);
         draw.vertexColors = c.vertexColors.has_value();
-        tile->chunks.push_back(draw);
+        out.chunks.push_back(draw);
 
         // alpha array layer `ci`: RGB = alpha of layers 1..3, A = shadow
         auto* dst = alpha.data() + ci * 64 * 64 * 4;
@@ -194,6 +174,23 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
             dst[t * 4 + 3] = c.shadow ? (*c.shadow)[t] : 0;
         }
     }
+
+    return out;
+}
+
+std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile& adt, int tx, int ty,
+                                                          gx::Uploader& uploader, TerrainMesh* prepared) {
+    if (m_tiles.size() >= kMaxTiles) return std::unexpected(std::format("terrain: more than {} tiles", kMaxTiles));
+    // The streaming thread built it (TileAssets); else it is built here.
+    TerrainMesh built = prepared ? std::move(*prepared) : buildTerrainMesh(adt, tx, ty);
+    auto tile = std::make_unique<Tile>();
+    tile->tx = tx;
+    tile->ty = ty;
+    tile->origin = built.origin;
+    tile->chunks = std::move(built.chunks);
+    const auto& vertices = built.vertices;
+    const auto& indices = built.indices;
+    const auto& alpha = built.alpha;
 
     auto mesh =
         gx::createMesh(m_device, uploader, std::span(std::as_const(vertices)), std::span(std::as_const(indices)));

@@ -155,23 +155,29 @@ const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId,
     const auto& type = m_types.find(typeId);
     Animation a;
     a.periodMs = std::max<std::uint32_t>(type.periodMs, 1);
-    // Frames are numbered from 1; load until one is missing (fast water has 16, most have 30).
-    const auto percent = type.texture.find("%d");
-    for (std::uint32_t i = 1; i <= kMaxFrames && percent != std::string::npos; ++i) {
-        std::string path = type.texture;
-        path.replace(percent, 2, std::to_string(i));
-        if (!m_fs.exists(path)) break;
+    for (const auto& path : liquidFramePaths(m_fs, type)) {
         a.textures.push_back(m_textures.acquire(path, uploader, SamplerMode::Repeat));
         a.frames.push_back(a.textures.back().slot());
     }
-    if (a.frames.empty()) {
-        if (percent == std::string::npos && !type.texture.empty()) {
-            a.textures.push_back(m_textures.acquire(type.texture, uploader, SamplerMode::Repeat));
-            a.frames.push_back(a.textures.back().slot());
-        } else
-            a.frames.push_back(TextureCache::kFallbackSlot);
-    }
+    if (a.frames.empty()) a.frames.push_back(TextureCache::kFallbackSlot);
     return m_animations.emplace(typeId, std::move(a)).first->second;
+}
+
+std::vector<std::string> liquidFramePaths(const vfs::FileSystem& fs, const LiquidTypes::Type& type) {
+    std::vector<std::string> out;
+    const auto percent = type.texture.find("%d");
+    if (percent == std::string::npos) {
+        if (!type.texture.empty()) out.push_back(type.texture);
+        return out;
+    }
+    // Frames are numbered from 1; load until one is missing (fast water has 16, most have 30).
+    for (std::uint32_t i = 1; i <= kMaxFrames; ++i) {
+        std::string path = type.texture;
+        path.replace(percent, 2, std::to_string(i));
+        if (!fs.exists(path)) break;
+        out.push_back(std::move(path));
+    }
+    return out;
 }
 
 void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader) {

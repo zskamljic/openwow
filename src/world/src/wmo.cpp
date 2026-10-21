@@ -21,13 +21,7 @@
 namespace ow::world {
 namespace {
 
-struct Vertex {
-    float pos[3];
-    float normal[3];
-    float uv[2];
-    std::uint32_t color; // MOCV BGRA (B8G8R8A8_UNORM attribute); white when absent
-};
-static_assert(sizeof(Vertex) == 36);
+using Vertex = WmoVertex;
 
 struct PushConstants {
     glm::mat4 model;   // camera-relative model matrix
@@ -109,16 +103,10 @@ vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Forma
 
 // One parsed group as GPU buffers, batches (texture slots from `materialTextures`) and collision
 // data; extends the model's bounds and liquids.
-bool WmoRenderer::addGroup(const formats::WmoRoot& root, formats::WmoGroup& group, std::uint32_t index,
+bool WmoRenderer::addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepared,
                            std::span<const int> materialTextures, Model& model, gx::Uploader& uploader) {
-    std::vector<Vertex> vertices(group.positions.size());
-    for (std::size_t i = 0; i < vertices.size(); ++i) {
-        auto& v = vertices[i];
-        std::copy_n(group.positions[i].data(), 3, v.pos);
-        std::copy_n(group.normals[i].data(), 3, v.normal);
-        std::copy_n(group.uvs[i].data(), 2, v.uv);
-        v.color = i < group.colors.size() ? group.colors[i] : 0xFFFFFFFFu;
-    }
+    auto& group = prepared.group;
+    const auto& vertices = prepared.vertices;
     if (group.liquid) model.liquids.push_back({*group.liquid, formats::wmoLiquidType(root.flags, group)});
     Model::Group g;
     g.flags = group.flags;
@@ -140,7 +128,7 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, formats::WmoGroup& grou
     g.indices = std::move(mesh->indices);
     g.bounds = group.bounds;
     model.groups.push_back(std::move(g));
-    model.collision.addGroup(index, group); // after the mesh: it moves the positions and indices out
+    model.collision.addGroup(prepared.index, group); // after the mesh: it moves the positions and indices out
     return true;
 }
 
@@ -149,16 +137,18 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // nullptr until loaded successfully
 
-    auto rootBytes = m_fs.read(path);
-    if (!rootBytes) {
-        log::warn("wmo: {} not found", path);
+    // The streaming thread prepared the tile's WMOs (TileAssets); anything else is prepared here.
+    auto prepared = m_assets ? TileAssets::take(m_assets->wmos, key) : std::nullopt;
+    if (!prepared) {
+        log::debug("wmo: {} prepared on the main thread", key);
+        prepared = prepareWmo(m_fs, path);
+    }
+    if (!*prepared) {
+        log::warn("wmo: {}", (*prepared).error());
         return nullptr;
     }
-    auto root = formats::parseWmoRoot(*rootBytes);
-    if (!root) {
-        log::warn("wmo: {}: {}", path, root.error());
-        return nullptr;
-    }
+    auto& p = **prepared;
+    const auto* root = &p.root;
     auto model = std::make_unique<Model>();
     model->key = key;
     std::vector<int> materialTextures;
@@ -169,20 +159,8 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
 
     model->collision = WmoCollision(*root);
-    for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
-        const auto groupPath = formats::wmoGroupPath(path, gi);
-        auto bytes = m_fs.read(groupPath);
-        if (!bytes) {
-            log::warn("wmo: {} not found", groupPath);
-            continue;
-        }
-        auto group = formats::parseWmoGroup(*bytes);
-        if (!group) {
-            log::warn("wmo: {}: {}", groupPath, group.error());
-            continue;
-        }
-        if (!addGroup(*root, *group, gi, materialTextures, *model, uploader)) return nullptr;
-    }
+    for (auto& g : p.groups)
+        if (!addGroup(*root, g, materialTextures, *model, uploader)) return nullptr;
     for (const auto& set : root->doodadSets) {
         auto& out = model->doodadSets.emplace_back();
         for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
@@ -195,6 +173,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
     if (model->groups.empty()) return nullptr;
     slot = std::move(model);
+    if (m_resident) m_resident->add(key);
     return slot.get();
 }
 
@@ -209,7 +188,10 @@ void WmoRenderer::remove(std::uint32_t uniqueId) {
 
 void WmoRenderer::collect() {
     const auto keys = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);
-    for (const auto& key : keys) m_models.erase(key); // no frame in flight draws it any more
+    for (const auto& key : keys) {
+        m_models.erase(key); // no frame in flight draws it any more
+        if (m_resident) m_resident->remove(key);
+    }
     if (!keys.empty()) log::debug("wmo: freed {} models, {} cached", keys.size(), m_models.size());
 }
 

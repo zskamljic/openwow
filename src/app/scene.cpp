@@ -80,6 +80,8 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
         m_previewOrientation = static_cast<float>(at.w);
         m_settleUnit = !m_options.unitAt;
         settlePreviewUnit();
+        if (m_options.unitAnimation && !m_world->setUnitAnimation(id, *m_options.unitAnimation))
+            log::warn("unit {}: no animation {}", id, *m_options.unitAnimation);
     }
     log::info("unit {}: {}", id, look->model);
     return {};

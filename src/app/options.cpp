@@ -21,7 +21,8 @@ int usage() {
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
         "                 | --creature DISPLAYID]\n"
-        "                [--unit-at X Y Z ORIENTATION_DEG] [--player [--autorun] [--autojump] [--autosink] "
+        "                [--unit-at X Y Z ORIENTATION_DEG] [--unit-anim ANIMATIONDATA_ID] [--player [--autorun] "
+        "[--autojump] [--autosink] "
         "[--autorun-delay S]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
@@ -163,6 +164,8 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         glm::dvec4 at;
         for (int k = 0; k < 4; ++k) at[k] = args.asDouble();
         o.unitAt = at;
+    } else if (a == "--unit-anim") {
+        o.unitAnimation = static_cast<std::uint16_t>(args.asUInt());
     } else
         return false;
     return true;

@@ -136,6 +136,9 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
     m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, *m_textures, colorFormat, depthFormat);
     m_terrain = std::make_unique<TerrainRenderer>(device, *m_textures, *m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat);
+    m_textures->setResidentKeys(&m_resident);
+    m_wmos->setResidentKeys(&m_resident);
+    m_m2s->setResidentKeys(&m_resident);
     if (auto effects = GroundEffects::load(db))
         m_details = std::make_unique<DetailDoodadRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat,
                                                            depthFormat, std::move(*effects), randomTable);
@@ -172,11 +175,21 @@ struct World::Streamer {
     struct Result {
         int tx = 0, ty = 0;
         std::expected<formats::AdtFile, std::string> adt = std::unexpected(std::string());
+        TileAssets assets;                  // its models and textures, read and parsed
+        std::optional<TerrainMesh> terrain; // its mesh and alpha layers
+        std::vector<DetailChunk> details;   // its chunks as ground clutter reads them
+    };
+    // What the worker needs besides the file system, fixed while the map is loaded.
+    struct Config {
+        std::string mapDirectory;
+        bool bigAlpha = false;
+        bool specular = true;                   // terrain loads "<name>_s.blp" (World::setSpecular)
+        const ResidentKeys* resident = nullptr; // what is loaded already: not prepared again
+        const LiquidTypes* liquids = nullptr;   // for the water frames' names; null without LiquidType.dbc
     };
 
-    Streamer(const vfs::FileSystem& fs, std::string mapDirectory, bool bigAlpha)
-        : m_fs(fs), m_mapDirectory(std::move(mapDirectory)), m_bigAlpha(bigAlpha),
-          m_thread([this](std::stop_token stop) { run(stop); }) {}
+    Streamer(const vfs::FileSystem& fs, Config config)
+        : m_fs(fs), m_config(std::move(config)), m_thread([this](std::stop_token stop) { run(stop); }) {}
 
     void request(int tx, int ty) {
         {
@@ -194,16 +207,23 @@ struct World::Streamer {
     }
 
     // Parsing only touches the (thread-safe) file system and plain data, never the GPU.
-    static Result load(const vfs::FileSystem& fs, std::string_view mapDirectory, bool bigAlpha, int tx, int ty) {
-        Result r{tx, ty};
-        const auto path = formats::adtPath(mapDirectory, tx, ty);
+    static Result load(const vfs::FileSystem& fs, const Config& config, int tx, int ty, std::stop_token stop = {}) {
+        Result r;
+        r.tx = tx;
+        r.ty = ty;
+        const auto path = formats::adtPath(config.mapDirectory, tx, ty);
         auto bytes = fs.read(path);
         if (!bytes)
             r.adt = std::unexpected(std::format("{} not found", path));
-        else if (auto adt = formats::parseAdt(*bytes, bigAlpha))
+        else if (auto adt = formats::parseAdt(*bytes, config.bigAlpha))
             r.adt = std::move(*adt);
         else
             r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
+        if (r.adt) {
+            r.terrain = buildTerrainMesh(*r.adt, tx, ty);
+            for (const auto& c : r.adt->chunks) r.details.push_back(DetailChunk::from(c, tx, ty));
+            prepareAssets(fs, config, *r.adt, r.assets, stop);
+        }
         return r;
     }
 
@@ -216,8 +236,7 @@ struct World::Streamer {
                 next = m_requests.front();
                 m_requests.pop_front();
             }
-            auto result = load(m_fs, m_mapDirectory, m_bigAlpha, next.first, next.second);
-            if (result.adt) prefetchModels(*result.adt, stop);
+            auto result = load(m_fs, m_config, next.first, next.second, stop);
             std::scoped_lock lock(m_mutex);
             m_done.push_back(std::move(result));
         }
@@ -226,38 +245,70 @@ struct World::Streamer {
     std::set<int> pending; // tile keys requested and not yet integrated (main thread only)
 
 private:
-    // Reads every model, WMO group and texture the tile needs into the file system's prefetch
-    // cache, so the main thread only parses and uploads them. Each path once per streamer.
-    void prefetchModels(const formats::AdtFile& adt, std::stop_token stop) {
-        const auto once = [&](const std::string& path) {
-            return !path.empty() && m_seen.insert(core::toLowerAscii(path)).second;
+    // Prepares the models the tile places (its doodads, its WMOs and their doodad sets) and decodes the
+    // textures they and the terrain show, as the renderers would load them; what is loaded already is
+    // left out. The main thread then only uploads (T-0202).
+    static void prepareAssets(const vfs::FileSystem& fs, const Config& config, const formats::AdtFile& adt,
+                              TileAssets& out, std::stop_token stop) {
+        const auto loaded = [&](const std::string& key) { return config.resident && config.resident->contains(key); };
+        const auto texture = [&](std::string_view path) {
+            auto key = core::toLowerAscii(path);
+            if (key.empty() || loaded(key) || out.textures.contains(key)) return;
+            auto decoded = decodeBlp(fs, key);
+            out.textures.emplace(std::move(key), std::move(decoded));
         };
-        const auto m2 = [&](const std::string& modelPath) { prefetchM2(m_fs, modelPath, once); };
-        for (const auto& t : adt.textures)
-            if (once(t)) m_fs.prefetch(t);
-        for (const auto& p : adt.wmos) {
-            if (stop.stop_requested() || !once(p.model)) continue;
-            auto bytes = m_fs.read(p.model);
-            if (!bytes) continue;
-            auto root = formats::parseWmoRoot(*bytes);
-            m_fs.keep(p.model, std::move(*bytes));
-            if (!root) continue;
-            for (std::uint32_t g = 0; g < root->groupCount; ++g) m_fs.prefetch(formats::wmoGroupPath(p.model, g));
-            for (const auto& m : root->materials)
-                if (once(m.texture1)) m_fs.prefetch(m.texture1);
-            for (const auto& d : root->doodads)
-                if (d.nameOffset < root->doodadNames.size()) m2(std::string(root->doodadNames.data() + d.nameOffset));
+        const auto m2 = [&](std::string_view path) {
+            auto key = m2Key(path);
+            if (stop.stop_requested() || loaded(key) || out.m2s.contains(key)) return;
+            auto prepared = prepareM2(fs, key);
+            if (prepared)
+                for (const auto& t : prepared->m2.textures)
+                    if (t.type == 0) texture(t.filename);
+            out.m2s.emplace(std::move(key), std::move(prepared));
+        };
+        for (const auto& t : adt.textures) { // as TextureCache::acquireSpecular picks
+            const auto specular = specularPath(t);
+            texture(config.specular && specular != t && fs.exists(specular) ? std::string_view(specular)
+                                                                            : std::string_view(t));
         }
-        for (const auto& p : adt.doodads) {
+        // Set 0 is always placed, plus the placement's own (WmoRenderer::addPlacements).
+        const auto doodads = [&](const formats::WmoRoot& root, std::uint32_t placementSet) {
+            for (std::size_t set = 0; set < root.doodadSets.size(); ++set) {
+                if (set != 0 && set != placementSet) continue;
+                const auto& range = root.doodadSets[set];
+                for (std::uint32_t i = range.first; i < range.first + range.count && i < root.doodads.size(); ++i)
+                    if (const auto offset = root.doodads[i].nameOffset; offset < root.doodadNames.size())
+                        m2(std::string_view(root.doodadNames.data() + offset));
+            }
+        };
+        for (const auto& p : adt.wmos) {
             if (stop.stop_requested()) return;
-            m2(p.model);
+            auto key = core::toLowerAscii(p.model);
+            if (out.wmos.contains(key)) continue;
+            if (loaded(key)) { // its doodads may still be new (another set, or freed): the root names them
+                if (const auto bytes = fs.read(p.model))
+                    if (const auto root = formats::parseWmoRoot(*bytes)) doodads(*root, p.doodadSet);
+                continue;
+            }
+            auto prepared = prepareWmo(fs, p.model);
+            if (prepared) {
+                for (const auto& m : prepared->root.materials) texture(m.texture1);
+                doodads(prepared->root, p.doodadSet);
+            }
+            out.wmos.emplace(std::move(key), std::move(prepared));
+        }
+        for (const auto& p : adt.doodads) m2(p.model);
+        // A liquid type's animation frames, the first time it shows (LiquidRenderer::animation).
+        if (config.liquids) {
+            std::set<std::uint32_t> types;
+            for (const auto& l : adt.liquids) types.insert(l.type);
+            for (const auto type : types)
+                for (const auto& path : liquidFramePaths(fs, config.liquids->find(type))) texture(path);
         }
     }
 
-    std::unordered_set<std::string> m_seen; // worker thread only
     const vfs::FileSystem& m_fs;
-    const std::string m_mapDirectory;
-    const bool m_bigAlpha;
+    const Config m_config;
     std::mutex m_mutex;
     std::condition_variable_any m_wake;
     std::deque<std::pair<int, int>> m_requests;
@@ -328,7 +379,9 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     m_mapDirectory = mapDirectory;
     m_wdt = std::make_unique<formats::WdtFile>(std::move(*wdt));
     if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
-    m_streamer = std::make_unique<Streamer>(m_fs, m_mapDirectory, m_wdt->bigAlpha());
+    Streamer::Config config{m_mapDirectory, m_wdt->bigAlpha(), m_specular, &m_resident,
+                            m_liquids ? &m_liquids->types() : nullptr};
+    m_streamer = std::make_unique<Streamer>(m_fs, config);
 
     // Everything in range now, so the first frame (and every screenshot) is complete.
     const glm::dvec3 position(x, y, 0.0);
@@ -337,12 +390,12 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty) {
         for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx) {
             if (!wanted({tx, ty}, position, m_streamDistance)) continue;
-            auto r = Streamer::load(m_fs, m_mapDirectory, m_wdt->bigAlpha(), tx, ty);
+            auto r = Streamer::load(m_fs, config, tx, ty);
             if (!r.adt) {
                 log::warn("world: {}", r.adt.error());
                 continue;
             }
-            addTile(tx, ty, *r.adt);
+            addTile(tx, ty, *r.adt, r.assets, r.terrain ? &*r.terrain : nullptr, &r.details);
         }
     }
     log::info("world: loaded {} tiles of {} around ({:.1f}, {:.1f}): {} WMOs, {} doodads ({} models), {} textures",
@@ -477,7 +530,7 @@ void World::update(const glm::dvec3& position) {
             log::warn("world: {}", r->adt.error());
         else if (!m_tiles.contains(key) && wanted({r->tx, r->ty}, position, m_streamDistance + kUnloadMargin)) {
             const auto t0 = std::chrono::steady_clock::now();
-            addTile(r->tx, r->ty, *r->adt);
+            addTile(r->tx, r->ty, *r->adt, r->assets, r->terrain ? &*r->terrain : nullptr, &r->details);
             log::debug("world: streamed in tile {}_{} in {:.1f} ms ({} tiles)", r->tx, r->ty,
                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
                        m_tiles.size());
@@ -485,9 +538,28 @@ void World::update(const glm::dvec3& position) {
     }
 }
 
-void World::addTile(int tx, int ty, formats::AdtFile& adt) {
+void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, TerrainMesh* terrain,
+                    std::vector<DetailChunk>* details) {
+    // What the streaming thread prepared is taken while the tile is added; what is left over (a model a
+    // neighbouring tile placed first) is dropped with the tile's Result.
+    m_textures->setAssets(&assets);
+    m_wmos->setAssets(&assets);
+    m_m2s->setAssets(&assets);
+    const auto done = std::unique_ptr<World, decltype([](World* w) {
+                                          w->m_textures->setAssets(nullptr);
+                                          w->m_wmos->setAssets(nullptr);
+                                          w->m_m2s->setAssets(nullptr);
+                                      })>(this);
+    // Where a tile add's main-thread time goes: terrain, WMOs, M2s, ground clutter, liquids, the upload wait.
+    std::array<double, 6> ms{};
+    auto t0 = std::chrono::steady_clock::now();
+    const auto lap = [&](std::size_t i) {
+        const auto now = std::chrono::steady_clock::now();
+        ms[i] += std::chrono::duration<double, std::milli>(now - t0).count();
+        t0 = now;
+    };
     gx::Uploader uploader(m_device);
-    if (auto r = m_terrain->addTile(adt, tx, ty, uploader); !r) {
+    if (auto r = m_terrain->addTile(adt, tx, ty, uploader, terrain); !r) {
         log::warn("world: tile {}_{}: {}", tx, ty, r.error());
         return;
     }
@@ -500,11 +572,15 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
     for (const auto id : tile.wmoIds) ++m_wmoRefs[id];
     for (const auto id : tile.m2Ids) ++m_m2Refs[id];
 
+    lap(0);
     // The renderers skip placements that are already there (listed by a neighbouring tile).
     const auto wmos = m_wmos->addPlacements(adt.wmos, uploader);
+    lap(1);
     m_m2s->addInstances(wmos.doodads, uploader);
     m_m2s->addPlacements(adt.doodads, uploader);
-    if (m_details) m_details->addTile(adt, tx, ty, uploader);
+    lap(2);
+    if (m_details) m_details->addTile(adt, tx, ty, uploader, details);
+    lap(3);
     // The liquid grid answers "how deep is it here" every frame for swimming, so it is filled with the
     // same values the renderer draws from (the renderer's own copy lives on the GPU).
     m_liquidGrid.addTile(tx, ty, adt);
@@ -516,7 +592,11 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt) {
             m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId,
                                     uploader);
     }
+    lap(4);
     uploader.flush();
+    lap(5);
+    log::debug("world: tile {}_{} ms: terrain {:.1f} wmo {:.1f} m2 {:.1f} detail {:.1f} liquid {:.1f} upload {:.1f}",
+               tx, ty, ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
     m_tiles.emplace(tileKey(tx, ty), std::move(tile));
 }
 

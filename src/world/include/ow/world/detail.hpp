@@ -93,7 +93,10 @@ public:
     ~DetailDoodadRenderer();
 
     // Keeps the chunks' generator inputs and loads every detail model their layers can produce.
-    void addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader);
+    // `prepared`: DetailChunk::from of every chunk in `adt.chunks` order, built by the streaming thread
+    // (taken), or null to build them here.
+    void addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader,
+                 std::vector<DetailChunk>* prepared = nullptr);
     void removeTile(int tileX, int tileY);
     void draw(const gx::FrameContext& frame, const Camera& camera);
 

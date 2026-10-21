@@ -15,21 +15,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <format>
+#include <mutex>
+#include <stop_token>
+#include <thread>
 #include <utility>
 
 namespace ow::world {
 namespace {
 
-struct Vertex {
-    float pos[3];
-    float normal[3];
-    float uv[2];
-    std::uint8_t bones[4];
-    std::uint8_t weights[4];
-};
-static_assert(sizeof(Vertex) == 40);
+using Vertex = M2Vertex;
 
 // 128 bytes, the guaranteed minimum push constant size.
 struct PushConstants {
@@ -82,13 +80,13 @@ struct M2Renderer::Model {
     std::vector<BatchState> state; // parallel to batches
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
 
-    M2Collision collision;                    // what units run into
-    formats::M2Model anim;                    // animation data (vertices dropped)
-    std::string path;                         // .m2 path (re-read to load .anim files)
-    std::vector<std::uint8_t> sequenceLoaded; // per sequence: keys present
-    std::size_t sequence = 0;                 // Stand's data sequence
-    bool skinned = false;                     // bones move (or billboard): bind pose otherwise
-    bool billboards = false;                  // bone matrices depend on the viewer: computed per instance
+    M2Collision collision;          // what units run into
+    formats::M2Model anim;          // animation data (vertices dropped)
+    std::string path;               // .m2 path (re-read to load .anim files)
+    std::vector<Keys> sequenceKeys; // per data sequence
+    std::size_t sequence = 0;       // Stand's data sequence
+    bool skinned = false;           // bones move (or billboard): bind pose otherwise
+    bool billboards = false;        // bone matrices depend on the viewer: computed per instance
     bool animatedBatches = false;
     std::vector<std::uint32_t> emitterTextures; // texture slot per particle emitter
     std::vector<TextureRef> textures;           // what the batches and emitters show
@@ -136,9 +134,10 @@ struct M2Renderer::Model {
                    b.transparency >= 0 || b.transform >= 0;
         });
         state.resize(batches.size());
-        sequenceLoaded.resize(m2.sequences.size());
-        for (std::size_t i = 0; i < m2.sequences.size(); ++i) sequenceLoaded[i] = !m2.isExternal(i);
-        if (sequence < sequenceLoaded.size()) sequenceLoaded[sequence] = sequenceKeysLoaded;
+        sequenceKeys.resize(m2.sequences.size());
+        for (std::size_t i = 0; i < m2.sequences.size(); ++i)
+            sequenceKeys[i] = m2.isExternal(i) ? Keys::Missing : Keys::Loaded;
+        if (sequence < sequenceKeys.size()) sequenceKeys[sequence] = sequenceKeysLoaded ? Keys::Loaded : Keys::Failed;
         collision = M2Collision::from(m2);
         m2.collisionIndices = {};
         m2.collisionPositions = {};
@@ -150,9 +149,65 @@ struct M2Renderer::Model {
 
 // Defined here, not in the header: Model is only forward-declared there, and a constructor needs the
 // member's destructor (for unwinding), which needs the complete type.
+// Reads .anim files (and the .m2 their track headers live in) on its own thread, so the first time a
+// unit plays an animation the main thread does not wait on the archives (T-0202).
+struct M2Renderer::AnimReader {
+    struct Request {
+        std::string model; // Model::path
+        std::size_t sequence = 0;
+        std::string animPath;
+    };
+    struct Result {
+        Request request;
+        std::expected<std::vector<std::uint8_t>, vfs::ReadError> m2 = std::unexpected(vfs::ReadError{}),
+                                                                 anim = std::unexpected(vfs::ReadError{});
+    };
+
+    explicit AnimReader(const vfs::FileSystem& fs) : m_fs(fs), m_thread([this](std::stop_token stop) { run(stop); }) {}
+
+    void request(Request r) {
+        {
+            std::scoped_lock lock(m_mutex);
+            m_requests.push_back(std::move(r));
+        }
+        m_wake.notify_one();
+    }
+    std::vector<Result> poll() {
+        std::scoped_lock lock(m_mutex);
+        return std::exchange(m_done, {});
+    }
+
+private:
+    void run(std::stop_token stop) {
+        while (true) {
+            Request next;
+            {
+                std::unique_lock lock(m_mutex);
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) return;
+                next = std::move(m_requests.front());
+                m_requests.pop_front();
+            }
+            Result r;
+            r.request = std::move(next);
+            r.m2 = m_fs.read(r.request.model);
+            r.anim = m_fs.read(r.request.animPath);
+            std::scoped_lock lock(m_mutex);
+            m_done.push_back(std::move(r));
+        }
+    }
+
+    const vfs::FileSystem& m_fs;
+    std::mutex m_mutex;
+    std::condition_variable_any m_wake;
+    std::deque<Request> m_requests;
+    std::vector<Result> m_done;
+    std::jthread m_thread; // last: started after everything it uses, stopped and joined first
+};
+
 M2Renderer::M2Renderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                        const FrameUniforms& uniforms)
-    : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms) {}
+    : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms),
+      m_animReader(std::make_unique<AnimReader>(fs)) {}
 
 std::expected<std::unique_ptr<M2Renderer>, std::string>
 M2Renderer::create(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -234,50 +289,6 @@ M2Renderer::~M2Renderer() {
 
 namespace {
 
-// Doodads play Stand (animation 0), or their first sequence if they have none. Returns its data
-// sequence and whether its keys are loaded (an external sequence needs its .anim file).
-std::pair<std::size_t, bool> loadStandSequence(formats::M2Model& m2, std::span<const std::uint8_t> bytes,
-                                               const std::string& key, const vfs::FileSystem& fs) {
-    const std::size_t sequence = m2.dataSequence(m2.findSequence(0).value_or(0));
-    if (!m2.isExternal(sequence)) return {sequence, true};
-    const auto& seq = m2.sequences[sequence];
-    const auto animPath = formats::m2AnimPath(key, seq.id, seq.variation);
-    auto anim = fs.read(animPath);
-    if (!anim) {
-        log::warn("m2: {} not found", animPath);
-        return {sequence, false};
-    }
-    if (auto r = formats::loadM2Anim(m2, bytes, sequence, *anim); !r) {
-        log::warn("m2: {}: {}", animPath, r.error());
-        return {sequence, false};
-    }
-    return {sequence, true};
-}
-
-// Vertices in skin order, so skin indices can be used directly. Bone references past the
-// skeleton are dropped. nullopt when the skin points past the model's vertices.
-std::optional<std::vector<Vertex>> skinVertices(const formats::M2Model& m2, const formats::M2Skin& skin) {
-    std::vector<Vertex> vertices;
-    vertices.reserve(skin.vertices.size());
-    const std::size_t boneCount = m2.bones.size();
-    for (auto vi : skin.vertices) {
-        if (vi >= m2.vertices.size()) return std::nullopt;
-        const auto& v = m2.vertices[vi];
-        Vertex out{{v.position[0], v.position[1], v.position[2]},
-                   {v.normal[0], v.normal[1], v.normal[2]},
-                   {v.uv0[0], v.uv0[1]},
-                   {},
-                   {}};
-        for (std::size_t k = 0; k < 4; ++k) {
-            const bool valid = v.boneIndices[k] < boneCount;
-            out.bones[k] = valid ? v.boneIndices[k] : 0;
-            out.weights[k] = valid ? v.boneWeights[k] : 0;
-        }
-        vertices.push_back(out);
-    }
-    return vertices;
-}
-
 // An index into one of the model's tables through its lookup table, or -1.
 int lookupIndex(const std::vector<std::int16_t>& table, std::size_t i, std::size_t count) {
     if (i >= table.size() || table[i] < 0 || static_cast<std::size_t>(table[i]) >= count) return -1;
@@ -323,39 +334,29 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
     std::ranges::stable_sort(model.batches, {}, &Model::Batch::pass);
 }
 
-bool M2Renderer::hasModel(const std::string& path) const {
-    return m_models.contains(core::toLowerAscii(formats::m2Path(path)));
-}
+bool M2Renderer::hasModel(const std::string& path) const { return m_models.contains(m2Key(path)); }
 
 M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
-    const auto key = core::toLowerAscii(formats::m2Path(path));
+    const auto key = m2Key(path);
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // a model that fails stays null: it is not retried
 
-    auto bytes = m_fs.read(key);
-    if (!bytes) {
-        log::warn("m2: {} not found", key);
+    // The streaming thread prepared the tile's models (TileAssets); anything else is prepared here.
+    auto prepared = m_assets ? TileAssets::take(m_assets->m2s, key) : std::nullopt;
+    if (!prepared) {
+        log::debug("m2: {} prepared on the main thread", key);
+        prepared = prepareM2(m_fs, key);
+    }
+    if (!*prepared) {
+        log::warn("m2: {}", (*prepared).error());
         return nullptr;
     }
-    auto m2 = formats::parseM2(*bytes);
-    if (!m2) {
-        log::warn("m2: {}: {}", key, m2.error());
-        return nullptr;
-    }
-    const auto skinPath = formats::m2SkinPath(key, 0);
-    auto skinBytes = m_fs.read(skinPath);
-    if (!skinBytes) {
-        log::warn("m2: {} not found", skinPath);
-        return nullptr;
-    }
-    auto skin = formats::parseM2Skin(*skinBytes);
-    if (!skin) {
-        log::warn("m2: {}: {}", skinPath, skin.error());
-        return nullptr;
-    }
-    const auto [sequence, standLoaded] = loadStandSequence(*m2, *bytes, key, m_fs);
-    const auto vertices = skinVertices(*m2, *skin);
-    if (!vertices) return nullptr;
+    auto& p = **prepared;
+    auto* m2 = &p.m2;
+    const auto* skin = &p.skin;
+    const auto* vertices = &p.vertices;
+    const auto sequence = p.sequence;
+    const auto standLoaded = p.standLoaded;
 
     auto model = std::make_unique<Model>();
     model->boundsMin = glm::vec3(m2->bounds[0], m2->bounds[1], m2->bounds[2]);
@@ -379,6 +380,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
         // empty skin). Kept without a mesh; drawPass binds buffers per batch, and there are none.
         if (model->anim.particleEmitters.empty()) return nullptr;
         slot = std::move(model);
+        if (m_resident) m_resident->add(key);
         return slot.get();
     }
     auto mesh = gx::createMesh(m_device, uploader, std::span(*vertices), indices);
@@ -389,13 +391,15 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     model->vertices = std::move(mesh->vertices);
     model->indices = std::move(mesh->indices);
     slot = std::move(model);
+    if (m_resident) m_resident->add(key);
     return slot.get();
 }
 
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     Model* m = model(d.model, uploader);
     if (!m) return;
-    Instance inst{m, d.position, d.rotationScale, {}, 0.0, outdoor, d.owner, nullptr, {}, m_nextInstanceId++};
+    Instance inst{m,       d.position, d.rotationScale,    {},    0.0, outdoor, d.owner,
+                  nullptr, {},         m_nextInstanceId++, false, {}};
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
@@ -442,9 +446,18 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
     if (!m) return 0;
     const UnitId id = m_nextUnit++;
     m_residency.acquire(m->path);
-    m_units.emplace(
-        id, Instance{
-                m, glm::dvec3(0.0), glm::mat3(1.0f), {}, 0.0, false, 0, std::move(appearance), {}, m_nextInstanceId++});
+    m_units.emplace(id, Instance{m,
+                                 glm::dvec3(0.0),
+                                 glm::mat3(1.0f),
+                                 {},
+                                 0.0,
+                                 false,
+                                 0,
+                                 std::move(appearance),
+                                 {},
+                                 m_nextInstanceId++,
+                                 false,
+                                 {}});
     setUnitTransform(id, glm::dvec3(0.0), 0.0f);
     setUnitAnimation(id, 0);
     return id;
@@ -501,7 +514,10 @@ void M2Renderer::removeUnit(UnitId id) {
 // inside the grace period, so no particle state points at a model freed here.
 void M2Renderer::collect() {
     const auto keys = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);
-    for (const auto& key : keys) m_models.erase(key); // no frame in flight draws it any more; its textures go idle
+    for (const auto& key : keys) {
+        m_models.erase(key); // no frame in flight draws it any more; its textures go idle
+        if (m_resident) m_resident->remove(key);
+    }
     if (!keys.empty()) log::debug("m2: freed {} models, {} cached", keys.size(), m_models.size());
 }
 
@@ -540,24 +556,43 @@ void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
     }
 }
 
-bool M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
-    if (sequence >= model.sequenceLoaded.size()) return false;
-    if (model.sequenceLoaded[sequence]) return true;
-    model.sequenceLoaded[sequence] = 1; // try once
-    // TODO(T-0053): load .anim files on the loader thread; this read happens on the main thread.
+M2Renderer::Keys M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
+    if (sequence >= model.sequenceKeys.size()) return Keys::Failed;
+    auto& keys = model.sequenceKeys[sequence];
+    if (keys != Keys::Missing) return keys;
+    keys = Keys::Loading; // asked once
     const auto& seq = model.anim.sequences[sequence];
-    const auto animPath = formats::m2AnimPath(model.path, seq.id, seq.variation);
-    const auto m2Bytes = m_fs.read(model.path);
-    const auto animBytes = m_fs.read(animPath);
-    if (!m2Bytes || !animBytes) {
-        log::warn("m2: {} not found", animPath);
-        return false;
+    m_animReader->request({model.path, sequence, formats::m2AnimPath(model.path, seq.id, seq.variation)});
+    return keys;
+}
+
+void M2Renderer::applyAnimFiles() {
+    for (auto& r : m_animReader->poll()) {
+        const auto it = m_models.find(r.request.model);
+        if (it == m_models.end() || !it->second) continue; // freed meanwhile: asked again if it comes back
+        auto& model = *it->second;
+        auto& keys = model.sequenceKeys[r.request.sequence];
+        if (keys == Keys::Loaded) continue;
+        keys = Keys::Failed;
+        if (!r.m2 || !r.anim)
+            log::warn("m2: {} not found", r.request.animPath);
+        else if (auto loaded = formats::loadM2Anim(model.anim, *r.m2, r.request.sequence, *r.anim); !loaded)
+            log::warn("m2: {}: {}", r.request.animPath, loaded.error());
+        else
+            keys = Keys::Loaded;
+        log::debug("m2: {} read off the main thread", r.request.animPath);
     }
-    if (auto r = formats::loadM2Anim(model.anim, *m2Bytes, sequence, *animBytes); !r) {
-        log::warn("m2: {}: {}", animPath, r.error());
-        return false;
+    for (auto& [id, inst] : m_units) {
+        if (!inst.pending) continue;
+        const auto p = *inst.pending;
+        const auto state = ensureSequence(*inst.model, inst.model->anim.dataSequence(p.index));
+        if (state == Keys::Loading) continue;
+        inst.pending.reset();
+        if (state == Keys::Loaded) {
+            startAnimation(inst, p.animation, p.index, p.loop, p.rate);
+            log::debug("m2: unit {} starts animation {} (its keys came in)", id, p.animation);
+        }
     }
-    return true;
 }
 
 bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop, float rate) {
@@ -568,15 +603,26 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     if (inst.anim && inst.anim->animation == animationId) {
         inst.anim->loop = loop;
         inst.anim->rate = rate;
+        inst.pending.reset();
         return true;
     }
     auto index = m.anim.findSequence(animationId);
     const bool found = index.has_value();
     if (!index) index = m.anim.findSequence(0);
     if (!index) return false;
-    const std::size_t sequence = m.anim.dataSequence(*index);
-    if (!ensureSequence(m, sequence)) return false;
+    switch (ensureSequence(m, m.anim.dataSequence(*index))) {
+    case Keys::Loaded: break;
+    case Keys::Loading: inst.pending = Instance::Pending{animationId, *index, loop, rate}; return found;
+    default: return false;
+    }
+    inst.pending.reset();
+    startAnimation(inst, animationId, *index, loop, rate);
+    return found;
+}
 
+void M2Renderer::startAnimation(Instance& inst, std::uint16_t animationId, std::size_t index, bool loop, float rate) {
+    const auto& m = *inst.model;
+    const std::size_t sequence = m.anim.dataSequence(index);
     Instance::Anim next;
     next.animation = animationId;
     next.sequence = sequence;
@@ -585,10 +631,9 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     if (inst.anim) { // cross-fade from the current pose
         next.fromSequence = inst.anim->sequence;
         next.fromTime = inst.anim->time;
-        next.blendTotal = next.blendLeft = static_cast<float>(m.anim.sequences[*index].blendTime);
+        next.blendTotal = next.blendLeft = static_cast<float>(m.anim.sequences[index].blendTime);
     }
     inst.anim = next;
-    return found;
 }
 
 void M2Renderer::setUnitGhost(UnitId id, bool ghost) {
@@ -719,6 +764,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     // Small doodads fade out long before the far plane in the original (doodad distance setting).
     const double doodadDistance = camera.farPlane * 0.6;
     const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
+    applyAnimFiles();
     m_lastTime = frame.time;
     const auto visit = [&](const Instance& inst) {
         if (inst.outdoor && !outdoor) return;

@@ -12,6 +12,7 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/liquid_grid.hpp"
+#include "ow/world/model_prep.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
 
@@ -36,6 +37,8 @@ class Database;
 namespace ow::world {
 
 class TerrainRenderer;
+struct TerrainMesh;
+struct DetailChunk;
 class LightSystem;
 class SkyRenderer;
 class WmoRenderer;
@@ -193,11 +196,14 @@ private:
     };
     static int tileKey(int tx, int ty) { return formats::TileCoord{tx, ty}.key(); }
     bool wanted(formats::TileCoord tile, const glm::dvec3& position, double distance) const;
-    void addTile(int tx, int ty, formats::AdtFile& adt);
+    // `assets`, `terrain` and `details` are what the streaming thread prepared (taken as they are used).
+    void addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, TerrainMesh* terrain,
+                 std::vector<DetailChunk>* details);
     void removeTile(int key);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
+    ResidentKeys m_resident; // what the renderers have loaded, for the streaming thread; outlives them all
     std::unique_ptr<TextureCache> m_textures;
     std::unique_ptr<FrameUniforms> m_uniforms;
     std::unique_ptr<LightSystem> m_lights;

@@ -44,6 +44,7 @@ struct Options {
     world::Equipment equipment;                          // --equip SLOT,DISPLAYID (repeatable): what it wears
     std::optional<std::uint32_t> creatureDisplay;        // --creature: preview a CreatureDisplayInfo id
     std::optional<glm::dvec4> unitAt;                    // --unit-at x y z orientation(deg)
+    std::optional<std::uint16_t> unitAnimation;          // --unit-anim ID: the preview unit plays it (looped)
     bool playerMode = false;                             // --player: control the --character in third person
     bool autorun = false;                                // --autorun: hold forward (automated tests)
     bool autojump = false;                               // --autojump: hold jump (automated tests)

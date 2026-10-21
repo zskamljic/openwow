@@ -26,9 +26,23 @@ class FileSystem;
 
 namespace ow::world {
 
+struct TileAssets;
+class ResidentKeys;
+
 // Path of the specular sibling of a texture: "X.blp" -> "X_s.blp" (the extension is matched
 // case-insensitively, as MPQ paths are too; a path without ".blp" gets "_s.blp" appended).
 std::string specularPath(std::string_view path);
+
+// A BLP's mip levels as the GPU takes them: DXT ones as BC blocks, the others decoded to RGBA8. CPU only,
+// so the streaming thread can decode a tile's textures (T-0202).
+struct DecodedTexture {
+    vk::Format format = vk::Format::eUndefined;
+    std::uint32_t width = 0, height = 0;
+    std::vector<std::uint8_t> data;
+    std::vector<gx::Uploader::Region> regions; // one per mip level, into `data`
+};
+// The error says what went wrong ("not found", the parser's reason, ...), without the path.
+std::expected<DecodedTexture, std::string> decodeBlp(const vfs::FileSystem& fs, std::string_view path);
 
 // The BLP at `path` as a GPU image with all its mip levels: DXT ones as BC blocks, the others decoded
 // to RGBA8. The upload is recorded into `uploader`: flush it before the image is sampled. The error
@@ -76,6 +90,11 @@ public:
     // ones the GPU is done with) and their images.
     void collect();
 
+    // While a tile is added: textures its streaming thread decoded, taken instead of decoding them again.
+    void setAssets(TileAssets* assets) { m_assets = assets; }
+    // Told which images are loaded, so the streaming thread skips them.
+    void setResidentKeys(ResidentKeys* keys) { m_resident = keys; }
+
     vk::DescriptorSetLayout layout() const { return *m_layout; }
     vk::DescriptorSet set() const { return *m_set; }
     std::size_t textureCount() const { return m_images.size(); }
@@ -112,6 +131,8 @@ private:
     std::vector<std::uint32_t> m_free;                      // freed slots, reused before new ones
     Residency<std::uint32_t> m_residency;                   // which slots are held
     std::uint32_t m_nextSlot = 0;
+    TileAssets* m_assets = nullptr;
+    ResidentKeys* m_resident = nullptr;
 };
 
 } // namespace ow::world
