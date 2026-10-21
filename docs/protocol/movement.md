@@ -164,6 +164,28 @@ each sign-extended and multiplied by 0.25 (`0x009E8CE4`); the point is
 The same spline can arrive inside a LIVING update block (`readSpline`): there the point list is
 the whole path, start included, with `timePassed`.
 
+### Our own mover on a server spline (T-0061)
+
+When the guid is our own (Charge, a flight path) the server moves us. Captured from the original
+(`captures/2026-10-21-203621.owpk`, Owshield charging a Young Wolf): two `SMSG_MONSTER_MOVE` for us
+(spline ids 0x18C5B1 then 0x18C5B2 - the second replaces the first; type 0, flags 0, 449 ms, 4 points), **no**
+movement packets while it runs, then at its end, in this order:
+
+```
+CMSG_MOVE_SPLINE_DONE 0x2C9   packed guid, MovementInfo, u32 splineId (the last one)
+                              flags 0x1000 Falling, position = the path's last point, fallTime 0,
+                              jump block zSpeed 0, (cos, sin) of the facing, xySpeed 0
+MSG_MOVE_STOP                 the same MovementInfo
+MSG_MOVE_FALL_LAND            flags 0 (4 ms later: the ground is right there)
+```
+
+The client starts a fall where the spline leaves it, and AzerothCore uses SPLINE_DONE for a flight path's next
+node. Ours: `Session` remembers a spline with our guid and holds back the movement stream while it runs; the app
+puts `PlayerController` where our object's spline estimate is (`followServerPath`, the keys do nothing) and at
+the end `endServerPath` starts the fall and `Session::finishServerSpline` sends the two packets. Compared
+live (2026-10-21, our client as Owshield): the same packets, sizes and flags. Our `FALL_LAND` fall time counts
+the landing frame (100 ms at the debug build's 10 fps; the original sent 0).
+
 ## Placing remote units between packets
 
 The client doesn't wait for packets to move things (`ow::object::Object::estimate`):
@@ -239,5 +261,5 @@ what the server sees. The server side is `UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_
   we don't.
 - Swimming is in (see above): what is left is comparing the *animation choice* and the surface
   bob against the original under Wine.
-- Flying (T-0203), transports, vehicles, knockback (`SMSG_MOVE_KNOCK_BACK`), our own mover following a
-  server spline (taxi, charge).
+- Flying (T-0203); transports, vehicles and knockback (`SMSG_MOVE_KNOCK_BACK`) for our own mover (T-0205).
+  Our own mover following a server spline (Charge, a flight path) is in (above).

@@ -153,6 +153,12 @@ public:
 
     // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
     void teleport(const glm::dvec3& position, float orientation);
+    // Server-driven: a spline moves us (Charge, a flight path). Each frame the app puts us where it is; the
+    // keys do nothing meanwhile and update() only animates. endServerPath() leaves us at its end falling,
+    // as the client does (CMSG_MOVE_SPLINE_DONE carries Falling; the landing follows on the next frame).
+    void followServerPath(const glm::dvec3& position, float orientation);
+    void endServerPath();
+    [[nodiscard]] bool onServerPath() const { return m_onServerPath; }
 
     // Turn the character to `angle` (as orientation(), radians) and leave the camera where it is:
     // what the client does when a swing starts (MSG_MOVE_SET_FACING goes out on the next frame).
@@ -290,6 +296,7 @@ private:
     LiquidFn m_liquid;
     // Dead or a ghost: see setDead()/setGhost().
     bool m_dead = false, m_ghost = false;
+    bool m_onServerPath = false;
     std::uint16_t m_animation = anim::kStand;
     std::optional<std::uint16_t> m_spellAnimation; // setSpellAnimation
     bool m_spellLoop = true;

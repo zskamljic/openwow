@@ -261,6 +261,17 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         }
         if (const auto* player = scene.player()) session.resetMover(moverState(*player));
     }
+    // A server spline moving us (Charge, a flight path): our object follows it (Object::estimate), and so do we.
+    if (auto* player = scene.player(); player && session.onServerSpline()) {
+        if (const auto* self = session.objects().find(session.playerGuid())) {
+            const auto at = self->estimate(session.now());
+            player->followServerPath({at.position.x, at.position.y, at.position.z}, at.orientation);
+            if (!at.moving) {
+                player->endServerPath();
+                session.finishServerSpline(moverState(*player));
+            }
+        }
+    }
     if (auto* player = scene.player()) {
         // The server's speeds for us; PlayerController's own defaults are the client's.
         const auto& speeds = session.moverSpeeds();

@@ -212,6 +212,14 @@ std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo
     return std::move(w).data();
 }
 
+std::vector<std::uint8_t> buildSplineDone(std::uint64_t guid, const MovementInfo& movement, std::uint32_t splineId) {
+    core::ByteWriter w;
+    writePackedGuid(w, guid);
+    writeMovementInfo(w, movement);
+    w.put(splineId);
+    return std::move(w).data();
+}
+
 std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time) {
     core::ByteWriter w;
     writePackedGuid(w, guid);

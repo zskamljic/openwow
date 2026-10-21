@@ -156,6 +156,12 @@ public:
     void updateMover(const MoverState& state);
     // Resynchronise the movement stream after the app moved the player for a teleport.
     void resetMover(const MoverState& state);
+    // A server spline moving us (SMSG_MONSTER_MOVE with our guid: Charge, a flight path). Our object follows
+    // it (Object::estimate); while it runs updateMover sends nothing, as the original sends nothing then.
+    [[nodiscard]] bool onServerSpline() const { return m_selfSpline.has_value(); }
+    // The app has put us at the spline's end: CMSG_MOVE_SPLINE_DONE and MSG_MOVE_STOP from `state` (falling,
+    // as the client starts a fall there), and the movement stream resumes from it.
+    void finishServerSpline(const MoverState& state);
     // Imposed by the server on our mover (SMSG_FORCE_*_SPEED_CHANGE, root/unroot).
     const net::MoveSpeeds& moverSpeeds() const { return m_moverSpeeds; }
     bool moverRooted() const { return m_rooted; }
@@ -362,6 +368,7 @@ private:
     net::MoveSpeeds m_moverSpeeds = net::kDefaultMoveSpeeds;
     bool m_rooted = false;
     std::optional<Teleport> m_teleport;
+    std::optional<std::uint32_t> m_selfSpline; // the id of the server spline moving us
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;

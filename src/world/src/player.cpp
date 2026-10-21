@@ -19,6 +19,30 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     m_move = {};
 }
 
+void PlayerController::followServerPath(const glm::dvec3& position, float orientation) {
+    m_onServerPath = true;
+    m_position = position;
+    m_orientation = orientation;
+    m_airborne = m_jumped = false;
+    m_verticalSpeed = 0.0f;
+}
+
+void PlayerController::endServerPath() {
+    if (!m_onServerPath) return;
+    m_onServerPath = false;
+    startFalling();
+    // A fall from a standstill: no horizontal speed, the jump block's direction the facing, the fall time 0.
+    m_airVelocity = glm::vec2(0.0f);
+    m_airMotion = {};
+    m_fallStartZ = m_position.z;
+    m_move.airborne = true;
+    m_move.jumped = false;
+    m_move.takeoffVelocity = glm::vec2(0.0f);
+    m_move.takeoffAngle = m_orientation;
+    m_move.airTime = 0.0f;
+    m_move.motion = {};
+}
+
 void PlayerController::faceToward(float angle) { m_orientation = angle; }
 
 std::optional<StandAnimation> standAnimation(std::uint8_t state, std::uint8_t previous) {
@@ -133,6 +157,13 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_verticalSpeed = 0.0f;
         updateMoveState(in, {}, glm::vec2(0.0f), false, false, dt);
         // No updateAnimation() call: the death pose stays until we are back on our feet.
+        updateCombat(dt);
+        return;
+    }
+    // On a server spline the server moves us: no keys, just the run (the app places us every frame).
+    if (m_onServerPath) {
+        updateMoveState({}, {}, glm::vec2(0.0f), false, false, dt);
+        m_animation = anim::kRun;
         updateCombat(dt);
         return;
     }

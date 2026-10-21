@@ -133,6 +133,7 @@ inline constexpr std::uint32_t SMSG_CHAT_PLAYER_NOT_FOUND = 0x2A9;
 inline constexpr std::uint32_t SMSG_MONSTER_MOVE_TRANSPORT = 0x2AE;
 inline constexpr std::uint32_t MSG_MOVE_FEATHER_FALL = 0x2B0;
 inline constexpr std::uint32_t MSG_MOVE_WATER_WALK = 0x2B1;
+inline constexpr std::uint32_t CMSG_MOVE_SPLINE_DONE = 0x2C9; // our own mover reached a server spline's end
 inline constexpr std::uint32_t SMSG_FORCE_WALK_SPEED_CHANGE = 0x2DA;
 inline constexpr std::uint32_t CMSG_FORCE_WALK_SPEED_CHANGE_ACK = 0x2DB;
 inline constexpr std::uint32_t SMSG_WARDEN_DATA = 0x2E6;

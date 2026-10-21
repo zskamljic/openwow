@@ -119,6 +119,10 @@ struct DestroyObject {
 void writePackedGuid(core::ByteWriter& w, std::uint64_t guid);
 void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement);
+// CMSG_MOVE_SPLINE_DONE (0x2C9): packed guid, MovementInfo, u32 the spline's id (as the original sends it at
+// the end of a Charge, captures/2026-10-21-203621.owpk; docs/protocol/movement.md).
+[[nodiscard]] std::vector<std::uint8_t> buildSplineDone(std::uint64_t guid, const MovementInfo& movement,
+                                                        std::uint32_t splineId);
 [[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
                                                             const MovementInfo& movement, float speed);

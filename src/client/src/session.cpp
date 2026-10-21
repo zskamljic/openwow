@@ -369,6 +369,7 @@ void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t t) {
     auto move = net::parseMonsterMove(p.payload, p.opcode == opcode::SMSG_MONSTER_MOVE_TRANSPORT);
     if (!move) return parseError(p, "monster move", move.error());
     m_objects.applyMonsterMove(*move, t);
+    if (move->guid == playerGuid()) m_selfSpline = move->splineId; // a later one replaces it (Charge sends two)
 }
 
 void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
@@ -997,6 +998,7 @@ void Session::updateMover(const MoverState& state) {
         requestStandState(0);
     }
     m_moverState = state;
+    if (m_selfSpline) return; // the server moves us: nothing to say until its end (finishServerSpline)
     m_movePackets.clear();
     m_mover.update(state, now(), m_movePackets);
     for (const auto& packet : m_movePackets) {
@@ -1008,6 +1010,16 @@ void Session::updateMover(const MoverState& state) {
 void Session::resetMover(const MoverState& state) {
     m_moverState = state;
     m_mover.reset(state, now());
+}
+
+void Session::finishServerSpline(const MoverState& state) {
+    if (!m_selfSpline) return;
+    const auto info = MovementSender::movementInfo(state, now());
+    send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, *m_selfSpline));
+    send(opcode::MSG_MOVE_STOP, net::buildMovePacket(playerGuid(), info));
+    m_stats.moveSent += 2;
+    m_selfSpline.reset();
+    resetMover(state);
 }
 
 } // namespace ow::client

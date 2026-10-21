@@ -20,6 +20,7 @@ add_executable(ow_tests
     pet_test.cpp
     residency_test.cpp
     scene_collision_test.cpp
+    server_spline_test.cpp
     session_test.cpp
     stand_state_test.cpp
     spell_rules_test.cpp
