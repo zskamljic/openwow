@@ -319,3 +319,16 @@ The log says `session: we cast 133 (#n) at 0x…`, `spellbar: casting Fireball (
 flames, the missile and the impact. The server keeps a character in the world for a while after the
 client quits (docs/re/server-quirks.md), so a fight that is still going on can kill it: `revive Owmage`
 before the next run.
+
+## Coverage (which code no test runs)
+
+```sh
+export OPENWOW_CLIENT_DIR=/path/to/wow-3.3.5a   # the data tests count too
+tools/coverage.sh                               # builds the `coverage` preset, runs ow_tests, prints per module
+tools/coverage_report.py build/coverage --uncovered --module net   # the functions no test ran, with lines
+```
+
+It counts every compiled unit, so a file the test binary never links (session.cpp, hud.cpp) shows as unrun
+rather than missing. `gx` and the renderers' Vulkan halves need a device and stay at 0 by design; the
+numbers worth watching are the CPU-side modules. A full run takes ~6 minutes. T-0168 filed the first
+round of gaps as board tasks.
