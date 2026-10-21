@@ -145,9 +145,9 @@ public:
         w.put(static_cast<std::uint8_t>(type));
         w.put(static_cast<std::uint16_t>(net::update_flag::Living | extraFlags));
         w.put(movementFlags).put(std::uint16_t{0}).put(std::uint32_t{1}); // movement flags, flags2, time
-        w.put(kX).put(kY).put(kZ).put(0.0f);                                 // position, orientation
-        w.put(std::uint32_t{0});                                             // fall time
-        for (int i = 0; i < 9; ++i) w.put(7.0f);                             // speeds
+        w.put(kX).put(kY).put(kZ).put(0.0f);                              // position, orientation
+        w.put(std::uint32_t{0});                                          // fall time
+        for (int i = 0; i < 9; ++i) w.put(7.0f);                          // speeds
         Fields all = fields;
         all.emplace(net::uf::OBJECT_FIELD_GUID, static_cast<std::uint32_t>(guid));
         all.emplace(net::uf::OBJECT_FIELD_GUID + 1, static_cast<std::uint32_t>(guid >> 32));
