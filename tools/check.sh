@@ -45,4 +45,12 @@ if ((hook)); then
     cmake --build --preset hook > /dev/null
 fi
 
+# Stamp the commit this passed on, so land.sh can refuse one that never passed (T-0198). Only a clean tree:
+# uncommitted changes are not what the commit holds.
+if [[ -z $(git status --porcelain --untracked-files=no) ]]; then
+    stamps="$(git rev-parse --git-common-dir)/ow-check-passed"
+    mkdir -p "$stamps" && touch "$stamps/$(git rev-parse HEAD)"
+else
+    echo "note: uncommitted changes, so no land stamp for $(git rev-parse --short HEAD) - commit and re-run"
+fi
 echo "== OK"
