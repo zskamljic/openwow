@@ -4,8 +4,12 @@
 #include "ow/core/log.hpp"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstdlib>
+#include <format>
 #include <print>
+#include <ranges>
 #include <tuple>
 
 namespace ow::app {
@@ -23,7 +27,7 @@ int usage() {
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--unit-anim ANIMATIONDATA_ID] [--player [--autorun] "
         "[--autojump] [--autosink] "
-        "[--autorun-delay S]]]\n"
+        "[--autorun-delay S] [--keys \"T+KEY T-KEY ...\"]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
         "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT]\n"
@@ -133,7 +137,12 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.autosink = true;
     else if (a == "--autorun-delay")
         o.autoDelay = args.asFloat();
-    else if (a == "--tab-after")
+    else if (a == "--keys") {
+        if (auto script = parseKeyScript(args.text()))
+            o.keyScript = std::move(*script);
+        else
+            args.fail(script.error());
+    } else if (a == "--tab-after")
         o.tabAfter = args.asFloat();
     else if (a == "--attack-after")
         o.attackAfter = args.asFloat();
@@ -198,6 +207,30 @@ bool loginOption(std::string_view a, core::ArgParser& args, Options& o) {
 
 // A bad number used to reach std::stoi, which threw std::invalid_argument straight out of main;
 // now the first problem is reported once, after the loop.
+std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_view text) {
+    static constexpr std::array kKeys{"forward",     "backward", "turnleft", "turnright", "strafeleft",
+                                      "straferight", "jump",     "sink",     "walk"};
+    std::vector<KeyEvent> out;
+    for (const auto word : text | std::views::split(' ')) {
+        const std::string_view w(word.begin(), word.end());
+        if (w.empty()) continue;
+        const auto sign = w.find_first_of("+-");
+        if (sign == std::string_view::npos || sign == 0)
+            return std::unexpected(std::format("--keys: '{}' is not T+KEY or T-KEY", w));
+        KeyEvent e;
+        const auto [end, ec] = std::from_chars(w.data(), w.data() + sign, e.time);
+        if (ec != std::errc{} || end != w.data() + sign || e.time < 0.0f)
+            return std::unexpected(std::format("--keys: bad time in '{}'", w));
+        e.down = w[sign] == '+';
+        e.key = std::string(w.substr(sign + 1));
+        if (std::ranges::find(kKeys, e.key) == kKeys.end())
+            return std::unexpected(std::format("--keys: unknown key '{}'", e.key));
+        out.push_back(std::move(e));
+    }
+    std::ranges::stable_sort(out, {}, &KeyEvent::time);
+    return out;
+}
+
 std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     Options o;
     o.clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";

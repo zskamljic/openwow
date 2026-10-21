@@ -12,8 +12,10 @@ namespace ow::app {
 // W/S forward/back, A/D turn (strafe while steering), Q/E strafe, Space jump, / walk, left drag
 // orbits the camera, right drag steers (both buttons run), wheel zooms, Ctrl/C swims down.
 // --autorun/--autojump/--autosink hold the keys for automated tests.
+// Keys held by automation (--autorun, --keys), on top of the keyboard's.
 struct HeldKeys {
     bool forward = false, jump = false, sink = false;
+    bool backward = false, turnLeft = false, turnRight = false, strafeLeft = false, strafeRight = false, walk = false;
 };
 world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel);
 

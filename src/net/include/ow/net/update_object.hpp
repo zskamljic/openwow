@@ -64,6 +64,13 @@ inline constexpr std::uint32_t OnTransport = 0x00000200;
 inline constexpr std::uint32_t Root = 0x00000800;
 inline constexpr std::uint32_t Falling = 0x00001000;
 inline constexpr std::uint32_t FallingFar = 0x00002000;
+// A key changed in the air: noted, applied on landing (orig: 0x006EB3B0; AC's MOVEMENTFLAG_PENDING_*).
+inline constexpr std::uint32_t PendingStop = 0x00004000;       // forward/backward released
+inline constexpr std::uint32_t PendingStrafeStop = 0x00008000; // strafe released
+inline constexpr std::uint32_t PendingForward = 0x00010000;
+inline constexpr std::uint32_t PendingBackward = 0x00020000;
+inline constexpr std::uint32_t PendingStrafeLeft = 0x00040000;
+inline constexpr std::uint32_t PendingStrafeRight = 0x00080000;
 inline constexpr std::uint32_t MoveMask = Forward | Backward | StrafeLeft | StrafeRight;
 inline constexpr std::uint32_t TurnMask = TurnLeft | TurnRight;
 inline constexpr std::uint32_t Swimming = 0x00200000;

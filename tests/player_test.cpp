@@ -201,6 +201,91 @@ TEST_CASE("player: jumping and falling") {
     CHECK(faller.position().z == doctest::Approx(0.0).epsilon(0.01));
 }
 
+// The original's rules in the air (docs/protocol/movement.md "In the air", captures 2026-10-21): the take-off's
+// direction and speed carry on whatever the keys do, turning only turns the facing, and a standing jump's
+// first key starts moving at once at walk speed.
+TEST_CASE("player: in the air the take-off's motion carries on") {
+    TestWorld flat;
+    flat.floor(0.0);
+    const auto collide = flat.collide();
+    const float dt = 1.0f / 60.0f;
+
+    // Running jump, forward released and turning left in the air: still straight along +x at run speed.
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    PlayerInput in = forward();
+    pc.update(dt, in, collide);
+    in.jump = true;
+    pc.update(dt, in, collide);
+    REQUIRE(pc.airborne());
+    const auto takeoff = pc.position();
+    in = {};
+    in.turnLeft = true;
+    float t = 0.0f;
+    while (pc.airborne() && t < 2.0f) {
+        pc.update(dt, in, collide);
+        t += dt;
+    }
+    CHECK(pc.position().y == doctest::Approx(takeoff.y).epsilon(1e-4));
+    CHECK((pc.position().x - takeoff.x) / t == doctest::Approx(PlayerController::kRunSpeed).epsilon(0.05));
+    CHECK(pc.orientation() > 1.0f);                // the facing turned
+    CHECK(pc.moveState().motion.forward == false); // landed: the keys again
+    CHECK_FALSE(pc.moveState().forward);
+
+    // While in the air the packets' motion is the take-off's and the keys are what changed.
+    PlayerController air({0.0, 0.0, 0.0}, 0.0f);
+    in = forward();
+    in.jump = true;
+    air.update(dt, in, collide);
+    in = {};
+    air.update(dt, in, collide);
+    CHECK(air.moveState().motion.forward);
+    CHECK_FALSE(air.moveState().forward);
+
+    // Standing jump, forward pressed in the air: moves off at walk speed along the facing.
+    PlayerController stand({0.0, 0.0, 0.0}, 0.0f);
+    in = {};
+    in.jump = true;
+    stand.update(dt, in, collide);
+    in = forward();
+    for (int i = 0; i < 15; ++i) stand.update(dt, in, collide);
+    REQUIRE(stand.airborne());
+    CHECK(stand.moveState().motion.forward);
+    CHECK(stand.moveState().takeoffVelocity.x == doctest::Approx(PlayerController::kWalkSpeed));
+    CHECK(stand.position().x == doctest::Approx(PlayerController::kWalkSpeed * 15.0f * dt).epsilon(0.02));
+}
+
+TEST_CASE("player: FallingFar after 500 ms of a fall, or once a jump is below its start") {
+    const float dt = 1.0f / 60.0f;
+    TestWorld ledge;
+    ledge.floor(0.0);
+    ledge.block({-50, -50, 0}, {2, 50, 20});
+    const auto collide = ledge.collide();
+    PlayerController pc({1.9, 0.0, 20.0}, 0.0f);
+    bool before = false, after = false;
+    for (int i = 0; i < 120 && !after; ++i) {
+        pc.update(dt, forward(), collide);
+        if (pc.airborne() && pc.moveState().airTime < 0.45f) before |= pc.moveState().fallingFar;
+        after = pc.airborne() && pc.moveState().fallingFar;
+    }
+    CHECK_FALSE(before);
+    CHECK(after);
+    CHECK(pc.moveState().airTime >= 0.5f);
+
+    // A jump on flat ground never comes down below where it started: no FallingFar.
+    TestWorld flat;
+    flat.floor(0.0);
+    PlayerController hop({0.0, 0.0, 0.0}, 0.0f);
+    PlayerInput in;
+    in.jump = true;
+    bool far = false;
+    for (int i = 0; i < 70; ++i) {
+        hop.update(dt, in, flat.collide());
+        in.jump = false;
+        far |= hop.moveState().fallingFar;
+    }
+    CHECK_FALSE(far);
+}
+
 TEST_CASE("player: walls stop the player, and it slides along them") {
     TestWorld room;
     room.floor(0.0);

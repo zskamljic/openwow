@@ -13,9 +13,21 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace ow::app {
+
+// --keys "T+KEY T-KEY ...": KEY pressed (+) or released (-) T seconds into the run (the clock of
+// --autorun-delay). Keys: forward backward turnleft turnright strafeleft straferight jump sink walk. For
+// replaying a sequence the original client was put through (docs/protocol/movement.md, T-0060).
+struct KeyEvent {
+    float time = 0.0f;
+    std::string key;
+    bool down = true;
+};
+std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_view text);
 
 // Everything the command line can set. parseOptions fills one in; nothing else touches argv.
 struct Options {
@@ -50,6 +62,7 @@ struct Options {
     bool autojump = false;                               // --autojump: hold jump (automated tests)
     bool autosink = false;                               // --autosink: hold swim-down (automated tests)
     float autoDelay = 0.0f;                              // --autorun-delay: seconds before --autorun/--autojump start
+    std::vector<KeyEvent> keyScript;                     // --keys: movement keys pressed and released on a schedule
     std::optional<client::LoginOptions> login;           // --login: play online
     std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds

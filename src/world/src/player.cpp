@@ -131,7 +131,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         in.jump = false;
         m_airborne = m_jumped = false;
         m_verticalSpeed = 0.0f;
-        updateMoveState(in, 0.0f, 0.0f, glm::vec2(0.0f), false, dt);
+        updateMoveState(in, {}, glm::vec2(0.0f), false, false, dt);
         // No updateAnimation() call: the death pose stays until we are back on our feet.
         updateCombat(dt);
         return;
@@ -165,9 +165,28 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_stateTime = 0.0f;
     }
     // Wading slows the step itself, so the slower move still goes through the collision sweep.
-    const glm::vec2 velocity = groundVelocity(fwd, side, in.walk) * updateSwim(dt, in);
+    glm::vec2 velocity = groundVelocity(fwd, side, in.walk) * updateSwim(dt, in);
+    const MoveState::Motion keys{fwd > 0.0f, fwd < 0.0f, side > 0.0f, side < 0.0f};
+    // In the air the take-off's velocity carries on: keys only turn the facing, except that a standing
+    // jump's first key starts it moving at once, at walk speed (CMovement 0x00988A20 / 0x00988B00 with
+    // nothing moving: the direction is recomputed and the speed is FUN_00987570(1)).
+    bool airStart = false;
+    if (wasAirborne && m_airborne) {
+        if (m_airMotion == MoveState::Motion{} && moving) {
+            m_airMotion = keys;
+            m_airVelocity = groundVelocity(fwd, side, true);
+            airStart = true;
+        }
+        velocity = m_airVelocity;
+    }
+    const double startZ = m_position.z; // the client's fall start (CMovement_BeginFall copies the position)
     move(dt, velocity * dt, collide);
-    updateMoveState(in, fwd, side, velocity, wasAirborne, dt);
+    if (!wasAirborne && m_airborne) { // jumped, or walked off a ledge in move()
+        m_airVelocity = velocity;
+        m_airMotion = keys;
+        m_fallStartZ = startZ;
+    }
+    updateMoveState(in, keys, velocity, wasAirborne, airStart, dt);
     updateSwimAnimation(fwd, side, moving);
     const bool idle = !m_airborne && !moving && !swimming() && !m_spellAnimation;
     m_standAnimation = m_stand.update(m_standState, idle, m_animationFinished);
@@ -347,25 +366,31 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
     m_position += glm::dvec3(p);
 }
 
-// Movement state for the network layer.
-void PlayerController::updateMoveState(const PlayerInput& in, float fwd, float side, const glm::vec2& velocity,
-                                       bool wasAirborne, float dt) {
-    m_move.forward = fwd > 0.0f;
-    m_move.backward = fwd < 0.0f;
-    m_move.strafeLeft = side > 0.0f;
-    m_move.strafeRight = side < 0.0f;
+// Movement state for the network layer. `airStart`: a standing jump's first key started the motion this
+// frame (the take-off direction and speed change; the fall time runs on, as in the original's capture).
+void PlayerController::updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
+                                       bool wasAirborne, bool airStart, float dt) {
+    m_move.forward = keys.forward;
+    m_move.backward = keys.backward;
+    m_move.strafeLeft = keys.strafeLeft;
+    m_move.strafeRight = keys.strafeRight;
+    const bool moving = keys != MoveState::Motion{};
     m_move.turnLeft = !in.steer && in.turnLeft && !in.turnRight;
     m_move.turnRight = !in.steer && in.turnRight && !in.turnLeft;
     m_move.walking = in.walk;
-    if (m_airborne && !wasAirborne) {
+    if (m_airborne && (!wasAirborne || airStart)) {
         m_move.takeoffVelocity = velocity;
-        m_move.takeoffAngle = fwd != 0.0f || side != 0.0f ? std::atan2(velocity.y, velocity.x) : m_orientation;
-        m_move.airTime = 0.0f;
-    } else if (wasAirborne) {
-        m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
+        m_move.takeoffAngle = moving ? std::atan2(velocity.y, velocity.x) : m_orientation;
+        if (!airStart) m_move.airTime = 0.0f;
     }
+    if (wasAirborne) m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
     m_move.airborne = m_airborne;
     m_move.jumped = m_airborne && m_jumped;
+    m_move.motion = m_airborne ? m_airMotion : keys;
+    constexpr float kFallingFarTime = 0.5f;       // orig: 500 ms (0x1F4) for a fall without a jump
+    constexpr double kFallingFarDrop = 1.0 / 9.0; // orig: 0x00A1EA9C, below the jump's start
+    m_move.fallingFar = m_airborne && (m_move.fallingFar || (m_jumped ? m_position.z < m_fallStartZ - kFallingFarDrop
+                                                                      : m_move.airTime >= kFallingFarTime));
 }
 
 void PlayerController::updateAnimation(float fwd, float side, bool moving, bool walk) {

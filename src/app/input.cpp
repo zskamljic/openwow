@@ -8,17 +8,17 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel) {
     const bool* keys = SDL_GetKeyboardState(nullptr);
     world::PlayerInput in;
     in.forward = keys[SDL_SCANCODE_W] || held.forward;
-    in.backward = keys[SDL_SCANCODE_S];
-    in.turnLeft = keys[SDL_SCANCODE_A];
-    in.turnRight = keys[SDL_SCANCODE_D];
-    in.strafeLeft = keys[SDL_SCANCODE_Q];
-    in.strafeRight = keys[SDL_SCANCODE_E];
+    in.backward = keys[SDL_SCANCODE_S] || held.backward;
+    in.turnLeft = keys[SDL_SCANCODE_A] || held.turnLeft;
+    in.turnRight = keys[SDL_SCANCODE_D] || held.turnRight;
+    in.strafeLeft = keys[SDL_SCANCODE_Q] || held.strafeLeft;
+    in.strafeRight = keys[SDL_SCANCODE_E] || held.strafeRight;
     in.jump = keys[SDL_SCANCODE_SPACE] || held.jump;
     // Swimming down: the client uses the crouch key, so Ctrl and C (its other bound) do, and X, which
     // sits on land (SitStandOrDescendStart, Hud).
     in.sink = keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_X] ||
               held.sink;
-    in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE];
+    in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE] || held.walk;
     float mx = 0, my = 0;
     const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
     const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;

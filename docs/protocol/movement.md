@@ -62,8 +62,50 @@ packets captured. Our stream now matches it; the rules that came out of it:
 - When a key changes on the frame of a jump, the start packet goes first without Falling, then
   `MSG_MOVE_JUMP`.
 - Releasing a key in the air sends `MSG_MOVE_STOP` with `Falling | 0x4000`: the original keeps its
-  air momentum and marks the stop as pending (AzerothCore: `MOVEMENTFLAG_PENDING_STOP`). Our
-  controller still steers in the air and doesn't send this yet.
+  air momentum and marks the stop as pending (AzerothCore: `MOVEMENTFLAG_PENDING_STOP`). See "In the air".
+
+## In the air (T-0060)
+
+**The motion is frozen at take-off.** `CMovement_UpdateDirection` (0x00987EF0) is skipped while `Falling`, so the
+direction of travel (+0x70/+0x74) and the speed (+0x8C, refreshed only on the ground) stay the take-off's. The
+position is the fall start (+0x4C, `CMovement_BeginFall`) plus an offset for the time since (0x00987B50); while
+falling that offset is a straight line, since its turning case requires `!Falling`. Turning in the air turns the
+facing only.
+
+**Keys in the air are noted, not obeyed** (start forward/backward 0x00988A20, strafe 0x00988B00, stop 0x0098C8D0, strafe
+stop 0x0098BF9D):
+
+| key change in the air | flags it sends | on landing |
+|---|---|---|
+| moving direction released (or forward + backward held) | the take-off's bits, `+ PendingStop 0x4000` (strafe: `0x8000`) | stops |
+| another direction pressed while moving | `+ PendingForward 0x10000` / `Backward 0x20000` / `StrafeLeft 0x40000` / `Right 0x80000` | starts it |
+| the same direction pressed again | the pending bit goes | — |
+| any direction pressed after a **standing** jump (nothing moving) | applied at once: its bit, the jump block's direction = the facing, `xySpeed` = **walk speed** (`FUN_00987570(1)`), the fall time runs on | — |
+
+The landing (0x006EB3B0) applies the pending bits in that order and clears `0x1FC000`; `MSG_MOVE_FALL_LAND`
+carries the result. Captured from the original (`captures/2026-10-21-185848.owpk`, Owbot in Northshire,
+`OnUpdate`-timed Lua, 60 fps):
+
+```
+A run, jump, release forward:  JUMP 0x1001  STOP 0x5001  HEARTBEAT 0x5001 (still moving)  FALL_LAND 0x0
+B standing jump, then forward: JUMP 0x1000 xy 0   START_FORWARD 0x1001 xy 2.50 dir = facing
+C run, jump, strafe left:      START_STRAFE_LEFT 0x41001 (straight on)   FALL_LAND 0x5
+D run, jump, backward:         STOP 0x5001 (forward + backward = neither)  FALL_LAND 0x0
+E run, jump, turn left:        START_TURN_LEFT 0x1011 o 334   STOP_TURN o 41, travel stays on 334
+```
+
+`PlayerController` keeps the take-off's velocity and direction bits (`MoveState::motion`); `MovementSender` puts
+the motion's bits in the flags while airborne and derives the pending bits from keys against motion. `openwow
+--keys` replays such a sequence online; ours matched A, B, C, D and E packet for packet (2026-10-21).
+
+**FallingFar 0x2000** (FUN_0075CF80 for a free fall, 0x007617EA in the collision fall step): a fall without a jump
+(zSpeed 0: walked off, teleported) once it has lasted 500 ms; a jump once it is more than 1/9 yard (0x00A1EA9C)
+below where it started. Sticky until the landing. A teleport 60 yards up: heartbeats `0x3000` from fall time 500,
+`FALL_LAND 0x0` at 2489. Not done: 0x007617AB also sets it and restarts the fall (fall time 0, zSpeed 0, start z =
+here) in a case of the collision fall step not yet read.
+
+**A turn starts from the facing before it**: `START_TURN_*` carries the facing the key was pressed at, `STOP_TURN`
+the one reached.
 
 Verified end to end on 2026-10-13: the server relayed all 70 packets of a bunny-hopping run from
 `openwow` to the original client watching (`captures/2026-10-13-073557.owpk`), the original drew our
@@ -191,12 +233,11 @@ what the server sees. The server side is `UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_
 
 ## Open items
 
-- Mouse steering (`SET_FACING` cadence) and long falls (`FallingFar`, 0x2000) are not compared
-  yet; the Lua channel can't steer with the mouse.
-- Air momentum and the pending-stop flag (above).
+- Mouse steering (`SET_FACING` cadence) is not compared yet: the Lua channel can't steer with the mouse,
+  and real input to the Wine window takes the desktop's mouse (T-0203).
 - `CMSG_MOVE_TIME_SKIPPED` (0x2CE): the original sends it every second under Wine (frame hitches);
   we don't.
 - Swimming is in (see above): what is left is comparing the *animation choice* and the surface
   bob against the original under Wine.
-- Flying, transports, vehicles, knockback (`SMSG_MOVE_KNOCK_BACK`), our own mover following a
+- Flying (T-0203), transports, vehicles, knockback (`SMSG_MOVE_KNOCK_BACK`), our own mover following a
   server spline (taxi, charge).

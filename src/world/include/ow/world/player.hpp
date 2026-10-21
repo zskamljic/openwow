@@ -98,6 +98,16 @@ struct MoveState {
     float airTime = 0.0f;        // seconds since leaving the ground; after landing, the last fall's duration
     glm::vec2 takeoffVelocity{}; // horizontal world velocity (yards/s) when the jump/fall started
     float takeoffAngle = 0.0f;   // direction of takeoffVelocity (the facing for a standing jump)
+    // What moves us, which in the air is not what the keys say: the client keeps the take-off's
+    // direction and speed while falling (CMovement_UpdateDirection 0x00987EF0 is skipped) and only
+    // notes key changes as pending, applied on landing (0x006EB3B0). On the ground it equals the keys.
+    struct Motion {
+        bool forward = false, backward = false, strafeLeft = false, strafeRight = false;
+        bool operator==(const Motion&) const = default;
+    } motion;
+    // MovementFlag FallingFar 0x2000: a fall without a jump that has lasted 500 ms, or a jump that has
+    // come down more than 1/9 yard below where it started (FUN_0075CF80, 0x007617EA).
+    bool fallingFar = false;
     // Swimming: the client sends MSG_MOVE_START_SWIM/STOP_SWIM when this flips and pitches up or
     // down with it (0x0BF/0x0C0/0x0C1). `rising`/`sinking` are the vertical control while swimming.
     bool swimming = false;
@@ -241,8 +251,8 @@ private:
     void steer(float dt, const PlayerInput& in);
     glm::vec2 groundVelocity(float fwd, float side, bool walk) const;
     void move(float dt, const glm::vec2& step, const CollisionFn& collide);
-    void updateMoveState(const PlayerInput& in, float fwd, float side, const glm::vec2& velocity, bool wasAirborne,
-                         float dt);
+    void updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
+                         bool wasAirborne, bool airStart, float dt);
     void updateAnimation(float fwd, float side, bool moving, bool walk);
     // The water: work out how deep we are and the vertical speed that floats us at the surface or
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
@@ -267,6 +277,11 @@ private:
     float m_verticalSpeed = 0.0f;
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
+    // In the air: the horizontal velocity and the motion of the take-off (or of a standing jump's first
+    // key, at walk speed), and the height the fall started at (FallingFar).
+    glm::vec2 m_airVelocity{0.0f};
+    MoveState::Motion m_airMotion;
+    double m_fallStartZ = 0.0;
     // Swimming: the state, the surface under us (none on land), the bob phase. While swimming,
     // m_verticalSpeed is the swim's vertical speed (downward positive, like the packets).
     SwimState m_swim = SwimState::Land;

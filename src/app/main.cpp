@@ -184,14 +184,25 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
     }
     if (scene.player()) {
         const bool automate = f.t >= o.autoDelay;
+        ow::app::HeldKeys held{
+            .forward = o.autorun && automate, .jump = o.autojump && automate, .sink = o.autosink && automate};
+        for (const auto& e : o.keyScript) { // --keys: the events up to now, in order
+            if (e.time > f.t) break;
+            bool* key = e.key == "forward"       ? &held.forward
+                        : e.key == "backward"    ? &held.backward
+                        : e.key == "turnleft"    ? &held.turnLeft
+                        : e.key == "turnright"   ? &held.turnRight
+                        : e.key == "strafeleft"  ? &held.strafeLeft
+                        : e.key == "straferight" ? &held.strafeRight
+                        : e.key == "jump"        ? &held.jump
+                        : e.key == "sink"        ? &held.sink
+                                                 : &held.walk;
+            *key = e.down;
+        }
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
-        const auto input = (hud && hud->chatOpen()) ? ow::world::PlayerInput{}
-                                                    : ow::app::playerInput(window,
-                                                                           {.forward = o.autorun && automate,
-                                                                            .jump = o.autojump && automate,
-                                                                            .sink = o.autosink && automate},
-                                                                           wheel);
+        const auto input =
+            (hud && hud->chatOpen()) ? ow::world::PlayerInput{} : ow::app::playerInput(window, held, wheel);
         scene.updatePlayer(f.dt, input, camera);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);

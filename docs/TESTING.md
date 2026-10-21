@@ -108,6 +108,10 @@ build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --f
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 \
     --character 1,1,9,12,9,4,3 --unit-at -8946.5 -132.5 84 180   # race,gender,skin,face,hair,colour,facial
     # add --unit-anim 69 (an AnimationData.dbc id: 69 dance) to loop an animation on it; -v logs an .anim read
+# --keys "T+KEY T-KEY ...": press/release movement keys T seconds in (forward backward turnleft turnright
+# strafeleft straferight jump sink walk); with --login --capture F.owpk it replays what the original was put
+# through, e.g. --keys "12+forward 12.6+jump 12.9-jump 12.85-forward" (docs/protocol/movement.md "In the air").
+# Hold jump 0.3 s: a debug build runs ~4 fps online, and a shorter press can fall between frames.
 
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 --creature 176   # CreatureDisplayInfo id
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 120 --character 1,0,2,3,4,2,3 --player

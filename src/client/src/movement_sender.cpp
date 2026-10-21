@@ -16,15 +16,35 @@ float angleDelta(float a, float b) {
     return std::abs(d);
 }
 
+// In the air the flags carry the take-off's directions, and a key that differs from them is a pending
+// bit (orig: start 0x00988A20 / 0x00988B00, stop 0x0098C8D0 and the strafe stop; captures in
+// docs/protocol/movement.md). Released: a pending stop; another direction while moving: a pending start.
+std::uint32_t pendingFlags(int keys, int motion, bool movingAtAll, std::uint32_t stop, std::uint32_t positive,
+                           std::uint32_t negative) {
+    if (keys == motion) return 0;
+    if (keys == 0) return motion != 0 ? stop : 0;
+    return movingAtAll ? (keys > 0 ? positive : negative) : 0;
+}
+
 } // namespace
 
 net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_t time) {
     using namespace net::movement_flag;
     net::MovementInfo m;
-    if (s.forward) m.flags |= Forward;
-    if (s.backward) m.flags |= Backward;
-    if (s.strafeLeft) m.flags |= StrafeLeft;
-    if (s.strafeRight) m.flags |= StrafeRight;
+    const bool air = s.airborne;
+    if (air ? s.motionForward : s.forward) m.flags |= Forward;
+    if (air ? s.motionBackward : s.backward) m.flags |= Backward;
+    if (air ? s.motionStrafeLeft : s.strafeLeft) m.flags |= StrafeLeft;
+    if (air ? s.motionStrafeRight : s.strafeRight) m.flags |= StrafeRight;
+    if (air) {
+        const bool moving = (m.flags & MoveMask) != 0;
+        m.flags |= pendingFlags(direction(s.forward, s.backward), direction(s.motionForward, s.motionBackward), moving,
+                                PendingStop, PendingForward, PendingBackward);
+        m.flags |=
+            pendingFlags(direction(s.strafeLeft, s.strafeRight), direction(s.motionStrafeLeft, s.motionStrafeRight),
+                         moving, PendingStrafeStop, PendingStrafeLeft, PendingStrafeRight);
+        if (s.fallingFar) m.flags |= FallingFar;
+    }
     if (s.turnLeft) m.flags |= TurnLeft;
     if (s.turnRight) m.flags |= TurnRight;
     if (s.walking) m.flags |= Walking;
@@ -84,8 +104,13 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         emit(d > 0 ? MSG_MOVE_START_FORWARD : d < 0 ? MSG_MOVE_START_BACKWARD : MSG_MOVE_STOP);
     if (const int d = direction(s.strafeLeft, s.strafeRight); d != direction(p.strafeLeft, p.strafeRight))
         emit(d > 0 ? MSG_MOVE_START_STRAFE_LEFT : d < 0 ? MSG_MOVE_START_STRAFE_RIGHT : MSG_MOVE_STOP_STRAFE);
-    if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight))
-        emit(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN);
+    if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight)) {
+        // A start carries the facing the turn starts from (the original: START_TURN_LEFT at 334 degrees,
+        // STOP_TURN at 41), not the one this frame's turning has already reached.
+        MoverState turn = grounded;
+        if (d != 0) turn.orientation = p.orientation;
+        emitAs(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN, turn);
+    }
     // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
     if (!p.airborne && s.airborne && s.jumped) emitAs(MSG_MOVE_JUMP, s);
     // Swimming has its own start/stop packets (0x0CA/0x0CB) and so has the pitch

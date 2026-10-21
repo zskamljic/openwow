@@ -96,6 +96,7 @@ TEST_CASE("movement sender: a running jump and the landing") {
     (void)h.step(s, 0);
 
     s.airborne = s.jumped = true;
+    s.motionForward = true; // the take-off's direction
     s.takeoffAngle = 1.0f;
     s.takeoffSpeed = 7.0f;
     auto p = h.step(s, 100);
@@ -155,7 +156,7 @@ TEST_CASE("movement sender: forward and jump on the same frame: START_FORWARD on
     MoverState s;
     s.airTimeMs = 812; // the previous fall
     (void)h.step(s, 0);
-    s.forward = s.airborne = s.jumped = true;
+    s.forward = s.airborne = s.jumped = s.motionForward = true;
     s.airTimeMs = 0;
     auto p = h.step(s, 10);
     REQUIRE(p.size() == 2);
@@ -174,7 +175,7 @@ TEST_CASE("movement sender: walking off a ledge sends nothing until the heartbea
     MoverState s;
     s.backward = true;
     (void)h.step(s, 0);
-    s.airborne = true;
+    s.airborne = s.motionBackward = true;
     CHECK(h.step(s, 50).empty());
     s.airTimeMs = 450;
     auto p = h.step(s, 500); // the heartbeat while falling carries Falling and a zero jump speed
@@ -261,4 +262,114 @@ TEST_CASE("movement sender: swimming has its own start and stop packets") {
     CHECK((left & mf::Ascending) == 0);
     CHECK((left & mf::Descending) == 0);
     CHECK((left & mf::PitchDown) == 0);
+}
+
+// The original's packets for keys changed in the air (captures/2026-10-21-185848.owpk, Owbot in Northshire;
+// docs/protocol/movement.md "In the air"): the flags keep the take-off's direction, the key change is a
+// pending bit, applied on landing.
+TEST_CASE("movement sender: in the air, a released key is a pending stop and the motion goes on") {
+    Harness h;
+    MoverState s;
+    s.forward = true;
+    (void)h.step(s, 0);
+    s.airborne = s.jumped = s.motionForward = true;
+    s.takeoffSpeed = 7.0f;
+    CHECK(h.step(s, 600)[0].opcode == op::MSG_MOVE_JUMP);
+    s.forward = false; // scenario A: released 0.24 s into the jump
+    auto p = h.step(s, 840);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_STOP);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::Falling | mf::PendingStop)); // 0x5001
+    p = h.step(s, 1340);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_HEARTBEAT);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::Falling | mf::PendingStop));
+    s.airborne = s.motionForward = false; // landed: the stop is applied
+    p = h.step(s, 1430);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_FALL_LAND);
+    CHECK(p[0].movement.flags == 0);
+
+    // Scenario D: backward pressed while running forward in the air nets to nothing: also a pending stop.
+    s = {};
+    s.forward = true;
+    (void)h.step(s, 2000);
+    s.airborne = s.jumped = s.motionForward = true;
+    (void)h.step(s, 2600);
+    s.forward = false; // forward and backward held: the controller's axis nets them to neither
+    p = h.step(s, 2840);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_STOP);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::Falling | mf::PendingStop));
+}
+
+TEST_CASE("movement sender: in the air, a new direction while moving is a pending start") {
+    // Scenario C: strafe left pressed in a running jump: START_STRAFE_LEFT 0x41001, landing 0x5.
+    Harness h;
+    MoverState s;
+    s.forward = true;
+    (void)h.step(s, 0);
+    s.airborne = s.jumped = s.motionForward = true;
+    (void)h.step(s, 600);
+    s.strafeLeft = true;
+    auto p = h.step(s, 840);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_START_STRAFE_LEFT);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::Falling | mf::PendingStrafeLeft));
+    s.airborne = s.motionForward = false;
+    p = h.step(s, 1470);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_FALL_LAND);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::StrafeLeft));
+}
+
+TEST_CASE("movement sender: a standing jump's first key starts the motion at once") {
+    // Scenario B: START_FORWARD 0x1001 with no pending bit; the controller makes the motion the key's.
+    Harness h;
+    MoverState s;
+    (void)h.step(s, 0);
+    s.airborne = s.jumped = true;
+    (void)h.step(s, 10);
+    s.forward = s.motionForward = true;
+    s.takeoffSpeed = 2.5f;
+    const auto p = h.step(s, 260);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_START_FORWARD);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::Falling));
+    CHECK(p[0].movement.jump->xySpeed == doctest::Approx(2.5f));
+}
+
+TEST_CASE("movement sender: a long fall carries FallingFar") {
+    // A fall 60 yards down after a teleport: heartbeats 0x3000 from 500 ms on, the landing 0x0.
+    Harness h;
+    MoverState s;
+    (void)h.step(s, 0);
+    s.airborne = s.fallingFar = true;
+    s.airTimeMs = 500;
+    auto p = h.step(s, 500);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].movement.flags == (mf::Falling | mf::FallingFar));
+    s.airborne = s.fallingFar = false;
+    p = h.step(s, 2489);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].movement.flags == 0);
+}
+
+TEST_CASE("movement sender: a turn starts from the facing before it") {
+    Harness h;
+    MoverState s;
+    s.orientation = 1.0f;
+    (void)h.step(s, 0);
+    s.turnLeft = true;
+    s.orientation = 1.3f; // this frame's turning
+    auto p = h.step(s, 100);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_START_TURN_LEFT);
+    CHECK(p[0].movement.orientation == doctest::Approx(1.0f));
+    s.turnLeft = false;
+    s.orientation = 2.0f;
+    p = h.step(s, 600);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_STOP_TURN);
+    CHECK(p[0].movement.orientation == doctest::Approx(2.0f));
 }

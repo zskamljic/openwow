@@ -75,3 +75,19 @@ TEST_CASE("options: mistakes are reported, not thrown") {
     CHECK_FALSE(parse({"--ui-step", "4"}));
     CHECK_FALSE(parse({"--server", "host:0"}));
 }
+
+TEST_CASE("options: --keys replays key presses and releases in time order") {
+    const auto o = parse({"--keys", "1.6+jump 1+forward  1.85-forward 1.6-jump"});
+    REQUIRE(o);
+    REQUIRE(o->keyScript.size() == 4);
+    CHECK(o->keyScript[0].key == "forward");
+    CHECK(o->keyScript[0].time == doctest::Approx(1.0f));
+    CHECK(o->keyScript[1].key == "jump"); // equal times keep their order
+    CHECK(o->keyScript[1].down);
+    CHECK_FALSE(o->keyScript[2].down);
+    CHECK(o->keyScript[3].key == "forward");
+    CHECK_FALSE(o->keyScript[3].down);
+    CHECK_FALSE(parse({"--keys", "1+fly"}));
+    CHECK_FALSE(parse({"--keys", "x+jump"}));
+    CHECK_FALSE(parse({"--keys", "jump"}));
+}
