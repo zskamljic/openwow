@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -74,6 +75,8 @@ public:
     void pressSpell(std::uint32_t spellId) { m_pressedSpell = spellId; }
     // A pet bar slot (0..9) from the code (--pet-action-after); Ctrl+1..0 by hand.
     void pressPetSlot(std::size_t slot) { m_petPressed = slot; }
+    // A macro slot pressed since the last call (its id; the HUD runs it, as its lines may target first).
+    std::optional<std::uint32_t> takeMacro() { return std::exchange(m_macroPressed, std::nullopt); }
     // Escape: stops our cast in progress (the client's SpellStopCasting comes before clearing the
     // target). True when there was one to stop.
     bool cancel(client::Session& session);
@@ -83,6 +86,10 @@ public:
         std::uint64_t guid = 0;
         bool hostile = false, friendly = false;
     };
+    // "/cast Name" or "/cast Name(Rank N)" from a macro: the known spell by that name, cast as its slot would be.
+    // False when we know no such spell (the client's CastSpellByName does nothing then).
+    bool castNamed(client::Session& session, world::PlayerController* player, std::string_view name,
+                   const Target& target);
     // Once per frame: casts what was pressed (the client's own refusals first, spell_rules.hpp),
     // starts the global cooldown, turns the session's spell events into the cast bar's states and
     // the error line, and works out which slots are usable and in range.
@@ -128,6 +135,7 @@ private:
     std::optional<std::size_t> m_pressed;
     std::optional<std::size_t> m_petPressed;     // a pet bar slot (0..9) pressed since the last update()
     std::optional<std::uint32_t> m_pressedSpell; // pressSpell()
+    std::optional<std::uint32_t> m_macroPressed; // a macro slot's macro id, for takeMacro()
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
     int m_page = 1, m_bonusOffset = 0;

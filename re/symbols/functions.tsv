@@ -1296,6 +1296,7 @@ address	name	status	signature	reimpl	notes
 0x00564070	Script_LoadBindings	named	void __cdecl(void* L)		Lua registration entry "LoadBindings"; table 0x00acde38
 0x005640C0	Script_SaveBindings	named	void __cdecl(void* L)		Lua registration entry "SaveBindings"; table 0x00acde38
 0x00564130	Script_GetClickFrame	named	void __cdecl(void* L)		Lua registration entry "GetClickFrame"; table 0x00acde38
+0x005648A0	ActionBar_IsMacroSlot	reimpl	bool __cdecl(int slot)	ow::net::isMacroAction	the slot's value (0x00C1E358[slot]) has top nibble 4: a macro; the id is the low 28 bits (0x005648D0). docs/protocol/account-data.md
 0x00564AE0	Script_SecureCmdOptionParse	named	void __cdecl(void* L)		Lua registration entry "SecureCmdOptionParse"; table 0x00ace1f0
 0x00564B90	Script_StopMacro	named	void __cdecl(void* L)		Lua registration entry "StopMacro"; table 0x00ace1f0
 0x00564BB0	Script_GetNumMacros	named	void __cdecl(void* L)		Lua registration entry "GetNumMacros"; table 0x00ace1f0
@@ -1307,6 +1308,8 @@ address	name	status	signature	reimpl	notes
 0x00566490	Script_GetNumMacroIcons	named	void __cdecl(void* L)		Lua registration entry "GetNumMacroIcons"; table 0x00ace1f0
 0x005664E0	Script_GetNumMacroItemIcons	named	void __cdecl(void* L)		Lua registration entry "GetNumMacroItemIcons"; table 0x00ace1f0
 0x005666A0	Script_GetMacroIndexByName	named	void __cdecl(void* L)		Lua registration entry "GetMacroIndexByName"; table 0x00ace1f0
+0x005668F0	MacroCache_Write	understood	void __cdecl(int file, int unused, int set)	ow::client::parseMacros (the reader)	writes macros-cache.txt: 'MACRO %d "%s" %s' + CR LF, the body line by line, 'END' + CR LF; set 0 the account's macros, 1 the character's. docs/protocol/account-data.md
+0x00566DC0	Macro_RunById	named	void __cdecl(uint32 id, int button)	ow::app::Hud::runMacro	looks the macro up by id (0x006F6020) and runs it (0x00564DB0); reached from UseAction for a macro slot
 0x00566E80	Script_RunMacro	named	void __cdecl(void* L)		Lua registration entry "RunMacro"; table 0x00ace1f0
 0x00566EB0	Script_GetMacroInfo	named	void __cdecl(void* L)		Lua registration entry "GetMacroInfo"; table 0x00ace1f0
 0x00566F40	Script_GetMacroBody	named	void __cdecl(void* L)		Lua registration entry "GetMacroBody"; table 0x00ace1f0
@@ -2597,6 +2600,7 @@ address	name	status	signature	reimpl	notes
 0x006B7C90	Script_SetFriendNotes	named	void __cdecl(void* L)		Lua registration entry "SetFriendNotes"; table 0x00ad93d8
 0x006B7D70	Script_DelIgnore	named	void __cdecl(void* L)		Lua registration entry "DelIgnore"; table 0x00ad93d8
 0x006B7DA0	Script_DelMute	named	void __cdecl(void* L)		Lua registration entry "DelMute"; table 0x00ad93d8
+0x006B9730	NetClient_HandleUpdateAccountData	reimpl	int __cdecl(void* ctx, uint32 opcode, uint32 time, CDataStore* msg)	ow::net::parseUpdateAccountData + ow::client::Session::onUpdateAccountData	SMSG_UPDATE_ACCOUNT_DATA 0x20C: u64 guid, u32 type, u32 time, u32 size, zlib data inflated by 0x00778180 into the type's file; the type table at 0x00AD94E0 (0x40 bytes each). docs/protocol/account-data.md
 0x006CA330	Sha1_TransformBlock	understood	void __cdecl(Sha1* ctx)		one 64-byte SHA-1 compression round (FIPS 180-1). Called by Sha1_Update whenever the 64-byte buffer fills.
 0x006CB5F0	Sha1_Init	understood	void __fastcall(Sha1* self, void* edx)		SHA-1 initial state: 0x67452301 0xEFCDAB89 0x98BADCFE 0x10325476 0xC3D2E1F0, bit counters at +0x14/+0x18 zeroed, 64-byte buffer at +0x1C. Struct is 0x5C bytes.
 0x006CB630	Sha1_Update	reimpl	void __thiscall(Sha1* self, const void* data, uint32_t size)	ow::net::sha1	buffers into +0x1C, running Sha1_TransformBlock for each full 64-byte block and carrying the partial.

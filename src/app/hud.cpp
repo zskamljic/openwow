@@ -4,9 +4,11 @@
 #include "online.hpp"
 #include "screens.hpp"
 
+#include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
@@ -536,6 +538,73 @@ void Hud::updateLife(client::Session& session) {
     }
 }
 
+SpellBar::Target Hud::spellTargetOf(const client::Session& session) const {
+    SpellBar::Target t{m_target};
+    if (const auto* o = m_target ? session.objects().find(m_target) : nullptr) {
+        t.hostile = canAttack(*o, session);
+        t.friendly = reactionOf(*o, session) >= kReactionFriendly;
+    }
+    return t;
+}
+
+// orig: RunMacro (0x00566DC0 -> 0x00564DB0) hands each line to the chat box, whose slash commands are Lua. The ones
+// macro.hpp reads act here, in order, so "/target X" then "/cast Y" casts at X; the chat ones go to say(); a
+// conditional or another slash command is logged and skipped.
+void Hud::runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id) {
+    const auto* macro = session.macro(id);
+    if (!macro) {
+        log::debug("hud: macro {} is not one we have", id);
+        return;
+    }
+    log::debug("hud: running macro {} \"{}\"", id, macro->name);
+    std::string_view body = macro->body;
+    while (!body.empty()) {
+        const auto eol = body.find('\n');
+        const auto text = body.substr(0, eol);
+        body = eol == std::string_view::npos ? std::string_view{} : body.substr(eol + 1);
+        const auto line = parseMacroLine(text);
+        using Kind = MacroLine::Kind;
+        switch (line.kind) {
+        case Kind::Skip: break;
+        case Kind::Cast: m_spellBar->castNamed(session, player, line.arg, spellTargetOf(session)); break;
+        case Kind::Target: setTarget(session, unitNamed(session, line.arg)); break;
+        case Kind::ClearTarget: setTarget(session, 0); break;
+        case Kind::StartAttack:
+            if (const auto* o = m_target ? session.objects().find(m_target) : nullptr; o && canAttack(*o, session))
+                attack(session, player, *o);
+            break;
+        case Kind::StopAttack: stopAttack(session); break;
+        case Kind::Chat: say(session, line.arg); break;
+        case Kind::Unsupported: log::debug("hud: macro line \"{}\" is not run yet", text); break;
+        }
+    }
+}
+
+// TargetUnit("name") for a name that is not a unit token: the nearest unit called that, without case; else the
+// nearest whose name starts with it. 0 when nothing near is.
+std::uint64_t Hud::unitNamed(client::Session& session, std::string_view name) const {
+    const auto me = session.objects().find(session.playerGuid());
+    if (!me || name.empty()) return 0;
+    const auto at = me->position();
+    std::uint64_t exact = 0, prefix = 0;
+    double exactD = 1e30, prefixD = 1e30;
+    session.objects().forEach([&](const object::Object& o) {
+        if (!object::isUnit(o) || o.guid() == session.playerGuid()) return;
+        const auto n = nameOf(o, session);
+        if (n.empty()) return;
+        const auto& p = o.position();
+        const double d = (p.x - at.x) * (p.x - at.x) + (p.y - at.y) * (p.y - at.y) + (p.z - at.z) * (p.z - at.z);
+        if (core::iequals(n, name) && d < exactD) {
+            exact = o.guid();
+            exactD = d;
+        } else if (core::istartsWith(n, name) && d < prefixD) {
+            prefix = o.guid();
+            prefixD = d;
+        }
+    });
+    return exact != 0 ? exact : prefix;
+}
+
 void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
                  const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
@@ -590,12 +659,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead())
         if (const auto* o = nearestAttackable(session)) setTarget(session, o->guid());
-    SpellBar::Target spellTarget{m_target};
-    if (const auto* o = m_target ? session.objects().find(m_target) : nullptr) {
-        spellTarget.hostile = canAttack(*o, session);
-        spellTarget.friendly = reactionOf(*o, session) >= kReactionFriendly;
-    }
-    m_spellBar->update(session, player, spellTarget);
+    m_spellBar->update(session, player, spellTargetOf(session));
+    if (const auto macro = m_spellBar->takeMacro()) runMacro(session, player, *macro);
     if (m_spellBar->takeAttackToggle()) {
         // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
         if (m_attacking != 0) {

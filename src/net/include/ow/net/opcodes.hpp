@@ -119,6 +119,9 @@ inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;
 inline constexpr std::uint32_t CMSG_AUTH_SESSION = 0x1ED;
 inline constexpr std::uint32_t SMSG_AUTH_RESPONSE = 0x1EE;
 inline constexpr std::uint32_t SMSG_COMPRESSED_UPDATE_OBJECT = 0x1F6;
+inline constexpr std::uint32_t SMSG_ACCOUNT_DATA_TIMES = 0x209;
+inline constexpr std::uint32_t CMSG_REQUEST_ACCOUNT_DATA = 0x20A;
+inline constexpr std::uint32_t SMSG_UPDATE_ACCOUNT_DATA = 0x20C;
 inline constexpr std::uint32_t SMSG_CHAT_WRONG_FACTION = 0x219;
 inline constexpr std::uint32_t SMSG_LOGIN_VERIFY_WORLD = 0x236;
 inline constexpr std::uint32_t SMSG_PERIODICAURALOG = 0x24E; // damage/heal ticks (FUN_007531F0)
@@ -157,6 +160,7 @@ inline constexpr std::uint32_t SMSG_PRE_RESURRECT = 0x494;
 inline constexpr std::uint32_t SMSG_AURA_UPDATE_ALL = 0x495;
 inline constexpr std::uint32_t SMSG_AURA_UPDATE = 0x496;
 inline constexpr std::uint32_t MSG_MOVE_GRAVITY_CHNG = 0x4D2;
+inline constexpr std::uint32_t CMSG_READY_FOR_ACCOUNT_DATA_TIMES = 0x4FF;
 
 // Every opcode the client registers with NetClient_HandleMove @ 0x00741B60: its payload is a
 // packed GUID plus a MovementInfo (docs/protocol/movement.md).

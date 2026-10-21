@@ -4,6 +4,7 @@
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/net/account_data.hpp"
 #include "ow/net/movement.hpp"
 #include "ow/net/stand_state.hpp"
 #include "ow/net/update_fields.hpp" // net::uf:: the update field ids
@@ -263,6 +264,8 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         for (const auto op : {SMSG_FORCE_WALK_SPEED_CHANGE, SMSG_FORCE_RUN_SPEED_CHANGE,
                               SMSG_FORCE_RUN_BACK_SPEED_CHANGE, SMSG_FORCE_SWIM_SPEED_CHANGE})
             t.emplace(op, &Session::onForcedSpeedChange);
+        t.emplace(SMSG_ACCOUNT_DATA_TIMES, &Session::onAccountDataTimes);
+        t.emplace(SMSG_UPDATE_ACCOUNT_DATA, &Session::onUpdateAccountData);
         t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
         t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
         t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
@@ -742,6 +745,9 @@ void Session::checkLifeState(std::uint32_t now) {
     if (!m_loggedLife) {
         m_loggedLife = true;
         askForChannels(); // which channels we are on is only knowable by asking
+        // The account's data times (the glue screens send this before the character list; the server answers in
+        // the world too). The character's arrive by themselves on entering it.
+        send(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES);
         if (const auto* self = m_objects.find(playerGuid())) {
             log::debug("session: our own state at login: {}/{} health, PLAYER_FLAGS {:#x} ({})",
                        self->u32(net::uf::UNIT_FIELD_HEALTH), self->u32(net::uf::UNIT_FIELD_MAXHEALTH),
@@ -873,6 +879,39 @@ bool Session::logout(std::chrono::milliseconds wait) {
 std::optional<Teleport> Session::takeTeleport() { return std::exchange(m_teleport, std::nullopt); }
 
 void Session::finishWorldPort() { send(opcode::MSG_MOVE_WORLDPORT_ACK); }
+
+// The account data's times: ask for the macro files the server has (the client asks for a type whose time is newer
+// than its cached copy; we keep none, so any time at all). The account's types come once we said we are ready
+// (CMSG_READY_FOR_ACCOUNT_DATA_TIMES, update()), the character's on entering the world.
+void Session::onAccountDataTimes(const net::WorldPacket& p, std::uint32_t) {
+    const auto times = net::parseAccountDataTimes(p.payload);
+    if (!times) return parseError(p, "account data times", times.error());
+    for (const auto type : {net::account_data::kGlobalMacros, net::account_data::kCharacterMacros}) {
+        const auto bit = 1u << type;
+        if ((times->mask & bit) == 0 || times->times[type] == 0 || (m_accountDataAsked & bit) != 0) continue;
+        m_accountDataAsked |= bit;
+        send(opcode::CMSG_REQUEST_ACCOUNT_DATA, net::buildRequestAccountData(type));
+        log::debug("session: asking for account data type {} (from {})", type, times->times[type]);
+    }
+}
+
+// orig: 0x006B9730. Only the macro files matter here; the others (config, bindings, layout, chat) are the UI's.
+void Session::onUpdateAccountData(const net::WorldPacket& p, std::uint32_t) {
+    auto data = net::parseUpdateAccountData(p.payload);
+    if (!data) return parseError(p, "account data", data.error());
+    if (data->type != net::account_data::kGlobalMacros && data->type != net::account_data::kCharacterMacros) return;
+    auto& set = m_macros[data->type == net::account_data::kGlobalMacros ? 0 : 1];
+    set = parseMacros(data->text);
+    log::debug("session: {} {} macro(s)", set.size(),
+               data->type == net::account_data::kGlobalMacros ? "account" : "character");
+}
+
+const Macro* Session::macro(std::uint32_t id) const {
+    for (const auto& set : m_macros)
+        for (const auto& m : set)
+            if (m.id == id) return &m;
+    return nullptr;
+}
 
 // orig: 0x005D6B90. A zero guid takes the bar away (the pet died, was dismissed or unsummoned).
 void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t) {

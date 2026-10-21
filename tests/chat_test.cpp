@@ -323,8 +323,27 @@ TEST_CASE("net: the chat box's lines mean what the client means by them") {
     CHECK(leave->kind == Kind::Leave);
     CHECK(leave->target == "Trade");
 
-    // A server command and a server-known slash emote are just chat.
-    for (const auto* line : {".tele WestfallLighthouse", ".levelup 1", "/dance"}) {
+    // The long forms, and whole words only: "/yell" is not "/y" + "ell".
+    const auto yellLong = parseChatCommand("/yell look out");
+    REQUIRE(yellLong);
+    CHECK(yellLong->kind == Kind::Yell);
+    CHECK(yellLong->text == "look out");
+    const auto tell = parseChatCommand("/tell Owtwo meet me");
+    REQUIRE(tell);
+    CHECK(tell->kind == Kind::Whisper);
+    CHECK(tell->target == "Owtwo");
+    const auto sayLong = parseChatCommand("/s hello");
+    REQUIRE(sayLong);
+    CHECK(sayLong->kind == Kind::Say);
+    CHECK(sayLong->text == "hello");
+    CHECK(parseChatCommand("/SAY hello")->text == "hello");
+    // A slash command that is not chat is never said as text (the client's are Lua: /dance is DoEmote, /cast is
+    // CastSpellByName); unknown here until something handles it.
+    CHECK_FALSE(parseChatCommand("/dance").has_value());
+    CHECK_FALSE(parseChatCommand("/yellow submarine").has_value());
+
+    // A server command is just chat: the server parses the "." ones.
+    for (const auto* line : {".tele WestfallLighthouse", ".levelup 1"}) {
         const auto command = parseChatCommand(line);
         REQUIRE(command);
         CHECK(command->kind == Kind::Say);

@@ -1,10 +1,9 @@
 #include "ow/net/update_object.hpp"
 
+#include "ow/net/compression.hpp"
 #include "ow/net/opcodes.hpp"
 
 #include "ow/core/bytes.hpp"
-
-#include <zlib.h>
 
 #include <algorithm>
 #include <bit>
@@ -187,12 +186,8 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span
 std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto size = r.getOr<std::uint32_t>(0);
-    if (!r.ok() || size > 16 * 1024 * 1024) return std::unexpected("bad compressed update size");
-    std::vector<std::uint8_t> out(size);
-    auto destLen = static_cast<uLongf>(size);
-    const int rc = uncompress(out.data(), &destLen, payload.data() + 4, static_cast<uLong>(payload.size() - 4));
-    if (rc != Z_OK || destLen != size) return std::unexpected(std::format("zlib inflate failed ({})", rc));
-    return out;
+    if (!r.ok()) return std::unexpected("bad compressed update size");
+    return inflateExact(payload.subspan(4), size, 16 * 1024 * 1024);
 }
 
 std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint32_t op,

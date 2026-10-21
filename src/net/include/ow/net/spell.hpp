@@ -185,6 +185,11 @@ inline constexpr std::uint8_t Item = 0x80;
 } // namespace action_type
 [[nodiscard]] constexpr std::uint32_t actionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }
 [[nodiscard]] constexpr std::uint8_t actionType(std::uint32_t slot) { return static_cast<std::uint8_t>(slot >> 24); }
+// A macro slot: the client tests only the top nibble (0x005648A0: `& 0xF0000000 == 0x40000000`) and the macro's id is
+// the low 28 bits - a character macro is stored as type 0x41, id 1 (0x41000001: macro id 0x01000001), measured with
+// the original on 2026-10-21 (T-0195).
+[[nodiscard]] constexpr bool isMacroAction(std::uint32_t slot) { return (slot & 0xF0000000) == 0x40000000; }
+[[nodiscard]] constexpr std::uint32_t macroId(std::uint32_t slot) { return slot & 0x0FFFFFFF; }
 [[nodiscard]] std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std::uint8_t> payload);
 
 // SMSG_SPELLNONMELEEDAMAGELOG: what a spell's direct damage did (orig: FUN_006D3840).

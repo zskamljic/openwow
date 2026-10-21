@@ -1,11 +1,13 @@
 #include "ow/net/chat.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/core/strings.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <format>
+#include <initializer_list>
 
 namespace ow::net {
 
@@ -364,35 +366,40 @@ std::optional<ChatCommand> parseChatCommand(std::string_view line) {
     if (line.empty()) return std::nullopt;
 
     ChatCommand out;
-    const auto starts = [&](std::string_view prefix) { return line.starts_with(prefix); };
-    // "/y" (or "/Y") and what follows it, with the one space the client allows.
-    const auto afterWord = [&](std::size_t word) {
-        line.remove_prefix(word);
-        if (!line.empty() && line.front() == ' ') line.remove_prefix(1);
+    // The command word: "/y", "/yell", ... up to the first space, compared whole and without case (the client's
+    // SLASH_YELL1 "/y", SLASH_YELL2 "/yell", ... in ChatFrame.lua). A line without one is said.
+    const auto space = line.find(' ');
+    const auto word = line.front() == '/' ? line.substr(0, space) : std::string_view{};
+    const auto rest = space == std::string_view::npos ? std::string_view{} : line.substr(space + 1);
+    const auto is = [&](std::initializer_list<std::string_view> names) {
+        for (const auto name : names)
+            if (core::iequals(word, name)) return true;
+        return false;
     };
-    if (starts("/y") || starts("/Y")) {
-        afterWord(2);
+    if (is({"/y", "/yell", "/sh", "/shout"})) {
         out.kind = ChatCommand::Kind::Yell;
-        out.text = std::string(line);
-    } else if (starts("/w") || starts("/W")) {
-        afterWord(2);
-        const auto space = line.find(' ');
-        if (space == std::string_view::npos || space == 0) return std::nullopt; // no name or no text
+        out.text = std::string(rest);
+    } else if (is({"/w", "/whisper", "/t", "/tell", "/send"})) {
+        const auto nameEnd = rest.find(' ');
+        if (nameEnd == std::string_view::npos || nameEnd == 0) return std::nullopt; // no name or no text
         out.kind = ChatCommand::Kind::Whisper;
-        out.target = std::string(line.substr(0, space));
-        out.text = std::string(line.substr(space + 1));
-    } else if (line.size() > 3 && line.front() == '/' && line[1] >= '1' && line[1] <= '9' && line[2] == ' ') {
+        out.target = std::string(rest.substr(0, nameEnd));
+        out.text = std::string(rest.substr(nameEnd + 1));
+    } else if (word.size() == 2 && word[1] >= '1' && word[1] <= '9') {
         out.kind = ChatCommand::Kind::Channel;
-        out.channelIndex = line[1] - '1';
-        out.text = std::string(line.substr(3));
-    } else if (starts("/join")) {
-        afterWord(5);
+        out.channelIndex = word[1] - '1';
+        out.text = std::string(rest);
+    } else if (is({"/join", "/channel", "/chan"})) {
         out.kind = ChatCommand::Kind::Join;
-        out.target = std::string(line);
-    } else if (starts("/leave")) {
-        afterWord(6);
+        out.target = std::string(rest);
+    } else if (is({"/leave", "/chatleave"})) {
         out.kind = ChatCommand::Kind::Leave;
-        out.target = std::string(line);
+        out.target = std::string(rest);
+    } else if (is({"/s", "/say"})) {
+        out.kind = ChatCommand::Kind::Say;
+        out.text = std::string(rest);
+    } else if (!word.empty()) {
+        return std::nullopt; // a slash command that is not chat (/dance, /cast, ...): never said as text
     } else {
         out.kind = ChatCommand::Kind::Say;
         out.text = std::string(line);

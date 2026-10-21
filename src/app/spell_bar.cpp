@@ -2,6 +2,7 @@
 
 #include "icons.hpp"
 
+#include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/format.hpp"
@@ -234,6 +235,17 @@ std::optional<CastTarget> SpellBar::castTarget(const client::Session& session, c
 // orig: Spell_C_CastSpell @ 0x0080CCE0, in its order: dead, a cast in progress, the cooldown, the
 // range (when the target is one the spell takes), Spell_C_CheckCast's caster state, then the target.
 // Each refusal is the client's own: an error line and no packet (docs/re/spell-rules.md).
+bool SpellBar::castNamed(client::Session& session, world::PlayerController* player, std::string_view name,
+                         const Target& target) {
+    const auto id = spellByName(name, session.spells().known(), m_book);
+    if (!id) {
+        log::debug("spellbar: no known spell \"{}\"", name);
+        return false;
+    }
+    cast(session, player, *id, target);
+    return true;
+}
+
 void SpellBar::cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId,
                     const Target& target) {
     namespace cr = net::cast_result;
@@ -318,6 +330,8 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         const auto slot = session.spells().actionBar()[slotOf(*m_pressed)];
         if (slot != 0 && net::actionType(slot) == net::action_type::Spell)
             cast(session, player, net::actionId(slot), target);
+        else if (net::isMacroAction(slot))
+            m_macroPressed = net::macroId(slot); // orig: UseAction -> 0x00566DC0 (RunMacro by id)
         else if (slot != 0)
             log::debug("spellbar: slot {} holds a {:#x} action, which the bar does not use yet", *m_pressed + 1,
                        net::actionType(slot));
@@ -425,9 +439,16 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
         const auto slot = bar[slotOf(i)];
         const SpellInfo* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
-        draw.rect(r, info ? kSlot : kSlotEmpty);
+        // A macro: its icon (an Interface\\Icons name) and its name under it, as ActionButton shows one.
+        const client::Macro* macro = net::isMacroAction(slot) ? session.macro(net::macroId(slot)) : nullptr;
+        draw.rect(r, info || macro ? kSlot : kSlotEmpty);
         draw.border(r, 1.0f, kBorder);
         const auto& state = m_slotState[i];
+        if (macro) {
+            if (const auto icon = icons.get(std::string("Interface\\Icons\\") + macro->icon))
+                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon);
+            shadowed(draw, font, r.x + 2, r.y + r.h - font.lineHeight() * 0.6f - 1, macro->name, kText, 0.55f);
+        }
         if (info) {
             const vec4 tint = !state.unusable                                ? kUsable
                               : *state.unusable == net::cast_result::NoPower ? kNoPower

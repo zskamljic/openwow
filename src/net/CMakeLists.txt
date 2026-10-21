@@ -1,11 +1,13 @@
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
 add_library(ow_net STATIC
+    src/account_data.cpp
     src/auth_client.cpp
     src/capture.cpp
     src/char_enum.cpp
     src/chat.cpp
     src/combat.cpp
+    src/compression.cpp
     src/spell.cpp
     src/crypto.cpp
     src/death.cpp

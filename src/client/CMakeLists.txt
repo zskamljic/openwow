@@ -1,5 +1,6 @@
 add_library(ow_client STATIC
     src/logon.cpp
+    src/macros.cpp
     src/movement_sender.cpp
     src/session.cpp
     src/spells.cpp

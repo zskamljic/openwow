@@ -182,11 +182,13 @@ first word chooses the type:
 | line | sends |
 |---|---|
 | `hello` | `SAY` |
-| `/y hello` | `YELL` |
-| `/w Owtwo hello` | `WHISPER` to Owtwo |
+| `/y hello` (`/yell`, `/sh`, `/shout`) | `YELL` |
+| `/w Owtwo hello` (`/whisper`, `/t`, `/tell`, `/send`) | `WHISPER` to Owtwo |
 | `/1 hello` | `CHANNEL` to the first channel we joined |
+| `/s hello`, `/say hello` | `SAY` (the command word is matched whole, without case) |
 | `/join General`, `/leave Trade` | `CMSG_JOIN_CHANNEL` / `CMSG_LEAVE_CHANNEL` |
-| `.tele ...`, `/dance` | `SAY` - the server parses it (a `.` command or a slash emote is just chat) |
+| `.tele ...` | `SAY` - the server parses its `.` commands |
+| `/dance`, `/cast ...`, any other slash command | nothing: in the client these are Lua (DoEmote, CastSpellByName, ...); never sent as chat (an earlier version said `/dance` as text) |
 
 Which line means what is `net::parseChatCommand`'s job, not the HUD's, so it is unit-tested
 (tests/chat_test.cpp). For unattended runs `--say TEXT`, `--yell TEXT` and `--whisper NAME TEXT`

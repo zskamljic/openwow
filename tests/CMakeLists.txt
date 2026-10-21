@@ -2,6 +2,7 @@
 # and are skipped when it is unset, so the suite always runs on a bare checkout.
 add_executable(ow_tests
     main.cpp
+    macro_test.cpp
     action_bar_test.cpp
     adt_test.cpp
     app_options_test.cpp

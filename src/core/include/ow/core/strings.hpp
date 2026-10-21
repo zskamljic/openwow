@@ -57,6 +57,18 @@ namespace ow::core {
 }
 
 // Three-way, for case-insensitive map keys and sorted containers.
+// `s` without leading and trailing spaces and tabs.
+[[nodiscard]] constexpr std::string_view trim(std::string_view s) noexcept {
+    const auto first = s.find_first_not_of(" \t");
+    if (first == std::string_view::npos) return {};
+    return s.substr(first, s.find_last_not_of(" \t") - first + 1);
+}
+
+// Whether `s` starts with `prefix`, ignoring ASCII case.
+[[nodiscard]] constexpr bool istartsWith(std::string_view s, std::string_view prefix) noexcept {
+    return s.size() >= prefix.size() && iequals(s.substr(0, prefix.size()), prefix);
+}
+
 [[nodiscard]] constexpr std::strong_ordering icompare(std::string_view a, std::string_view b) noexcept {
     const auto n = (a.size() < b.size()) ? a.size() : b.size();
     for (std::size_t i = 0; i < n; ++i) {

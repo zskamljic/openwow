@@ -12,6 +12,7 @@
 // net::WorldSession::receive(), which may run beside send() (world_session.hpp).
 // Protocol notes: docs/protocol/world.md, docs/protocol/movement.md.
 
+#include "ow/client/macros.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
 #include "ow/client/transport.hpp"
@@ -181,6 +182,9 @@ public:
     // Our pet's action bar (SMSG_PET_SPELLS); empty while we have none. petAction presses slot `slot`
     // (0..9) on `target` (0: none; the client passes our target): CMSG_PET_ACTION with the slot as it is.
     const std::optional<net::PetSpells>& pet() const { return m_pet; }
+    // Our macros by id, the account's and the character's (account data types 4 and 5, asked for on entering the
+    // world when the server has any): what an action slot of type 0x40 names. Null for an id we don't have.
+    const Macro* macro(std::uint32_t id) const;
     void petAction(std::size_t slot, std::uint64_t target);
     bool requestStandState(std::uint8_t state);
 
@@ -323,6 +327,8 @@ private:
     void onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPetSpells(const net::WorldPacket& p, std::uint32_t now);
+    void onAccountDataTimes(const net::WorldPacket& p, std::uint32_t now);
+    void onUpdateAccountData(const net::WorldPacket& p, std::uint32_t now);
     void onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
@@ -379,6 +385,9 @@ private:
     std::uint64_t m_corpseGuid = 0;
     MirrorTimers m_mirrorTimers;
     std::optional<net::PetSpells> m_pet;
+    // The macros of account data types 4 (index 0) and 5 (index 1), and the types we asked for already.
+    std::array<std::vector<Macro>, 2> m_macros;
+    std::uint32_t m_accountDataAsked = 0;
     bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
 
     // Network thread -> main thread.

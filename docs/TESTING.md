@@ -156,6 +156,12 @@ openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north
 `openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
 road, left of centre: crop and enlarge it. The window is clamped to the screen size.
 
+**Macros (T-0195)**: Owbot (account openwow) has a character macro "OwTest" on slot 12 (`=`): `/say macro works`,
+`/cast Sinister Strike`. `openwow --login openwow:openwow --char Owbot --cast-every 6 --cast-slot 12 -v` logs
+`session: 1 character macro(s)`, `hud: running macro 16777217 "OwTest"` and the say. A new macro has to come from the
+original client (CreateMacro + PickupMacro + PlaceAction, then a logout uploads it) - **start your own original; a
+running one may be the user's**.
+
 **Pets (T-0196)**: the warlock **Owlock** (account owtest) did not start with Summon Imp on this server; teach it
 from the console, then summon and press the pet bar unattended:
 `tools/server.sh cmd "player learn Owlock 688"`, then

@@ -118,6 +118,11 @@ public:
 private:
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
     void updateLife(client::Session& session);
+    // A macro slot was pressed: its lines in order, as the client's chat box runs them (T-0195, macro.hpp).
+    void runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id);
+    std::uint64_t unitNamed(client::Session& session, std::string_view name) const;
+    // The spell bar's view of our target (hostile, friendly), as update() builds it.
+    SpellBar::Target spellTargetOf(const client::Session& session) const;
     explicit Hud(const gx::Device& device);
 
     void setTarget(client::Session& session, std::uint64_t guid);
