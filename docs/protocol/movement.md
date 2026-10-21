@@ -82,6 +82,13 @@ original's last packet put it.
 | `SMSG_FORCE_RUN_BACK_SPEED_CHANGE` 0x0E4, `SWIM` 0x0E6, `WALK` 0x2DA, … | float speed | the matching `_ACK` (opcode + 1) |
 | `SMSG_FORCE_MOVE_ROOT` 0x0E8 / `UNROOT` 0x0EA | nothing | `CMSG_FORCE_MOVE_ROOT_ACK` 0x0E9 / `UNROOT_ACK` 0x0EB: `packedGuid, u32 counter, MovementInfo` |
 
+**Rooted is a flag of our MovementInfo, not a session state** (T-0074). The client keeps it as Root (0x800) on its
+mover: the root/unroot packets set and clear it, and after a map change it rebuilds the mover from our new create
+block (SMSG_NEW_WORLD destroys every object), Root flag included. Session takes it from our create block too.
+Measured 2026-10-21: Owtwo killed by Orgrimmar's guards (SMSG_FORCE_MOVE_ROOT on death), then `tele` to Goldshire -
+the new create block came **without** Root and no unroot was ever sent for the old root, so a client that kept the
+old state stayed frozen after it came back to life (the one-off of 2026-10-13).
+
 A map change is `SMSG_TRANSFER_PENDING` 0x03F, then `SMSG_NEW_WORLD` 0x03E (`u32 map, Vec3,
 float orientation`); the client loads the map and answers `MSG_MOVE_WORLDPORT_ACK` 0x0DC (empty),
 after which the server sends every object again.

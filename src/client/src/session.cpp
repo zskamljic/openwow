@@ -338,6 +338,14 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
         // position is only used there when it names another map (orig: 0x00403DE0). A pending map
         // change wins: the server creates us again once the new map is loaded.
         const auto& m = *b.movement->movement;
+        // The root comes with it: the client keeps "rooted" as the Root flag of its mover's MovementInfo,
+        // which SMSG_FORCE_MOVE_[UN]ROOT set and clear, and builds the mover afresh from this block after a
+        // map change (SMSG_NEW_WORLD destroys every object, ours too). Keeping the old state instead froze a
+        // player that had been rooted (killed) before a teleport and never got an unroot (T-0074).
+        if (const bool rooted = (m.flags & net::movement_flag::Root) != 0; rooted != m_rooted) {
+            log::debug("session: our create block says we are {}", rooted ? "rooted" : "not rooted");
+            m_rooted = rooted;
+        }
         if (m.position.x == 0 && m.position.y == 0 && m.position.z == 0)
             log::warn("session: the server put us at the map origin (re-login during a logout countdown? "
                       "docs/re/server-quirks.md)");

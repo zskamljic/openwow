@@ -112,3 +112,26 @@ TEST_CASE("session: SMSG_START_MIRROR_TIMER starts the breath bar") {
     CHECK(breath->max == 60000);
     CHECK(breath->scale == -1);
 }
+
+TEST_CASE("session: a root survives only as long as the server's own view of us says so (T-0074)") {
+    SessionFixture f;
+    auto& s = f.session();
+    // SMSG_FORCE_MOVE_ROOT: pguid, u32 counter; we ack and are rooted.
+    ow::core::ByteWriter root;
+    ow::net::writePackedGuid(root, SessionFixture::kSelf);
+    root.put(std::uint32_t{7});
+    f.deliver(opcode::SMSG_FORCE_MOVE_ROOT, std::move(root).data());
+    CHECK(s.moverRooted());
+    CHECK(f.sent(opcode::CMSG_FORCE_MOVE_ROOT_ACK).size() == 1);
+
+    // A map change: the server creates us again, without the Root flag - no unroot ever comes, and the
+    // player must not stay frozen (it did: killed in Orgrimmar, teleported to Goldshire, never moved again).
+    f.create(SessionFixture::kSelf, ow::net::ObjectTypeId::Player, {{uf::UNIT_FIELD_HEALTH, 100}},
+             ow::net::update_flag::Self);
+    CHECK_FALSE(s.moverRooted());
+
+    // And a create block that does carry it roots us.
+    f.create(SessionFixture::kSelf, ow::net::ObjectTypeId::Player, {{uf::UNIT_FIELD_HEALTH, 100}},
+             ow::net::update_flag::Self, ow::net::movement_flag::Root);
+    CHECK(s.moverRooted());
+}
