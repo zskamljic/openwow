@@ -52,6 +52,9 @@ public:
     // Draws our own unit as a spirit (translucent, World::setUnitGhost). Remembered, so the renderer
     // is only touched when the state changes.
     void setGhostLook(bool ghost);
+    // The default preview placement happens in load(), when the tile under the unit may not have
+    // arrived yet; updatePreview() finishes the job from here. `pending`: snap needed.
+    void settlePreviewUnit();
     // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);
     // {0, 0} when it has none. Read once, at load().
     std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
@@ -59,6 +62,9 @@ public:
     // Player mode: moves the player by `input`, updates its unit and makes `camera` follow it
     // (keeping the camera's lens settings), then streams the world around the player.
     void updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera);
+    // Preview mode: streams the world (one tile per frame) around the camera, and puts the preview
+    // unit on the ground on the first frame its tile has arrived (it was placed before that).
+    void updatePreview(const glm::dvec3& cameraPosition);
 
 private:
     gx::Renderer& m_renderer;
@@ -69,6 +75,12 @@ private:
     std::unique_ptr<world::World> m_world;
     std::optional<world::PlayerController> m_player;
     std::uint32_t m_playerUnit = 0;
+    // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5
+    // yards in front of the camera), and whether the ground snap is still pending.
+    std::uint32_t m_previewUnit = 0;
+    glm::dvec3 m_previewAt{0.0};
+    float m_previewOrientation = 0.0f;
+    bool m_settleUnit = false;
     bool m_ghostLook = false;
     std::pair<std::uint16_t, std::uint16_t> m_swingAnimations{};
     float m_unitScale = 1.0f;

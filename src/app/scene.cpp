@@ -20,6 +20,8 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
                                              const world::Camera& camera) {
     m_world.reset(); // waits for the GPU and frees the old map before the new one is built
     m_player.reset();
+    m_previewUnit = 0;
+    m_settleUnit = false;
     if (!m_randomTable) {
         // The clutter generator's random table comes from the player's own Wow.exe; never shipped.
         m_randomTable = core::loadRandomTable(std::filesystem::path(m_options.clientDir) / "Wow.exe");
@@ -69,9 +71,38 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
                 : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 - glm::dvec3(0.0, 0.0, 1.7),
                              glm::degrees(camera.yaw) + 180.0);
         m_world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
+        // The tile under the unit may not have streamed in yet, so a z given here (today, the
+        // default's camera.z - 1.7) can be waist-deep in the ground. The default placement settles
+        // onto the terrain on the first frame that has its tile; an explicit --unit-at is the
+        // user's say and is left where it was put.
+        m_previewUnit = id;
+        m_previewAt = at;
+        m_previewOrientation = static_cast<float>(at.w);
+        m_settleUnit = !m_options.unitAt;
+        settlePreviewUnit();
     }
     log::info("unit {}: {}", id, look->model);
     return {};
+}
+
+void Scene::settlePreviewUnit() {
+    if (m_previewUnit == 0 || !m_world || !m_settleUnit) return;
+    // As the player's start: the highest ground no higher than we were put. A z under the surface
+    // has its floor above it, so then the highest ground within 10 yards up.
+    auto ground = m_world->groundHeight(m_previewAt, 0.0).or_else([&] {
+        return m_world->groundHeight(m_previewAt, 10.0);
+    });
+    if (ground) {
+        m_world->setUnitTransform(m_previewUnit, {m_previewAt.x, m_previewAt.y, *ground},
+                                  glm::radians(m_previewOrientation), m_unitScale);
+        m_settleUnit = false;
+    }
+}
+
+void Scene::updatePreview(const glm::dvec3& cameraPosition) {
+    if (!m_world) return;
+    m_world->update(cameraPosition);
+    settlePreviewUnit();
 }
 
 void Scene::setGhostLook(bool ghost) {

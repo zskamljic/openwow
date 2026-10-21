@@ -59,6 +59,15 @@ TEST_CASE("options: a screenshot implies 60 frames") {
     CHECK(o->maxFrames == 60u);
 }
 
+TEST_CASE("options: --frame-ms pins the frame clock for reproducible captures") {
+    const auto o = parse({});
+    REQUIRE(o);
+    CHECK(o->frameMs == 0.0f); // 0: the wall clock
+    const auto pinned = parse({"--frames", "90", "--frame-ms", "16.7"});
+    REQUIRE(pinned);
+    CHECK(pinned->frameMs == doctest::Approx(16.7f));
+}
+
 TEST_CASE("options: mistakes are reported, not thrown") {
     CHECK_FALSE(parse({"--frobnicate"}));
     CHECK_FALSE(parse({"--login", "nocolon"}));

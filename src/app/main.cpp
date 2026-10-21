@@ -169,10 +169,10 @@ std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Option
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
         if (session && hud) hud->update(*session, scene.player(), *scene.world(), presenter, camera);
-    } else if (auto* world = scene.world()) {
+    } else if (scene.world()) {
         ow::app::updateFreeCamera(camera, f.dt, window);
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
-        world->update(camera.position);
+        scene.updatePreview(camera.position);
     }
     return {};
 }
@@ -330,13 +330,19 @@ int main(int argc, char** argv) {
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
     auto last = start;
+    float pinnedT = 0.0f; // the --frame-ms clock
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
     while (pumpEvents(window.get(), gpu, wheel, ui.get(), hud.get())) {
         const auto now = std::chrono::steady_clock::now();
-        const Frame f{std::chrono::duration<float>(now - start).count(),
-                      std::chrono::duration<float>(now - last).count()};
+        // With --frame-ms every frame advances a synthetic clock by exactly that much (and the
+        // wall clock is ignored), so captured frames are reproducible run to run: the idle
+        // animation, particles and everything else that seeds off the frame time stay put.
+        const float dt = o.frameMs > 0.0f ? o.frameMs / 1000.0f
+                                          : std::chrono::duration<float>(now - last).count();
+        pinnedT += dt;
+        const Frame f{o.frameMs > 0.0f ? pinnedT : std::chrono::duration<float>(now - start).count(), dt};
         last = now;
 
         // The front end keeps the frames (it shows each screen for as long as its step takes) and

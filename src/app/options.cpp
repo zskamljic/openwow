@@ -16,7 +16,7 @@ int usage() {
         "usage: openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
-        "               [--size WxH] [-v] [--client DIR] [--ui-step N]\n"
+        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
@@ -49,6 +49,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.renderer.glow = false;
     else if (a == "--frames")
         o.maxFrames = args.asUInt();
+    else if (a == "--frame-ms") // a synthetic clock: exactly N ms per frame, for reproducible captures
+        o.frameMs = args.asFloat();
     else if (a == "--shot-every") // with --screenshot: a numbered one every N frames as well
         o.shotEvery = args.asUInt();
     else if (a == "--screenshot")
