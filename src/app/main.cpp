@@ -147,6 +147,27 @@ struct Frame {
     float dt = 0.0f; // seconds since the last frame
 };
 
+// The frame clock: the wall clock, or (with --frame-ms) a synthetic one that advances exactly N ms
+// per frame, so captured frames are reproducible run to run (T-0102) - the idle animation and the
+// particles seed off frame time, and the wall clock made them differ between otherwise same runs.
+class FrameClock {
+public:
+    FrameClock(float frameMs, std::chrono::steady_clock::time_point start)
+        : m_frameMs(frameMs), m_start(start), m_last(start) {}
+
+    Frame next(std::chrono::steady_clock::time_point now) {
+        const float dt = m_frameMs > 0.0f ? m_frameMs / 1000.0f : std::chrono::duration<float>(now - m_last).count();
+        m_pinned += dt;
+        m_last = now;
+        return {m_frameMs > 0.0f ? m_pinned : std::chrono::duration<float>(now - m_start).count(), dt};
+    }
+
+private:
+    float m_frameMs; // ms per frame; 0: the wall clock
+    std::chrono::steady_clock::time_point m_start, m_last;
+    float m_pinned = 0.0f; // ms the synthetic clock has run for
+};
+
 // What happens in the world this frame: the server's part, then the player (or the free camera).
 std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
@@ -329,21 +350,13 @@ int main(int argc, char** argv) {
 
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
-    auto last = start;
-    float pinnedT = 0.0f; // the --frame-ms clock
+    FrameClock frameClock{o.frameMs, start};
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
     while (pumpEvents(window.get(), gpu, wheel, ui.get(), hud.get())) {
         const auto now = std::chrono::steady_clock::now();
-        // With --frame-ms every frame advances a synthetic clock by exactly that much (and the
-        // wall clock is ignored), so captured frames are reproducible run to run: the idle
-        // animation, particles and everything else that seeds off the frame time stay put.
-        const float dt = o.frameMs > 0.0f ? o.frameMs / 1000.0f
-                                          : std::chrono::duration<float>(now - last).count();
-        pinnedT += dt;
-        const Frame f{o.frameMs > 0.0f ? pinnedT : std::chrono::duration<float>(now - start).count(), dt};
-        last = now;
+        const Frame f = frameClock.next(now);
 
         // The front end keeps the frames (it shows each screen for as long as its step takes) and
         // hands the session over the moment the character is in the world.

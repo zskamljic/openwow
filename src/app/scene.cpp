@@ -89,9 +89,8 @@ void Scene::settlePreviewUnit() {
     if (m_previewUnit == 0 || !m_world || !m_settleUnit) return;
     // As the player's start: the highest ground no higher than we were put. A z under the surface
     // has its floor above it, so then the highest ground within 10 yards up.
-    auto ground = m_world->groundHeight(m_previewAt, 0.0).or_else([&] {
-        return m_world->groundHeight(m_previewAt, 10.0);
-    });
+    auto ground =
+        m_world->groundHeight(m_previewAt, 0.0).or_else([&] { return m_world->groundHeight(m_previewAt, 10.0); });
     if (ground) {
         m_world->setUnitTransform(m_previewUnit, {m_previewAt.x, m_previewAt.y, *ground},
                                   glm::radians(m_previewOrientation), m_unitScale);
