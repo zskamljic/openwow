@@ -106,6 +106,11 @@ std::expected<std::unique_ptr<Session>, std::string> Session::connect(const Logi
     return logon->connectTo(*index, o);
 }
 
+std::unique_ptr<Session> Session::overTransport(std::unique_ptr<Transport> transport,
+                                                std::chrono::milliseconds timeout) {
+    return std::unique_ptr<Session>(new Session(std::move(transport), timeout)); // private constructor
+}
+
 std::expected<std::vector<net::CharacterInfo>, std::string> Session::characters() {
     if (m_thread.joinable()) return std::unexpected("already in the world");
     send(opcode::CMSG_CHAR_ENUM);

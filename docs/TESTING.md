@@ -42,6 +42,12 @@ OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal ctest --preset debug   
 
 Data-backed tests use `ow::test::clientDir()` (`tests/test_env.hpp`) and skip when the variable is unset.
 
+**`client::Session` without a server** (T-0169): `tests/session_fixture.hpp` gives Session a fake
+`client::Transport`, logs in through the real steps and creates our player; `deliver(opcode, payload)` hands it a
+packet and runs `update()` until it is handled, `create`/`setValues` write update blocks, `sent(opcode)` returns
+what Session sent. Session's network thread runs as in the client. `tests/session_test.cpp` shows one case per
+handler group.
+
 ## Local server (AzerothCore)
 
 Installed at `~/git/cpp/azerothcore-wotlk/build/install`, with MariaDB running as a system service.

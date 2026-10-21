@@ -14,6 +14,7 @@
 
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
+#include "ow/client/transport.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
@@ -100,8 +101,6 @@ struct MirrorTimer {
 };
 using MirrorTimers = std::array<std::optional<MirrorTimer>, net::kMirrorTimerTypes>;
 
-class Logon;
-
 class Session {
 public:
     // Blocks until we are in the world (SMSG_LOGIN_VERIFY_WORLD) or something fails: connect(), then
@@ -110,6 +109,10 @@ public:
 
     // The steps of login(), for tools. connect() stops at character select (options.character unused).
     static std::expected<std::unique_ptr<Session>, std::string> connect(const LoginOptions& options);
+    // A session at character select over `transport` (what Logon::connectTo builds from the world
+    // session, and what tests build from a fake one). `timeout` bounds the blocking steps below.
+    static std::unique_ptr<Session> overTransport(std::unique_ptr<Transport> transport,
+                                                  std::chrono::milliseconds timeout);
     // Character select only (before enterWorld).
     std::expected<std::vector<net::CharacterInfo>, std::string> characters();
     std::expected<void, std::string> createCharacter(const net::NewCharacter& character);
@@ -272,9 +275,8 @@ public:
     void setPacketObserver(PacketObserver observer) { m_observer = std::move(observer); }
 
 private:
-    friend class Logon; // creates a Session from a completed logon (logon.cpp)
-
-    explicit Session(std::chrono::milliseconds timeout) : m_timeout(timeout) {}
+    Session(std::unique_ptr<Transport> transport, std::chrono::milliseconds timeout)
+        : m_timeout(timeout), m_world(std::move(transport)) {}
     std::expected<net::WorldPacket, std::string> receiveUntil(std::uint32_t opcode,
                                                               std::vector<net::WorldPacket>* others = nullptr);
     void startReceiving();
@@ -333,7 +335,7 @@ private:
     void checkLifeState(std::uint32_t now);
 
     std::chrono::milliseconds m_timeout;
-    std::optional<net::WorldSession> m_world;
+    std::unique_ptr<Transport> m_world;
     net::CharacterInfo m_character;
     std::uint32_t m_mapId = 0;
     net::Vec3 m_loginPosition;

@@ -38,9 +38,7 @@ std::expected<std::unique_ptr<Session>, std::string> Logon::connectTo(std::size_
     auto world = net::WorldSession::connect(realm.address, m_auth.username(), m_auth.sessionKey(), worldOptions);
     if (!world) return std::unexpected(std::format("world: {}", world.error()));
 
-    std::unique_ptr<Session> s(new Session(o.timeout)); // private constructor
-    s->m_world.emplace(std::move(*world));
-    return s;
+    return Session::overTransport(worldTransport(std::move(*world)), o.timeout);
 }
 
 } // namespace ow::client
