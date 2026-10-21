@@ -515,3 +515,24 @@ TEST_CASE("net: |c only swallows the eight hex digits of a real colour code") {
     CHECK(stripChatCodes("|c12") == "|c12");
     CHECK(stripChatCodes("|c deadbeef") == "|c deadbeef");
 }
+
+TEST_CASE("net: SMSG_MESSAGECHAT, a whisper from another realm names its sender") {
+    // WhisperForeign (0x08) is the cross-realm whisper: unlike a same-realm one it names the
+    // sender with a sized string and then carries only the receiver guid
+    // (AzerothCore reads senderName + receiver guid for CHAT_MSG_WHISPER_FOREIGN).
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{std::to_underlying(ChatType::WhisperForeign)});
+    w.put(language::kUniversal);
+    w.put(kPlayer);
+    w.put(std::uint32_t{0});   // no flags
+    sized(w, "Goldshire Bob"); // the far-realm sender
+    w.put(kPlayer);            // the receiver guid, and no name after it
+    sized(w, "psst, over the realms");
+    w.put(std::uint8_t{0}); // chat tag
+    const auto parsed = parseChatMessage(std::move(w).data());
+    REQUIRE(parsed);
+    CHECK(parsed->type == ChatType::WhisperForeign);
+    CHECK(parsed->senderName == "Goldshire Bob");
+    CHECK(parsed->receiver == kPlayer);
+    CHECK(parsed->text == "psst, over the realms");
+}

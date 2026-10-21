@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <utility> // std::to_underlying
 
 using namespace ow;
 using namespace net;
@@ -258,4 +259,150 @@ TEST_CASE("move: a builder with a transport survives the round trip") {
     CHECK(parsed->movement.transport->time == 555);
     CHECK(parsed->movement.transport->seat == 2);
     CHECK_FALSE(parsed->movement.transport->time2.has_value());
+}
+
+TEST_CASE("move: buildSpeedChangeAck is packed guid, counter, movement info, new speed") {
+    // AzerothCore's HandleForceSpeedChangeOpcodes (CMSG_FORCE_RUN_SPEED_CHANGE_ACK and the other
+    // five) reads a packed guid, a uint32 counter, the full MovementInfo, then the new speed.
+    MovementInfo m;
+    m.time = 26;
+    m.position = Vec3{1.0f, 2.0f, 3.0f};
+    m.orientation = 1.5f;
+    const auto ack = buildSpeedChangeAck(0x1234, 5, m, 7.0f);
+    core::ByteWriter expected;
+    expected.bytes(std::vector<std::uint8_t>{0x03, 0x34, 0x12}); // packed guid
+    expected.put<std::uint32_t>(5);                              // counter
+    expected.put<std::uint32_t>(0);                              // flags
+    expected.put<std::uint16_t>(0);                              // flags2
+    expected.put<std::uint32_t>(26);                             // time
+    expected.put(1.0f).put(2.0f).put(3.0f);
+    expected.put(1.5f);             // orientation
+    expected.put<std::uint32_t>(0); // fallTime
+    expected.put(7.0f);             // the new speed
+    const auto exp = expected.data();
+    REQUIRE(ack.size() == exp.size());
+    for (std::size_t i = 0; i < exp.size(); ++i) {
+        CHECK_MESSAGE(ack[i] == exp[i], "byte " << i << ": ack " << int(ack[i]) << " != expected " << int(exp[i]));
+    }
+}
+
+namespace {
+
+// One Movement update block with only the Living flag: a plain MovementInfo whose flags say
+// SplineEnabled, the nine move speeds, then the spline itself (AzerothCore's MovementInfo
+// WriteSplineData: flags, the facing variant, the timers and modulo floats, effectStartTime, the
+// point count, the points, the mode, the final destination).
+void writeSplineBlock(core::ByteWriter& w, std::uint32_t splineFlags) {
+    w.put<std::uint32_t>(1); // one block
+    w.put<std::uint8_t>(std::to_underlying(UpdateType::Movement));
+    writePackedGuid(w, 0x1234);
+    w.put<std::uint16_t>(update_flag::Living);
+    w.put(movement_flag::SplineEnabled); // MovementInfo.flags, u32
+    w.put<std::uint16_t>(0);             // flags2
+    w.put<std::uint32_t>(26);            // time
+    w.put(1.0f).put(2.0f).put(3.0f);     // position
+    w.put(1.5f);                         // orientation
+    w.put<std::uint32_t>(0);             // fallTime
+    for (std::size_t i = 0; i < MoveSpeeds::kCount; ++i) w.put(0.0f);
+    w.put(splineFlags);
+    if (splineFlags & 0x00020000)
+        w.put(1.25f); // kFinalAngle: faces this angle
+    else if (splineFlags & 0x00010000)
+        w.put(std::uint64_t{0xF130'0001'2B00'0351}); // kFinalTarget
+    else if (splineFlags & 0x00008000)
+        w.put(4.0f).put(5.0f).put(6.0f); // kFinalPoint
+    w.put<std::uint32_t>(300).put<std::uint32_t>(1200).put<std::uint32_t>(7);
+    w.put(0.5f).put(2.0f).put(0.25f); // durationMod, durationModNext, verticalAcceleration
+    w.put<std::uint32_t>(100);        // effectStartTime
+    w.put<std::uint32_t>(3);          // three spline points
+    w.put(10.0f).put(11.0f).put(12.0f);
+    w.put(13.0f).put(14.0f).put(15.0f);
+    w.put(16.0f).put(17.0f).put(18.0f);
+    w.put<std::uint8_t>(3);             // the spline mode
+    w.put(19.0f).put(20.0f).put(21.0f); // the final destination
+}
+
+} // namespace
+
+TEST_CASE("move: a living update block with a spline keeps the spline") {
+    core::ByteWriter w;
+    writeSplineBlock(w, 0x00008000); // kFinalPoint
+    const auto parsed = parseUpdateObject(std::move(w).data());
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->size() == 1);
+    CHECK(parsed->at(0).type == UpdateType::Movement);
+    CHECK(parsed->at(0).guid == 0x1234);
+    REQUIRE(parsed->at(0).movement.has_value());
+    REQUIRE(parsed->at(0).movement->movement.has_value());
+    CHECK((parsed->at(0).movement->movement->flags & movement_flag::SplineEnabled) != 0);
+    const auto& s = *parsed->at(0).movement->spline;
+    CHECK(s.flags == 0x00008000);
+    CHECK(s.timePassed == 300);
+    CHECK(s.duration == 1200);
+    CHECK(s.id == 7);
+    CHECK(s.durationMod == doctest::Approx(0.5f));
+    CHECK(s.durationModNext == doctest::Approx(2.0f));
+    CHECK(s.verticalAcceleration == doctest::Approx(0.25f));
+    CHECK(s.effectStartTime == 100);
+    REQUIRE(s.points.size() == 3);
+    CHECK(s.points[0].x == doctest::Approx(10.0f));
+    CHECK(s.points[1].y == doctest::Approx(14.0f));
+    CHECK(s.points[2].z == doctest::Approx(18.0f));
+    CHECK(s.mode == 3);
+    CHECK(s.finalPoint.has_value());
+    CHECK(s.finalPoint->x == doctest::Approx(4.0f));
+    CHECK(s.finalPoint->y == doctest::Approx(5.0f));
+    CHECK(s.finalPoint->z == doctest::Approx(6.0f));
+    CHECK(s.finalDestination.x == doctest::Approx(19.0f));
+    CHECK(s.finalDestination.y == doctest::Approx(20.0f));
+    CHECK(s.finalDestination.z == doctest::Approx(21.0f));
+}
+
+TEST_CASE("move: the spline flag decides which facing it carries") {
+    // 0x00008000 final point, 0x00010000 final target guid, 0x00020000 final angle: exactly one
+    // facing field is read, the flags byte enrolled which.
+    const struct {
+        std::uint32_t flags;
+        float angle;
+        std::uint64_t target;
+        Vec3 point;
+    } cases[] = {
+        {0x00008000, 0.0f, 0, Vec3{4.0f, 5.0f, 6.0f}},
+        {0x00010000, 0.0f, 0xF130'0001'2B00'0351, Vec3{}},
+        {0x00020000, 1.25f, 0, Vec3{}},
+    };
+    for (const auto& c : cases) {
+        core::ByteWriter w;
+        writeSplineBlock(w, c.flags);
+        const auto parsed = parseUpdateObject(std::move(w).data());
+        REQUIRE(parsed.has_value());
+        const auto& s = *parsed->at(0).movement->spline;
+        CHECK(s.flags == c.flags);
+        if (c.flags & 0x00020000) {
+            REQUIRE(s.finalAngle.has_value());
+            CHECK(s.finalAngle.value() == doctest::Approx(c.angle));
+        }
+        if (c.flags & 0x00010000) {
+            REQUIRE(s.finalTarget.has_value());
+            CHECK(s.finalTarget.value() == c.target);
+        }
+        if (c.flags & 0x00008000) {
+            REQUIRE(s.finalPoint.has_value());
+            CHECK(s.finalPoint->x == doctest::Approx(c.point.x));
+        }
+    }
+}
+
+TEST_CASE("move: a spline claiming more points than the packet has is refused") {
+    // The point count sits before the points; claim 40 of them where the payload ends after the
+    // three written ones, and readSpline poisons the reader instead of looping.
+    core::ByteWriter w;
+    writeSplineBlock(w, 0x00008000);
+    std::vector<std::uint8_t> payload = std::move(w).data();
+    // Walk back over the tail we wrote: 3 points (36), mode (1), the final destination (12).
+    const std::size_t countAt = payload.size() - 36 - 1 - 12 - 4;
+    CHECK(payload[countAt] == 3); // the point count, exactly where we expect it
+    payload[countAt] = 40;        // 40 points * 12 bytes is far beyond what is left
+    const auto parsed = parseUpdateObject(payload);
+    CHECK_FALSE(parsed.has_value());
 }

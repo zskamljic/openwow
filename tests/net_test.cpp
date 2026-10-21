@@ -193,3 +193,107 @@ TEST_CASE("net: name and creature query responses") {
     CHECK(buildCreatureQuery(299, 0x0102).size() == 12);
     CHECK(buildSetSelection(0).size() == 8);
 }
+
+namespace {
+
+// One record of SMSG_CHAR_ENUM, as AzerothCore's WorldSession::BuildPlayerInfo/Player::BuildEnumData
+// writes it: guid, name, race, class, gender and the five looks, level, zone, map, the position,
+// guild, the two flag words, firstLogin, the pet, then all 23 equipment slots.
+ow::core::ByteWriter charEnumRecord(std::uint64_t guid, std::string_view name) {
+    ow::core::ByteWriter w;
+    w.put(guid);
+    w.cstring(name);
+    w.put<std::uint8_t>(1);                         // human
+    w.put<std::uint8_t>(3);                         // warrior
+    w.put<std::uint8_t>(0);                         // male
+    w.put<std::uint8_t>(3);                         // skin
+    w.put<std::uint8_t>(5);                         // face
+    w.put<std::uint8_t>(6);                         // hair style
+    w.put<std::uint8_t>(7);                         // hair colour
+    w.put<std::uint8_t>(8);                         // facial hair
+    w.put<std::uint8_t>(60);                        // level
+    w.put<std::uint32_t>(12).put<std::uint32_t>(0); // zone Elwynn, map Azeroth
+    w.put(-8913.4f).put(-133.6f).put(81.75f);
+    w.put<std::uint32_t>(0);                                                // no guild
+    w.put<std::uint32_t>(0x00000100);                                       // flags
+    w.put<std::uint32_t>(0);                                                // customize flags
+    w.put<std::uint8_t>(1);                                                 // first login
+    w.put<std::uint32_t>(3897).put<std::uint32_t>(9).put<std::uint32_t>(4); // the pet
+    for (std::uint8_t slot = 0; slot < 23; ++slot) {
+        w.put<std::uint32_t>(1000 + slot).put<std::uint8_t>(slot).put<std::uint32_t>(2000 + slot);
+    }
+    return w;
+}
+
+// SMSG_CHAR_ENUM: the count byte first, then that many records.
+std::vector<std::uint8_t> charEnumPayload(std::size_t records) {
+    ow::core::ByteWriter w;
+    w.put(static_cast<std::uint8_t>(records));
+    for (std::size_t i = 0; i < records; ++i)
+        w.bytes(std::move(charEnumRecord(0x2A + i, i ? "Owtwo" : "Owshield")).data());
+    return std::move(w).data();
+}
+
+} // namespace
+
+TEST_CASE("net: SMSG_CHAR_ENUM, two characters with all their equipment") {
+    const auto parsed = parseCharEnum(charEnumPayload(2));
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->size() == 2);
+    const auto& c = parsed->at(0);
+    CHECK(c.guid == 0x2A);
+    CHECK(c.name == "Owshield");
+    CHECK(c.race == 1);
+    CHECK(c.cls == 3);
+    CHECK(c.gender == 0);
+    CHECK(c.skin == 3);
+    CHECK(c.face == 5);
+    CHECK(c.hairStyle == 6);
+    CHECK(c.hairColor == 7);
+    CHECK(c.facialHair == 8);
+    CHECK(c.level == 60);
+    CHECK(c.zone == 12);
+    CHECK(c.map == 0);
+    CHECK(c.x == doctest::Approx(-8913.4f));
+    CHECK(c.y == doctest::Approx(-133.6f));
+    CHECK(c.z == doctest::Approx(81.75f));
+    CHECK(c.guildId == 0);
+    CHECK(c.flags == 0x00000100);
+    CHECK(c.customizeFlags == 0);
+    CHECK(c.firstLogin);
+    CHECK(c.petDisplayId == 3897);
+    CHECK(c.petLevel == 9);
+    CHECK(c.petFamily == 4);
+    REQUIRE(c.equipment.size() == 23);
+    CHECK(c.equipment[0].displayId == 1000);
+    CHECK(c.equipment[0].inventoryType == 0);
+    CHECK(c.equipment[0].enchantAuraId == 2000);
+    CHECK(c.equipment[22].displayId == 1022);
+    CHECK(c.equipment[22].inventoryType == 22);
+    CHECK(c.equipment[22].enchantAuraId == 2022);
+    const auto& other = parsed->at(1);
+    CHECK(other.guid == 0x2B);
+    CHECK(other.name == "Owtwo");
+}
+
+TEST_CASE("net: SMSG_CHAR_ENUM edges: no characters, a truncated record, trailing bytes") {
+    auto parsed = parseCharEnum(charEnumPayload(0));
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->empty());
+
+    auto full = charEnumPayload(2);
+    // Every truncation of the whole payload is refused (the reader runs out; dereferencing a
+    // disengaged optional is not acceptable, see T-0132).
+    for (std::size_t n = 0; n < full.size(); ++n) {
+        CHECK_MESSAGE(!parseCharEnum(std::span<const std::uint8_t>(full.data(), n)).has_value(),
+                      "accepted a truncated SMSG_CHAR_ENUM at ", n, " bytes");
+    }
+    full.push_back(0xAA);
+    CHECK_FALSE(parseCharEnum(full).has_value());
+}
+
+TEST_CASE("net: CMSG_NAME_QUERY is exactly the guid, as the server reads it (not packed)") {
+    // AzerothCore's HandleNameQueryOpcode reads a plain uint64; our owbot writes the same.
+    CHECK(buildNameQuery(0x0048) == std::vector<std::uint8_t>{0x48, 0, 0, 0, 0, 0, 0, 0});
+    CHECK(buildNameQuery(0x00000000000003EB) == std::vector<std::uint8_t>{0xEB, 0x03, 0, 0, 0, 0, 0, 0});
+}
