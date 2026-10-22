@@ -13,34 +13,24 @@
 # and variables, camelBack namespaces, and the hungarian prefixes the project uses are enforced:
 # members `m_`, globals `g_`, constants `k` (per the user, 2026-10-22).
 #
-# Disabled checks and why:
+# Disabled checks and why (the user turned eight more back on on 2026-10-22, T-0213: braces
+# around statements, implicit bool conversion, trailing commas, isolated declarations, return with a
+# void value, const params in declarations, redundant access specifiers and nodiscard):
 #   abseil-*, android-*, altera-*, boost-*, darwin-*, fuchsia-*, google-*, linuxkernel-*, llvm-*,
 #     llvmlibc-*, mpi-*, objc-*, openmp-*, zircon-*
 #     - other codebases' conventions; docs/STYLE.md is ours.
 #   hicpp-* - one-to-one with cppcoreguidelines-* and bugprone-*; keeping both would double every
 #     finding instead of adding one.
 #   modernize-use-trailing-return-type - the house style is a leading return type.
-#   modernize-use-nodiscard - std::expected already makes a discarded result visible.
-#   readability-braces-around-statements - one-line bodies without braces are the house style.
-#   readability-implicit-bool-conversion - `if (ptr)` and `flag and !other` read fine as written.
 #   readability-identifier-length - `i`, `j`, `x`, `at` are this codebase's short names.
 #   readability-uppercase-literal-suffix - lowercase suffixes (0xFFu, 1e6f) everywhere.
 #   readability-named-parameter - a signature overridden for its ABI keeps the unused parameter
 #     unnamed; naming it tells no lie.
-#   readability-avoid-const-params-in-decls - const value parameters in declarations are harmless.
-#   readability-redundant-access-specifiers - a second `private:` before a later member group is
-#     deliberate, so the header reads top-down.
 #   readability-math-missing-parentheses - `a * b + c` is idiomatic C++; parens on every term
 #     obscure the formula rather than clarify it.
 #   readability-magic-numbers / cppcoreguidelines-avoid-magic-numbers - opcodes, struct offsets,
 #     animation ids and packed flags ARE the payload of a reimplementation; they stay as literals
 #     next to the documented original they mirror.
-#   readability-trailing-comma - one-per-line initializer lists end with a trailing comma by house
-#     style (appending a row leaves the previous lines untouched).
-#   readability-avoid-return-with-void-value - `if (!x) return parseError(...)` delegation is the
-#     house idiom for early exits in void functions (errors travel as std::expected).
-#   readability-isolate-declaration - closely related siblings share a line by house style
-#     (`const float c = cos(a), s = sin(a);`, RE mirror groups, `tr = tl + 1` chains).
 #   bugprone-signed-bitwise - the reverse-engineered packed-field code does deliberate arithmetic
 #     shifts on signed ints (e.g. sign-extension of 11/11/10-bit movement offsets, unpackOffset).
 #   bugprone-easily-swappable-parameters - an upstream prototype ("will not be hardened") that
@@ -80,20 +70,12 @@ Checks: >
   -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -cppcoreguidelines-pro-bounds-constant-array-index,
   -cppcoreguidelines-pro-type-union-access,
-  -modernize-use-nodiscard,
   -modernize-use-trailing-return-type,
   -misc-include-cleaner,
-  -readability-avoid-const-params-in-decls,
-  -readability-avoid-return-with-void-value,
-  -readability-braces-around-statements,
-  -readability-implicit-bool-conversion,
   -readability-identifier-length,
-  -readability-isolate-declaration,
   -readability-magic-numbers,
   -readability-math-missing-parentheses,
   -readability-named-parameter,
-  -readability-redundant-access-specifiers,
-  -readability-trailing-comma,
   -readability-uppercase-literal-suffix,
   -bugprone-easily-swappable-parameters,
   -bugprone-signed-bitwise,

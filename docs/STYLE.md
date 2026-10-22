@@ -9,6 +9,9 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
   (value/data structs keep prefix-less members: RE layout fields and renderer state carriers are named
   after their data), 4-space indent, 120 columns. Formatting is `.clang-format` (C++ only, never
   CMakeLists.txt); the naming is enforced by clang-tidy's `readability-identifier-naming` (`.clang-tidy`).
+- Every `if`/`else`/`for`/`while` body takes braces, even one line; conditions are explicit (`ptr != nullptr`,
+  `count != 0`, not `if (ptr)`); one declaration per statement; `[[nodiscard]]` on functions whose result
+  must not be ignored. clang-tidy enforces these on changed lines (T-0213).
 - **Ownership:** `std::unique_ptr` by default, `std::shared_ptr` only for real shared ownership, no naked
   `new`/`delete`, no `malloc`. Wrap C handles (StormLib, Vulkan/VMA, SDL, OpenSSL, Win32) in RAII types.
   Raw pointers and references only as non-owning observers.
