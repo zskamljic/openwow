@@ -91,7 +91,7 @@ struct LiquidRenderer::Vertex {
     float depth; // MH2O depth byte / MLIQ data byte 0 (0..255)
 };
 
-namespace {
+namespace detail {
 
 // Water texture coordinates from a position in yards: `perYard` repeats per yard, then LiquidType's
 // texture rotation and scale.
@@ -103,7 +103,7 @@ glm::vec2 waterUv(glm::vec2 yards, const LiquidTypes::Type& type, float perYard)
            scale;
 }
 
-} // namespace
+} // namespace detail
 
 struct LiquidRenderer::Mesh {
     struct Draw {
@@ -218,7 +218,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                     // tile). One repeat per kCellsPerRepeat cells matches the original's ripple size by eye.
                     glm::vec2 uv = i < l->uvs.size() // magma/slime carry their own flow coordinates
                                        ? glm::vec2(l->uvs[i][0], l->uvs[i][1]) / 256.0f
-                                       : waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
+                                       : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
                     v.uv[0] = uv.x;
                     v.uv[1] = uv.y;
                     v.depth = i < l->depths.size() ? static_cast<float>(l->depths[i]) : 0.0f;
@@ -274,7 +274,7 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
             const glm::vec3 model(liquid.corner[0] + offset.x, liquid.corner[1] + offset.y, liquid.heights[i]);
             const glm::vec3 p = rotation * model;
             const glm::vec2 uv =
-                flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : waterUv(offset, type, kWmoUvPerYard);
+                flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : detail::waterUv(offset, type, kWmoUvPerYard);
             vertices.push_back({{p.x, p.y, p.z}, {uv.x, uv.y}, static_cast<float>(liquid.data[i][0])});
         }
     }

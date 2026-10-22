@@ -3,7 +3,9 @@
 #include "ow/formats/adt.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/m2.hpp" // detail::passOf
 #include "ow/world/m2_animation.hpp"
+#include "ow/world/model_prep.hpp" // skinVertices
 
 #include <doctest/doctest.h>
 
@@ -305,4 +307,58 @@ TEST_CASE("m2: every spell model's ribbons are in range" * doctest::skip(!ow::te
     }
     CHECK(ribbons > 100);
     CHECK(bad == 0);
+}
+
+TEST_CASE("m2: a material's blend mode picks the pipeline pass") {
+    using ow::world::detail::passOf;
+    CHECK(passOf(0) == 0); // opaque
+    CHECK(passOf(1) == 0); // alpha key
+    CHECK(passOf(3) == 2); // additive
+    CHECK(passOf(4) == 2); // the other additive mode
+    CHECK(passOf(2) == 1); // alpha
+    CHECK(passOf(5) == 1); // mod, approximated as alpha
+    CHECK(passOf(6) == 1); // mod2x, approximated as alpha
+}
+
+TEST_CASE("m2: skin vertices in the skin's order, bones outside the skeleton dropped") {
+    ow::formats::M2Model m2;
+    m2.bones.resize(2);
+    m2.vertices.resize(2);
+    m2.vertices[0] = {.position = {0.0f, 1.0f, 2.0f},
+                      .boneWeights = {128, 127, 1, 0},
+                      .boneIndices = {0, 1, 2, 0}, // index 2 is past the two bones
+                      .normal = {0.0f, 1.0f, 0.0f},
+                      .uv0 = {0.25f, 0.5f}};
+    m2.vertices[1] = {.position = {3.0f, 4.0f, 5.0f},
+                      .boneWeights = {255, 0, 0, 0},
+                      .boneIndices = {1, 0, 0, 0},
+                      .normal = {0.0f, 0.0f, 1.0f},
+                      .uv0 = {1.0f, 0.0f}};
+    ow::formats::M2Skin skin;
+    skin.vertices = {1, 0}; // the skin's order is the model's backwards
+
+    const auto out = ow::world::skinVertices(m2, skin);
+    REQUIRE(out.has_value());
+    REQUIRE(out->size() == 2);
+    const auto& first = (*out)[0]; // the model's vertex 1
+    CHECK(first.pos[0] == 3.0f);
+    CHECK(first.pos[1] == 4.0f);
+    CHECK(first.pos[2] == 5.0f);
+    CHECK(first.normal[2] == 1.0f);
+    CHECK(first.uv[0] == 1.0f);
+    CHECK(first.uv[1] == 0.0f);
+    CHECK(first.bones[0] == 1);
+    CHECK(first.weights[0] == 255);
+    const auto& second = (*out)[1]; // the model's vertex 0, its out-of-range bone dropped
+    CHECK(second.bones[0] == 0);
+    CHECK(second.bones[1] == 1);
+    CHECK(second.bones[2] == 0);
+    CHECK(second.weights[0] == 128);
+    CHECK(second.weights[1] == 127);
+    CHECK(second.weights[2] == 0);
+    CHECK(second.pos[0] == 0.0f);
+
+    // A skin index past the model's vertices is an error, not a crash.
+    skin.vertices = {0, 5};
+    CHECK_FALSE(ow::world::skinVertices(m2, skin));
 }

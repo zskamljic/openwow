@@ -30,6 +30,22 @@ std::pair<std::size_t, bool> loadStandSequence(formats::M2Model& m2, std::span<c
     return {sequence, true};
 }
 
+std::vector<WmoVertex> groupVertices(const formats::WmoGroup& group) {
+    std::vector<WmoVertex> vertices(group.positions.size());
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        auto& v = vertices[i];
+        std::copy_n(group.positions[i].data(), 3, v.pos);
+        if (i < group.normals.size()) std::copy_n(group.normals[i].data(), 3, v.normal);
+        if (i < group.uvs.size()) std::copy_n(group.uvs[i].data(), 2, v.uv);
+        v.color = i < group.colors.size() ? group.colors[i] : 0xFFFFFFFFu;
+    }
+    return vertices;
+}
+
+} // namespace
+
+std::string m2Key(std::string_view path) { return core::toLowerAscii(formats::m2Path(path)); }
+
 // Vertices in skin order, so skin indices can be used directly. Bone references past the
 // skeleton are dropped. nullopt when the skin points past the model's vertices.
 std::optional<std::vector<M2Vertex>> skinVertices(const formats::M2Model& m2, const formats::M2Skin& skin) {
@@ -53,22 +69,6 @@ std::optional<std::vector<M2Vertex>> skinVertices(const formats::M2Model& m2, co
     }
     return vertices;
 }
-
-std::vector<WmoVertex> groupVertices(const formats::WmoGroup& group) {
-    std::vector<WmoVertex> vertices(group.positions.size());
-    for (std::size_t i = 0; i < vertices.size(); ++i) {
-        auto& v = vertices[i];
-        std::copy_n(group.positions[i].data(), 3, v.pos);
-        if (i < group.normals.size()) std::copy_n(group.normals[i].data(), 3, v.normal);
-        if (i < group.uvs.size()) std::copy_n(group.uvs[i].data(), 2, v.uv);
-        v.color = i < group.colors.size() ? group.colors[i] : 0xFFFFFFFFu;
-    }
-    return vertices;
-}
-
-} // namespace
-
-std::string m2Key(std::string_view path) { return core::toLowerAscii(formats::m2Path(path)); }
 
 std::expected<PreparedM2, std::string> prepareM2(const vfs::FileSystem& fs, std::string_view path) {
     PreparedM2 out;

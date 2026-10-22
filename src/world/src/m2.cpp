@@ -47,6 +47,10 @@ constexpr std::uint32_t kMaxBoneMatrices = 32768;
 constexpr std::int32_t kGhostFlag = 0x1000;
 // The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
 
+} // namespace
+
+namespace detail {
+
 // Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
 int passOf(std::uint16_t blendMode) {
     switch (blendMode) {
@@ -58,7 +62,7 @@ int passOf(std::uint16_t blendMode) {
     }
 }
 
-} // namespace
+} // namespace detail
 
 struct M2Renderer::Model {
     struct Batch {
@@ -311,7 +315,7 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
             b.materialIndex < m2.materials.size() ? m2.materials[b.materialIndex] : formats::M2Material{};
         batch.blendMode = material.blendMode;
         batch.flags = material.flags;
-        batch.pass = passOf(material.blendMode);
+        batch.pass = detail::passOf(material.blendMode);
         batch.texture = static_cast<int>(TextureCache::kFallbackSlot);
         batch.section = section.id;
         if (const int texIndex = lookupIndex(m2.textureLookup, b.textureComboIndex, m2.textures.size());

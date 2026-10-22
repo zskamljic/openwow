@@ -77,6 +77,15 @@ float liquidDepthCoord(std::uint32_t table, std::uint8_t depth);
 // orig: proceduralRiverDepthTex / proceduralOceanDepthTex fill @ 0x8A2BF0 (docs/re/liquids.md)
 glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, bool ocean);
 
+// Pure helpers of the liquid renderer, which the tests call without a GPU (T-0175).
+namespace detail {
+
+// Water texture coordinates from a position in yards: `perYard` repeats per yard, then LiquidType's
+// texture rotation and scale.
+glm::vec2 waterUv(glm::vec2 yards, const LiquidTypes::Type& type, float perYard);
+
+} // namespace detail
+
 class LiquidRenderer {
 public:
     // LiquidType.dbc as loaded; read-only, so the streaming thread may read it too.

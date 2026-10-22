@@ -134,6 +134,10 @@ public:
     // `image` stretched over `r`, its colours multiplied by `tint`. Nothing for ImageId 0.
     void image(Rect r, ImageId image, glm::vec4 tint = {1.0f, 1.0f, 1.0f, 1.0f});
 
+    // A colour packed for the vertex buffer's R8G8B8A8 attribute: each channel rounded, clamped to a
+    // byte and stored r lowest. Static, so the tests can pin it (T-0175).
+    static std::uint32_t pack(glm::vec4 color);
+
     Draw2d(const Draw2d&) = delete;
     Draw2d& operator=(const Draw2d&) = delete;
 
@@ -159,7 +163,6 @@ private:
         vk::raii::DescriptorSet set{nullptr};
     };
 
-    static std::uint32_t pack(glm::vec4 color);
     // Starts a new batch when the next quads sample another texture than the last ones.
     void use(ImageId image);
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);

@@ -5,6 +5,7 @@
 // with a slot number from push constants. Set layout: binding 0 = sampler2D textures[kSlots]
 // (partially bound, update-after-bind, so new textures can be added while frames are in flight).
 
+#include "ow/formats/blp.hpp"
 #include "ow/formats/image.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/residency.hpp"
@@ -32,6 +33,14 @@ class ResidentKeys;
 // Path of the specular sibling of a texture: "X.blp" -> "X_s.blp" (the extension is matched
 // case-insensitively, as MPQ paths are too; a path without ".blp" gets "_s.blp" appended).
 std::string specularPath(std::string_view path);
+
+// Pure helpers of the texture loader, which the tests call without a GPU (T-0175).
+namespace detail {
+
+// BC format for a DXT-encoded BLP, or Undefined if it must be decoded on the CPU.
+vk::Format bcFormat(const formats::BlpFile& blp);
+
+} // namespace detail
 
 // A BLP's mip levels as the GPU takes them: DXT ones as BC blocks, the others decoded to RGBA8. CPU only,
 // so the streaming thread can decode a tile's textures (T-0202).

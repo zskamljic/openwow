@@ -53,6 +53,14 @@ using UnitId = std::uint32_t;
 // Owner key of the doodads placed by a WMO (MODF uniqueId); ADT doodads use their MDDF uniqueId.
 constexpr std::uint64_t wmoDoodadOwner(std::uint32_t wmoUniqueId) { return (std::uint64_t{1} << 32) | wmoUniqueId; }
 
+// Pure helpers of the renderers, which the tests call without a GPU (T-0175).
+namespace detail {
+
+// Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
+int passOf(std::uint16_t blendMode);
+
+} // namespace detail
+
 class M2Renderer {
 public:
     // The per-frame bone buffers allocate GPU memory and can fail, so the renderer has a factory and

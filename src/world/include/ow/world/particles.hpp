@@ -36,6 +36,15 @@ struct EmitterParams {
 EmitterParams sampleEmitter(const formats::M2ParticleEmitter& emitter, const AnimTime& t,
                             std::span<const std::uint32_t> globalLoops);
 
+// Pure helpers of the particle renderer, which the tests call without a GPU (T-0175).
+namespace detail {
+
+// A particle colour as a u32: each channel rounded and clamped to a byte, r lowest. The shader
+// reads the per-instance attribute as the same R32G32B32A32Uint value.
+std::uint32_t packColor(const glm::vec4& c);
+
+} // namespace detail
+
 struct Particle {
     glm::vec3 position{0.0f}, velocity{0.0f}; // in the emitter's particle space (see ParticleEmitterState)
     float age = 0, life = 1;                  // seconds

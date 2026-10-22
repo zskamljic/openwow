@@ -13,7 +13,9 @@
 #include <format>
 
 namespace ow::world {
-namespace {
+namespace {} // namespace
+
+namespace detail {
 
 // BC format for a DXT-encoded BLP, or Undefined if it must be decoded on the CPU.
 vk::Format bcFormat(const formats::BlpFile& blp) {
@@ -26,7 +28,7 @@ vk::Format bcFormat(const formats::BlpFile& blp) {
     }
 }
 
-} // namespace
+} // namespace detail
 
 std::string specularPath(std::string_view path) {
     constexpr std::string_view kExtension = ".blp";
@@ -134,7 +136,7 @@ std::expected<DecodedTexture, std::string> decodeBlp(const vfs::FileSystem& fs, 
     auto blp = formats::BlpFile::parse(*bytes);
     if (!blp) return std::unexpected(std::string(formats::describe(blp.error())));
     const auto levels = static_cast<std::uint32_t>(blp->levelCount());
-    DecodedTexture out{bcFormat(*blp), blp->width(), blp->height(), {}, {}};
+    DecodedTexture out{detail::bcFormat(*blp), blp->width(), blp->height(), {}, {}};
     if (out.format != vk::Format::eUndefined) {
         for (std::uint32_t l = 0; l < levels; ++l) {
             auto mip = blp->mipData(l);

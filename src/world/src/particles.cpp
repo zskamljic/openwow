@@ -67,13 +67,6 @@ template <typename T> T sampleCurve(const formats::M2LifeCurve<T>& c, float t, T
     }
 }
 
-std::uint32_t packColor(const glm::vec4& c) {
-    const auto byte = [](float v) {
-        return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
-    };
-    return byte(c.r) | byte(c.g) << 8 | byte(c.b) << 16 | byte(c.a) << 24;
-}
-
 // The client's 128-entry twinkle table (0x00DCE690) is random; any fixed random table behaves alike.
 float twinkleTable(std::uint32_t index) {
     ParticleEmitterState::Random r{0x9E3779B9u ^ (index * 0x85EBCA6Bu)};
@@ -81,6 +74,17 @@ float twinkleTable(std::uint32_t index) {
 }
 
 } // namespace
+
+namespace detail {
+
+std::uint32_t packColor(const glm::vec4& c) {
+    const auto byte = [](float v) {
+        return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+    };
+    return byte(c.r) | byte(c.g) << 8 | byte(c.b) << 16 | byte(c.a) << 24;
+}
+
+} // namespace detail
 
 std::uint32_t ParticleEmitterState::Random::next() {
     state ^= state << 13;
@@ -375,7 +379,7 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
         const auto look = particleLook(e, *p, em.modelScale);
         if (!look.visible || look.color.a <= 0.0f) continue;
         const glm::vec3 centre = toCamera(p->position);
-        const std::uint32_t color = packColor(look.color);
+        const std::uint32_t color = detail::packColor(look.color);
         const auto emit = [&](const std::array<glm::vec3, 4>& corners, std::uint16_t cell) {
             if (m_quadCount >= kMaxQuads) return;
             static constexpr std::array<glm::vec2, 4> kUv{glm::vec2(0, 1), glm::vec2(1, 1), glm::vec2(1, 0),

@@ -31,6 +31,7 @@ add_executable(ow_tests
     death_test.cpp
     mirror_timer_test.cpp
     detail_test.cpp
+    draw2d_test.cpp
     equipment_test.cpp
     file_test.cpp
     formats_overread_test.cpp

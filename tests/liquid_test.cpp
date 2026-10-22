@@ -6,6 +6,10 @@
 
 #include <doctest/doctest.h>
 
+#include <glm/glm.hpp>
+
+#include <numbers>
+
 using namespace ow::world;
 
 TEST_CASE("liquid: depth tables match the client's (0x79E3C0)") {
@@ -49,4 +53,31 @@ TEST_CASE("liquid: LiquidType ramps and depth tables from the real client" * doc
     CHECK(types->find(13).depthTable == 1u);
     CHECK(types->find(14).ramp == LiquidTypes::Ramp::Ocean); // WMO Ocean
     CHECK(types->find(3).ramp == LiquidTypes::Ramp::None);   // Magma
+}
+
+TEST_CASE("liquid: water texture coordinates repeat per yard, then rotate and scale") {
+    LiquidTypes::Type plain; // no rotation, scale 1
+    const auto uv = detail::waterUv({2.0f, 3.0f}, plain, 0.25f);
+    CHECK(uv.x == doctest::Approx(0.5f));
+    CHECK(uv.y == doctest::Approx(0.75f));
+
+    // A textureScale of 0 is a not-yet-set field: treated as 1.
+    LiquidTypes::Type unsetScale;
+    unsetScale.textureScale = 0.0f;
+    CHECK(detail::waterUv({2.0f, 3.0f}, unsetScale, 0.25f) == glm::vec2(0.5f, 0.75f));
+    LiquidTypes::Type doubled;
+    doubled.textureScale = 2.0f;
+    CHECK(detail::waterUv({2.0f, 3.0f}, doubled, 0.25f) == glm::vec2(0.25f, 0.375f));
+
+    // A 90-degree rotation turns the un-scaled coordinates a quarter turn.
+    LiquidTypes::Type quarter;
+    quarter.textureRotation = 90.0f;
+    const auto turned = detail::waterUv({1.0f, 0.0f}, quarter, 1.0f);
+    CHECK(turned.x == doctest::Approx(0.0f));
+    CHECK(turned.y == doctest::Approx(1.0f));
+    LiquidTypes::Type square; // (sqrt(2)/2, sqrt(2)/2) at 45 degrees, normalized scale 1
+    square.textureRotation = 45.0f;
+    const auto slanted = detail::waterUv({1.0f, 0.0f}, square, 1.0f);
+    CHECK(slanted.x == doctest::Approx(std::numbers::sqrt2_v<float> / 2).epsilon(1e-3));
+    CHECK(slanted.y == doctest::Approx(std::numbers::sqrt2_v<float> / 2).epsilon(1e-3));
 }

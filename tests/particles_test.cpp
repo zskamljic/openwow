@@ -138,3 +138,11 @@ TEST_CASE("particles: file flag 0x20 scales the size with the model") {
     e.flags |= 0x20;
     CHECK(particleLook(e, p, 1.5f).size.x == doctest::Approx(3.0f));
 }
+
+TEST_CASE("particles: a particle colour packs as bytes, red lowest, channels clamped to 0..1") {
+    CHECK(detail::packColor({1.0f, 1.0f, 1.0f, 1.0f}) == 0xFFFFFFFFu);
+    CHECK(detail::packColor({0.0f, 0.0f, 0.0f, 0.0f}) == 0u);
+    CHECK(detail::packColor({1.0f, 0.0f, 0.0f, 0.5f}) == 0x800000FFu); // 0.5 rounds to 128
+    CHECK(detail::packColor({0.25f, 0.75f, 0.5f, 0.0f}) == 0x0080BF40u);
+    CHECK(detail::packColor({-1.0f, 2.0f, 0.5f, 1.0f}) == 0xFF80FF00u); // out of range clamps: r 0, g 255
+}

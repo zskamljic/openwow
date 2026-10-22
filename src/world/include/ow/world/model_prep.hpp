@@ -46,6 +46,11 @@ static_assert(sizeof(WmoVertex) == 36);
 // The cache key of an M2: its .m2 path (an .mdx/.mdl name mapped), lower-cased.
 std::string m2Key(std::string_view path);
 
+// The M2's vertices in the skin's order (skin vertex indices index it directly), as the GPU layout.
+// Bone references past the skeleton are dropped (bone 0, weight 0). nullopt when the skin points
+// past the model's vertices.
+std::optional<std::vector<M2Vertex>> skinVertices(const formats::M2Model& m2, const formats::M2Skin& skin);
+
 struct PreparedM2 {
     std::string key;
     formats::M2Model m2;            // with the Stand sequence's keys loaded when they live in an .anim file

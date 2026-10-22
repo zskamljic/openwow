@@ -68,7 +68,40 @@ Placement turned(const glm::dvec3& position, float degrees) {
     return {position, glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(degrees), glm::vec3(0, 0, 1)))};
 }
 
+// The rotation entries are sines and cosines of degrees, so the basis-vector checks compare
+// with a length tolerance rather than exactly.
+bool close(const glm::vec3& a, const glm::vec3& b, float tol = 1e-4f) { return glm::length(a - b) < tol; }
+
 } // namespace
+
+TEST_CASE("scene collision: an ADT placement converts to the world's corner-origin convention") {
+    // Placement space has the map corner at its origin with x/z south/east-ish; our world is
+    // centred on the middle of the map: position (x, y = up, z) lands at
+    // (32 tiles - z, 32 tiles - x, y). With no rotation the model's x and z point the other way
+    // around, which is what the 180 in the composition accounts for.
+    const float A = 32.0f * ow::formats::kTileSize;
+    const auto still = placementToWorld({100.0f, 4.0f, 200.0f}, {0.0f, 0.0f, 0.0f});
+    CHECK(still.position.x == doctest::Approx(A - 200.0));
+    CHECK(still.position.y == doctest::Approx(A - 100.0));
+    CHECK(still.position.z == doctest::Approx(4.0));
+    CHECK(close(still.rotation * glm::vec3(1, 0, 0), glm::vec3(-1, 0, 0)));
+    CHECK(close(still.rotation * glm::vec3(0, 1, 0), glm::vec3(0, -1, 0)));
+    CHECK(close(still.rotation * glm::vec3(0, 0, 1), glm::vec3(0, 0, 1)));
+
+    // rotDeg = (90, 0, 0): Rz(180) * Ry(90). Applied by hand from the same convention:
+    // x_hat -> Ry90 -> -z_hat -> Rz180 -> -z_hat; y_hat -> -y_hat; z_hat -> -x_hat.
+    const auto aboutX = placementToWorld({}, {90.0f, 0.0f, 0.0f});
+    CHECK(close(aboutX.rotation * glm::vec3(1, 0, 0), glm::vec3(0, 0, -1)));
+    CHECK(close(aboutX.rotation * glm::vec3(0, 1, 0), glm::vec3(0, -1, 0)));
+    CHECK(close(aboutX.rotation * glm::vec3(0, 0, 1), glm::vec3(-1, 0, 0)));
+
+    // rotDeg = (0, 0, 90): only Rx(90) turns, then the ever-present Rz(180):
+    // x_hat -> x_hat -> -x_hat; y_hat -> z_hat -> z_hat; z_hat -> -y_hat -> y_hat.
+    const auto aboutZ = placementToWorld({}, {0.0f, 0.0f, 90.0f});
+    CHECK(close(aboutZ.rotation * glm::vec3(1, 0, 0), glm::vec3(-1, 0, 0)));
+    CHECK(close(aboutZ.rotation * glm::vec3(0, 1, 0), glm::vec3(0, 0, 1)));
+    CHECK(close(aboutZ.rotation * glm::vec3(0, 0, 1), glm::vec3(0, 1, 0)));
+}
 
 TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and placed" *
           doctest::skip(!ow::test::clientDir())) {

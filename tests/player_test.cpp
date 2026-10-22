@@ -746,3 +746,27 @@ TEST_CASE("player: wading is slower, and still stops at walls (T-0155)") {
     CHECK(wet.position().x < 3.0 - wet.shape().radius + 0.05);
     CHECK(wet.position().x > 2.0);
 }
+
+TEST_CASE("player: teleport puts us there standing, with no momentum") {
+    PlayerController p{{100, 200, 300}, 1.0f};
+    p.followServerPath({2, 3, 40}, 0.5f); // a flight path or charge carries us first
+    p.endServerPath();                    // its end leaves us falling
+    REQUIRE(p.airborne());
+    REQUIRE(p.moveState().airborne);
+
+    p.teleport({10, 20, 30}, 2.5f);
+    CHECK(p.position() == glm::dvec3{10, 20, 30});
+    CHECK(p.orientation() == 2.5f);
+    CHECK_FALSE(p.airborne());
+    // The movement state is the desktop's: not falling, not jumping, not walking, no air time or
+    // takeoff velocity remembered.
+    CHECK_FALSE(p.moveState().airborne);
+    CHECK_FALSE(p.moveState().jumped);
+    CHECK_FALSE(p.moveState().forward);
+    CHECK_FALSE(p.moveState().backward);
+    CHECK(p.moveState().airTime == 0.0f);
+    CHECK(p.moveState().takeoffVelocity == glm::vec2{});
+    // ... and the animation is back to standing.
+    CHECK(p.animation() == anim::kStand);
+    CHECK(p.animationLoops());
+}
