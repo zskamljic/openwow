@@ -1,0 +1,304 @@
+/// @file frame_methods_test.cpp
+/// The Lua frame methods and VM globals no other test calls (T-0177): visibility, the frame's
+/// children and regions, the check button and slider parts, the edit box focus, the glue CVar calls,
+/// the base globals and IsObjectType. docs/re/lua-api.md lists the originals' addresses; where their
+/// semantics are not written down these pin ours.
+
+#include "ui_fixture.hpp"
+
+#include "ow/core/cvar.hpp"
+#include "ow/ui/frame_xml.hpp"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <utility>
+
+using ow::test::UiFixture;
+
+namespace {
+
+// Loads one XML file at debug level 0.
+void loadXml(UiFixture& ui, std::string xml) {
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = std::move(xml);
+    ui.load("T.toc", 0);
+}
+
+std::string errors(const UiFixture& ui) {
+    std::string out;
+    for (const auto& e : ui.vm.errors()) out += e + "\n";
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("frame methods: IsVisible walks the parent chain, and hides with it") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="Tree">
+    <Layers><Layer level="ARTWORK"><Texture name="$parentTex"/></Layer></Layers>
+    <Frames><Frame name="$parentChild"/></Frames>
+  </Frame>
+  <Script>
+    V0 = tostring(Tree:IsVisible()) .. tostring(TreeChild:IsVisible()) .. tostring(TreeTex:IsVisible())
+    Tree:Hide()
+    V1 = tostring(Tree:IsVisible()) .. tostring(TreeChild:IsVisible()) .. tostring(TreeTex:IsVisible())
+    Tree:Show()
+    TreeTex:Hide()
+    V2 = tostring(Tree:IsVisible()) .. tostring(TreeChild:IsVisible()) .. tostring(TreeTex:IsVisible())
+    TreeTex:Show()
+    Tree:Hide()
+    local made = Tree:CreateTexture()
+    V3 = tostring(made:IsVisible())
+    made:Show() -- its own flag cannot override the hidden parent
+    V4 = tostring(made:IsVisible())
+    Tree:Show()
+    V5 = tostring(made:IsVisible())
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("V0") == "truetruetrue");
+    CHECK(ui.global("V1") == "falsefalsefalse");
+    CHECK(ui.global("V2") == "truetruefalse");
+    CHECK(ui.global("V3") == "false");
+    CHECK(ui.global("V4") == "false");
+    CHECK(ui.global("V5") == "true");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: GetChildren and GetRegions answer the objects themselves, in order") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="Root">
+    <Frames><Frame name="$parentA"/><Frame name="$parentB"/></Frames>
+    <Layers>
+      <Layer level="BACKGROUND"><Texture name="$parentBg"/></Layer>
+      <Layer level="ARTWORK"><FontString name="$parentLabel" text="x"/></Layer>
+    </Layers>
+  </Frame>
+  <Script>
+    KIDS = ""
+    for _, f in ipairs({Root:GetChildren()}) do KIDS = KIDS .. f:GetName() .. " " end
+    NKIDS = select('#', Root:GetChildren())
+    REGIONS = ""
+    for _, r in ipairs({Root:GetRegions()}) do
+        REGIONS = REGIONS .. r:GetName() .. ":" .. r:GetObjectType() .. " "
+    end
+    NREGIONS = select('#', Root:GetRegions())
+    local empty = CreateFrame("Frame")
+    EMPTY = tostring(select('#', empty:GetChildren())) .. tostring(select('#', empty:GetRegions()))
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("KIDS") == "RootA RootB ");
+    CHECK(ui.global("NKIDS") == "2");
+    CHECK(ui.global("REGIONS") == "RootBg:Texture RootLabel:FontString ");
+    CHECK(ui.global("NREGIONS") == "2");
+    CHECK(ui.global("EMPTY") == "00");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: GetChecked is 1 when checked and nil when not") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    local box = CreateFrame("CheckButton")
+    FRESH = tostring(box:GetChecked())
+    box:SetChecked(true)
+    ON = tostring(box:GetChecked())
+    box:SetChecked(false)
+    OFF = tostring(box:GetChecked())
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("FRESH") == "nil");
+    CHECK(ui.global("ON") == "1");
+    CHECK(ui.global("OFF") == "nil");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: the part getters answer the part's region, or nil without it") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <CheckButton name="Butt">
+    <CheckedTexture name="$parentChecked"/>
+    <DisabledCheckedTexture name="$parentDisabledChecked"/>
+  </CheckButton>
+  <Slider name="Sld">
+    <ThumbTexture name="$parentThumb"/>
+    <BarTexture name="$parentBar"/>
+  </Slider>
+  <Script>
+    CHECKED = Butt:GetCheckedTexture():GetName()
+    DISCHECKED = Butt:GetDisabledCheckedTexture():GetName()
+    THUMB = Sld:GetThumbTexture():GetName()
+    BAR = Sld:GetStatusBarTexture():GetName()
+    NOCHECKED = tostring(CreateFrame("CheckButton"):GetCheckedTexture())
+    NOTHUMB = tostring(CreateFrame("Slider"):GetThumbTexture())
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("CHECKED") == "ButtChecked");
+    CHECK(ui.global("DISCHECKED") == "ButtDisabledChecked");
+    CHECK(ui.global("THUMB") == "SldThumb");
+    CHECK(ui.global("BAR") == "SldBar"); // GetStatusBarTexture answers the <BarTexture> part
+    CHECK(ui.global("NOCHECKED") == "nil");
+    CHECK(ui.global("NOTHUMB") == "nil");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: SetFocus and ClearFocus move the focus, firing the focus handlers") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    LOG = ""
+    local function edit(tag)
+        local e = CreateFrame("EditBox")
+        e:SetScript("OnEditFocusGained", function() LOG = LOG .. tag .. "+ " end)
+        e:SetScript("OnEditFocusLost", function() LOG = LOG .. tag .. "- " end)
+        return e
+    end
+    local a, b = edit("a"), edit("b")
+    LOG = LOG .. tostring(a:HasFocus()) .. " "
+    a:SetFocus()
+    LOG = LOG .. tostring(a:HasFocus()) .. tostring(b:HasFocus()) .. " "
+    a:SetFocus() -- already focused: no handler runs twice
+    b:SetFocus() -- takes it from a
+    a:ClearFocus() -- not focused: nothing
+    b:ClearFocus()
+    b:ClearFocus() -- already cleared: nothing
+    LOG = LOG .. tostring(a:HasFocus()) .. tostring(b:HasFocus()) .. " " -- "falsefalse"
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("LOG") == "false a+ truefalse a- b+ b- falsefalse ");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: IsObjectType knows the type families") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    local box = CreateFrame("CheckButton")
+    local tex = box:CreateTexture()
+    FAM = tostring(box:IsObjectType("button")) .. tostring(box:IsObjectType("Frame")) ..
+          tostring(box:IsObjectType("Model")) .. tostring(box:IsObjectType("Region"))
+    REG = tostring(tex:IsObjectType("Region")) .. tostring(tex:IsObjectType("texture")) ..
+          tostring(tex:IsObjectType("FontString"))
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("FAM") == "truetruefalsefalse");
+    CHECK(ui.global("REG") == "truetruefalse");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: IsObjectType's table, on the wording of frame_script.cpp") {
+    using ow::ui::isObjectType;
+    // the exact type, whatever the case
+    CHECK(isObjectType("Frame", "FRAME"));
+    // every object in this layer is a frame, whatever it is
+    CHECK(isObjectType("MessageFrame", "Frame"));
+    CHECK(isObjectType("ColorSelect", "frame"));
+    CHECK_FALSE(isObjectType("Texture", "Frame"));
+    // a Texture or a FontString is a region
+    CHECK(isObjectType("Texture", "Region"));
+    CHECK(isObjectType("FontString", "region"));
+    CHECK_FALSE(isObjectType("Frame", "Region"));
+    // a CheckButton is a button
+    CHECK(isObjectType("CheckButton", "Button"));
+    CHECK(isObjectType("CheckButton", "button"));
+    CHECK_FALSE(isObjectType("Button", "CheckButton"));
+    // the model types are models, and the dressing ones are player models
+    CHECK(isObjectType("Model", "Model"));
+    CHECK(isObjectType("ModelFFX", "Model"));
+    CHECK(isObjectType("PlayerModel", "Model"));
+    CHECK(isObjectType("DressUpModel", "Model"));
+    CHECK(isObjectType("TabardModel", "Model"));
+    CHECK(isObjectType("DressUpModel", "PlayerModel"));
+    CHECK(isObjectType("TabardModel", "playermodel"));
+    CHECK_FALSE(isObjectType("Model", "PlayerModel"));
+    CHECK_FALSE(isObjectType("Frame", "Model"));
+}
+
+TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
+    UiFixture ui;
+    ow::core::CVarRegistry cvars;
+    cvars.add("Sound_EnableAllSound", "", ow::core::CVarType::Bool);
+    ui.script->environment.cvars = &cvars;
+    ui.script->registerGlueApi();
+    loadXml(ui, R"(<Ui><Script>
+    MISSING = tostring(GetCVarBool("Nope"))
+    FRESH = tostring(GetCVarBool("Sound_EnableAllSound")) -- unset: false, so nil
+    NRETURNS = select('#', SetCVar("Sound_EnableAllSound", "1")) -- nothing at all
+    ON = tostring(GetCVarBool("Sound_EnableAllSound")) .. "@" .. GetCVar("Sound_EnableAllSound")
+    SetCVar("Sound_EnableAllSound", "0")
+    OFF = tostring(GetCVarBool("Sound_EnableAllSound"))
+    SetCVar("Nope", "1") -- logged, not an error
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("MISSING") == "nil");
+    CHECK(ui.global("FRESH") == "nil");
+    CHECK(ui.global("NRETURNS") == "0");
+    CHECK(ui.global("ON") == "1@1");
+    CHECK(ui.global("OFF") == "nil");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: setglobal and getglobal") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    setglobal("VIA_SET", "hello")
+    SET = getglobal("VIA_SET")
+    setglobal(42, "n") -- the number name is stringified
+    NUMBER_KEY = tostring(getglobal(42))
+    TABLE_KEY = tostring(getglobal({})) -- anything but a string or number is nil
+    UNSET = tostring(getglobal("DefinitelyNotSet"))
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("SET") == "hello");
+    CHECK(ui.global("NUMBER_KEY") == "n");
+    CHECK(ui.global("TABLE_KEY") == "nil");
+    CHECK(ui.global("UNSET") == "nil");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: debugprofilestop counts the milliseconds since debugprofilestart") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    debugprofilestart()
+    T1 = debugprofilestop()
+    local t = 0
+    for _ = 1, 1000000 do t = t + 1 end -- some real time between the two reads
+    T2 = debugprofilestop()
+    POSITIVE = tostring(T1 >= 0 and T2 >= T1 and not (T2 - T1 >= 10000))
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("POSITIVE") == "true");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: scrub passes booleans, numbers and strings, nils the rest") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    local a, b, c, d, e, f, g = scrub(1, "two", true, {}, nil, print, false)
+    OUT = tostring(a) .. "@" .. tostring(b) .. "@" .. tostring(c) .. "@" .. tostring(d) .. "@" ..
+          tostring(e) .. "@" .. tostring(f) .. "@" .. tostring(g)
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("OUT") == "1@two@true@nil@nil@nil@false");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("frame methods: debugstack reports the caller's frames") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    local f = function() STACK = debugstack() end
+    f()
+    local function deep() DEEP = debugstack(2) end
+    local function outer() deep() end
+    outer()
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("STACK").contains("stack traceback"));
+    CHECK(ui.global("STACK").contains("in function 'f'"));
+    CHECK(ui.global("STACK").contains("in main chunk"));
+    CHECK(ui.global("DEEP").contains("in function 'outer'"));
+    CHECK_FALSE(ui.global("DEEP").contains("in function 'deep'")); // level 2 skips it
+    CHECK(ui.vm.errors().empty());
+}

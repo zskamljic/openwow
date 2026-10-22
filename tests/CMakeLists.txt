@@ -35,6 +35,7 @@ add_executable(ow_tests
     file_test.cpp
     formats_overread_test.cpp
     frame_script_test.cpp
+    frame_methods_test.cpp
     glyph_atlas_test.cpp
     hud_test.cpp
     lighting_test.cpp
