@@ -98,3 +98,36 @@ frame's step and lets the pyramid ride up the rest.
 - **Not implemented:** swimming, hover and flying collision; transports.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
   and back along the view, a frustum pull-in, and a 1/9-yard margin.
+
+## Checked against the original client (T-0079, 2026-10-22)
+
+Both clients start at the same spot and facing with the same model (Owbot, a female human; openwow
+`--character 1,1,0,0,0,0,0`) and run forward. The original's positions come from its own `MSG_MOVE_*`
+packets in the hook capture, openwow's from the `-v` "player at" lines (every 2 s). openwow has to run in a
+release-type build: the debug build with validation runs the player at 1 fps, and the capped frame step
+makes it crawl.
+
+```sh
+tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
+tools/run-original.sh --hook &                                  # login screen, then:
+tools/orig-lua.sh 'DefaultServerLogin("openwow", "openwow")'
+tools/orig-lua.sh 'CharacterSelect_SelectCharacter(1) CharSelectEnterWorldButton:Click()'
+tools/orig-lua.sh 'SendChatMessage(".go xyz -8949.95 -132.49 83.53 0 1.5708", "SAY")'   # x y z map orientation
+tools/orig-lua.sh 'MoveForwardStart()'   # ... MoveForwardStop()
+owtool pkt dump captures/<latest>.owpk --hex | tools/pkt_moves.py --from T0 --to T1
+build/relwithdebinfo/src/app/openwow -v --map Azeroth --pos -8949.95 -132.49 83.53 --yaw 90 \
+    --character 1,1,0,0,0,0,0 --player --autorun --frames 100000          # --yaw 90 = orientation pi/2
+```
+
+| Case | Original | openwow |
+|---|---|---|
+| Abbey doorway: `--pos -8915 -132.5 80.9`, east (`--yaw -90`), stops at an inner wall | -8908.74, -158.18, 81.94 | -8908.7, -158.2, 81.94 |
+| West from the Northshire start: blocked by an obstacle at y = -119.4, slides north along it | gets free at x = -8946.27 | gets free at x = -8945.9 |
+| Same run, terrain climb (z at y = -62) | 90.85 | 90.85 |
+| Same run, a drop at y = -21.7 | falls (flag 0x1000) at x -8944.89 | airborne at x -8945.1 |
+| Same run, on the hill (y = 40) | lands at -8947.36, 40.13, 139.38 | airborne at -8947.7, 40.3, 139.49 |
+| Same run, ends on a too-steep slope, falling and landing in place | -8968.60, 89.40, 178.24 | -8968.5, 89.6, 178.5 |
+
+**One difference:** between y = 60 and 80 on that hill the original walks straight up at x ≈ -8958, while
+openwow goes airborne at (-8962.3, 66.5) and drifts about 4 yards west before both meet again near
+(-8966.8, 87.5). Not yet explained (T-0216). Stairs and a lone tree trunk were not run.
