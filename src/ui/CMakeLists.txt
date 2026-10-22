@@ -11,6 +11,7 @@ add_library(ow_ui STATIC
     src/text_field.cpp
     src/toc.cpp
     src/widget.cpp
+    src/layout.cpp
     src/xml.cpp)
 add_library(ow::ui ALIAS ow_ui)
 target_include_directories(ow_ui PUBLIC include)

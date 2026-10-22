@@ -138,6 +138,188 @@ ScriptObject* objectArgument(lua_State* L, int index) {
     }
     return FrameScript::toObject(L, index);
 }
+
+// --- layout (docs/re/ui.md "Layout") ------------------------------------------------------------
+
+constexpr std::string_view kSetPointUsage =
+    R"(Usage: {}:SetPoint("point" [, region or nil] [, "relativePoint"] [, offsetX, offsetY]))";
+
+Screen screenOf(lua_State* L) {
+    const auto& environment = owner(L).environment;
+    return {.width = environment.screenWidth, .height = environment.screenHeight};
+}
+
+// The anchor target at `index` for SetPoint/SetAllPoints: nil or absent is the parent, a name may
+// start with $parent (the object's parent, as in XML); a name that names nothing, or the object
+// itself, or one placed relative to it, is the client's error.
+ScriptObject* anchorArgument(lua_State* L, int index, ScriptObject& object, std::string_view method) {
+    if (lua_isnoneornil(L, index)) {
+        return object.parent();
+    }
+    ScriptObject* relative = nullptr;
+    if (lua_type(L, index) == LUA_TSTRING) {
+        const std::string name = resolveParentName(lua_tostring(L, index), object.parent());
+        lua_getfield(L, LUA_GLOBALSINDEX, name.c_str());
+        relative = FrameScript::toObject(L, -1);
+        lua_pop(L, 1);
+        if (relative == nullptr) {
+            lua::raise(L, std::format("{}:{}(): Couldn't find region named '{}'", displayName(object), method,
+                                      lua_tostring(L, index)));
+        }
+    } else {
+        relative = FrameScript::toObject(L, index);
+    }
+    if (relative == &object) {
+        lua::raise(L, std::format("{}:{}(): trying to anchor to itself", displayName(object), method));
+    }
+    if (relative != nullptr && dependsOn(*relative, object)) {
+        lua::raise(
+            L, std::format("{}:{}(): {} is dependent on this", displayName(object), method, displayName(*relative)));
+    }
+    return relative;
+}
+
+// SetPoint("point" [, region or nil] [, "relativePoint"] [, offsetX, offsetY]): the region may be
+// left out entirely when offsets follow the point. orig: Script_SetPoint (region table 0x00AC1480).
+int setPoint(lua_State* L) {
+    ScriptObject& object = self(L);
+    const auto point = lua_type(L, 2) == LUA_TSTRING ? parseFramePoint(lua_tostring(L, 2)) : std::nullopt;
+    if (!point.has_value()) {
+        return lua::raise(L, std::format(kSetPointUsage, displayName(object)));
+    }
+    int next = 3;
+    ScriptObject* relative = object.parent();
+    if (lua_type(L, 3) != LUA_TNUMBER) { // SetPoint("point", x, y) leaves the region out
+        relative = anchorArgument(L, 3, object, "SetPoint");
+        next = 4;
+    }
+    FramePoint relativePoint = *point;
+    if (lua_type(L, next) == LUA_TSTRING) {
+        const auto parsed = parseFramePoint(lua_tostring(L, next));
+        if (!parsed.has_value()) {
+            return lua::raise(L, std::format(kSetPointUsage, displayName(object)));
+        }
+        relativePoint = *parsed;
+        ++next;
+    }
+    const auto x = static_cast<float>(luaL_optnumber(L, next, 0.0));
+    const auto y = static_cast<float>(luaL_optnumber(L, next + 1, 0.0));
+    object.layout.point(*point) = Anchor{.relativeTo = relative, .relativePoint = relativePoint, .x = x, .y = y};
+    return 0;
+}
+int clearAllPoints(lua_State* L) {
+    self(L).layout.clearPoints();
+    return 0;
+}
+int setAllPoints(lua_State* L) {
+    ScriptObject& object = self(L);
+    ScriptObject* relative = anchorArgument(L, 2, object, "SetAllPoints");
+    object.layout.clearPoints();
+    object.layout.point(FramePoint::TopLeft) = Anchor{.relativeTo = relative};
+    object.layout.point(FramePoint::BottomRight) =
+        Anchor{.relativeTo = relative, .relativePoint = FramePoint::BottomRight};
+    return 0;
+}
+int setWidth(lua_State* L) {
+    ScriptObject& object = self(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, std::format("Usage: {}:SetWidth(width)", displayName(object)));
+    }
+    object.layout.width = static_cast<float>(lua_tonumber(L, 2));
+    return 0;
+}
+int setHeight(lua_State* L) {
+    ScriptObject& object = self(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, std::format("Usage: {}:SetHeight(height)", displayName(object)));
+    }
+    object.layout.height = static_cast<float>(lua_tonumber(L, 2));
+    return 0;
+}
+// The size SetWidth/SetHeight (or <Size>) asked for, else a Texture's image's; only when that is 0,
+// the rectangle's, which may then be 0 too. orig: Script_GetWidth @ 0x0049D3B0.
+int getWidth(lua_State* L) {
+    const ScriptObject& object = self(L);
+    float width = object.layout.sizedWidth();
+    if (width == 0.0f) {
+        if (const auto rect = layoutRect(object, screenOf(L))) {
+            width = rect->right - rect->left;
+        }
+    }
+    lua_pushnumber(L, width);
+    return 1;
+}
+int getHeight(lua_State* L) {
+    const ScriptObject& object = self(L);
+    float height = object.layout.sizedHeight();
+    if (height == 0.0f) {
+        if (const auto rect = layoutRect(object, screenOf(L))) {
+            height = rect->top - rect->bottom;
+        }
+    }
+    lua_pushnumber(L, height);
+    return 1;
+}
+// One edge of the rectangle, or nil while the anchors don't place it (orig: Script_GetLeft @ 0x0049D0B0).
+template <float Rect::* Edge> int getEdge(lua_State* L) {
+    const auto rect = layoutRect(self(L), screenOf(L));
+    if (rect) {
+        lua_pushnumber(L, (*rect).*Edge);
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+int getCenter(lua_State* L) {
+    const auto rect = layoutRect(self(L), screenOf(L));
+    if (!rect) {
+        return 0;
+    }
+    lua_pushnumber(L, (rect->left + rect->right) * 0.5f);
+    lua_pushnumber(L, (rect->bottom + rect->top) * 0.5f);
+    return 2;
+}
+int getRect(lua_State* L) { // orig: Script_GetRect @ 0x0049CE50: left, bottom, width, height
+    const auto rect = layoutRect(self(L), screenOf(L));
+    if (!rect) {
+        return 0;
+    }
+    lua_pushnumber(L, rect->left);
+    lua_pushnumber(L, rect->bottom);
+    lua_pushnumber(L, rect->right - rect->left);
+    lua_pushnumber(L, rect->top - rect->bottom);
+    return 4;
+}
+int getNumPoints(lua_State* L) {
+    lua_pushnumber(L, self(L).layout.pointCount());
+    return 1;
+}
+// GetPoint(n): the n-th set point in the client's slot order: point, relativeTo, relativePoint, x, y.
+int getPoint(lua_State* L) {
+    const ScriptObject& object = self(L);
+    int n = static_cast<int>(luaL_optnumber(L, 2, 1));
+    for (std::size_t slot = 0; slot < kFramePointCount; ++slot) {
+        const auto& anchor = object.layout.points[slot];
+        if (!anchor.has_value() || --n > 0) {
+            continue;
+        }
+        const std::string_view point = framePointName(static_cast<FramePoint>(slot));
+        lua_pushlstring(L, point.data(), point.size());
+        ScriptObject* relative = anchor->relativeTo != nullptr ? anchor->relativeTo : object.parent();
+        if (relative != nullptr) {
+            owner(L).push(*relative);
+        } else {
+            lua_pushnil(L);
+        }
+        const std::string_view relativePoint = framePointName(anchor->relativePoint);
+        lua_pushlstring(L, relativePoint.data(), relativePoint.size());
+        lua_pushnumber(L, anchor->x);
+        lua_pushnumber(L, anchor->y);
+        return 5;
+    }
+    return 0;
+}
+
 int setParent(lua_State* L) {
     ScriptObject& object = self(L);
     if (!object.isFrame()) return 0; // a region keeps its frame until T-0114 moves regions
@@ -152,41 +334,65 @@ int setParent(lua_State* L) {
 }
 
 constexpr luaL_Reg kObjectMethods[] = {
-    {"GetName", getName},
-    {"GetObjectType", getObjectType},
-    {"IsObjectType", isObjectType},
-    {"GetParent", getParent},
-    {"IsForbidden", returnFalse},
-    {"Show", show},
-    {"Hide", hide},
-    {"IsShown", isShown},
-    {"IsVisible", isVisible},
-    {"SetAlpha", setAlpha},
-    {"GetAlpha", getAlpha},
-    {"SetParent", setParent},
-    {"IsProtected", returnFalse},
-    {"CanChangeProtectedState", returnTrue},
-    // Layout: accepted, measured as nothing until T-0114.
-    {"SetPoint", accept},
-    {"ClearAllPoints", accept},
-    {"SetAllPoints", accept},
-    {"SetWidth", accept},
-    {"SetHeight", accept},
-    {"GetWidth", returnZero},
-    {"GetHeight", returnZero},
-    {"GetLeft", returnNil},
-    {"GetRight", returnNil},
-    {"GetTop", returnNil},
-    {"GetBottom", returnNil},
-    {"GetCenter", returnNil},
-    {"GetNumPoints", returnZero},
+    {.name = "GetName", .func = getName},
+    {.name = "GetObjectType", .func = getObjectType},
+    {.name = "IsObjectType", .func = isObjectType},
+    {.name = "GetParent", .func = getParent},
+    {.name = "IsForbidden", .func = returnFalse},
+    {.name = "Show", .func = show},
+    {.name = "Hide", .func = hide},
+    {.name = "IsShown", .func = isShown},
+    {.name = "IsVisible", .func = isVisible},
+    {.name = "SetAlpha", .func = setAlpha},
+    {.name = "GetAlpha", .func = getAlpha},
+    {.name = "SetParent", .func = setParent},
+    {.name = "IsProtected", .func = returnFalse},
+    {.name = "CanChangeProtectedState", .func = returnTrue},
+    {.name = "SetPoint", .func = setPoint},
+    {.name = "ClearAllPoints", .func = clearAllPoints},
+    {.name = "SetAllPoints", .func = setAllPoints},
+    {.name = "SetWidth", .func = setWidth},
+    {.name = "SetHeight", .func = setHeight},
+    {.name = "GetWidth", .func = getWidth},
+    {.name = "GetHeight", .func = getHeight},
+    {.name = "GetLeft", .func = getEdge<&Rect::left>},
+    {.name = "GetRight", .func = getEdge<&Rect::right>},
+    {.name = "GetTop", .func = getEdge<&Rect::top>},
+    {.name = "GetBottom", .func = getEdge<&Rect::bottom>},
+    {.name = "GetCenter", .func = getCenter},
+    {.name = "GetRect", .func = getRect},
+    {.name = "GetNumPoints", .func = getNumPoints},
+    {.name = "GetPoint", .func = getPoint},
 };
+
+// --- frame scale -------------------------------------------------------------------------------
+
+int setScale(lua_State* L) { // orig: Script_SetScale @ 0x004A6650
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, std::format("Usage: {}:SetScale(scale)", displayName(frame)));
+    }
+    const auto scale = static_cast<float>(lua_tonumber(L, 2));
+    if (scale <= 0.0f) {
+        return lua::raise(L, std::format("{}:SetScale(): Scale must be > 0", displayName(frame)));
+    }
+    frame.layout.scale = scale;
+    return 0;
+}
+int getScale(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).layout.scale);
+    return 1;
+}
+int getEffectiveScale(lua_State* L) {
+    lua_pushnumber(L, effectiveScale(frameSelf(L)));
+    return 1;
+}
 
 // --- regions -----------------------------------------------------------------------------------
 
 int setTexture(lua_State* L) {
     Region& region = regionSelf(L);
-    region.texture = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    owner(L).setTexture(region, lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "");
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -218,9 +424,9 @@ int setRegionFormattedText(lua_State* L) {
 }
 
 constexpr luaL_Reg kRegionMethods[] = {
-    {"SetDrawLayer", accept},
-    {"GetDrawLayer", returnNil},
-    {"SetVertexColor", accept},
+    {.name = "SetDrawLayer", .func = accept},
+    {.name = "GetDrawLayer", .func = returnNil},
+    {.name = "SetVertexColor", .func = accept},
 };
 constexpr luaL_Reg kTextureMethods[] = {
     {"SetTexture", setTexture},   {"GetTexture", getTexture},          {"SetTexCoord", accept},
@@ -395,55 +601,55 @@ int createTexture(lua_State* L) { return createRegion(L, "Texture"); }
 int createFontString(lua_State* L) { return createRegion(L, "FontString"); }
 
 constexpr luaL_Reg kFrameMethods[] = {
-    {"RegisterEvent", registerEvent},
-    {"UnregisterEvent", unregisterEvent},
-    {"UnregisterAllEvents", unregisterAllEvents},
-    {"IsEventRegistered", isEventRegistered},
-    {"SetScript", setScript},
-    {"GetScript", getScript},
-    {"HasScript", hasScript},
-    {"HookScript", hookScript},
-    {"SetID", setId},
-    {"GetID", getId},
-    {"SetAttribute", setAttribute},
-    {"GetAttribute", getAttribute},
-    {"GetChildren", getChildren},
-    {"GetRegions", getRegions},
-    {"GetNumChildren", getNumChildren},
-    {"GetNumRegions", getNumRegions},
-    {"CreateTexture", createTexture},
-    {"CreateFontString", createFontString},
-    {"IsMouseOver", returnFalse},
-    {"GetScale", returnOne},
-    {"GetEffectiveScale", returnOne},
-    {"GetFrameLevel", returnZero},
-    {"GetFrameStrata", returnNil},
-    {"IsMouseEnabled", returnFalse},
-    {"IsKeyboardEnabled", returnFalse},
-    {"IsUserPlaced", returnFalse},
+    {.name = "RegisterEvent", .func = registerEvent},
+    {.name = "UnregisterEvent", .func = unregisterEvent},
+    {.name = "UnregisterAllEvents", .func = unregisterAllEvents},
+    {.name = "IsEventRegistered", .func = isEventRegistered},
+    {.name = "SetScript", .func = setScript},
+    {.name = "GetScript", .func = getScript},
+    {.name = "HasScript", .func = hasScript},
+    {.name = "HookScript", .func = hookScript},
+    {.name = "SetID", .func = setId},
+    {.name = "GetID", .func = getId},
+    {.name = "SetAttribute", .func = setAttribute},
+    {.name = "GetAttribute", .func = getAttribute},
+    {.name = "GetChildren", .func = getChildren},
+    {.name = "GetRegions", .func = getRegions},
+    {.name = "GetNumChildren", .func = getNumChildren},
+    {.name = "GetNumRegions", .func = getNumRegions},
+    {.name = "CreateTexture", .func = createTexture},
+    {.name = "CreateFontString", .func = createFontString},
+    {.name = "IsMouseOver", .func = returnFalse},
+    {.name = "GetScale", .func = getScale},
+    {.name = "GetEffectiveScale", .func = getEffectiveScale},
+    {.name = "GetFrameLevel", .func = returnZero},
+    {.name = "GetFrameStrata", .func = returnNil},
+    {.name = "IsMouseEnabled", .func = returnFalse},
+    {.name = "IsKeyboardEnabled", .func = returnFalse},
+    {.name = "IsUserPlaced", .func = returnFalse},
     // Input, stacking and backdrop: accepted until there is input routing and drawing (T-0114).
-    {"SetFrameLevel", accept},
-    {"SetFrameStrata", accept},
-    {"SetScale", accept},
-    {"EnableMouse", accept},
-    {"EnableKeyboard", accept},
-    {"EnableMouseWheel", accept},
-    {"SetBackdrop", accept},
-    {"SetBackdropColor", accept},
-    {"SetBackdropBorderColor", accept},
-    {"SetMovable", accept},
-    {"SetResizable", accept},
-    {"RegisterForDrag", accept},
-    {"SetToplevel", accept},
-    {"Raise", accept},
-    {"Lower", accept},
-    {"SetClampedToScreen", accept},
-    {"SetHitRectInsets", accept},
-    {"StartMoving", accept},
-    {"StopMovingOrSizing", accept},
-    {"SetUserPlaced", accept},
-    {"SetMinResize", accept},
-    {"SetMaxResize", accept},
+    {.name = "SetFrameLevel", .func = accept},
+    {.name = "SetFrameStrata", .func = accept},
+    {.name = "SetScale", .func = setScale},
+    {.name = "EnableMouse", .func = accept},
+    {.name = "EnableKeyboard", .func = accept},
+    {.name = "EnableMouseWheel", .func = accept},
+    {.name = "SetBackdrop", .func = accept},
+    {.name = "SetBackdropColor", .func = accept},
+    {.name = "SetBackdropBorderColor", .func = accept},
+    {.name = "SetMovable", .func = accept},
+    {.name = "SetResizable", .func = accept},
+    {.name = "RegisterForDrag", .func = accept},
+    {.name = "SetToplevel", .func = accept},
+    {.name = "Raise", .func = accept},
+    {.name = "Lower", .func = accept},
+    {.name = "SetClampedToScreen", .func = accept},
+    {.name = "SetHitRectInsets", .func = accept},
+    {.name = "StartMoving", .func = accept},
+    {.name = "StopMovingOrSizing", .func = accept},
+    {.name = "SetUserPlaced", .func = accept},
+    {.name = "SetMinResize", .func = accept},
+    {.name = "SetMaxResize", .func = accept},
 };
 
 // --- buttons -----------------------------------------------------------------------------------
@@ -521,41 +727,41 @@ constexpr char kNormalTexture[] = "NormalTexture", kPushedTexture[] = "PushedTex
                kButtonText[] = "ButtonText", kThumbTexture[] = "ThumbTexture", kBarTexture[] = "BarTexture";
 
 constexpr luaL_Reg kButtonMethods[] = {
-    {"GetNormalTexture", getPart<kNormalTexture>},
-    {"GetPushedTexture", getPart<kPushedTexture>},
-    {"GetDisabledTexture", getPart<kDisabledTexture>},
-    {"GetHighlightTexture", getPart<kHighlightTexture>},
-    {"GetFontString", getPart<kButtonText>},
-    {"SetText", setFrameText},
-    {"GetText", getFrameText},
-    {"SetFormattedText", setFrameFormattedText},
-    {"Enable", enable},
-    {"Disable", disable},
-    {"IsEnabled", isEnabled},
-    {"Click", click},
-    {"GetTextWidth", returnZero},
-    {"GetTextHeight", returnZero},
-    {"GetButtonState", returnNil},
-    {"RegisterForClicks", accept},
-    {"SetNormalTexture", accept},
-    {"SetPushedTexture", accept},
-    {"SetHighlightTexture", accept},
-    {"SetDisabledTexture", accept},
-    {"SetNormalFontObject", accept},
-    {"SetHighlightFontObject", accept},
-    {"SetDisabledFontObject", accept},
-    {"SetButtonState", accept},
-    {"LockHighlight", accept},
-    {"UnlockHighlight", accept},
-    {"SetFontString", accept},
+    {.name = "GetNormalTexture", .func = getPart<kNormalTexture>},
+    {.name = "GetPushedTexture", .func = getPart<kPushedTexture>},
+    {.name = "GetDisabledTexture", .func = getPart<kDisabledTexture>},
+    {.name = "GetHighlightTexture", .func = getPart<kHighlightTexture>},
+    {.name = "GetFontString", .func = getPart<kButtonText>},
+    {.name = "SetText", .func = setFrameText},
+    {.name = "GetText", .func = getFrameText},
+    {.name = "SetFormattedText", .func = setFrameFormattedText},
+    {.name = "Enable", .func = enable},
+    {.name = "Disable", .func = disable},
+    {.name = "IsEnabled", .func = isEnabled},
+    {.name = "Click", .func = click},
+    {.name = "GetTextWidth", .func = returnZero},
+    {.name = "GetTextHeight", .func = returnZero},
+    {.name = "GetButtonState", .func = returnNil},
+    {.name = "RegisterForClicks", .func = accept},
+    {.name = "SetNormalTexture", .func = accept},
+    {.name = "SetPushedTexture", .func = accept},
+    {.name = "SetHighlightTexture", .func = accept},
+    {.name = "SetDisabledTexture", .func = accept},
+    {.name = "SetNormalFontObject", .func = accept},
+    {.name = "SetHighlightFontObject", .func = accept},
+    {.name = "SetDisabledFontObject", .func = accept},
+    {.name = "SetButtonState", .func = accept},
+    {.name = "LockHighlight", .func = accept},
+    {.name = "UnlockHighlight", .func = accept},
+    {.name = "SetFontString", .func = accept},
 };
 constexpr luaL_Reg kCheckButtonMethods[] = {
-    {"SetChecked", setChecked},
-    {"GetChecked", getChecked},
-    {"SetCheckedTexture", accept},
-    {"SetDisabledCheckedTexture", accept},
-    {"GetCheckedTexture", getPart<kCheckedTexture>},
-    {"GetDisabledCheckedTexture", getPart<kDisabledCheckedTexture>},
+    {.name = "SetChecked", .func = setChecked},
+    {.name = "GetChecked", .func = getChecked},
+    {.name = "SetCheckedTexture", .func = accept},
+    {.name = "SetDisabledCheckedTexture", .func = accept},
+    {.name = "GetCheckedTexture", .func = getPart<kCheckedTexture>},
+    {.name = "GetDisabledCheckedTexture", .func = getPart<kDisabledCheckedTexture>},
 };
 
 // --- edit boxes --------------------------------------------------------------------------------
@@ -613,14 +819,17 @@ int insertText(lua_State* L) {
 }
 
 constexpr luaL_Reg kEditBoxMethods[] = {
-    {"SetText", setEditText},         {"GetText", getEditText},    {"Insert", insertText},
-    {"SetFocus", setFocus},           {"ClearFocus", clearFocus},  {"HasFocus", hasFocus},
-    {"GetNumLetters", getNumLetters}, {"GetNumber", getNumber},    {"SetMaxLetters", accept},
-    {"SetMaxBytes", accept},          {"SetNumeric", accept},      {"SetPassword", accept},
-    {"SetAutoFocus", accept},         {"HighlightText", accept},   {"SetCursorPosition", accept},
-    {"SetTextInsets", accept},        {"SetHistoryLines", accept}, {"AddHistoryLine", accept},
-    {"SetTextColor", accept},         {"SetFontObject", accept},   {"SetMultiLine", accept},
-    {"SetBlinkSpeed", accept},
+    {.name = "SetText", .func = setEditText},         {.name = "GetText", .func = getEditText},
+    {.name = "Insert", .func = insertText},           {.name = "SetFocus", .func = setFocus},
+    {.name = "ClearFocus", .func = clearFocus},       {.name = "HasFocus", .func = hasFocus},
+    {.name = "GetNumLetters", .func = getNumLetters}, {.name = "GetNumber", .func = getNumber},
+    {.name = "SetMaxLetters", .func = accept},        {.name = "SetMaxBytes", .func = accept},
+    {.name = "SetNumeric", .func = accept},           {.name = "SetPassword", .func = accept},
+    {.name = "SetAutoFocus", .func = accept},         {.name = "HighlightText", .func = accept},
+    {.name = "SetCursorPosition", .func = accept},    {.name = "SetTextInsets", .func = accept},
+    {.name = "SetHistoryLines", .func = accept},      {.name = "AddHistoryLine", .func = accept},
+    {.name = "SetTextColor", .func = accept},         {.name = "SetFontObject", .func = accept},
+    {.name = "SetMultiLine", .func = accept},         {.name = "SetBlinkSpeed", .func = accept},
 };
 
 // --- sliders and status bars -------------------------------------------------------------------
@@ -662,30 +871,30 @@ int getValue(lua_State* L) {
 }
 
 constexpr luaL_Reg kValueMethods[] = {
-    {"SetMinMaxValues", setMinMaxValues},
-    {"GetMinMaxValues", getMinMaxValues},
-    {"SetValue", setValue},
-    {"GetValue", getValue},
-    {"SetValueStep", accept},
-    {"SetOrientation", accept},
-    {"SetStatusBarColor", accept},
-    {"SetStatusBarTexture", accept},
-    {"SetThumbTexture", accept},
-    {"GetThumbTexture", getPart<kThumbTexture>},
-    {"GetStatusBarTexture", getPart<kBarTexture>},
+    {.name = "SetMinMaxValues", .func = setMinMaxValues},
+    {.name = "GetMinMaxValues", .func = getMinMaxValues},
+    {.name = "SetValue", .func = setValue},
+    {.name = "GetValue", .func = getValue},
+    {.name = "SetValueStep", .func = accept},
+    {.name = "SetOrientation", .func = accept},
+    {.name = "SetStatusBarColor", .func = accept},
+    {.name = "SetStatusBarTexture", .func = accept},
+    {.name = "SetThumbTexture", .func = accept},
+    {.name = "GetThumbTexture", .func = getPart<kThumbTexture>},
+    {.name = "GetStatusBarTexture", .func = getPart<kBarTexture>},
 };
 
 // --- scroll frames, models, message frames -----------------------------------------------------
 
 constexpr luaL_Reg kScrollFrameMethods[] = {
-    {"SetScrollChild", accept},
-    {"SetVerticalScroll", accept},
-    {"SetHorizontalScroll", accept},
-    {"GetVerticalScroll", returnZero},
-    {"GetHorizontalScroll", returnZero},
-    {"GetVerticalScrollRange", returnZero},
-    {"GetHorizontalScrollRange", returnZero},
-    {"UpdateScrollChildRect", accept},
+    {.name = "SetScrollChild", .func = accept},
+    {.name = "SetVerticalScroll", .func = accept},
+    {.name = "SetHorizontalScroll", .func = accept},
+    {.name = "GetVerticalScroll", .func = returnZero},
+    {.name = "GetHorizontalScroll", .func = returnZero},
+    {.name = "GetVerticalScrollRange", .func = returnZero},
+    {.name = "GetHorizontalScrollRange", .func = returnZero},
+    {.name = "UpdateScrollChildRect", .func = accept},
 };
 constexpr luaL_Reg kModelMethods[] = {
     {"SetModel", accept},        {"ClearModel", accept},    {"SetCamera", accept},   {"SetSequence", accept},

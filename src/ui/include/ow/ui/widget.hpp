@@ -5,6 +5,7 @@
 /// rendering yet (T-0114).
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/layout.hpp"
 #include "ow/ui/xml.hpp"
 
 #include <algorithm>
@@ -49,6 +50,8 @@ public:
     int luaRef = 0;
     bool shown = true; ///< Show()/Hide(); `hidden="true"` at load
     float alpha = 1.0f;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) script state, beside shown and alpha
+    Layout layout; ///< anchors, size and scale (layoutRect places it)
 
 protected:
     void setParent(Frame* parent) noexcept { m_parent = parent; }
@@ -60,7 +63,7 @@ private:
 };
 
 /// A Texture or FontString in a frame's <Layers> (or a button's NormalTexture, ButtonText, ...).
-/// Only what scripts see so far: the layout and drawing are T-0114.
+/// What scripts see and its layout; drawing it is still to come (T-0114).
 class Region : public ScriptObject {
 public:
     using ScriptObject::ScriptObject;

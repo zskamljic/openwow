@@ -8,6 +8,7 @@
 #include "ow_lua.h"
 
 #include <span>
+#include <string_view>
 
 namespace ow::ui::lua {
 
@@ -36,6 +37,15 @@ inline int returnZero(lua_State* L) {
 inline int returnOne(lua_State* L) {
     lua_pushnumber(L, 1);
     return 1;
+}
+
+/// luaL_error with the message formatted beforehand (std::format), so no C varargs: the same
+/// "where:" prefix, then a Lua error, which does not return.
+inline int raise(lua_State* L, std::string_view message) {
+    luaL_where(L, 1);
+    lua_pushlstring(L, message.data(), message.size());
+    lua_concat(L, 2);
+    return lua_error(L);
 }
 
 /// Sets each function as a C closure over `script` in the table at `table` (an absolute index or

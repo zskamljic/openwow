@@ -302,13 +302,62 @@ names the type. That walk finds 1093 non-region objects, which is 1018 plus the 
 So the glue half of the UI (the XML tree, the templates and every `<Scripts>` handler) is a faithful
 subset, and the gap is the client's native option panels plus fonts - both of which T-0114 covers.
 
+## Layout (T-0114)
+
+Frames and regions are both layout objects (the client's CLayoutFrame): up to nine points, an explicit size
+and, for frames, a scale. `ow::ui::layoutRect` (`src/ui/src/layout.cpp`) resolves them the client's way.
+
+**From XML** (CLayoutFrame::LoadXML, 0x0048B2D0), for each node in inheritance order:
+- `<Size>` goes through the dimension reader 0x00815740: `x=`/`y=` on the element, or on an `<AbsDimension>`
+  child; an absent value is 0, so `<AbsDimension x="10"/>` also sets the height to 0. Without a child the
+  element only counts when it has a `y=`: `<Size x="5"/>` sets nothing. (`<RelDimension>` is read raw; the
+  3.3.5a GlueXML has none, and we warn "Unknown child node" for it.)
+- `<Anchors>`: each `<Anchor>` is a SetPoint (0x0048A260) on top of the points already there, so a
+  template's stay. `relativePoint` defaults to `point`; `relativeTo` resolves `$parent` against the object's
+  parent; the offset comes from `<Offset>` or the `<Anchor>` itself (its `x=` counts even without a `y=`).
+  Warnings: "Invalid anchor point in frame: %s", "Couldn't find relative frame: %s", "Frame anchored to
+  itself: %s".
+- `setAllPoints="true"` is SetAllPoints(parent), but only without `<Anchors>`; with them the client logs
+  "SETALLPOINTS set to true in frame with anchors (ignored)".
+- Once a region is loaded, a **Texture without points fills its frame** (0x004830E0) and a **FontString
+  without points sits on its frame's LEFT, RIGHT or CENTER** by `justifyH` (0x004836D0). Lua's
+  CreateTexture does not do this (checked live: 0 points).
+- A scroll frame pins its scroll child's TOPLEFT to its own (the original's `GetPoint(1)`).
+
+Coordinates are stored as `x / (g_ac0cbc * 1024) * g_ac0cb4` (0x0047BFE0, 0x0047C070) and converted back
+by the getters, without rounding: that is all the 514.4001s in the original's answers are.
+
+**The rectangle** (0x004893C0) is computed edge by edge - left 0x004892A0, bottom 0x00489100, right
+0x00489070, top 0x00489330 - in screen units, with 0x00AC147C as "unresolved". An edge is the first set
+point on its side (left: TOPLEFT, LEFT, BOTTOMLEFT; lists at 0x009EA83C..0x009EA874), placed on the
+relative's rectangle plus the offset times the object's effective scale. Failing that (0x00488BE0): the
+other edge minus the size (when the size is not 0), else the centre minus half the size, else - no size -
+the centre mirrored from the other edge. A frame with clamp-to-screen (flag 0x1000) is then pushed back
+inside its insets (not done yet). Getters divide by the effective scale (scale times every ancestor's; a
+region uses its frame's).
+
+**The size**: GetWidth (0x0049D3B0) returns the explicit width; only when that is 0 does it resolve the
+rectangle. A Texture's SetTexture gives it its image's size synchronously (checked live: a 16x16 file reads
+16 at once, a second file replaces it, SetWidth overrides only the width), and that size completes the
+anchors like an explicit one. **FontStrings measure their text** instead: an empty one answers 1x1 even
+with three points. That needs the fonts (next slice), and it is behind most of what still differs below.
+
+**Checked against the original** at the login screen, 1920x1200 (1228.8 x 768 UI units): every named
+object's GetLeft/GetBottom/GetWidth/GetHeight from `tools/orig-lua.sh -f` (in slices of 150 - the result
+bridge truncates longer outputs) against `owtool ui load 'Interface\GlueXML\GlueXML.toc' --screen 1228.8
+768 --lua` running the same script. 1353 of 2242 agree within 0.02. Of the rest, 291 are FontStrings' text
+sizes, about 300 are placed relative to a FontString (the SecurityMatrix frames hang off a height computed
+from one), 189 are created at run time, and 84 are Model frames, whose sizes the original reports as
+~317000 (not yet understood).
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
 the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
-- **Fonts, regions and layout** (T-0114): a texture or font string can be created and scripted, but
-  nothing anchors, sizes or draws it; the interim front end draws its own widgets.
+- **Fonts and drawing** (T-0114): frames and regions are laid out (above), but font strings are not
+  measured and nothing is drawn yet; strata and levels are not kept; the interim front end draws its own
+  widgets.
 - The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so

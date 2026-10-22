@@ -9,6 +9,7 @@
 #include "ow/ui/widget.hpp"
 
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -108,6 +109,14 @@ public:
 
     /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer.
     Frame* focus = nullptr;
+
+    /// The size of the image at an interface path (no extension: ".blp"), or nullopt when there is
+    /// none. A Texture without a size takes its image's (T-0114); the host reads the file. Unset, no
+    /// texture has an image size.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like frameFactory
+    std::function<std::optional<std::pair<float, float>>(std::string_view path)> imageSize;
+    /// SetTexture: the region's path and the image size that comes with it.
+    void setTexture(Region& region, std::string path) const;
 
     /// What the global API reports about the client around it. The host fills it in.
     struct Environment {

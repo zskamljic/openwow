@@ -1,0 +1,208 @@
+// The UI layout engine (T-0114): anchors, size and scale into rectangles, as the client resolves them
+// (docs/re/ui.md "Layout"), from XML and from Lua.
+
+#include "ui_fixture.hpp"
+
+#include "ow/ui/layout.hpp"
+#include "ow/ui/widget.hpp"
+
+#include <doctest/doctest.h>
+
+#include <string>
+
+namespace {
+
+using ow::test::UiFixture;
+using ow::ui::Anchor;
+using ow::ui::FramePoint;
+using ow::ui::layoutRect;
+using ow::ui::Screen;
+
+constexpr Screen kScreen{.width = 1000.0f, .height = 800.0f};
+
+void setPoint(ow::ui::ScriptObject& object, FramePoint point, Anchor anchor) { object.layout.point(point) = anchor; }
+
+// The object's rectangle, which the test requires to exist.
+ow::ui::Rect placed(const ow::ui::ScriptObject& object) {
+    const auto rect = layoutRect(object, kScreen);
+    REQUIRE(rect.has_value());
+    return rect.value_or(ow::ui::Rect{});
+}
+
+// Runs Lua in the fixture's VM and returns what it left in the global `result`, as a string.
+std::string lua(UiFixture& ui, const std::string& code) {
+    ui.vm.run(code, "test");
+    return ui.global("result");
+}
+
+} // namespace
+
+TEST_CASE("ui layout: a point and a size place a frame, offsets are in its own scale") {
+    ow::ui::FrameRegistry registry;
+    auto& box = registry.createFrame("Frame", "Box", nullptr);
+    box.layout.width = 100.0f;
+    box.layout.height = 50.0f;
+    setPoint(box, FramePoint::Center, {.relativePoint = FramePoint::Center});
+    const auto rect = placed(box);
+    CHECK(rect.left == doctest::Approx(450.0));
+    CHECK(rect.bottom == doctest::Approx(375.0));
+    CHECK(rect.right == doctest::Approx(550.0));
+    CHECK(rect.top == doctest::Approx(425.0));
+
+    // A child at twice the scale: its offset is doubled on screen, and its edges are read back in
+    // its own units (half the screen's).
+    auto& child = registry.createFrame("Frame", "Child", &box);
+    child.layout.scale = 2.0f;
+    child.layout.width = 10.0f;
+    child.layout.height = 10.0f;
+    setPoint(child, FramePoint::TopLeft, {.relativePoint = FramePoint::TopLeft, .x = 5.0f, .y = -5.0f});
+    CHECK(ow::ui::effectiveScale(child) == doctest::Approx(2.0));
+    const auto inner = placed(child);
+    CHECK(inner.left * 2.0f == doctest::Approx(450.0 + 10.0));
+    CHECK(inner.top * 2.0f == doctest::Approx(425.0 - 10.0));
+    CHECK(inner.right - inner.left == doctest::Approx(10.0));
+}
+
+TEST_CASE("ui layout: each edge falls back as the client's does") {
+    ow::ui::FrameRegistry registry;
+    auto& f = registry.createFrame("Frame", "F", nullptr);
+    // Two corners give the size; the explicit size is not needed.
+    setPoint(f, FramePoint::TopLeft, {.relativePoint = FramePoint::TopLeft, .x = 10.0f, .y = -20.0f});
+    setPoint(f, FramePoint::BottomRight, {.relativePoint = FramePoint::BottomRight, .x = -30.0f, .y = 40.0f});
+    const auto corners = placed(f);
+    CHECK(corners.left == doctest::Approx(10.0));
+    CHECK(corners.right == doctest::Approx(970.0));
+    CHECK(corners.bottom == doctest::Approx(40.0));
+    CHECK(corners.top == doctest::Approx(780.0));
+
+    // A left edge and a centre with no width: the right edge mirrors the left about the centre.
+    f.layout.clearPoints();
+    setPoint(f, FramePoint::Left, {.relativePoint = FramePoint::Left, .x = 100.0f});
+    setPoint(f, FramePoint::Center, {.relativePoint = FramePoint::Center});
+    f.layout.height = 10.0f;
+    CHECK(placed(f).right == doctest::Approx(2.0 * 500.0 - 100.0));
+
+    // One corner and no size: not placed (GetLeft is nil).
+    f.layout.clearPoints();
+    f.layout.height = 0.0f;
+    setPoint(f, FramePoint::TopLeft, {});
+    CHECK_FALSE(layoutRect(f, kScreen));
+}
+
+TEST_CASE("ui layout: <Size>, <Anchors> and setAllPoints from XML, with the client's quirks") {
+    UiFixture ui;
+    ui.files["UI\\T.toc"] = "T.xml\n";
+    ui.files["UI\\T.xml"] = R"(<Ui>
+  <Frame name="Holder">
+    <Size><AbsDimension x="200" y="100"/></Size>
+    <Anchors><Anchor point="BOTTOMLEFT"><Offset><AbsDimension x="10" y="20"/></Offset></Anchor></Anchors>
+    <Layers><Layer>
+      <Texture name="$parentFill"/>
+      <FontString name="$parentLabel" justifyH="LEFT"/>
+    </Layer></Layers>
+    <Frames>
+      <Frame name="$parentXOnly"><Size x="5"/></Frame>
+      <Frame name="$parentNext">
+        <Size x="10" y="10"/>
+        <Anchors><Anchor point="TOPLEFT" relativeTo="$parentXOnly" relativePoint="BOTTOMRIGHT" x="3"/></Anchors>
+      </Frame>
+      <Frame name="$parentBoth" setAllPoints="true">
+        <Anchors><Anchor point="TOP"/></Anchors>
+      </Frame>
+      <Frame name="$parentBad"><Anchors><Anchor point="MIDDLE"/><Anchor point="TOP" relativeTo="Nowhere"/></Anchors></Frame>
+    </Frames>
+  </Frame>
+</Ui>)";
+    const std::string log = ui.load("UI\\T.toc", 0);
+    CHECK(log.find("SETALLPOINTS set to true in frame with anchors (ignored)") != std::string::npos);
+    CHECK(log.find("Invalid anchor point in frame: MIDDLE") != std::string::npos);
+    CHECK(log.find("Couldn't find relative frame: Nowhere") != std::string::npos);
+
+    auto* holder = ui.registry.findFrame("Holder");
+    REQUIRE(holder != nullptr);
+    CHECK(holder->layout.width == 200.0f);
+    // <Size x="5"/> without a y= is not applied at all (the client's reader reports "not found").
+    CHECK(ui.registry.findFrame("HolderXOnly")->layout.width == 0.0f);
+    // An anchor's x= alone still counts; relativeTo resolves $parent against the frame's parent.
+    const auto& point = ui.registry.findFrame("HolderNext")->layout.points[0];
+    REQUIRE(point.has_value());
+    const Anchor next = point.value_or(Anchor{});
+    CHECK(next.relativeTo == ui.registry.findFrame("HolderXOnly"));
+    CHECK(next.x == 3.0f);
+    CHECK(next.y == 0.0f);
+
+    // Regions without points: a texture fills the frame, a font string sits by its justification.
+    REQUIRE(holder->regions().size() == 2);
+    const auto fill = placed(*holder->regions()[0]);
+    CHECK(fill.left == doctest::Approx(10.0));
+    CHECK(fill.top == doctest::Approx(120.0));
+    CHECK(holder->regions()[1]->layout.point(FramePoint::Left).has_value());
+}
+
+TEST_CASE("ui layout: SetPoint, GetPoint, the size getters and their errors from Lua") {
+    UiFixture ui;
+    ui.files["UI\\T.toc"] = "T.xml\n";
+    ui.files["UI\\T.xml"] =
+        R"(<Ui><Frame name="P"><Size x="300" y="200"/><Anchors><Anchor point="BOTTOMLEFT"/></Anchors>
+      <Frames><Frame name="$parentA"/><Frame name="$parentB"/></Frames></Frame></Ui>)";
+    ui.load("UI\\T.toc", 0);
+    ui.script->environment.screenWidth = 1000.0f;
+    ui.script->environment.screenHeight = 800.0f;
+
+    // SetPoint("point", x, y) leaves the region out; GetPoint reports the parent as the relative.
+    CHECK(lua(ui, R"(PA:SetPoint("TOPLEFT", 10, -10) PA:SetPoint("BOTTOMRIGHT", "$parent", "CENTER")
+      local p, rel, rp, x, y = PA:GetPoint(1)
+      result = p .. " " .. rel:GetName() .. " " .. rp .. " " .. x .. " " .. y .. " " .. PA:GetNumPoints())") ==
+          "TOPLEFT P TOPLEFT 10 -10 2");
+    // No size: GetWidth is the rectangle's.
+    CHECK(lua(ui, "result = PA:GetLeft() .. ' ' .. PA:GetTop() .. ' ' .. PA:GetWidth() .. ' ' .. PA:GetHeight()") ==
+          "10 190 140 90");
+    // An explicit size wins over the rectangle in GetWidth (orig: Script_GetWidth).
+    CHECK(lua(ui, "PA:SetWidth(5) result = PA:GetWidth() .. ' ' .. PA:GetRight() - PA:GetLeft()") == "5 140");
+    CHECK(lua(ui, "PB:SetWidth(1) PB:SetHeight(1) result = tostring(PB:GetLeft())") == "nil");
+
+    CHECK(lua(ui, "local ok, e = pcall(PA.SetPoint, PA, 'TOP', PA) result = e")
+              .ends_with("PA:SetPoint(): trying to anchor to itself"));
+    CHECK(lua(ui, "local ok, e = pcall(PB.SetPoint, PB, 'TOP', PA) result = tostring(ok)") == "true");
+    CHECK(lua(ui, "local ok, e = pcall(PA.SetPoint, PA, 'TOP', PB) result = e")
+              .ends_with("PA:SetPoint(): PB is dependent on this"));
+    CHECK(lua(ui, "local ok, e = pcall(PA.SetPoint, PA, 'TOP', 'Missing') result = e")
+              .ends_with("PA:SetPoint(): Couldn't find region named 'Missing'"));
+    CHECK(lua(ui, "local ok, e = pcall(PA.SetScale, PA, 0) result = e").ends_with("PA:SetScale(): Scale must be > 0"));
+    CHECK(lua(ui, "PA:SetScale(2) result = PA:GetScale() .. ' ' .. PA:GetEffectiveScale()") == "2 2");
+}
+
+TEST_CASE("ui layout: a texture takes its image's size until it is given one") {
+    UiFixture ui;
+    ui.files["UI\\T.toc"] = "T.xml\n";
+    ui.files["UI\\T.xml"] = R"(<Ui><Frame name="F"/></Ui>)";
+    ui.load("UI\\T.toc", 0);
+    ui.script->imageSize = [](std::string_view path) -> std::optional<std::pair<float, float>> {
+        if (path == "Small") {
+            return std::pair{16.0f, 16.0f};
+        }
+        if (path == "Wide") {
+            return std::pair{256.0f, 64.0f};
+        }
+        return std::nullopt;
+    };
+    // Checked in the original (T-0114): the size comes with the file, a second file replaces it, and
+    // SetWidth overrides the width only.
+    CHECK(lua(ui, R"(local t = F:CreateTexture() local before = t:GetNumPoints() .. " " .. t:GetWidth()
+      t:SetTexture("Small") local small = t:GetWidth() .. "x" .. t:GetHeight()
+      t:SetTexture("Wide") local wide = t:GetWidth() .. "x" .. t:GetHeight()
+      t:SetWidth(5) result = before .. " " .. small .. " " .. wide .. " " .. t:GetWidth() .. "x" .. t:GetHeight())") ==
+          "0 0 16x16 256x64 5x64");
+}
+
+TEST_CASE("ui layout: a scroll frame pins its child's top left") {
+    UiFixture ui;
+    ui.files["UI\\T.toc"] = "T.xml\n";
+    ui.files["UI\\T.xml"] =
+        R"(<Ui><ScrollFrame name="S"><ScrollChild><Frame name="SChild"/></ScrollChild></ScrollFrame></Ui>)";
+    ui.load("UI\\T.toc", 0);
+    const auto* child = ui.registry.findFrame("SChild");
+    REQUIRE(child != nullptr);
+    CHECK(child->layout.pointCount() == 1);
+    CHECK(child->layout.point(FramePoint::TopLeft).has_value());
+}

@@ -281,14 +281,13 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         CHECK(log.problemCount() == 0);
         CHECK(registry.findFrame("AccountLoginPasswordEdit") != nullptr);
         // Measured against the original at the login screen (T-0146): its GetNumFrames() answers
-        // **1018**, ours 846, and comparing the *names* one by one shows our frames are a strict subset
-        // of its list - we create nothing it does not. The 495 names we lack are its native option
-        // widgets (264 `*FrameCategoryFrame*`, which its own C++ registers: the shipped Lua has two
-        // call sites and its categoryList holds 1 and 2), 154 extra drop-down rows (our stubs answer
-        // with one entry each; 874 while GetRefreshRates still offered eight, T-0154) and its 76 Font objects (T-0114).
-        // `owtool ui load --list-frames` prints our names for that diff. 580 was the number before the handlers ran
-        // (T-0041's XML-only count).
-        CHECK(registry.frames().size() == 846);
+        // **1018**, ours 934, and comparing the *names* one by one shows our frames are a strict subset
+        // of its list - we create nothing it does not (checked again in T-0114). 846 before layout: the
+        // option lists' OnLoad (OptionsList_OnLoad) fills its height with `*FrameCategoryFrameButton*`s,
+        // which takes real heights (T-0114). Still missing: extra drop-down rows (our stubs answer with
+        // one entry each; T-0154) and its 76 Font objects (T-0217). `owtool ui load --list-frames` prints
+        // our names for that diff. 580 was the number before the handlers ran (T-0041's XML-only count).
+        CHECK(registry.frames().size() == 934);
         // A handler that ran twice would create its frames twice, and the count above hides that: the
         // only names that repeat are the two the XML leaves unnamed.
         std::set<std::string> names;
@@ -304,7 +303,8 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\FrameXML\\FrameXML.toc", log);
         CHECK(count(log.text(), "++ Loading file ") == 133);
         CHECK(registry.templateCount() == 311);
-        // 4945 was the XML-only count; with the frame scripts running it is 4994 (T-0113, T-0146).
-        CHECK(registry.frames().size() == 4994);
+        // 4945 was the XML-only count; with the frame scripts running 4994 (T-0113, T-0146), and 5182 with
+        // layout: the option, raid-info and title lists create as many buttons as their height holds (T-0114).
+        CHECK(registry.frames().size() == 5182);
     }
 }

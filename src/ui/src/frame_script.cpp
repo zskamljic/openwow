@@ -222,6 +222,15 @@ void FrameScript::setParentKey(ScriptObject& object, std::string_view key) {
     lua_pop(L, 1);
 }
 
+// The image's size comes with the path, synchronously, and replaces the last image's; checked in the
+// original: a 16x16 file gives GetWidth 16 until SetWidth, and a second file replaces it (T-0114).
+void FrameScript::setTexture(Region& region, std::string path) const {
+    const auto size = imageSize && !path.empty() ? imageSize(path) : std::nullopt;
+    region.layout.imageWidth = size ? size->first : 0.0f;
+    region.layout.imageHeight = size ? size->second : 0.0f;
+    region.texture = std::move(path);
+}
+
 ScriptObject* FrameScript::toObject(lua_State* L, int index) {
     if (!lua_istable(L, index)) return nullptr;
     lua_rawgeti(L, index, 0);

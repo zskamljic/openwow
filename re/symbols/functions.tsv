@@ -36,6 +36,17 @@ address	name	status	signature	reimpl	notes
 0x0047B6B0	CDataStore::GetDataInSitu	reimpl	CDataStore* __thiscall(CDataStore* this, void** out, uint32_t bytes)	ow::core::ByteReader::sizedString	Points *out at the next `bytes` bytes inside the buffer (no copy) and advances; *out = 0 on a failed bounds check. With bytes = 0 the check passes and *out points at the current position, so a zero-length sized string is empty, not an error (the chat and resurrect readers then read it as a C string). Name from the 0.5.3 symbols. T-0157.
 0x0047B800	CS_Qsort	named	void __cdecl(void* base, uint count, uint elemSize, int (*cmp)(const void*, const void*), void* ctx)		classic in-place quicksort, midpoint pivot, recurses on both halves
 0x00482900	Math_FloatsDiffer	understood	bool __cdecl(float a, float b)		|a - b| >= kAngleEpsilon (2^-22)
+0x004830E0	CSimpleTexture_PostLoadXML	understood	void __fastcall(CSimpleTexture* this)	ow::ui::placeUnanchored	No point after the load: SetAllPoints(frame)
+0x004836D0	CSimpleFontString_PostLoadXML	understood	void __fastcall(CSimpleFontString* this)	ow::ui::placeUnanchored	No point after the load: LEFT, RIGHT or CENTER on the frame by justifyH
+0x00488BE0	CLayoutFrame_EdgeFallback	understood	float __cdecl(float centre, float opposite, float signedSize)	ow::ui::layoutRect	Edge without a point of its side: opposite + signedSize when size != 0, else centre + size/2, else 2*centre - opposite; 0x00AC147C when unresolved
+0x00489070	CLayoutFrame_GetRightEdge	understood	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	First of TOPRIGHT/RIGHT/BOTTOMRIGHT (0x009EA854), else CLayoutFrame_EdgeFallback; in-progress flag 4
+0x00489100	CLayoutFrame_GetBottomEdge	named	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	As the left edge, for BOTTOMLEFT/BOTTOM/BOTTOMRIGHT
+0x004892A0	CLayoutFrame_GetLeftEdge	understood	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	First of TOPLEFT/LEFT/BOTTOMLEFT (0x009EA86C), else right - width*scale, else CLayoutFrame_EdgeFallback; in-progress flag 1
+0x00489330	CLayoutFrame_GetTopEdge	named	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	As the right edge, for TOPLEFT/TOP/TOPRIGHT
+0x004893C0	CLayoutFrame_CalculateRect	understood	bool __thiscall(CLayoutFrame* this, float* rect)	ow::ui::layoutRect	rect = {bottom, left, top, right} in screen units from the four edge functions; clamp to screen (flag 0x1000) after. docs/re/ui.md Layout
+0x00489DE0	CLayoutFrame_Resize	named	void __thiscall(CLayoutFrame* this, int now)		Recomputes the rect now or queues the frame (0x00489710 keeps the dirty queue in dependency order)
+0x0048A260	CLayoutFrame_SetPoint	understood	void __thiscall(CLayoutFrame* this, int point, CLayoutFrame* relative, int relativePoint, float x, float y, int resize)	ow::ui::Layout	One CFramePoint per slot (this[3 + point]); refuses relative == this and one that depends on this
+0x0048B2D0	CLayoutFrame_LoadXML	understood	void __thiscall(CLayoutFrame* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadLayout	<Size>, setAllPoints (only without <Anchors>), <Anchors>; docs/re/ui.md Layout
 0x0048B540	CSimpleFrame_ResolveParentName	reimpl	void __thiscall(void* this, const char* name, char* out, uint outSize)	ow::ui::resolveParentName	a name starting with "$parent" (case-insensitive, 7 chars) gets the nearest named ancestor's name (walks vtable+0x14 GetParent, vtable+4 GetName) in place of the prefix, or "" when none is named. docs/re/ui.md
 0x0048BC70	Script_GetFieldSize	named	void __cdecl(void* L)		Lua registration entry "GetFieldSize"; table 0x00ac1118
 0x0048BDE0	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1028
@@ -120,7 +131,7 @@ address	name	status	signature	reimpl	notes
 0x0049D170	Script_GetRight	named	void __cdecl(void* L)		Lua registration entry "GetRight"; table 0x00ac1480
 0x0049D230	Script_GetTop	named	void __cdecl(void* L)		Lua registration entry "GetTop"; table 0x00ac1480
 0x0049D2F0	Script_GetBottom	named	void __cdecl(void* L)		Lua registration entry "GetBottom"; table 0x00ac1480
-0x0049D3B0	Script_GetWidth	named	void __cdecl(void* L)		Lua registration entry "GetWidth"; table 0x00ac1480
+0x0049D3B0	Script_GetWidth	understood	void __cdecl(void* L)	ow::ui (getWidth)	Explicit width; only when 0, the resolved rect's (Texture: its image size first)
 0x0049D480	Script_SetWidth	named	void __cdecl(void* L)		Lua registration entry "SetWidth"; table 0x00ac1480
 0x0049D550	Script_GetHeight	named	void __cdecl(void* L)		Lua registration entry "GetHeight"; table 0x00ac1480
 0x0049D620	Script_SetHeight	named	void __cdecl(void* L)		Lua registration entry "SetHeight"; table 0x00ac1480
@@ -284,7 +295,7 @@ address	name	status	signature	reimpl	notes
 0x004A6490	Script_GetRadians	named	void __cdecl(void* L)		Lua registration entry "GetRadians"; table 0x00ac19f0
 0x004A6500	Script_SetOrigin	named	void __cdecl(void* L)		Lua registration entry "SetOrigin"; table 0x00ac1a24
 0x004A65D0	Script_GetOrigin	named	void __cdecl(void* L)		Lua registration entry "GetOrigin"; table 0x00ac1a24
-0x004A6650	Script_SetScale	named	void __cdecl(void* L)		Lua registration entry "SetScale"; table 0x00ac1a24
+0x004A6650	Script_SetScale	understood	void __cdecl(void* L)	ow::ui (setScale)	Usage error without a number; "%s:SetScale(): Scale must be > 0"
 0x004A6700	Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1a24
 0x004A6790	Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac1a48
 0x004A6980	Script_SetOffset	named	void __cdecl(void* L)		Lua registration entry "SetOffset"; table 0x00ac1a48
@@ -2849,6 +2860,9 @@ address	name	status	signature	reimpl	notes
 0x00813DF0	FrameXML_RegisterBaseFrameTypes	reimpl	int __cdecl()	ow::ui::kBaseFrameTypes	Button, CheckButton, EditBox, Frame, MessageFrame, Model, ScrollFrame, ScrollingMessageFrame, Slider, SimpleHTML, StatusBar, ColorSelect, MovieFrame. docs/re/ui.md
 0x00813EE0	FrameXML_LoadFile	reimpl	int __cdecl(const char* path, void* md5, void* taint, void* log)	ow::ui::FrameXmlLoader::loadFile	collapses \..\; .lua -> FrameScript_RunFile; else parse and walk top-level Include/Script/Font/virtual/frames; header "++ Loading file %s". docs/re/ui.md
 0x00814340	FrameXML_LoadToc	reimpl	int __cdecl(const char* tocPath, void* taint, void* md5, void* log)	ow::ui::FrameXmlLoader::loadToc	BOM skip, "\r\n" lines, '#' lines skipped, trailing spaces trimmed, paths relative to the TOC dir; progress callback; header "** Loading table of contents %s". docs/re/ui.md
+0x00815740	XML_ReadDimension	understood	bool __cdecl(XMLNode* node, float* x, float* y, CStatus* status)	ow::ui::FrameXmlLoader (readDimension)	x=/y= or an AbsDimension/RelDimension child; without a child "found" only with y=
+0x00815F40	CSimpleTexture_CreateFromXML	named	CSimpleTexture* __cdecl(XMLNode* node, CSimpleFrame* frame, CStatus* status)	ow::ui::FrameXmlLoader::loadRegion	Creates, loads, then CSimpleTexture_PostLoadXML
+0x00815FA0	CSimpleFontString_CreateFromXML	named	CSimpleFontString* __cdecl(XMLNode* node, CSimpleFrame* frame, CStatus* status)	ow::ui::FrameXmlLoader::loadRegion	Creates, loads, then CSimpleFontString_PostLoadXML
 0x008168D0	Script_setglobal	reimpl	void __cdecl(void* L)	ow::ui::setglobal	Lua registration entry "setglobal"; table 0x00a443a8
 0x00816910	Script_getglobal	reimpl	void __cdecl(void* L)	ow::ui::getglobal	Lua registration entry "getglobal"; table 0x00a443a8
 0x00816960	Script_strtrim	reimpl	void __cdecl(void* L)	ow_strtrim	Lua registration entry "strtrim"; table 0x00a443a8; implemented in third_party/lua51/src/ow_strlib.c (T-0040)
@@ -3042,6 +3056,7 @@ address	name	status	signature	reimpl	notes
 0x00961470	Script_ClearFog	named	void __cdecl(void* L)		Lua registration entry "ClearFog"; table 0x00b2cb10
 0x009614B0	Script_SetGlow	named	void __cdecl(void* L)		Lua registration entry "SetGlow"; table 0x00b2cb10
 0x0096B920	CSimpleScrollFrame_LoadXML	reimpl	void __thiscall(CSimpleScrollFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	CSimpleFrame_LoadXML, then creates the first child of <ScrollChild> (before any <Frames> child) or warns "Frame %s: Scroll frame created without scroll child". docs/re/ui.md
+0x0096FED0	CSimpleButton_LoadXML	named	void __thiscall(CSimpleButton* this, XMLNode* node, CStatus* status)		NormalTexture/PushedTexture/DisabledTexture/HighlightTexture via CSimpleTexture_CreateFromXML, ButtonText via the font string one
 0x00970660	Script_StartMovie	named	void __cdecl(void* L)		Lua registration entry "StartMovie"; table 0x00b2cd30
 0x00970730	Script_StopMovie	named	void __cdecl(void* L)		Lua registration entry "StopMovie"; table 0x00b2cd30
 0x00970770	Script_EnableSubtitles	named	void __cdecl(void* L)		Lua registration entry "EnableSubtitles"; table 0x00b2cd30

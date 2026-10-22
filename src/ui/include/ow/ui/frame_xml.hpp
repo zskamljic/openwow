@@ -48,8 +48,13 @@ private:
     void loadXml(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadChildren(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadAttributes(ScriptObject& object, const XmlNode& node);
+    /// <Size>, <Anchors> and setAllPoints (orig: CLayoutFrame::LoadXML @ 0x0048B2D0).
+    void loadLayout(ScriptObject& object, const XmlNode& node, LoadLog& log);
+    void loadAnchor(ScriptObject& object, const XmlNode& anchor, LoadLog& log);
+    /// The object a relativeTo= names ("$parent..." first resolved against the object's parent).
+    [[nodiscard]] ScriptObject* findRelative(const ScriptObject& object, const std::string& name) const;
     void loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log);
-    Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type);
+    Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log);
     void loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& log);
     void loadFrameAttributes(Frame& frame, const XmlNode& attributes);
     /// A text attribute names a global string when one exists ("LOGIN" -> _G.LOGIN).

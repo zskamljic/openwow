@@ -229,6 +229,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
                                                              : std::format("Recursively inherited node: {}", name));
     });
     loadAttributes(frame, node);
+    loadLayout(frame, node, log);
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = globalText(*text);
     for (const auto& element : node.children) {
@@ -241,9 +242,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         } else if (element.is("NormalTexture") || element.is("PushedTexture") || element.is("DisabledTexture") ||
                    element.is("HighlightTexture") || element.is("CheckedTexture") ||
                    element.is("DisabledCheckedTexture") || element.is("ThumbTexture") || element.is("BarTexture")) {
-            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture"));
+            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log));
         } else if (element.is("ButtonText") || element.is("FontString")) {
-            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString"));
+            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
         }
     }
     if (frame.type() != "ScrollFrame") return;
@@ -251,8 +252,10 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         if (scrollChild->children.empty()) {
             log.warning(std::format("Frame {}: Scroll frame created without scroll child",
                                     frame.name().empty() ? "<unnamed>" : frame.name()));
-        } else {
-            createFrame(scrollChild->children.front(), &frame, log);
+        } else if (Frame* child = createFrame(scrollChild->children.front(), &frame, log)) {
+            // The scroll frame pins its child's top left to its own (the original's GetPoint(1) is
+            // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
+            child->layout.point(FramePoint::TopLeft) = Anchor{};
         }
     }
 }
@@ -261,6 +264,106 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
 void FrameXmlLoader::loadAttributes(ScriptObject& object, const XmlNode& node) {
     if (const auto* key = nonEmpty(node.attribute("parentKey"))) m_script.setParentKey(object, *key);
     if (const auto* hidden = node.attribute("hidden")) object.shown = !xmlTrue(hidden);
+}
+
+namespace {
+
+struct Dimension {
+    float x = 0.0f;
+    float y = 0.0f;
+    bool found = false; // whether <Size> applies it; an anchor's offset is used either way
+};
+
+// A dimension element (<Size>, <Offset>, <Anchor>): x= and y= on the element, or on its
+// <AbsDimension> child (orig: 0x00815740). An absent value reads as 0. Without a child the element
+// is "found" only when it has a y=, as in the client; an unknown child is a warning.
+Dimension readDimension(const XmlNode& node, LoadLog& log) {
+    const auto value = [](const XmlNode& n, std::string_view key) {
+        const std::string* text = n.attribute(key);
+        return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : 0.0f;
+    };
+    if (node.children.empty()) {
+        return {.x = value(node, "x"), .y = value(node, "y"), .found = node.attribute("y") != nullptr};
+    }
+    const XmlNode& child = node.children.front();
+    if (child.is("AbsDimension")) {
+        return {.x = value(child, "x"), .y = value(child, "y"), .found = true};
+    }
+    // RelDimension (fractions of the screen) is not in the 3.3.5a GlueXML; until something needs it:
+    log.warning(std::format("Unknown child node in {} element: {}", node.name, child.name));
+    return {};
+}
+
+} // namespace
+
+ScriptObject* FrameXmlLoader::findRelative(const ScriptObject& object, const std::string& name) const {
+    const std::string resolved = resolveParentName(name, object.parent());
+    lua_State* L = m_script.state();
+    lua_getfield(L, LUA_GLOBALSINDEX, resolved.c_str());
+    ScriptObject* relative = FrameScript::toObject(L, -1);
+    lua_pop(L, 1);
+    return relative;
+}
+
+void FrameXmlLoader::loadLayout(ScriptObject& object, const XmlNode& node, LoadLog& log) {
+    if (const XmlNode* size = node.child("Size")) {
+        if (const Dimension wh = readDimension(*size, log); wh.found) {
+            object.layout.width = wh.x;
+            object.layout.height = wh.y;
+        }
+    }
+    const bool allPoints = xmlTrue(node.attribute("setAllPoints"));
+    const XmlNode* anchors = node.child("Anchors");
+    if (anchors == nullptr) {
+        if (allPoints) {
+            object.layout.clearPoints();
+            object.layout.point(FramePoint::TopLeft) = Anchor{};
+            object.layout.point(FramePoint::BottomRight) = Anchor{.relativePoint = FramePoint::BottomRight};
+        }
+        return;
+    }
+    if (allPoints) {
+        log.warning("SETALLPOINTS set to true in frame with anchors (ignored)");
+    }
+    for (const XmlNode& anchor : anchors->children) {
+        if (anchor.is("Anchor")) {
+            loadAnchor(object, anchor, log);
+        }
+    }
+}
+
+// One <Anchor>: a SetPoint on top of the ones already there (a template's stay), with the client's
+// warnings for a bad point or relative.
+void FrameXmlLoader::loadAnchor(ScriptObject& object, const XmlNode& anchor, LoadLog& log) {
+    const std::string* pointName = anchor.attribute("point");
+    const auto point = pointName != nullptr ? parseFramePoint(*pointName) : std::nullopt;
+    if (!point.has_value()) {
+        log.warning(std::format("Invalid anchor point in frame: {}", pointName != nullptr ? *pointName : ""));
+        return;
+    }
+    auto relativePoint = point;
+    if (const auto* name = nonEmpty(anchor.attribute("relativePoint"))) {
+        relativePoint = parseFramePoint(*name);
+        if (!relativePoint.has_value()) {
+            log.warning(std::format("Invalid anchor point in frame: {}", *name));
+            return;
+        }
+    }
+    ScriptObject* relative = nullptr;
+    if (const auto* name = nonEmpty(anchor.attribute("relativeTo"))) {
+        relative = findRelative(object, *name);
+        if (relative == nullptr) {
+            log.warning(std::format("Couldn't find relative frame: {}", *name));
+            return;
+        }
+        if (relative == &object) {
+            log.warning(std::format("Frame anchored to itself: {}", *name));
+            return;
+        }
+    }
+    const XmlNode* offset = anchor.child("Offset");
+    const Dimension xy = readDimension(offset != nullptr ? *offset : anchor, log);
+    object.layout.point(*point) = Anchor{.relativeTo = relative, .relativePoint = *relativePoint, .x = xy.x, .y = xy.y};
 }
 
 std::string FrameXmlLoader::globalText(const std::string& text) {
@@ -276,9 +379,9 @@ void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& lo
         if (!layer.is("Layer")) continue;
         for (const auto& region : layer.children) {
             if (region.is("Texture"))
-                loadRegion(frame, region, "Texture");
+                loadRegion(frame, region, "Texture", log);
             else if (region.is("FontString"))
-                loadRegion(frame, region, "FontString");
+                loadRegion(frame, region, "FontString", log);
             else
                 log.warning(std::format("Frame {}: Unknown layer element {}",
                                         frame.name().empty() ? "<unnamed>" : frame.name(), region.name));
@@ -286,20 +389,30 @@ void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& lo
     }
 }
 
-// A region: named like a frame ($parent), with its template's and its own attributes. Its layout
-// and look are T-0114's; what scripts read (the name, the text, shown) is kept.
-Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type) {
+// A region: named like a frame ($parent), with its template's and its own attributes and layout.
+// Its look is still to come (T-0114); what scripts read (the name, the text, shown) is kept.
+Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log) {
     const std::string* rawName = nonEmpty(node.attribute("name"));
     Region& region =
         m_registry.createRegion(type, rawName != nullptr ? resolveParentName(*rawName, &frame) : std::string{}, frame);
     m_script.bind(region);
+    std::string justifyH;
     const auto apply = [&](const XmlNode& n) {
         loadAttributes(region, n);
-        if (const auto* text = nonEmpty(n.attribute("text"))) region.text = globalText(*text);
-        if (const auto* file = nonEmpty(n.attribute("file"))) region.texture = *file;
+        loadLayout(region, n, log);
+        if (const auto* justify = nonEmpty(n.attribute("justifyH"))) {
+            justifyH = *justify;
+        }
+        if (const auto* text = nonEmpty(n.attribute("text"))) {
+            region.text = globalText(*text);
+        }
+        if (const auto* file = nonEmpty(n.attribute("file"))) {
+            m_script.setTexture(region, *file);
+        }
     };
     forEachInherited(node, [&](std::string_view name) { withTemplate(m_registry, name, apply); });
     apply(node);
+    placeUnanchored(region, justifyH);
     return region;
 }
 
