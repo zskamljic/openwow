@@ -674,6 +674,20 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         light.moonDirection = bodies.moon;
         light.lightDirection = lightDirection(timeOfDay);
     }
+    // Inside a WMO with fogs of its own, they take over from the outdoor fog by how far in we are
+    // (orig: 0x007F16F0 lerps the day/night fog toward 0x007A1150's; docs/formats/wmo.md#fog).
+    if (const auto wmoFog = m_wmos->fogAt(camera.position)) {
+        const float w = wmoFog->weight;
+        auto& fog = light.colors[std::to_underlying(LightColor::Fog)];
+        fog = glm::mix(fog, wmoFog->color, w);
+        light.fogStart = std::lerp(light.fogStart, wmoFog->end * wmoFog->startScalar, w);
+        light.fogEnd = std::lerp(light.fogEnd, wmoFog->end, w);
+        if (w != m_lastWmoFogWeight) {
+            log::debug("world: WMO fog ({:.2f}, {:.2f}, {:.2f}) end {:.0f}, weight {:.2f}", wmoFog->color.r,
+                       wmoFog->color.g, wmoFog->color.b, wmoFog->end, w);
+            m_lastWmoFogWeight = w;
+        }
+    }
     const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
     SceneUniformData u{};
     u.viewProj = camera.viewProjection(aspect);

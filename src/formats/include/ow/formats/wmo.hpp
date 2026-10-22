@@ -46,6 +46,26 @@ struct WmoPortalRef {
     std::int16_t side = 0;
 };
 
+// MFOG: a fog sphere the client blends in while the camera is inside the WMO (docs/formats/wmo.md#fog;
+// orig: 0x007A1150). Fog 0 is the WMO's default; groups name the others by MOGP's fog ids.
+struct WmoFog {
+    std::uint32_t flags = 0; // 0x1: never used for the camera's fog
+    std::array<float, 3> position{};
+    float innerRadius = 0.0f, outerRadius = 0.0f; // full strength inside the inner, none past the outer
+    struct Params {
+        float end = 0.0f;
+        float startScalar = 0.0f; // fog start = end * scalar
+        std::uint32_t color = 0;  // BGRA
+    };
+    Params fog, underwater;
+};
+
+// MOPT: a portal's polygon (MOPV vertices [start, start + count)) and its plane (normal, distance).
+struct WmoPortal {
+    std::uint16_t startVertex = 0, vertexCount = 0;
+    std::array<float, 4> plane{};
+};
+
 struct WmoRoot {
     std::uint32_t groupCount = 0;
     std::uint32_t ambientColor = 0; // BGRA
@@ -56,6 +76,9 @@ struct WmoRoot {
     std::vector<WmoDoodadDef> doodads;
     std::vector<char> doodadNames; // MODN block
     std::vector<WmoPortalRef> portalRefs;
+    std::vector<WmoPortal> portals;
+    std::vector<std::array<float, 3>> portalVertices; // MOPV
+    std::vector<WmoFog> fogs;
 };
 
 // MOBN: a node of a group's BSP tree over its triangles.
@@ -110,6 +133,7 @@ struct WmoGroup {
     std::uint32_t groupLiquid = 0; // MOGP +0x34, see wmoLiquidType()
     std::optional<WmoLiquid> liquid;
     std::uint16_t portalStart = 0, portalCount = 0; // range of WmoRoot::portalRefs
+    std::array<std::uint8_t, 4> fogIds{};           // MOGP: WmoRoot::fogs this group blends in (0: none)
     std::vector<WmoBspNode> bspNodes;
     std::vector<std::uint16_t> bspFaces; // MOBR: triangle indices (into indices / 3)
     std::vector<std::uint8_t> faceFlags; // MOPY: per triangle, 0x04 detail, 0x08 collision, 0x20 render

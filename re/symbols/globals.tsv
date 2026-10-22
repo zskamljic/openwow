@@ -21,9 +21,11 @@ address	name	status	type	notes
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
 0x00A1EA24	kCameraFlyingPivotLift	guess	float	2/9: added to the unit height for the pivot bound when camera flag 0x100000 is set (Camera_Collide)
 0x00A1EA74	kCameraFrustumScale	understood	float	1.75: the near-plane quad is tested at 1.0 and this scale (Camera_FrustumPullIn)
+0x00A2E868	kWmoFogPortalRange	understood	float	25: portals farther than this do not count for the WMO fog depth (0x007D77C0)
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
 0x00A32830	g_collisionPyramidHeight	understood	float	1.8494: the unit shape's bottom pyramid is radius * this tall; the ground is followed down by the move length * this
+0x00A32E2C	kWmoFogDepthScale	understood	float	0.04: WMO fog weight = depth to the nearest exterior portal * this, clamped (0x007F16F0)
 0x00A37F0C	g_walkableNormalZ	understood	float	cos 50 = 0.6428: walkable surface normal z for the locally controlled unit
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
 0x00A37F14	g_collisionSkin	understood	float	1/720 yard: collision distances are kept this far apart

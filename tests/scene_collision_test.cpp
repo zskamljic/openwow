@@ -264,3 +264,31 @@ TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" 
     CHECK_FALSE(ground.hasTileAt(c.position[0] - 1.0, c.position[1] - 1.0));
     CHECK_FALSE(ground.height(c.position[0] - 1.0, c.position[1] - 1.0));
 }
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("scene collision: Ironforge's fogs, blended for a camera inside" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const auto wmo = loadWmoCollision(fs, R"(World\wmo\KhazModan\Cities\Ironforge\ironforge.wmo)");
+    REQUIRE(wmo.has_value());
+    const auto& w = wmo.value();
+    // MFOG: fog 0 the default blue, fog 1 the forge's orange (inner radius 109, outer 165).
+    REQUIRE(w.fogs.size() == 2);
+    CHECK(w.fogs[1].fog.color == 0xFFE78543u);
+    CHECK(w.fogs[1].innerRadius == doctest::Approx(109.0).epsilon(0.01));
+    CHECK(w.fogs[1].outerRadius == doctest::Approx(165.0).epsilon(0.01));
+
+    // Where the original showed its warm interior (-4890, -1000, 518), in the WMO's model space: deep
+    // inside, so its fog replaces the outdoor one; the screenshot's background is (181, 135, 118).
+    const Placement identity;
+    const auto inside = wmoFog(w, identity, {-191.575, 4.317, 11.182});
+    REQUIRE(inside.has_value());
+    const WmoFogSample fog = inside.value_or(WmoFogSample{});
+    CHECK(fog.color.r * 255.0f == doctest::Approx(181.0).epsilon(0.02));
+    CHECK(fog.color.g * 255.0f == doctest::Approx(135.0).epsilon(0.02));
+    CHECK(fog.color.b * 255.0f == doctest::Approx(118.0).epsilon(0.03));
+    CHECK(fog.end == doctest::Approx(806.0).epsilon(0.01));
+    CHECK(fog.weight == doctest::Approx(1.0));
+    // Far outside the model: no WMO fog at all.
+    CHECK_FALSE(wmoFog(w, identity, {0.0, 0.0, 5000.0}).has_value());
+}

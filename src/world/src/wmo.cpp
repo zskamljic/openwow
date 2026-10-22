@@ -236,6 +236,22 @@ WmoRenderer::CameraLocation WmoRenderer::locate(const glm::dvec3& point) const {
     return {best->interior, best->outdoorVisible};
 }
 
+std::optional<WmoFogSample> WmoRenderer::fogAt(const glm::dvec3& point) const {
+    const Instance* in = nullptr;
+    float bestDrop = std::numeric_limits<float>::max();
+    for (const auto& inst : m_instances) {
+        if (const auto spot = world::locate(inst.model->collision, inst.placement, point);
+            spot && spot->drop < bestDrop) {
+            bestDrop = spot->drop;
+            in = &inst;
+        }
+    }
+    if (in == nullptr) {
+        return std::nullopt;
+    }
+    return wmoFog(in->model->collision, in->placement, point);
+}
+
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
     std::optional<double> best;
     for (const auto& inst : m_instances)

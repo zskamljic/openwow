@@ -68,6 +68,32 @@ World transform: `pos_world = (32·T − p.z, 32·T − p.x, p.y)` and `R = Rz(r
 (T = 533.33). WMO model space is already in world orientation. Verified visually: Northshire Abbey (uid 10286)
 sits on its terrain hole with its entrance facing the road.
 
+## Fog
+
+**MFOG** (root, 48 bytes each; the client keeps it at CMapObj+0x158, count at +0x194, read in the root's
+fixed chunk order by 0x007D7470): u32 flags (0x1: never used for the camera), position (3 floats, model
+space), inner radius, outer radius, then the fog (end, start scalar, BGRA colour) and the underwater fog
+(the same three). Fog 0 is the WMO's default. **MOGP** bytes 48..51 are the group's four fog ids into it
+(0: none; the client's group object holds them at +0x58).
+
+**For the camera** (0x007A1150, through 0x0077FB90, which skips it while the player has flag 0x10 at
+`+0x1008 + 8`): nothing when the WMO has only fog 0, or when none of the camera's groups is interior (the
+group flags `0x48` - exterior and 0x40 - count as outside). Otherwise start from fog 0; take each fog id of
+the camera's group whose sphere holds the camera (distance < outer radius, flag 0x1 clear); blend them in
+farthest first (a max-heap, 0x007A0F50), each with weight 1 inside the inner radius and `1 - (d - inner) /
+(outer - inner)` beyond it (0x007A0CD0 lerps end, start scalar and the colour bytes, fog and underwater).
+
+**Against the outdoor fog** (0x007F16F0): the day/night fog moves toward the WMO's by `clamp(d * 0.04, 0, 1)`
+(0x00A32E2C), where `d` is the distance from the camera to the nearest portal into an outside group
+(0x007D77C0: up to four portals deep, only portals nearer than 25 yards, 0x00A2E868; the distance to the
+portal's polygon - to its plane when the camera projects inside it, else to its nearest edge, 0x00984E50).
+No such portal in reach: the WMO fog alone. AreaTable flags 0x20/0x40/0x100 of the camera's area change
+which fog is kept in some cases (the branches after the call); not followed yet.
+
+openwow: `ow::world::wmoFog` (scene_collision.hpp) and World::draw's lerp. Checked inside Ironforge (the
+original's frame from (-4890, -1000, 518) facing 315): background (181, 135, 118) in the original, (182, 136,
+118) ours; Ironforge's fog 1 is the forge's orange (231, 133, 67), blended over fog 0's blue.
+
 ## Rendering (openwow)
 Opaque and alpha-keyed batches go first (alpha test at 224/255), then alpha-blended batches (blendMode ≥ 2) with
 depth writes off. Interior groups use `texture × MOCV × 2`. Exterior groups use sun + ambient like terrain.

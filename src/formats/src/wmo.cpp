@@ -110,6 +110,46 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
                 root.portalRefs.push_back({core::readAt<std::uint16_t>(c.data, o),
                                            core::readAt<std::uint16_t>(c.data, o + 2),
                                            core::readAt<std::int16_t>(c.data, o + 4)});
+        } else if (c.magic == fourcc("MOPT")) {
+            for (std::size_t o = 0; o + 20 <= c.data.size(); o += 20) {
+                WmoPortal p;
+                p.startVertex = core::readAt<std::uint16_t>(c.data, o);
+                p.vertexCount = core::readAt<std::uint16_t>(c.data, o + 2);
+                for (std::size_t k = 0; k < 4; ++k) {
+                    p.plane[k] = core::readAt<float>(c.data, o + 4 + k * 4);
+                }
+                root.portals.push_back(p);
+            }
+        } else if (c.magic == fourcc("MOPV")) {
+            for (std::size_t o = 0; o + 12 <= c.data.size(); o += 12) {
+                root.portalVertices.push_back({
+                    core::readAt<float>(c.data, o),
+                    core::readAt<float>(c.data, o + 4),
+                    core::readAt<float>(c.data, o + 8),
+                });
+            }
+        } else if (c.magic == fourcc("MFOG")) {
+            // 48 bytes each (orig: CMapObj+0x158, count = size / 0x30).
+            for (std::size_t o = 0; o + 48 <= c.data.size(); o += 48) {
+                WmoFog f;
+                f.flags = core::readAt<std::uint32_t>(c.data, o);
+                for (std::size_t k = 0; k < 3; ++k) {
+                    f.position[k] = core::readAt<float>(c.data, o + 4 + k * 4);
+                }
+                f.innerRadius = core::readAt<float>(c.data, o + 16);
+                f.outerRadius = core::readAt<float>(c.data, o + 20);
+                f.fog = {
+                    .end = core::readAt<float>(c.data, o + 24),
+                    .startScalar = core::readAt<float>(c.data, o + 28),
+                    .color = core::readAt<std::uint32_t>(c.data, o + 32),
+                };
+                f.underwater = {
+                    .end = core::readAt<float>(c.data, o + 36),
+                    .startScalar = core::readAt<float>(c.data, o + 40),
+                    .color = core::readAt<std::uint32_t>(c.data, o + 44),
+                };
+                root.fogs.push_back(f);
+            }
         } else if (c.magic == fourcc("MODD")) {
             for (std::size_t o = 0; o + 40 <= c.data.size(); o += 40) {
                 WmoDoodadDef d;
@@ -168,6 +208,9 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
     g.extBatchCount = core::readAt<std::uint16_t>(d, 44);
     g.portalStart = core::readAt<std::uint16_t>(d, 36);
     g.portalCount = core::readAt<std::uint16_t>(d, 38);
+    for (std::size_t k = 0; k < 4; ++k) {
+        g.fogIds[k] = core::readAt<std::uint8_t>(d, 48 + k);
+    }
     g.groupLiquid = core::readAt<std::uint32_t>(d, 52);
 
     bool firstColors = true;

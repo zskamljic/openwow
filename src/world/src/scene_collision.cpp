@@ -30,7 +30,8 @@ Placement placementToWorld(const std::array<float, 3>& p, const std::array<float
 // --- WMO ---------------------------------------------------------------------------------------
 
 WmoCollision::WmoCollision(const formats::WmoRoot& root)
-    : groupSlot(root.groupCount, -1), portalRefs(root.portalRefs) {}
+    : groupSlot(root.groupCount, -1), portalRefs(root.portalRefs), portals(root.portals),
+      portalVertices(root.portalVertices), fogs(root.fogs) {}
 
 void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     if (index >= groupSlot.size()) return;
@@ -43,6 +44,7 @@ void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     c.bounds = group.bounds;
     c.portalStart = group.portalStart;
     c.portalCount = group.portalCount;
+    c.fogIds = group.fogIds;
     c.positions = std::move(group.positions);
     c.indices = std::move(group.indices);
     c.bspNodes = std::move(group.bspNodes);
@@ -82,21 +84,163 @@ bool contains(const std::array<float, 6>& b, const glm::vec3& q) {
     return q.x >= b[0] && q.y >= b[1] && q.z >= b[2] && q.x <= b[3] && q.y <= b[4] && q.z <= b[5];
 }
 
-} // namespace
-
-std::optional<WmoSpot> locate(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point) {
-    const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
-    if (glm::length(point - centre) > radius) return std::nullopt;
-    const glm::vec3 q = glm::transpose(at.rotation) * glm::vec3(point - at.position);
+// The group a model-space point is in: of the groups whose bounds hold it, the one with the nearest
+// floor below.
+const formats::WmoGroup* groupAt(const WmoCollision& wmo, const glm::vec3& q, float& drop) {
     const formats::WmoGroup* best = nullptr;
-    float bestDrop = std::numeric_limits<float>::max();
+    drop = std::numeric_limits<float>::max();
     for (const auto& g : wmo.groups) {
         if (!contains(g.bounds, q)) continue;
         const auto floor = g.floorBelow({q.x, q.y, q.z});
-        if (!floor || q.z - *floor >= bestDrop) continue;
-        bestDrop = q.z - *floor;
+        if (!floor || q.z - *floor >= drop) {
+            continue;
+        }
+        drop = q.z - *floor;
         best = &g;
     }
+    return best;
+}
+
+const formats::WmoGroup* groupBySlot(const WmoCollision& wmo, std::size_t fileIndex) {
+    if (fileIndex >= wmo.groupSlot.size() || wmo.groupSlot[fileIndex] < 0) {
+        return nullptr;
+    }
+    return &wmo.groups[static_cast<std::size_t>(wmo.groupSlot[fileIndex])];
+}
+
+// Distance from `q` to a portal's polygon: to its plane when the point projects inside it, else to
+// its nearest edge (orig: 0x00984E50).
+float portalDistance(const WmoCollision& wmo, const formats::WmoPortal& portal, const glm::vec3& q) {
+    const glm::vec3 n(portal.plane[0], portal.plane[1], portal.plane[2]);
+    const float side = glm::dot(n, q) + portal.plane[3];
+    const std::size_t first = portal.startVertex;
+    const std::size_t count = portal.vertexCount;
+    if (count < 3 || first + count > wmo.portalVertices.size()) {
+        return std::numeric_limits<float>::max();
+    }
+    const auto vertex = [&](std::size_t i) {
+        const auto& v = wmo.portalVertices[first + (i % count)];
+        return glm::vec3(v[0], v[1], v[2]);
+    };
+    const glm::vec3 projected = q - n * side;
+    bool inside = true;
+    float sign = 0.0f;
+    for (std::size_t i = 0; i < count && inside; ++i) {
+        const float s = glm::dot(n, glm::cross(vertex(i + 1) - vertex(i), projected - vertex(i)));
+        if (sign == 0.0f) {
+            sign = s;
+        }
+        inside = s * sign >= 0.0f;
+    }
+    if (inside) {
+        return std::abs(side);
+    }
+    float best = std::numeric_limits<float>::max();
+    for (std::size_t i = 0; i < count; ++i) {
+        const glm::vec3 a = vertex(i);
+        const glm::vec3 b = vertex(i + 1);
+        const float t = glm::clamp(glm::dot(q - a, b - a) / std::max(glm::dot(b - a, b - a), 1e-12f), 0.0f, 1.0f);
+        best = std::min(best, glm::length(q - (a + (b - a) * t)));
+    }
+    return best;
+}
+
+// The nearest portal into a group flagged `exteriorMask`, walking at most four portals from `group`
+// and counting only those nearer than 25 yards (orig: 0x007D77C0).
+// NOLINTNEXTLINE(misc-no-recursion) the client's walk; bounded by kMaxPortals
+void nearestWayOut(const WmoCollision& wmo, const formats::WmoGroup& group, const formats::WmoGroup* from,
+                   const glm::vec3& q, std::uint32_t exteriorMask, int depth, float& nearest) {
+    constexpr int kMaxPortals = 4;
+    constexpr float kMaxDistance = 25.0f; // 0x00A2E868
+    if (depth >= kMaxPortals) {
+        return;
+    }
+    for (std::size_t i = group.portalStart;
+         i < std::size_t{group.portalStart} + group.portalCount && i < wmo.portalRefs.size(); ++i) {
+        const auto& ref = wmo.portalRefs[i];
+        const auto* other = groupBySlot(wmo, ref.group);
+        if (other == nullptr || other == from) {
+            continue;
+        }
+        if ((other->flags & exteriorMask) == 0) {
+            nearestWayOut(wmo, *other, &group, q, exteriorMask, depth + 1, nearest);
+        } else if (ref.portal < wmo.portals.size()) {
+            const float d = portalDistance(wmo, wmo.portals[ref.portal], q);
+            if (d < kMaxDistance && d < nearest) {
+                nearest = d;
+            }
+        }
+    }
+}
+
+glm::vec3 bgra(std::uint32_t c) {
+    return glm::vec3(static_cast<float>((c >> 16) & 0xFF), static_cast<float>((c >> 8) & 0xFF),
+                     static_cast<float>(c & 0xFF)) /
+           255.0f;
+}
+
+} // namespace
+
+std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point) {
+    constexpr std::uint32_t kExteriorFlags = 0x48; // exterior | 0x40: the groups that count as outside
+    constexpr float kDepthScale = 0.04f;           // 0x00A32E2C: full strength 25 yards from the way out
+    if (wmo.fogs.size() <= 1) {                    // the client skips a WMO with fog 0 alone
+        return std::nullopt;
+    }
+    const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
+    if (glm::length(point - centre) > radius) {
+        return std::nullopt;
+    }
+    const glm::vec3 q = glm::transpose(at.rotation) * glm::vec3(point - at.position);
+    float drop = 0.0f;
+    const auto* group = groupAt(wmo, q, drop);
+    if (group == nullptr || (group->flags & kExteriorFlags) != 0) {
+        return std::nullopt;
+    }
+
+    const auto& base = wmo.fogs.front().fog;
+    WmoFogSample out{
+        .color = bgra(base.color),
+        .end = base.end,
+        .startScalar = base.startScalar,
+        .weight = 1.0f,
+    };
+    std::vector<std::pair<float, std::uint8_t>> inside;
+    for (const std::uint8_t id : group->fogIds) {
+        if (id == 0 || id >= wmo.fogs.size()) {
+            continue;
+        }
+        const auto& f = wmo.fogs[id];
+        const float d = glm::length(glm::vec3(f.position[0], f.position[1], f.position[2]) - q);
+        if (d < f.outerRadius && (f.flags & 1) == 0) {
+            inside.emplace_back(d, id);
+        }
+    }
+    std::ranges::sort(inside, std::greater{}); // the client's heap pops the farthest first
+    for (const auto& [d, id] : inside) {
+        const auto& f = wmo.fogs[id];
+        const float t = std::clamp(d, 0.0f, f.outerRadius);
+        const float w = t >= f.innerRadius ? 1.0f - (t - f.innerRadius) / (f.outerRadius - f.innerRadius) : 1.0f;
+        out.color = glm::mix(out.color, bgra(f.fog.color), w);
+        out.end = std::lerp(out.end, f.fog.end, w);
+        out.startScalar = std::lerp(out.startScalar, f.fog.startScalar, w);
+    }
+    float nearest = std::numeric_limits<float>::max();
+    nearestWayOut(wmo, *group, nullptr, q, kExteriorFlags, 0, nearest);
+    if (nearest != std::numeric_limits<float>::max()) {
+        out.weight = std::clamp(nearest * kDepthScale, 0.0f, 1.0f);
+    }
+    return out;
+}
+
+std::optional<WmoSpot> locate(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point) {
+    const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
+    if (glm::length(point - centre) > radius) {
+        return std::nullopt;
+    }
+    const glm::vec3 q = glm::transpose(at.rotation) * glm::vec3(point - at.position);
+    float bestDrop = 0.0f;
+    const auto* best = groupAt(wmo, q, bestDrop);
     if (!best) return std::nullopt;
     WmoSpot out{bestDrop};
     out.interior = best->interior() && !best->exterior();

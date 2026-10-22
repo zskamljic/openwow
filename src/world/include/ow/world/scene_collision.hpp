@@ -46,6 +46,9 @@ struct WmoCollision {
     std::vector<formats::WmoGroup> groups;
     std::vector<int> groupSlot; // file group index -> index into `groups`, -1 if it failed to load
     std::vector<formats::WmoPortalRef> portalRefs;
+    std::vector<formats::WmoPortal> portals;
+    std::vector<std::array<float, 3>> portalVertices;
+    std::vector<formats::WmoFog> fogs;
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f}; // of every group's vertices
 
     WmoCollision() = default;
@@ -68,6 +71,20 @@ struct WmoSpot {
     bool outdoorVisible = true;
 };
 std::optional<WmoSpot> locate(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
+// The fog a placed WMO lends the camera at `point` (docs/formats/wmo.md#fog; orig: 0x007A1150, used by
+// the day/night fog 0x007F16F0). In an interior group of a WMO with more than one MFOG fog: fog 0,
+// then the group's fogs whose spheres hold the point, farthest first, each blended in fully inside
+// its inner radius and fading to nothing at the outer. `weight` is how much of it replaces the
+// outdoor fog: the distance to the nearest portal into an exterior group, within four portals and 25
+// yards, times 1/25; 1 when there is none that near.
+struct WmoFogSample {
+    glm::vec3 color{0.0f}; // 0..1
+    float end = 0.0f;
+    float startScalar = 0.0f;
+    float weight = 0.0f;
+};
+std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
+
 // World height of the highest floor of the placed WMO straight below `point`.
 std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
 void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,

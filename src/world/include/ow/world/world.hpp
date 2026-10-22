@@ -221,8 +221,9 @@ private:
     LiquidGrid m_liquidGrid;                         // the same water, kept for queries (swimming)
     TerrainCollision m_ground;                       // the loaded tiles' heights, for walking
     std::unique_ptr<CharacterLibrary> m_characters;
-    bool m_outdoor = true;  // last frame's indoor culling state (for logging)
-    bool m_specular = true; // the client's `specular` CVar (setSpecular)
+    float m_lastWmoFogWeight = -1.0f; // for the debug line when the WMO fog changes
+    bool m_outdoor = true;            // last frame's indoor culling state (for logging)
+    bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
 
     // Streaming state.

@@ -73,6 +73,8 @@ public:
         bool outdoorVisible = true;
     };
     CameraLocation locate(const glm::dvec3& point) const;
+    // The WMO fog for a camera at `point`, from the instance it is in (wmoFog, scene_collision.hpp).
+    std::optional<WmoFogSample> fogAt(const glm::dvec3& point) const;
     // World height of the highest WMO collision triangle straight below `point`, if any.
     std::optional<double> floorBelow(const glm::dvec3& point) const;
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
