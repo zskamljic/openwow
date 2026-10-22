@@ -26,6 +26,8 @@ set(STORM_USE_BUNDLED_LIBRARIES OFF CACHE BOOL "" FORCE)
 set(STORM_UNICODE OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 openwow_fetch(stormlib https://github.com/ladislav-zezula/StormLib.git v9.31)
+# Its own warnings are not ours to fix, and check.sh fails on any warning in the build log (clang: -Wswitch).
+target_compile_options(storm PRIVATE -w)
 
 # --- SDL3: window, input, audio device (system) -----------------------------
 find_package(SDL3 REQUIRED CONFIG)

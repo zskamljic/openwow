@@ -246,8 +246,8 @@ public:
     void setShape(const UnitShape& shape);
     const UnitShape& shape() const { return m_shape; }
 
-    // Third-person camera orbiting the head (eyeHeight above the feet), pulled in front of walls and
-    // the ground between the head and its orbit position.
+    // Third-person camera orbiting the head (eyeHeight above the feet), as the client collides it: the
+    // pivot drops under a low ceiling, and the camera stops short of walls and the ground behind.
     Camera camera(const CollisionFn& collide);
     float eyeHeight = 1.8f;
     float cameraDistance = 6.0f;

@@ -406,8 +406,24 @@ TEST_CASE("player: the camera is pulled in front of a wall behind the player") {
     const auto open = pc.camera(TestWorld{}.collide());
     CHECK(open.position.x < -4.0); // 6 yards back without the wall
     const auto cam = pc.camera(collide);
-    CHECK(cam.position.x > -3.0);
-    CHECK(cam.position.x < -2.0);
+    // The 0.1-yard cube touches the wall at x = -2.9, and the client keeps 1/9 yard more along the view
+    // (the default pitch, -0.3, tilts the view).
+    CHECK(cam.position.x == doctest::Approx(-(2.9 - std::cos(0.3) / 9.0)).epsilon(1e-3));
+}
+
+TEST_CASE("player: a low ceiling lowers the camera's pivot, as the client's") {
+    TestWorld room;
+    room.floor(0.0);
+    room.block({-50, -50, 1.2}, {50, 50, 3}); // a ceiling 1.2 yards up, below the 1.8-yard eye height
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    const auto cam = pc.camera(room.collide());
+    // The ray up from 5/6 yard stops at the ceiling and keeps 1/9 yard from it; the camera stays under it.
+    CHECK(cam.position.z < 1.2);
+    CHECK(cam.position.z > 5.0 / 6.0);
+    // Without the ceiling, the camera rises behind the head instead.
+    TestWorld open;
+    open.floor(0.0);
+    CHECK(pc.camera(open.collide()).position.z > 1.8);
 }
 
 TEST_CASE("player: the controller's speed defaults are the client's") {

@@ -16,7 +16,11 @@ address	name	status	type	notes
 0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
 0x00A02D20	kTabConeHalfAngle	understood	float	pi/6: Tab's front cone half-angle (copied to 0x00BD0CBC on first use)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
+0x00A1E324	kCameraMinHeight	understood	float	5/6: the camera pivot never drops below this above the target (Camera_Collide)
+0x00A1E354	kCameraMargin	understood	float	1/9: how far the camera keeps from a hit, up and along the view (Camera_Collide)
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
+0x00A1EA24	kCameraFlyingPivotLift	guess	float	2/9: added to the unit height for the pivot bound when camera flag 0x100000 is set (Camera_Collide)
+0x00A1EA74	kCameraFrustumScale	understood	float	1.75: the near-plane quad is tested at 1.0 and this scale (Camera_FrustumPullIn)
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
 0x00A32830	g_collisionPyramidHeight	understood	float	1.8494: the unit shape's bottom pyramid is radius * this tall; the ground is followed down by the move length * this
@@ -216,6 +220,7 @@ address	name	status	type	notes
 0x00ACE2AC	typeid_MacroCommand	named	struct TypeDescriptor	RTTI type descriptor .?AUMacroCommand@@
 0x00ACE2C8	typeid_?AV?$TSExplicitList@UMACRONODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMACRONODE@@$0?CCCCCCCD@@@ (not demangled)
 0x00ACE354	typeid_MACRONODE	named	struct TypeDescriptor	RTTI type descriptor .?AUMACRONODE@@
+0x00ACE4F0	g_commentatorCameraCollision	named	int	Written by CommentatorSetCameraCollision (0 = off); no reader found by xref
 0x00ACE540	typeid_CGCommentator_MapInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUMapInfo@CGCommentator@@
 0x00ACE564	typeid_CGCommentator_QueueNode	named	struct TypeDescriptor	RTTI type descriptor .?AUQueueNode@CGCommentator@@
 0x00ACE58C	typeid_CGCommentator_InstanceInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUInstanceInfo@CGCommentator@@
@@ -642,6 +647,7 @@ address	name	status	type	notes
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
+0x00C249B4	g_cvarCameraWaterCollision	understood	CVar*	cameraWaterCollision, default "1"; value int at +0x30; adds world intersect flag 0x20000 to the camera rays
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2

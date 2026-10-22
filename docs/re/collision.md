@@ -96,6 +96,5 @@ frame's step and lets the pyramid ride up the rest.
   when its cache is empty, but it never runs before its tiles are in.
 - **Air control:** while airborne, input still steers. The client keeps the take-off momentum.
 - **Not implemented:** swimming, hover and flying collision; transports.
-- **Camera:** openwow sweeps a 0.2-yard cube from the head to the orbit position and stops the camera at
-  the first contact. The client's camera collision (`CommentatorSetCameraCollision`,
-  `cameraWaterCollision`) is not RE'd yet.
+- **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
+  and back along the view, a frustum pull-in, and a 1/9-yard margin.

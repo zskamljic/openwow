@@ -137,6 +137,32 @@ constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
 constexpr float kSwimUpSpeed = 3.0f, kSwimDownSpeed = 5.0f;
 // How far the camera is lifted above the head while swimming, so it stays out of the water.
 constexpr float kSwimCameraLift = 1.1f;
+// The camera's collision (orig: 0x00605D60, docs/re/camera.md). Its pivot never drops below
+// kCameraMinHeight above the feet (0x00A1E324, 5/6 yard), and it keeps kCameraMargin from what it
+// hit, both above the pivot and along the view (0x00A1E354, 1/9 yard).
+constexpr float kCameraMinHeight = 5.0f / 6.0f;
+constexpr float kCameraMargin = 1.0f / 9.0f;
+// The client sweeps a frustum over the near-plane quad, 1.75 times enlarged (0x006059E0); until its
+// near clip and field of view are read from the binary, a cube of this half-size stands in for it.
+// It is smaller than kCameraMargin, so a pivot lowered under a ceiling does not start inside it.
+constexpr float kCameraSize = 0.1f;
+// The client's world intersect is a segment test; a cube this small is our ray.
+constexpr float kRaySize = 0.001f;
+
+// Pulls `length` in to a hit along a probe, keeping `margin` from it, as the client does: only when the
+// hit shortened the probe (by at least kAngleEpsilon, 2^-22: Math_FloatsDiffer @ 0x00482900), and never
+// below `floor`.
+float pulledIn(float length, const std::optional<SweepHit>& hit, float margin, float floor) {
+    constexpr float kAngleEpsilon = 0x1p-22f;
+    if (!hit.has_value()) {
+        return length;
+    }
+    const float shortened = std::min(hit->distance, length);
+    if (std::abs(shortened - length) < kAngleEpsilon) {
+        return length;
+    }
+    return std::max(shortened - margin, floor);
+}
 
 float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (negative ? 1.0f : 0.0f); }
 
@@ -446,23 +472,32 @@ void PlayerController::updateAnimation(float fwd, float side, bool moving, bool 
     }
 }
 
+// orig: the camera's collision @ 0x00605D60 (docs/re/camera.md). First a ray up from kCameraMinHeight to
+// the pivot lowers the pivot under a low ceiling; then the camera is pulled in along the view.
 Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
     cam.pitch = m_cameraPitch;
     // While swimming the character floats with its head at the surface, so the camera would sit in the
     // water (and clip into the model); we lift it above the surface instead (our value, kSwimCameraLift).
-    const glm::dvec3 head = m_position + glm::dvec3(0.0, 0.0, eyeHeight + (swimming() ? kSwimCameraLift : 0.0f));
+    const float height = std::max(eyeHeight + (swimming() ? kSwimCameraLift : 0.0f), kCameraMinHeight);
     const glm::vec3 back = -cam.forward();
-    cam.position = head + glm::dvec3(back) * static_cast<double>(cameraDistance);
-    // Pull the camera in to the first surface between the head and its orbit position.
-    constexpr float kCameraSize = 0.2f;
-    static const ConvexShape cube = ConvexShape::cube(kCameraSize);
     const glm::vec3 end = back * cameraDistance;
     m_triangles.clear();
-    collide(head, glm::min(end, glm::vec3(0.0f)) - 1.0f, glm::max(end, glm::vec3(0.0f)) + 1.0f, m_triangles);
-    if (const auto hit = sweep(cube, glm::vec3(0.0f), back, cameraDistance, m_triangles))
-        cam.position = head + glm::dvec3(back * hit->distance);
+    const glm::vec3 up(0.0f, 0.0f, height);
+    collide(m_position, glm::min(end, glm::vec3(0.0f)) - 1.0f, glm::max(end + up, up) + 1.0f, m_triangles);
+
+    static const ConvexShape ray = ConvexShape::cube(kRaySize);
+    const float rise = std::max(height - kCameraMinHeight, kCameraMargin);
+    const auto ceiling =
+        sweep(ray, glm::vec3(0.0f, 0.0f, kCameraMinHeight), glm::vec3(0.0f, 0.0f, 1.0f), rise, m_triangles);
+    const float pivot = std::min(kCameraMinHeight + pulledIn(rise, ceiling, kCameraMargin, kCameraMargin), height);
+
+    static const ConvexShape cube = ConvexShape::cube(kCameraSize);
+    const glm::vec3 from(0.0f, 0.0f, pivot);
+    const float distance =
+        pulledIn(cameraDistance, sweep(cube, from, back, cameraDistance, m_triangles), kCameraMargin, 0.0f);
+    cam.position = m_position + glm::dvec3(from + back * distance);
     return cam;
 }
 
