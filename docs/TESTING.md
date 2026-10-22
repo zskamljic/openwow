@@ -3,11 +3,17 @@
 ## Pre-landing check
 
 ```sh
-tools/check.sh            # -Werror debug build, clang-tidy on changed files, then all tests
-                          # (data tests if the client exists)
+tools/check.sh            # -Werror debug build (clang), clang-tidy on changed files, all tests
+                          # (data tests if the client exists), then a -Werror gcc build
 tools/check.sh --hook     # plus the mingw hook build
 tools/check.sh --format   # plus clang-format on changed C++ files (never CMake files)
 ```
+
+**Compilers (T-0207)**: the presets pick the compiler, whatever `CC`/`CXX` say. clang is the primary one
+(`debug`, `relwithdebinfo`, `release`, `asan`), so clang-tidy and clangd see what it compiles; the `gcc` preset
+(`build/gcc`) is the second one, built with `-Werror` by check.sh so the code stays standard C++ both accept.
+`coverage` stays on gcc (tools/coverage.sh reads gcov's output) and `hook` on its mingw toolchain. A build
+directory first configured with another compiler is reconfigured by CMake itself (it deletes the stale cache).
 
 **clang-tidy and the hook DLL**: `tools/tidy.py` runs from the debug preset's compile database
 (`build/debug/compile_commands.json`). The hook DLL is built by mingw for a 32-bit Windows process

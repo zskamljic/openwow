@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pre-landing check: run it in your worktree before land.sh.
-#   tools/check.sh            debug build with -Werror + clang-tidy (tools/tidy.py, changed files
-#                             only) + all tests (data tests if the client is present)
+#   tools/check.sh            debug build (clang) with -Werror + clang-tidy (tools/tidy.py, changed
+#                             files only) + all tests (data tests if the client is present) + the gcc
+#                             build with -Werror (no tests: it keeps the code standard C++ both accept)
 #   tools/check.sh --hook     also build the hook preset
 #   always: tools/lint.py (project rules, baseline may only shrink) and clang-format --dry-run over
 #           every C++ file (never CMake files). --no-format skips the latter.
@@ -9,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 hook=0; format=1
 for a in "$@"; do
-    case $a in --hook) hook=1 ;; --format) format=1 ;; --no-format) format=0 ;; *) sed -n '2,7p' "$0"; exit 2 ;; esac
+    case $a in --hook) hook=1 ;; --format) format=1 ;; --no-format) format=0 ;; *) sed -n '2,8p' "$0"; exit 2 ;; esac
 done
 
 # Cheap checks first, so a rule violation doesn't wait for a full build.
@@ -32,7 +33,7 @@ fi
 export OPENWOW_CLIENT_DIR=${OPENWOW_CLIENT_DIR:-/mnt/big_media/Downloads/WarmaneLocal}
 [[ -d $OPENWOW_CLIENT_DIR/Data ]] || unset OPENWOW_CLIENT_DIR
 
-echo "== configure + build (debug, -Werror)"
+echo "== configure + build (debug, clang, -Werror)"
 cmake --preset debug -DOPENWOW_WERROR=ON > /dev/null
 cmake --build --preset debug 2>&1 | grep -E "warning:|error:|FAILED" && { echo "build FAILED or has warnings"; exit 1; } || true
 cmake --build --preset debug > /dev/null   # surface the real exit status
@@ -42,6 +43,11 @@ python3 -I tools/tidy.py
 
 echo "== tests${OPENWOW_CLIENT_DIR:+ (with client data)}"
 ctest --preset debug
+
+echo "== build (gcc, -Werror)"
+cmake --preset gcc -DOPENWOW_WERROR=ON > /dev/null
+cmake --build --preset gcc 2>&1 | grep -E "warning:|error:|FAILED" && { echo "gcc build FAILED or has warnings"; exit 1; } || true
+cmake --build --preset gcc > /dev/null
 
 if ((hook)); then
     echo "== hook (mingw)"

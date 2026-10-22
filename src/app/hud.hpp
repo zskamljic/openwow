@@ -205,8 +205,6 @@ private:
     std::vector<ChatEntry> m_chat;
     ui::TextField m_chatInput{kMaxChatInput};
     bool m_chatOpen = false, m_sendChatPressed = false; // Enter while the box is open
-    // What the box sends next: a channel (from the type bar) or nothing.
-    net::ChatType m_chatType = net::ChatType::Say;
     // Our own last lines are kept out of the object manager's way: the HUD needs the *name* of a
     // sender, which the packet does not carry for most types.
     std::string_view nameOf(std::uint64_t guid, client::Session& session) const;

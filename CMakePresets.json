@@ -11,15 +11,25 @@
       }
     },
     {
-      "name": "debug",
+      "name": "clang",
+      "hidden": true,
       "inherits": "base",
+      "description": "clang is the primary compiler (T-0207): clang-tidy and clangd see what it compiles.",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    },
+    {
+      "name": "debug",
+      "inherits": "clang",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {
       "name": "relwithdebinfo",
-      "inherits": "base",
+      "inherits": "clang",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
       }
@@ -27,7 +37,7 @@
     {
       "description": "Debug + ASan/UBSan over the test suite. It found the BLP tests' use-after-free (T-0131) and the null memcpy in m2.cpp. Run the binary WITHOUT `ulimit -v`: ASan reserves ~20 TB of shadow address space and refuses to start under one.",
       "name": "asan",
-      "inherits": "base",
+      "inherits": "clang",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all",
@@ -35,10 +45,12 @@
       }
     },
     {
-      "description": "Debug + gcov instrumentation, for tools/coverage.sh (which tests leave which functions unrun).",
+      "description": "Debug + gcov instrumentation, for tools/coverage.sh (which tests leave which functions unrun). Stays on gcc: coverage.sh reads gcov's output.",
       "name": "coverage",
       "inherits": "base",
       "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS": "--coverage -fprofile-update=atomic",
         "CMAKE_C_FLAGS": "--coverage -fprofile-update=atomic",
@@ -47,9 +59,19 @@
     },
     {
       "name": "release",
-      "inherits": "base",
+      "inherits": "clang",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc",
+      "inherits": "base",
+      "description": "The second compiler (T-0207): tools/check.sh builds it with -Werror, so the code stays standard C++ both accept.",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
       }
     },
     {
@@ -82,6 +104,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "gcc",
+      "configurePreset": "gcc"
     },
     {
       "name": "hook",

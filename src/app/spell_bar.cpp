@@ -38,7 +38,6 @@ constexpr vec4 kCasting{1.0f, 0.7f, 0.0f, 1.0f};
 constexpr vec4 kCastDone{0.0f, 1.0f, 0.0f, 1.0f};
 constexpr vec4 kCastFailed{1.0f, 0.0f, 0.0f, 1.0f};
 constexpr vec4 kError{1.0f, 0.1f, 0.1f, 1.0f};
-constexpr vec4 kHelpful{0.6f, 0.85f, 1.0f, 1.0f};
 constexpr vec4 kHarmful{1.0f, 0.45f, 0.4f, 1.0f};
 // ActionButton_UpdateUsable's icon colours, and the hotkey's when out of range (ActionButton_OnUpdate).
 constexpr vec4 kUsable{1.0f, 1.0f, 1.0f, 1.0f};

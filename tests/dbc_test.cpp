@@ -17,7 +17,6 @@
 namespace {
 
 struct TestSchema {
-    static constexpr const char* kDbcFile = "Test.dbc";
     static constexpr std::uint32_t kFieldCount = 3;
     static constexpr std::uint32_t kRecordSize = 12;
 };

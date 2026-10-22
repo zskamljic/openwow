@@ -82,8 +82,7 @@ private:
         gx::Buffer buffer;
         vk::raii::DescriptorSet set{nullptr};
     };
-    explicit FrameUniforms(const gx::Device& device) : m_device(device) {}
-    const gx::Device& m_device;
+    FrameUniforms() = default;
     vk::raii::DescriptorSetLayout m_layout{nullptr};
     vk::raii::DescriptorPool m_pool{nullptr};
     std::vector<Frame> m_frames;

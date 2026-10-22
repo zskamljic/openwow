@@ -58,8 +58,6 @@ constexpr const char* kSystemFonts[] = {
     "/usr/share/fonts/TTF/LiberationSans-Regular.ttf",
 };
 
-constexpr std::size_t kServerChars = 24; // what fits in the server field on one line
-
 // The name of `id` in a table whose localised names are plain + female + male: the 3.3.5a data
 // leaves the two gendered ones empty (checked in ChrRaces/ChrClasses of the reference client), so
 // the plain one is the answer unless a gender-specific name really exists.

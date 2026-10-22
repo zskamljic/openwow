@@ -65,7 +65,7 @@ template <class Once> void prefetchM2(const vfs::FileSystem& fs, const std::stri
 // --- FrameUniforms ------------------------------------------------------------------
 
 std::expected<std::unique_ptr<FrameUniforms>, std::string> FrameUniforms::create(const gx::Device& device) {
-    auto uniforms = std::unique_ptr<FrameUniforms>(new FrameUniforms(device));
+    auto uniforms = std::unique_ptr<FrameUniforms>(new FrameUniforms());
     const auto& dev = device.device();
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eUniformBuffer, 1,
                                                  vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment};

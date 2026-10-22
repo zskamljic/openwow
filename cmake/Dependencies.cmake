@@ -48,7 +48,7 @@ find_program(GLSLC glslc REQUIRED)
 
 # --- doctest: unit tests ----------------------------------------------------
 if(OPENWOW_BUILD_TESTS)
-    openwow_fetch(doctest https://github.com/doctest/doctest.git v2.4.12)
+    openwow_fetch(doctest https://github.com/doctest/doctest.git v2.5.3) # 2.5: <version>, not <ciso646> (clang + libstdc++ 16)
 endif()
 
 # --- Lua 5.1.5: vendored, because we patch it (see third_party/lua51/README.md) ----

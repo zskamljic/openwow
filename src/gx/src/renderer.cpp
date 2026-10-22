@@ -202,7 +202,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
-        .clearValue = vk::ClearColorValue(clear),
+        .clearValue = vk::ClearValue{.color = vk::ClearColorValue(clear)},
     };
     const vk::RenderingAttachmentInfo depthAttachment{
         .imageView = m_depth->view(),

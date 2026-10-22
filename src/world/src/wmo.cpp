@@ -29,8 +29,6 @@ struct PushConstants {
 };
 static_assert(sizeof(PushConstants) <= 128);
 
-constexpr double kTileSize = formats::kTileSize;
-
 } // namespace
 
 struct WmoRenderer::Model {

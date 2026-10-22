@@ -52,7 +52,7 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    exception gets `// lint: allow(rule) reason` on the line or the line above.
 2. **clang-format on the lines you changed** (`git clang-format --diff <merge-base>`), so older files that
    drift from the config don't block unrelated work. Fix with `git clang-format $(git merge-base HEAD master)`.
-3. The debug build with `-Werror`.
+3. The debug build (clang) with `-Werror`.
 4. **`tools/tidy.py`**: clang-tidy, configured in `.clang-tidy` (everything on, `WarningsAsErrors: '*'`,
    every disabled check carrying its reason and naming encoded in `readability-identifier-naming`). It runs
    on the files changed against `master` only and fails when a changed line has a finding, so the tree
@@ -62,7 +62,7 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    clang-tidy's marker, the check name and a reason - bare `NOLINT` is itself a finding:
    `// NOLINT(performance-enum-size) AnimationData.dbc spells the id this way`. The mingw hook DLL is
    skipped (no compatible compile database; lint.py sees its changes) - see docs/TESTING.md.
-5. Every test.
+5. Every test, then the gcc build with `-Werror` (no tests).
 
 `tools/lint.py --report` prints a code-health report: all violations, identical function bodies across files,
 helpers with the same name in several files, the longest functions and clang-format drift. It is the
