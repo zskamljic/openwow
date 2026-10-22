@@ -37,8 +37,8 @@ For GUID fields, the low word comes first.
 | LIVING | `0x0020` | MovementInfo (below), 9 × `f32` speeds (walk, run, runBack, swim, swimBack, flight, flightBack, turn rate, pitch rate), and the spline (below) if `movementFlags & 0x08000000` |
 | else POSITION | `0x0100` | `packedGuid transport, f32 x, y, z, f32 tx, ty, tz (transport offset or the position again), f32 o, f32 corpseO` |
 | else STATIONARY_POSITION | `0x0040` | `f32 x, y, z, o` |
-| UNKNOWN | `0x0008` | `u32` |
-| LOWGUID | `0x0010` | `u32` |
+| UNKNOWN | `0x0008` | `u32`, unused by the client (below) |
+| LOWGUID | `0x0010` | `u32`, unused by the client (below) |
 | HAS_TARGET | `0x0004` | `packedGuid` |
 | TRANSPORT | `0x0002` | `u32 pathProgress` |
 | VEHICLE | `0x0080` | `u32 vehicleId, f32 facing` |
@@ -66,7 +66,7 @@ layout above against the code that reads it. These are the client functions, now
 | `NetClient_HandleUpdateObject` @ `0x004D73A0` | the `0x0A9` handler |
 | `NetClient_HandleCompressedUpdateObject` @ `0x004D74D0` | the `0x1F6` handler |
 | `ClntObjMgr_ReadUpdateBlocks` @ `0x004D7050` | reads `u32 blockCount`, then switches on `u8 updateType` |
-| `ClntObjMgr_ReadValueBlocks` @ `0x004D7100` | per-object-type dispatch on the packed-GUID high byte |
+| `ClntObjMgr_ReadValueBlocks` @ `0x004D7100` | second pass over the blocks, by update type: values, and for create blocks `ClntObjMgr_PostInitObject` @ `0x004D63B0` |
 | `CDataStore_ReadPackedGuid` @ `0x0076DC20` | the packed-GUID reader used everywhere below |
 | `ClntObjMgr_ReadMovementInfoBlock` @ `0x004F5050` | reads a MOVEMENT block's MovementInfo |
 | `ClntObjMgr_ReadMovementInfo` @ `0x004F4CA0` | **the MovementInfo reader - the one that confirms the order** |
@@ -153,11 +153,36 @@ unpacked yaw equals the orientation float of the same create block (`owtool pkt 
 `GAMEOBJECT_PARENTROTATION` is identity for ordinary gameobjects and repeats the rotation for elevators;
 transports (high GUID 0x1FC) send identity and only the orientation.
 
+## Flags 0x8 and 0x10 (T-0095)
+
+The client reads both values and never uses them. For a new object, `0x004D3890` reads the movement block into
+a create record on the stack (`0x004D6C00`, at `EBP-0x2EC`): flag 0x8's `u32` at `+0x2AC`, flag 0x10's at
+`+0x2B0`. The record goes on to `0x004D3FF0` and the per-type constructors (item `0x00709840`, container
+`0x00706A20`, unit `0x0073F660`, player `0x006E6B40`, gameobject `0x00714250`, dynamic object `0x007053A0`,
+corpse `0x00706430`); they read its positions (`+0x18`, `+0x24`, `+0x28`, `+0x34`) and its flags (`+0x2A8`, of
+which only SELF `0x1` is tested), never `+0x2AC` or `+0x2B0`. For an object already known, `0x004D3A80` reads and
+drops them.
+
+AzerothCore always sends 0 for UNKNOWN; for LOWGUID it sends the GUID's counter for items, containers,
+gameobjects, dynamic objects and corpses, and guessed constants for units (`0xB`) and players (`0x2F` self,
+`0x8` others). A captured dynamic object (Blizzard's area, GUID `0xF100000000000002`, flags `0x150`) carries
+LOWGUID 2; `tests/update_object_test.cpp` parses that block. `net::parseUpdateObject` keeps both values
+(`MovementBlock::unknown`, `lowGuid`) and nothing reads them.
+
+## The object's state flags at `+0xBC`
+
+These were thought to be update-field mask bits; they are the client object's own state flags.
+`ClntObjMgr_ReadValueBlocks` (`0x004D7100`) is a second pass over a packet's blocks; for each create block it
+calls `ClntObjMgr_PostInitObject` (`0x004D63B0`), which reads the GUID, type and movement block again and then:
+
+- `0x20000`, set by `CGObject_C_StartFadeOut` (`0x00744DB0`, which also clears `0x10000` and fades the alpha to its
+  target over 0 or 1000 ms through `0x00744030`; its callers are the types' leave-view paths): on a unit, the
+  movement is reset (`0x0073C260`, told whether it is the active player) - the object came back while fading out.
+- `0x40000`, set by `CGObject_C_PostInit` (`0x00744A50`, the base every type's PostInitObject calls): already
+  initialised, so `0x004D5550` updates it instead of initialising it again.
+- `0x10000` (cleared by the fade-out; probably "fading in", its setter not found), `0x100000`, `0x200000`
+  (`0x00743420`, `0x00743320`) and `0x400000` (`0x00711210`, `0x00713F50`) are set elsewhere; not named yet.
+
 ## Open questions
 
-- The meaning of the UNKNOWN (0x8) and LOWGUID (0x10) values AzerothCore sends (it uses guessed
-  constants). The client applies them in `ClntObjMgr_ReadUpdateBlocks`'s callers, which are not
-  traced yet.
-- `ClntObjMgr_ReadValueBlocks` switches on the packed-GUID's high byte into per-type readers
-  (`ClntObjMgr_ReadUnitValues` @ `0x004D63B0` and siblings). Those test update-field mask bits at
-  `object + 0xBC`; the mask-bit names have not been established.
+- The other state bits at `+0xBC` (`0x10000`, `0x100000`, `0x200000`, `0x400000`).

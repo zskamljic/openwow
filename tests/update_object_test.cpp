@@ -111,3 +111,33 @@ TEST_CASE("update object: packed gameobject rotation (inverse of the client's pa
     CHECK(t.w == doctest::Approx(0.83666f).epsilon(1e-4));
     CHECK(unpackRotation(0).w == doctest::Approx(1.0f)); // no rotation
 }
+
+TEST_CASE("update object: a dynamic object's create block, LOWGUID and all (captured)") {
+    // Blizzard's area object, as the test server sent it (T-0201's capture, 2026-10-22): one
+    // CREATE_OBJECT2 block, flags POSITION | STATIONARY_POSITION | LOWGUID (0x150), the low guid 2.
+    const std::vector<std::uint8_t> payload = {
+        0x01, 0x00, 0x00, 0x00, 0x03, 0x81, 0x02, 0xf1, 0x06, 0x50, 0x01, 0x00, 0xc9, 0x5a, 0x0b, 0xc6,
+        0xac, 0x9b, 0xf0, 0xc2, 0xa0, 0x23, 0xa4, 0x42, 0xc9, 0x5a, 0x0b, 0xc6, 0xac, 0x9b, 0xf0, 0xc2,
+        0xa0, 0x23, 0xa4, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+        0x01, 0x5f, 0x0f, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf1, 0x41, 0x00, 0x00,
+        0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0xee, 0x03, 0x00, 0x00, 0x01, 0x00, 0x00,
+        0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0x9e, 0x59, 0x06, 0x00,
+    };
+    const auto parsed = ow::net::parseUpdateObject(payload);
+    REQUIRE(parsed.has_value());
+    const auto all = parsed.value_or(std::vector<ow::net::UpdateBlock>{});
+    REQUIRE(all.size() == 1);
+    const auto& block = all.front();
+    CHECK(block.type == ow::net::UpdateType::CreateObject2);
+    CHECK(block.guid == 0xF100000000000002ull);
+    CHECK(block.objectType == ow::net::ObjectTypeId::DynamicObject);
+    REQUIRE(block.movement.has_value());
+    const auto movement = block.movement.value_or(ow::net::MovementBlock{});
+    CHECK(movement.updateFlags == 0x150);
+    CHECK_FALSE(movement.unknown.has_value());
+    CHECK(movement.lowGuid == std::optional<std::uint32_t>{2u}); // the GUID's counter
+    REQUIRE(movement.position.has_value());
+    const auto at = movement.position.value_or(ow::net::Vec3{});
+    CHECK(at.x == doctest::Approx(-8918.7f).epsilon(1e-4));
+    CHECK(at.z == doctest::Approx(82.07f).epsilon(1e-3));
+}

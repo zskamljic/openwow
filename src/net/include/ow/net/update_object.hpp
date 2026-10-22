@@ -145,6 +145,9 @@ struct MovementBlock {
     float orientation = 0;
     float corpseOrientation = 0;
     // misc
+    // UPDATEFLAG_UNKNOWN (0x8) and UPDATEFLAG_LOWGUID (0x10): the client reads both into its create record
+    // and never looks at them again (docs/protocol/update-object.md "Flags 0x8 and 0x10"). AzerothCore sends
+    // 0 for the first and the GUID's counter for the second (guessed constants for units and players).
     std::optional<std::uint32_t> unknown;
     std::optional<std::uint32_t> lowGuid;
     std::optional<std::uint64_t> target;
