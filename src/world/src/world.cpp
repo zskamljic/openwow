@@ -124,50 +124,6 @@ std::expected<std::unique_ptr<World>, std::string> World::create(const gx::Devic
                                             std::move(*uniforms), std::move(*m2s)));
 }
 
-World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
-             vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
-             std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s)
-    : m_device(device), m_fs(fs), m_textures(std::move(textures)), m_uniforms(std::move(uniforms)),
-      m_m2s(std::move(m2s)), m_modelLoader(std::make_unique<ModelLoader>(fs)) {
-    if (auto lights = LightSystem::load(db))
-        m_lights = std::make_unique<LightSystem>(std::move(*lights));
-    else
-        log::warn("world: {}; using fallback lighting", lights.error());
-    m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, *m_textures, colorFormat, depthFormat);
-    m_terrain = std::make_unique<TerrainRenderer>(device, *m_textures, *m_uniforms, colorFormat, depthFormat);
-    m_wmos = std::make_unique<WmoRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat);
-    m_textures->setResidentKeys(&m_resident);
-    m_wmos->setResidentKeys(&m_resident);
-    m_m2s->setResidentKeys(&m_resident);
-    if (auto effects = GroundEffects::load(db))
-        m_details = std::make_unique<DetailDoodadRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat,
-                                                           depthFormat, std::move(*effects), randomTable);
-    else
-        log::warn("world: {}; no ground clutter", effects.error());
-    if (auto types = LiquidTypes::load(db))
-        m_liquids = std::make_unique<LiquidRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat,
-                                                     std::move(*types));
-    else
-        log::warn("world: {}; no liquids", types.error());
-    if (auto chars = CharacterLibrary::load(db))
-        m_characters = std::make_unique<CharacterLibrary>(std::move(*chars));
-    else
-        log::warn("world: {}; no characters", chars.error());
-}
-
-World::~World() {
-    m_streamer.reset();
-    m_modelLoader.reset();
-    m_device.device().waitIdle(); // lint: allow(wait-idle) teardown: one wait for every renderer below
-    m_device.destroyRetired();    // retired tiles hold descriptor sets from the renderers' pools
-    m_liquids.reset();
-    m_details.reset();
-    m_m2s.reset();
-    m_wmos.reset();
-    m_terrain.reset();
-    m_sky.reset();
-}
-
 // --- Tile streaming ---------------------------------------------------------------------
 
 // Reads and parses ADT files on a worker thread; World::update() integrates the results.
@@ -361,6 +317,54 @@ private:
     std::unordered_set<std::string> m_asked, m_done;
     std::jthread m_thread; // last: started after everything it uses, stopped and joined first
 };
+
+// The constructor and the destructor live below, where the streamer and the model loader are
+// complete: make_unique and the member unique_ptrs need their pointee at the point where the
+// code is defined. They lived above before, and GCC happened to accept it; clang refuses an
+// incomplete type there (found via clang-tidy, T-0206).
+World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
+             vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
+             std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s)
+    : m_device(device), m_fs(fs), m_textures(std::move(textures)), m_uniforms(std::move(uniforms)),
+      m_m2s(std::move(m2s)), m_modelLoader(std::make_unique<ModelLoader>(fs)) {
+    if (auto lights = LightSystem::load(db))
+        m_lights = std::make_unique<LightSystem>(std::move(*lights));
+    else
+        log::warn("world: {}; using fallback lighting", lights.error());
+    m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, *m_textures, colorFormat, depthFormat);
+    m_terrain = std::make_unique<TerrainRenderer>(device, *m_textures, *m_uniforms, colorFormat, depthFormat);
+    m_wmos = std::make_unique<WmoRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat);
+    m_textures->setResidentKeys(&m_resident);
+    m_wmos->setResidentKeys(&m_resident);
+    m_m2s->setResidentKeys(&m_resident);
+    if (auto effects = GroundEffects::load(db))
+        m_details = std::make_unique<DetailDoodadRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat,
+                                                           depthFormat, std::move(*effects), randomTable);
+    else
+        log::warn("world: {}; no ground clutter", effects.error());
+    if (auto types = LiquidTypes::load(db))
+        m_liquids = std::make_unique<LiquidRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat,
+                                                     std::move(*types));
+    else
+        log::warn("world: {}; no liquids", types.error());
+    if (auto chars = CharacterLibrary::load(db))
+        m_characters = std::make_unique<CharacterLibrary>(*chars); // tables are references: move == copy
+    else
+        log::warn("world: {}; no characters", chars.error());
+}
+
+World::~World() { // NOLINT(bugprone-exception-escape) Vulkan teardown: nothing left to do if a destruction call throws
+    m_streamer.reset();
+    m_modelLoader.reset();
+    m_device.device().waitIdle(); // lint: allow(wait-idle) teardown: one wait for every renderer below
+    m_device.destroyRetired();    // retired tiles hold descriptor sets from the renderers' pools
+    m_liquids.reset();
+    m_details.reset();
+    m_m2s.reset();
+    m_wmos.reset();
+    m_terrain.reset();
+    m_sky.reset();
+}
 
 bool World::wanted(formats::TileCoord tile, const glm::dvec3& p, double distance) const {
     return tile.inMap() && m_wdt && m_wdt->hasTile(tile.tx, tile.ty) && tile.distanceTo(p.x, p.y) <= distance;

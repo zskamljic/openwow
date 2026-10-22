@@ -3,10 +3,16 @@
 ## Pre-landing check
 
 ```sh
-tools/check.sh            # -Werror debug build plus all tests (data tests if the client exists)
+tools/check.sh            # -Werror debug build, clang-tidy on changed files, then all tests
+                          # (data tests if the client exists)
 tools/check.sh --hook     # plus the mingw hook build
 tools/check.sh --format   # plus clang-format on changed C++ files (never CMake files)
 ```
+
+**clang-tidy and the hook DLL**: `tools/tidy.py` runs from the debug preset's compile database
+(`build/debug/compile_commands.json`). The hook DLL is built by mingw for a 32-bit Windows process
+against Windows headers, and is not in that database; clang-tidy does not run on `hook/`, which
+`tools/lint.py` still covers.
 
 **Diffing the UI against the original (T-0146)**: `owtool ui load '<toc>' --list-frames` prints every
 frame and region name (tagged `frame`/`region`), and the original's list comes from the Lua channel at

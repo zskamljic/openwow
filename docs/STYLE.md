@@ -5,8 +5,10 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
 ## Conventions
 
 - Namespaces `ow::<module>`; headers in `src/<module>/include/ow/<module>/`, sources in `src/<module>/src/`.
-- `PascalCase` types, `camelCase` functions and variables, `m_` members, `g_` globals, `k` constants,
-  4-space indent, 120 columns. Formatting is `.clang-format` (C++ only, never CMakeLists.txt).
+- `PascalCase` types, `camelCase` functions and variables, `m_` members, `g_` globals, `k` constants
+  (value/data structs keep prefix-less members: RE layout fields and renderer state carriers are named
+  after their data), 4-space indent, 120 columns. Formatting is `.clang-format` (C++ only, never
+  CMakeLists.txt); the naming is enforced by clang-tidy's `readability-identifier-naming` (`.clang-tidy`).
 - **Ownership:** `std::unique_ptr` by default, `std::shared_ptr` only for real shared ownership, no naked
   `new`/`delete`, no `malloc`. Wrap C handles (StormLib, Vulkan/VMA, SDL, OpenSSL, Win32) in RAII types.
   Raw pointers and references only as non-owning observers.
@@ -47,7 +49,17 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    exception gets `// lint: allow(rule) reason` on the line or the line above.
 2. **clang-format on the lines you changed** (`git clang-format --diff <merge-base>`), so older files that
    drift from the config don't block unrelated work. Fix with `git clang-format $(git merge-base HEAD master)`.
-3. The debug build with `-Werror`, then every test.
+3. The debug build with `-Werror`.
+4. **`tools/tidy.py`**: clang-tidy, configured in `.clang-tidy` (everything on, `WarningsAsErrors: '*'`,
+   every disabled check carrying its reason and naming encoded in `readability-identifier-naming`). It runs
+   on the files changed against `master` only and fails when a changed line has a finding, so the tree
+   ratchets toward the checks without a big-bang fix (whole-tree counts: `tools/tidy.py --report`, the
+   input for follow-up tasks). A changed header pulls in the TUs that include it. Positional aggregates
+   are forbidden (`modernize-use-designated-initializers`); a deliberate exception is suppressed with
+   clang-tidy's marker, the check name and a reason - bare `NOLINT` is itself a finding:
+   `// NOLINT(performance-enum-size) AnimationData.dbc spells the id this way`. The mingw hook DLL is
+   skipped (no compatible compile database; lint.py sees its changes) - see docs/TESTING.md.
+5. Every test.
 
 `tools/lint.py --report` prints a code-health report: all violations, identical function bodies across files,
 helpers with the same name in several files, the longest functions and clang-format drift. It is the

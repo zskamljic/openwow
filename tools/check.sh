@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pre-landing check: run it in your worktree before land.sh.
-#   tools/check.sh            debug build with -Werror + all tests (data tests if the client is present)
+#   tools/check.sh            debug build with -Werror + clang-tidy (tools/tidy.py, changed files
+#                             only) + all tests (data tests if the client is present)
 #   tools/check.sh --hook     also build the hook preset
 #   always: tools/lint.py (project rules, baseline may only shrink) and clang-format --dry-run over
 #           every C++ file (never CMake files). --no-format skips the latter.
@@ -35,6 +36,9 @@ echo "== configure + build (debug, -Werror)"
 cmake --preset debug -DOPENWOW_WERROR=ON > /dev/null
 cmake --build --preset debug 2>&1 | grep -E "warning:|error:|FAILED" && { echo "build FAILED or has warnings"; exit 1; } || true
 cmake --build --preset debug > /dev/null   # surface the real exit status
+
+echo "== clang-tidy (tools/tidy.py, changed files only)"
+python3 -I tools/tidy.py
 
 echo "== tests${OPENWOW_CLIENT_DIR:+ (with client data)}"
 ctest --preset debug

@@ -1,0 +1,168 @@
+# clang-tidy for openwow (T-0206). Starts from everything (`*`) with every finding as an error
+# (`WarningsAsErrors: '*'`), then only disables the checks of other codebases and the ones that
+# contradict docs/STYLE.md - each with its reason below. tools/check.sh runs it, through
+# tools/tidy.py, on the files changed against master only, so it gates new code without a
+# big-bang fix. Run by hand: build the debug preset once (the generated shader headers must
+# exist), then `python3 -I tools/tidy.py` (`--report` tidies the whole tree).
+#
+# Suppression works like lint.py's allow comments, but with clang-tidy's own marker and a reason:
+#     // NOLINT(performance-enum-size) AnimationData.dbc spells the id
+# A bare NOLINT is not accepted - name the check and say why.
+#
+# Naming (readability-identifier-naming, docs/STYLE.md): PascalCase types, camelCase functions
+# and variables, camelBack namespaces, and the hungarian prefixes the project uses are enforced:
+# members `m_`, globals `g_`, constants `k` (per the user, 2026-10-22).
+#
+# Disabled checks and why:
+#   abseil-*, android-*, altera-*, boost-*, darwin-*, fuchsia-*, google-*, linuxkernel-*, llvm-*,
+#     llvmlibc-*, mpi-*, objc-*, openmp-*, zircon-*
+#     - other codebases' conventions; docs/STYLE.md is ours.
+#   hicpp-* - one-to-one with cppcoreguidelines-* and bugprone-*; keeping both would double every
+#     finding instead of adding one.
+#   modernize-use-trailing-return-type - the house style is a leading return type.
+#   modernize-use-nodiscard - std::expected already makes a discarded result visible.
+#   readability-braces-around-statements - one-line bodies without braces are the house style.
+#   readability-implicit-bool-conversion - `if (ptr)` and `flag and !other` read fine as written.
+#   readability-identifier-length - `i`, `j`, `x`, `at` are this codebase's short names.
+#   readability-uppercase-literal-suffix - lowercase suffixes (0xFFu, 1e6f) everywhere.
+#   readability-named-parameter - a signature overridden for its ABI keeps the unused parameter
+#     unnamed; naming it tells no lie.
+#   readability-avoid-const-params-in-decls - const value parameters in declarations are harmless.
+#   readability-redundant-access-specifiers - a second `private:` before a later member group is
+#     deliberate, so the header reads top-down.
+#   readability-math-missing-parentheses - `a * b + c` is idiomatic C++; parens on every term
+#     obscure the formula rather than clarify it.
+#   readability-magic-numbers / cppcoreguidelines-avoid-magic-numbers - opcodes, struct offsets,
+#     animation ids and packed flags ARE the payload of a reimplementation; they stay as literals
+#     next to the documented original they mirror.
+#   readability-trailing-comma - one-per-line initializer lists end with a trailing comma by house
+#     style (appending a row leaves the previous lines untouched).
+#   readability-avoid-return-with-void-value - `if (!x) return parseError(...)` delegation is the
+#     house idiom for early exits in void functions (errors travel as std::expected).
+#   readability-isolate-declaration - closely related siblings share a line by house style
+#     (`const float c = cos(a), s = sin(a);`, RE mirror groups, `tr = tl + 1` chains).
+#   bugprone-signed-bitwise - the reverse-engineered packed-field code does deliberate arithmetic
+#     shifts on signed ints (e.g. sign-extension of 11/11/10-bit movement offsets, unpackOffset).
+#   bugprone-easily-swappable-parameters - an upstream prototype ("will not be hardened") that
+#     flags every adjacent same-type pair (positions, GUID pairs); noise, not signal.
+#   misc-include-cleaner - the module buckets (ow/<module>/*.hpp) are aggregates by design; IWYU
+#     per-symbol includes contradict them.
+#   cppcoreguidelines-pro-type-union-access - glm's vec4 (x/y/z/w) and the reverse-engineered
+#     structs (M2Vec3 and friends) use unions by design.
+#   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+#     cppcoreguidelines-pro-bounds-constant-array-index - .at() per vertex per frame contradicts
+#     the performance bar (docs/STYLE.md); bounds are checked at the parse boundary and pinned by
+#     the format tests.
+#
+# Excluded from the run (not by checks): third_party/ and _deps/ never reach tools/tidy.py; the
+# two generated parsers (tools/lint.py's GENERATED set) and the vendored src/gx/src/vma.cpp are
+# skipped there. The mingw hook DLL is skipped: it would need its own compile database, and
+# lint.py still covers it (docs/TESTING.md).
+---
+Checks: >
+  *,
+  -abseil-*,
+  -android-*,
+  -altera-*,
+  -boost-*,
+  -darwin-*,
+  -fuchsia-*,
+  -google-*,
+  -hicpp-*,
+  -linuxkernel-*,
+  -llvm-*,
+  -llvmlibc-*,
+  -mpi-*,
+  -objc-*,
+  -openmp-*,
+  -zircon-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-type-union-access,
+  -modernize-use-nodiscard,
+  -modernize-use-trailing-return-type,
+  -misc-include-cleaner,
+  -readability-avoid-const-params-in-decls,
+  -readability-avoid-return-with-void-value,
+  -readability-braces-around-statements,
+  -readability-implicit-bool-conversion,
+  -readability-identifier-length,
+  -readability-isolate-declaration,
+  -readability-magic-numbers,
+  -readability-math-missing-parentheses,
+  -readability-named-parameter,
+  -readability-redundant-access-specifiers,
+  -readability-trailing-comma,
+  -readability-uppercase-literal-suffix,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-signed-bitwise,
+WarningsAsErrors: '*'
+# clang-tidy matches these against the absolute path, so they are not anchored. Vendored code
+# (third_party/lua/src/ is also a src/), the build tree and the two generated headers are excluded.
+HeaderFilterRegex: '/(src|tests)/'
+ExcludeHeaderFilterRegex: '/(third_party|_deps|build)/|/dbc_schemas\.hpp$|/update_fields\.hpp$'
+
+CheckOptions:
+  - key: misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic
+    value: true # structs of public data are the house way; classes with mixed access stay guarded
+  - key: readability-identifier-naming.ClassCase
+    value: CamelCase
+  - key: readability-identifier-naming.StructCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.UnionCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypeAliasCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypedefCase
+    value: CamelCase
+  - key: readability-identifier-naming.TemplateParameterCase
+    value: CamelCase
+  - key: readability-identifier-naming.NamespaceCase
+    value: camelBack
+  - key: readability-identifier-naming.MacroDefinitionCase
+    value: UPPER_CASE
+  - key: readability-identifier-naming.FunctionCase
+    value: camelBack
+  - key: readability-identifier-naming.MethodCase
+    value: camelBack
+  - key: readability-identifier-naming.VariableCase
+    value: camelBack
+  # Single UPPER-CASE letters are protocol/math symbols the codebase mirrors: `lua_State* L` (the
+  # Lua C API spells it so), SRP-6's N/A/B/K/S (RFC 5054 names). Ignored rather than renamed.
+  - key: readability-identifier-naming.VariableIgnoredRegexp
+    value: '^[A-Z]$'
+  - key: readability-identifier-naming.ParameterCase
+    value: camelBack
+  - key: readability-identifier-naming.ParameterIgnoredRegexp
+    value: '^[A-Z]$'
+  - key: readability-identifier-naming.MemberCase
+    value: camelBack
+  - key: readability-identifier-naming.MemberPrefix
+    value: m_ # hungarian, enforced (docs/STYLE.md); see the ignored regexp below
+  # Prefix-less struct members are the house way for value/data carriers (RE layouts, per-frame
+  # state held by renderers): single-word-ish names carry no underscore and are ignored, so
+  # enforcing m_ via the underscore is the approximation. Leak: a prefix-less class member also
+  # passes - write data carriers as structs, stateful classes with members.
+  - key: readability-identifier-naming.MemberIgnoredRegexp
+    value: '^[a-z][a-zA-Z0-9]*$'
+  - key: readability-identifier-naming.GlobalVariableCase
+    value: camelBack
+  - key: readability-identifier-naming.GlobalVariablePrefix
+    value: g_ # hungarian, enforced
+  - key: readability-identifier-naming.GlobalConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.GlobalConstantPrefix
+    value: k # hungarian, enforced: kTileSize (CamelCase after the k)
+  - key: readability-identifier-naming.ConstexprVariableCase
+    value: CamelCase
+  - key: readability-identifier-naming.ConstexprVariablePrefix
+    value: k # hungarian, enforced (locals and static class members alike)
+  - key: readability-identifier-naming.ClassConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.ClassConstantPrefix
+    value: k # hungarian, enforced (static const members)
