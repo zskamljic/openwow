@@ -72,7 +72,12 @@ struct SpellInfo {
     std::array<std::uint32_t, 8> attributes{}; // Attributes, AttributesEx .. AttributesEx7
     std::uint64_t stances = 0, stancesNot = 0; // bit form-1
     std::uint32_t targets = 0;                 // Spell.dbc's Targets: target_flag bits it accepts
-    std::uint32_t targetCreatureType = 0;      // bit type-1
+    // A ground spell (Blizzard, Flare): its Targets ask for a source or destination location, which
+    // the client's pending mask keeps (0x0080C790), so the cast waits for a click on the world
+    // (docs/re/spell-rules.md "The targeting cursor"). A trajectory spell's 0x40 is cleared there by
+    // its SpellMissile (implicit target 89); not handled yet.
+    [[nodiscard]] bool wantsLocation() const { return (targets & 0x60u) != 0; }
+    std::uint32_t targetCreatureType = 0; // bit type-1
     std::uint32_t casterAuraState = 0, targetAuraState = 0, casterAuraStateNot = 0, targetAuraStateNot = 0;
     std::uint32_t casterAuraSpell = 0, targetAuraSpell = 0, excludeCasterAuraSpell = 0, excludeTargetAuraSpell = 0;
     std::int32_t powerType = 0; // 0 mana, 1 rage, 2 focus, 3 energy, 5 runes, 6 runic power, -2 health

@@ -61,6 +61,7 @@ add_executable(ow_tests
     textures_test.cpp
     ui_test.cpp
     ui_layout_test.cpp
+    spell_targeting_test.cpp
     update_object_test.cpp
     vfs_test.cpp
     world_session_test.cpp)

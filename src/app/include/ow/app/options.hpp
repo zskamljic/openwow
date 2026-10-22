@@ -71,6 +71,9 @@ struct Options {
     std::optional<std::pair<float, std::uint32_t>> castSpell; // --cast-spell-after S ID: cast spell ID once, as a
                                                               // click in the spellbook would (T-0196)
     std::optional<std::pair<float, int>> petAction;           // --pet-action-after S N: press pet slot N (1..10) once
+    // --click-after S X Y: a left click once, at (X, Y) as fractions of the window (0.5 0.6: below the
+    // middle, on the ground ahead): the targeting cursor without a mouse (T-0201).
+    std::optional<std::pair<float, std::pair<float, float>>> click;
     std::optional<float> face;           // --face DEG: point the character that way once; with --autorun it
                                          // then walks that way (the mouse's stand-in, for unattended runs)
     std::optional<float> sitAfter;       // --sit-after: press X (sit down / stand up) S seconds in

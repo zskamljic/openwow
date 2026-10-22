@@ -185,8 +185,35 @@ Ours: `checkItems` and `carriedItems` (spell_rules.hpp), `SpellBar::itemRefusal`
 Teleport: Stormwind, is refused "Missing reagent" without a rune and sends no CMSG_CAST_SPELL; Owbot's Sinister
 Strike (a dagger) passes with its dagger worn.
 
+## The targeting cursor (T-0201)
+
+Target resolution (0x0080C790) starts a **pending mask** (0x00D3F4E0) from the spell's `Targets` and adjusts
+it per `EffectImplicitTargetA` (the bits under "Targets and range"). A mask of 0 sends the cast at once.
+Otherwise it tries the current target, ourselves and so on through `Spell_C_ApplyPendingTarget` (0x0080BC80);
+when nothing settles it, `Spell_C_CastSpell` keeps the cast (0x00D3F4E4), switches to the cast cursor
+(0x00616800(0x1c)) and waits. Small predicates on the mask answer the cursor code: 0x007FD750 is `mask &
+0x60` - the spell wants a place (source 0x20 or destination 0x40).
+
+While it waits, 0x004F66C0 takes the world point under the mouse each frame, range-checks it (0x00803EE0)
+and shows cursor 2 where the spell may go or 0x1c where not, with the spell's radius for the ground circle.
+A left click (0x00527360) hands the point - `{transport guid, x, y, z}` - to **Spell_C_TargetLocation**
+(0x0080C340): source first if the mask has 0x20, else the destination, the bit cleared, and the cast sent once
+the mask is empty. The click itself is not range-checked; the server answers "out of range".
+
+Spell.dbc: Blizzard (10), Flare (1543), Flamestrike (2120) and Rain of Fire (5740) have `Targets` 0x40.
+
+openwow: `SpellInfo::wantsLocation` (`Targets & 0x60`); `SpellBar` runs the usual checks, then holds the spell
+(`targeting()`); the HUD's next left click casts it at `World::rayHit` under the mouse (`castAt`, targets from
+`placeTargets`), the right button or Escape drop it (`stopTargeting`), and the system crosshair stands in for
+the cast cursor. **Checked on the server** (2026-10-22, a level-20 mage, Blizzard rank 1, `--click-after`):
+CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destination at the clicked point
+(-8918.7, -120.3, 82.1), MSG_CHANNEL_START and the waves (spell 42208) once a second.
+
+Not done: the cursor's red/valid state and the ground circle (0x00803EE0, the radius), a trajectory spell's
+implicit target 89 clearing 0x40 through its SpellMissile, a spell asking for both source and destination.
+
 ## Not done yet
 
-The targeting cursor (0x0080C790 / 0x0080BC80 pending target), pets, runes, a ranged weapon's RangedModRange,
-CMSG_CAST_SPELL's missile-trajectory form (flag 2), the other spell modifier ops (cast time, cooldown, ...), and
-the item-query parts above: T-0201.
+Pets, runes, a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the other
+spell modifier ops (cast time, cooldown, ...), the targeting cursor's look, and the item-query parts above:
+T-0219.

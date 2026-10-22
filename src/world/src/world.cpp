@@ -489,6 +489,22 @@ std::optional<double> World::groundHeight(const glm::dvec3& position, double ste
     return best;
 }
 
+std::optional<glm::dvec3> World::rayHit(const glm::dvec3& origin, const glm::vec3& direction, float maxDistance) const {
+    constexpr float kRaySize = 0.001f; // a cube this small is the ray (the camera's trick, player.cpp)
+    static const ConvexShape ray = ConvexShape::cube(kRaySize);
+    const glm::vec3 end = direction * maxDistance;
+    std::vector<CollisionTriangle> triangles;
+    collisionTriangles(origin, glm::min(end, glm::vec3(0.0f)) - 1.0f, glm::max(end, glm::vec3(0.0f)) + 1.0f, triangles);
+    const auto hit = sweep(ray, glm::vec3(0.0f), direction, maxDistance, triangles);
+    log::debug("world: ray from ({:.1f}, {:.1f}, {:.1f}) dir ({:.2f}, {:.2f}, {:.2f}): {} triangles, {}", origin.x,
+               origin.y, origin.z, direction.x, direction.y, direction.z, triangles.size(),
+               hit ? std::format("hit at {:.1f}", hit->distance) : std::string("no hit"));
+    if (!hit.has_value()) {
+        return std::nullopt;
+    }
+    return origin + glm::dvec3(direction * hit->distance);
+}
+
 bool World::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                std::vector<CollisionTriangle>& out) const {
     m_ground.collisionTriangles(origin, lo, hi, out);

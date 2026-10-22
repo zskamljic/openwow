@@ -539,6 +539,7 @@ address	name	status	signature	reimpl	notes
 0x004F5050	ClntObjMgr_ReadMovementInfoBlock	understood	void __cdecl(void* ds)		MOVEMENT block reader: calls ClntObjMgr_ReadMovementInfo, zeroes a 0x24-byte (nine f32) local for the speeds, then reads the spline if movementFlags & 0x08000000. docs/protocol/update-object.md
 0x004F5130	Math_AngleTo	reimpl	float __cdecl(const C3Vector* from, const C3Vector* to)	ow::app::angleTo	atan2 in the xy plane; |dx| < 2^-22 (0x009EA27C) gives pi/2 or 3pi/2 (dy<0), |dy| tiny gives 0 or pi. docs/re/targeting.md
 0x004F5720	ClntObjMgr_InitUnknownFieldTables	named	void __cdecl(void*)		builds a 30-dword 'unknown field' template via FUN_004F56C0 and copies it into each class's table
+0x004F66C0	WorldFrame_UpdateSpellTargetCursor	named	void __cdecl(void* worldHit)		While a spell waits for a place: range-checks the point under the mouse (0x00803EE0), cursor 2 or 0x1c, the ground circle radius. docs/re/spell-rules.md "The targeting cursor"
 0x004F8770	CGWorldFrame_UpdateGlow	named	void __cdecl(void)		per frame: SetParams(3,{mode, floor(DayNight+0x12C*255), drunk blur}) on the world EffectGlow *0x00B74364 (docs/re/glow.md, T-0104)
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
 0x004FBD20	Script_LoggingCombat	named	void __cdecl(void* L)		Lua registration entry "LoggingCombat"; table 0x00ac7a58
@@ -934,6 +935,7 @@ address	name	status	signature	reimpl	notes
 0x005261A0	Script_SetRaidDifficulty	named	void __cdecl(void* L)		Lua registration entry "SetRaidDifficulty"; table 0x00ac80b0
 0x005262D0	Script_AcceptAreaSpiritHeal	named	void __cdecl(void* L)		Lua registration entry "AcceptAreaSpiritHeal"; table 0x00ac80b0
 0x005262E0	Script_TargetTotem	named	void __cdecl(void* L)		Lua registration entry "TargetTotem"; table 0x00ac80b0
+0x00527360	GameUI_OnWorldClick	named	int __cdecl(int* worldHit)	ow::app::Hud (targeting clicks)	Left button: Spell_C_TargetLocation first; else clears the target
 0x00527F00	Script_InteractUnit	named	void __cdecl(void* L)		Lua registration entry "InteractUnit"; table 0x00ac80b0
 0x00528920	Script_LoadAddOn	named	void __cdecl(void* L)		Lua registration entry "LoadAddOn"; table 0x00ac80b0
 0x0052AF40	CGGameUI_UpdateTimers	guess	int __cdecl(void)		per-frame in-world update: billing nag (BILLING_NAG_WARNING), afk/idle: logs out with IDLE_MESSAGE via ClientServices::Logout when OsGetAsyncTimeMs()-g_lastInputEventTime >= 1800000 ms
@@ -2810,6 +2812,7 @@ address	name	status	signature	reimpl	notes
 0x007F2790	Sky_Init	reimpl	void __cdecl(void* renderer)	ow::world::SkyRenderer::SkyRenderer	sky/sun/moon init; sole caller is FUN_007BFCE0. Loads Textures\sunCenter.blp (0x00A41B90) and Textures\moon.blp, sets the sun/moon size globals. Not the per-frame update - that is Sky_UpdateSunMoonPosition
 0x007FA2E0	Spell_C_PlayPrecastKit	named	void __cdecl(void* unit, void* targets, void* spell)		looks up the spell's SpellVisual (unit vtable +0xBC), its PrecastKit (+4), and plays it with kind 4 through 0x006CF240/0x00745230
 0x007FCCA0	Spell_GetCastResultString	reimpl	const char* __usercall(int result@eax)	ow::net::castResultName	SpellCastResult -> 'SPELL_FAILED_*' GlobalStrings key, 187 cases (0..186), default SPELL_FAILED_UNKNOWN
+0x007FD750	Spell_C_PendingWantsLocation	understood	bool __cdecl(void)	ow::app::SpellInfo::wantsLocation	pending mask & 0x60
 0x007FD970	Spell_C_GetSpellModifier	reimpl	bool __cdecl(SpellRec* spell, int op, int* flat, int* pct)	ow::app::spellModifier	only the player's SpellFamilyName (0x00D397B4), not AttributesEx3 0x20000000; sums flat 0x00D3C658 / pct 0x00D397D8 over the spell's 96 family bits; pct = max(sum + 100, 0); true if either sum is non-zero. docs/re/spell-rules.md
 0x007FDC60	Packet_SpellModifier	reimpl	int __cdecl(void* param, int opcode, ...)	ow::net::parseSpellModifier	SMSG_SET_FLAT/PCT_SPELL_MODIFIER 0x266/0x267: u8 bit, u8 op, u32 value stored at bit*31+op (0x267 the pct table). docs/re/spell-rules.md
 0x007FDCD0	Script_SpellIsTargeting	named	void __cdecl(void* L)		Lua registration entry "SpellIsTargeting"; table 0x00af51c8
@@ -2843,6 +2846,8 @@ address	name	status	signature	reimpl	notes
 0x0080AC90	Spell_C_SendCastSpell	reimpl	void __cdecl(char)	ow::net::buildCastSpell	builds CMSG_CAST_SPELL (0x12E): u8 castCount, u32 spell, u8 flags (2 missile trajectory: +2 floats + move), targets (0x009AB8B0); 0x1F0 (CMSG_PET_CAST_SPELL) for a pet. Item branch: CMSG_USE_ITEM 0xAB = u8 bag (0x006D29F0 of the container guid; 0xFF backpack), u8 slot (0x00589C00), u8 castCount, u32 spell, u64 item guid, u32 glyph index, then the shared u8 flags + targets (docs/re/action-bar.md)
 0x0080B5D0	Spell_C_CanCast	understood	bool __cdecl(void* unit, SpellRec* spell, uint64_t* target, void* item, bool ignoreControl)	ow::app::checkUsable	Lua IsUsableSpell/IsUsableItem: dead, arena, control, form, stealth, combat, caster/target aura rules (target relation only then). docs/re/spell-rules.md
 0x0080BC80	Spell_C_ApplyPendingTarget	named	bool __cdecl(void* target, void* cast)		targeting-cursor completion: fills the pending cast's target from a unit by the pending mask, range-checks (0x00803850) and sends 0x0080AC90. docs/re/spell-rules.md
+0x0080C340	Spell_C_TargetLocation	understood	bool __cdecl(void* place)	ow::app::placeTargets	place = {transport guid lo, hi, x, y, z}: source (0x20) else destination (0x40), bit cleared, cast sent when the mask is 0
+0x0080C790	Spell_C_ResolveTargets	understood	bool __cdecl(void* unit, SpellRec* spell, uint64_t target, void* cast, bool flag)	ow::app::SpellBar::cast	Pending mask from Targets and the implicit targets; 0 sends; else Spell_C_ApplyPendingTarget on target/self; returns 0 to wait for the cursor
 0x0080CCE0	Spell_C_CastSpell	understood	bool __cdecl(void* unit, int spellId, void* item, uint64_t target, void* cast, void* arg)	ow::app::SpellBar::cast	order: passive, lost control, CASTER_DEAD, attack, SPELL_IN_PROGRESS, cooldown, items, 0x00809610 range, 0x00739650, target resolution 0x0080C790 (BAD_TARGETS / BAD_IMPLICIT_TARGETS / targeting cursor). docs/re/spell-rules.md
 0x0080DA80	Spell_C_CastSpellById	named	void __cdecl(int spellId, void* item, uint64_t target)		CastSpell/CastSpellByName path: a toggled spell cancels its aura (0x00802CB0), the active melee/autorepeat/current cast stops, else 0x0080DA40 -> 0x0080CCE0. docs/re/spell-rules.md
 0x0080DC00	Script_SpellTargetUnit	named	void __cdecl(void* L)		Lua registration entry "SpellTargetUnit"; table 0x00af51c8

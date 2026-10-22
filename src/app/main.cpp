@@ -98,6 +98,9 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.releaseSpirit) hud.pressReleaseSpirit();
     if (due.sitStand) hud.pressSitStand();                 // --sit-after: the X key (T-0166)
     if (due.castSpell) hud.castSpell(o.castSpell->second); // T-0196
+    if (due.click && o.click.has_value()) {                // --click-after, T-0201
+        hud.clickAt(o.click->second.first, o.click->second.second);
+    }
     if (due.petAction) hud.pressPetSlot(static_cast<std::size_t>(o.petAction->second - 1)); // Ctrl+N, T-0196
     // The chat box without a keyboard (T-0124): the same lines the box would send, once.
     if (due.speak) {

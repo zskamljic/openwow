@@ -11,7 +11,9 @@
 #include "ow/app/spellbook.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
+#include "ow/net/spell.hpp"
 
+#include <glm/ext/vector_double3.hpp>
 #include <glm/vec3.hpp>
 
 #include <array>
@@ -158,5 +160,11 @@ struct RangeLimits {
 RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const CastTarget& target);
 // TOO_CLOSE or OUT_OF_RANGE, or nothing in range. orig: 0x00803850.
 std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& caster, const CastTarget& target);
+
+// The targets of a ground spell cast at `place` (the targeting cursor, T-0201): the source location
+// when the spell's Targets ask for one (0x20), else the destination (0x40), with no transport.
+// orig: Spell_C_TargetLocation @ 0x0080C340, which fills the source first and keeps waiting for the
+// destination when a spell asks for both (none we cast does).
+[[nodiscard]] net::SpellTargets placeTargets(const SpellInfo& spell, const glm::dvec3& place);
 
 } // namespace ow::app

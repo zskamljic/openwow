@@ -173,6 +173,11 @@ public:
     // false when the terrain tile at `origin` isn't loaded (yet): then nothing below is known.
     bool collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out) const;
+    // The first collision surface (terrain, WMO, doodad) along a ray from `origin` in unit
+    // `direction`, at most `maxDistance` away: what a click on the world lands on (the targeting
+    // cursor, T-0201). Triangles are one-sided, so a ray from above meets the ground's top.
+    [[nodiscard]] std::optional<glm::dvec3> rayHit(const glm::dvec3& origin, const glm::vec3& direction,
+                                                   float maxDistance) const;
     // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
     std::optional<double> terrainHeight(double x, double y) const;
     // The water surface under (x, y) - ADT MH2O and WMO MLIQ - `has == false` when there is none. The

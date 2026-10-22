@@ -450,4 +450,21 @@ std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& 
     return std::nullopt;
 }
 
+net::SpellTargets placeTargets(const SpellInfo& spell, const glm::dvec3& place) {
+    net::SpellTargets targets;
+    const net::Vec3 at{
+        .x = static_cast<float>(place.x),
+        .y = static_cast<float>(place.y),
+        .z = static_cast<float>(place.z),
+    };
+    if ((spell.targets & net::target_flag::SourceLocation) != 0) {
+        targets.mask = net::target_flag::SourceLocation;
+        targets.source = at;
+    } else {
+        targets.mask = net::target_flag::DestLocation;
+        targets.dest = at;
+    }
+    return targets;
+}
+
 } // namespace ow::app

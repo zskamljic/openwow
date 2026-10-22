@@ -187,6 +187,15 @@ from the console, then summon and press the pet bar unattended:
 (`--cast-spell-after S ID` casts a spell that is not on the bar, `--pet-action-after S N` presses pet slot N; by hand
 Ctrl+1..0). `-v` logs `session: pet 0x... (family 23)` and `session: pet action 0x7000000`.
 
+**Ground spells (T-0201)**: the mage **Owmage** (account owtest) was levelled to 20 and taught Blizzard from the
+console (`character level Owmage 20`; `player learn Owmage 10` needs it online, e.g. under `owbot --enter Owmage`;
+`revive Owmage` and `tele name Owmage NorthshireValley` if it died to the mobs where it stood). Then, in a release
+build (the debug build runs the player at about 1 fps):
+`openwow -v --login owtest:owtest --char Owmage --cast-spell-after 6 10 --click-after 8 0.5 0.6 --capture F.owpk`
+(`--click-after S X Y` left-clicks once at fractions of the window). `-v` logs `spellbar: Blizzard waits for a
+place`, the ray (`world: ray from ...`) and `spellbar: Blizzard at (x, y, z)`; the capture holds SMSG_SPELL_GO with
+that destination and the waves (spell 42208) after MSG_CHANNEL_START.
+
 **Sitting (T-0166)**: X sits down and stands up (in water it sinks, like C). `--sit-after S` presses it once,
 S seconds after the HUD came up; moving stands the character up again, as in the client. Another player's
 sitting shows the same way: run a second `openwow` as Owshield with `--sit-after` and watch it from Owtwo

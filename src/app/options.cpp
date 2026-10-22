@@ -30,7 +30,7 @@ int usage() {
         "[--autorun-delay S] [--keys \"T+KEY T-KEY ...\"]]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
-        "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT]\n"
+        "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT] [--click-after S X Y]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--bootstrap]\n"
@@ -153,6 +153,10 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     else if (a == "--cast-spell-after") { // cast a spell once that is not on the bar (the spellbook, unattended)
         const float at = args.asFloat();
         o.castSpell = std::pair{at, static_cast<std::uint32_t>(args.asUInt())};
+    } else if (a == "--click-after") { // a left click once at fractions of the window (unattended)
+        const float at = args.asFloat();
+        const float x = args.asFloat();
+        o.click = std::pair{at, std::pair{x, args.asFloat()}};
     } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
         const float at = args.asFloat();
         o.petAction = std::pair{at, std::clamp(args.asInt32(), 1, 10)};

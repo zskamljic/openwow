@@ -338,21 +338,48 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     }
     if (info->target != SpellTarget::None && !to)
         return error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);
+    // A ground spell waits for a place (castAt); the cursor shows it (the HUD).
+    if (info->wantsLocation()) {
+        log::debug("spellbar: {} waits for a place", info->name);
+        m_targeting = spellId;
+        return;
+    }
 
     net::SpellTargets targets;
     if (to) {
         targets.mask = net::target_flag::Unit;
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
+    send(session, *info, me, targets);
+}
+
+void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitState& me,
+                    const net::SpellTargets& targets) {
     // autoStand: casting from a seat stands us up first (checkCast let it through for that), as the
     // client's cast path does (0x00731260: RequestStandState(0) when the stand state is not 0).
-    if (me.standState != 0 && (info->attributes[0] & kAttr0CastableWhileSitting) == 0) session.requestStandState(0);
-    session.castSpell(spellId, targets);
+    if (me.standState != 0 && (info.attributes[0] & kAttr0CastableWhileSitting) == 0) {
+        session.requestStandState(0);
+    }
+    session.castSpell(info.id, targets);
     // The global cooldown starts with the request, before the server has said anything; a refusal
     // takes it back (update()).
-    if (info->gcd != 0) m_gcd[info->gcdCategory] = {now, info->gcd};
-    m_lastCast = spellId;
+    const auto now = session.now();
+    if (info.gcd != 0) {
+        m_gcd[info.gcdCategory] = {.start = now, .duration = info.gcd};
+    }
+    m_lastCast = info.id;
     m_lastCastAt = now;
+}
+
+// orig: Spell_C_TargetLocation @ 0x0080C340 (placeTargets).
+void SpellBar::castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place) {
+    const auto spellId = std::exchange(m_targeting, std::nullopt);
+    const auto* info = spellId.has_value() ? m_book.find(*spellId) : nullptr;
+    if (info == nullptr) {
+        return;
+    }
+    log::debug("spellbar: {} at ({:.1f}, {:.1f}, {:.1f})", info->name, place.x, place.y, place.z);
+    send(session, *info, self(session, player), placeTargets(*info, place));
 }
 
 void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {

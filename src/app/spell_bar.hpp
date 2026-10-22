@@ -81,6 +81,15 @@ public:
     // target). True when there was one to stop.
     bool cancel(client::Session& session);
 
+    // The targeting cursor (orig: 0x0080C790 holds the cast at 0x00D3F4E4, Spell_C_TargetLocation
+    // @ 0x0080C340 completes it): a ground spell that passed its checks waits for a place.
+    [[nodiscard]] bool targeting() const { return m_targeting.has_value(); }
+    // A click on the world at `place`: casts the waiting spell there. The client sends it without a
+    // range check of its own; the server answers "out of range".
+    void castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place);
+    // SpellStopTargeting (Escape, the right button): drops the waiting spell. True when there was one.
+    bool stopTargeting() { return std::exchange(m_targeting, std::nullopt).has_value(); }
+
     // How the HUD sees its target, for the spell's target rules.
     struct Target {
         std::uint64_t guid = 0;
@@ -113,6 +122,8 @@ public:
 private:
     // Asks the server to cast `spellId` at what the spell wants, or says why not.
     void cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId, const Target& target);
+    // The request itself, once every check passed: stand up, send, start the global cooldown.
+    void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets);
     void error(std::string text, std::uint32_t now);
     // The client's message for a refusal of `spell`.
     std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
@@ -138,6 +149,7 @@ private:
     std::optional<std::size_t> m_petPressed;     // a pet bar slot (0..9) pressed since the last update()
     std::optional<std::uint32_t> m_pressedSpell; // pressSpell()
     std::optional<std::uint32_t> m_macroPressed; // a macro slot's macro id, for takeMacro()
+    std::optional<std::uint32_t> m_targeting;    // a ground spell waiting for castAt()
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
     // For the item checks and their messages (checkItems, itemRefusal).

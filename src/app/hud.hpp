@@ -35,6 +35,8 @@
 
 union SDL_Event;
 
+struct SDL_Cursor;
+
 namespace ow::client {
 class Session;
 }
@@ -85,6 +87,8 @@ public:
     void pressSitStand() { m_sitStandPressed = true; }
     // A spell from the spellbook (--cast-spell-after) and a pet bar slot (--pet-action-after), from the code.
     void castSpell(std::uint32_t spellId) { m_spellBar->pressSpell(spellId); }
+    // A left click at fractions (0..1) of the last frame's extent, as a mouse click would be.
+    void clickAt(float x, float y) { m_click = std::pair{x * m_width, y * m_height}; }
     void pressPetSlot(std::size_t slot) { m_spellBar->pressPetSlot(slot); }
     // Presses action slot `slot` (0: the "1" key) from the code (--cast-every). With nothing
     // targeted it targets the nearest attackable unit first, as --attack-after does.
@@ -118,6 +122,7 @@ public:
 private:
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
     void updateLife(client::Session& session);
+    void showTargetingCursor(bool targeting);
     // A macro slot was pressed: its lines in order, as the client's chat box runs them (T-0195, macro.hpp).
     void runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id);
     std::uint64_t unitNamed(client::Session& session, std::string_view name) const;
@@ -222,6 +227,12 @@ private:
     std::uint32_t m_lastPick = 0; // client clock
     std::optional<std::pair<float, float>> m_click;
     std::optional<std::pair<float, float>> m_rightClick; // a right press: start attacking
+    // The crosshair while a ground spell waits for its place (showTargetingCursor).
+    struct CursorDeleter {
+        void operator()(SDL_Cursor* cursor) const;
+    };
+    std::unique_ptr<SDL_Cursor, CursorDeleter> m_crosshair;
+    bool m_targetingCursor = false;
     bool m_rightDown = false;
     std::uint64_t m_attackPressed = 0;
     bool m_attackNearest = false;

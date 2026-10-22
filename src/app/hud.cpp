@@ -53,8 +53,11 @@ constexpr vec4 kPowerColors[] = {{0.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 1.
 static_assert(std::size(kPowerColors) == kPowerTypes);
 
 constexpr float kFrameW = 232, kFrameH = 64, kMargin = 16;
-constexpr float kChatW = 420;          // the chat box's width; the action bar keeps clear of it
-constexpr float kClickSlop = 4.0f;     // pixels a press may move and still be a click, not a drag
+constexpr float kChatW = 420;      // the chat box's width; the action bar keeps clear of it
+constexpr float kClickSlop = 4.0f; // pixels a press may move and still be a click, not a drag
+// How far a click looks for the ground under the targeting cursor (our value: past any spell's range,
+// with the camera's distance on top; the ray's box of triangles grows with it).
+constexpr float kGroundClickRange = 150.0f;
 constexpr std::uint32_t kPickMs = 100; // how stale the mouse-over may get while the mouse is still
 constexpr int kRingSegments = 40;
 // MirrorTimer.xml: 206x26 frames under the top edge from 96 px down, a 195x13 bar on half-black.
@@ -605,6 +608,25 @@ std::uint64_t Hud::unitNamed(client::Session& session, std::string_view name) co
     return exact != 0 ? exact : prefix;
 }
 
+void Hud::CursorDeleter::operator()(SDL_Cursor* cursor) const { SDL_DestroyCursor(cursor); }
+
+// The client swaps to its cast cursor while a spell waits for a place (0x004F66C0: cursor 2 where it
+// may go, 0x1c where not); we have no cursors of our own yet, so the system's crosshair stands in.
+void Hud::showTargetingCursor(bool targeting) {
+    if (targeting == m_targetingCursor) {
+        return;
+    }
+    m_targetingCursor = targeting;
+    if (targeting && !m_crosshair) {
+        m_crosshair.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR));
+    }
+    if (targeting && m_crosshair) {
+        SDL_SetCursor(m_crosshair.get());
+    } else if (!targeting) {
+        SDL_SetCursor(SDL_GetDefaultCursor());
+    }
+}
+
 void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
                  const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
@@ -613,6 +635,24 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     if (m_sendChatPressed) {
         m_sendChatPressed = false;
         sendChat(session);
+    }
+    // A ground spell waiting for its place takes the clicks: the left button casts it where the
+    // mouse points, the right one and Escape drop it (FrameXML's ToggleGameMenu asks SpellIsTargeting
+    // before it stops a cast). orig: 0x00527360 hands the world point to 0x0080C340.
+    if (m_spellBar->targeting()) {
+        if (m_click && !session.dead()) {
+            const Ray ray = screenRay(camera, m_click->first, m_click->second, m_width, m_height);
+            if (const auto place = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange)) {
+                m_spellBar->castAt(session, player, *place);
+            } else {
+                log::debug("hud: the click met no ground");
+            }
+            m_click.reset();
+        }
+        if (m_rightClick || std::exchange(m_cancelCastPressed, false)) {
+            m_spellBar->stopTargeting();
+            m_rightClick.reset();
+        }
     }
     if (m_cancelCastPressed) m_spellBar->cancel(session);
     m_cancelCastPressed = false;
@@ -660,6 +700,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead())
         if (const auto* o = nearestAttackable(session)) setTarget(session, o->guid());
     m_spellBar->update(session, player, spellTargetOf(session));
+    showTargetingCursor(m_spellBar->targeting());
     if (const auto macro = m_spellBar->takeMacro()) runMacro(session, player, *macro);
     if (m_spellBar->takeAttackToggle()) {
         // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
