@@ -2978,7 +2978,7 @@ address	name	status	signature	reimpl	notes
 0x008519B0	Script_setn	named	void __cdecl(void* L)		Lua registration entry "setn"; table 0x00a47798
 0x008519E0	Script_insert	named	void __cdecl(void* L)		Lua registration entry "insert"; table 0x00a47798
 0x00851A90	Script_remove	named	void __cdecl(void* L)		Lua registration entry "remove"; table 0x00a47798
-0x00851B20	Script_removemulti	named	void __cdecl(void* L)		Lua registration entry "removemulti"; table 0x00a47798
+0x00851B20	Script_removemulti	verified	int __cdecl(lua_State* L)	ow_removemulti (third_party/lua51/src/ow_table.c)	table.removemulti(t [, pos [, count]]): table.remove for count elements; empty table returns nothing; "parameters out of bounds". Compared case by case with the original (tests/lua_table_test.cpp). docs/re/lua.md
 0x00851C30	Script_concat	named	void __cdecl(void* L)		Lua registration entry "concat"; table 0x00a47798
 0x00852120	Script_sort	named	void __cdecl(void* L)		Lua registration entry "sort"; table 0x00a47798
 0x00852180	Script_wipe	verified	void __cdecl(void* L)	ow_wipe	Lua registration entry "wipe"; table 0x00a47798 (the standard table library, not a table of its own); empties the table in place and returns it; the global wipe is the client Lua shim (wipe = tab.wipe), not C. third_party/lua51/src/ow_table.c (T-0050).

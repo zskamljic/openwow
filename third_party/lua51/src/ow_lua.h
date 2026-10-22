@@ -27,7 +27,7 @@ void ow_open_bit_lib(lua_State *L);
 int ow_open_str(lua_State *L);
 void ow_open_str_lib(lua_State *L);
 
-/* The single entry the client adds to the standard `table` library: wipe. */
+/* The entries the client adds to the standard `table` library: wipe and removemulti. */
 int ow_open_table(lua_State *L);
 void ow_open_table_lib(lua_State *L);
 

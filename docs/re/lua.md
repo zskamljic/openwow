@@ -307,12 +307,24 @@ a metatable survives, and wiping an empty table is fine. A non-table gives the u
 `bad argument #1 to 'wipe' (table expected, ...)`.
 
 The global `wipe` is **not** C — the client's Lua shim does `wipe = tab.wipe` — so
-`ow_open_table_lib()` adds `table.wipe` and nothing else.
+`ow_open_table_lib()` adds `table.wipe` and `table.removemulti` (below) and no globals.
 
-Our `table` library is otherwise stock Lua 5.1, but the client's is not: it still carries the
-**Lua 5.0** names `foreach`, `foreachi`, `getn`, `maxn`, `setn` and `removemulti` beside `insert`,
-`remove`, `sort` and `wipe`. UI code uses them, so they will be needed for T-0041; that is a
-licensing question (Lua 5.0 source) and is filed as T-0084.
+The client's `table` library also has `foreach`, `foreachi`, `getn`, `maxn` and `setn`, which stock Lua
+5.1.5's `ltablib.c` still carries. The one entry that is the client's own is **`removemulti`**
+(`Script_removemulti` @ `0x00851B20`, T-0084):
+
+`table.removemulti(t [, pos [, count]])` is `table.remove` for `count` elements: it returns
+`t[pos] .. t[pos + count - 1]` and moves the rest down. `pos` defaults to the length (`lua_objlen`, as
+`getn`), `count` to 1. An empty table returns nothing, before any bounds check (but after the argument
+type checks, so `"x"` as `pos` is still "number expected"). Otherwise `pos` must be in `1..length`,
+`count >= 0`, and `pos + count - 1 <= length`, else `luaL_error` "parameters out of bounds". Reads and
+writes are raw; the slots `length .. length + count - 1` are set to nil afterwards. The client calls
+`lua_checkstack` without looking at the result; ours raises an error for a count the stack cannot hold.
+
+Checked by running 14 cases in the original through `tools/orig-lua.sh -f`; `tests/lua_table_test.cpp`
+runs the same script in ours and compares line by line (defaults, a run in the middle, a run to the end,
+count 0, an empty table, the four out-of-bounds cases, a non-table, a numeric-string and a non-numeric
+`pos`, and a table with a hole).
 
 ## The client's Lua shim (`compat.lua`)
 

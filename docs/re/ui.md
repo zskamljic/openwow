@@ -113,7 +113,7 @@ registers the same names with its own code (`src/ui/src/script_vm.cpp`). `GlueDi
 calls `format` at load time, so the GlueXML log does not match without it.
 
 `foreach`, `foreachi`, `getn`, `maxn` and `setn` are **stock Lua 5.1.5** (`ltablib.c` still has
-them), so of T-0084's "5.0 names" only `removemulti` is actually missing.
+them); `removemulti`, the client's own, is in `ow_table.c` since T-0084 (docs/re/lua.md).
 
 ## The native 2D layer and the interim front end (T-0117)
 
