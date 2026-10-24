@@ -1,6 +1,7 @@
 #include "ow/client/session.hpp"
 
 #include "ow/client/logon.hpp"
+#include "ow/client/stand_state.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -969,19 +970,9 @@ std::uint8_t Session::standState() const {
 // (moving, falling, swimming, flying), for sitting and sleeping not turning either (0x30). Four more
 // (CGUnit_C + 0x9C0/0xA38/0xA60, FUN_0056C220, FUN_00714AC0) are not understood; docs/re/stand-state.md.
 bool Session::requestStandState(std::uint8_t state) {
-    namespace uf = net::uf;
-    constexpr std::uint32_t kTaxiFlight = 0x100000, kFeignDeath = 0x1;
-    constexpr std::uint8_t kSit = 1, kSleep = 3;
     const auto* self = m_objects.find(playerGuid());
-    if (!self || self->u32(uf::UNIT_FIELD_HEALTH) == 0) return false;
-    if ((self->u32(uf::UNIT_FIELD_FLAGS) & kTaxiFlight) != 0 || (self->u32(uf::UNIT_FIELD_FLAGS_2) & kFeignDeath) != 0)
-        return false;
-    if (self->u32(uf::UNIT_CHANNEL_SPELL) != 0) return false;
-    const auto& m = m_moverState;
-    const bool turning = m.turnLeft || m.turnRight;
-    if ((state == kSit || state == kSleep) && turning) return false;
-    if (state != 0 && (m.forward || m.backward || m.strafeLeft || m.strafeRight || m.airborne || m.swimming))
-        return false;
+    if (!self) return false;
+    if (standStateRefusal(*self, m_moverState, state)) return false;
     send(opcode::CMSG_STANDSTATECHANGE, net::buildStandStateChange(state));
     log::debug("session: asked to change stand state {} -> {}", standState(), state);
     return true;

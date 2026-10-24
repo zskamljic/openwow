@@ -23,6 +23,7 @@ add_executable(ow_tests
     server_spline_test.cpp
     session_test.cpp
     stand_state_test.cpp
+    stand_state_rules_test.cpp
     spell_rules_test.cpp
     spell_visuals_test.cpp
     spellbook_test.cpp

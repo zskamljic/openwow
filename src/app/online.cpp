@@ -7,6 +7,7 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
+#include "ow/world/player.hpp"
 #include "ow/world/world.hpp"
 
 #include <cmath>
@@ -53,8 +54,12 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     // animator sees every frame, so it notices a change even while the unit is busy.
     const bool idle = pose.animation == world::anim::kStand;
     const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
-    if (standState != shown.stand.state())
+    if (!shown.seen && standState != 0) {
+        log::debug("unit {:#x}: stand state {} (first seen)", o.guid(), standState);
+    } else if (shown.seen && standState != shown.stand.state()) {
         log::debug("unit {:#x}: stand state {} -> {}", o.guid(), shown.stand.state(), standState);
+    }
+    shown.seen = true;
     if (const auto seated = shown.stand.update(standState, idle, world.unitAnimationFinished(shown.unit))) {
         pose.animation = seated->animation;
         pose.loop = seated->loop;
