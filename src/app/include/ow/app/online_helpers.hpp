@@ -1,0 +1,30 @@
+#pragma once
+
+#include "ow/client/movement_sender.hpp"
+#include "ow/net/char_enum.hpp"
+#include "ow/world/character.hpp"
+#include "ow/world/player.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace ow::db {
+class Database;
+}
+
+namespace ow::app {
+
+// Map.dbc: the directory under World\Maps for a map id.
+std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t mapId);
+
+// The race, gender and customisation a character from SMSG_CHAR_ENUM is drawn with.
+world::CharacterAppearance appearanceOf(const net::CharacterInfo& c);
+
+// What a character from SMSG_CHAR_ENUM wears.
+world::Equipment equipmentOf(const net::CharacterInfo& c);
+
+// The player controller's state in network terms.
+client::MoverState moverState(const world::PlayerController& player);
+
+} // namespace ow::app

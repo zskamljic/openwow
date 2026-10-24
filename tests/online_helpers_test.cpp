@@ -1,0 +1,116 @@
+#include <cmath>
+#include <numbers>
+#include "test_env.hpp"
+
+#include "ow/app/online_helpers.hpp"
+#include "ow/db/database.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/player.hpp"
+#include "ow/world/collision.hpp"
+
+#include <doctest/doctest.h>
+
+namespace {
+
+bool floorCollision(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi, std::vector<ow::world::CollisionTriangle>& out) {
+    (void)origin;
+    (void)lo;
+    (void)hi;
+    out.clear();
+    ow::world::CollisionTriangle t;
+    t.v[0] = {-10.0f, -10.0f, 0.0f};
+    t.v[1] = {10.0f, -10.0f, 0.0f};
+    t.v[2] = {0.0f, 10.0f, 0.0f};
+    t.normal = glm::vec3(0.0f, 0.0f, 1.0f);
+    out.push_back(t);
+    return true;
+}
+
+} // namespace
+
+TEST_CASE("app: equipmentOf copies display ids and inventory types in order") {
+    ow::net::CharacterInfo c{};
+    c.equipment[0] = {123, 1};
+    c.equipment[1] = {0, 0};
+    c.equipment[10] = {45678, 2};
+    const auto e = ow::app::equipmentOf(c);
+    CHECK(e.displayIds[0] == 123);
+    CHECK(e.inventoryTypes[0] == 1);
+    CHECK(e.displayIds[10] == 45678);
+    CHECK(e.inventoryTypes[10] == 2);
+    CHECK(e.displayIds[2] == 0);
+}
+
+TEST_CASE("app: appearanceOf copies race/gender/customisation") {
+    ow::net::CharacterInfo c{};
+    c.race = 1;
+    c.gender = 0;
+    c.skin = 5;
+    c.face = 4;
+    c.hairStyle = 3;
+    c.hairColor = 2;
+    c.facialHair = 6;
+    const auto a = ow::app::appearanceOf(c);
+    CHECK(a.race == 1);
+    CHECK(a.gender == 0);
+    CHECK(a.skin == 5);
+    CHECK(a.face == 4);
+    CHECK(a.hairStyle == 3);
+    CHECK(a.hairColor == 2);
+    CHECK(a.facialHair == 6);
+}
+
+TEST_CASE("app: moverState copies position and normalises orientation to [0, 2pi)") {
+    constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
+    ow::world::PlayerController player({1.0, 2.0, 3.0}, -0.5f);
+    const auto s = ow::app::moverState(player);
+    CHECK(s.position.x == doctest::Approx(1.0f));
+    CHECK(s.position.y == doctest::Approx(2.0f));
+    CHECK(s.position.z == doctest::Approx(3.0f));
+    CHECK(s.orientation == doctest::Approx(kTwoPi - 0.5f));
+
+    ow::world::PlayerController turned({}, kTwoPi + 1.0f);
+    const auto t = ow::app::moverState(turned);
+    CHECK(t.orientation == doctest::Approx(1.0f));
+}
+
+TEST_CASE("app: moverState copies the movement keys and flags") {
+    ow::world::PlayerController player({});
+    ow::world::PlayerInput input;
+    input.forward = true;
+    input.strafeRight = true;
+    input.walk = true;
+    player.update(0.1f, input, &floorCollision);
+    const auto s = ow::app::moverState(player);
+    CHECK(s.forward == true);
+    CHECK(s.strafeRight == true);
+    CHECK(s.walking == true);
+    CHECK(s.backward == false);
+    CHECK(s.turnLeft == false);
+    CHECK(s.motionForward == true);
+    CHECK(s.motionStrafeRight == true);
+    CHECK(s.airborne == false);
+    CHECK(s.swimming == false);
+}
+
+TEST_CASE("app: moverState reports a jump and its takeoff speed") {
+    ow::world::PlayerController player({});
+    ow::world::PlayerInput input;
+    input.forward = true;
+    input.jump = true;
+    player.update(0.1f, input, &floorCollision);
+    const auto s = ow::app::moverState(player);
+    CHECK(s.airborne == true);
+    CHECK(s.jumped == true);
+    CHECK(s.takeoffSpeed > 0.0f);
+}
+
+TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map") {
+    const auto dir = ow::test::clientDir();
+    if (!dir) return;
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*dir) > 0);
+    const ow::db::Database db(fs);
+    if (const auto m = ow::app::mapDirectory(db, 0)) CHECK_FALSE(m->empty());
+    CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());
+}

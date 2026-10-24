@@ -24,6 +24,7 @@
 #include "scene.hpp"
 #include "screens.hpp"
 
+#include "ow/app/frame_clock.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/scripted_run.hpp"
 #include "ow/client/session.hpp"
@@ -151,34 +152,8 @@ bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app
     return running;
 }
 
-struct Frame {
-    float t = 0.0f;  // seconds since start
-    float dt = 0.0f; // seconds since the last frame
-};
-
-// The frame clock: the wall clock, or (with --frame-ms) a synthetic one that advances exactly N ms
-// per frame, so captured frames are reproducible run to run (T-0102) - the idle animation and the
-// particles seed off frame time, and the wall clock made them differ between otherwise same runs.
-class FrameClock {
-public:
-    FrameClock(float frameMs, std::chrono::steady_clock::time_point start)
-        : m_frameMs(frameMs), m_start(start), m_last(start) {}
-
-    Frame next(std::chrono::steady_clock::time_point now) {
-        const float dt = m_frameMs > 0.0f ? m_frameMs / 1000.0f : std::chrono::duration<float>(now - m_last).count();
-        m_pinned += dt;
-        m_last = now;
-        return {m_frameMs > 0.0f ? m_pinned : std::chrono::duration<float>(now - m_start).count(), dt};
-    }
-
-private:
-    float m_frameMs; // ms per frame; 0: the wall clock
-    std::chrono::steady_clock::time_point m_start, m_last;
-    float m_pinned = 0.0f; // seconds the synthetic clock has run for
-};
-
 // What happens in the world this frame: the server's part, then the player (or the free camera).
-std::expected<void, std::string> stepWorld(const Frame& f, const ow::app::Options& o, SDL_Window* window,
+std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
                                            ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
                                            ow::world::Camera& camera, float& wheel, ow::app::Hud* hud) {
@@ -370,13 +345,13 @@ int main(int argc, char** argv) {
 
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
-    FrameClock frameClock{o.frameMs, start};
+    ow::app::FrameClock frameClock{o.frameMs, start};
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
     while (pumpEvents(window.get(), gpu, wheel, ui.get(), hud.get())) {
         const auto now = std::chrono::steady_clock::now();
-        const Frame f = frameClock.next(now);
+        const ow::app::Frame f = frameClock.next(now);
 
         // The front end keeps the frames (it shows each screen for as long as its step takes) and
         // hands the session over the moment the character is in the world.

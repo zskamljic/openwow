@@ -35,6 +35,7 @@ add_executable(ow_tests
     equipment_test.cpp
     file_test.cpp
     formats_overread_test.cpp
+    frame_clock_test.cpp
     frame_script_test.cpp
     frame_methods_test.cpp
     glyph_atlas_test.cpp
@@ -52,8 +53,12 @@ add_executable(ow_tests
     movement_test.cpp
     net_test.cpp
     object_test.cpp
+    online_helpers_test.cpp
     particles_test.cpp
     player_test.cpp
+    reaction_test.cpp
+    screens_helpers_test.cpp
+    spell_rules_helpers_test.cpp
     strings_test.cpp
     targeting_test.cpp
     text_field_test.cpp

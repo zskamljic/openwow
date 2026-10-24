@@ -109,11 +109,6 @@ private:
     [[nodiscard]] std::optional<std::size_t> rowAt(float x, float y, std::size_t count) const;
     void click(float x, float y, int clicks);
 
-    // Display helpers, from the DBCs (falling back to the raw ids when a table is missing).
-    [[nodiscard]] std::string raceName(std::uint8_t race, std::uint8_t gender) const;
-    [[nodiscard]] std::string className(std::uint8_t cls, std::uint8_t gender) const;
-    [[nodiscard]] std::string zoneName(std::uint32_t area) const;
-    [[nodiscard]] std::string realmDetail(const net::Realm& realm) const;
     // The realm and character screens' text, built when their lists arrive rather than every frame.
     void buildRealmLabels();
     void buildCharacterLabels();
@@ -121,7 +116,6 @@ private:
     void drawLogin(float w, float h);
     void drawRealms(float w, float h);
     void drawCharacters(float w, float h);
-    static std::string populationName(float population);
 
     const db::Database* m_db;
     const gx::Device* m_device = nullptr; // for the teardown of the 2D layer's GPU objects

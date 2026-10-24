@@ -6,6 +6,7 @@
 
 #include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
+#include "ow/app/reaction.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -88,13 +89,6 @@ constexpr std::uint32_t kNotSelectable = 0x2000000;
 
 using object::isDead;
 using object::isUnit;
-
-vec4 reactionColor(int reaction, bool player) {
-    if (reaction <= kReactionHostile) return kHostile;
-    if (reaction == kReactionUnfriendly) return kUnfriendly;
-    if (reaction == kReactionNeutral) return kNeutral;
-    return player ? kFriendlyPlayer : kFriendly;
-}
 
 } // namespace
 

@@ -7,6 +7,7 @@
 #include "ow/app/spell_visuals.hpp"
 
 #include "ow/app/look.hpp"
+#include "ow/app/online_helpers.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/session.hpp"
 #include "ow/net/char_enum.hpp"
@@ -31,16 +32,6 @@ class World;
 }
 
 namespace ow::app {
-
-// Map.dbc: the directory under World\Maps for a map id.
-std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t mapId);
-
-world::CharacterAppearance appearanceOf(const net::CharacterInfo& c);
-// What a character from SMSG_CHAR_ENUM wears (its equipment slots; the bags are left out).
-world::Equipment equipmentOf(const net::CharacterInfo& c);
-
-// The player controller's state in network terms.
-client::MoverState moverState(const world::PlayerController& player);
 
 class Scene;
 

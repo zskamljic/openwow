@@ -1,6 +1,7 @@
 #include "screens.hpp"
 
 #include "ow/app/palette.hpp"
+#include "ow/app/screens_helpers.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
@@ -58,18 +59,6 @@ constexpr const char* kSystemFonts[] = {
     "/usr/share/fonts/TTF/LiberationSans-Regular.ttf",
 };
 
-// The name of `id` in a table whose localised names are plain + female + male: the 3.3.5a data
-// leaves the two gendered ones empty (checked in ChrRaces/ChrClasses of the reference client), so
-// the plain one is the answer unless a gender-specific name really exists.
-std::string locName(const db::RecordView& record, std::uint32_t plain, std::uint32_t female, std::uint32_t male,
-                    std::uint8_t gender) {
-    for (const std::uint32_t offset : {gender == 1 ? female : male, plain}) {
-        const auto name = record.getLocString(offset);
-        if (!name.empty()) return std::string(name);
-    }
-    return {};
-}
-
 } // namespace
 
 std::vector<std::uint8_t> loadScreenFont(const vfs::FileSystem& fs) {
@@ -83,13 +72,6 @@ std::vector<std::uint8_t> loadScreenFont(const vfs::FileSystem& fs) {
         }
     }
     return {};
-}
-
-std::string FrontEnd::populationName(float population) {
-    if (population < 0.25f) return "low";
-    if (population < 0.5f) return "medium";
-    if (population < 0.75f) return "high";
-    return "full";
 }
 
 std::expected<std::unique_ptr<FrontEnd>, std::string> FrontEnd::create(SDL_Window* window, const gx::Device& device,
@@ -312,8 +294,8 @@ void FrontEnd::collectWork() {
         buildCharacterLabels();
         log::info("front end: {} character(s) on the realm", m_characters.size());
         for (const net::CharacterInfo& c : m_characters)
-            log::info("front end:   '{}' level {} {} {}, area {}", c.name, c.level, raceName(c.race, c.gender),
-                      className(c.cls, c.gender), zoneName(c.zone));
+            log::info("front end:   '{}' level {} {} {}, area {}", c.name, c.level, raceName(*m_db, c.race, c.gender),
+                      className(*m_db, c.cls, c.gender), zoneName(*m_db, c.zone));
         break;
     case Screen::Characters:
         m_finished = true;
@@ -542,50 +524,6 @@ void FrontEnd::click(float x, float y, int clicks) {
     m_dragging = m_screen == Screen::Characters;
 }
 
-// --- display names -----------------------------------------------------------------------------
-
-std::string FrontEnd::raceName(std::uint8_t race, std::uint8_t gender) const {
-    const auto table = m_db->table<db::schema::ChrRaces>();
-    if (table) {
-        if (const auto rec = table->get().find(race)) {
-            auto name = locName(*rec, db::schema::ChrRaces::kName, db::schema::ChrRaces::kNameFemale,
-                                db::schema::ChrRaces::kNameMale, gender);
-            if (!name.empty()) return name;
-        }
-    }
-    return std::format("race {}", race);
-}
-
-std::string FrontEnd::className(std::uint8_t cls, std::uint8_t gender) const {
-    const auto table = m_db->table<db::schema::ChrClasses>();
-    if (table) {
-        if (const auto rec = table->get().find(cls)) {
-            auto name = locName(*rec, db::schema::ChrClasses::kName, db::schema::ChrClasses::kNameFemale,
-                                db::schema::ChrClasses::kNameMale, gender);
-            if (!name.empty()) return name;
-        }
-    }
-    return std::format("class {}", cls);
-}
-
-std::string FrontEnd::zoneName(std::uint32_t area) const {
-    const auto table = m_db->table<db::schema::AreaTable>();
-    if (table) {
-        if (const auto rec = table->get().find(area)) {
-            const auto name = rec->getLocString(db::schema::AreaTable::kAreaName);
-            if (!name.empty()) return std::string(name);
-        }
-    }
-    return std::format("area {}", area);
-}
-
-std::string FrontEnd::realmDetail(const net::Realm& realm) const {
-    static constexpr const char* kTypes[] = {"normal", "PvP", "RP", "RP-PvP"};
-    const std::string type = realm.type < std::size(kTypes) ? kTypes[realm.type] : "?";
-    return std::format("{} · population {} · {} character{}", type, populationName(realm.population), realm.characters,
-                       realm.characters == 1 ? "" : "s");
-}
-
 void FrontEnd::buildRealmLabels() {
     m_realmsHeader = m_logon ? std::format("{} — logged in as {}", m_loginOptions.host, m_logon->account()) : "";
     m_realmLabels.clear();
@@ -601,8 +539,8 @@ void FrontEnd::buildCharacterLabels() {
                                                             m_characters.size() == 1 ? "" : "s");
     m_characterLabels.clear();
     for (const net::CharacterInfo& c : m_characters)
-        m_characterLabels.push_back(std::format("Level {} {} {} · {}", c.level, raceName(c.race, c.gender),
-                                                className(c.cls, c.gender), zoneName(c.zone)));
+        m_characterLabels.push_back(std::format("Level {} {} {} · {}", c.level, raceName(*m_db, c.race, c.gender),
+                                                className(*m_db, c.cls, c.gender), zoneName(*m_db, c.zone)));
 }
 
 // --- drawing -----------------------------------------------------------------------------------
