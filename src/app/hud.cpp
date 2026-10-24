@@ -7,6 +7,7 @@
 #include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
 #include "ow/app/reaction.hpp"
+#include "ow/app/reaction.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -40,11 +41,6 @@ constexpr vec4 kDead{0.5f, 0.5f, 0.5f, 1.0f};
 // The panel behind the chat box.
 constexpr vec4 kChatPanel{0.0f, 0.0f, 0.0f, 0.35f};
 // Name and ring colours by reaction: hostile, unfriendly, neutral, friendly; friendly players blue.
-constexpr vec4 kHostile{1.0f, 0.15f, 0.1f, 1.0f};
-constexpr vec4 kUnfriendly{1.0f, 0.5f, 0.0f, 1.0f};
-constexpr vec4 kNeutral{1.0f, 1.0f, 0.0f, 1.0f};
-constexpr vec4 kFriendly{0.25f, 1.0f, 0.25f, 1.0f};
-constexpr vec4 kFriendlyPlayer{0.35f, 0.6f, 1.0f, 1.0f};
 
 // The power bar colours by UNIT_FIELD_BYTES_0 byte 3 (FrameXML's PowerBarColor): mana, rage, focus,
 // energy, happiness, runes, runic power.
