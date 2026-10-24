@@ -1,18 +1,19 @@
+#include "test_env.hpp"
 #include <cmath>
 #include <numbers>
-#include "test_env.hpp"
 
 #include "ow/app/online_helpers.hpp"
 #include "ow/db/database.hpp"
 #include "ow/vfs/filesystem.hpp"
-#include "ow/world/player.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/player.hpp"
 
 #include <doctest/doctest.h>
 
 namespace {
 
-bool floorCollision(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi, std::vector<ow::world::CollisionTriangle>& out) {
+bool floorCollision(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                    std::vector<ow::world::CollisionTriangle>& out) {
     (void)origin;
     (void)lo;
     (void)hi;
