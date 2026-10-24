@@ -971,8 +971,12 @@ std::uint8_t Session::standState() const {
 // (CGUnit_C + 0x9C0/0xA38/0xA60, FUN_0056C220, FUN_00714AC0) are not understood; docs/re/stand-state.md.
 bool Session::requestStandState(std::uint8_t state) {
     const auto* self = m_objects.find(playerGuid());
-    if (!self) return false;
-    if (standStateRefusal(*self, m_moverState, state)) return false;
+    if (self == nullptr) {
+        return false;
+    }
+    if (standStateRefusal(*self, m_moverState, state).has_value()) {
+        return false;
+    }
     send(opcode::CMSG_STANDSTATECHANGE, net::buildStandStateChange(state));
     log::debug("session: asked to change stand state {} -> {}", standState(), state);
     return true;
