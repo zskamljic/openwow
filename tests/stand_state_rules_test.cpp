@@ -28,28 +28,31 @@ TEST_CASE("stand state: dead refuses any change") {
 }
 
 TEST_CASE("stand state: taxi flight refuses") {
-    auto self = makePlayer();
-    self.applyValues({{uf::UNIT_FIELD_FLAGS, 0x100000u}});
+    const auto self = makePlayer();
+    ow::object::Object mod = self;
+    mod.applyValues({{uf::UNIT_FIELD_FLAGS, 0x100000u}});
     const ow::client::MoverState m{};
-    CHECK(ow::client::standStateRefusal(self, m, 1).has_value());
+    CHECK(ow::client::standStateRefusal(mod, m, 1).has_value());
 }
 
 TEST_CASE("stand state: feign death refuses") {
-    auto self = makePlayer();
-    self.applyValues({{uf::UNIT_FIELD_FLAGS_2, 0x1u}});
+    const auto self = makePlayer();
+    ow::object::Object mod = self;
+    mod.applyValues({{uf::UNIT_FIELD_FLAGS_2, 0x1u}});
     const ow::client::MoverState m{};
-    CHECK(ow::client::standStateRefusal(self, m, 1).has_value());
+    CHECK(ow::client::standStateRefusal(mod, m, 1).has_value());
 }
 
 TEST_CASE("stand state: channeling refuses") {
-    auto self = makePlayer();
-    self.applyValues({{uf::UNIT_CHANNEL_SPELL, 12345u}});
+    const auto self = makePlayer();
+    ow::object::Object mod = self;
+    mod.applyValues({{uf::UNIT_CHANNEL_SPELL, 12345u}});
     const ow::client::MoverState m{};
-    CHECK(ow::client::standStateRefusal(self, m, 1).has_value());
+    CHECK(ow::client::standStateRefusal(mod, m, 1).has_value());
 }
 
 TEST_CASE("stand state: sitting/sleeping while turning refused") {
-    auto self = makePlayer();
+    const auto self = makePlayer();
     ow::client::MoverState m;
     m.turnLeft = true;
     CHECK(ow::client::standStateRefusal(self, m, 1).has_value());
@@ -59,7 +62,7 @@ TEST_CASE("stand state: sitting/sleeping while turning refused") {
 }
 
 TEST_CASE("stand state: nonzero refused while moving/falling/swimming") {
-    auto self = makePlayer();
+    const auto self = makePlayer();
     ow::client::MoverState m;
     m.forward = true;
     CHECK(ow::client::standStateRefusal(self, m, 1).has_value());
@@ -72,7 +75,7 @@ TEST_CASE("stand state: nonzero refused while moving/falling/swimming") {
 }
 
 TEST_CASE("stand state: standing up allowed while moving") {
-    auto self = makePlayer();
+    const auto self = makePlayer();
     ow::client::MoverState m;
     m.forward = true;
     CHECK_FALSE(ow::client::standStateRefusal(self, m, 0).has_value());
