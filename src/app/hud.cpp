@@ -7,7 +7,6 @@
 #include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
 #include "ow/app/reaction.hpp"
-#include "ow/app/reaction.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
