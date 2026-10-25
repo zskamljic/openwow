@@ -160,7 +160,9 @@ TEST_CASE("report: a capture's created objects and the value updates of their fi
     putCreate(creates, kPlayer, ObjectTypeId::Player, playerAt, playerValues);
     putCreate(creates, kGameObject, ObjectTypeId::GameObject, gameObjectAt, gameObjectValues);
     putCreate(creates, kCorpse, ObjectTypeId::Corpse, corpseAt, corpseValues);
-    putCreate(creates, kItem, ObjectTypeId::Item, {}, {});
+    const Vec3 nowhere{}; // no movement block: the report must not claim a position it was never given
+    const ValuesUpdate noValues{};
+    putCreate(creates, kItem, ObjectTypeId::Item, nowhere, noValues);
 
     // Packet 2: value updates - a watched field, an unwatched one, the high word of a guid field,
     // an object created before the capture (nothing to say about it) and one with no watched fields.

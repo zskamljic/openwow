@@ -211,7 +211,9 @@ int runPktObjects(const std::string& path) {
 
 int runPkt(const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "updates") return runPktUpdates(args[1]);
-    if (args.size() == 2 && args[0] == "objects") return runPktObjects(args[1]);
+    if (args.size() == 2 && args[0] == "objects") {
+        return runPktObjects(args[1]);
+    }
     if (args.size() == 2 && args[0] == "gameobjects") return runPktGameObjects(args[1]);
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
