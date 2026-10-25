@@ -352,6 +352,8 @@ are real copies, and `Interface`, which starts empty (vanilla UI, no third-party
 or `mariadb -uacore -pacore -N -e "select online from acore_characters.characters where name='Owbot'"`. See docs/re/hook.md.
 World packets are captured to `captures/*.owpk`; read them with `owtool pkt dump`. `owtool pkt gameobjects`
 lists the gameobjects a capture creates (display, position, orientation, unpacked rotation, state/type).
+`owtool pkt objects` lists every object a capture creates (guid, type, position and a few fields by type)
+and each later values update of those fields.
 
 **Automation pitfalls (2026-10-11):**
 - **Warden:** with Warden on, the hooked client can hang on the server's Warden module request

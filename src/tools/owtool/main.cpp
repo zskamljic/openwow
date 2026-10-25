@@ -7,6 +7,7 @@
 //   owtool pkt dump <capture.owpk> [--hex] [--opcodes Opcodes.h]
 //   owtool pkt updates <capture.owpk> [-v]     parse every (compressed) update object, report failures
 //   owtool pkt gameobjects <capture.owpk>      list created gameobjects (display, position, rotations)
+//   owtool pkt objects <capture.owpk>          one line per created object, then per values update of its fields
 //   owtool auth [--host H] [--port P] --user U --pass P   log in (SRP6) and list realms
 //   owtool blp info <mpq-path>
 //   owtool blp topng <mpq-path> <out.png> [--level N]
@@ -32,6 +33,7 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/object/update_report.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <algorithm>
@@ -53,6 +55,7 @@ int usage() {
                  "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
                  "       owtool pkt updates <file.owpk>\n"
                  "       owtool pkt gameobjects <file.owpk>\n"
+                 "       owtool pkt objects <file.owpk>\n"
                  "       owtool auth [--host H] [--port P] --user U --pass P\n"
                  "       owtool blp info <mpq-path>\n"
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
@@ -178,8 +181,34 @@ int runPktGameObjects(const std::string& path) {
     return 0;
 }
 
+// `owtool pkt objects`: every object a create block names (guid, type, position and a few fields
+// by type) plus each later values update of exactly those fields. The formatting is
+// ow::object::ObjectReport, so a test can check it.
+int runPktObjects(const std::string& path) {
+    auto capture = ow::net::readCapture(path);
+    if (!capture) {
+        ow::log::error("{}", capture.error());
+        return 1;
+    }
+    namespace op = ow::net::opcode;
+    ow::object::ObjectReport report;
+    for (const auto& p : capture->packets) {
+        if (p.direction != ow::net::Direction::ServerToClient ||
+            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT))
+            continue;
+        auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
+        if (!parsed) {
+            ow::log::warn("{:.3f}s: update parse failed: {}", p.timeMs / 1000.0, parsed.error());
+            continue;
+        }
+        for (const auto& line : report.apply(*parsed)) std::println("{}", line);
+    }
+    return 0;
+}
+
 int runPkt(const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "updates") return runPktUpdates(args[1]);
+    if (args.size() == 2 && args[0] == "objects") return runPktObjects(args[1]);
     if (args.size() == 2 && args[0] == "gameobjects") return runPktGameObjects(args[1]);
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;

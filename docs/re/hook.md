@@ -72,6 +72,25 @@ tools/orig-capture.sh /tmp/world.png                  # look at it
 owtool pkt dump captures/<latest>.owpk
 ```
 
+The three update readers of the same capture: `pkt dump` prints one line per packet (`--hex` adds the
+body), `pkt updates` parses every update object and reports the failures, `pkt gameobjects` lists what
+the server hands the client to place them, and `pkt objects` prints **one line per object the capture
+creates** - guid, type, position, and for a unit its display id, health and stand state, for a player
+race/class, for a gameobject display id and state, for a corpse owner, display id and
+`CORPSE_FIELD_FLAGS` (with `bones` when 0x1 is set) - **plus one line per later values update of
+exactly those fields**:
+
+```sh
+owtool pkt objects captures/<latest>.owpk
+# 0x00000000000003ec create player at (-8921.1, -119.1, 82.2) display=49 health=79 stand=stand race/class=1/1
+# 0xf13000012b000d70 create unit at (-8856.5, -131.6, 81.3) display=447 health=42 stand=stand
+# 0x00000000000003ec update health=231
+```
+
+The formatting is `ow::object::ObjectReport` (src/object/src/update_report.cpp) so a test can drive
+it; `tests/update_report_test.cpp` builds a capture with `CaptureFileWriter` and checks every line.
+Objects created before the capture started are not in it, so their value updates add nothing.
+
 ### Getting values back out (`OwPrint`)
 
 `tools/orig-lua.sh` wraps the snippet and defines a global `OwPrint(...)`, which sends its arguments

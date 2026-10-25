@@ -69,6 +69,7 @@ add_executable(ow_tests
     ui_layout_test.cpp
     spell_targeting_test.cpp
     update_object_test.cpp
+    update_report_test.cpp
     vfs_test.cpp
     world_session_test.cpp)
 target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::client ow::formats ow::world ow::app ow::ui ow::lua51 doctest::doctest ZLIB::ZLIB)
