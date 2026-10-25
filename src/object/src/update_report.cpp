@@ -9,30 +9,40 @@
 namespace ow::object {
 namespace {
 
+// One watched field of a report line.
+constexpr ReportField tracked(std::uint16_t index, std::uint8_t words, std::string_view label, ReportValue how) {
+    return ReportField{
+        .index = index,
+        .words = words,
+        .label = label,
+        .how = how,
+    };
+}
+
 // The fields each object type reports (`owtool pkt objects`: "a few fields by type").
 constexpr std::array kUnitFields{
-    ReportField{net::uf::UNIT_FIELD_DISPLAYID, 1, "display", ReportValue::Number},
-    ReportField{net::uf::UNIT_FIELD_HEALTH, 1, "health", ReportValue::Number},
-    ReportField{net::uf::UNIT_FIELD_BYTES_1, 1, "stand", ReportValue::StandState},
+    tracked(net::uf::UNIT_FIELD_DISPLAYID, 1, "display", ReportValue::Number),
+    tracked(net::uf::UNIT_FIELD_HEALTH, 1, "health", ReportValue::Number),
+    tracked(net::uf::UNIT_FIELD_BYTES_1, 1, "stand", ReportValue::StandState),
 };
 
 constexpr std::array kPlayerFields{
-    ReportField{net::uf::UNIT_FIELD_DISPLAYID, 1, "display", ReportValue::Number},
-    ReportField{net::uf::UNIT_FIELD_HEALTH, 1, "health", ReportValue::Number},
-    ReportField{net::uf::UNIT_FIELD_BYTES_1, 1, "stand", ReportValue::StandState},
-    ReportField{net::uf::UNIT_FIELD_BYTES_0, 1, "race/class", ReportValue::RaceClass},
+    tracked(net::uf::UNIT_FIELD_DISPLAYID, 1, "display", ReportValue::Number),
+    tracked(net::uf::UNIT_FIELD_HEALTH, 1, "health", ReportValue::Number),
+    tracked(net::uf::UNIT_FIELD_BYTES_1, 1, "stand", ReportValue::StandState),
+    tracked(net::uf::UNIT_FIELD_BYTES_0, 1, "race/class", ReportValue::RaceClass),
 };
 
 // GAMEOBJECT_BYTES_1 byte 0 is the state (0 active, 1 closed, 2 destroyed - src/app/online.cpp).
 constexpr std::array kGameObjectFields{
-    ReportField{net::uf::GAMEOBJECT_DISPLAYID, 1, "display", ReportValue::Number},
-    ReportField{net::uf::GAMEOBJECT_BYTES_1, 1, "state", ReportValue::Byte0},
+    tracked(net::uf::GAMEOBJECT_DISPLAYID, 1, "display", ReportValue::Number),
+    tracked(net::uf::GAMEOBJECT_BYTES_1, 1, "state", ReportValue::Byte0),
 };
 
 constexpr std::array kCorpseFields{
-    ReportField{net::uf::CORPSE_FIELD_OWNER, 2, "owner", ReportValue::Guid},
-    ReportField{net::uf::CORPSE_FIELD_DISPLAY_ID, 1, "display", ReportValue::Number},
-    ReportField{net::uf::CORPSE_FIELD_FLAGS, 1, "flags", ReportValue::CorpseFlags},
+    tracked(net::uf::CORPSE_FIELD_OWNER, 2, "owner", ReportValue::Guid),
+    tracked(net::uf::CORPSE_FIELD_DISPLAY_ID, 1, "display", ReportValue::Number),
+    tracked(net::uf::CORPSE_FIELD_FLAGS, 1, "flags", ReportValue::CorpseFlags),
 };
 
 // Nothing to watch on the types the task does not name (items, containers, dynamic objects): the
@@ -62,8 +72,9 @@ std::string_view nameOf(ObjectTypeId type) {
 }
 
 // UNIT_FIELD_BYTES_1 byte 0 (docs/re/stand-state.md).
-constexpr std::array<std::string_view, 10> kStandStates = {"stand",     "sit",        "chair", "sleep", "chair-low",
-                                                           "chair-mid", "chair-high", "dead",  "kneel", "submerged"};
+constexpr std::array<std::string_view, 10> kStandStates = {
+    "stand", "sit", "chair", "sleep", "chair-low", "chair-mid", "chair-high", "dead", "kneel", "submerged",
+};
 
 constexpr std::uint32_t kCorpseBones = 0x01; // CORPSE_FLAG_BONES (docs/protocol/update-fields.md)
 
@@ -116,7 +127,7 @@ std::vector<std::string> ObjectReport::apply(std::span<const net::UpdateBlock> b
             }
             const auto fields = fieldsOf(block.objectType);
             lines.push_back(createLine(block, object, fields));
-            m_entries.insert_or_assign(block.guid, Entry{std::move(object), fields});
+            m_entries.insert_or_assign(block.guid, Entry{.object = std::move(object), .fields = fields});
             continue;
         }
         if (block.type != net::UpdateType::Values) {

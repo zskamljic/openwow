@@ -194,14 +194,17 @@ int runPktObjects(const std::string& path) {
     ow::object::ObjectReport report;
     for (const auto& p : capture->packets) {
         if (p.direction != ow::net::Direction::ServerToClient ||
-            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT))
+            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT)) {
             continue;
+        }
         auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
-        if (!parsed) {
+        if (!parsed.has_value()) {
             ow::log::warn("{:.3f}s: update parse failed: {}", p.timeMs / 1000.0, parsed.error());
             continue;
         }
-        for (const auto& line : report.apply(*parsed)) std::println("{}", line);
+        for (const auto& line : report.apply(*parsed)) {
+            std::println("{}", line);
+        }
     }
     return 0;
 }
