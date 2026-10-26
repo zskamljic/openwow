@@ -106,10 +106,12 @@ TEST_CASE("app: moverState reports a jump and its takeoff speed") {
     CHECK(s.takeoffSpeed > 0.0f);
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    // The skip above keeps this off the run without client data, so the optional cannot be empty here.
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
     const ow::db::Database db(fs);
     if (const auto m = ow::app::mapDirectory(db, 0)) CHECK_FALSE(m->empty());
     CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());

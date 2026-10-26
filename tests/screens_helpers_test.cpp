@@ -25,9 +25,11 @@ TEST_CASE("screens: raceName/className/zoneName fall back when missing") {
     CHECK(ow::app::zoneName(db, 1519) == "area 1519");
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("screens: raceName/className/zoneName use DBC when present" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    // The skip above keeps this off the run without client data, so the optional cannot be empty here.
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
     ow::db::Database db(fs);
     const auto race = ow::app::raceName(db, 1, 0);
     CHECK_FALSE(race.empty());
