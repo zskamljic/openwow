@@ -112,21 +112,75 @@ stores the new facing on logout, so the next run starts there.
 
 `CommentatorSetCameraCollision(bool)` writes 0x00ACE4F0, but no reader of that address turned up by xref.
 
+## Water (T-0215)
+
+`cameraWaterCollision` (default "1") adds world intersect flag 0x20000. With it, the terrain path of the world
+intersect (0x007A3570, per map chunk) also tests the chunk's MH2O liquid instances (the list at chunk `+0x108`).
+For each cell the segment crosses that has liquid (`FUN_007CE1F0`), it tests two triangles from the instance's
+vertex grid, split from vertex (row, column) to (row + 1, column + 1). The triangle test (`FUN_009836B0`,
+Möller–Trumbore) is **two-sided**, so water stops the camera from above and from below. Flag 0x10000 on its own
+would take only the liquid types whose LiquidType flags have 0x4 set.
+
+**The unit's water state** (`Camera_WaterState`, 0x006049C0, every frame). If the followed unit's movement has
+a liquid level (`*(unit+0xB8)`: `+0x7C & 0x20`, level `+0x80`; `FUN_0077F1E0`), then depth = level − feet z.
+The camera flags become 0x100000 (**at the surface**) when depth ≤ the unit's height − 2/9 (`kCameraWaterLift`,
+0x00A1EA24), else 0x200000 (**submerged**). The unit's height is `+0x854` or `+0xAC · +0x98`, depending on a
+model flag. The depth goes to Camera_Collide, which uses it for the pivot:
+
+- at the surface: the ray up starts at depth + 2/9 instead of 5/6, and the pivot may go at least that high,
+  so the pivot stays 2/9 yard above the water;
+- submerged: the pivot may go no higher than depth − 5/6 (but at least 5/6): it stays under the water.
+
+**The water line** (`Camera_KeepOffWaterLine`, 0x006061D0, after the camera is placed). A vertical segment
+from 2/9 above the camera to 2/9 below it is tested against liquid only. If a surface is that close, the
+camera moves to 2/9 under it (a surface above) or 2/9 over it (a surface below). Then a frustum test of the
+world (0x100171, scale 1.75) runs from there, and if that finds anything, the camera goes back onto the view
+at the distance it gives.
+
+**The view's pitch** (Camera_Update). Going from at-the-surface to submerged turns the pitch to
+`cameraSubmergeFinalPitch`; the reverse turns it to `cameraSurfaceFinalPitch`. Both default to 5 degrees
+down. The turn runs at `cameraPitchSmoothSpeed`, 45 degrees a second (`Camera_TurnPitch`, 0x00601190).
+`cameraDive`, `cameraSurfacePitch` (0) and `cameraSubmergePitch` (18) drive another block, which acts on the
+movement rather than on the camera (T-0237).
+
+CVars (registered in 0x005FD910; the global holds the CVar): cameraWaterCollision 0x00C249B4, cameraDive
+0x00C249A0, cameraSurfacePitch 0x00C2499C, cameraSubmergePitch 0x00C24998, cameraSurfaceFinalPitch 0x00C24994,
+cameraSubmergeFinalPitch 0x00C24990, cameraPitchSmoothSpeed 0x00C24E38. All are in degrees (× 0x009E2B40).
+
+### Checked against the original
+
+At Lake Everstill, where the water is at 56.1615 (the lake's height to 0.1 is 56.2). The original ran as Owbot
+and openwow as Owtwo, with the camera at a pitch of 1.0448 down and a wanted distance of 6.
+
+| Where | Original | openwow |
+|---|---|---|
+| on the Lakeshire bridge (z 71.6), 15 yards over the water | flags 0xD6: no water state | no water state |
+| swimming at the surface, feet 54.6335 | flag 0x100000; pivot 1.7512 above the feet, against water + 2/9 = 1.7502 | (not compared, see below) |
+| (-9328.62, -2234.89), feet at 50, submerged | camera (-9331.238, -2235.165, **55.939**), flags 0x042100D6 | camera (-9331.237, -2235.165, **55.942**) |
+
+Submerged, the camera stops at the surface from below and then keeps 2/9 under it. Before the water line was
+in, ours was at 56.063. The surface case was not compared side by side: ours sinks 0.45 yard after logging in
+at the surface (T-0236), so the two did not stand at the same height. A GM `.summon` of an offline character
+writes the summoner's exact position into it, which is how both stood on the same spot submerged.
+
 ## openwow
 
 `PlayerController::camera` (`src/world/src/player.cpp`) does steps 1 to 4 with the client's constants:
 the ray is a 0.001-yard cube sweep, and step 3 is `ow::world::frustumPullIn` (`collision.cpp`) with the
 original's run-time near clip and fov and the window's aspect ratio (`PlayerController::setCameraAspect`, called by
 the app each frame). Tests: `tests/collision_test.cpp` (the rectangle, the pull-in past a wall beside the
-view, the turned rectangle) and `tests/player_test.cpp`.
+view, the turned rectangle) and `tests/player_test.cpp`. The water: `World::liquidTriangles` (the MH2O cells
+from `LiquidGrid::triangles`), probed in both windings, the 1.0 frustum pass, the pivot rule, the water line
+and the pitch turn (`PlayerController::updateCameraWater`); tests in `tests/player_test.cpp` (T-0215) and
+`tests/liquid_grid_test.cpp`. The swim lift we had before (1.1 yards, our own value) is gone.
 
 Not done yet:
-- the 1.0-scale water pass of the frustum test (with water collision below);
 - the abbey doorway (-8908.74, -155.5, 81.94), facing +y: the original's camera stopped at 1.8266 on something
   about 3.4 yards up that our collision does not have (T-0235);
-- water collision (`cameraWaterCollision`): our collision triangles hold no liquid surfaces, so the swim
-  lift (`kSwimCameraLift`) still keeps the camera out of the water;
+- the WMO liquids in the camera's water test (the map-object path 0x007A30D0 is not read), cameraDive
+  (T-0237), and the pivot height the original uses while swimming (`[0x4A]` 1.5308, against 1.7463 standing; ours
+  keeps `eyeHeight`);
 - the unit-height floor of step 1 and the `[0x4F]` offset;
 - smoothing (`cameraDistanceSmoothSpeed`, `cameraHeightSmoothSpeed` and the other CVars registered in
-  0x005FD910) and the surface/submerge pitch;
+  0x005FD910), except the water's pitch turn;
 - a WMO wall, a low ceiling and a corridor compared with the original (only terrain is, above).

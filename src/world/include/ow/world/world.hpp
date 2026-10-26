@@ -171,6 +171,12 @@ public:
     // Appends the collision triangles (terrain, WMOs, doodads) inside the box [lo, hi] around `origin`
     // to `out`, positions relative to `origin`. Units collide with these (collision.hpp). Returns
     // false when the terrain tile at `origin` isn't loaded (yet): then nothing below is known.
+    // The terrain liquids' surfaces in the same box, for the camera, which stops at water
+    // (LiquidGrid::triangles).
+    void liquidTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                         std::vector<CollisionTriangle>& out) const {
+        m_liquidGrid.triangles(origin, lo, hi, out);
+    }
     bool collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out) const;
     // The first collision surface (terrain, WMO, doodad) along a ray from `origin` in unit

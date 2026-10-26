@@ -22,7 +22,7 @@ address	name	status	type	notes
 0x00A1E34C	kCameraTooClose	understood	float	0.001: Camera_FrustumPullIn's bound for distance - near (below it the distance becomes 0) and for a zero view
 0x00A1E354	kCameraMargin	understood	float	1/9: how far the camera keeps from a hit, up and along the view (Camera_Collide)
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
-0x00A1EA24	kCameraFlyingPivotLift	guess	float	2/9: added to the unit height for the pivot bound when camera flag 0x100000 is set (Camera_Collide)
+0x00A1EA24	kCameraWaterLift	understood	float	2/9: the water margin of the camera: a unit is at the surface while depth <= height - this (Camera_WaterState), the pivot stays this far over the water (Camera_Collide, flag 0x100000) and the camera this far from the water line (Camera_KeepOffWaterLine). Was kCameraFlyingPivotLift (guess)
 0x00A1EA74	kCameraFrustumScale	understood	float	1.75: the near-plane quad is tested at 1.0 and this scale (Camera_FrustumPullIn)
 0x00A2E868	kWmoFogPortalRange	understood	float	25: portals farther than this do not count for the WMO fog depth (0x007D77C0)
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
@@ -652,7 +652,13 @@ address	name	status	type	notes
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
+0x00C24990	g_cvarCameraSubmergeFinalPitch	understood	CVar*	cameraSubmergeFinalPitch, "5.0" degrees: the pitch the view turns to on going under (Camera_Update)
+0x00C24994	g_cvarCameraSurfaceFinalPitch	understood	CVar*	cameraSurfaceFinalPitch, "5.0" degrees: the pitch the view turns to on surfacing (Camera_Update)
+0x00C24998	g_cvarCameraSubmergePitch	named	CVar*	cameraSubmergePitch, "18.0": the cameraDive block of Camera_Update
+0x00C2499C	g_cvarCameraSurfacePitch	named	CVar*	cameraSurfacePitch, "0.0": the cameraDive block of Camera_Update
+0x00C249A0	g_cvarCameraDive	named	CVar*	cameraDive, "1"
 0x00C249B4	g_cvarCameraWaterCollision	understood	CVar*	cameraWaterCollision, default "1"; value int at +0x30; adds world intersect flag 0x20000 to the camera rays
+0x00C24E38	g_cvarCameraPitchSmoothSpeed	understood	CVar*	cameraPitchSmoothSpeed, "45" degrees a second (Camera_TurnPitch)
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2

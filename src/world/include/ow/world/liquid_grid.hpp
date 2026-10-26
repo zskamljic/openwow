@@ -11,6 +11,7 @@
 
 #include "ow/formats/adt.hpp"
 #include "ow/formats/wmo.hpp"
+#include "ow/world/collision.hpp"
 
 #include <array>
 #include <cstdint>
@@ -44,6 +45,12 @@ public:
     // The surface under (x, y), or `has == false`. The higher of the candidates wins, which is what
     // standing in an indoor pool over the terrain's water means.
     [[nodiscard]] LiquidSurface surfaceAt(const glm::dvec2& xz) const;
+    // Appends the terrain liquids' surface triangles in the box [lo, hi] around `origin` to `out`,
+    // positions relative to `origin`: two per MH2O cell, split from vertex (row, column) to
+    // (row + 1, column + 1), as the client's world intersect tests them (0x007A3570, docs/re/camera.md).
+    // The WMO liquids are not in it: their intersect path is not read yet.
+    void triangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                   std::vector<CollisionTriangle>& out) const;
 
     [[nodiscard]] std::size_t tileCount() const { return m_tiles.size(); }
     [[nodiscard]] std::size_t wmoCount() const { return m_wmos.size(); }
@@ -76,6 +83,10 @@ private:
             return (tiles[y * xTiles + x] & 0x0F) != 0x0F;
         }
     };
+
+    // One instance's part of triangles().
+    static void appendTriangles(const TileLiquid& l, const glm::dvec3& origin, const glm::dvec3& low,
+                                const glm::dvec3& high, std::vector<CollisionTriangle>& out);
 
     std::unordered_map<std::uint32_t, std::vector<TileLiquid>> m_tiles;
     std::vector<WmoGrid> m_wmos;

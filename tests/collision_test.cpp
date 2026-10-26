@@ -68,6 +68,13 @@ std::vector<CollisionTriangle> wallBeside(float y, float x0, float x1) {
     return out;
 }
 
+// The pull-in with one pass.
+float pullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance, const CameraNearPlane& near, float scale,
+             std::span<const CollisionTriangle> triangles) {
+    const std::array passes{FrustumPass{.scale = scale, .triangles = triangles}};
+    return frustumPullIn(camera, pivot, distance, near, passes).distance;
+}
+
 } // namespace
 
 TEST_CASE("collision: the frustum pull-in moves the camera in past what is beside its view") {
@@ -78,12 +85,12 @@ TEST_CASE("collision: the frustum pull-in moves the camera in past what is besid
     // scaled by 1.75 (half-width 0.248) does not. The camera comes in until the wall's end nearest the
     // pivot is at the near plane: 1 yard to the pivot, plus the near clip.
     const auto wall = wallBeside(0.2f, -4.0f, -1.0f);
-    CHECK(frustumPullIn(camera, pivot, 5.0f, near, 1.75f, wall) == doctest::Approx(1.2f));
+    CHECK(pullIn(camera, pivot, 5.0f, near, 1.75f, wall) == doctest::Approx(1.2f));
     // Unscaled the rectangle is 0.141 wide each side, and the wall is outside it.
-    CHECK(frustumPullIn(camera, pivot, 5.0f, near, 1.0f, wall) == doctest::Approx(5.0f));
+    CHECK(pullIn(camera, pivot, 5.0f, near, 1.0f, wall) == doctest::Approx(5.0f));
     // Nothing there: the distance stays; within the near clip of the pivot it is 0.
-    CHECK(frustumPullIn(camera, pivot, 5.0f, near, 1.75f, {}) == doctest::Approx(5.0f));
-    CHECK(frustumPullIn({-0.2005f, 0.0f, 0.0f}, pivot, 0.2005f, near, 1.75f, wall) == 0.0f);
+    CHECK(pullIn(camera, pivot, 5.0f, near, 1.75f, {}) == doctest::Approx(5.0f));
+    CHECK(pullIn({-0.2005f, 0.0f, 0.0f}, pivot, 0.2005f, near, 1.75f, wall) == 0.0f);
 }
 
 TEST_CASE("collision: the frustum rectangle turns on its side for a pitched view along x, as the client's") {
@@ -92,7 +99,7 @@ TEST_CASE("collision: the frustum rectangle turns on its side for a pitched view
     const auto near = cameraNearPlane(0.2f, std::numbers::pi_v<float> / 2.0f, 1.6f);
     const auto wall = wallBeside(0.2f, -4.0f, -1.0f);
     const glm::vec3 camera(-5.0f, 0.0f, 1.0f);
-    CHECK(frustumPullIn(camera, glm::vec3(0.0f), glm::length(camera), near, 1.75f, wall) ==
+    CHECK(pullIn(camera, glm::vec3(0.0f), glm::length(camera), near, 1.75f, wall) ==
           doctest::Approx(glm::length(camera)));
 }
 

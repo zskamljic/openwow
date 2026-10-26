@@ -124,4 +124,53 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
     return best;
 }
 
+void LiquidGrid::triangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                           std::vector<CollisionTriangle>& out) const {
+    const glm::dvec3 low = origin + glm::dvec3(lo);
+    const glm::dvec3 high = origin + glm::dvec3(hi);
+    for (const auto& [key, liquids] : m_tiles) {
+        for (const auto& l : liquids) {
+            appendTriangles(l, origin, low, high, out);
+        }
+    }
+}
+
+void LiquidGrid::appendTriangles(const TileLiquid& l, const glm::dvec3& origin, const glm::dvec3& low,
+                                 const glm::dvec3& high, std::vector<CollisionTriangle>& out) {
+    const auto unit = static_cast<double>(formats::kUnitSize);
+    // Rows run towards -x and columns towards -y from the chunk's high corner (surfaceAt).
+    const auto cellOf = [&](double fromCorner, int offset) {
+        return static_cast<int>(std::floor(fromCorner / unit)) - offset;
+    };
+    const int rowFirst = std::max(0, cellOf(l.chunkOrigin.x - high.x, l.y));
+    const int rowLast = std::min(l.height - 1, cellOf(l.chunkOrigin.x - low.x, l.y));
+    const int colFirst = std::max(0, cellOf(l.chunkOrigin.y - high.y, l.x));
+    const int colLast = std::min(l.width - 1, cellOf(l.chunkOrigin.y - low.y, l.x));
+    const auto vertex = [&](int r, int c) {
+        float z = l.minHeight;
+        if (l.vertexFormat != 2) {
+            const auto i =
+                (static_cast<std::size_t>(r) * (static_cast<std::size_t>(l.width) + 1)) + static_cast<std::size_t>(c);
+            z = i < l.heights.size() ? l.heights[i] : l.minHeight;
+        }
+        const glm::dvec3 p(l.chunkOrigin.x - (l.y + r) * unit, l.chunkOrigin.y - (l.x + c) * unit, z);
+        return glm::vec3(p - origin);
+    };
+    const auto add = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
+        if (const auto t = CollisionTriangle::make(a, b, c)) {
+            out.push_back(*t);
+        }
+    };
+    for (int r = rowFirst; r <= rowLast; ++r) {
+        for (int c = colFirst; c <= colLast; ++c) {
+            if (!l.hasCell(c, r)) {
+                continue;
+            }
+            const glm::vec3 a = vertex(r, c);
+            const glm::vec3 e = vertex(r + 1, c + 1);
+            add(a, e, vertex(r + 1, c));
+            add(a, vertex(r, c + 1), e);
+        }
+    }
+}
 } // namespace ow::world

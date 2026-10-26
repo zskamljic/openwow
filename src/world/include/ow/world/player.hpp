@@ -147,6 +147,11 @@ public:
     // World::liquidSurfaceAt() (T-0125); without it the player never swims.
     using LiquidFn = std::function<std::optional<float>(const glm::dvec2& xz)>;
     void setLiquidFn(LiquidFn fn) { m_liquid = std::move(fn); }
+    // The liquid surfaces' triangles in a box, as CollisionFn gives the world's (World::liquidTriangles):
+    // the camera stops at water, from above and from below (cameraWaterCollision, T-0215).
+    using LiquidTrianglesFn = std::function<void(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                                 std::vector<CollisionTriangle>& out)>;
+    void setLiquidTrianglesFn(LiquidTrianglesFn fn) { m_liquidTriangles = std::move(fn); }
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
@@ -269,6 +274,12 @@ private:
     // The water: work out how deep we are and the vertical speed that floats us at the surface or
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
     float updateSwim(float dt, PlayerInput& in);
+    // The camera and the water (orig 0x006049C0): none, the unit at the surface (camera flag 0x100000) or
+    // under it (0x200000), and the pitch the view turns to when that changes, if it still is.
+    enum class CameraWater : std::uint8_t { None, Surface, Submerged };
+    // The water state the camera keeps (orig 0x006049C0) and its turn of the view on a change.
+    void updateCameraWater(float dt, const PlayerInput& in);
+    [[nodiscard]] CameraWater cameraWater() const;
     void updateSwimAnimation(float fwd, float side, bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
@@ -300,6 +311,11 @@ private:
     std::optional<float> m_liquidHeight;
     float m_swimBob = 0.0f, m_swimTime = 0.0f;
     LiquidFn m_liquid;
+    LiquidTrianglesFn m_liquidTriangles;
+    // The pitch the view turns to after the water state changed, while it still is.
+    CameraWater m_cameraWater = CameraWater::None;
+    std::optional<float> m_cameraPitchTarget;
+    std::vector<CollisionTriangle> m_waterTriangles; // the camera's, both windings, reused per frame
     // Dead or a ghost: see setDead()/setGhost().
     bool m_dead = false, m_ghost = false;
     bool m_onServerPath = false;

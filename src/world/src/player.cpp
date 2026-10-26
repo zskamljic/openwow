@@ -1,6 +1,7 @@
 #include "ow/world/player.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -138,8 +139,6 @@ constexpr float kUnswimHeight = 0.9f;
 constexpr float kSwimDepth = 1.6f;
 constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
 constexpr float kSwimUpSpeed = 3.0f, kSwimDownSpeed = 5.0f;
-// How far the camera is lifted above the head while swimming, so it stays out of the water.
-constexpr float kSwimCameraLift = 1.1f;
 // The camera's collision (orig: 0x00605D60, docs/re/camera.md). Its pivot never drops below
 // kCameraMinHeight above the feet (0x00A1E324, 5/6 yard), and it keeps kCameraMargin from what it
 // hit, both above the pivot and along the view (0x00A1E354, 1/9 yard).
@@ -153,6 +152,14 @@ constexpr float kCameraNearClip = 0.2f;
 constexpr float kCameraFov = std::numbers::pi_v<float> / 2.0f;
 constexpr float kCameraFrustumScale = 1.75f;
 constexpr float kCameraPullInMin = 0x1p-20f;
+// The camera and the water (cameraWaterCollision, on by default): a unit counts as at the surface while
+// the water over its feet is at most its height less kCameraWaterLift (0x00A1EA24, 2/9 yard; 0x006049C0),
+// and the camera's pivot then stays that much above the water; under it, the pivot stays kCameraMinHeight
+// below the surface. Going from one to the other turns the view to 5 degrees down (cameraSurfaceFinalPitch,
+// cameraSubmergeFinalPitch) at cameraPitchSmoothSpeed, 45 degrees a second (Camera_Update @ 0x00606F90).
+constexpr float kCameraWaterLift = 2.0f / 9.0f;
+constexpr float kCameraWaterFinalPitch = -5.0f * std::numbers::pi_v<float> / 180.0f; // ours: negative looks down
+constexpr float kCameraPitchSmoothSpeed = 45.0f * std::numbers::pi_v<float> / 180.0f;
 // The client's world intersect is a segment test; a cube this small is our ray.
 constexpr float kRaySize = 0.001f;
 
@@ -245,6 +252,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     }
     const double startZ = m_position.z; // the client's fall start (CMovement_BeginFall copies the position)
     move(dt, velocity * dt, collide);
+    updateCameraWater(dt, in);
     if (!wasAirborne && m_airborne) { // jumped, or walked off a ledge in move()
         m_airVelocity = velocity;
         m_airMotion = keys;
@@ -479,46 +487,139 @@ void PlayerController::updateAnimation(float fwd, float side, bool moving, bool 
     }
 }
 
+// orig: FUN_006049C0 (the state) and Camera_Update @ 0x00606F90 (the turn). The client keeps the
+// state on a unit that has a liquid level; above the water (on a bridge) it has none, which is what
+// a negative depth stands for here (docs/re/camera.md).
+PlayerController::CameraWater PlayerController::cameraWater() const {
+    if (!m_liquidHeight.has_value()) {
+        return CameraWater::None;
+    }
+    const float depth = *m_liquidHeight - static_cast<float>(m_position.z);
+    if (depth < 0.0f) {
+        return CameraWater::None;
+    }
+    return depth <= m_shape.height - kCameraWaterLift ? CameraWater::Surface : CameraWater::Submerged;
+}
+
+void PlayerController::updateCameraWater(float dt, const PlayerInput& in) {
+    const CameraWater now = cameraWater();
+    if ((m_cameraWater == CameraWater::Submerged && now == CameraWater::Surface) ||
+        (m_cameraWater == CameraWater::Surface && now == CameraWater::Submerged)) {
+        m_cameraPitchTarget = kCameraWaterFinalPitch;
+    }
+    m_cameraWater = now;
+    if (in.lookY != 0.0f) {
+        m_cameraPitchTarget.reset(); // the mouse takes the view back
+    }
+    if (m_cameraPitchTarget.has_value()) {
+        const float step = kCameraPitchSmoothSpeed * dt;
+        const float left = *m_cameraPitchTarget - m_cameraPitch;
+        if (std::abs(left) <= step) {
+            m_cameraPitch = *m_cameraPitchTarget;
+            m_cameraPitchTarget.reset();
+        } else {
+            m_cameraPitch += std::copysign(step, left);
+        }
+    }
+}
+
 void PlayerController::setCameraPitch(float pitch) {
     m_cameraPitch = std::clamp(pitch, -kMaxCameraPitch, kMaxCameraPitch);
+    m_cameraPitchTarget.reset();
 }
 
 // orig: the camera's collision @ 0x00605D60 (docs/re/camera.md). First a ray up from kCameraMinHeight to
 // the pivot lowers the pivot under a low ceiling; then the camera is pulled in along the view: a ray,
-// then the frustum test, then 1/9 yard more if either moved it.
+// then the frustum test, then 1/9 yard more if either moved it. Water stops all three, from either side,
+// and moves the pivot's bounds while the unit is in it.
 Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
     cam.pitch = m_cameraPitch;
-    // While swimming the character floats with its head at the surface, so the camera would sit in the
-    // water (and clip into the model); we lift it above the surface instead (our value, kSwimCameraLift).
-    const float height = std::max(eyeHeight + (swimming() ? kSwimCameraLift : 0.0f), kCameraMinHeight);
+    const float height = std::max(eyeHeight, kCameraMinHeight);
+    // Where the ray up starts and how high the pivot may go: in the water these follow the surface.
+    float start = kCameraMinHeight;
+    float bound = height;
+    const float depth = m_liquidHeight.has_value() ? *m_liquidHeight - static_cast<float>(m_position.z) : 0.0f;
+    if (m_cameraWater == CameraWater::Surface) {
+        start = depth + kCameraWaterLift;
+        bound = std::max(bound, start);
+    } else if (m_cameraWater == CameraWater::Submerged) {
+        bound = std::max(depth - kCameraMinHeight, kCameraMinHeight);
+    }
     const glm::vec3 back = -cam.forward();
     const glm::vec3 end = back * cameraDistance;
+    const glm::vec3 up(0.0f, 0.0f, std::max(height, bound));
+    const glm::vec3 lo = glm::min(glm::min(end, glm::vec3(0.0f)), glm::vec3(0.0f, 0.0f, start)) - 1.0f;
+    const glm::vec3 hi = glm::max(end + up, up) + 1.0f;
     m_triangles.clear();
-    const glm::vec3 up(0.0f, 0.0f, height);
-    collide(m_position, glm::min(end, glm::vec3(0.0f)) - 1.0f, glm::max(end + up, up) + 1.0f, m_triangles);
-
+    collide(m_position, lo, hi, m_triangles);
+    m_waterTriangles.clear();
+    if (m_liquidTriangles) {
+        m_liquidTriangles(m_position, lo, hi, m_waterTriangles);
+        // The client's liquid test is two-sided (FUN_009836B0) and our sweep is not: both windings.
+        const std::size_t count = m_waterTriangles.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& t = m_waterTriangles[i];
+            if (const auto flipped = CollisionTriangle::make(t.v[0], t.v[2], t.v[1])) {
+                m_waterTriangles.push_back(*flipped);
+            }
+        }
+    }
     static const ConvexShape ray = ConvexShape::cube(kRaySize);
-    const float rise = std::max(height - kCameraMinHeight, kCameraMargin);
-    const auto ceiling =
-        sweep(ray, glm::vec3(0.0f, 0.0f, kCameraMinHeight), glm::vec3(0.0f, 0.0f, 1.0f), rise, m_triangles);
-    const float pivot = std::min(kCameraMinHeight + pulledIn(rise, ceiling, kCameraMargin, kCameraMargin), height);
+    const auto probe = [&](const glm::vec3& from, const glm::vec3& direction, float length) {
+        auto hit = sweep(ray, from, direction, length, m_triangles);
+        if (const auto water = sweep(ray, from, direction, length, m_waterTriangles)) {
+            if (!hit.has_value() || water->distance < hit->distance) {
+                hit = water;
+            }
+        }
+        return hit;
+    };
+
+    const float rise = std::max(height - start, kCameraMargin);
+    const auto ceiling = probe(glm::vec3(0.0f, 0.0f, start), glm::vec3(0.0f, 0.0f, 1.0f), rise);
+    const float pivot = std::clamp(start + pulledIn(rise, ceiling, kCameraMargin, kCameraMargin), start, bound);
 
     const glm::vec3 from(0.0f, 0.0f, pivot);
     float distance = cameraDistance;
     if (cameraDistance - kCameraNearClip > kCameraPullInMin) {
-        if (const auto hit = sweep(ray, from, back, cameraDistance, m_triangles)) {
+        if (const auto hit = probe(from, back, cameraDistance)) {
             distance = std::min(hit->distance, distance);
         }
         if (distance > kCameraPullInMin) {
+            const std::array passes{
+                FrustumPass{.scale = 1.0f, .triangles = m_waterTriangles},
+                FrustumPass{.scale = kCameraFrustumScale, .triangles = m_triangles},
+            };
             distance = frustumPullIn(from + back * distance, from, distance,
-                                     cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), kCameraFrustumScale,
-                                     m_triangles);
+                                     cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), passes)
+                           .distance;
         }
         distance = pulledIn(cameraDistance, distance, kCameraMargin, 0.0f);
     }
-    cam.position = m_position + glm::dvec3(from + back * distance);
+    glm::vec3 eye = from + back * distance;
+    // orig: 0x006061D0. The camera never sits within kCameraWaterLift of a water surface: one that close
+    // above or below it moves it that far to the far side of its own position, and a frustum test of
+    // the world from there puts it back on the view if anything is in the way.
+    if (distance > 0.0f && !m_waterTriangles.empty()) {
+        const glm::vec3 top = eye + glm::vec3(0.0f, 0.0f, kCameraWaterLift);
+        if (const auto hit = sweep(ray, top, glm::vec3(0.0f, 0.0f, -1.0f), 2.0f * kCameraWaterLift, m_waterTriangles)) {
+            // The surface's height under the camera, from the plane of the triangle hit (exact, where the
+            // sweep's distance stops a skin short).
+            const auto& t = m_waterTriangles[hit->triangle];
+            const float surface =
+                t.v[0].z - (t.normal.x * (eye.x - t.v[0].x) + t.normal.y * (eye.y - t.v[0].y)) / t.normal.z;
+            eye.z = surface >= eye.z ? surface - kCameraWaterLift : surface + kCameraWaterLift;
+            const std::array passes{FrustumPass{.scale = kCameraFrustumScale, .triangles = m_triangles}};
+            const auto again = frustumPullIn(eye, from, distance,
+                                             cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), passes);
+            if (again.touched) {
+                eye = from + back * again.distance;
+            }
+        }
+    }
+    cam.position = m_position + glm::dvec3(eye);
     return cam;
 }
 

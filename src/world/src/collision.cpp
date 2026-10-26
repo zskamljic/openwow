@@ -171,16 +171,16 @@ std::size_t clipToPlane(const ClipPolygon& in, std::size_t count, ClipPolygon& o
 
 } // namespace
 
-float frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance, const CameraNearPlane& near,
-                    float scale, std::span<const CollisionTriangle> triangles) {
+FrustumResult frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance,
+                            const CameraNearPlane& near, std::span<const FrustumPass> passes) {
     constexpr float kTooClose = 0.001f; // 0x00A1E34C
     const float length = distance - near.distance;
     if (length < kTooClose) {
-        return 0.0f;
+        return {.distance = 0.0f, .touched = true};
     }
     glm::vec3 toPivot = pivot - camera;
     if (glm::dot(toPivot, toPivot) < kTooClose) {
-        return distance;
+        return {.distance = distance, .touched = false};
     }
     toPivot = glm::normalize(toPivot);
     // The eye's up hint is the view crossed with world x (y when they are parallel), not world z: the
@@ -191,41 +191,43 @@ float frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float dista
     }
     const glm::vec3 right = glm::normalize(glm::cross(toPivot, glm::normalize(hint)));
     const glm::vec3 up = glm::cross(right, toPivot);
-    const float halfWidth = near.halfWidth * scale;
-    const float halfHeight = near.halfHeight * scale;
-    const glm::vec3 corner = camera + toPivot * near.distance - right * halfWidth - up * halfHeight;
-    // The box in unit-cube coordinates: x across, y up, z from the near plane (0) to the pivot (1).
-    const auto local = [&](const glm::vec3& p) {
-        const glm::vec3 d = p - corner;
-        return glm::vec3(glm::dot(d, right) / (2.0f * halfWidth), glm::dot(d, up) / (2.0f * halfHeight),
-                         glm::dot(d, toPivot) / length);
-    };
 
     bool touched = false;
     float deepest = 0.0f;
     ClipPolygon a{};
     ClipPolygon b{};
-    for (const auto& t : triangles) {
-        a[0] = local(t.v[0]);
-        a[1] = local(t.v[1]);
-        a[2] = local(t.v[2]);
-        std::size_t count = 3;
-        for (int axis = 0; axis < 3 && count > 0; ++axis) {
-            count = clipToPlane(a, count, b, axis, false);
-            count = clipToPlane(b, count, a, axis, true);
-        }
-        if (count == 0) {
-            continue;
-        }
-        touched = true;
-        for (std::size_t i = 0; i < count; ++i) {
-            deepest = std::max(deepest, a[i].z);
+    for (const auto& pass : passes) {
+        const float halfWidth = near.halfWidth * pass.scale;
+        const float halfHeight = near.halfHeight * pass.scale;
+        const glm::vec3 corner = camera + toPivot * near.distance - right * halfWidth - up * halfHeight;
+        // The box in unit-cube coordinates: x across, y up, z from the near plane (0) to the pivot (1).
+        const auto local = [&](const glm::vec3& p) {
+            const glm::vec3 d = p - corner;
+            return glm::vec3(glm::dot(d, right) / (2.0f * halfWidth), glm::dot(d, up) / (2.0f * halfHeight),
+                             glm::dot(d, toPivot) / length);
+        };
+        for (const auto& t : pass.triangles) {
+            a[0] = local(t.v[0]);
+            a[1] = local(t.v[1]);
+            a[2] = local(t.v[2]);
+            std::size_t count = 3;
+            for (int axis = 0; axis < 3 && count > 0; ++axis) {
+                count = clipToPlane(a, count, b, axis, false);
+                count = clipToPlane(b, count, a, axis, true);
+            }
+            if (count == 0) {
+                continue;
+            }
+            touched = true;
+            for (std::size_t i = 0; i < count; ++i) {
+                deepest = std::max(deepest, a[i].z);
+            }
         }
     }
     if (!touched) {
-        return distance;
+        return {.distance = distance, .touched = false};
     }
-    return std::max(distance - deepest * length, 0.0f);
+    return {.distance = std::max(distance - deepest * length, 0.0f), .touched = true};
 }
 
 } // namespace ow::world

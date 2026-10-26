@@ -85,13 +85,25 @@ struct CameraNearPlane {
 };
 [[nodiscard]] CameraNearPlane cameraNearPlane(float nearClip, float fov, float aspect);
 
+// One set of triangles for the frustum test, with the scale of its rectangle: the client tests the
+// liquids at 1.0 and the world at 1.75 (Camera_FrustumTriangles @ 0x006057B0, twice).
+struct FrustumPass {
+    float scale;
+    std::span<const CollisionTriangle> triangles;
+};
+
 // orig: Camera_FrustumPullIn @ 0x006059E0 (docs/re/camera.md). After the camera's ray, the client
-// looks from the camera toward the pivot, extrudes the near-plane rectangle (scaled by `scale`
-// about its centre) from the near plane to the pivot, clips the triangles to that box and moves the
-// camera in by the deepest clipped point's fraction of the box: whatever the ray passed beside then
-// lies in front of the near plane. Returns the new distance (0 when it is within the near clip).
-[[nodiscard]] float frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance,
-                                  const CameraNearPlane& near, float scale,
-                                  std::span<const CollisionTriangle> triangles);
+// looks from the camera toward the pivot, extrudes the near-plane rectangle (scaled by each pass's
+// scale about its centre) from the near plane to the pivot, clips the pass's triangles to that box
+// and moves the camera in by the deepest clipped point's fraction of the box, over all passes:
+// whatever the ray passed beside then lies in front of the near plane. Returns the new distance (0
+// when it is within the near clip), and whether any triangle reached into the box (the client's
+// return value: its callers move the camera onto the view again only then).
+struct FrustumResult {
+    float distance;
+    bool touched;
+};
+[[nodiscard]] FrustumResult frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance,
+                                          const CameraNearPlane& near, std::span<const FrustumPass> passes);
 
 } // namespace ow::world

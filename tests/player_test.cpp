@@ -786,3 +786,86 @@ TEST_CASE("player: teleport puts us there standing, with no momentum") {
     CHECK(p.animation() == anim::kStand);
     CHECK(p.animationLoops());
 }
+
+namespace {
+
+// Flat water at `z` everywhere: the surface height for swimming and its triangles for the camera.
+void flood(PlayerController& player, float z) {
+    player.setLiquidFn([z](const glm::dvec2&) { return z; });
+    player.setLiquidTrianglesFn(
+        [z](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi, std::vector<CollisionTriangle>& out) {
+            const float h = z - static_cast<float>(origin.z);
+            const glm::vec3 a(lo.x, lo.y, h);
+            const glm::vec3 b(hi.x, lo.y, h);
+            const glm::vec3 c(hi.x, hi.y, h);
+            const glm::vec3 d(lo.x, hi.y, h);
+            for (const auto& t : {CollisionTriangle::make(a, b, c), CollisionTriangle::make(a, c, d)}) {
+                if (t.has_value()) {
+                    out.push_back(*t);
+                }
+            }
+        });
+}
+
+constexpr double kWaterLift = 2.0 / 9.0; // 0x00A1EA24
+const PlayerInput kIdle;                 // no keys held
+
+} // namespace
+
+TEST_CASE("player: under water the camera stops below the surface and keeps 2/9 yard from it (T-0215)") {
+    TestWorld world;
+    world.floor(-20.0);
+    PlayerController player({0.0, 0.0, -10.0});
+    flood(player, 0.0f);
+    run(player, kIdle, world, 0.5f);
+    REQUIRE(player.swimming());
+    // Looking down from 15 yards back, the camera would be above the water; it stops at the surface
+    // from below and then keeps 2/9 yard under it, as the client's (0x006061D0, Lake Everstill: 3 mm).
+    player.setCameraPitch(-1.0f);
+    player.cameraDistance = 15.0f;
+    CHECK(player.camera(world.collide()).position.z == doctest::Approx(-kWaterLift).epsilon(1e-3));
+}
+
+TEST_CASE("player: at the surface the camera's pivot and the camera stay above the water (T-0215)") {
+    TestWorld world;
+    world.floor(-20.0);
+    PlayerController player({0.0, 0.0, -1.6});
+    flood(player, 0.0f);
+    run(player, kIdle, world, 0.5f);
+    REQUIRE(player.swimming());
+    // Looking up, the camera sinks behind the head; the pivot is 2/9 yard above the water and the camera
+    // ends at least that far above it, not in it.
+    player.setCameraPitch(0.5f);
+    const auto cam = player.camera(world.collide());
+    CHECK(cam.position.z >= kWaterLift - 1e-3);
+    CHECK(cam.position.z <= kWaterLift + 1e-3);
+}
+
+TEST_CASE("player: water below the feet does not move the camera (a bridge, T-0215)") {
+    TestWorld world;
+    world.floor(0.0);
+    PlayerController dry({0.0, 0.0, 0.0});
+    PlayerController bridge({0.0, 0.0, 0.0});
+    flood(bridge, -15.0f);
+    run(dry, kIdle, world, 0.5f);
+    run(bridge, kIdle, world, 0.5f);
+    const auto a = dry.camera(world.collide()).position;
+    const auto b = bridge.camera(world.collide()).position;
+    CHECK(glm::distance(a, b) < 1e-6);
+}
+
+TEST_CASE("player: diving from the surface turns the view to 5 degrees down (T-0215)") {
+    TestWorld world;
+    world.floor(-20.0);
+    PlayerController player({0.0, 0.0, -1.6});
+    flood(player, 0.0f);
+    run(player, kIdle, world, 0.5f);
+    player.setCameraPitch(-0.3f);
+    const float before = player.camera(world.collide()).pitch;
+    PlayerInput down;
+    down.sink = true;
+    run(player, down, world, 2.0f); // deeper than the body's height less 2/9: submerged
+    // cameraSubmergeFinalPitch, 5 degrees, reached at cameraPitchSmoothSpeed (45 degrees a second).
+    CHECK(before != doctest::Approx(glm::radians(-5.0f)));
+    CHECK(player.camera(world.collide()).pitch == doctest::Approx(glm::radians(-5.0f)));
+}

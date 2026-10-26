@@ -166,3 +166,28 @@ TEST_CASE("liquid grid: the higher surface wins when both a group and the terrai
     CHECK(both.height == doctest::Approx(45.0f)); // 40 + the placement's z
     CHECK(both.wmo);
 }
+
+TEST_CASE("liquid grid: the camera's triangles are two per wet cell, on the surface the height query gives") {
+    LiquidGrid grid;
+    auto liquid = flatLiquid(5.0f, 9.0f, 4);
+    liquid.cells = 0x0000000000000101ull; // cells (row 0, column 0) and (row 1, column 0)
+    grid.addTile(32, 32, adtWith(liquid, 0.0f, 0.0f));
+    const auto u = ow::formats::kUnitSize;
+    // A box around the first column's first two rows (x from 0 down to -2u, y around column 0).
+    const glm::dvec3 origin(-u, -0.5 * u, 0.0);
+    std::vector<CollisionTriangle> out;
+    grid.triangles(origin, {-1.5f * u, -1.0f * u, -10.0f}, {1.5f * u, 1.0f * u, 20.0f}, out);
+    REQUIRE(out.size() == 4);
+    // Every vertex is on the grid, with the height the query reads there.
+    for (const auto& t : out) {
+        for (const auto& v : t.v) {
+            const glm::dvec2 at(origin.x + v.x, origin.y + v.y);
+            const auto row = static_cast<int>(std::lround(-at.x / u));
+            CHECK(v.z + static_cast<float>(origin.z) == doctest::Approx(5.0f + 4.0f * static_cast<float>(row) / 4.0f));
+        }
+    }
+    // Nothing outside the box.
+    out.clear();
+    grid.triangles(origin, {100.0f, 100.0f, 0.0f}, {110.0f, 110.0f, 1.0f}, out);
+    CHECK(out.empty());
+}
