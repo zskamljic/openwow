@@ -57,8 +57,9 @@ public:
     std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
 
     // Player mode: moves the player by `input`, updates its unit and makes `camera` follow it
-    // (keeping the camera's lens settings), then streams the world around the player.
-    void updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera);
+    // (keeping the camera's lens settings), then streams the world around the player. `aspect` is the
+    // window's width / height, for the camera's collision.
+    void updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect);
     // Preview mode: streams the world (one tile per frame) around the camera, and puts the preview
     // unit on the ground on the first frame its tile has arrived (it was placed before that).
     void updatePreview(const glm::dvec3& cameraPosition);
@@ -74,6 +75,7 @@ private:
     std::optional<core::RandomTable> m_randomTable; // from the player's own Wow.exe, read on first load
     std::unique_ptr<world::World> m_world;
     std::optional<world::PlayerController> m_player;
+    glm::dvec3 m_loggedCamera{0.0};
     std::uint32_t m_playerUnit = 0;
     // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5
     // yards in front of the camera), and whether the ground snap is still pending.

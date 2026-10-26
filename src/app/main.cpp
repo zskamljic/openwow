@@ -181,7 +181,11 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         // in the client while the chat frame has the keyboard.
         const auto input =
             (hud && hud->chatOpen()) ? ow::world::PlayerInput{} : ow::app::playerInput(window, held, wheel);
-        scene.updatePlayer(f.dt, input, camera);
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(window, &width, &height);
+        const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
+        scene.updatePlayer(f.dt, input, camera, aspect);
         wheel = 0.0f;
         if (session) ow::app::publishPlayer(*session, scene, presenter);
         if (session && hud) hud->update(*session, scene.player(), *scene.world(), presenter, camera);

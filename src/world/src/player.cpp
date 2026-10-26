@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace ow::world {
 
@@ -112,7 +113,9 @@ namespace {
 
 // Mouse look: radians per pixel of mouse movement, and how far the camera may pitch up or down.
 constexpr float kMouseRadiansPerPixel = 0.005f;
-constexpr float kMaxCameraPitch = 1.45f;
+// The client's limits on the camera pitch at camera+0x120: +-1.5533430 rad, 89 degrees (0x00AD1B4C,
+// 0x00AD1B50, read by 0x005FF530; reached in the original with MoveViewDownStart, T-0214).
+constexpr float kMaxCameraPitch = 1.5533430f;
 // Mouse wheel: yards per step, and the orbit distance range.
 constexpr float kZoomPerStep = 1.0f;
 constexpr float kMinCameraDistance = 1.5f, kMaxCameraDistance = 35.0f;
@@ -142,26 +145,30 @@ constexpr float kSwimCameraLift = 1.1f;
 // hit, both above the pivot and along the view (0x00A1E354, 1/9 yard).
 constexpr float kCameraMinHeight = 5.0f / 6.0f;
 constexpr float kCameraMargin = 1.0f / 9.0f;
-// The client sweeps a frustum over the near-plane quad, 1.75 times enlarged (0x006059E0); until its
-// near clip and field of view are read from the binary, a cube of this half-size stands in for it.
-// It is smaller than kCameraMargin, so a pivot lowered under a ceiling does not start inside it.
-constexpr float kCameraSize = 0.1f;
+// After the ray, the frustum pull-in (0x006059E0): the camera's near clip and field of view as the
+// original has them at run time (camera +0x38 and +0x40, read with the hook, T-0214), and the 1.75
+// the near-plane rectangle is scaled by for world geometry (0x00A1EA74). It runs only while the
+// distance is above 2^-20 (0x009F1224), and the ray only while it is that much beyond the near clip.
+constexpr float kCameraNearClip = 0.2f;
+constexpr float kCameraFov = std::numbers::pi_v<float> / 2.0f;
+constexpr float kCameraFrustumScale = 1.75f;
+constexpr float kCameraPullInMin = 0x1p-20f;
 // The client's world intersect is a segment test; a cube this small is our ray.
 constexpr float kRaySize = 0.001f;
 
 // Pulls `length` in to a hit along a probe, keeping `margin` from it, as the client does: only when the
 // hit shortened the probe (by at least kAngleEpsilon, 2^-22: Math_FloatsDiffer @ 0x00482900), and never
 // below `floor`.
-float pulledIn(float length, const std::optional<SweepHit>& hit, float margin, float floor) {
+float pulledIn(float length, float shortened, float margin, float floor) {
     constexpr float kAngleEpsilon = 0x1p-22f;
-    if (!hit.has_value()) {
-        return length;
-    }
-    const float shortened = std::min(hit->distance, length);
+    shortened = std::min(shortened, length);
     if (std::abs(shortened - length) < kAngleEpsilon) {
         return length;
     }
     return std::max(shortened - margin, floor);
+}
+float pulledIn(float length, const std::optional<SweepHit>& hit, float margin, float floor) {
+    return hit.has_value() ? pulledIn(length, hit->distance, margin, floor) : length;
 }
 
 float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (negative ? 1.0f : 0.0f); }
@@ -472,8 +479,13 @@ void PlayerController::updateAnimation(float fwd, float side, bool moving, bool 
     }
 }
 
+void PlayerController::setCameraPitch(float pitch) {
+    m_cameraPitch = std::clamp(pitch, -kMaxCameraPitch, kMaxCameraPitch);
+}
+
 // orig: the camera's collision @ 0x00605D60 (docs/re/camera.md). First a ray up from kCameraMinHeight to
-// the pivot lowers the pivot under a low ceiling; then the camera is pulled in along the view.
+// the pivot lowers the pivot under a low ceiling; then the camera is pulled in along the view: a ray,
+// then the frustum test, then 1/9 yard more if either moved it.
 Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
@@ -493,10 +505,19 @@ Camera PlayerController::camera(const CollisionFn& collide) {
         sweep(ray, glm::vec3(0.0f, 0.0f, kCameraMinHeight), glm::vec3(0.0f, 0.0f, 1.0f), rise, m_triangles);
     const float pivot = std::min(kCameraMinHeight + pulledIn(rise, ceiling, kCameraMargin, kCameraMargin), height);
 
-    static const ConvexShape cube = ConvexShape::cube(kCameraSize);
     const glm::vec3 from(0.0f, 0.0f, pivot);
-    const float distance =
-        pulledIn(cameraDistance, sweep(cube, from, back, cameraDistance, m_triangles), kCameraMargin, 0.0f);
+    float distance = cameraDistance;
+    if (cameraDistance - kCameraNearClip > kCameraPullInMin) {
+        if (const auto hit = sweep(ray, from, back, cameraDistance, m_triangles)) {
+            distance = std::min(hit->distance, distance);
+        }
+        if (distance > kCameraPullInMin) {
+            distance = frustumPullIn(from + back * distance, from, distance,
+                                     cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), kCameraFrustumScale,
+                                     m_triangles);
+        }
+        distance = pulledIn(cameraDistance, distance, kCameraMargin, 0.0f);
+    }
     cam.position = m_position + glm::dvec3(from + back * distance);
     return cam;
 }

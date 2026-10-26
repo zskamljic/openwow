@@ -34,31 +34,99 @@ defaults to **"1"** (0x00C249B4), so the camera stops at water surfaces by defau
    `0x00BD19B8` is set). The result is clamped to `[kCameraMinHeight, [0x4A]]`.
 2. **Distance.** A ray from the pivot back along the view for the distance (plus the `[0x4F]` offset along
    up, scaled by the height's hit fraction). A hit multiplies the distance by `t`.
-3. **Frustum pull-in.** `Camera_FrustumPullIn` (0x006059E0) looks from the pivot toward the camera with the
-   camera's own projection, takes the near-plane quad (0x006BF6D0) and scales it about its centre by 1.0 and
-   by 1.75 (`kCameraFrustumScale`, 0x00A1EA74). For each, `Camera_FrustumTriangles` (0x006057B0) collects the
-   world's triangles in that volume, clips them in view space, and keeps the largest clipped depth. The
-   distance drops by that fraction of `distance - near`.
+3. **Frustum pull-in.** `Camera_FrustumPullIn` (0x006059E0), when the distance is above 2^-20 (0x009F1224).
+   Its eye is the camera after the ray (`Camera_PositionFromPivot`, 0x00601D60) and it looks at the pivot;
+   see [the frustum pull-in](#the-frustum-pull-in) below. It returns a shorter distance when world geometry lies
+   beside the ray, inside the camera's near-plane rectangle swept to the pivot.
 4. **Margin.** If steps 2 or 3 changed the distance, it loses another 1/9 yard (not below 0). It is clamped
    to `[0x46]`.
 
-The return value has 0x20000 set when the height was cut and 0x10000 when the distance was.
+The ray and the pull-in run only while `distance - near` is above 2^-20. The margin compares with the
+distance from before the ray. The return value has 0x20000 set when the height was cut and 0x10000 when
+the distance was.
+
+## The frustum pull-in
+
+`Camera_FrustumPullIn(this, &distance, eye, pivot, flags)` (0x006059E0; flags are Camera_Collide's
+`0x100171 | 0x20000`):
+
+1. `len = distance - near`, with near = `[0x0E]`. If `len < 0.001` (0x00A1E34C) the distance becomes **0**.
+   If the eye is on the pivot, nothing happens.
+2. A view from the eye to the pivot (`Matrix_LookAt`, 0x006BFE60: right = f × up, up = right × f). The
+   up hint is **the view crossed with world x** (`d × (1,0,0)`), or with world y when that is degenerate, not
+   world z. For a level view it is vertical anyway. For a view pitched along ±x it is horizontal, and the
+   rectangle below turns on its side.
+3. The camera's projection: `CCamera_GetFov` (vfunc 0, 0x005FF500) is `+0x40 + +0x138` clamped to
+   (0, 3.1241393]. `Matrix_PerspectiveDiagonal` (0x006BFE00) treats it as a **diagonal** field of view:
+   fovY = fov / sqrt(1 + aspect²), with aspect `[0x11]`. `Frustum_Corners` (0x006BF6D0) unprojects the
+   near-plane corners.
+4. `Camera_FrustumVolume` (0x005FF670) scales those four corners about their centre and adds the same four
+   moved by `d · len`. The result is a box from the near plane to the pivot.
+5. `Camera_FrustumTriangles` (0x006057B0) runs twice on that box: at scale 1.0 with `flags & 0x30000`
+   (water, when `cameraWaterCollision` is on), and at scale 1.75 (`kCameraFrustumScale`) with the other flags
+   (the world). Each gathers the triangles in the box and maps them into its unit cube
+   (`Volume_UnitCubeMatrix`, 0x00791640: z 0 at the near plane, 1 at the pivot). It clips them to the cube
+   (`Clip_PolygonToUnitCube`, 0x00791380, Sutherland-Hodgman with the outcodes of 0x0078FFA0) and keeps the
+   largest clipped z.
+6. If any triangle survived either pass, `distance -= z · len` (not below 0). The camera comes in until the
+   obstruction nearest the pivot sits at its near plane, so nothing the ray passed beside can cut into the
+   view.
+
+The original's run-time values (OWPEEK of the camera at `*(*(0x00B7436C) + 0x7E20)`, 1920x1200): near
+`+0x38` 0.2 (the static default at 0x00ADEED4 is 0.1), far `+0x3C` 791.67, fov `+0x40` pi/2, aspect `+0x44`
+1.6, `+0x138` 0. The near rectangle is then 0.0884 x 0.1415 yards (half-extents), and 0.155 x 0.248 at 1.75.
+At run time `+0x118` holds the distance **before** the 1/9 margin, `+0x120` the pitch (positive looks down)
+and `+0x128` the pivot height (1.7463 for a human male).
+
+### Checked against the original (T-0214)
+
+The test: Northshire, flat-ish grass at (-8881.29, -127.545, 81.2911); the original as Owbot, openwow as
+Owtwo at the same spot. The view looks up (original pitch -0.27157), so the camera sinks behind the character
+until the ray meets the ground. Wanted distance 11.797, pivot 1.7463. Distances are from the pivot, before
+the margin.
+
+| Facing | Ray only (ours) | ours, z-up hint | ours | original (`+0x118`) |
+|---|---|---|---|---|
+| 0 (north, +x) | 5.2200 | 4.8872 | **4.6116** | **4.6186** |
+| 90 (+y) | 9.5748 | (same as ours) | **9.0622** | **9.0007** |
+
+Facing north, the final camera positions differ by 9 mm: ours (-8885.623, -127.545, 81.830), the original
+(-8885.632, -127.545, 81.828). The z-up column shows that the up hint matters: a conventional up vector is
+27 cm off. At 90 degrees both up hints give the same box. The 6 cm left there is about 1.7 cm of terrain
+height at the 0.27-rad grazing angle; it was not chased further.
+
+Recipe (`tools/server.sh testing on`, the original logged in as Owbot, see docs/re/hook.md):
+
+```sh
+tools/orig-lua.sh 'SendChatMessage(".go xyz -8881.29 -127.545 81.2911 0 0", "SAY") OwPrint("sent")'
+tools/orig-lua.sh 'CameraZoomIn(50) OwPrint(1)'; tools/orig-lua.sh 'CameraZoomOut(8) OwPrint(1)'
+tools/orig-lua.sh 'MoveViewDownStart() OwPrint(1)'; tools/orig-lua.sh 'MoveViewDownStop() OwPrint(1)'  # repeat to taste
+tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xB7436C 1")'   # WorldFrame; the camera is at its +0x7E20
+tools/orig-lua.sh 'ConsoleExec("OWPEEK <camera+0x118> 6")'   # distance, ?, pitch, ?, pivot height
+openwow --no-validate --novsync --login owtest:owtest --char Owtwo --camera-pitch 15.56 \
+    --camera-distance 11.797 --eye-height 1.7463 --frames 150 -v | grep 'scene: camera at'
+```
+
+Owtwo's camera starts at the orientation it logs in with (`characters.orientation`). A run with `--face DEG`
+stores the new facing on logout, so the next run starts there.
 
 `CommentatorSetCameraCollision(bool)` writes 0x00ACE4F0, but no reader of that address turned up by xref.
 
 ## openwow
 
-`PlayerController::camera` (`src/world/src/player.cpp`) does steps 1, 2 and 4 with the client's constants:
-the ray is a 0.001-yard cube sweep. Step 3 is approximated by sweeping a 0.1-yard cube instead of the ray in
-step 2, because the client's near clip and field of view (the base camera's `[0x0E]` and `[0x11]`) have not
-been read yet. The cube is kept smaller than the 1/9-yard margin, so a pivot lowered under a ceiling does
-not start inside it.
+`PlayerController::camera` (`src/world/src/player.cpp`) does steps 1 to 4 with the client's constants:
+the ray is a 0.001-yard cube sweep, and step 3 is `ow::world::frustumPullIn` (`collision.cpp`) with the
+original's run-time near clip and fov and the window's aspect ratio (`PlayerController::setCameraAspect`, called by
+the app each frame). Tests: `tests/collision_test.cpp` (the rectangle, the pull-in past a wall beside the
+view, the turned rectangle) and `tests/player_test.cpp`.
 
 Not done yet:
-- the frustum pull-in itself (needs the near clip and field of view, and 0x00791380's clipping);
+- the 1.0-scale water pass of the frustum test (with water collision below);
+- the abbey doorway (-8908.74, -155.5, 81.94), facing +y: the original's camera stopped at 1.8266 on something
+  about 3.4 yards up that our collision does not have (T-0235);
 - water collision (`cameraWaterCollision`): our collision triangles hold no liquid surfaces, so the swim
   lift (`kSwimCameraLift`) still keeps the camera out of the water;
 - the unit-height floor of step 1 and the `[0x4F]` offset;
 - smoothing (`cameraDistanceSmoothSpeed`, `cameraHeightSmoothSpeed` and the other CVars registered in
   0x005FD910) and the surface/submerge pitch;
-- checking the result against the original client (read the camera position with the hook).
+- a WMO wall, a low ceiling and a corridor compared with the original (only terrain is, above).

@@ -62,6 +62,15 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
             start.z = *above;
         m_player.emplace(start, yaw);
         m_player->setShape(look->collision);
+        if (m_options.cameraPitch.has_value()) {
+            m_player->setCameraPitch(glm::radians(*m_options.cameraPitch));
+        }
+        if (m_options.cameraDistance.has_value()) {
+            m_player->cameraDistance = *m_options.cameraDistance;
+        }
+        if (m_options.eyeHeight.has_value()) {
+            m_player->eyeHeight = *m_options.eyeHeight;
+        }
         m_playerUnit = id;
         m_swingAnimations = m_world->unitSwingAnimations(id);
     } else {
@@ -112,7 +121,7 @@ void Scene::setGhostLook(bool ghost) {
     if (m_world) m_world->setUnitGhost(m_playerUnit, ghost);
 }
 
-void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera) {
+void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect) {
     if (!m_world || !m_player) return;
     const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                              std::vector<world::CollisionTriangle>& out) {
@@ -130,9 +139,15 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     m_world->setUnitTransform(m_playerUnit, m_player->position(), m_player->orientation(), m_unitScale);
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
     const float fovY = camera.fovY, farPlane = camera.farPlane;
+    m_player->setCameraAspect(aspect);
     camera = m_player->camera(collide);
     camera.fovY = fovY;
     camera.farPlane = farPlane;
+    if (glm::distance(camera.position, m_loggedCamera) > 0.01) { // for comparing with the original's (T-0214)
+        log::debug("scene: camera at ({:.3f}, {:.3f}, {:.3f}), {:.3f} from the player", camera.position.x,
+                   camera.position.y, camera.position.z, glm::distance(camera.position, m_player->position()));
+        m_loggedCamera = camera.position;
+    }
     m_world->update(m_player->position());
 }
 

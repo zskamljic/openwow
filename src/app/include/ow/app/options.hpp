@@ -74,6 +74,9 @@ struct Options {
     // --click-after S X Y: a left click once, at (X, Y) as fractions of the window (0.5 0.6: below the
     // middle, on the ground ahead): the targeting cursor without a mouse (T-0201).
     std::optional<std::pair<float, std::pair<float, float>>> click;
+    std::optional<float> cameraPitch;    // --camera-pitch DEG: the player camera's pitch (negative looks down)
+    std::optional<float> cameraDistance; // --camera-distance N: how far behind the head it wants to be
+    std::optional<float> eyeHeight;      // --eye-height N: the camera's pivot above the feet (for comparisons)
     std::optional<float> face;           // --face DEG: point the character that way once; with --autorun it
                                          // then walks that way (the mouse's stand-in, for unattended runs)
     std::optional<float> sitAfter;       // --sit-after: press X (sit down / stand up) S seconds in

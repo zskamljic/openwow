@@ -139,4 +139,93 @@ std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, c
     return best;
 }
 
+CameraNearPlane cameraNearPlane(float nearClip, float fov, float aspect) {
+    const float fovY = fov / std::sqrt(1.0f + aspect * aspect);
+    const float halfHeight = nearClip * std::tan(fovY * 0.5f);
+    return {.distance = nearClip, .halfWidth = halfHeight * aspect, .halfHeight = halfHeight};
+}
+
+namespace {
+
+// A triangle clipped to the unit cube: at most one more vertex per plane (Sutherland-Hodgman, as the
+// client's 0x00791380 against the six planes 0x0078FFA0 measures: x, 1 - x, y, 1 - y, z, 1 - z).
+using ClipPolygon = std::array<glm::vec3, 9>;
+
+std::size_t clipToPlane(const ClipPolygon& in, std::size_t count, ClipPolygon& out, int axis, bool upper) {
+    const auto inside = [&](const glm::vec3& p) { return upper ? 1.0f - p[axis] : p[axis]; };
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const glm::vec3& a = in[(i + count - 1) % count];
+        const glm::vec3& b = in[i];
+        const float da = inside(a);
+        const float db = inside(b);
+        if ((da < 0.0f) != (db < 0.0f)) {
+            out[n++] = a + (b - a) * (da / (da - db));
+        }
+        if (db >= 0.0f) {
+            out[n++] = b;
+        }
+    }
+    return n;
+}
+
+} // namespace
+
+float frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance, const CameraNearPlane& near,
+                    float scale, std::span<const CollisionTriangle> triangles) {
+    constexpr float kTooClose = 0.001f; // 0x00A1E34C
+    const float length = distance - near.distance;
+    if (length < kTooClose) {
+        return 0.0f;
+    }
+    glm::vec3 toPivot = pivot - camera;
+    if (glm::dot(toPivot, toPivot) < kTooClose) {
+        return distance;
+    }
+    toPivot = glm::normalize(toPivot);
+    // The eye's up hint is the view crossed with world x (y when they are parallel), not world z: the
+    // rectangle's roll follows the view's heading, as the client's (0x006059E0, lookAt 0x006BFE60).
+    glm::vec3 hint = glm::cross(toPivot, glm::vec3(1.0f, 0.0f, 0.0f));
+    if (glm::dot(hint, hint) < kTooClose) {
+        hint = glm::cross(toPivot, glm::vec3(0.0f, 1.0f, 0.0f));
+    }
+    const glm::vec3 right = glm::normalize(glm::cross(toPivot, glm::normalize(hint)));
+    const glm::vec3 up = glm::cross(right, toPivot);
+    const float halfWidth = near.halfWidth * scale;
+    const float halfHeight = near.halfHeight * scale;
+    const glm::vec3 corner = camera + toPivot * near.distance - right * halfWidth - up * halfHeight;
+    // The box in unit-cube coordinates: x across, y up, z from the near plane (0) to the pivot (1).
+    const auto local = [&](const glm::vec3& p) {
+        const glm::vec3 d = p - corner;
+        return glm::vec3(glm::dot(d, right) / (2.0f * halfWidth), glm::dot(d, up) / (2.0f * halfHeight),
+                         glm::dot(d, toPivot) / length);
+    };
+
+    bool touched = false;
+    float deepest = 0.0f;
+    ClipPolygon a{};
+    ClipPolygon b{};
+    for (const auto& t : triangles) {
+        a[0] = local(t.v[0]);
+        a[1] = local(t.v[1]);
+        a[2] = local(t.v[2]);
+        std::size_t count = 3;
+        for (int axis = 0; axis < 3 && count > 0; ++axis) {
+            count = clipToPlane(a, count, b, axis, false);
+            count = clipToPlane(b, count, a, axis, true);
+        }
+        if (count == 0) {
+            continue;
+        }
+        touched = true;
+        for (std::size_t i = 0; i < count; ++i) {
+            deepest = std::max(deepest, a[i].z);
+        }
+    }
+    if (!touched) {
+        return distance;
+    }
+    return std::max(distance - deepest * length, 0.0f);
+}
+
 } // namespace ow::world

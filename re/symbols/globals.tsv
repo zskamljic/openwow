@@ -9,6 +9,7 @@ address	name	status	type	notes
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009EA27C	kAngleEpsilon	understood	float	2^-22: Math_AngleTo's near-zero test
+0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
 0x009FE7F8	kTabFrontRangeSq	understood	float	1681 = 41^2: Tab reach inside the front cone
@@ -16,7 +17,9 @@ address	name	status	type	notes
 0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
 0x00A02D20	kTabConeHalfAngle	understood	float	pi/6: Tab's front cone half-angle (copied to 0x00BD0CBC on first use)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
+0x00A1E310	kCameraMaxFov	understood	float	3.1241393: CCamera_GetFov's upper clamp
 0x00A1E324	kCameraMinHeight	understood	float	5/6: the camera pivot never drops below this above the target (Camera_Collide)
+0x00A1E34C	kCameraTooClose	understood	float	0.001: Camera_FrustumPullIn's bound for distance - near (below it the distance becomes 0) and for a zero view
 0x00A1E354	kCameraMargin	understood	float	1/9: how far the camera keeps from a hit, up and along the view (Camera_Collide)
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
 0x00A1EA24	kCameraFlyingPivotLift	guess	float	2/9: added to the unit height for the pivot bound when camera flag 0x100000 is set (Camera_Collide)

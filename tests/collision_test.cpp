@@ -10,9 +10,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <numbers>
 #include <set>
 #include <span>
 #include <string>
+#include <vector>
 
 using namespace ow::world;
 
@@ -40,6 +42,58 @@ TEST_CASE("collision: the unit shape is the client's pyramid-bottomed box") {
     CHECK(shape.vertices[0] == glm::vec3(0.0f));
     CHECK(shape.vertices[1].z == doctest::Approx(s.radius * kPyramidHeight));
     CHECK(shape.vertices[8].z == doctest::Approx(s.height));
+}
+
+TEST_CASE("collision: the camera's near-plane rectangle is the client's projection of a diagonal fov") {
+    // The original's run-time camera: near clip 0.2, fov pi/2, a 1920x1200 window (T-0214).
+    const auto near = cameraNearPlane(0.2f, std::numbers::pi_v<float> / 2.0f, 1.6f);
+    CHECK(near.distance == doctest::Approx(0.2f));
+    CHECK(near.halfHeight == doctest::Approx(0.0884189f)); // fovY = fov / sqrt(1 + 1.6^2) = 47.7 degrees
+    CHECK(near.halfWidth == doctest::Approx(0.0884189f * 1.6f));
+}
+
+namespace {
+
+// Two triangles in the plane y = `y`, from x = x0 to x1 and z = -1 to 1: a wall alongside an x-axis view.
+std::vector<CollisionTriangle> wallBeside(float y, float x0, float x1) {
+    std::vector<CollisionTriangle> out;
+    for (const auto& t : {
+             CollisionTriangle::make({x0, y, -1}, {x1, y, -1}, {x1, y, 1}),
+             CollisionTriangle::make({x0, y, -1}, {x1, y, 1}, {x0, y, 1}),
+         }) {
+        if (t.has_value()) {
+            out.push_back(*t);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("collision: the frustum pull-in moves the camera in past what is beside its view") {
+    const auto near = cameraNearPlane(0.2f, std::numbers::pi_v<float> / 2.0f, 1.6f);
+    const glm::vec3 pivot(0.0f);
+    const glm::vec3 camera(-5.0f, 0.0f, 0.0f);
+    // A wall 0.2 yard beside the line of sight from x = -4 to -1: the ray passes it, the rectangle
+    // scaled by 1.75 (half-width 0.248) does not. The camera comes in until the wall's end nearest the
+    // pivot is at the near plane: 1 yard to the pivot, plus the near clip.
+    const auto wall = wallBeside(0.2f, -4.0f, -1.0f);
+    CHECK(frustumPullIn(camera, pivot, 5.0f, near, 1.75f, wall) == doctest::Approx(1.2f));
+    // Unscaled the rectangle is 0.141 wide each side, and the wall is outside it.
+    CHECK(frustumPullIn(camera, pivot, 5.0f, near, 1.0f, wall) == doctest::Approx(5.0f));
+    // Nothing there: the distance stays; within the near clip of the pivot it is 0.
+    CHECK(frustumPullIn(camera, pivot, 5.0f, near, 1.75f, {}) == doctest::Approx(5.0f));
+    CHECK(frustumPullIn({-0.2005f, 0.0f, 0.0f}, pivot, 0.2005f, near, 1.75f, wall) == 0.0f);
+}
+
+TEST_CASE("collision: the frustum rectangle turns on its side for a pitched view along x, as the client's") {
+    // The client's up hint is the view crossed with world x: looking down along x it is world y, so the
+    // rectangle's long side stands upright and only its half-height (0.155) reaches sideways.
+    const auto near = cameraNearPlane(0.2f, std::numbers::pi_v<float> / 2.0f, 1.6f);
+    const auto wall = wallBeside(0.2f, -4.0f, -1.0f);
+    const glm::vec3 camera(-5.0f, 0.0f, 1.0f);
+    CHECK(frustumPullIn(camera, glm::vec3(0.0f), glm::length(camera), near, 1.75f, wall) ==
+          doctest::Approx(glm::length(camera)));
 }
 
 namespace {

@@ -406,9 +406,9 @@ TEST_CASE("player: the camera is pulled in front of a wall behind the player") {
     const auto open = pc.camera(TestWorld{}.collide());
     CHECK(open.position.x < -4.0); // 6 yards back without the wall
     const auto cam = pc.camera(collide);
-    // The 0.1-yard cube touches the wall at x = -2.9, and the client keeps 1/9 yard more along the view
-    // (the default pitch, -0.3, tilts the view).
-    CHECK(cam.position.x == doctest::Approx(-(2.9 - std::cos(0.3) / 9.0)).epsilon(1e-3));
+    // The ray stops at the wall, x = -3, and the client keeps 1/9 yard more along the view (the default
+    // pitch, -0.3, tilts the view). The frustum test finds nothing: the wall is behind its near plane.
+    CHECK(cam.position.x == doctest::Approx(-(3.0 - std::cos(0.3) / 9.0)).epsilon(1e-3));
 }
 
 TEST_CASE("player: a low ceiling lowers the camera's pivot, as the client's") {

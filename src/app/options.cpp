@@ -33,6 +33,7 @@ int usage() {
         "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT] [--click-after S X Y]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
+        "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
         "               [--bootstrap]\n"
         "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
         "plays the character you pick (--login USER:PASS and --server prefill them; --ui-step N runs N steps\n"
@@ -76,6 +77,20 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         log::setLevel(log::Level::Debug);
     else
         return false;
+    return true;
+}
+
+// The player camera's view, for comparing ours with the original's at one spot (T-0214).
+bool cameraOption(std::string_view a, core::ArgParser& args, Options& o) {
+    if (a == "--camera-pitch") {
+        o.cameraPitch = args.asFloat();
+    } else if (a == "--camera-distance") {
+        o.cameraDistance = args.asFloat();
+    } else if (a == "--eye-height") {
+        o.eyeHeight = args.asFloat();
+    } else {
+        return false;
+    }
     return true;
 }
 
@@ -245,9 +260,10 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     core::ArgParser args(argc, argv);
     while (args.next() && !args.failed()) {
         const auto a = args.flag();
-        if (!windowOption(a, args, o) && !worldOption(a, args, o) && !unitOption(a, args, o) &&
-            !loginOption(a, args, o))
+        if (!windowOption(a, args, o) && !worldOption(a, args, o) && !cameraOption(a, args, o) &&
+            !unitOption(a, args, o) && !loginOption(a, args, o)) {
             args.fail("unknown option");
+        }
     }
 
     // Report once, after the loop, so the message names the first thing the user got wrong.

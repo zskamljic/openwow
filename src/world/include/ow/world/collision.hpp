@@ -75,4 +75,23 @@ std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, c
 
 inline bool walkable(const CollisionTriangle& t) { return t.normal.z >= kWalkableNormalZ; }
 
+// The camera's near-plane rectangle as the client's frustum test projects it: `fov` is the camera's
+// diagonal field of view, which the projection turns into a vertical one as fov / sqrt(1 + aspect^2)
+// (0x006BFE00, then 0x006BF370 builds the matrix; docs/re/camera.md).
+struct CameraNearPlane {
+    float distance;   // the near clip, in front of the eye
+    float halfWidth;  // along the eye's right
+    float halfHeight; // along the eye's up
+};
+[[nodiscard]] CameraNearPlane cameraNearPlane(float nearClip, float fov, float aspect);
+
+// orig: Camera_FrustumPullIn @ 0x006059E0 (docs/re/camera.md). After the camera's ray, the client
+// looks from the camera toward the pivot, extrudes the near-plane rectangle (scaled by `scale`
+// about its centre) from the near plane to the pivot, clips the triangles to that box and moves the
+// camera in by the deepest clipped point's fraction of the box: whatever the ray passed beside then
+// lies in front of the near plane. Returns the new distance (0 when it is within the near clip).
+[[nodiscard]] float frustumPullIn(const glm::vec3& camera, const glm::vec3& pivot, float distance,
+                                  const CameraNearPlane& near, float scale,
+                                  std::span<const CollisionTriangle> triangles);
+
 } // namespace ow::world

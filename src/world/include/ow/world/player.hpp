@@ -253,6 +253,10 @@ public:
     Camera camera(const CollisionFn& collide);
     float eyeHeight = 1.8f;
     float cameraDistance = 6.0f;
+    // The camera's pitch (radians, positive looks up), as the mouse sets it.
+    void setCameraPitch(float pitch);
+    // The window's width / height: the shape of the camera's frustum test (T-0214).
+    void setCameraAspect(float aspect) { m_cameraAspect = aspect; }
 
 private:
     // The steps of update().
@@ -321,6 +325,7 @@ private:
     static constexpr double kMeleeReach = 4.5;
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
+    float m_cameraAspect = 1.6f;
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame
 };
 
