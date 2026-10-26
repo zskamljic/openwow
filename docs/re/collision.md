@@ -70,26 +70,50 @@ triangle and the contact planes.
 | hover (0x40000000) | 0x00762980 |
 | ground | `CMovement_GroundStep` 0x007620F0 |
 
-**Ground step (0x007620F0):**
+**Ground step (0x007620F0)** (T-0216 read the whole of it):
 1. Sweep along the move.
-2. At a walkable contact (normal z > cos 50°, 0x00A37F0C; cos 80° for units the client doesn't control),
-   keep the horizontal motion and climb along the plane (`CMovement_ClimbOffset`, 0x0075E0C0).
-3. At a wall, try a step-up. Failing that, slide along the wall horizontally (`CMovement_WallSlide`,
-   0x0075E250).
-4. After 5 short moves, give up.
-5. Follow the ground down by the distance moved × 1.8494, so slopes up to 61.6° are followed.
-6. With no walkable ground below, call `CMovement_StartJump(0)`: the unit falls.
+2. Ask `CMovement_IsWalkable` (0x0075D1C0) about the contact triangle:
+   - **walkable** (normal z > cos 50°, 0x00A37F0C; cos 80° for units the client doesn't control). It also
+     ends a climb in progress once the unit stands over the triangle (inside its edge planes, 1/12 yard
+     of slack, `FUN_0075D0A0`);
+   - a steep face pointing up, or one that doesn't touch the top of the unit's box (none of the box's four
+     top corners on its plane within the skin, `FUN_0075CFE0`): walkable **only while climbing**;
+   - otherwise a face touching the top of the box: during a climb, the climb ends and the unit **falls**.
+     Such a face counts as walkable only if it is a ceiling.
+3. If the contact counts as walkable, climb along its plane (`CMovement_ClimbOffset`, 0x0075E0C0). The rise
+   is −(n·d)·length / n.z, capped at the step height left (the move is shortened to match) and at −1 step
+   height. During a climb a downward rise becomes a straight climb of what is left.
+4. Otherwise, ask `CMovement_StepUp`. If it starts (or continues) a climb, climb along the face; if a climb was
+   already going, fall; else slide along the face horizontally (`CMovement_WallSlide`, 0x0075E250).
+5. A climb never goes past `+0x88` + the step height; a move that this or anything else uses up ends in
+   `CMovement_BeginFall` / `StartJump(0)`. On flat ground the unit lands in the same frame, and the
+   original sends runs of `MSG_MOVE_FALL_LAND` against walls and corners.
+6. After 5 short moves, give up.
+7. Follow the ground down by the frame's **whole step length** × 1.8494, so slopes up to 61.6° are followed.
+   With nothing below, the unit falls; during a climb it is just lowered by that much. Walkable ground below
+   ends a climb. Steep ground below is a fall, unless a climb is going into it (its normal · the move
+   direction ≤ −1e-5, 0x00A34EEC).
 
-**Step-up (`CMovement_StepUp`, 0x00761B00):**
-1. Sweep up by the step height.
-2. Sweep forward by max(radius + 1/720, step height × 1.1918), the latter being tan 50° (0x00A37F78).
-3. Sweep down.
-4. On a walkable landing, the client sets movement flag 0x4000000 and stores the start z at `+0x88`. The
-   climb then finishes over the next frames, limited by `CMovement_StepHeightLeft` (0x006E9520).
+**Step-up (`CMovement_StepUp`, 0x00761B00)** decides whether a wall can be climbed; it moves nothing:
+1. For a steep face (0 < n.z < cos 50°), probe into the face (−n.xy). If that meets the same plane, the step
+   goes that way; otherwise along the move.
+2. Sweep up by the step height left (`CMovement_StepHeightLeft`, 0x006E9520: the step height less what a
+   climb in progress has risen above `+0x88`). Nothing to climb clears the flag.
+3. Sweep forward by max(radius + 1/720, step height × 1.1918), the latter being tan 50° (0x00A37F78). If
+   it stops on walkable ground, climb along it for the rest.
+4. If it got past the radius (or met nothing), sweep down. With nothing below, walkable ground, or a steep
+   landing that a simulated fall (`FUN_007619C0`) carries on along the move (within 10°, 0x00A37F88), set
+   flag 0x4000000 (with `+0x88` = the start z, the first time). Otherwise clear it. Either way the unit
+   goes back to where it was.
 
-openwow probes the same way. It accepts only a **face-on** landing on walkable ground: if the pyramid
-rests on the step's edge, the pyramid's 0.57 yards are added to the 1-yard step. After that it moves the
-frame's step and lets the pyramid ride up the rest.
+openwow does all of this (`PlayerController::moveOnGround`, `stepUpProbe`, `walkableContact`,
+`climbOffset`), with three differences:
+- the steep landing's simulated fall is approximated: its downhill direction must be within 10° of the move;
+- a landing counts only **face-on**: the sweep's contact normal must be walkable too, not just the triangle.
+  Without that, ours climbed the plinth beside the abbey door (0.26 yards deep before the wall), where the
+  original slides past;
+- a climb that got nowhere horizontally in a frame ends in a fall. The original falls there too (the rock
+  at y = -119, below), through its step-height cap, which our probes do not reach the same way.
 
 **Differences from the client (deliberate or not yet RE'd):**
 - **Not loaded yet:** where the terrain tile isn't loaded, the player keeps its height. The client falls
@@ -128,6 +152,15 @@ build/relwithdebinfo/src/app/openwow -v --map Azeroth --pos -8949.95 -132.49 83.
 | Same run, on the hill (y = 40) | lands at -8947.36, 40.13, 139.38 | airborne at -8947.7, 40.3, 139.49 |
 | Same run, ends on a too-steep slope, falling and landing in place | -8968.60, 89.40, 178.24 | -8968.5, 89.6, 178.5 |
 
-**One difference:** between y = 60 and 80 on that hill the original walks straight up at x ≈ -8958, while
-openwow goes airborne at (-8962.3, 66.5) and drifts about 4 yards west before both meet again near
-(-8966.8, 87.5). Not yet explained (T-0216). Stairs and a lone tree trunk were not run.
+**T-0216:** between y = 60 and 80 on that hill the original walks straight up at x ≈ -8958. Before T-0216,
+openwow did the same only at about 60 fps. Uncapped, it went airborne at (-8962.3, 66.5) and drifted 4 yards
+west. The cause was its one-frame step-up, which needed a walkable landing; the client climbs over frames
+(the ground step above). After T-0216 every one of the original's 102 packet positions on the run (the
+rock, the drop, the hill, the end) is within 0.85 yard of openwow's path at 60 fps (0.53 at 200 fps), with a
+mean of 0.18. The largest is the fall's landing at y = 40; on y = 51..79 it is under 0.5, with no airborne
+frames (the original has none there either). The doorway run ends at the original's (-8908.74, -158.18,
+81.94) at both rates, within 0.2 yard horizontally on the way. Near its end the original hovers 0.9 yard up
+for 4 s in a climb, sinking slowly, and ours stays on the floor. Stairs and a lone tree trunk were not run.
+
+The comparison: openwow with a per-frame position trace and `--frame-ms 16.6667` / `--frame-ms 5`. For each
+of the original's `MSG_MOVE_*` positions, take the distance to the nearest point of the trace.

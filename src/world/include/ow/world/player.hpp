@@ -284,7 +284,16 @@ private:
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
     void moveOnGround(glm::vec3& p, const glm::vec2& step);
-    bool stepUp(glm::vec3& p, const glm::vec2& step) const;
+    void stepUpProbe(const glm::vec3& p, const glm::vec2& moveDir, const glm::vec3& n);
+    bool walkableContact(const CollisionTriangle& t, const glm::vec3& p, bool& stoppedClimb);
+    std::optional<glm::vec3> contactMotion(const glm::vec3& p, const CollisionTriangle& t, const glm::vec3& dir,
+                                           float remaining, double z);
+    void followGround(glm::vec3& p, float length, const glm::vec2& heading);
+    std::optional<SweepHit> climbProbe(glm::vec3& q, const glm::vec3& forward, float probe, float& moved, float& rise,
+                                       const SweepHit& ahead, double z) const;
+    [[nodiscard]] bool landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const;
+    [[nodiscard]] float stepHeightLeft(double z) const;
+    [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const glm::vec3& n, double z) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion);
     void moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void startFalling();
@@ -342,6 +351,10 @@ private:
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
     float m_cameraAspect = 1.6f;
+    // A climb over a step in progress (the client's movement flag 0x4000000) and the height it began
+    // at (CMovement +0x88): set by stepUpProbe, ended on walkable ground or by a fall.
+    bool m_stepping = false;
+    double m_stepStartZ = 0.0;
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame
 };
 

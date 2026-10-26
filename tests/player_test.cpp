@@ -869,3 +869,52 @@ TEST_CASE("player: diving from the surface turns the view to 5 degrees down (T-0
     CHECK(before != doctest::Approx(glm::radians(-5.0f)));
     CHECK(player.camera(world.collide()).pitch == doctest::Approx(glm::radians(-5.0f)));
 }
+
+namespace {
+
+// A 40-degree slope up +y with a 0.6-yard band at 52 degrees across it (too steep to walk, low enough to
+// climb as a step): the T-0216 hill in small.
+TestWorld steepBandHill() {
+    TestWorld world;
+    const double t40 = std::tan(glm::radians(40.0));
+    const double t52 = std::tan(glm::radians(52.0));
+    const double y0 = 3.0;
+    const double y1 = y0 + 0.6 / t52; // the band rises 0.6 yards
+    const double z0 = y0 * t40;
+    const double z1 = z0 + 0.6;
+    const double z2 = z1 + (40.0 - y1) * t40;
+    world.quad({-20, -10, -10 * t40}, {20, -10, -10 * t40}, {20, y0, z0}, {-20, y0, z0}, {0, -1, 1});
+    world.quad({-20, y0, z0}, {20, y0, z0}, {20, y1, z1}, {-20, y1, z1}, {0, -1, 1});
+    world.quad({-20, y1, z1}, {20, y1, z1}, {20, 40, z2}, {-20, 40, z2}, {0, -1, 1});
+    return world;
+}
+
+// Runs up that hill for 2 s at frames of `dt`: where it ends and how many frames it was airborne.
+std::pair<glm::dvec3, int> climbSteepBand(const TestWorld& world, float dt) {
+    const auto collide = world.collide();
+    PlayerController pc({0.0, 0.0, 0.0}, glm::radians(90.0f)); // facing +y, up the hill
+    int airborne = 0;
+    for (int i = 0; i < static_cast<int>(2.0f / dt); ++i) {
+        pc.update(dt, forward(), collide);
+        if (pc.airborne()) {
+            ++airborne;
+        }
+    }
+    return {pc.position(), airborne};
+}
+
+} // namespace
+
+TEST_CASE("player: a steep band on a hill is climbed the same way at 60 and at 200 fps (T-0216)") {
+    // The client's step-up is a climb over several frames (movement flag 0x4000000); stepping the whole
+    // way up in one frame made the outcome depend on the frame rate (airborne and drifting sideways).
+    const TestWorld world = steepBandHill();
+    const auto [end60, air60] = climbSteepBand(world, 1.0f / 60.0f);
+    const auto [end200, air200] = climbSteepBand(world, 1.0f / 200.0f);
+    CHECK(end60.y > 8.0); // past the band
+    CHECK(std::abs(end60.x) < 0.05);
+    CHECK(std::abs(end200.x) < 0.05);
+    CHECK(glm::distance(end60, end200) < 0.3);
+    CHECK(air60 == 0);
+    CHECK(air200 == 0);
+}

@@ -163,11 +163,14 @@ constexpr float kCameraPitchSmoothSpeed = 45.0f * std::numbers::pi_v<float> / 18
 // The client's world intersect is a segment test; a cube this small is our ray.
 constexpr float kRaySize = 0.001f;
 
+// The client's float tolerances: 2^-22 (Math_FloatsDiffer @ 0x00482900) and 2^-20 (0x009F1224).
+constexpr float kAngleEpsilon = 0x1p-22f;
+constexpr float kMoveEpsilon = 0x1p-20f;
+
 // Pulls `length` in to a hit along a probe, keeping `margin` from it, as the client does: only when the
 // hit shortened the probe (by at least kAngleEpsilon, 2^-22: Math_FloatsDiffer @ 0x00482900), and never
 // below `floor`.
 float pulledIn(float length, float shortened, float margin, float floor) {
-    constexpr float kAngleEpsilon = 0x1p-22f;
     shortened = std::min(shortened, length);
     if (std::abs(shortened - length) < kAngleEpsilon) {
         return length;
@@ -624,6 +627,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
 }
 
 void PlayerController::startFalling() {
+    m_stepping = false;
     m_airborne = true;
     m_jumped = false;
     m_verticalSpeed = 0.0f;
@@ -637,82 +641,293 @@ void PlayerController::land() {
     m_animation = anim::kJumpEnd;
 }
 
-// orig: CMovement_GroundStep @ 0x007620F0. Sweeps along the step; a walkable surface (or the
-// pyramid riding onto a low edge) turns the rest of the step up along it, a wall is stepped up or
-// slid along. Then the ground is followed down by the distance moved times kPyramidHeight; with nothing
-// walkable there, the player falls (CMovement_StartJump(0) in the client).
+namespace {
+
+constexpr float kMinMove = 0.001f; // 0x009E1134: shorter moves end the step
+
+// orig: FUN_0075D0A0. The position inside the triangle's three edge planes, 1/12 yard of slack
+// (0x00A37F38).
+bool overTriangle(const CollisionTriangle& t, const glm::vec3& p) {
+    constexpr float kOver = 1.0f / 12.0f;
+    for (std::size_t i = 0; i < 3; ++i) {
+        const glm::vec3& a = t.v[i];
+        const glm::vec3 out = glm::cross(t.v[(i + 1) % 3] - a, t.normal);
+        const float l = glm::length(out);
+        if (l > kAngleEpsilon && glm::dot(p - a, out / l) > kOver) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// orig: FUN_0075CFE0. Any of the four top corners of the unit's box on the triangle's plane, within the
+// skin: the face touches the top of the box.
+bool touchesBoxTop(const CollisionTriangle& t, const glm::vec3& p, const UnitShape& shape) {
+    const float d = -glm::dot(t.normal, t.v[0]);
+    for (const float dx : {-shape.radius, shape.radius}) {
+        for (const float dy : {-shape.radius, shape.radius}) {
+            if (std::abs(glm::dot(t.normal, p + glm::vec3(dx, dy, shape.height)) + d) < kCollisionSkin) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+// orig: CMovement_IsWalkable @ 0x0075D1C0. Whether the move may go on along contact `t` with the unit at
+// `p`: walkable ground (which ends a climb once the unit stands over it); a steep face that faces up, or
+// that does not touch the top of the unit's box, only while climbing; a face that does touch the top of
+// the box ends a climb (`stoppedClimb`: the unit falls) and counts only if it is a ceiling.
+bool PlayerController::walkableContact(const CollisionTriangle& t, const glm::vec3& p, bool& stoppedClimb) {
+    stoppedClimb = false;
+    if (walkable(t)) {
+        if (overTriangle(t, p)) {
+            m_stepping = false;
+        }
+        return true;
+    }
+    if (t.normal.z > 0.0f || !touchesBoxTop(t, p, m_shape)) {
+        return m_stepping;
+    }
+    if (m_stepping) {
+        stoppedClimb = true;
+        m_stepping = false;
+    }
+    return -t.normal.z >= kWalkableNormalZ;
+}
+
+// What is left of the step height: a climb in progress (m_stepping) has used some of it already.
+// orig: CMovement_StepHeightLeft @ 0x006E9520.
+float PlayerController::stepHeightLeft(double z) const {
+    float left = m_shape.stepHeight;
+    if (m_stepping) {
+        left -= static_cast<float>(z - m_stepStartZ);
+    }
+    return std::max(left, 0.0f);
+}
+
+// The rise that keeps a move of `length` along `dir` on the plane with normal `n`, clamped as the client
+// clamps it: no more than the step height left (the move is shortened to match), no more than the step
+// height down; while a climb is in progress a downward rise becomes a straight climb of what is left.
+// orig: CMovement_ClimbOffset @ 0x0075E0C0 (its horizontal part is always 0: 0x009E418C).
+float PlayerController::climbOffset(const glm::vec3& dir, float& length, const glm::vec3& n, double z) const {
+    constexpr float kHuge = 1e30f;
+    const float along = -glm::dot(n, dir) * length;
+    float rise = 0.0f;
+    if (std::abs(n.z) >= kAngleEpsilon) {
+        rise = along / n.z;
+    } else {
+        rise = along < 0.0f ? -kHuge : kHuge;
+    }
+    if (m_stepping && rise < 0.0f) {
+        length = 0.0f;
+        return stepHeightLeft(z);
+    }
+    const float left = stepHeightLeft(z);
+    if (rise > left) {
+        length *= left / rise;
+        rise = left;
+    } else if (rise < -m_shape.stepHeight) {
+        length *= m_shape.stepHeight / -rise;
+        rise = -m_shape.stepHeight;
+    }
+    return rise;
+}
+
+// One contact of the ground step: the rest of the move after it (`remaining` along `dir`), or nullopt
+// when the unit falls. A walkable contact turns the move up along its plane; any other asks stepUpProbe()
+// whether it can be climbed: then the climb runs along it, else the move slides along it horizontally
+// (orig: CMovement_WallSlide @ 0x0075E250) - or, if a climb was already going, the unit falls.
+std::optional<glm::vec3> PlayerController::contactMotion(const glm::vec3& p, const CollisionTriangle& t,
+                                                         const glm::vec3& dir, float remaining, double z) {
+    bool stoppedClimb = false;
+    if (walkableContact(t, p, stoppedClimb)) {
+        const float rise = climbOffset(dir, remaining, t.normal, z);
+        return dir * remaining + glm::vec3(0.0f, 0.0f, rise);
+    }
+    if (stoppedClimb) {
+        return std::nullopt; // the climb ran into a face at the top of the box
+    }
+    const bool wasStepping = m_stepping;
+    stepUpProbe(p, glm::vec2(dir), t.normal);
+    if (m_stepping) {
+        const float rise = climbOffset(dir, remaining, t.normal, z);
+        return dir * remaining + glm::vec3(0.0f, 0.0f, rise);
+    }
+    if (wasStepping) {
+        return std::nullopt;
+    }
+    glm::vec2 rest = glm::vec2(dir) * remaining;
+    const glm::vec2 wall(t.normal);
+    if (glm::length(wall) < 1e-4f) {
+        return glm::vec3(0.0f);
+    }
+    const glm::vec2 w = glm::normalize(wall);
+    rest -= glm::dot(rest, w) * w;
+    return glm::vec3(rest, 0.0f);
+}
+
+// orig: CMovement_GroundStep @ 0x007620F0 (docs/re/collision.md). Sweeps along the step, handing each
+// contact to contactMotion(); a climb stops at the step height above where it began, and a move that is
+// used up begins a fall (CMovement_BeginFall: on flat ground it lands in the same frame - the original
+// sends a run of MSG_MOVE_FALL_LAND in a corner - and the air move finds the way out, or drops the unit
+// off the rock it climbed). Then followGround().
 void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
     constexpr int kMaxContacts = 5; // the client also gives up after 5 short moves
-    glm::vec2 rest = step;
-    float rise = 0.0f; // the climb that goes with `rest` along the last walkable contact
-    float moved = 0.0f;
-    for (int i = 0; i < kMaxContacts && glm::length(rest) > 1e-5f; ++i) {
-        const glm::vec3 motion(rest, rise);
-        const float length = glm::length(motion);
-        const glm::vec3 dir = motion / length;
-        const auto hit = sweep(m_convex, p, dir, length, m_triangles);
+    const double z0 = m_position.z;
+    const float length = glm::length(step);
+    if (length <= 1e-5f) {
+        followGround(p, 0.0f, glm::vec2(0.0f));
+        return;
+    }
+    glm::vec2 heading = step / length;
+    glm::vec3 dir(heading, 0.0f);
+    float remaining = length;
+    for (int i = 0; i < kMaxContacts && remaining >= kMinMove; ++i) {
+        const auto hit = sweep(m_convex, p, dir, remaining, m_triangles);
         if (!hit) {
-            p += motion;
-            moved += glm::length(rest);
+            p += dir * remaining;
             break;
         }
         p += dir * hit->distance;
-        const float done = hit->distance / length;
-        moved += glm::length(rest) * done;
-        rest *= 1.0f - done;
-        const auto& n = hit->normal;
-        if (walkable(m_triangles[hit->triangle]) && n.z > 0.05f) {
-            rise = -glm::dot(glm::vec2(n), rest) / n.z; // keep the horizontal step, climb along the contact
-            continue;
+        const auto motion = contactMotion(p, m_triangles[hit->triangle], dir, remaining - hit->distance, z0 + p.z);
+        if (!motion.has_value() || glm::length(*motion) < kMinMove) {
+            startFalling();
+            return;
         }
-        if (stepUp(p, rest)) {
-            moved += glm::length(rest);
-            break;
+        const glm::vec3 move = *motion;
+        remaining = glm::length(move);
+        dir = move / remaining;
+        if (glm::length(glm::vec2(dir)) > kAngleEpsilon) {
+            heading = glm::normalize(glm::vec2(dir));
         }
-        // A wall: slide along it, horizontally (orig: CMovement_WallSlide @ 0x0075E250).
-        const glm::vec2 wall(n);
-        if (glm::length(wall) < 1e-4f) break;
-        const glm::vec2 w = glm::normalize(wall);
-        rest -= glm::dot(rest, w) * w;
-        rise = 0.0f;
+        if (m_stepping && move.z > kMoveEpsilon) {
+            const double top = m_stepStartZ + m_shape.stepHeight;
+            const double z = z0 + p.z;
+            if (z + move.z > top) {
+                remaining *= static_cast<float>((top - z) / move.z);
+                if (remaining < kMinMove) {
+                    startFalling(); // the climb is at the step height: it is over
+                    return;
+                }
+            }
+        }
     }
-    // Follow the ground down. Standing still still checks that there is ground below.
-    const float down = std::max(moved * kPyramidHeight, 0.05f) + kCollisionSkin;
-    const auto ground = sweep(m_convex, p, {0.0f, 0.0f, -1.0f}, down, m_triangles);
-    if (ground && walkable(m_triangles[ground->triangle]))
-        p.z -= ground->distance;
-    else
+    // A climb that got nowhere this frame (an overhang, a face it cannot get over) ends in a fall, as the
+    // original's does where it climbs a rock and drops off (T-0216; the client reaches that fall through
+    // its step-height cap, which our probes do not reproduce exactly - docs/re/collision.md).
+    if (m_stepping && glm::length(glm::vec2(p)) < kMinMove) {
         startFalling();
+        return;
+    }
+    followGround(p, length, heading);
 }
 
-// orig: CMovement_StepUp @ 0x00761B00 - up by the step height, forward, then down onto a walkable
-// surface. Like the client, the forward probe reaches at least max(radius, step height *
-// kStepProbe), so that the landing is tested with the feet over the step, and only a face-on
-// landing on walkable ground counts (not the pyramid resting on the step's edge, which would add
-// its own height to the step). The client then climbs over several frames (movement flag
-// 0x4000000, start height at +0x88); this moves the frame's step and lets the pyramid ride the
-// rest of the way up the edge.
-bool PlayerController::stepUp(glm::vec3& p, const glm::vec2& step) const {
-    const float length = glm::length(step);
-    if (length < 1e-5f) return false;
-    const auto up = sweep(m_convex, p, {0.0f, 0.0f, 1.0f}, m_shape.stepHeight, m_triangles);
-    const float climb = up ? up->distance : m_shape.stepHeight;
-    if (climb < 0.05f) return false;
-    const glm::vec3 raised = p + glm::vec3(0.0f, 0.0f, climb);
-    const glm::vec3 dir(step / length, 0.0f);
-    const float probe = std::max({length, m_shape.radius + kCollisionSkin, m_shape.stepHeight * kStepProbe});
-    const auto ahead = sweep(m_convex, raised, dir, probe, m_triangles);
-    const float free = ahead ? ahead->distance : probe;
-    if (free < 1e-3f) return false;
-    const glm::vec3 probed = raised + dir * free;
-    const auto land = sweep(m_convex, probed, {0.0f, 0.0f, -1.0f}, climb + kCollisionSkin, m_triangles);
-    if (!land || land->normal.z < kWalkableNormalZ || !walkable(m_triangles[land->triangle])) return false;
-    if (probed.z - land->distance <= p.z + 1e-3f) return false; // not a step: nothing was climbed
-    // Take this frame's step at the raised height and settle down onto whatever is below.
-    const glm::vec3 moved = raised + dir * std::min(length, free);
-    const auto settle = sweep(m_convex, moved, {0.0f, 0.0f, -1.0f}, climb + kCollisionSkin, m_triangles);
-    p = moved - glm::vec3(0.0f, 0.0f, settle ? settle->distance : climb);
-    return true;
+// Follows the ground down by the step's length times kPyramidHeight (standing still still checks that
+// there is ground below). Nothing below is a fall, but mid-climb the unit is only lowered by the probe
+// (it settles onto the step over the next frames); walkable ground ends a climb; steep ground is a fall
+// unless a climb is going into it.
+void PlayerController::followGround(glm::vec3& p, float length, const glm::vec2& heading) {
+    constexpr float kIntoSlope = -1e-5f; // 0x00A34EEC: steep ground below must face against the move
+    const float down = std::max(length * kPyramidHeight, 0.05f) + kCollisionSkin;
+    const auto ground = sweep(m_convex, p, {0.0f, 0.0f, -1.0f}, down, m_triangles);
+    if (!ground) {
+        if (m_stepping) {
+            p.z -= down;
+        } else {
+            startFalling();
+        }
+        return;
+    }
+    p.z -= ground->distance;
+    const auto& below = m_triangles[ground->triangle];
+    if (walkable(below)) {
+        m_stepping = false;
+    } else if (!m_stepping || glm::dot(glm::vec2(below.normal), heading) > kIntoSlope) {
+        startFalling();
+    }
+}
+
+// The forward probe of stepUpProbe met walkable ground at `q` after `moved` of `probe`: climb along it
+// for the rest, as the client does, adding what that rose to `rise`. Returns the probe's last contact.
+std::optional<SweepHit> PlayerController::climbProbe(glm::vec3& q, const glm::vec3& forward, float probe, float& moved,
+                                                     float& rise, const SweepHit& ahead, double z) const {
+    float rest = probe - moved;
+    const float r = climbOffset(forward, rest, m_triangles[ahead.triangle].normal, z);
+    const glm::vec3 motion = forward * rest + glm::vec3(0.0f, 0.0f, r);
+    const float l = glm::length(motion);
+    if (l <= kAngleEpsilon) {
+        return ahead;
+    }
+    const auto more = sweep(m_convex, q, motion / l, l, m_triangles);
+    const glm::vec3 d = motion / l * (more ? more->distance : l);
+    q += d;
+    moved += glm::length(glm::vec2(d));
+    rise += d.z;
+    return more;
+}
+
+// orig: CMovement_StepUp @ 0x00761B00 - whether the wall met at `p` can be climbed: up by the step
+// height left, forward by max(radius, step height * kStepProbe) (into a steep face if probing into it
+// meets the same plane, else along the move), along a walkable slope met there, then down onto what is
+// below. Nothing below, walkable ground met face-on, or a steep landing that slides us onward starts (or
+// continues) a climb (m_stepping, from the height it began at); the climb itself is moveOnGround's. The
+// unit does not move here. Face-on (the sweep's contact normal walkable too) is ours: without it we climbed
+// the 0.26-yard plinth by the abbey door that the original slides past (docs/re/collision.md, T-0216).
+void PlayerController::stepUpProbe(const glm::vec3& p, const glm::vec2& moveDir, const glm::vec3& n) {
+    const double z = m_position.z + p.z;
+    const float probe = std::max(m_shape.radius + kCollisionSkin, m_shape.stepHeight * kStepProbe);
+    glm::vec3 forward(moveDir, 0.0f);
+    if (n.z > 0.0f && n.z < kWalkableNormalZ && glm::length(glm::vec2(n)) > kAngleEpsilon) {
+        const glm::vec3 into(-glm::normalize(glm::vec2(n)), 0.0f);
+        const auto face = sweep(m_convex, p, into, probe, m_triangles);
+        if (face && m_triangles[face->triangle].normal == n) {
+            forward = into;
+        }
+    }
+    const float left = stepHeightLeft(z);
+    const auto up = sweep(m_convex, p, {0.0f, 0.0f, 1.0f}, left, m_triangles);
+    float rise = up ? up->distance : left;
+    const float climbed = rise + (m_stepping ? static_cast<float>(z - m_stepStartZ) : 0.0f);
+    if (std::abs(climbed) < kAngleEpsilon) {
+        m_stepping = false;
+        return;
+    }
+    glm::vec3 q = p + glm::vec3(0.0f, 0.0f, rise);
+    auto ahead = sweep(m_convex, q, forward, probe, m_triangles);
+    float moved = ahead ? ahead->distance : probe;
+    q += forward * moved;
+    bool stoppedClimb = false;
+    if (ahead && walkableContact(m_triangles[ahead->triangle], q, stoppedClimb)) {
+        ahead = climbProbe(q, forward, probe, moved, rise, *ahead, z + rise);
+    }
+    if ((!ahead || moved > m_shape.radius) && landingStartsClimb(q, rise, glm::vec2(forward))) {
+        if (!m_stepping) {
+            m_stepStartZ = z;
+        }
+        m_stepping = true;
+        return;
+    }
+    m_stepping = false;
+}
+
+// The step-up's landing, `rise` below `q`: nothing there, walkable ground met face-on, or a steep slope
+// whose fall carries the unit on along the move (the client simulates that fall, FUN_007619C0; here: its
+// downhill direction within 10 degrees of the move, 0x00A37F88).
+bool PlayerController::landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const {
+    constexpr float kOnward = 0.98480775f; // cos 10 degrees
+    const auto land = sweep(m_convex, q, {0.0f, 0.0f, -1.0f}, rise, m_triangles);
+    if (!land) {
+        return true;
+    }
+    const auto& t = m_triangles[land->triangle];
+    if (walkable(t)) {
+        return land->normal.z >= kWalkableNormalZ;
+    }
+    const glm::vec2 down(t.normal);
+    return glm::length(down) > kAngleEpsilon && glm::dot(glm::normalize(down), forward) > kOnward;
 }
 
 // orig: CMovement_SwimStep @ 0x00760B40. Sweeps along the motion; at a contact it slides the rest
