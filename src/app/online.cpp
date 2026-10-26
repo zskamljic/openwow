@@ -54,12 +54,12 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     // animator sees every frame, so it notices a change even while the unit is busy.
     const bool idle = pose.animation == world::anim::kStand;
     const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
-    if (!shown.seen && standState != 0) {
+    // A unit already sitting when it appears is not a change (T-0180).
+    if (!shown.stand.known() && standState != 0) {
         log::debug("unit {:#x}: stand state {} (first seen)", o.guid(), standState);
-    } else if (shown.seen && standState != shown.stand.state()) {
+    } else if (shown.stand.known() && standState != shown.stand.state()) {
         log::debug("unit {:#x}: stand state {} -> {}", o.guid(), shown.stand.state(), standState);
     }
-    shown.seen = true;
     if (const auto seated = shown.stand.update(standState, idle, world.unitAnimationFinished(shown.unit))) {
         pose.animation = seated->animation;
         pose.loop = seated->loop;

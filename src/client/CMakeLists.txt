@@ -4,7 +4,7 @@ add_library(ow_client STATIC
     src/movement_sender.cpp
     src/session.cpp
     src/spells.cpp
-    stand_state.cpp
+    src/stand_state.cpp
     src/transport.cpp)
 add_library(ow::client ALIAS ow_client)
 target_include_directories(ow_client PUBLIC include)

@@ -81,6 +81,8 @@ public:
     // the animation to play while idle; nullopt means stand (or what else is playing).
     std::optional<StandAnimation> update(std::uint8_t state, bool idle, bool finished);
     std::uint8_t state() const { return m_state.value_or(stand::kStand); }
+    // Whether update() has run: before it, state() is a default, not something the server said.
+    [[nodiscard]] bool known() const { return m_state.has_value(); }
 
 private:
     std::optional<std::uint8_t> m_state;        // what we last saw; empty before the first update

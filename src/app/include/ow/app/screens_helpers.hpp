@@ -11,7 +11,7 @@ class Database;
 
 namespace ow::app {
 
-// Realm.dbc-like population bucket: 0..0.25 low, ..0.5 medium, ..0.75 high, else full.
+// The realm list's population float as a word: below 0.25 low, 0.5 medium, 0.75 high, else full.
 std::string populationName(float population);
 
 // The display names the front end prints; the DBC row's name, or "race <id>"/"class <id>"/"area <id>"

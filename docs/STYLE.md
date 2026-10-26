@@ -54,8 +54,8 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    requires lowering the baseline in the same commit (`tools/lint.py --update-baseline`). A deliberate
    exception gets `// lint: allow(rule) reason` on the line or the line above.
 2. **clang-format on every C++ file** (`tools/check.sh` runs clang-format over each at the start; `--no-format`
-   skips the pass; never a CMake file), so older files that drift from the config don't block unrelated work.
-   Fix with `clang-format -i` on the files you touched.
+   skips the pass; never a CMake file): the tree is formatted, so any drift is the branch's own.
+   Fix with `clang-format -i` on the files it names.
 3. The debug build (clang) with `-Werror`.
 4. **`tools/tidy.py`**: clang-tidy, configured in `.clang-tidy` (everything on, `WarningsAsErrors: '*'`,
    every disabled check carrying its reason and naming encoded in `readability-identifier-naming`). It runs

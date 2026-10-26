@@ -55,7 +55,9 @@ TEST_CASE("stand state: a change plays its transition to the end, then the held 
 
 TEST_CASE("stand state: a unit first seen sitting sits, without sitting down") {
     StandAnimator a;
+    CHECK_FALSE(a.known()); // so its first state is not logged as a change (T-0180)
     CHECK(a.update(stand::kSit, true, false)->animation == anim::kSitGround);
+    CHECK(a.known());
     CHECK(a.state() == stand::kSit);
 }
 
