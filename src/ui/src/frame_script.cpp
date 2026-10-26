@@ -231,6 +231,26 @@ void FrameScript::setTexture(Region& region, std::string path) const {
     region.texture = std::move(path);
 }
 
+// A FontString is as big as its text, and never smaller than 1 x 1: an empty one answers 1 for both
+// even with points on three sides (checked in the original, T-0114; orig: 0x00483F30, 0x00484080).
+// With a width of its own the text wraps to it.
+void FrameScript::updateTextSize(Region& region) const {
+    const auto size = textSize ? textSize(region.font, region.text, region.layout.width) : std::nullopt;
+    region.layout.textWidth = std::max(size ? size->first : 0.0f, 1.0f);
+    region.layout.textHeight = std::max(size ? size->second : 0.0f, 1.0f);
+}
+
+void FrameScript::applyButtonFont(Frame& button) const {
+    Region* text = button.part("ButtonText");
+    if (text == nullptr) return;
+    if (!button.text.empty()) text->text = button.text; // a text= on the button is its ButtonText's
+    if (const FontObject* font = button.normalFont.empty() ? nullptr : m_registry.findFont(button.normalFont)) {
+        text->font = font->spec;
+        text->fontObject = font->name();
+    }
+    updateTextSize(*text);
+}
+
 ScriptObject* FrameScript::toObject(lua_State* L, int index) {
     if (!lua_istable(L, index)) return nullptr;
     lua_rawgeti(L, index, 0);

@@ -340,24 +340,73 @@ region uses its frame's).
 rectangle. A Texture's SetTexture gives it its image's size synchronously (checked live: a 16x16 file reads
 16 at once, a second file replaces it, SetWidth overrides only the width), and that size completes the
 anchors like an explicit one. **FontStrings measure their text** instead: an empty one answers 1x1 even
-with three points. That needs the fonts (next slice), and it is behind most of what still differs below.
+with three points (below, "Fonts").
 
 **Checked against the original** at the login screen, 1920x1200 (1228.8 x 768 UI units): every named
 object's GetLeft/GetBottom/GetWidth/GetHeight from `tools/orig-lua.sh -f` (in slices of 150 - the result
 bridge truncates longer outputs) against `owtool ui load 'Interface\GlueXML\GlueXML.toc' --screen 1228.8
-768 --lua <file.lua>` running the same script. 1353 of 2242 agree within 0.02. Of the rest, 291 are FontStrings' text
-sizes, about 300 are placed relative to a FontString (the SecurityMatrix frames hang off a height computed
-from one), 189 are created at run time, and 84 are Model frames, whose sizes the original reports as
-~317000 (not yet understood).
+768 --lua <file.lua>` running the same script. After T-0114, 1353 of 2242 agreed within 0.02. With the fonts
+(T-0217; `--pixels 1200 --event SET_GLUE_SCREEN login`), 2020 do. Of the rest:
+- 189 objects are created at run time;
+- 26 FontStrings get their text from scripts that stop at glue functions we lack (T-0239);
+- 4 are Model frames, whose sizes the original reports as ~317000 (not yet understood, T-0218);
+- 1 Button and 1 Texture are placed by those same scripts.
+
+## Fonts (T-0217)
+
+**Font objects** (`<Font>` at the top level, `virtual` or not, become Lua objects of type "Font") and
+FontStrings read their font the same way (orig: 0x00497070):
+- `inherits` copies a font object, with "Couldn't find inherited font: %s" when there is none;
+- `font=` needs a `<FontHeight><AbsValue val=/>`, else "Font %s: Missing font height in %s element";
+- `outline=` (NORMAL, THICK), `monochrome=`, `spacing=`, `justifyH=`, `justifyV=` and `<Shadow><Offset>`
+  are read as well.
+
+A button's `<NormalFont style=>` gives its ButtonText that font, and a button's `text=` is its ButtonText's.
+`SetFont`, `GetFont` (file, height, "OUTLINE", "THICKOUTLINE", "MONOCHROME"), `SetFontObject` (with the
+client's messages), `GetFontObject`, `SetJustifyH/V`, `SetSpacing`, `SetShadowOffset` and `SetTextHeight`
+work on both.
+
+**A FontString's size** is its text's, measured as the client's font engine measures it, unless it has a
+width or height of its own (orig: 0x00483F30, 0x00484080). It is never below 1, so an empty string is 1x1.
+With a width of its own, the text wraps to it.
+
+**The measurement** (`ow::ui::FontMeasure`; orig: FUN_006C1430, FUN_006C8CC0, FUN_006C22F0). Everything is in
+whole pixels:
+- The pixel height is the font height times the screen's pixels per UI unit, rounded (FUN_006C0B20), and
+  at most 32: the glyph cache's size, font `+0x24C`.
+- Glyphs are FreeType outlines loaded **without hinting**: load flags 0x208A, NO_HINTING | NO_BITMAP |
+  PEDANTIC | LINEAR_DESIGN. The hinting interpreter therefore plays no part, and our FreeType gives the
+  client's numbers.
+- A glyph's advance is `(horiAdvance >> 6) + 1`. Its left bearing is `ceil(horiBearingX / 64)` (FUN_0088CF60).
+  Its bitmap width is its outline box rounded out; an empty glyph (a space) is `(px + 3) >> 2`.
+- One line: the pen starts at the shadow's x offset in pixels when that is positive (a FontString passes its
+  shadow, `+0x10C`) plus the outline's start, 2 for NORMAL and 4 for THICK. Every glyph but the last adds its
+  advance (one more for THICK) and its kerning with the next. The last adds its bearing and its bitmap width
+  plus the outline.
+- Kerning (FT_Get_Kerning, unscaled, FUN_006C3D40) counts only when negative, and per pair in whole pixels,
+  rounded towards zero: pairs under a pixel change nothing, and "10" at 23 pixels (−1.77) loses one.
+- Lines are the pixel height apart, plus the spacing rounded up (1.5 is 3 pixels at 1200 lines, 2 is 4). The
+  widest line is the width. Wrapping breaks at the space before a word that would not fit, and drops that
+  space.
+- Back in UI units: pixels / pixels per unit.
+
+**How it was checked.** The prototype formula against the original's GetWidth on 291 glue FontStrings left a
+constant 3 pixels. Grouped by font, it was 1 + round(shadow x in pixels): 1 with no shadow, 3 with a shadow
+of 1, 4 with 2. That is the shadow in the pen, plus the bearing's ceil. The few cases still 1 pixel off were
+all strings with a kerning pair stronger than a pixel. Tests: `tests/ui_font_test.cpp`, which needs the
+client data for the measured strings.
+
+Not done: `|T` textures in text, `nonspacewrap`/`indented`, the vertical justification and the monochrome
+bitmap widths (no glue font uses them); kerning for THICK (unchecked); fonts other than FRIZQT__ (none were
+compared).
 
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
 the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
-- **Fonts and drawing** (T-0114): frames and regions are laid out (above), but font strings are not
-  measured and nothing is drawn yet; strata and levels are not kept; the interim front end draws its own
-  widgets.
+- **Drawing** (T-0218): frames and regions are laid out and font strings measured (above), but nothing is
+  drawn yet; strata and levels are not kept; the interim front end draws its own widgets.
 - The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so

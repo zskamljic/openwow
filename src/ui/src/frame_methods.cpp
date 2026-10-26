@@ -33,9 +33,11 @@ Frame& frameSelf(lua_State* L) {
     return static_cast<Frame&>(object);
 }
 Region& regionSelf(lua_State* L) {
-    ScriptObject& object = self(L);
-    if (object.isFrame()) luaL_error(L, "Attempt to find 'this' in non-framescript object");
-    return static_cast<Region&>(object);
+    auto* region = dynamic_cast<Region*>(&self(L));
+    if (region == nullptr) {
+        lua::raise(L, "Attempt to find 'this' in non-framescript object");
+    }
+    return *region;
 }
 
 // A name for a message: the client's "<unnamed>" when there is none.
@@ -226,6 +228,7 @@ int setWidth(lua_State* L) {
         return lua::raise(L, std::format("Usage: {}:SetWidth(width)", displayName(object)));
     }
     object.layout.width = static_cast<float>(lua_tonumber(L, 2));
+    if (auto* region = dynamic_cast<Region*>(&object)) owner(L).updateTextSize(*region); // it wraps to it
     return 0;
 }
 int setHeight(lua_State* L) {
@@ -401,7 +404,9 @@ int getTexture(lua_State* L) {
     return 1;
 }
 int setRegionText(lua_State* L) {
-    regionSelf(L).text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    Region& region = regionSelf(L);
+    region.text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    owner(L).updateTextSize(region);
     return 0;
 }
 int getRegionText(lua_State* L) {
@@ -420,7 +425,162 @@ int formatText(lua_State* L, std::string& out) {
 }
 int setRegionFormattedText(lua_State* L) {
     Region& region = regionSelf(L);
-    return formatText(L, region.text);
+    const int results = formatText(L, region.text);
+    owner(L).updateTextSize(region);
+    return results;
+}
+
+// --- fonts (a FontString's own, and <Font> objects) ----------------------------------------------
+
+// The FontSpec a FontString or a Font object at stack index 1 has.
+FontSpec& fontSpecSelf(lua_State* L) {
+    ScriptObject& object = self(L);
+    if (auto* font = dynamic_cast<FontObject*>(&object)) {
+        return font->spec;
+    }
+    return regionSelf(L).font; // anything else is the client's "non-framescript object" error
+}
+void fontChanged(lua_State* L) {
+    if (auto* region = dynamic_cast<Region*>(&self(L))) {
+        owner(L).updateTextSize(*region);
+    }
+}
+
+// GetFont: file, height, flags (orig: 0x0048D510); nothing without a font.
+int getFont(lua_State* L) {
+    const FontSpec& spec = fontSpecSelf(L);
+    if (spec.file.empty()) {
+        return 0;
+    }
+    pushString(L, spec.file);
+    lua_pushnumber(L, spec.height);
+    pushString(L, outlineFlags(spec));
+    return 3;
+}
+// SetFont(file, height[, flags]) (orig: 0x0048D5B0): flags as GetFont gives them back.
+int setFont(lua_State* L) {
+    FontSpec& spec = fontSpecSelf(L);
+    spec.file = luaL_checkstring(L, 2);
+    spec.height = static_cast<float>(luaL_checknumber(L, 3));
+    const std::string_view flags = lua_isstring(L, 4) != 0 ? lua_tostring(L, 4) : "";
+    spec.outline = FontOutline::None;
+    if (flags.contains("THICKOUTLINE")) {
+        spec.outline = FontOutline::Thick;
+    } else if (flags.contains("OUTLINE")) {
+        spec.outline = FontOutline::Normal;
+    }
+    spec.monochrome = flags.contains("MONOCHROME");
+    fontChanged(L);
+    lua_pushnumber(L, 1);
+    return 1;
+}
+// The font object SetFontObject's argument names: a font object, its name, or nil; the client's
+// messages for a name it cannot find and for something that is not a font (orig: 0x0048D380).
+const FontObject* fontObjectArgument(lua_State* L) {
+    if (lua_isstring(L, 2) != 0) {
+        const FontObject* font = owner(L).registry().findFont(lua_tostring(L, 2));
+        if (font == nullptr) {
+            lua::raise(L, std::format("{}:SetFontObject(): Couldn't find font named {}", displayName(self(L)),
+                                      lua_tostring(L, 2)));
+        }
+        return font;
+    }
+    if (lua_istable(L, 2)) {
+        const auto* font = dynamic_cast<FontObject*>(FrameScript::toObject(L, 2));
+        if (font == nullptr) {
+            lua::raise(L, std::format("{}:SetFontObject(): Wrong object type, expected font", displayName(self(L))));
+        }
+        return font;
+    }
+    if (!lua_isnoneornil(L, 2)) {
+        lua::raise(L, std::format("Usage: {}:SetFontObject(font or \"font\" or nil)", displayName(self(L))));
+    }
+    return nullptr;
+}
+// SetFontObject(font or "font" or nil): the font object's settings, copied.
+int setFontObject(lua_State* L) {
+    FontSpec& spec = fontSpecSelf(L);
+    const FontObject* font = fontObjectArgument(L);
+    if (font != nullptr && font == dynamic_cast<FontObject*>(&self(L))) {
+        lua::raise(L, std::format("{}:SetFontObject(): Can't create a font object loop", displayName(self(L))));
+    }
+    if (font != nullptr) {
+        spec = font->spec;
+    }
+    if (auto* region = dynamic_cast<Region*>(&self(L))) {
+        region->fontObject = font != nullptr ? font->name() : "";
+    }
+    fontChanged(L);
+    return 0;
+}
+int getFontObject(lua_State* L) {
+    const auto* region = dynamic_cast<Region*>(&self(L));
+    FontObject* font =
+        region != nullptr && !region->fontObject.empty() ? owner(L).registry().findFont(region->fontObject) : nullptr;
+    if (font == nullptr) {
+        return 0;
+    }
+    owner(L).push(*font);
+    return 1;
+}
+int setJustifyH(lua_State* L) {
+    fontSpecSelf(L).justifyH = luaL_checkstring(L, 2);
+    return 0;
+}
+int setJustifyV(lua_State* L) {
+    fontSpecSelf(L).justifyV = luaL_checkstring(L, 2);
+    return 0;
+}
+int getJustifyH(lua_State* L) {
+    pushString(L, fontSpecSelf(L).justifyH);
+    return 1;
+}
+int getJustifyV(lua_State* L) {
+    pushString(L, fontSpecSelf(L).justifyV);
+    return 1;
+}
+int setSpacing(lua_State* L) {
+    fontSpecSelf(L).spacing = static_cast<float>(luaL_checknumber(L, 2));
+    fontChanged(L);
+    return 0;
+}
+int setShadowOffset(lua_State* L) {
+    FontSpec& spec = fontSpecSelf(L);
+    spec.shadowX = static_cast<float>(luaL_checknumber(L, 2));
+    spec.shadowY = static_cast<float>(luaL_checknumber(L, 3));
+    fontChanged(L);
+    return 0;
+}
+int getShadowOffset(lua_State* L) {
+    const FontSpec& spec = fontSpecSelf(L);
+    lua_pushnumber(L, spec.shadowX);
+    lua_pushnumber(L, spec.shadowY);
+    return 2;
+}
+int getSpacing(lua_State* L) {
+    lua_pushnumber(L, fontSpecSelf(L).spacing);
+    return 1;
+}
+int setTextHeight(lua_State* L) {
+    fontSpecSelf(L).height = static_cast<float>(luaL_checknumber(L, 2));
+    fontChanged(L);
+    return 0;
+}
+// GetStringWidth / GetStringHeight: the text's own size, whatever size the FontString has (orig:
+// 0x0048DE90 -> 0x00483E80, 0x0048DF00 -> 0x00483FA0).
+int getStringWidth(lua_State* L) {
+    const Region& region = regionSelf(L);
+    const auto size =
+        owner(L).textSize ? owner(L).textSize(region.font, region.text, region.layout.width) : std::nullopt;
+    lua_pushnumber(L, size ? size->first : 0.0f);
+    return 1;
+}
+int getStringHeight(lua_State* L) {
+    const Region& region = regionSelf(L);
+    const auto size =
+        owner(L).textSize ? owner(L).textSize(region.font, region.text, region.layout.width) : std::nullopt;
+    lua_pushnumber(L, size ? size->second : 0.0f);
+    return 1;
 }
 
 constexpr luaL_Reg kRegionMethods[] = {
@@ -434,11 +594,47 @@ constexpr luaL_Reg kTextureMethods[] = {
     {"SetGradientAlpha", accept}, {"SetTexCoordModifiesRect", accept},
 };
 constexpr luaL_Reg kFontStringMethods[] = {
-    {"SetText", setRegionText}, {"GetText", getRegionText},     {"SetFormattedText", setRegionFormattedText},
-    {"SetTextColor", accept},   {"SetFontObject", accept},      {"SetFont", accept},
-    {"SetJustifyH", accept},    {"SetJustifyV", accept},        {"SetNonSpaceWrap", accept},
-    {"SetShadowColor", accept}, {"SetShadowOffset", accept},    {"SetSpacing", accept},
-    {"SetTextHeight", accept},  {"GetStringWidth", returnZero}, {"GetStringHeight", returnZero},
+    {"SetText", setRegionText},
+    {"GetText", getRegionText},
+    {"SetFormattedText", setRegionFormattedText},
+    {"SetTextColor", accept},
+    {"SetFontObject", setFontObject},
+    {"GetFontObject", getFontObject},
+    {"SetFont", setFont},
+    {"GetFont", getFont},
+    {"SetJustifyH", setJustifyH},
+    {"SetJustifyV", setJustifyV},
+    {"GetJustifyH", getJustifyH},
+    {"GetJustifyV", getJustifyV},
+    {"SetNonSpaceWrap", accept},
+    {"SetShadowColor", accept},
+    {"SetShadowOffset", setShadowOffset},
+    {"GetShadowOffset", getShadowOffset},
+    {"SetSpacing", setSpacing},
+    {"GetSpacing", getSpacing},
+    {"SetTextHeight", setTextHeight},
+    {"GetStringWidth", getStringWidth},
+    {"GetStringHeight", getStringHeight},
+};
+// A <Font> object's own (orig: the CSimpleFont table): the font settings, without a place or a text.
+constexpr luaL_Reg kFontMethods[] = {
+    {"GetName", getName},
+    {"GetObjectType", getObjectType},
+    {"IsObjectType", isObjectType},
+    {"GetFont", getFont},
+    {"SetFont", setFont},
+    {"SetFontObject", setFontObject},
+    {"SetJustifyH", setJustifyH},
+    {"SetJustifyV", setJustifyV},
+    {"GetJustifyH", getJustifyH},
+    {"GetJustifyV", getJustifyV},
+    {"SetSpacing", setSpacing},
+    {"GetSpacing", getSpacing},
+    {"SetTextColor", accept},
+    {"SetShadowColor", accept},
+    {"SetShadowOffset", setShadowOffset},
+    {"GetShadowOffset", getShadowOffset},
+    {"IsForbidden", returnFalse},
 };
 
 // --- frames ------------------------------------------------------------------------------------
@@ -654,8 +850,17 @@ constexpr luaL_Reg kFrameMethods[] = {
 
 // --- buttons -----------------------------------------------------------------------------------
 
+// A button's text is its ButtonText's (orig: CSimpleButton::SetText into its font string).
+void buttonTextChanged(lua_State* L, Frame& frame) {
+    if (Region* text = frame.part("ButtonText")) {
+        text->text = frame.text;
+        owner(L).updateTextSize(*text);
+    }
+}
 int setFrameText(lua_State* L) {
-    frameSelf(L).text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    Frame& frame = frameSelf(L);
+    frame.text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    buttonTextChanged(L, frame);
     return 0;
 }
 int getFrameText(lua_State* L) {
@@ -664,7 +869,35 @@ int getFrameText(lua_State* L) {
 }
 int setFrameFormattedText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    return formatText(L, frame.text);
+    const int results = formatText(L, frame.text);
+    buttonTextChanged(L, frame);
+    return results;
+}
+// GetTextWidth / GetTextHeight on a button: its text's own size, unwrapped (its ButtonText's
+// GetStringWidth); 0 without one. The glue sizes buttons with it: SetWidth(self:GetTextWidth() + 50).
+std::pair<float, float> buttonTextSize(lua_State* L) {
+    const Region* text = frameSelf(L).part("ButtonText");
+    if (text == nullptr || !owner(L).textSize) return {0.0f, 0.0f};
+    return owner(L).textSize(text->font, text->text, 0.0f).value_or(std::pair{0.0f, 0.0f});
+}
+int getButtonTextWidth(lua_State* L) {
+    lua_pushnumber(L, buttonTextSize(L).first);
+    return 1;
+}
+int getButtonTextHeight(lua_State* L) {
+    lua_pushnumber(L, buttonTextSize(L).second);
+    return 1;
+}
+// SetNormalFontObject(font or "font"): the font its text uses while enabled.
+int setNormalFontObject(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isstring(L, 2)) {
+        frame.normalFont = lua_tostring(L, 2);
+    } else if (const auto* font = dynamic_cast<FontObject*>(FrameScript::toObject(L, 2))) {
+        frame.normalFont = font->name();
+    }
+    owner(L).applyButtonFont(frame);
+    return 0;
 }
 int enable(lua_State* L) {
     Frame& frame = frameSelf(L);
@@ -739,15 +972,15 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "Disable", .func = disable},
     {.name = "IsEnabled", .func = isEnabled},
     {.name = "Click", .func = click},
-    {.name = "GetTextWidth", .func = returnZero},
-    {.name = "GetTextHeight", .func = returnZero},
+    {.name = "GetTextWidth", .func = getButtonTextWidth},
+    {.name = "GetTextHeight", .func = getButtonTextHeight},
     {.name = "GetButtonState", .func = returnNil},
     {.name = "RegisterForClicks", .func = accept},
     {.name = "SetNormalTexture", .func = accept},
     {.name = "SetPushedTexture", .func = accept},
     {.name = "SetHighlightTexture", .func = accept},
     {.name = "SetDisabledTexture", .func = accept},
-    {.name = "SetNormalFontObject", .func = accept},
+    {.name = "SetNormalFontObject", .func = setNormalFontObject},
     {.name = "SetHighlightFontObject", .func = accept},
     {.name = "SetDisabledFontObject", .func = accept},
     {.name = "SetButtonState", .func = accept},
@@ -923,6 +1156,7 @@ void FrameScript::installMethods() {
     const TypeMethods types[] = {
         {"Texture", {object, kRegionMethods, kTextureMethods}},
         {"FontString", {object, kRegionMethods, kFontStringMethods}},
+        {"Font", {kFontMethods}},
         {"Frame", {object, frame}},
         {"Button", {object, frame, button}},
         {"CheckButton", {object, frame, button, kCheckButtonMethods}},

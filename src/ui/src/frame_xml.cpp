@@ -154,8 +154,7 @@ void FrameXmlLoader::loadTopLevel(const XmlNode& element, std::string_view path,
         if (const auto* file = element.attribute("file")) runLua(siblingPath(path, *file), log);
         if (!element.text.empty()) m_script.vm().run(element.text, std::format("{}:<Scripts>", path));
     } else if (element.is("Font")) {
-        // Fonts are T-0041 follow-up work; the client only checks the name here.
-        if (nonEmpty(element.attribute("name")) == nullptr) log.warning("Unnamed font node at top level");
+        loadTopLevelFont(element, log);
     } else if (xmlTrue(element.attribute("virtual"))) {
         addVirtual(element, log);
     } else {
@@ -245,8 +244,15 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log));
         } else if (element.is("ButtonText") || element.is("FontString")) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
+        } else if (element.is("NormalFont")) {
+            if (const auto* style = nonEmpty(element.attribute("style"))) {
+                if (m_registry.findFont(*style) == nullptr)
+                    log.warning(std::format("Couldn't find inherited font: {}", *style));
+                frame.normalFont = *style;
+            }
         }
     }
+    m_script.applyButtonFont(frame);
     if (frame.type() != "ScrollFrame") return;
     if (const XmlNode* scrollChild = node.child("ScrollChild")) {
         if (scrollChild->children.empty()) {
@@ -295,6 +301,55 @@ Dimension readDimension(const XmlNode& node, LoadLog& log) {
 }
 
 } // namespace
+
+// orig: FrameXML_LoadFile's Font branch (0x00813EE0, "Unnamed font node at top level"). A virtual
+// font is a font object all the same: GlueFontNormal is one, and scripts use it by name.
+void FrameXmlLoader::loadTopLevelFont(const XmlNode& element, LoadLog& log) {
+    const std::string* name = nonEmpty(element.attribute("name"));
+    if (name == nullptr) {
+        log.warning("Unnamed font node at top level");
+        return;
+    }
+    FontObject& font = m_registry.createFont(*name);
+    loadFont(font.spec, element, *name, log);
+    m_script.bind(font);
+}
+
+void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_view name, LoadLog& log) {
+    const auto number = [](const std::string* text) {
+        return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : 0.0f;
+    };
+    forEachInherited(node, [&](std::string_view base) {
+        if (const FontObject* font = m_registry.findFont(base)) {
+            spec = font->spec;
+        } else if (m_registry.findTemplate(base) == nullptr) {
+            log.warning(std::format("Couldn't find inherited font: {}", base));
+        }
+    });
+    if (const auto* file = nonEmpty(node.attribute("font"))) {
+        const XmlNode* height = node.child("FontHeight");
+        const XmlNode* value = height != nullptr ? height->child("AbsValue") : nullptr;
+        if (value == nullptr) {
+            log.warning(std::format("Font {}: Missing font height in {} element",
+                                    name.empty() ? std::string_view("<unnamed>") : name, node.name));
+        } else {
+            spec.file = *file;
+            spec.height = number(value->attribute("val"));
+        }
+        spec.outline = parseOutline(node.attribute("outline") != nullptr ? *node.attribute("outline") : "");
+        spec.monochrome = xmlTrue(node.attribute("monochrome"));
+    }
+    if (const auto* spacing = nonEmpty(node.attribute("spacing"))) spec.spacing = number(spacing);
+    if (const auto* justify = nonEmpty(node.attribute("justifyV"))) spec.justifyV = *justify;
+    if (const auto* justify = nonEmpty(node.attribute("justifyH"))) spec.justifyH = *justify;
+    if (const XmlNode* shadow = node.child("Shadow")) {
+        if (const XmlNode* offset = shadow->child("Offset")) {
+            const Dimension xy = readDimension(*offset, log);
+            spec.shadowX = xy.x;
+            spec.shadowY = xy.y;
+        }
+    }
+}
 
 ScriptObject* FrameXmlLoader::findRelative(const ScriptObject& object, const std::string& name) const {
     const std::string resolved = resolveParentName(name, object.parent());
@@ -396,13 +451,10 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
     Region& region =
         m_registry.createRegion(type, rawName != nullptr ? resolveParentName(*rawName, &frame) : std::string{}, frame);
     m_script.bind(region);
-    std::string justifyH;
+    const bool fontString = type == "FontString";
     const auto apply = [&](const XmlNode& n) {
         loadAttributes(region, n);
         loadLayout(region, n, log);
-        if (const auto* justify = nonEmpty(n.attribute("justifyH"))) {
-            justifyH = *justify;
-        }
         if (const auto* text = nonEmpty(n.attribute("text"))) {
             region.text = globalText(*text);
         }
@@ -412,7 +464,14 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
     };
     forEachInherited(node, [&](std::string_view name) { withTemplate(m_registry, name, apply); });
     apply(node);
-    placeUnanchored(region, justifyH);
+    if (fontString) {
+        forEachInherited(node, [&](std::string_view name) {
+            if (m_registry.findFont(name) != nullptr && region.fontObject.empty()) region.fontObject = name;
+        });
+        loadFont(region.font, node, region.name(), log);
+        m_script.updateTextSize(region);
+    }
+    placeUnanchored(region, region.font.justifyH);
     return region;
 }
 

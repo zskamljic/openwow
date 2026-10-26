@@ -118,6 +118,19 @@ public:
     /// SetTexture: the region's path and the image size that comes with it.
     void setTexture(Region& region, std::string path) const;
 
+    /// The size of `text` in `font`, in UI units, wrapped to `wrapWidth` when that is above 0
+    /// (FontMeasure::measure for this screen), or nullopt when the font cannot be measured. A
+    /// FontString without a size takes its text's (T-0217); the host provides the fonts. Unset, text
+    /// has no size.
+    using TextSizeFn = std::function<std::optional<std::pair<float, float>>(const FontSpec& font, std::string_view text,
+                                                                            float wrapWidth)>;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    TextSizeFn textSize;
+    /// The FontString's text size after its text or font changed (SetText, SetFont, the XML load).
+    void updateTextSize(Region& region) const;
+    /// A button's ButtonText takes the font of its NormalFont (orig: CSimpleButton's font string).
+    void applyButtonFont(Frame& button) const;
+
     /// What the global API reports about the client around it. The host fills it in.
     struct Environment {
         core::CVarRegistry* cvars = nullptr;                ///< GetCVar/SetCVar; a non-owning observer, none = no CVars

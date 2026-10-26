@@ -55,6 +55,10 @@ private:
     [[nodiscard]] ScriptObject* findRelative(const ScriptObject& object, const std::string& name) const;
     void loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log);
     Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log);
+    /// A <Font> object's or a FontString's font: `inherits` (font objects), font= with its
+    /// <FontHeight>, outline=, monochrome=, spacing=, justifyH/V= and <Shadow> (orig: 0x00497070).
+    void loadFont(FontSpec& spec, const XmlNode& node, std::string_view name, LoadLog& log);
+    void loadTopLevelFont(const XmlNode& element, LoadLog& log);
     void loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& log);
     void loadFrameAttributes(Frame& frame, const XmlNode& attributes);
     /// A text attribute names a global string when one exists ("LOGIN" -> _G.LOGIN).

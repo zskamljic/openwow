@@ -129,6 +129,25 @@ int getCVarDefault(lua_State* L) {
     lua_pushlstring(L, value->data(), value->size());
     return 1;
 }
+// GetCVarMin / GetCVarMax (orig: 0x004DDEA0, 0x004DDF80): the glue knows a range for two CVars only,
+// extShadowQuality (from 0; its top depends on the hardware, not modelled: nil) and farclip (177 to
+// 1277); any other CVar answers nil. An unknown name is an error in the client; like GetCVarDefault
+// we warn and answer nil, since a host may run without CVars.
+int cvarBound(lua_State* L, bool maximum) {
+    const char* name = luaL_checkstring(L, 1);
+    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    if (cvars == nullptr || !cvars->getString(name)) log::warn("ui: MISSINGCVAR {}", name);
+    if (core::iequals(name, "farclip")) {
+        lua_pushnumber(L, maximum ? 1277.0 : 177.0);
+    } else if (core::iequals(name, "extShadowQuality") && !maximum) {
+        lua_pushnumber(L, 0.0);
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+int getCVarMin(lua_State* L) { return cvarBound(L, false); }
+int getCVarMax(lua_State* L) { return cvarBound(L, true); }
 // GetSavedAccountName (orig: 0x004DD5D0): the accountName CVar.
 int getSavedAccountName(lua_State* L) {
     core::CVarRegistry* cvars = owner(L).environment.cvars;
@@ -206,6 +225,8 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {"SetCVar", setCVar},
     {"GetSavedAccountName", getSavedAccountName},
     {"GetCVarDefault", getCVarDefault},
+    {"GetCVarMin", getCVarMin},
+    {"GetCVarMax", getCVarMax},
     {"IsShiftKeyDown", returnNil},
     {"IsStreamingMode", returnNil},
     {"IsStreamingTrial", returnNil},

@@ -1,6 +1,7 @@
 // owtool ui — load a UI the way the client does, without rendering it.
 //
-//   owtool [--client DIR] ui load <toc> [--debug N] [--game] [--list-frames] [--screen W H] [--lua FILE]
+//   owtool [--client DIR] ui load <toc> [--debug N] [--game] [--list-frames] [--screen W H] [--pixels H]
+//                     [--event NAME ARG]... [--lua FILE]
 //
 // Prints the load log in the client's format (Logs/GlueXML.log / FrameXML.log without the time
 // stamp), then a summary on stderr. `--debug 1` is the client's FrameXML_Debug(1): every file,
@@ -11,17 +12,21 @@
 // diffed against (T-0146: `tools/orig-lua.sh` with a `GetObjectType()` walk over the globals).
 // `--lua FILE` runs a Lua file after the load, with `OwPrint(...)` printing its arguments tab-separated,
 // as `tools/orig-lua.sh -f FILE` does in the original, so one script measures both (T-0114: frame
-// rectangles). `--screen W H` is the screen in UI units (GetScreenWidth/GetScreenHeight; default 1024x768).
+// rectangles). `--screen W H` is the screen in UI units (GetScreenWidth/GetScreenHeight; default 1024x768);
+// `--pixels H` the window's height in pixels, which fonts are rasterised at (T-0217; default: H UI units);
+// `--event NAME ARG` fires an event after the load (SET_GLUE_SCREEN login, as the client does at the login).
 
 #include "ow/core/args.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/formats/blp.hpp"
+#include "ow/ui/font.hpp"
 #include "ow/ui/frame_xml.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include "ow_lua.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <fstream>
 #include <print>
@@ -32,12 +37,49 @@
 
 namespace {
 
+// What the host gives the UI: the screen in UI units and pixels, a texture's image size (the BLP's
+// header, ".blp" when the path has none) and the fonts FontStrings are measured with (T-0217).
+void setUpHost(ow::ui::FrameScript& script, const ow::vfs::FileSystem& fs, ow::ui::FontMeasure& fonts,
+               const std::optional<std::pair<float, float>>& screen, const std::optional<float>& pixelHeight) {
+    script.imageSize = [&fs](std::string_view path) -> std::optional<std::pair<float, float>> {
+        std::string file(path);
+        if (!file.contains('.')) {
+            file += ".blp";
+        }
+        const auto data = fs.read(file);
+        if (!data) {
+            return std::nullopt;
+        }
+        const auto blp = ow::formats::BlpFile::parse(*data);
+        if (!blp) {
+            return std::nullopt;
+        }
+        return std::pair{static_cast<float>(blp->width()), static_cast<float>(blp->height())};
+    };
+    if (screen) {
+        script.environment.screenWidth = screen->first;
+        script.environment.screenHeight = screen->second;
+    }
+    // Pixels per UI unit: the window's pixel height over the UI's height (768); without --pixels, one.
+    const float pixelsPerUnit = pixelHeight ? *pixelHeight / script.environment.screenHeight : 1.0f;
+    if (pixelHeight) {
+        script.environment.pixelHeight = static_cast<int>(*pixelHeight);
+        script.environment.pixelWidth =
+            static_cast<int>(*pixelHeight * script.environment.screenWidth / script.environment.screenHeight);
+    }
+    script.textSize = [&fonts, pixelsPerUnit](const ow::ui::FontSpec& font, std::string_view text, float wrapWidth) {
+        return fonts.measure(font, text, pixelsPerUnit, wrapWidth);
+    };
+}
+
 int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     int debugLevel = 0;
     bool game = false;
     bool listFrames = false;
     std::string luaFile;
     std::optional<std::pair<float, float>> screen;
+    std::optional<float> pixelHeight; // --pixels: the window's height in pixels, which fonts are rasterised at
+    std::vector<std::pair<std::string, std::string>> events; // --event NAME ARG: fired after the load, in order
     ow::core::ArgParser p{std::span{args}.subspan(1), "owtool ui load"};
     while (p.next()) {
         if (p.is("--game")) {
@@ -51,6 +93,11 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         } else if (p.is("--screen")) {
             const float width = p.asFloat();
             screen = std::pair{width, p.asFloat()};
+        } else if (p.is("--pixels")) {
+            pixelHeight = p.asFloat();
+        } else if (p.is("--event")) {
+            std::string name(p.text());
+            events.emplace_back(std::move(name), std::string(p.text()));
         } else {
             p.fail("unknown option");
         }
@@ -72,33 +119,22 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         const auto chars = ow::core::asChars(std::span<const std::uint8_t>(*data));
         return std::string(chars.begin(), chars.end());
     };
+    // The fonts FontStrings are measured with (T-0217); before the script, whose hook points at it.
+    ow::ui::FontMeasure fonts(reader);
     // Declared after the registry and the VM it points into, so it goes first.
     const auto script = ow::ui::FrameScript::create(*vm, registry);
     if (!game) script->registerGlueApi();
-    // A texture without a size takes its image's: read the BLP's header (".blp" when the path has none).
-    script->imageSize = [&fs](std::string_view path) -> std::optional<std::pair<float, float>> {
-        std::string file(path);
-        if (!file.contains('.')) {
-            file += ".blp";
-        }
-        const auto data = fs.read(file);
-        if (!data) {
-            return std::nullopt;
-        }
-        const auto blp = ow::formats::BlpFile::parse(*data);
-        if (!blp) {
-            return std::nullopt;
-        }
-        return std::pair{static_cast<float>(blp->width()), static_cast<float>(blp->height())};
-    };
-    if (screen) {
-        script->environment.screenWidth = screen->first;
-        script->environment.screenHeight = screen->second;
-    }
+    setUpHost(*script, fs, fonts, screen, pixelHeight);
     ow::ui::FrameXmlLoader loader(reader, registry, *script, debugLevel);
     ow::ui::LoadLog log;
     const bool ok = loader.loadToc(args[0], log);
     std::print("{}", log.text());
+    // What the client does next, e.g. SET_GLUE_SCREEN login when it shows the login screen: the
+    // options panels fill in their labels then (BlizzardOptionsPanel_OnEvent).
+    for (const auto& [event, arg] : events) {
+        const std::array eventArgs{arg};
+        script->fireEvent(event, eventArgs);
+    }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),
                  registry.templateCount(), log.problemCount(), vm->errors().size());
     for (const auto& error : vm->errors()) std::println(stderr, "lua: {}", error);

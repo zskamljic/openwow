@@ -5,6 +5,7 @@
 /// rendering yet (T-0114).
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/font.hpp"
 #include "ow/ui/layout.hpp"
 #include "ow/ui/xml.hpp"
 
@@ -67,8 +68,17 @@ private:
 class Region : public ScriptObject {
 public:
     using ScriptObject::ScriptObject;
-    std::string text;    ///< FontString:SetText
-    std::string texture; ///< Texture:SetTexture (a path), or empty
+    std::string text;       ///< FontString:SetText
+    std::string texture;    ///< Texture:SetTexture (a path), or empty
+    FontSpec font;          ///< FontString: its font (from the font object it inherits, then its own XML)
+    std::string fontObject; ///< FontString: the font object it was set up from (GetFontObject), or empty
+};
+
+/// A <Font> object (CSimpleFont): a named font that FontStrings inherit or SetFontObject.
+class FontObject : public ScriptObject {
+public:
+    explicit FontObject(std::string name) : ScriptObject("Font", std::move(name), nullptr) {}
+    FontSpec spec;
 };
 
 class Frame : public ScriptObject {
@@ -105,6 +115,9 @@ public:
     /// "ThumbTexture", ...), as the XML element named them. Non-owning: the registry owns regions.
     std::vector<std::pair<std::string, Region*>> parts;
     [[nodiscard]] Region* part(std::string_view role) const;
+    /// A button's <NormalFont style=> (or SetNormalFontObject): the font object its ButtonText uses.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
+    std::string normalFont;
 
 private:
     std::vector<Frame*> m_children;
@@ -133,6 +146,10 @@ public:
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
     [[nodiscard]] std::span<const std::unique_ptr<Region>> regions() const noexcept { return m_regions; }
 
+    /// A <Font> object; a later one of the same name replaces it in the name lookup.
+    FontObject& createFont(std::string name);
+    [[nodiscard]] FontObject* findFont(std::string_view name) const;
+
     /// False when a template of that name exists already.
     bool addTemplate(std::string_view name, const XmlNode& node);
     [[nodiscard]] Template* findTemplate(std::string_view name);
@@ -148,6 +165,8 @@ private:
     std::vector<std::string_view> m_types;
     std::vector<std::unique_ptr<Frame>> m_frames;
     std::vector<std::unique_ptr<Region>> m_regions;
+    std::vector<std::unique_ptr<FontObject>> m_fonts;
+    NameMap<FontObject*> m_namedFonts;
     NameMap<Frame*> m_named;
     NameMap<Template> m_templates;
     std::vector<std::unique_ptr<XmlNode>> m_documents;

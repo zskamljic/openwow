@@ -29,6 +29,17 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
     return region;
 }
 
+FontObject& FrameRegistry::createFont(std::string name) {
+    auto& font = *m_fonts.emplace_back(std::make_unique<FontObject>(std::move(name)));
+    if (!font.name().empty()) m_namedFonts.insert_or_assign(font.name(), &font);
+    return font;
+}
+
+FontObject* FrameRegistry::findFont(std::string_view name) const {
+    const auto it = m_namedFonts.find(std::string(name));
+    return it != m_namedFonts.end() ? it->second : nullptr;
+}
+
 bool Frame::reparent(Frame* parent) {
     for (const Frame* f = parent; f != nullptr; f = f->parent())
         if (f == this) return false;

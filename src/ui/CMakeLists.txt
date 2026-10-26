@@ -2,6 +2,7 @@
 # Lua VM it runs in, plus the interim 2D layer the glue screens draw with (draw2d.hpp). See docs/re/ui.md.
 add_library(ow_ui STATIC
     src/draw2d.cpp
+    src/font.cpp
     src/frame_methods.cpp
     src/frame_script.cpp
     src/frame_xml.cpp

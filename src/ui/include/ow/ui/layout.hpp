@@ -48,10 +48,23 @@ struct Layout {
     // A Texture's current image (SetTexture): its size stands in for a width or height of 0.
     float imageWidth = 0.0f;
     float imageHeight = 0.0f;
+    // A FontString's measured text, likewise (T-0217); never below 1, as the client answers (0x00483F30).
+    float textWidth = 0.0f;
+    float textHeight = 0.0f;
 
     // The size the anchors are completed with, and GetWidth/GetHeight report before the rectangle.
-    [[nodiscard]] float sizedWidth() const { return width != 0.0f ? width : imageWidth; }
-    [[nodiscard]] float sizedHeight() const { return height != 0.0f ? height : imageHeight; }
+    [[nodiscard]] float sizedWidth() const {
+        if (width != 0.0f) {
+            return width;
+        }
+        return imageWidth != 0.0f ? imageWidth : textWidth;
+    }
+    [[nodiscard]] float sizedHeight() const {
+        if (height != 0.0f) {
+            return height;
+        }
+        return imageHeight != 0.0f ? imageHeight : textHeight;
+    }
 
     [[nodiscard]] std::optional<Anchor>& point(FramePoint p) { return points[std::to_underlying(p)]; }
     [[nodiscard]] const std::optional<Anchor>& point(FramePoint p) const { return points[std::to_underlying(p)]; }
