@@ -402,8 +402,18 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     Model* m = model(d.model, uploader);
     if (!m) return;
-    Instance inst{m,       d.position, d.rotationScale,    {},    0.0, outdoor, d.owner,
-                  nullptr, {},         m_nextInstanceId++, false, {}};
+    Instance inst{
+        .model = m,
+        .position = d.position,
+        .rotationScale = d.rotationScale,
+        .centre = {},
+        .radius = 0.0,
+        .outdoor = outdoor,
+        .owner = d.owner,
+        .appearance = nullptr,
+        .animator = {},
+        .id = m_nextInstanceId++,
+    };
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
@@ -450,18 +460,18 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
     if (!m) return 0;
     const UnitId id = m_nextUnit++;
     m_residency.acquire(m->path);
-    m_units.emplace(id, Instance{m,
-                                 glm::dvec3(0.0),
-                                 glm::mat3(1.0f),
-                                 {},
-                                 0.0,
-                                 false,
-                                 0,
-                                 std::move(appearance),
-                                 {},
-                                 m_nextInstanceId++,
-                                 false,
-                                 {}});
+    m_units.emplace(id, Instance{
+                            .model = m,
+                            .position = glm::dvec3(0.0),
+                            .rotationScale = glm::mat3(1.0f),
+                            .centre = {},
+                            .radius = 0.0,
+                            .outdoor = false,
+                            .owner = 0,
+                            .appearance = std::move(appearance),
+                            .animator = UnitAnimator(m->anim),
+                            .id = m_nextInstanceId++,
+                        });
     setUnitTransform(id, glm::dvec3(0.0), 0.0f);
     setUnitAnimation(id, 0);
     return id;
@@ -488,8 +498,8 @@ std::optional<UnitBounds> M2Renderer::unitBounds(UnitId id) const {
     const Instance& inst = it->second;
     // The current sequence's box: the header's covers every animation (a human's is 4 yards tall).
     const auto& sequences = inst.model->anim.sequences;
-    if (inst.anim && inst.anim->sequence < sequences.size()) {
-        const auto& b = sequences[inst.anim->sequence].bounds;
+    if (inst.animator.isPlaying() && inst.animator.sequence() < sequences.size()) {
+        const auto& b = sequences[inst.animator.sequence()].bounds;
         if (b[3] > b[0] && b[5] > b[2])
             return UnitBounds{inst.position, inst.rotationScale, glm::vec3(b[0], b[1], b[2]),
                               glm::vec3(b[3], b[4], b[5])};
@@ -576,7 +586,9 @@ void M2Renderer::applyAnimFiles() {
         if (it == m_models.end() || !it->second) continue; // freed meanwhile: asked again if it comes back
         auto& model = *it->second;
         auto& keys = model.sequenceKeys[r.request.sequence];
-        if (keys == Keys::Loaded) continue;
+        if (keys == Keys::Loaded) {
+            continue;
+        }
         keys = Keys::Failed;
         if (!r.m2 || !r.anim)
             log::warn("m2: {} not found", r.request.animPath);
@@ -587,94 +599,77 @@ void M2Renderer::applyAnimFiles() {
         log::debug("m2: {} read off the main thread", r.request.animPath);
     }
     for (auto& [id, inst] : m_units) {
-        if (!inst.pending) continue;
-        const auto p = *inst.pending;
+        const auto& pending = inst.animator.pending();
+        if (!pending) {
+            continue;
+        }
+        const auto p = *pending;
         const auto state = ensureSequence(*inst.model, inst.model->anim.dataSequence(p.index));
-        if (state == Keys::Loading) continue;
-        inst.pending.reset();
+        if (state == Keys::Loading) {
+            continue;
+        }
         if (state == Keys::Loaded) {
-            startAnimation(inst, p.animation, p.index, p.loop, p.rate);
+            inst.animator.startPending();
             log::debug("m2: unit {} starts animation {} (its keys came in)", id, p.animation);
+        } else {
+            inst.animator.clearPending();
         }
     }
 }
 
 bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop, float rate) {
     const auto it = m_units.find(id);
-    if (it == m_units.end()) return false;
+    if (it == m_units.end()) {
+        return false;
+    }
     auto& inst = it->second;
     Model& m = *inst.model;
-    if (inst.anim && inst.anim->animation == animationId) {
-        inst.anim->loop = loop;
-        inst.anim->rate = rate;
-        inst.pending.reset();
-        return true;
-    }
-    auto index = m.anim.findSequence(animationId);
-    const bool found = index.has_value();
-    if (!index) index = m.anim.findSequence(0);
-    if (!index) return false;
-    switch (ensureSequence(m, m.anim.dataSequence(*index))) {
-    case Keys::Loaded: break;
-    case Keys::Loading: inst.pending = Instance::Pending{animationId, *index, loop, rate}; return found;
-    default: return false;
-    }
-    inst.pending.reset();
-    startAnimation(inst, animationId, *index, loop, rate);
-    return found;
-}
-
-void M2Renderer::startAnimation(Instance& inst, std::uint16_t animationId, std::size_t index, bool loop, float rate) {
-    const auto& m = *inst.model;
-    const std::size_t sequence = m.anim.dataSequence(index);
-    Instance::Anim next;
-    next.animation = animationId;
-    next.sequence = sequence;
-    next.loop = loop;
-    next.rate = rate;
-    if (inst.anim) { // cross-fade from the current pose
-        next.fromSequence = inst.anim->sequence;
-        next.fromTime = inst.anim->time;
-        next.blendTotal = next.blendLeft = static_cast<float>(m.anim.sequences[index].blendTime);
-    }
-    inst.anim = next;
+    return inst.animator.setAnimation(animationId, loop, rate, [&](std::size_t dataSeq) {
+        switch (ensureSequence(m, dataSeq)) {
+        case Keys::Loaded: return UnitAnimator::KeyStatus::Ready;
+        case Keys::Loading: return UnitAnimator::KeyStatus::Pending;
+        default: return UnitAnimator::KeyStatus::Failed;
+        }
+    });
 }
 
 void M2Renderer::setUnitGhost(UnitId id, bool ghost) {
     const auto it = m_units.find(id);
-    if (it != m_units.end()) it->second.ghost = ghost;
+    if (it != m_units.end()) {
+        it->second.ghost = ghost;
+    }
 }
 
 bool M2Renderer::unitHasAnimation(UnitId id, std::uint16_t animationId) const {
     const auto it = m_units.find(id);
-    if (it == m_units.end() || !it->second.model) return false;
-    return it->second.model->anim.findSequence(animationId).has_value();
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return false;
+    }
+    return it->second.animator.hasAnimation(animationId);
 }
 
 std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId id) const {
-    // Preferred order: two-handed, one-handed, unarmed. When only one of them is there, both
-    // halves are that one, so the unit keeps swinging instead of standing still.
-    for (const auto first : {anim::kAttack2, anim::kAttack1, anim::kAttackUnarmed}) {
-        if (!unitHasAnimation(id, first)) continue;
-        const auto second = first == anim::kAttack2   ? anim::kAttack1
-                            : first == anim::kAttack1 ? anim::kAttackUnarmed
-                                                      : anim::kAttackUnarmed;
-        return {first, unitHasAnimation(id, second) ? second : first};
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) {
+        return {0, 0};
     }
-    return {0, 0};
+    return it->second.animator.swingAnimations();
 }
 
 std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {
     const auto it = m_units.find(id);
-    if (it == m_units.end() || !it->second.anim) return 0;
-    const auto& seqs = it->second.model->anim.sequences;
-    return it->second.anim->sequence < seqs.size() ? seqs[it->second.anim->sequence].duration : 0;
+    if (it == m_units.end()) {
+        return 0;
+    }
+    return it->second.animator.duration();
 }
 
 bool M2Renderer::unitAnimationFinished(UnitId id) const {
     const auto it = m_units.find(id);
-    if (it == m_units.end() || !it->second.anim || it->second.anim->loop) return false;
-    return it->second.anim->time >= static_cast<double>(unitAnimationDuration(id));
+    if (it == m_units.end()) {
+        return false;
+    }
+    return it->second.animator.finished();
 }
 
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
@@ -682,7 +677,7 @@ void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Upl
 }
 
 std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
-                                    const Instance::Anim* anim) {
+                                    const UnitAnimator* animator) {
     const auto count = static_cast<std::uint32_t>(model.anim.bones.size());
     if (m_boneCursor + count > kMaxBoneMatrices) {
         if (!m_boneOverflowLogged)
@@ -692,11 +687,10 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
     }
     m_boneScratch.resize(count);
     const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
-    if (anim) {
-        const AnimTime t{anim->sequence, static_cast<std::uint32_t>(anim->time), globalMs};
-        const AnimBlend blend{{anim->fromSequence, static_cast<std::uint32_t>(anim->fromTime), globalMs},
-                              anim->blendTotal > 0.0f ? anim->blendLeft / anim->blendTotal : 0.0f};
-        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend.weight > 0.0f ? &blend : nullptr);
+    if (animator != nullptr && animator->isPlaying()) {
+        const AnimTime t = animator->animTime(globalMs);
+        const auto blend = animator->animBlend(globalMs);
+        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend ? &*blend : nullptr);
     } else {
         computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel);
     }
@@ -721,25 +715,7 @@ glm::mat3 billboardBasis(const glm::mat3& rotationScale, const glm::mat3& camera
 // Units animate also off screen, so they stay in step.
 void M2Renderer::advanceUnitAnimations(double dtMs) {
     for (auto& [id, inst] : m_units) {
-        if (!inst.anim) continue;
-        auto& a = *inst.anim;
-        const auto& seqs = inst.model->anim.sequences;
-        const auto duration = [&](std::size_t s) { return s < seqs.size() ? double(seqs[s].duration) : 0.0; };
-        const auto advance = [&](double& time, std::size_t s, bool loop) {
-            time += dtMs * a.rate;
-            const double d = duration(s);
-            if (d <= 0.0)
-                time = 0.0;
-            else if (loop)
-                time = std::fmod(time, d);
-            else
-                time = std::min(time, d);
-        };
-        advance(a.time, a.sequence, a.loop);
-        if (a.blendLeft > 0.0f) {
-            advance(a.fromTime, a.fromSequence, true);
-            a.blendLeft = std::max(0.0f, a.blendLeft - static_cast<float>(dtMs));
-        }
+        inst.animator.advance(dtMs);
     }
 }
 
@@ -749,9 +725,10 @@ void M2Renderer::updateParticles(const Instance& inst, std::int32_t boneOffset, 
                                  std::uint64_t globalMs, float dtSeconds) {
     const Model& m = *inst.model;
     std::span<const glm::mat4> bones;
-    if (boneOffset >= 0) bones = (inst.anim || m.billboards) ? std::span<const glm::mat4>(m_boneScratch) : m.pose;
-    const AnimTime t = inst.anim ? AnimTime{inst.anim->sequence, static_cast<std::uint32_t>(inst.anim->time), globalMs}
-                                 : m.timeAt(globalMs);
+    if (boneOffset >= 0) {
+        bones = (inst.animator.isPlaying() || m.billboards) ? std::span<const glm::mat4>(m_boneScratch) : m.pose;
+    }
+    const AnimTime t = inst.animator.isPlaying() ? inst.animator.animTime(globalMs) : m.timeAt(globalMs);
     m_particles->update(inst.id, m.anim, m.emitterTextures, t, bones, inst.rotationScale, inst.position, camera,
                         dtSeconds);
 }
@@ -777,9 +754,9 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             return;
         Model& m = *inst.model;
         std::int32_t offset = -1;
-        if (inst.anim) {
+        if (inst.animator.isPlaying()) {
             const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
-            offset = writeBones(frame, m, m.billboards ? &basis : nullptr, &*inst.anim);
+            offset = writeBones(frame, m, m.billboards ? &basis : nullptr, &inst.animator);
         } else if (m.billboards) {
             const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
             offset = writeBones(frame, m, &basis);
@@ -808,7 +785,9 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         if (m_attached.contains(id)) continue;
         const auto before = m_visible.size();
         visit(inst);
-        if (m_visible.size() > before && m_visible.back().boneOffset >= 0 && inst.anim) placeChildren(id, inst);
+        if (m_visible.size() > before && m_visible.back().boneOffset >= 0 && inst.animator.isPlaying()) {
+            placeChildren(id, inst);
+        }
     }
     for (const auto& [id, attached] : m_attached)
         if (attached.placedFrame == m_frameId) visit(m_units.at(id));

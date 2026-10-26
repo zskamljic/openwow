@@ -15,6 +15,7 @@
 #include "ow/world/particles.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
+#include "ow/world/unit_animator.hpp"
 #include "ow/world/world.hpp"
 
 #include <glm/glm.hpp>
@@ -148,28 +149,9 @@ private:
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
         std::uint64_t owner;
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
-        struct Anim {
-            std::uint16_t animation = 0;
-            std::size_t sequence = 0; // data sequence
-            double time = 0.0;        // ms into it
-            bool loop = true;
-            float rate = 1.0f;
-            std::size_t fromSequence = 0; // cross-fade source
-            double fromTime = 0.0;
-            float blendLeft = 0.0f, blendTotal = 0.0f; // ms
-        };
-        std::optional<Anim> anim; // units only; doodads share their model's Stand pose
-        std::uint64_t id = 0;     // stable identity (keys per-instance state such as particles)
-        bool ghost = false;       // a spirit at the graveyard: drawn translucent (units only)
-        // An animation asked for whose .anim file is still being read: it starts once the keys are in,
-        // and `anim` plays on until then (a frame or a few).
-        struct Pending {
-            std::uint16_t animation = 0;
-            std::size_t index = 0; // the sequence (not the data sequence: its blend time)
-            bool loop = true;
-            float rate = 1.0f;
-        };
-        std::optional<Pending> pending;
+        UnitAnimator animator;
+        std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
+        bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
     };
     struct Visible {
         const Instance* instance;
@@ -188,7 +170,7 @@ private:
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
     // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.
     std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
-                            const Instance::Anim* anim = nullptr);
+                            const UnitAnimator* animator = nullptr);
     // Whether the keys of data sequence `sequence` are there; an .anim file not read yet is asked of
     // the reader thread (Loading until it arrives, see applyAnimFiles).
     enum class Keys : std::uint8_t { Missing, Loaded, Loading, Failed };
@@ -196,7 +178,6 @@ private:
     // Puts the .anim files the reader has finished into their models, then starts the units' pending
     // animations whose keys are now there.
     void applyAnimFiles();
-    void startAnimation(Instance& inst, std::uint16_t animationId, std::size_t index, bool loop, float rate);
     void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
     void advanceUnitAnimations(double dtMs);
     void updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,

@@ -18,6 +18,7 @@ add_library(ow_world STATIC
     src/sky.cpp
     src/terrain.cpp
     src/textures.cpp
+    src/unit_animator.cpp
     src/wmo.cpp
     src/world.cpp)
 add_library(ow::world ALIAS ow_world)

@@ -1,0 +1,176 @@
+#include "ow/world/unit_animator.hpp"
+
+#include "ow/world/player.hpp" // anim:: constants for melee swings
+
+#include <algorithm>
+#include <cmath>
+
+namespace ow::world {
+
+bool UnitAnimator::hasAnimation(std::uint16_t animationId) const {
+    return m_model != nullptr && m_model->findSequence(animationId).has_value();
+}
+
+std::pair<std::uint16_t, std::uint16_t> UnitAnimator::swingAnimations() const {
+    // Preferred order: two-handed, one-handed, unarmed. When only one of them is there, both
+    // halves are that one, so the unit keeps swinging instead of standing still.
+    for (const auto first : {anim::kAttack2, anim::kAttack1, anim::kAttackUnarmed}) {
+        if (!hasAnimation(first)) {
+            continue;
+        }
+        const auto second = (first == anim::kAttack2) ? anim::kAttack1 : anim::kAttackUnarmed;
+        return {first, hasAnimation(second) ? second : first};
+    }
+    return {0, 0};
+}
+
+bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate,
+                                const std::function<KeyStatus(std::size_t dataSequence)>& checkKey) {
+    if (m_model == nullptr) {
+        return false;
+    }
+    if (m_anim.has_value() && m_anim->animation == animationId) {
+        m_anim->loop = loop;
+        m_anim->rate = rate;
+        m_pending.reset();
+        return true;
+    }
+    auto index = m_model->findSequence(animationId);
+    const bool found = index.has_value();
+    if (!index) {
+        index = m_model->findSequence(0);
+    }
+    if (!index) {
+        return false;
+    }
+
+    if (checkKey != nullptr) {
+        const auto status = checkKey(m_model->dataSequence(*index));
+        if (status == KeyStatus::Pending) {
+            m_pending = Pending{
+                .animation = animationId,
+                .index = *index,
+                .loop = loop,
+                .rate = rate,
+            };
+            return found;
+        }
+        if (status == KeyStatus::Failed) {
+            return false;
+        }
+    }
+
+    m_pending.reset();
+    startAnimation(animationId, *index, loop, rate);
+    return found;
+}
+
+void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, bool loop, float rate) {
+    if (m_model == nullptr) {
+        return;
+    }
+    const std::size_t seq = m_model->dataSequence(index);
+    Anim next{
+        .animation = animationId,
+        .sequence = seq,
+        .loop = loop,
+        .rate = rate,
+    };
+    if (m_anim.has_value()) {
+        next.fromSequence = m_anim->sequence;
+        next.fromTime = m_anim->time;
+        next.blendTotal = next.blendLeft =
+            index < m_model->sequences.size() ? static_cast<float>(m_model->sequences[index].blendTime) : 0.0f;
+    }
+    m_anim = next;
+    m_pending.reset();
+}
+
+bool UnitAnimator::startPending() {
+    if (!m_pending.has_value()) {
+        return false;
+    }
+    const auto p = *m_pending;
+    m_pending.reset();
+    startAnimation(p.animation, p.index, p.loop, p.rate);
+    return true;
+}
+
+void UnitAnimator::advance(double dtMs) {
+    if (!m_anim.has_value()) {
+        return;
+    }
+    auto& a = *m_anim;
+    const auto durationFor = [this](std::size_t s) {
+        return (m_model != nullptr && s < m_model->sequences.size())
+                   ? static_cast<double>(m_model->sequences[s].duration)
+                   : 0.0;
+    };
+    const auto step = [&](double& time, std::size_t s, bool loop) {
+        time += dtMs * a.rate;
+        const double d = durationFor(s);
+        if (d <= 0.0) {
+            time = 0.0;
+        } else if (loop) {
+            time = std::fmod(time, d);
+        } else {
+            time = std::min(time, d);
+        }
+    };
+    step(a.time, a.sequence, a.loop);
+    if (a.blendLeft > 0.0f) {
+        step(a.fromTime, a.fromSequence, true);
+        a.blendLeft = std::max(0.0f, a.blendLeft - static_cast<float>(dtMs));
+    }
+}
+
+std::uint32_t UnitAnimator::duration() const {
+    if (!m_anim.has_value() || m_model == nullptr) {
+        return 0;
+    }
+    const auto& seqs = m_model->sequences;
+    return m_anim->sequence < seqs.size() ? seqs[m_anim->sequence].duration : 0;
+}
+
+bool UnitAnimator::finished() const {
+    if (!m_anim.has_value() || m_anim->loop) {
+        return false;
+    }
+    return m_anim->time >= static_cast<double>(duration());
+}
+
+float UnitAnimator::blendWeight() const {
+    if (!m_anim.has_value() || m_anim->blendTotal <= 0.0f || m_anim->blendLeft <= 0.0f) {
+        return 0.0f;
+    }
+    return m_anim->blendLeft / m_anim->blendTotal;
+}
+
+AnimTime UnitAnimator::animTime(std::uint64_t globalMs) const {
+    if (!m_anim.has_value()) {
+        return {};
+    }
+    return AnimTime{
+        .sequence = m_anim->sequence,
+        .time = static_cast<std::uint32_t>(m_anim->time),
+        .global = globalMs,
+    };
+}
+
+std::optional<AnimBlend> UnitAnimator::animBlend(std::uint64_t globalMs) const {
+    const float weight = blendWeight();
+    if (weight <= 0.0f || !m_anim.has_value()) {
+        return std::nullopt;
+    }
+    return AnimBlend{
+        .from =
+            AnimTime{
+                .sequence = m_anim->fromSequence,
+                .time = static_cast<std::uint32_t>(m_anim->fromTime),
+                .global = globalMs,
+            },
+        .weight = weight,
+    };
+}
+
+} // namespace ow::world
