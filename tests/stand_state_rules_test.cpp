@@ -1,5 +1,3 @@
-#include "test_env.hpp"
-
 #include "ow/client/stand_state.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"

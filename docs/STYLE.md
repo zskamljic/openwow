@@ -35,7 +35,7 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    scoped enumerator instead of `std::to_underlying`, and a constructor whose body has a `return;` - a failing
    constructor is a `static create() -> std::expected`, never a log + return that leaves a half-built object,
    T-0086; an object's address used as a map key - containers move their elements, give it an id; and graphics
-   pipelines built by hand instead of with `gx::createMeshPipeline`, T-0111). Five rules are structural, because
+   pipelines built by hand instead of with `gx::createMeshPipeline`, T-0111). Six rules are structural, because
    they cannot be one line each: **`long-function`** (a definition over 120 lines - split it; the baseline records each existing one's
    length, so it may shrink but never grow),
    **`opcode-order`** (`opcodes.hpp` sorted by value, so a duplicate opcode is a glance away),
@@ -46,12 +46,16 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    `std::optional` is undefined behaviour, and one declarator per statement is what keeps the checks visible,
    T-0132), and **`symbol-tsv`** (`re/symbols/*.tsv`: the header is the first line, every row has the header's
    column count, rows are sorted by address; a whole-file `sort` moved the header to the end and every
-   `ghidra.sh import` failed for a day, T-0112). Violations that existed when a rule was added are listed in
+   `ghidra.sh import` failed for a day, T-0112), and **`client-dir-skip`** (a test that reads the client
+   data through `test::clientDir()` must declare its TEST_CASE with `* doctest::skip(!ow::test::clientDir())`
+   - an `if (!dir) return;` inside the case reports a pass with zero assertions, T-0222). Violations that
+   existed when a rule was added are listed in
    `tools/lint-baseline.tsv`, which **may only shrink**: a file can't gain violations, and fixing some
    requires lowering the baseline in the same commit (`tools/lint.py --update-baseline`). A deliberate
    exception gets `// lint: allow(rule) reason` on the line or the line above.
-2. **clang-format on the lines you changed** (`git clang-format --diff <merge-base>`), so older files that
-   drift from the config don't block unrelated work. Fix with `git clang-format $(git merge-base HEAD master)`.
+2. **clang-format on every C++ file** (`tools/check.sh` runs clang-format over each at the start; `--no-format`
+   skips the pass; never a CMake file), so older files that drift from the config don't block unrelated work.
+   Fix with `clang-format -i` on the files you touched.
 3. The debug build (clang) with `-Werror`.
 4. **`tools/tidy.py`**: clang-tidy, configured in `.clang-tidy` (everything on, `WarningsAsErrors: '*'`,
    every disabled check carrying its reason and naming encoded in `readability-identifier-naming`). It runs

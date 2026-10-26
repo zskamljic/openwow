@@ -345,7 +345,7 @@ with three points. That needs the fonts (next slice), and it is behind most of w
 **Checked against the original** at the login screen, 1920x1200 (1228.8 x 768 UI units): every named
 object's GetLeft/GetBottom/GetWidth/GetHeight from `tools/orig-lua.sh -f` (in slices of 150 - the result
 bridge truncates longer outputs) against `owtool ui load 'Interface\GlueXML\GlueXML.toc' --screen 1228.8
-768 --lua` running the same script. 1353 of 2242 agree within 0.02. Of the rest, 291 are FontStrings' text
+768 --lua <file.lua>` running the same script. 1353 of 2242 agree within 0.02. Of the rest, 291 are FontStrings' text
 sizes, about 300 are placed relative to a FontString (the SecurityMatrix frames hang off a height computed
 from one), 189 are created at run time, and 84 are Model frames, whose sizes the original reports as
 ~317000 (not yet understood).

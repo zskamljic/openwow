@@ -58,7 +58,8 @@ RULES = [
     Rule("c-alloc", rx(r"(?<![\w.>:])(malloc|calloc|realloc|free)\s*\("), "C allocation: use containers/smart pointers",
          dirs=("src", "hook", "tests")),
     Rule("throwing-parse", rx(r"\bstd::sto(i|l|ll|ul|ull|f|d|ld)\s*\(|(?<![\w:])(std::)?(sscanf|atoi|atol|atof)\s*\("),
-         "std::sto* throw and sscanf/ato* don't report errors: use std::from_chars and return std::expected"),
+         "std::sto* throw and sscanf/ato* don't report errors: use std::from_chars and return std::expected",
+         dirs=("src", "hook", "tests")),
     Rule("c-string", rx(r"(?<![\w:])(std::)?(sprintf|vsprintf|strcpy|strcat)\s*\("), "use std::format / std::string"),
     Rule("throw", rx(r"\bthrow\b"), "no exceptions across module APIs: return std::expected (see T-0063)",
          dirs=("src",)),
@@ -272,6 +273,8 @@ STRUCTURAL_WHY = (
     ("optional-deref", "an optional read off the wire is dereferenced without being checked (see T-0132)"),
     ("symbol-tsv", "re/symbols/*.tsv: the header is the first line (ImportSymbols.java reads the columns "
                    "from it), every row has its columns and rows are sorted by address (see T-0112)"),
+    ("client-dir-skip", "a test that reads the client data must skip itself when it is missing: declare the "
+                        "TEST_CASE with * doctest::skip(!ow::test::clientDir()) (see T-0222)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -292,6 +295,20 @@ def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]
             if length > kLongFunction:
                 out.append(Finding("long-function", rel, line, f"{name}: {length} lines (split it; see T-0129)",
                                    key=f"{rel}:{name}", weight=length))
+    # A data-backed test (it reads OPENWOW_CLIENT_DIR through test::clientDir) must skip itself when the
+    # data is missing: `if (!dir) return;` inside the case reports a pass with zero assertions, while a
+    # `* doctest::skip(...)` declaration reports the case as skipped (24 tests did it right when this
+    # rule caught the first two, T-0222).
+    if rel.startswith("tests/") and rel.endswith(".cpp"):
+        text = "\n".join(lines)
+        if "clientDir()" in text and "doctest::skip" not in text:
+            for no, raw in enumerate(lines, 1):
+                if "clientDir()" in raw:
+                    out.append(Finding("client-dir-skip", rel, no,
+                                       "a data-backed test without doctest::skip: declare the TEST_CASE with "
+                                       "* doctest::skip(!ow::test::clientDir()); an in-case early return would "
+                                       "report a pass with 0 assertions"))
+                    break
     if rel == kOpcodeHeader:
         # The header's own convention: ascending by value, so "is this one already in here?" is a glance.
         last, lastLine = -1, 0

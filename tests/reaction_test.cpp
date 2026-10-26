@@ -1,5 +1,3 @@
-#include "test_env.hpp"
-
 #include "ow/app/reaction.hpp"
 
 #include <doctest/doctest.h>

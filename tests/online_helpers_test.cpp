@@ -106,11 +106,10 @@ TEST_CASE("app: moverState reports a jump and its takeoff speed") {
     CHECK(s.takeoffSpeed > 0.0f);
 }
 
-TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map") {
-    const auto dir = ow::test::clientDir();
-    if (!dir) return;
+TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map" *
+          doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*dir) > 0);
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
     const ow::db::Database db(fs);
     if (const auto m = ow::app::mapDirectory(db, 0)) CHECK_FALSE(m->empty());
     CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());

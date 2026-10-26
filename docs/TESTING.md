@@ -6,7 +6,7 @@
 tools/check.sh            # -Werror debug build (clang), clang-tidy on changed files, all tests
                           # (data tests if the client exists), then a -Werror gcc build
 tools/check.sh --hook     # plus the mingw hook build
-tools/check.sh --format   # plus clang-format on changed C++ files (never CMake files)
+tools/check.sh --no-format # skip the clang-format pass (whole files, never CMake files)
 ```
 
 **Compilers (T-0207)**: the presets pick the compiler, whatever `CC`/`CXX` say. clang is the primary one
