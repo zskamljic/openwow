@@ -97,8 +97,8 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
 
 // The original's own answers at 1920x1200 (1228.8 x 768 UI units, 1200 / 768 pixels per unit) for
 // glue FontStrings in FRIZQT__.TTF (T-0114's dump, docs/re/ui.md "Fonts").
-// The NOLINT: doctest registers it at start-up, and its CHECK expansions count as complexity.
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp,readability-function-cognitive-complexity) see above
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui fonts: text measures what the original's does" * doctest::skip(!ow::test::clientDir())) {
     vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -137,3 +137,4 @@ TEST_CASE("ui fonts: text measures what the original's does" * doctest::skip(!ow
           doctest::Approx(24.32f));
     CHECK(size(font(18, 2, 2.0f), "line one\nline two").second == doctest::Approx(38.4f)); // 2 x 28 + 4
 }
+// NOLINTEND(readability-function-cognitive-complexity) doctest CHECK expansions
