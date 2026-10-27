@@ -128,6 +128,8 @@ public:
     TextSizeFn textSize;
     /// The FontString's text size after its text or font changed (SetText, SetFont, the XML load).
     void updateTextSize(Region& region) const;
+    /// SetBackdrop / <Backdrop>: replaces the frame's backdrop and its nine textures (none: no backdrop).
+    void setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) const;
     /// A button's ButtonText takes the font of its NormalFont (orig: CSimpleButton's font string).
     void applyButtonFont(Frame& button) const;
 

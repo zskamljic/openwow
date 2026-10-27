@@ -269,6 +269,8 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             loadLayers(frame, element, log);
         } else if (element.is("Scripts")) {
             loadScripts(frame, element, log);
+        } else if (element.is("Backdrop")) {
+            loadBackdrop(frame, element, log);
         } else if (element.is("Attributes")) {
             loadFrameAttributes(frame, element);
         } else if (const auto layer = partLayer(element.name)) {
@@ -601,6 +603,48 @@ void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLo
     if (const XmlNode* color = node.child("Color")) {
         region.solidColor = readColor(*color);
     }
+}
+
+// <Backdrop bgFile= edgeFile= tile= alphaMode=> with <TileSize>, <EdgeSize>, <BackgroundInsets>,
+// <Color> and <BorderColor> (orig: 0x004A2780), then its textures (0x004905A0).
+void FrameXmlLoader::loadBackdrop(Frame& frame, const XmlNode& node, LoadLog& log) {
+    Backdrop b;
+    if (const auto* file = node.attribute("bgFile")) {
+        b.bgFile = *file;
+    }
+    if (const auto* file = node.attribute("edgeFile")) {
+        b.edgeFile = *file;
+    }
+    b.tile = xmlTrue(node.attribute("tile"));
+    if (const auto* mode = nonEmpty(node.attribute("alphaMode"))) {
+        b.blend = parseBlendMode(*mode).value_or(b.blend);
+    }
+    // <TileSize val=> or <TileSize><AbsValue val=/></TileSize> (orig: 0x00815600)
+    const auto value = [](const XmlNode& element) {
+        const XmlNode* abs = element.child("AbsValue");
+        return attributeNumber(abs != nullptr ? *abs : element, "val");
+    };
+    for (const XmlNode& element : node.children) {
+        if (element.is("TileSize")) {
+            b.tileSize = value(element);
+        } else if (element.is("EdgeSize")) {
+            b.edgeSize = value(element);
+        } else if (element.is("BackgroundInsets")) {
+            const XmlNode* abs = element.child("AbsInset");
+            const XmlNode& from = abs != nullptr ? *abs : element;
+            b.insetLeft = attributeNumber(from, "left");
+            b.insetRight = attributeNumber(from, "right");
+            b.insetTop = attributeNumber(from, "top");
+            b.insetBottom = attributeNumber(from, "bottom");
+        } else if (element.is("Color")) {
+            b.color = readColor(element);
+        } else if (element.is("BorderColor")) {
+            b.borderColor = readColor(element);
+        } else {
+            log.warning(std::format("Unknown child node in {} element: {}", node.name, element.name));
+        }
+    }
+    m_script.setBackdrop(frame, std::move(b));
 }
 
 // <Attributes><Attribute name= type= value=/></Attributes>: stored as SetAttribute would.

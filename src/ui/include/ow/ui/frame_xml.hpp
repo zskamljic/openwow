@@ -50,6 +50,7 @@ private:
     void loadAttributes(ScriptObject& object, const XmlNode& node);
     static void loadStacking(Frame& frame, const XmlNode& node, LoadLog& log);
     static void loadTextureLook(Region& region, const XmlNode& node, LoadLog& log);
+    void loadBackdrop(Frame& frame, const XmlNode& node, LoadLog& log);
     /// <Size>, <Anchors> and setAllPoints (orig: CLayoutFrame::LoadXML @ 0x0048B2D0).
     void loadLayout(ScriptObject& object, const XmlNode& node, LoadLog& log);
     void loadAnchor(ScriptObject& object, const XmlNode& anchor, LoadLog& log);

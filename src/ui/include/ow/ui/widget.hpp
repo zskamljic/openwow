@@ -123,6 +123,26 @@ public:
     FontSpec spec;
 };
 
+/// A frame's backdrop (<Backdrop>, SetBackdrop): a tiled background and an edge cut from one file of eight
+/// pieces (left, right, top, bottom, then the four corners), drawn as nine textures the frame owns
+/// (orig: the backdrop object at frame +0x208; its regions: 0x004A2E00).
+struct Backdrop {
+    /// The client's default edge size, 0.1 of the normalised height (orig: 0x009ED23C), in UI units.
+    static constexpr float kDefaultEdgeSize = 76.8f;
+    std::string bgFile;
+    std::string edgeFile;
+    bool tile = false;
+    float tileSize = 0.0f;
+    float edgeSize = kDefaultEdgeSize;
+    float insetLeft = 0.0f, insetRight = 0.0f, insetTop = 0.0f, insetBottom = 0.0f;
+    BlendMode blend = BlendMode::Blend;
+    glm::vec4 color{1.0f};       ///< SetBackdropColor: the background's vertex colour
+    glm::vec4 borderColor{1.0f}; ///< SetBackdropBorderColor: the edge's
+    /// The background, then the edges (left, right, top, bottom) and corners (top left, top right,
+    /// bottom left, bottom right); null when the file is missing. Non-owning: the registry owns them.
+    std::array<Region*, 9> pieces{};
+};
+
 class Frame : public ScriptObject {
 public:
     Frame(std::string type, std::string name, Frame* parent) : ScriptObject(std::move(type), std::move(name), parent) {}
@@ -133,6 +153,8 @@ public:
     void addChild(Frame& child) { m_children.push_back(&child); }
     void removeChild(Frame& child) { std::erase(m_children, &child); }
     void addRegion(Region& region) { m_regions.push_back(&region); }
+    /// Takes the region out of GetRegions (and drawing); the registry still owns it.
+    void removeRegion(Region& region) { std::erase(m_regions, &region); }
     /// SetParent: moves the frame under `parent` (or to the top level). False, and nothing changes,
     /// when `parent` is the frame itself or one of its descendants.
     [[nodiscard]] bool reparent(Frame* parent);
@@ -167,6 +189,7 @@ public:
     bool toplevel = false;                    ///< raised over its strata when clicked
     bool clampedToScreen = false;
     std::array<float, 4> hitRectInsets{}; ///< left, right, top, bottom
+    std::optional<Backdrop> backdrop;     ///< set through FrameScript::setBackdrop, which makes its pieces
     // NOLINTEND(*-non-private-member-variables-in-classes)
 
     /// SetFrameStrata: this frame and every child (orig: 0x00491020).
@@ -227,6 +250,10 @@ private:
     NameMap<Template> m_templates;
     std::vector<std::unique_ptr<XmlNode>> m_documents;
 };
+
+/// Cuts a backdrop's background and edges for the frame's size in UI units, as the client does when a
+/// shown frame is sized (the corners never change).
+void updateBackdropCoords(Frame& frame, float width, float height);
 
 /// `$parent` at the start of a name becomes the name of the nearest named ancestor (orig:
 /// 0x0048B540): case-insensitive, prefix only, and an empty string when no ancestor has a name.

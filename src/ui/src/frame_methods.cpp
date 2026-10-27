@@ -945,6 +945,75 @@ int getHitRectInsets(lua_State* L) {
     }
     return 4;
 }
+// SetBackdrop({bgFile=, edgeFile=, tile=, tileSize=, edgeSize=, insets={left=, right=, top=, bottom=}})
+// or SetBackdrop(nil).
+int setBackdrop(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (!lua_istable(L, 2)) {
+        owner(L).setBackdrop(frame, std::nullopt);
+        return 0;
+    }
+    const auto field = [L](int table, const char* key) {
+        lua_getfield(L, table, key);
+        return lua_gettop(L);
+    };
+    const auto string = [&](const char* key) {
+        const int at = field(2, key);
+        std::string out = lua_isstring(L, at) != 0 ? lua_tostring(L, at) : "";
+        lua_pop(L, 1);
+        return out;
+    };
+    const auto number = [&](int table, const char* key, float fallback) {
+        const int at = field(table, key);
+        const float out = lua_isnumber(L, at) != 0 ? static_cast<float>(lua_tonumber(L, at)) : fallback;
+        lua_pop(L, 1);
+        return out;
+    };
+    Backdrop b;
+    b.bgFile = string("bgFile");
+    b.edgeFile = string("edgeFile");
+    b.tile = (lua_getfield(L, 2, "tile"), lua_toboolean(L, -1) != 0);
+    lua_pop(L, 1);
+    b.tileSize = number(2, "tileSize", b.tileSize);
+    b.edgeSize = number(2, "edgeSize", b.edgeSize);
+    if (const int insets = field(2, "insets"); lua_istable(L, insets)) {
+        b.insetLeft = number(insets, "left", 0.0f);
+        b.insetRight = number(insets, "right", 0.0f);
+        b.insetTop = number(insets, "top", 0.0f);
+        b.insetBottom = number(insets, "bottom", 0.0f);
+    }
+    lua_pop(L, 1);
+    if (frame.backdrop) { // the colours stay
+        b.color = frame.backdrop->color;
+        b.borderColor = frame.backdrop->borderColor;
+    }
+    owner(L).setBackdrop(frame, std::move(b));
+    return 0;
+}
+// SetBackdropColor / SetBackdropBorderColor (r, g, b[, a]): the background's or the edge's pieces.
+template <bool kBorder>
+int setBackdropColor(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    const glm::vec4 color = colorArguments(L, 2);
+    if (!frame.backdrop) {
+        return 0;
+    }
+    (kBorder ? frame.backdrop->borderColor : frame.backdrop->color) = color;
+    for (std::size_t i = 0; i < frame.backdrop->pieces.size(); ++i) {
+        if (Region* piece = frame.backdrop->pieces.at(i); piece != nullptr && (i != 0) == kBorder) {
+            piece->vertexColor = color;
+        }
+    }
+    return 0;
+}
+template <bool kBorder>
+int getBackdropColor(lua_State* L) {
+    const Frame& frame = frameSelf(L);
+    if (!frame.backdrop) {
+        return 0;
+    }
+    return pushColor(L, kBorder ? frame.backdrop->borderColor : frame.backdrop->color);
+}
 int getNumChildren(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(frameSelf(L).children().size()));
     return 1;
@@ -1000,9 +1069,11 @@ constexpr luaL_Reg kFrameMethods[] = {
     {.name = "EnableMouse", .func = accept},
     {.name = "EnableKeyboard", .func = accept},
     {.name = "EnableMouseWheel", .func = accept},
-    {.name = "SetBackdrop", .func = accept},
-    {.name = "SetBackdropColor", .func = accept},
-    {.name = "SetBackdropBorderColor", .func = accept},
+    {.name = "SetBackdrop", .func = setBackdrop},
+    {.name = "SetBackdropColor", .func = setBackdropColor<false>},
+    {.name = "GetBackdropColor", .func = getBackdropColor<false>},
+    {.name = "SetBackdropBorderColor", .func = setBackdropColor<true>},
+    {.name = "GetBackdropBorderColor", .func = getBackdropColor<true>},
     {.name = "SetMovable", .func = accept},
     {.name = "SetResizable", .func = accept},
     {.name = "RegisterForDrag", .func = accept},
