@@ -23,6 +23,10 @@ inline constexpr std::uint32_t SMSG_LOGOUT_RESPONSE = 0x04C;
 inline constexpr std::uint32_t SMSG_LOGOUT_COMPLETE = 0x04D;
 inline constexpr std::uint32_t CMSG_NAME_QUERY = 0x050;
 inline constexpr std::uint32_t SMSG_NAME_QUERY_RESPONSE = 0x051;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t CMSG_ITEM_QUERY_SINGLE = 0x056;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t SMSG_ITEM_QUERY_SINGLE_RESPONSE = 0x058;
 inline constexpr std::uint32_t CMSG_CREATURE_QUERY = 0x060;
 inline constexpr std::uint32_t SMSG_CREATURE_QUERY_RESPONSE = 0x061;
 inline constexpr std::uint32_t CMSG_MESSAGECHAT = 0x095;

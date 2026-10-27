@@ -74,20 +74,7 @@ first; the high bit set (`entry | 0x80000000`) means "no such entry" and nothing
 u32 type, u32 displayId, 4 x cstring name, cstring icon, cstring cast bar caption, cstring unused,
 24 x u32 data (meaning by type), f32 size, 6 x u32 quest items.
 
-**`0x058` SMSG_ITEM_QUERY_SINGLE_RESPONSE** - record `ItemStats::Read` @ `0x0098D910`:
-u32 class, u32 subclass, i32 sound override subclass, 4 x cstring name, u32 displayId, u32 quality, u32 flags,
-u32 flags2, u32 buy price, u32 sell price, u32 inventory type, u32 allowable class, u32 allowable race, u32 item
-level, u32 required level, u32 required skill, u32 required skill rank, u32 required spell, u32 required honor rank,
-u32 required city rank, u32 required reputation faction, u32 required reputation rank, i32 max count, i32 stackable,
-u32 container slots, u32 stats count, loop stats count (at most 10; the client sets the rest to -1): (u32 stat type,
-i32 value), u32 scaling stat distribution, u32 scaling stat value, loop 2: (f32 damage min, f32 damage max, u32
-damage school), 7 x u32 (armor, holy/fire/nature/frost/shadow/arcane resistance), u32 delay (ms), u32 ammo type, f32
-ranged range modifier, loop 5: (u32 spell, u32 trigger, i32 charges, i32 cooldown, u32 category, i32 category
-cooldown), u32 bonding, cstring description, u32 page text, u32 language, u32 page material, u32 start quest, u32
-lock, u32 material, u32 sheath, u32 random property, u32 random suffix, u32 block, u32 item set, u32 max durability,
-u32 area, u32 map, u32 bag family, u32 totem category, loop 3: (u32 socket colour, u32 socket content), u32 socket
-bonus, u32 gem properties, u32 required disenchant skill, f32 armor damage modifier, u32 duration, u32 item limit
-category, u32 holiday. (AzerothCore sends no BuyCount, and the client reads none.)
+**`0x058` SMSG_ITEM_QUERY_SINGLE_RESPONSE**: done in T-0189, see docs/protocol/items.md.
 
 **`0x055` SMSG_GUILD_QUERY_RESPONSE** - `0x006359E0` -> `0x0075B3E0`: u32 guild id, cstring name (<= 0x60), 10 x
 cstring rank name (<= 0x40 each), u32 emblem style, u32 emblem colour, u32 border style, u32 border colour, u32

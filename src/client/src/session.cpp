@@ -289,6 +289,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
             t.emplace(op, &Session::onUnitSpeed);
         t.emplace(SMSG_NAME_QUERY_RESPONSE, &Session::onNameQueryResponse);
         t.emplace(SMSG_CREATURE_QUERY_RESPONSE, &Session::onCreatureQueryResponse);
+        t.emplace(SMSG_ITEM_QUERY_SINGLE_RESPONSE, &Session::onItemQueryResponse);
         t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
         t.emplace(SMSG_ATTACKSTOP, &Session::onAttackStop);
         t.emplace(SMSG_ATTACKERSTATEUPDATE, &Session::onAttackerStateUpdate);
@@ -411,6 +412,17 @@ const net::CreatureName* Session::creatureName(std::uint32_t entry, std::uint64_
     return it->second && it->second->found ? &*it->second : nullptr;
 }
 
+const net::ItemStats* Session::itemStats(std::uint32_t entry) {
+    if (entry == 0) {
+        return nullptr;
+    }
+    const auto [it, inserted] = m_items.try_emplace(entry);
+    if (inserted) {
+        send(opcode::CMSG_ITEM_QUERY_SINGLE, net::buildItemQuery(entry));
+    }
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
 void Session::setSelection(std::uint64_t guid) { send(opcode::CMSG_SET_SELECTION, net::buildSetSelection(guid)); }
 
 void Session::onNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
@@ -423,6 +435,15 @@ void Session::onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t) 
     auto creature = net::parseCreatureQueryResponse(p.payload);
     if (!creature) return parseError(p, "creature query", creature.error());
     m_creatureNames[creature->entry] = std::move(*creature);
+}
+
+// orig: 0x006354D0 -> ItemStats::Read @ 0x0098D910.
+void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto item = net::parseItemQueryResponse(p.payload);
+    if (!item) {
+        return parseError(p, "item query", item.error());
+    }
+    m_items[item->entry] = std::move(*item);
 }
 
 void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {

@@ -1,5 +1,7 @@
 #include "ow/net/query.hpp"
 
+#include <format>
+
 #include "ow/core/bytes.hpp"
 #include "ow/net/update_object.hpp"
 
@@ -72,6 +74,103 @@ std::vector<std::uint8_t> buildSetSelection(std::uint64_t guid) {
     core::ByteWriter w;
     w.put(guid);
     return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildItemQuery(std::uint32_t entry) {
+    core::ByteWriter w;
+    w.put(entry);
+    return std::move(w).data();
+}
+
+std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto entry = r.get<std::uint32_t>();
+    if (!entry) {
+        return std::unexpected("item query response: truncated");
+    }
+    ItemStats out;
+    out.entry = *entry & 0x7FFFFFFFu;
+    if ((*entry & 0x80000000u) != 0) {
+        return out;
+    }
+    const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
+    const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
+    const auto f32 = [&r] { return r.getOr<float>(0.0f); };
+    out.itemClass = u32();
+    out.subClass = u32();
+    out.soundOverrideSubClass = i32();
+    out.name = r.cstring().value_or("");
+    for (int i = 0; i < 3; ++i) {
+        (void)r.cstring(); // names 2..4, empty in 3.3.5a
+    }
+    for (auto* field : {&out.displayId, &out.quality, &out.flags, &out.flags2, &out.buyPrice, &out.sellPrice,
+                        &out.inventoryType, &out.allowableClass, &out.allowableRace, &out.itemLevel,
+                        &out.requiredLevel, &out.requiredSkill, &out.requiredSkillRank, &out.requiredSpell,
+                        &out.requiredHonorRank, &out.requiredCityRank, &out.requiredReputationFaction,
+                        &out.requiredReputationRank}) {
+        *field = u32();
+    }
+    out.maxCount = i32();
+    out.stackable = i32();
+    out.containerSlots = u32();
+    // The client reads as many stats as the count says into room for ten; a count above ten is refused here.
+    const auto statCount = u32();
+    if (statCount > ItemStats::kMaxStats) {
+        return std::unexpected(std::format("item query response: {} stats", statCount));
+    }
+    for (std::uint32_t i = 0; i < statCount; ++i) {
+        ItemStats::Stat stat;
+        stat.type = u32();
+        stat.value = i32();
+        out.stats.push_back(stat);
+    }
+    out.scalingStatDistribution = u32();
+    out.scalingStatValue = u32();
+    for (auto& d : out.damage) {
+        d.min = f32();
+        d.max = f32();
+        d.school = u32();
+    }
+    for (auto& value : out.armorAndResistances) {
+        value = u32();
+    }
+    out.delay = u32();
+    out.ammoType = u32();
+    out.rangedModRange = f32();
+    for (auto& spell : out.spells) {
+        spell.id = u32();
+        spell.trigger = u32();
+        spell.charges = i32();
+        spell.cooldown = i32();
+        spell.category = u32();
+        spell.categoryCooldown = i32();
+    }
+    out.bonding = u32();
+    out.description = r.cstring().value_or("");
+    for (auto* field : {&out.pageText, &out.language, &out.pageMaterial, &out.startQuest, &out.lockId}) {
+        *field = u32();
+    }
+    out.material = i32();
+    for (auto* field : {&out.sheath, &out.randomProperty, &out.randomSuffix, &out.block, &out.itemSet,
+                        &out.maxDurability, &out.area, &out.map, &out.bagFamily, &out.totemCategory}) {
+        *field = u32();
+    }
+    for (auto& socket : out.sockets) {
+        socket.colour = u32();
+        socket.content = u32();
+    }
+    out.socketBonus = u32();
+    out.gemProperties = u32();
+    out.requiredDisenchantSkill = u32();
+    out.armorDamageModifier = f32();
+    out.duration = u32();
+    out.itemLimitCategory = u32();
+    out.holiday = u32();
+    if (!r.ok()) {
+        return std::unexpected("item query response: truncated");
+    }
+    out.found = true;
+    return out;
 }
 
 } // namespace ow::net

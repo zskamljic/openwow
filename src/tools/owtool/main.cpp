@@ -7,6 +7,7 @@
 //   owtool pkt dump <capture.owpk> [--hex] [--opcodes Opcodes.h]
 //   owtool pkt updates <capture.owpk> [-v]     parse every (compressed) update object, report failures
 //   owtool pkt gameobjects <capture.owpk>      list created gameobjects (display, position, rotations)
+//   owtool pkt items <capture.owpk>            parse every item query response (T-0189)
 //   owtool pkt objects <capture.owpk>          one line per created object, then per values update of its fields
 //   owtool auth [--host H] [--port P] --user U --pass P   log in (SRP6) and list realms
 //   owtool blp info <mpq-path>
@@ -30,6 +31,7 @@
 #include "ow/net/auth_client.hpp"
 #include "ow/net/capture.hpp"
 #include "ow/net/opcodes.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
 #include "ow/object/object_manager.hpp"
@@ -55,6 +57,7 @@ int usage() {
                  "       owtool pkt dump <file.owpk> [--hex] [--opcodes Opcodes.h]\n"
                  "       owtool pkt updates <file.owpk>\n"
                  "       owtool pkt gameobjects <file.owpk>\n"
+                 "       owtool pkt items <file.owpk>\n"
                  "       owtool pkt objects <file.owpk>\n"
                  "       owtool auth [--host H] [--port P] --user U --pass P\n"
                  "       owtool blp info <mpq-path>\n"
@@ -181,6 +184,38 @@ int runPktGameObjects(const std::string& path) {
     return 0;
 }
 
+// `owtool pkt items`: every SMSG_ITEM_QUERY_SINGLE_RESPONSE parsed (entry, class, subclass, inventory type, quality,
+// level, stats, the first damage, the delay, name), and how many would not parse.
+int runPktItems(const std::string& path) {
+    auto capture = ow::net::readCapture(path);
+    if (!capture) {
+        ow::log::error("{}", capture.error());
+        return 1;
+    }
+    std::size_t parsed = 0;
+    std::size_t failed = 0;
+    for (const auto& p : capture->packets) {
+        if (p.direction != ow::net::Direction::ServerToClient ||
+            p.opcode != ow::net::opcode::SMSG_ITEM_QUERY_SINGLE_RESPONSE) {
+            continue;
+        }
+        const auto item = ow::net::parseItemQueryResponse(p.payload);
+        if (!item) {
+            ++failed;
+            std::println("? {} bytes: {}", p.payload.size(), item.error());
+            continue;
+        }
+        ++parsed;
+        std::println("{} class {}/{} inv {} display {} material {} sheath {} q{} ilvl {} stats {} dmg {:.0f}-{:.0f} "
+                     "delay {} | {}",
+                     item->entry, item->itemClass, item->subClass, item->inventoryType, item->displayId,
+                     item->material, item->sheath, item->quality, item->itemLevel, item->stats.size(),
+                     item->damage[0].min, item->damage[0].max, item->delay, item->name);
+    }
+    std::println(stderr, "{} item records, {} failed", parsed, failed);
+    return failed == 0 ? 0 : 1;
+}
+
 // `owtool pkt objects`: every object a create block names (guid, type, position and a few fields
 // by type) plus each later values update of exactly those fields. The formatting is
 // ow::object::ObjectReport, so a test can check it.
@@ -215,6 +250,9 @@ int runPkt(const std::vector<std::string>& args) {
         return runPktObjects(args[1]);
     }
     if (args.size() == 2 && args[0] == "gameobjects") return runPktGameObjects(args[1]);
+    if (args.size() == 2 && args[0] == "items") {
+        return runPktItems(args[1]);
+    }
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");

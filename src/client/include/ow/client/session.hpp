@@ -171,6 +171,9 @@ public:
     // answer once it arrived. Null until then, and for what the server doesn't know.
     const net::PlayerName* playerName(std::uint64_t guid);
     const net::CreatureName* creatureName(std::uint32_t entry, std::uint64_t guid);
+    // An item's record, as the name caches: the first call asks the server (CMSG_ITEM_QUERY_SINGLE), later ones
+    // return it once SMSG_ITEM_QUERY_SINGLE_RESPONSE came; null until then or for an entry the server lacks.
+    const net::ItemStats* itemStats(std::uint32_t entry);
     // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
     void setSelection(std::uint64_t guid);
 
@@ -319,6 +322,7 @@ private:
     void onUnitSpeed(const net::WorldPacket& p, std::uint32_t now);
     void onNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onItemQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStart(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
@@ -373,6 +377,7 @@ private:
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;
     std::unordered_map<std::uint32_t, std::optional<net::CreatureName>> m_creatureNames;
+    std::unordered_map<std::uint32_t, std::optional<net::ItemStats>> m_items; // by entry; nullopt: asked
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.
     AttackTargets m_attacks;
