@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <utility>
 
 namespace ow::ui {
 
@@ -17,19 +19,24 @@ namespace {
 constexpr float kPieceInsetU = 1.0f / 128.0f;
 constexpr float kInsetV = 1.0f / 16.0f;
 
-enum Piece : std::uint8_t { Background, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight };
+// The pieces in Backdrop::pieces order; the edge file holds them from Left on, so a piece's place in it
+// is its index - 1.
+enum class Piece : std::uint8_t { Background, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight };
+
+std::size_t at(Piece piece) { return std::to_underlying(piece); }
+std::size_t edgeIndex(Piece piece) { return at(piece) - 1; }
 
 float pieceU0(std::size_t edge) { return (static_cast<float>(edge) / 8.0f) + kPieceInsetU; }
 float pieceU1(std::size_t edge) { return (static_cast<float>(edge + 1) / 8.0f) - kPieceInsetU; }
 
 // A piece upright: v runs down from `v0` to `v1`.
-void cutUpright(Region& region, std::size_t edge, float v0, float v1) {
-    const float u0 = pieceU0(edge), u1 = pieceU1(edge);
+void cutUpright(Region& region, Piece piece, float v0, float v1) {
+    const float u0 = pieceU0(edgeIndex(piece)), u1 = pieceU1(edgeIndex(piece));
     region.texCoord = {u0, v0, u0, v1, u1, v0, u1, v1};
 }
 // A piece turned on its side (the top and bottom edges): v runs left to right, from `v1` to `v0`.
-void cutSideways(Region& region, std::size_t edge, float v0, float v1) {
-    const float u0 = pieceU0(edge), u1 = pieceU1(edge);
+void cutSideways(Region& region, Piece piece, float v0, float v1) {
+    const float u0 = pieceU0(edgeIndex(piece)), u1 = pieceU1(edgeIndex(piece));
     region.texCoord = {u0, v1, u1, v1, u0, v0, u1, v0};
 }
 
@@ -59,12 +66,12 @@ void FrameScript::setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) co
         region.layer = layer;
         setTexture(region, file);
         region.blend = b.blend;
-        region.setVertexColor(piece == Background ? b.color : b.borderColor);
-        b.pieces.at(piece) = &region;
+        region.setVertexColor(piece == Piece::Background ? b.color : b.borderColor);
+        b.pieces.at(at(piece)) = &region;
         return region;
     };
     if (!b.bgFile.empty()) {
-        Region& bg = make(Background, b.bgFile, DrawLayer::Background);
+        Region& bg = make(Piece::Background, b.bgFile, DrawLayer::Background);
         bg.horizTile = bg.vertTile = b.tile;
         anchor(bg, FramePoint::TopLeft, b.insetLeft, -b.insetTop);
         anchor(bg, FramePoint::TopRight, -b.insetRight, -b.insetTop);
@@ -78,23 +85,23 @@ void FrameScript::setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) co
     const auto edge = [&](Piece piece, FramePoint a, float ax, float ay, FramePoint z, float zx, float zy) {
         Region& region = make(piece, b.edgeFile, DrawLayer::Border);
         region.horizTile = region.vertTile = true;
-        (piece == Left || piece == Right ? region.layout.width : region.layout.height) = e;
+        (piece == Piece::Left || piece == Piece::Right ? region.layout.width : region.layout.height) = e;
         anchor(region, a, ax, ay);
         anchor(region, z, zx, zy);
     };
-    edge(Left, FramePoint::TopLeft, 0.0f, -e, FramePoint::BottomLeft, 0.0f, e);
-    edge(Right, FramePoint::TopRight, 0.0f, -e, FramePoint::BottomRight, 0.0f, e);
-    edge(Top, FramePoint::TopLeft, e, 0.0f, FramePoint::TopRight, -e, 0.0f);
-    edge(Bottom, FramePoint::BottomLeft, e, 0.0f, FramePoint::BottomRight, -e, 0.0f);
-    constexpr std::array<std::pair<Piece, FramePoint>, 4> kCorners{{{TopLeft, FramePoint::TopLeft},
-                                                                    {TopRight, FramePoint::TopRight},
-                                                                    {BottomLeft, FramePoint::BottomLeft},
-                                                                    {BottomRight, FramePoint::BottomRight}}};
+    edge(Piece::Left, FramePoint::TopLeft, 0.0f, -e, FramePoint::BottomLeft, 0.0f, e);
+    edge(Piece::Right, FramePoint::TopRight, 0.0f, -e, FramePoint::BottomRight, 0.0f, e);
+    edge(Piece::Top, FramePoint::TopLeft, e, 0.0f, FramePoint::TopRight, -e, 0.0f);
+    edge(Piece::Bottom, FramePoint::BottomLeft, e, 0.0f, FramePoint::BottomRight, -e, 0.0f);
+    constexpr std::array<std::pair<Piece, FramePoint>, 4> kCorners{{{Piece::TopLeft, FramePoint::TopLeft},
+                                                                    {Piece::TopRight, FramePoint::TopRight},
+                                                                    {Piece::BottomLeft, FramePoint::BottomLeft},
+                                                                    {Piece::BottomRight, FramePoint::BottomRight}}};
     for (const auto& [piece, point] : kCorners) {
         Region& corner = make(piece, b.edgeFile, DrawLayer::Border);
         corner.layout.width = corner.layout.height = e;
         anchor(corner, point, 0.0f, 0.0f);
-        cutUpright(corner, piece - 1, kInsetV, 1.0f - kInsetV);
+        cutUpright(corner, piece, kInsetV, 1.0f - kInsetV);
     }
 }
 
@@ -106,7 +113,7 @@ void updateBackdropCoords(Frame& frame, float width, float height) {
     }
     const Backdrop& b = *frame.backdrop;
     const auto& pieces = b.pieces;
-    if (Region* bg = pieces[Background]; bg != nullptr && b.tile && b.tileSize > 0.0f) {
+    if (Region* bg = pieces.at(at(Piece::Background)); bg != nullptr && b.tile && b.tileSize > 0.0f) {
         const float u = width / b.tileSize, v = height / b.tileSize;
         bg->texCoord = {0.0f, 0.0f, 0.0f, v, u, 0.0f, u, v};
     }
@@ -115,14 +122,14 @@ void updateBackdropCoords(Frame& frame, float width, float height) {
     }
     const float across = ((height - (2.0f * b.edgeSize)) / b.edgeSize) - kInsetV;
     const float along = ((width - (2.0f * b.edgeSize)) / b.edgeSize) - kInsetV;
-    for (const Piece piece : {Left, Right}) {
-        if (Region* region = pieces.at(piece)) {
-            cutUpright(*region, piece - 1, kInsetV, across);
+    for (const Piece piece : {Piece::Left, Piece::Right}) {
+        if (Region* region = pieces.at(at(piece))) {
+            cutUpright(*region, piece, kInsetV, across);
         }
     }
-    for (const Piece piece : {Top, Bottom}) {
-        if (Region* region = pieces.at(piece)) {
-            cutSideways(*region, piece - 1, kInsetV, along);
+    for (const Piece piece : {Piece::Top, Piece::Bottom}) {
+        if (Region* region = pieces.at(at(piece))) {
+            cutSideways(*region, piece, kInsetV, along);
         }
     }
 }

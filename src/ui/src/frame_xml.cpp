@@ -340,7 +340,9 @@ void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& lo
         }
     }
     if (const auto* level = nonEmpty(node.attribute("frameLevel"))) {
-        if (const int parsed = std::atoi(level->c_str()); parsed >= 1) {
+        int parsed = 0;
+        std::from_chars(level->data(), level->data() + level->size(), parsed);
+        if (parsed >= 1) {
             frame.setLevel(parsed);
         } else {
             log.warning(std::format("Frame {}: Unknown frame level: {}", name, *level));

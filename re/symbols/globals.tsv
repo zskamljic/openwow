@@ -9,6 +9,7 @@ address	name	status	type	notes
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009EA27C	kAngleEpsilon	understood	float	2^-22: Math_AngleTo's near-zero test
+0x009ED23C	g_backdropDefaultEdgeSize	named	float	0.1 (normalised height): a backdrop's edge size without <EdgeSize>, 76.8 UI units
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
@@ -47,6 +48,9 @@ address	name	status	type	notes
 0x00A41C44	kLightTheta	named	float	3.926991 (5pi/4): azimuth of the world light, all keys (DayNight_UpdateLightDirection, T-0103)
 0x00A41C48	kLightPhiLow	named	float	1.9198623: light polar angle at 06:00 and 18:00 (T-0103)
 0x00A41C4C	kLightPhiHigh	named	float	2.2165682: light polar angle at 00:00 and 12:00 (T-0103)
+0x00A43F38	g_frameStrataNames	understood	struct {int id; const char* name;}[8]	BACKGROUND 1, LOW 2, MEDIUM 3, HIGH 4, DIALOG 5, FULLSCREEN 6, FULLSCREEN_DIALOG 7, TOOLTIP 8 (FUN_00814E40)
+0x00A43FC0	g_drawLayerNames	understood	struct {int id; const char* name;}[5]	BACKGROUND 0, BORDER 1, ARTWORK 2, OVERLAY 3, HIGHLIGHT 4 (FUN_00814F60)
+0x00A43FE8	g_blendModeNames	named	struct {int id; const char* name;}[5]	DISABLE, BLEND, ALPHAKEY, ADD, MOD (FUN_00814FF0)
 0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
 0x00A50878	vtable_std_bad_exception	named	void*[]	vftable for .?AVbad_exception@std@@, COL 0x00aaf084; 2 virtual functions
 0x00A58CBC	vtable_std_bad_alloc	named	void*[]	vftable for .?AVbad_alloc@std@@, COL 0x00aaf0d0; 11 virtual functions
@@ -639,6 +643,7 @@ address	name	status	type	notes
 0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00B6A188	g_glueGlowEffect	named	EffectGlow*	glue screens' EffectGlow (CGlueMgr.cpp) (T-0104)
+0x00B6AFF8	g_glueEventNames	named	const char*[]	the glue screens' event names (0x004DBC70); FRAMES_LOADED is 22
 0x00B6B80C	g_itemRegionHandlers	understood	void(*)[8]	per body region (ArmUpper..Foot) item layer handlers, set by CCharacterComponent_Initialize
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
