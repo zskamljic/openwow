@@ -30,6 +30,8 @@ def main():
             if not hex_row:
                 break
             payload += bytes.fromhex(hex_row.group(1).replace(" ", ""))
+        if not payload:
+            continue
         at = 1 + bin(payload[0]).count("1")  # packed GUID: a mask byte, then one byte per set bit
         if len(payload) < at + 26:
             continue

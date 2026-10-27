@@ -120,10 +120,14 @@ def dependents(header_rel: str, tus: list[str]) -> list[str]:
 
 
 def tidy_one(tu: str) -> str:
-    proc = subprocess.run(
-        ["clang-tidy", "-p", "build/debug", "--quiet", tu],
-        cwd=ROOT, capture_output=True, text=True, timeout=600, env=os.environ.copy(),
-    )
+    try:
+        proc = subprocess.run(
+            ["clang-tidy", "-p", "build/debug", "--quiet", tu],
+            cwd=ROOT, capture_output=True, text=True, timeout=600, env=os.environ.copy(),
+        )
+    except subprocess.TimeoutExpired:
+        sys.stderr.write(f"clang-tidy timed out after 600 s on {tu}\n")
+        return f"__process_error__ {tu}"
     if "Error while processing" in proc.stderr:
         sys.stderr.write(proc.stderr)
         return f"__process_error__ {tu}"
