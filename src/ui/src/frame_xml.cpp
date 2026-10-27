@@ -8,6 +8,8 @@
 
 #include "ow_lua.h"
 
+#include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdlib>
 #include <format>
@@ -55,6 +57,36 @@ template <typename Fn> bool withTemplate(FrameRegistry& registry, std::string_vi
 }
 
 const std::string* nonEmpty(const std::string* value) { return value != nullptr && !value->empty() ? value : nullptr; }
+
+// A number attribute; absent or empty reads as 0.
+float attributeNumber(const XmlNode& node, std::string_view key, float fallback = 0.0f) {
+    const std::string* text = node.attribute(key);
+    return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : fallback;
+}
+
+// <Color r= g= b= a=>: an absent channel is 0, an absent alpha 1.
+glm::vec4 readColor(const XmlNode& node) {
+    return {attributeNumber(node, "r"), attributeNumber(node, "g"), attributeNumber(node, "b"),
+            attributeNumber(node, "a", 1.0f)};
+}
+
+// The layer a button's, slider's or status bar's own texture goes in (checked against the
+// original's GetDrawLayer: the state textures are ARTWORK, the highlight HIGHLIGHT, the checks and
+// a slider's thumb OVERLAY); nullopt for an element that is not one.
+std::optional<DrawLayer> partLayer(std::string_view element) {
+    constexpr std::pair<std::string_view, DrawLayer> kParts[] = {
+        {"NormalTexture", DrawLayer::Artwork},          {"PushedTexture", DrawLayer::Artwork},
+        {"DisabledTexture", DrawLayer::Artwork},        {"HighlightTexture", DrawLayer::Highlight},
+        {"CheckedTexture", DrawLayer::Overlay},         {"DisabledCheckedTexture", DrawLayer::Overlay},
+        {"ThumbTexture", DrawLayer::Overlay},           {"BarTexture", DrawLayer::Artwork},
+    };
+    for (const auto& [name, layer] : kParts) {
+        if (core::iequals(name, element)) {
+            return layer;
+        }
+    }
+    return std::nullopt;
+}
 
 } // namespace
 
@@ -228,6 +260,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
                                                              : std::format("Recursively inherited node: {}", name));
     });
     loadAttributes(frame, node);
+    loadStacking(frame, node, log);
     loadLayout(frame, node, log);
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = globalText(*text);
@@ -238,10 +271,8 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             loadScripts(frame, element, log);
         } else if (element.is("Attributes")) {
             loadFrameAttributes(frame, element);
-        } else if (element.is("NormalTexture") || element.is("PushedTexture") || element.is("DisabledTexture") ||
-                   element.is("HighlightTexture") || element.is("CheckedTexture") ||
-                   element.is("DisabledCheckedTexture") || element.is("ThumbTexture") || element.is("BarTexture")) {
-            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log));
+        } else if (const auto layer = partLayer(element.name)) {
+            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
         } else if (element.is("ButtonText") || element.is("FontString")) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
         } else if (element.is("NormalFont")) {
@@ -264,6 +295,37 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
             child->layout.point(FramePoint::TopLeft) = Anchor{};
         }
+    }
+}
+
+// A frame's strata, level and flags (orig: CSimpleFrame_LoadXML 0x004932C0).
+void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& log) {
+    const std::string_view name = frame.name().empty() ? std::string_view{"<unnamed>"} : frame.name();
+    if (const auto* toplevel = nonEmpty(node.attribute("toplevel"))) {
+        frame.toplevel = xmlTrue(toplevel);
+    }
+    if (const auto* strata = nonEmpty(node.attribute("frameStrata"))) {
+        if (const auto parsed = parseFrameStrata(*strata)) {
+            frame.setStrata(*parsed);
+        } else {
+            log.warning(std::format("Frame {}: Unknown frame strata: {}", name, *strata));
+        }
+    }
+    if (const auto* level = nonEmpty(node.attribute("frameLevel"))) {
+        if (const int parsed = std::atoi(level->c_str()); parsed >= 1) {
+            frame.setLevel(parsed);
+        } else {
+            log.warning(std::format("Frame {}: Unknown frame level: {}", name, *level));
+        }
+    }
+    if (const auto* clamped = nonEmpty(node.attribute("clampedToScreen"))) {
+        frame.clampedToScreen = xmlTrue(clamped);
+    }
+    if (const XmlNode* insets = node.child("HitRectInsets")) {
+        const XmlNode* abs = insets->child("AbsInset");
+        const XmlNode& from = abs != nullptr ? *abs : *insets;
+        frame.hitRectInsets = {attributeNumber(from, "left"), attributeNumber(from, "right"),
+                               attributeNumber(from, "top"), attributeNumber(from, "bottom")};
     }
 }
 
@@ -349,7 +411,13 @@ void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_v
     if (const auto* justify = nonEmpty(node.attribute("justifyH"))) {
         spec.justifyH = *justify;
     }
+    if (const XmlNode* color = node.child("Color")) {
+        spec.color = readColor(*color);
+    }
     if (const XmlNode* shadow = node.child("Shadow")) {
+        if (const XmlNode* color = shadow->child("Color")) {
+            spec.shadowColor = readColor(*color);
+        }
         if (const XmlNode* offset = shadow->child("Offset")) {
             const Dimension xy = readDimension(*offset, log);
             spec.shadowX = xy.x;
@@ -439,11 +507,15 @@ std::string FrameXmlLoader::globalText(const std::string& text) {
 void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log) {
     for (const auto& layer : layers.children) {
         if (!layer.is("Layer")) continue;
+        DrawLayer level = DrawLayer::Artwork; // orig: 0x0048F1F0
+        if (const auto* name = nonEmpty(layer.attribute("level"))) {
+            level = parseDrawLayer(*name).value_or(level);
+        }
         for (const auto& region : layer.children) {
             if (region.is("Texture"))
-                loadRegion(frame, region, "Texture", log);
+                loadRegion(frame, region, "Texture", log, level);
             else if (region.is("FontString"))
-                loadRegion(frame, region, "FontString", log);
+                loadRegion(frame, region, "FontString", log, level);
             else
                 log.warning(std::format("Frame {}: Unknown layer element {}",
                                         frame.name().empty() ? "<unnamed>" : frame.name(), region.name));
@@ -453,10 +525,12 @@ void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& lo
 
 // A region: named like a frame ($parent), with its template's and its own attributes and layout.
 // Its look is still to come (T-0114); what scripts read (the name, the text, shown) is kept.
-Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log) {
+Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log,
+                                   DrawLayer layer) {
     const std::string* rawName = nonEmpty(node.attribute("name"));
     Region& region =
         m_registry.createRegion(type, rawName != nullptr ? resolveParentName(*rawName, &frame) : std::string{}, frame);
+    region.layer = layer;
     m_script.bind(region);
     const bool fontString = type == "FontString";
     const auto apply = [&](const XmlNode& n) {
@@ -467,6 +541,9 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
         }
         if (const auto* file = nonEmpty(n.attribute("file"))) {
             m_script.setTexture(region, *file);
+        }
+        if (!fontString) {
+            loadTextureLook(region, n, log);
         }
     };
     forEachInherited(node, [&](std::string_view name) { withTemplate(m_registry, name, apply); });
@@ -482,6 +559,48 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
     }
     placeUnanchored(region, region.font.justifyH);
     return region;
+}
+
+// A texture's look (orig: 0x00485F40): horizTile/vertTile, alphaMode, alpha, <TexCoords> (left=
+// right= top= bottom=, or a <Rect> of the four corners) and <Color>, a texture of one colour.
+void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLog& log) {
+    const std::string_view name = region.name().empty() ? std::string_view{"<unnamed>"} : region.name();
+    if (const auto* tile = nonEmpty(node.attribute("horizTile"))) {
+        region.horizTile = xmlTrue(tile);
+    }
+    if (const auto* tile = nonEmpty(node.attribute("vertTile"))) {
+        region.vertTile = xmlTrue(tile);
+    }
+    if (const auto* mode = nonEmpty(node.attribute("alphaMode"))) {
+        region.blend = parseBlendMode(*mode).value_or(region.blend);
+    }
+    if (const auto* alpha = nonEmpty(node.attribute("alpha"))) {
+        region.alpha = std::clamp(std::strtof(alpha->c_str(), nullptr), 0.0f, 1.0f);
+    }
+    if (const XmlNode* coords = node.child("TexCoords")) {
+        auto& tc = region.texCoord;
+        if (const XmlNode* rect = coords->child("Rect")) {
+            constexpr std::array<std::string_view, 8> kKeys{"ULx", "ULy", "LLx", "LLy", "URx", "URy", "LRx", "LRy"};
+            for (std::size_t i = 0; i < kKeys.size(); ++i) {
+                tc[i] = attributeNumber(*rect, kKeys[i], tc[i]);
+            }
+        } else {
+            const float left = attributeNumber(*coords, "left", 0.0f);
+            const float right = attributeNumber(*coords, "right", 1.0f);
+            const float top = attributeNumber(*coords, "top", 0.0f);
+            const float bottom = attributeNumber(*coords, "bottom", 1.0f);
+            if ((region.horizTile && (coords->attribute("left") != nullptr || coords->attribute("right") != nullptr)) ||
+                (region.vertTile && (coords->attribute("top") != nullptr || coords->attribute("bottom") != nullptr))) {
+                log.warning(std::format("Texture {}: Invalid TexCoords value ({} is on)", name,
+                                        region.horizTile ? "horizTile" : "vertTile"));
+            } else {
+                tc = {left, top, left, bottom, right, top, right, bottom};
+            }
+        }
+    }
+    if (const XmlNode* color = node.child("Color")) {
+        region.solidColor = readColor(*color);
+    }
 }
 
 // <Attributes><Attribute name= type= value=/></Attributes>: stored as SetAttribute would.

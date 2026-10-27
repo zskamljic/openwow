@@ -4,6 +4,8 @@
 // the text measurement of its font engine, which a FontString's size comes from (GxuFont; orig:
 // FUN_006C1430, FUN_006C8CC0; docs/re/ui.md "Fonts").
 
+#include <glm/vec4.hpp>
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -30,6 +32,8 @@ struct FontSpec {
     std::string justifyV = "MIDDLE";
     float shadowX = 0.0f;
     float shadowY = 0.0f;
+    glm::vec4 color{1.0f};                     // <Color>, SetTextColor
+    glm::vec4 shadowColor{0.0f, 0.0f, 0.0f, 1.0f}; // <Shadow><Color>, SetShadowColor
 };
 
 // "NORMAL", "THICK", anything else (none), case-insensitive, as outline= and SetFont's flags read it.

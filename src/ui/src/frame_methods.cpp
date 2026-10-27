@@ -46,7 +46,7 @@ const char* displayName(const ScriptObject& object) {
     return object.name().empty() ? "<unnamed>" : object.name().c_str();
 }
 
-void pushString(lua_State* L, const std::string& s) {
+void pushString(lua_State* L, std::string_view s) {
     if (s.empty())
         lua_pushnil(L);
     else
@@ -396,16 +396,96 @@ int getEffectiveScale(lua_State* L) {
 
 // --- regions -----------------------------------------------------------------------------------
 
+// Four numbers from stack index `first` (the fourth defaulting to 1) as a colour.
+glm::vec4 colorArguments(lua_State* L, int first) {
+    return {static_cast<float>(luaL_checknumber(L, first)), static_cast<float>(luaL_checknumber(L, first + 1)),
+            static_cast<float>(luaL_checknumber(L, first + 2)), static_cast<float>(luaL_optnumber(L, first + 3, 1.0))};
+}
+int pushColor(lua_State* L, const glm::vec4& color) {
+    for (int i = 0; i < 4; ++i) {
+        lua_pushnumber(L, color[i]);
+    }
+    return 4;
+}
+
+// SetTexture(path) or SetTexture(r, g, b[, a]), a texture of one colour.
 int setTexture(lua_State* L) {
     Region& region = regionSelf(L);
-    owner(L).setTexture(region, lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "");
+    if (lua_type(L, 2) == LUA_TNUMBER) {
+        region.solidColor = colorArguments(L, 2);
+        owner(L).setTexture(region, "");
+    } else {
+        region.solidColor.reset();
+        owner(L).setTexture(region, lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "");
+    }
     lua_pushboolean(L, 1);
     return 1;
 }
 int getTexture(lua_State* L) {
-    pushString(L, regionSelf(L).texture);
+    const Region& region = regionSelf(L);
+    if (region.solidColor) {
+        lua_pushstring(L, "SolidTexture");
+    } else if (region.texture.empty()) {
+        lua_pushnil(L);
+    } else {
+        pushString(L, region.texture);
+    }
     return 1;
 }
+// SetTexCoord(left, right, top, bottom) or the eight corner coordinates (ULx, ULy, LLx, LLy, URx, URy,
+// LRx, LRy), as GetTexCoord gives them back.
+int setTexCoord(lua_State* L) {
+    Region& region = regionSelf(L);
+    auto number = [L](int i) { return static_cast<float>(luaL_checknumber(L, i)); };
+    if (lua_gettop(L) >= 9) {
+        for (int i = 0; i < 8; ++i) {
+            region.texCoord.at(static_cast<std::size_t>(i)) = number(i + 2);
+        }
+    } else if (lua_gettop(L) >= 5) {
+        const float left = number(2), right = number(3), top = number(4), bottom = number(5);
+        region.texCoord = {left, top, left, bottom, right, top, right, bottom};
+    } else {
+        return lua::raise(L, std::format("Usage: {}:SetTexCoord(left, right, top, bottom) or "
+                                         "SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy)",
+                                         displayName(region)));
+    }
+    return 0;
+}
+int getTexCoord(lua_State* L) {
+    for (const float c : regionSelf(L).texCoord) {
+        lua_pushnumber(L, c);
+    }
+    return 8;
+}
+int setBlendMode(lua_State* L) {
+    Region& region = regionSelf(L);
+    const auto mode = parseBlendMode(luaL_checkstring(L, 2));
+    if (!mode) {
+        return lua::raise(L, std::format("{}:SetBlendMode(): Unknown blend mode: {}", displayName(region),
+                                         lua_tostring(L, 2)));
+    }
+    region.blend = *mode;
+    return 0;
+}
+int getBlendMode(lua_State* L) {
+    pushString(L, blendModeName(regionSelf(L).blend));
+    return 1;
+}
+// SetDrawLayer("layer"): an unknown name changes nothing.
+int setDrawLayer(lua_State* L) {
+    Region& region = regionSelf(L);
+    region.layer = parseDrawLayer(luaL_checkstring(L, 2)).value_or(region.layer);
+    return 0;
+}
+int getDrawLayer(lua_State* L) {
+    pushString(L, drawLayerName(regionSelf(L).layer));
+    return 1;
+}
+int setVertexColor(lua_State* L) {
+    regionSelf(L).vertexColor = colorArguments(L, 2);
+    return 0;
+}
+int getVertexColor(lua_State* L) { return pushColor(L, regionSelf(L).vertexColor); }
 int setRegionText(lua_State* L) {
     Region& region = regionSelf(L);
     region.text = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
@@ -554,6 +634,16 @@ int setShadowOffset(lua_State* L) {
     fontChanged(L);
     return 0;
 }
+int setTextColor(lua_State* L) {
+    fontSpecSelf(L).color = colorArguments(L, 2);
+    return 0;
+}
+int getTextColor(lua_State* L) { return pushColor(L, fontSpecSelf(L).color); }
+int setShadowColor(lua_State* L) {
+    fontSpecSelf(L).shadowColor = colorArguments(L, 2);
+    return 0;
+}
+int getShadowColor(lua_State* L) { return pushColor(L, fontSpecSelf(L).shadowColor); }
 int getShadowOffset(lua_State* L) {
     const FontSpec& spec = fontSpecSelf(L);
     lua_pushnumber(L, spec.shadowX);
@@ -587,20 +677,29 @@ int getStringHeight(lua_State* L) {
 }
 
 constexpr luaL_Reg kRegionMethods[] = {
-    {.name = "SetDrawLayer", .func = accept},
-    {.name = "GetDrawLayer", .func = returnNil},
-    {.name = "SetVertexColor", .func = accept},
+    {.name = "SetDrawLayer", .func = setDrawLayer},
+    {.name = "GetDrawLayer", .func = getDrawLayer},
+    {.name = "SetVertexColor", .func = setVertexColor},
 };
 constexpr luaL_Reg kTextureMethods[] = {
-    {"SetTexture", setTexture},   {"GetTexture", getTexture},          {"SetTexCoord", accept},
-    {"SetBlendMode", accept},     {"SetDesaturated", accept},          {"SetGradient", accept},
-    {"SetGradientAlpha", accept}, {"SetTexCoordModifiesRect", accept},
+    {.name = "SetTexture", .func = setTexture},
+    {.name = "GetTexture", .func = getTexture},
+    {.name = "SetTexCoord", .func = setTexCoord},
+    {.name = "GetTexCoord", .func = getTexCoord},
+    {.name = "SetBlendMode", .func = setBlendMode},
+    {.name = "GetBlendMode", .func = getBlendMode},
+    {.name = "GetVertexColor", .func = getVertexColor},
+    {.name = "SetDesaturated", .func = accept},
+    {.name = "SetGradient", .func = accept},
+    {.name = "SetGradientAlpha", .func = accept},
+    {.name = "SetTexCoordModifiesRect", .func = accept},
 };
 constexpr luaL_Reg kFontStringMethods[] = {
     {.name = "SetText", .func = setRegionText},
     {.name = "GetText", .func = getRegionText},
     {.name = "SetFormattedText", .func = setRegionFormattedText},
-    {.name = "SetTextColor", .func = accept},
+    {.name = "SetTextColor", .func = setTextColor},
+    {.name = "GetTextColor", .func = getTextColor},
     {.name = "SetFontObject", .func = setFontObject},
     {.name = "GetFontObject", .func = getFontObject},
     {.name = "SetFont", .func = setFont},
@@ -610,7 +709,8 @@ constexpr luaL_Reg kFontStringMethods[] = {
     {.name = "GetJustifyH", .func = getJustifyH},
     {.name = "GetJustifyV", .func = getJustifyV},
     {.name = "SetNonSpaceWrap", .func = accept},
-    {.name = "SetShadowColor", .func = accept},
+    {.name = "SetShadowColor", .func = setShadowColor},
+    {.name = "GetShadowColor", .func = getShadowColor},
     {.name = "SetShadowOffset", .func = setShadowOffset},
     {.name = "GetShadowOffset", .func = getShadowOffset},
     {.name = "SetSpacing", .func = setSpacing},
@@ -633,8 +733,10 @@ constexpr std::array kFontMethods{
     luaL_Reg{.name = "GetJustifyV", .func = getJustifyV},
     luaL_Reg{.name = "SetSpacing", .func = setSpacing},
     luaL_Reg{.name = "GetSpacing", .func = getSpacing},
-    luaL_Reg{.name = "SetTextColor", .func = accept},
-    luaL_Reg{.name = "SetShadowColor", .func = accept},
+    luaL_Reg{.name = "SetTextColor", .func = setTextColor},
+    luaL_Reg{.name = "GetTextColor", .func = getTextColor},
+    luaL_Reg{.name = "SetShadowColor", .func = setShadowColor},
+    luaL_Reg{.name = "GetShadowColor", .func = getShadowColor},
     luaL_Reg{.name = "SetShadowOffset", .func = setShadowOffset},
     luaL_Reg{.name = "GetShadowOffset", .func = getShadowOffset},
     luaL_Reg{.name = "IsForbidden", .func = returnFalse},
@@ -778,6 +880,71 @@ int getRegions(lua_State* L) {
     for (Region* region : regions) script.push(*region);
     return static_cast<int>(regions.size());
 }
+// SetFrameStrata("strata") (orig: 0x0049E880): the frame and its children.
+int setFrameStrata(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, std::format("Usage: {}:SetFrameStrata(level)", displayName(frame)));
+    }
+    const auto strata = parseFrameStrata(lua_tostring(L, 2));
+    if (!strata) {
+        return lua::raise(
+            L, std::format("{}:SetFrameStrata(): Unknown frame strata: {}", displayName(frame), lua_tostring(L, 2)));
+    }
+    frame.setStrata(*strata);
+    return 0;
+}
+int getFrameStrata(lua_State* L) {
+    pushString(L, frameStrataName(frameSelf(L).strata));
+    return 1;
+}
+// SetFrameLevel(level) (orig: 0x0049E9D0).
+int setFrameLevel(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, std::format("Usage: {}:SetFrameLevel(level)", displayName(frame)));
+    }
+    const int level = static_cast<int>(lua_tonumber(L, 2));
+    if (level < 0) {
+        return lua::raise(
+            L, std::format("{}:SetFrameLevel(): Passed negative frame level: {}", displayName(frame), level));
+    }
+    frame.setLevel(level);
+    return 0;
+}
+int getFrameLevel(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).level);
+    return 1;
+}
+int setToplevel(lua_State* L) {
+    frameSelf(L).toplevel = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int isToplevel(lua_State* L) {
+    lua_pushboolean(L, frameSelf(L).toplevel ? 1 : 0);
+    return 1;
+}
+int setClampedToScreen(lua_State* L) {
+    frameSelf(L).clampedToScreen = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int isClampedToScreen(lua_State* L) {
+    lua_pushboolean(L, frameSelf(L).clampedToScreen ? 1 : 0);
+    return 1;
+}
+int setHitRectInsets(lua_State* L) {
+    auto& insets = frameSelf(L).hitRectInsets;
+    for (int i = 0; i < 4; ++i) {
+        insets.at(static_cast<std::size_t>(i)) = static_cast<float>(luaL_checknumber(L, i + 2));
+    }
+    return 0;
+}
+int getHitRectInsets(lua_State* L) {
+    for (const float inset : frameSelf(L).hitRectInsets) {
+        lua_pushnumber(L, inset);
+    }
+    return 4;
+}
 int getNumChildren(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(frameSelf(L).children().size()));
     return 1;
@@ -821,14 +988,14 @@ constexpr luaL_Reg kFrameMethods[] = {
     {.name = "IsMouseOver", .func = returnFalse},
     {.name = "GetScale", .func = getScale},
     {.name = "GetEffectiveScale", .func = getEffectiveScale},
-    {.name = "GetFrameLevel", .func = returnZero},
-    {.name = "GetFrameStrata", .func = returnNil},
+    {.name = "GetFrameLevel", .func = getFrameLevel},
+    {.name = "GetFrameStrata", .func = getFrameStrata},
     {.name = "IsMouseEnabled", .func = returnFalse},
     {.name = "IsKeyboardEnabled", .func = returnFalse},
     {.name = "IsUserPlaced", .func = returnFalse},
     // Input, stacking and backdrop: accepted until there is input routing and drawing (T-0114).
-    {.name = "SetFrameLevel", .func = accept},
-    {.name = "SetFrameStrata", .func = accept},
+    {.name = "SetFrameLevel", .func = setFrameLevel},
+    {.name = "SetFrameStrata", .func = setFrameStrata},
     {.name = "SetScale", .func = setScale},
     {.name = "EnableMouse", .func = accept},
     {.name = "EnableKeyboard", .func = accept},
@@ -839,11 +1006,14 @@ constexpr luaL_Reg kFrameMethods[] = {
     {.name = "SetMovable", .func = accept},
     {.name = "SetResizable", .func = accept},
     {.name = "RegisterForDrag", .func = accept},
-    {.name = "SetToplevel", .func = accept},
+    {.name = "SetToplevel", .func = setToplevel},
+    {.name = "IsToplevel", .func = isToplevel},
     {.name = "Raise", .func = accept},
     {.name = "Lower", .func = accept},
-    {.name = "SetClampedToScreen", .func = accept},
-    {.name = "SetHitRectInsets", .func = accept},
+    {.name = "SetClampedToScreen", .func = setClampedToScreen},
+    {.name = "IsClampedToScreen", .func = isClampedToScreen},
+    {.name = "SetHitRectInsets", .func = setHitRectInsets},
+    {.name = "GetHitRectInsets", .func = getHitRectInsets},
     {.name = "StartMoving", .func = accept},
     {.name = "StopMovingOrSizing", .func = accept},
     {.name = "SetUserPlaced", .func = accept},

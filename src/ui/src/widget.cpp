@@ -3,8 +3,47 @@
 #include "ow/ui/widget.hpp"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 namespace ow::ui {
+
+namespace {
+
+constexpr std::array<std::string_view, 9> kStrataNames{"WORLD",  "BACKGROUND", "LOW",
+                                                       "MEDIUM", "HIGH",       "DIALOG",
+                                                       "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"};
+constexpr std::array<std::string_view, kDrawLayerCount> kLayerNames{"BACKGROUND", "BORDER", "ARTWORK", "OVERLAY",
+                                                                    "HIGHLIGHT"};
+constexpr std::array<std::string_view, 5> kBlendNames{"DISABLE", "BLEND", "ALPHAKEY", "ADD", "MOD"};
+
+template <typename E, std::size_t N>
+std::optional<E> parseName(const std::array<std::string_view, N>& names, std::string_view name, std::size_t first = 0) {
+    for (std::size_t i = first; i < N; ++i) {
+        if (core::iequals(names[i], name)) {
+            return static_cast<E>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+// A frame's place under a new parent (orig: SetParent 0x004911B0): its strata, and a level one above.
+void inheritStacking(Frame& frame, const Frame* parent) {
+    frame.setStrata(parent != nullptr ? parent->strata : FrameStrata::Medium);
+    frame.setLevel(parent != nullptr ? parent->level + 1 : 0);
+}
+
+} // namespace
+
+// WORLD is not in the client's table (FUN_00814E40), so it cannot be set by name.
+std::optional<FrameStrata> parseFrameStrata(std::string_view name) {
+    return parseName<FrameStrata>(kStrataNames, name, 1);
+}
+std::string_view frameStrataName(FrameStrata strata) { return kStrataNames.at(std::to_underlying(strata)); }
+std::optional<DrawLayer> parseDrawLayer(std::string_view name) { return parseName<DrawLayer>(kLayerNames, name); }
+std::string_view drawLayerName(DrawLayer layer) { return kLayerNames.at(std::to_underlying(layer)); }
+std::optional<BlendMode> parseBlendMode(std::string_view name) { return parseName<BlendMode>(kBlendNames, name); }
+std::string_view blendModeName(BlendMode mode) { return kBlendNames.at(std::to_underlying(mode)); }
 
 FrameRegistry::FrameRegistry(std::span<const std::string_view> extraTypes) {
     m_types.assign(std::begin(kBaseFrameTypes), std::end(kBaseFrameTypes));
@@ -19,6 +58,7 @@ std::string_view FrameRegistry::frameType(std::string_view type) const {
 Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame* parent) {
     auto& frame = *m_frames.emplace_back(std::make_unique<Frame>(std::string(type), std::move(name), parent));
     if (parent != nullptr) parent->addChild(frame);
+    inheritStacking(frame, parent);
     if (!frame.name().empty()) m_named[frame.name()] = &frame;
     return frame;
 }
@@ -48,7 +88,35 @@ bool Frame::reparent(Frame* parent) {
     if (this->parent() != nullptr) this->parent()->removeChild(*this);
     setParent(parent);
     if (parent != nullptr) parent->addChild(*this);
+    inheritStacking(*this, parent);
     return true;
+}
+
+void Frame::setStrata(FrameStrata to) {
+    if (to == strata) {
+        return;
+    }
+    strata = to;
+    for (Frame* child : m_children) {
+        child->setStrata(to);
+    }
+}
+
+void Frame::setLevel(int to, bool children) {
+    to = std::max(to, 0);
+    if (to == level) {
+        return;
+    }
+    const int delta = std::min(to - level, 128);
+    level += delta;
+    if (!children) {
+        return;
+    }
+    for (Frame* child : m_children) {
+        if (child->strata == strata) {
+            child->setLevel(child->level + delta);
+        }
+    }
 }
 
 bool Frame::visible() const noexcept {

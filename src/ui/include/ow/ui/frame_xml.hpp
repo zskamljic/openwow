@@ -48,13 +48,16 @@ private:
     void loadXml(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadChildren(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadAttributes(ScriptObject& object, const XmlNode& node);
+    static void loadStacking(Frame& frame, const XmlNode& node, LoadLog& log);
+    static void loadTextureLook(Region& region, const XmlNode& node, LoadLog& log);
     /// <Size>, <Anchors> and setAllPoints (orig: CLayoutFrame::LoadXML @ 0x0048B2D0).
     void loadLayout(ScriptObject& object, const XmlNode& node, LoadLog& log);
     void loadAnchor(ScriptObject& object, const XmlNode& anchor, LoadLog& log);
     /// The object a relativeTo= names ("$parent..." first resolved against the object's parent).
     [[nodiscard]] ScriptObject* findRelative(const ScriptObject& object, const std::string& name) const;
     void loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log);
-    Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log);
+    Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log,
+                       DrawLayer layer = DrawLayer::Artwork);
     /// A <Font> object's or a FontString's font: `inherits` (font objects), font= with its
     /// <FontHeight>, outline=, monochrome=, spacing=, justifyH/V= and <Shadow> (orig: 0x00497070).
     void loadFont(FontSpec& spec, const XmlNode& node, std::string_view name, LoadLog& log);

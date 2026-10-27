@@ -37,6 +37,7 @@ printf '%s\n' "$code" >> "$tmp"
 cat >> "$tmp" <<'OWLUA_EPILOGUE'
 end)
 if not __owok then __owsend("ERROR: " .. tostring(__owerr)) end
+__owsend("OWEND")
 OWLUA_EPILOGUE
 # Clear the previous result *here*, before the command is queued: the hook also deletes it when
 # it picks the command up, but the poll below would otherwise happily print the last run's
@@ -55,9 +56,13 @@ if ((quiet)); then exit 0; fi
 # client only shows Lua errors as an on-screen dialog (docs/re/hook.md).
 result=$RUN/ow-result.txt
 for _ in $(seq 1 150); do
-  if [[ -s $result ]]; then
-    cat "$result"
-    exit 0
+  # The hook appends one line per OwPrint; the snippet's last line is OWEND, so a long output is
+  # read only once it is all there.
+  if [[ -s $result ]] && grep -qx OWEND "$result"; then
+    grep -vx OWEND "$result"
+    grep -qvx OWEND "$result" && exit 0
+    echo "orig-lua: the snippet produced no OwPrint output" >&2
+    exit 1
   fi
   sleep 0.1
 done

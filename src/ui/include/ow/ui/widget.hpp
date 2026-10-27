@@ -1,16 +1,21 @@
 #pragma once
 /// @file widget.hpp
 /// The frame tree and the registries the XML loader fills: frame types, virtual templates, named
-/// frames, plus the script side every frame and region carries (FrameScript, T-0113). No layout or
-/// rendering yet (T-0114).
+/// frames, plus the script side every frame and region carries (FrameScript, T-0113), their layout
+/// (T-0114) and what drawing them needs: strata, levels, layers, texture coordinates and colours (T-0218).
 
 #include "ow/core/strings.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/layout.hpp"
 #include "ow/ui/xml.hpp"
 
+#include <glm/vec4.hpp>
+
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -31,6 +36,34 @@ inline constexpr std::string_view kGameFrameTypes[] = {"WorldFrame",  "GameToolt
                                                        "PlayerModel", "DressUpModel", "TabardModel", "QuestPOIFrame"};
 
 class Frame;
+
+/// The strata frames draw in, bottom first (orig: the table at 0x00A43F38; WORLD is the game's world
+/// frame and cannot be set by name).
+enum class FrameStrata : std::uint8_t {
+    World,
+    Background,
+    Low,
+    Medium,
+    High,
+    Dialog,
+    Fullscreen,
+    FullscreenDialog,
+    Tooltip
+};
+/// "BACKGROUND" ... "TOOLTIP", case-insensitive (orig: FUN_00814E40); nullopt for anything else.
+[[nodiscard]] std::optional<FrameStrata> parseFrameStrata(std::string_view name);
+[[nodiscard]] std::string_view frameStrataName(FrameStrata strata);
+
+/// A frame's layers for its regions, bottom first (orig: the table at 0x00A43FC0).
+enum class DrawLayer : std::uint8_t { Background, Border, Artwork, Overlay, Highlight };
+inline constexpr std::size_t kDrawLayerCount = 5;
+[[nodiscard]] std::optional<DrawLayer> parseDrawLayer(std::string_view name);
+[[nodiscard]] std::string_view drawLayerName(DrawLayer layer);
+
+/// How a texture is blended (alphaMode=, SetBlendMode).
+enum class BlendMode : std::uint8_t { Disable, Blend, AlphaKey, Add, Mod };
+[[nodiscard]] std::optional<BlendMode> parseBlendMode(std::string_view name);
+[[nodiscard]] std::string_view blendModeName(BlendMode mode);
 
 /// What Lua sees: a frame or a region (Texture, FontString). The client's CScriptObject: its Lua table
 /// holds a pointer back to it at [0] and is created on first use (orig: 0x00819880).
@@ -64,7 +97,6 @@ private:
 };
 
 /// A Texture or FontString in a frame's <Layers> (or a button's NormalTexture, ButtonText, ...).
-/// What scripts see and its layout; drawing it is still to come (T-0114).
 class Region : public ScriptObject {
 public:
     using ScriptObject::ScriptObject;
@@ -72,6 +104,16 @@ public:
     std::string texture;    ///< Texture:SetTexture (a path), or empty
     FontSpec font;          ///< FontString: its font (from the font object it inherits, then its own XML)
     std::string fontObject; ///< FontString: the font object it was set up from (GetFontObject), or empty
+    DrawLayer layer = DrawLayer::Artwork; ///< <Layer level=>, SetDrawLayer
+    /// Texture coordinates of the corners, as GetTexCoord answers them: upper left, lower left,
+    /// upper right, lower right, each (u, v).
+    std::array<float, 8> texCoord{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f};
+    glm::vec4 vertexColor{1.0f}; ///< SetVertexColor
+    BlendMode blend = BlendMode::Blend;
+    /// A texture of one colour (a <Texture>'s <Color>, SetTexture(r, g, b, a)): GetTexture says "SolidTexture".
+    std::optional<glm::vec4> solidColor;
+    bool horizTile = false;
+    bool vertTile = false;
 };
 
 /// A <Font> object (CSimpleFont): a named font that FontStrings inherit or SetFontObject.
@@ -118,6 +160,20 @@ public:
     /// A button's <NormalFont style=> (or SetNormalFontObject): the font object its ButtonText uses.
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
     std::string normalFont;
+
+    // NOLINTBEGIN(*-non-private-member-variables-in-classes) loader and script state, like parts
+    FrameStrata strata = FrameStrata::Medium; ///< change it with setStrata, which its children follow
+    int level = 0;                            ///< change it with setLevel, likewise
+    bool toplevel = false;                    ///< raised over its strata when clicked
+    bool clampedToScreen = false;
+    std::array<float, 4> hitRectInsets{}; ///< left, right, top, bottom
+    // NOLINTEND(*-non-private-member-variables-in-classes)
+
+    /// SetFrameStrata: this frame and every child (orig: 0x00491020).
+    void setStrata(FrameStrata to);
+    /// SetFrameLevel (orig: 0x004910A0): below 0 is 0 and a rise is at most 128 at a time; with
+    /// `children`, the children in the same strata move by as much, and theirs in turn.
+    void setLevel(int to, bool children = true);
 
 private:
     std::vector<Frame*> m_children;
