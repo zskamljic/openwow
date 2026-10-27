@@ -90,6 +90,7 @@ struct SpellInfo {
     std::uint32_t interruptFlags = 0, auraInterruptFlags = 0, channelInterruptFlags = 0;
     std::array<std::uint32_t, 3> effect{}, implicitTargetA{};
     std::array<std::uint32_t, 3> implicitTargetB{}, auraName{}; // EffectImplicitTargetB, EffectApplyAuraName
+    std::array<std::uint32_t, 3> triggerSpell{};                // EffectTriggerSpell: the spell a LEARN_SPELL teaches
     // What it needs carried or worn (0x008091D0, 0x008093D0; spell_rules.hpp checkItems).
     std::array<std::uint32_t, 2> totems{};                    // item ids that must be carried (not used up)
     std::array<std::uint32_t, 8> reagents{}, reagentCounts{}; // item ids and how many of each are used up
@@ -111,13 +112,19 @@ public:
     // The client's text for a GlobalStrings key ("SPELL_FAILED_OUT_OF_RANGE"); the key itself when
     // the file does not have it.
     std::string text(std::string_view key) const;
+    // `text` with its first "%s" filled in, as the client's global strings take their one argument.
+    static std::string withArgument(std::string text, std::string_view argument);
     // The message the client shows for a refused cast (a SpellCastResult).
     std::string castError(std::uint8_t result) const;
+    // The rank after `spellId` for a character of `race` and `cls`: its SkillLineAbility row's SupercededBySpell
+    // (orig: 0x0071A670 -> 0x00812410, rows by spell and the race/class masks); 0 for none.
+    std::uint32_t nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const;
 
 private:
     const db::Database& m_db;
     std::unordered_map<std::string, std::string> m_strings;
     mutable std::unordered_map<std::uint32_t, std::optional<SpellInfo>> m_spells;
+    mutable std::unordered_multimap<std::uint32_t, std::uint32_t> m_abilities; // spell -> SkillLineAbility row index
 };
 
 // GlobalStrings.lua is a list of `KEY = "text";` lines; this reads them without a Lua VM (the client

@@ -217,11 +217,7 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
 // reagent says the client's own generic text, as it does while the name is not cached.
 std::string SpellBar::itemRefusal(const ItemRefusal& r) const {
     namespace cr = net::cast_result;
-    const auto withName = [&](std::string_view name) {
-        std::string text = m_book.castError(r.result);
-        if (const auto at = text.find("%s"); at != std::string::npos) text.replace(at, 2, name);
-        return text;
-    };
+    const auto withName = [&](std::string_view name) { return Spellbook::withArgument(m_book.castError(r.result), name); };
     if (r.result == cr::Reagents) return m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC");
     if (r.result != cr::EquippedItemClass && r.result != cr::EquippedItemClassMainHand &&
         r.result != cr::EquippedItemClassOffHand)
@@ -347,6 +343,20 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     }
     if (to && !to->self)
         if (const auto r = checkRange(*info, me, *to)) return error(refusal(*r, *info), now);
+    // The client's power check, then its effects: a spell that teaches one we know says so and casts nothing.
+    if (hasPower(*info, me)) {
+        const auto* self = session.objects().find(session.playerGuid());
+        const auto race = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 0) : std::uint8_t{0};
+        const auto cls = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
+        const auto known = alreadyKnown(
+            *info, [&](std::uint32_t id) { return session.spells().knows(id); },
+            [&](std::uint32_t id) { return m_book.nextRank(id, race, cls); });
+        if (known) {
+            const auto* taught = m_book.find(*known);
+            return error(Spellbook::withArgument(m_book.text("ERR_SPELL_ALREADY_KNOWN_S"), taught ? taught->name : ""),
+                         now);
+        }
+    }
     if (const auto r = checkCast(*info, me)) return error(refusal(*r, *info), now);
     {
         const auto items = carriedItems(session.objects(), session.playerGuid(), m_items);

@@ -356,6 +356,32 @@ std::pair<std::int32_t, float> schoolCostScale(const SpellInfo& spell, const Uni
 
 } // namespace
 
+std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
+                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank) {
+    constexpr std::uint32_t kEffectLearnSpell = 36;
+    constexpr int kMaxRanks = 32; // a rank chain longer than any in the data: a loop in it stops here
+    for (std::size_t e = 0; e < spell.effect.size(); ++e) {
+        const std::uint32_t taught = spell.triggerSpell.at(e);
+        if (spell.effect.at(e) != kEffectLearnSpell || taught == 0) {
+            continue;
+        }
+        if (knows(taught)) {
+            return taught;
+        }
+        std::uint32_t rank = taught;
+        for (int i = 0; i < kMaxRanks; ++i) {
+            rank = nextRank(rank);
+            if (rank == 0) {
+                break;
+            }
+            if (knows(rank)) {
+                return taught;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 bool hasRunes(const SpellInfo& spell, const UnitState& caster) {
     if (caster.runes == nullptr) {
         return true;

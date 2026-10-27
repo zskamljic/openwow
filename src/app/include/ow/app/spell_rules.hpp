@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -116,6 +117,12 @@ std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster);
 // percentage (UNIT_FIELD_POWER_COST_MODIFIER and _MULTIPLIER of its school, then op 14) when that is above 100, 0%
 // being free; each type's shortfall must be made up by ready death runes. True without a rune state.
 bool hasRunes(const SpellInfo& spell, const UnitState& caster);
+// A spell that teaches a spell we already know - or a rank above it, walking the ranks with `nextRank` - gives the
+// client's ERR_SPELL_ALREADY_KNOWN_S with the taught spell, and nothing is cast (orig: 0x00739650's
+// SPELL_EFFECT_LEARN_SPELL branch over 0x007260E0 and 0x00726160). Returns that spell. A taught spell an item names
+// (EffectTriggerSpell 0) and the pet's version (ERR_PET_SPELL_ALREADY_KNOWN_S) are not done.
+std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
+                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank);
 // orig: 0x008017E0.
 bool hasPower(const SpellInfo& spell, const UnitState& caster);
 // The GameError the client shows for a cast it has no power for ("ERR_OUT_OF_MANA").

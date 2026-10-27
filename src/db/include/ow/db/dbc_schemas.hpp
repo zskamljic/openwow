@@ -1761,6 +1761,12 @@ struct SkillLineAbility {
     static constexpr std::uint32_t kRecordSize = 56;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSpell = 8;
+    static constexpr std::uint32_t kRaceMask = 12; // 0: every race
+    static constexpr std::uint32_t kClassMask = 16;
+    static constexpr std::uint32_t kExcludeRace = 20;
+    static constexpr std::uint32_t kExcludeClass = 24;
+    static constexpr std::uint32_t kSupercededBySpell = 32; // the next rank (0x0071A670 reads +0x20)
 };
 
 /// SkillLineCategory.dbc — 8 records, 19 fields, 76 bytes/record.

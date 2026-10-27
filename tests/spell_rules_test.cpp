@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <set>
 #include <cstdint>
 
 using namespace ow::app;
@@ -418,4 +419,33 @@ TEST_CASE("spell rules: a second pet, and a spell at a pet we do not have") {
     CHECK(checkCast(mend, u) == cr::NoPet);
     u.power[0] = 0; // the power comes first
     CHECK(checkCast(mend, u) == cr::NoPower);
+}
+
+// orig: Spell_C_CheckCast @ 0x00739650, its SPELL_EFFECT_LEARN_SPELL branch (T-0256).
+TEST_CASE("spell rules: a spell that teaches one we know, or a rank above it") {
+    auto tome = bolt(); // a tome or a trainer's teaching spell: effect 36 with the spell it teaches
+    tome.effect = {36, 0, 0};
+    tome.triggerSpell = {284, 0, 0};
+    std::set<std::uint32_t> known;
+    const auto knows = [&](std::uint32_t id) { return known.contains(id); };
+    const auto next = [](std::uint32_t id) -> std::uint32_t {
+        switch (id) {
+        case 284: return 285;
+        case 285: return 1608;
+        default: return 0;
+        }
+    };
+    CHECK_FALSE(alreadyKnown(tome, knows, next));
+    known.insert(284);
+    CHECK(alreadyKnown(tome, knows, next) == 284);
+    known = {1608}; // two ranks above
+    CHECK(alreadyKnown(tome, knows, next) == 284);
+    known = {78}; // a rank below does not count
+    CHECK_FALSE(alreadyKnown(tome, knows, next));
+    tome.triggerSpell = {0, 0, 0}; // an item names the spell: not done
+    known = {284};
+    CHECK_FALSE(alreadyKnown(tome, knows, next));
+    const auto loop = [](std::uint32_t id) { return id; }; // a chain that loops ends
+    tome.triggerSpell = {500, 0, 0};
+    CHECK_FALSE(alreadyKnown(tome, knows, loop));
 }

@@ -107,3 +107,19 @@ TEST_CASE("spellbook: parseGlobalStrings reads the shipped file as Lua does" * d
     CHECK(mismatches == 0);
     CHECK(ours.size() == strings);
 }
+
+// orig: 0x0071A670 -> 0x00812410: SkillLineAbility's SupercededBySpell, for the rows our race and class may use.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    ow::db::Database db(fs);
+    const Spellbook book(db, fs);
+    constexpr std::uint8_t kHuman = 1, kWarrior = 1, kMage = 8;
+    CHECK(book.nextRank(78, kHuman, kWarrior) == 284); // Heroic Strike 1 -> 2 -> 3
+    CHECK(book.nextRank(284, kHuman, kWarrior) == 285);
+    CHECK(book.nextRank(78, kHuman, kMage) == 0); // a warrior's row only
+    CHECK(book.nextRank(133, kHuman, kMage) == 0); // Fireball's rows name no next rank
+    CHECK(Spellbook::withArgument("You already know %s.", "Fireball") == "You already know Fireball.");
+    CHECK(Spellbook::withArgument("No argument", "x") == "No argument");
+}

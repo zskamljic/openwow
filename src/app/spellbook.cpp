@@ -159,6 +159,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         info.implicitTargetA[e] = row->getUInt32(S::kEffectImplicitTargetA0 + e * 4);
         info.implicitTargetB[e] = row->getUInt32(S::kEffectImplicitTargetB0 + e * 4);
         info.auraName[e] = row->getUInt32(S::kEffectApplyAuraName0 + e * 4);
+        info.triggerSpell[e] = row->getUInt32(S::kEffectTriggerSpell0 + e * 4);
     }
     // The first effect that names a unit target decides; the others are what it does to it.
     for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e)
@@ -191,6 +192,41 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
 std::string Spellbook::text(std::string_view key) const {
     const auto it = m_strings.find(std::string(key));
     return it == m_strings.end() ? std::string(key) : it->second;
+}
+
+std::string Spellbook::withArgument(std::string text, std::string_view argument) {
+    if (const auto at = text.find("%s"); at != std::string::npos) {
+        text.replace(at, 2, argument);
+    }
+    return text;
+}
+
+std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
+    using A = schema::SkillLineAbility;
+    const auto abilities = m_db.table<A>();
+    if (!abilities) {
+        return 0;
+    }
+    if (m_abilities.empty()) {
+        std::uint32_t index = 0;
+        for (const auto row : abilities->get()) {
+            m_abilities.emplace(row.getUInt32(A::kSpell), index++);
+        }
+    }
+    const std::uint32_t raceBit = race != 0 ? 1u << (race - 1) : 0;
+    const std::uint32_t classBit = cls != 0 ? 1u << (cls - 1) : 0;
+    const auto matches = [](std::uint32_t mask, std::uint32_t exclude, std::uint32_t bit) {
+        return (mask == 0 || (mask & bit) != 0) && (exclude & bit) == 0;
+    };
+    const auto [first, last] = m_abilities.equal_range(spellId);
+    for (auto it = first; it != last; ++it) {
+        const auto row = abilities->get().file()->record(it->second);
+        if (matches(row.getUInt32(A::kRaceMask), row.getUInt32(A::kExcludeRace), raceBit) &&
+            matches(row.getUInt32(A::kClassMask), row.getUInt32(A::kExcludeClass), classBit)) {
+            return row.getUInt32(A::kSupercededBySpell);
+        }
+    }
+    return 0;
 }
 
 std::string Spellbook::castError(std::uint8_t result) const {
