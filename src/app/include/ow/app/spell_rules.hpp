@@ -26,6 +26,7 @@
 
 namespace ow::client {
 struct SpellModifiers;
+class RuneState;
 }
 namespace ow::object {
 class Object;
@@ -59,6 +60,7 @@ struct UnitState {
     std::array<float, 7> costMultiplier{};      // UNIT_FIELD_POWER_COST_MULTIPLIER, by school
     float modCastSpeed = 1.0f;                  // UNIT_MOD_CAST_SPEED: haste scales cast times by it
     std::uint64_t charm = 0, summon = 0;        // UNIT_FIELD_CHARM, UNIT_FIELD_SUMMON: the pet we control
+    const client::RuneState* runes = nullptr;   // ours, a death knight's (the caster's only)
     glm::vec3 position{};
     bool moving = false;
     // Moving forward, strafing or falling (movement flags 0x100D) faster than twice the walk speed: what
@@ -110,6 +112,10 @@ std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster);
 std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster);
 std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster);
 std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster);
+// Whether `caster`'s ready runes pay for `spell`'s SpellRuneCost (orig: 0x005EE5B0): the counts scaled by the cost
+// percentage (UNIT_FIELD_POWER_COST_MODIFIER and _MULTIPLIER of its school, then op 14) when that is above 100, 0%
+// being free; each type's shortfall must be made up by ready death runes. True without a rune state.
+bool hasRunes(const SpellInfo& spell, const UnitState& caster);
 // orig: 0x008017E0.
 bool hasPower(const SpellInfo& spell, const UnitState& caster);
 // The GameError the client shows for a cast it has no power for ("ERR_OUT_OF_MANA").

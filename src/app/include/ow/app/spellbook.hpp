@@ -83,6 +83,7 @@ struct SpellInfo {
     std::int32_t powerType = 0; // 0 mana, 1 rage, 2 focus, 3 energy, 5 runes, 6 runic power, -2 health
     std::uint32_t manaCost = 0, manaCostPerLevel = 0, manaCostPct = 0;
     std::uint32_t baseLevel = 0;
+    std::array<std::uint32_t, 3> runeCost{}; // SpellRuneCost: blood, unholy, frost runes (power type 5)
     float minRange = 0.0f, minRangeFriendly = 0.0f; // yards
     std::uint32_t rangeFlags = 0;                   // SpellRange.dbc: 1 melee, 2 ranged
     std::uint32_t preventionType = 0;               // 1: silence stops it, 2: pacify does

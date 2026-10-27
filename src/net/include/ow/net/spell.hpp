@@ -64,6 +64,16 @@ inline constexpr std::uint32_t Immunity = 0x04000000;      // u32 school, u32 me
 
 // The common part of SMSG_SPELL_START and SMSG_SPELL_GO (orig: FUN_0080FEE0, which reads it and
 // then hands the rest to FUN_00806700 for a start, FUN_0080E1B0 for a go).
+// A death knight's six runes, as the cast packets and the rune packets carry them (docs/re/spell-rules.md "Runes").
+inline constexpr std::size_t kRunes = 6;
+// cast_flag::RuneList (orig: 0x00806700's loop): which runes were ready before and after the cast, and for each one it
+// spent (ready before, not after), how far it has regenerated already, in 255ths, by rune index.
+struct RuneList {
+    std::uint8_t before = 0;
+    std::uint8_t after = 0;
+    std::array<std::uint8_t, kRunes> regenerated{};
+};
+
 struct SpellCast {
     std::uint64_t casterItem = 0; // the item the spell came from, or the caster again
     std::uint64_t caster = 0;
@@ -72,7 +82,8 @@ struct SpellCast {
     std::uint32_t castFlags = 0;
     std::uint32_t castTime = 0; // START: the cast time in ms; GO: the server's clock
     SpellTargets targets;
-    std::uint32_t power = 0; // cast_flag::PowerLeft
+    std::uint32_t power = 0;       // cast_flag::PowerLeft
+    std::optional<RuneList> runes; // cast_flag::RuneList
     // GO only: who it hit and who it missed (the guids are full u64s here, not packed).
     struct Miss {
         std::uint64_t guid = 0;
@@ -84,6 +95,28 @@ struct SpellCast {
 };
 [[nodiscard]] std::expected<SpellCast, std::string> parseSpellStart(std::span<const std::uint8_t> payload);
 [[nodiscard]] std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t> payload);
+
+// SMSG_RESYNC_RUNES (orig: 0x005EE440): u32 count, then per rune its type (0 blood, 1 unholy, 2 frost, 3 death) and
+// how far it has regenerated, in 255ths.
+struct RuneResync {
+    struct Rune {
+        std::uint8_t type = 0;
+        std::uint8_t regenerated = 0;
+    };
+    std::vector<Rune> runes;
+};
+[[nodiscard]] std::expected<RuneResync, std::string> parseResyncRunes(std::span<const std::uint8_t> payload);
+// SMSG_CONVERT_RUNE (orig: the shared handler 0x006E2E90 -> 0x005EE020): u8 rune index, u8 its new type.
+struct RuneConversion {
+    std::uint8_t index = 0;
+    std::uint8_t type = 0;
+};
+[[nodiscard]] std::expected<RuneConversion, std::string> parseConvertRune(std::span<const std::uint8_t> payload);
+// SMSG_ADD_RUNE_POWER (orig: 0x005EE520): u32 mask of the runes that are fully regenerated now.
+struct RunePower {
+    std::uint32_t mask = 0;
+};
+[[nodiscard]] std::expected<RunePower, std::string> parseAddRunePower(std::span<const std::uint8_t> payload);
 
 // SMSG_CAST_FAILED: our own cast was refused before it began (orig: FUN_00809AF0). `result` is a
 // SpellCastResult; the two optional values follow for some results (the client reads each only

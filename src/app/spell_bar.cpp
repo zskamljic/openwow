@@ -263,6 +263,7 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
     const UnitState mods = modifierCaster(session);
     u.family = mods.family;
     u.modifiers = mods.modifiers;
+    u.runes = &session.spells().runes();
     if (const auto row = u.form != 0 && m_forms ? m_forms->find(u.form) : std::nullopt)
         u.formFlags = row->getUInt32(db::schema::SpellShapeshiftForm::kFlags);
     m_selfAuras.clear();

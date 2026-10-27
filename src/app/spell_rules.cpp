@@ -337,6 +337,50 @@ std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster) {
     return nonNegative(modifiedValue(spell, caster, kSpellModGlobalCooldown, static_cast<std::int32_t>(spell.gcd)));
 }
 
+namespace {
+
+// The smallest cost modifier and multiplier among the spell's schools (0x005EE050, 0x005EE0B0); the multiplier as
+// the client applies it, 1 + the field.
+std::pair<std::int32_t, float> schoolCostScale(const SpellInfo& spell, const UnitState& caster) {
+    std::optional<std::int32_t> modifier;
+    std::optional<float> multiplier;
+    for (std::size_t s = 0; s < caster.costModifier.size(); ++s) {
+        if ((spell.schoolMask & (1u << s)) == 0) {
+            continue;
+        }
+        modifier = std::min(modifier.value_or(caster.costModifier.at(s)), caster.costModifier.at(s));
+        multiplier = std::min(multiplier.value_or(caster.costMultiplier.at(s)), caster.costMultiplier.at(s));
+    }
+    return {modifier.value_or(0), multiplier.value_or(0.0f) + 1.0f};
+}
+
+} // namespace
+
+bool hasRunes(const SpellInfo& spell, const UnitState& caster) {
+    if (caster.runes == nullptr) {
+        return true;
+    }
+    const auto [modifier, multiplier] = schoolCostScale(spell, caster);
+    // ROUND: the x87's default, to nearest even
+    auto pct = static_cast<std::int32_t>(std::nearbyint(multiplier * static_cast<float>(modifier + 100)));
+    pct = modifiedValue(spell, caster, kSpellModCost, pct);
+    if (pct == 0) {
+        return true; // free
+    }
+    std::int32_t missing = 0;
+    for (std::uint8_t type = 0; type < spell.runeCost.size(); ++type) {
+        auto need = static_cast<std::int32_t>(spell.runeCost.at(type));
+        if (need == 0) {
+            continue;
+        }
+        if (pct > 100) {
+            need = need * pct / 100;
+        }
+        missing += std::max(need - caster.runes->ready(type), 0);
+    }
+    return missing <= caster.runes->ready(client::RuneState::kDeath);
+}
+
 std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
     // The client scales ManaCostPerLevel by a level from the unit's vtable (+0x13C, divided by 5);
     // the caster's level is what it amounts to for a player (only creature spells use it).
@@ -358,15 +402,8 @@ std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
         }
         cost += base * static_cast<std::int32_t>(spell.manaCostPct) / 100;
     }
-    // The smallest modifier and multiplier among the spell's schools (0x005EE050, 0x005EE0B0).
-    std::optional<std::int32_t> modifier;
-    std::optional<float> multiplier;
-    for (std::size_t s = 0; s < caster.costModifier.size(); ++s) {
-        if ((spell.schoolMask & (1u << s)) == 0) continue;
-        modifier = std::min(modifier.value_or(caster.costModifier[s]), caster.costModifier[s]);
-        multiplier = std::min(multiplier.value_or(caster.costMultiplier[s]), caster.costMultiplier[s]);
-    }
-    const auto scaled = static_cast<float>(cost + modifier.value_or(0)) * (multiplier.value_or(0.0f) + 1.0f);
+    const auto [modifier, multiplier] = schoolCostScale(spell, caster);
+    const auto scaled = static_cast<float>(cost + modifier) * multiplier;
     auto rounded = static_cast<std::int32_t>(std::lround(scaled));
     // SPELLMOD_COST: (cost + flat) * pct / 100, in integers as the client does it.
     if (const auto mod = spellModifier(spell, caster, kSpellModCost))
@@ -377,7 +414,9 @@ std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
 bool hasPower(const SpellInfo& spell, const UnitState& caster) {
     const auto cost = powerCost(spell, caster);
     if (spell.powerType == kPowerHealth) return cost < caster.health;
-    if (spell.powerType == kPowerRunes) return true; // rune state is not tracked yet (a death knight's)
+    if (spell.powerType == kPowerRunes) {
+        return hasRunes(spell, caster); // orig: 0x005EE5B0
+    }
     if (spell.powerType < 0 || static_cast<std::size_t>(spell.powerType) >= caster.power.size()) return true;
     return cost <= caster.power[static_cast<std::size_t>(spell.powerType)];
 }

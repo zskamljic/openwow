@@ -7,6 +7,7 @@
 // does not load data): a cooldown of 0 is "the spell's own", which the app resolves.
 // Packets: docs/protocol/spell.md.
 
+#include "ow/client/runes.hpp"
 #include "ow/net/spell.hpp"
 
 #include <array>
@@ -91,6 +92,14 @@ public:
     void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
     void clearCooldown(const net::CooldownEvent& event);
     void auraUpdate(const net::AuraUpdate& update, std::uint32_t now);
+    // A death knight's runes (runes.hpp): the rune packets, and our casts' rune lists in spellStart/spellGo. The
+    // regeneration rates are PLAYER_RUNE_REGEN_1..4, which the session hands over before the packets.
+    void setRuneRegen(const RuneState::Regen& regen) { m_runeRegen = regen; }
+    void resyncRunes(const net::RuneResync& resync, std::uint32_t now) { m_runes.resync(resync, now, m_runeRegen); }
+    void convertRune(const net::RuneConversion& conversion) { m_runes.convert(conversion); }
+    void addRunePower(const net::RunePower& power, std::uint32_t now) { m_runes.addPower(power, now, m_runeRegen); }
+    void updateRunes(std::uint32_t now) { m_runes.update(now); }
+    [[nodiscard]] const RuneState& runes() const { return m_runes; }
     void spellModifier(const net::SpellModifierUpdate& update, bool pct) {
         (pct ? m_modifiers.pct : m_modifiers.flat)[std::size_t{update.bit} * net::kSpellModifierOps + update.op] =
             update.value;
@@ -120,6 +129,8 @@ public:
 private:
     std::uint64_t m_self = 0;
     SpellModifiers m_modifiers;
+    RuneState m_runes;
+    RuneState::Regen m_runeRegen{};
     std::vector<std::uint32_t> m_known;
     std::array<std::uint32_t, net::kActionButtons> m_actions{};
     std::flat_map<std::uint64_t, UnitCast> m_casts;

@@ -166,6 +166,12 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     if (const auto times = m_db.table<schema::SpellCastTimes>())
         if (const auto t = times->get().find(row->getUInt32(S::kCastingTimeIndex)))
             info.castTime = static_cast<std::uint32_t>(std::max(0, t->getInt32(schema::SpellCastTimes::kBase)));
+    if (const auto costs = m_db.table<schema::SpellRuneCost>()) {
+        if (const auto c = costs->get().find(row->getUInt32(S::kRuneCostId))) {
+            using RC = schema::SpellRuneCost;
+            info.runeCost = {c->getUInt32(RC::kBlood), c->getUInt32(RC::kUnholy), c->getUInt32(RC::kFrost)};
+        }
+    }
     if (const auto ranges = m_db.table<schema::SpellRange>()) {
         if (const auto r = ranges->get().find(row->getUInt32(S::kRangeIndex))) {
             info.minRange = r->getFloat(schema::SpellRange::kRangeMin0);

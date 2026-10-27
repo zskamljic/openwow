@@ -228,6 +228,14 @@ bool Session::update() {
         m_draining.swap(m_inbox);
         if (m_disconnected && m_disconnectReason.empty()) m_disconnectReason = m_threadError;
     }
+    // Our rune regeneration rates, for the rune packets and our casts' rune lists among these.
+    if (const auto* self = m_objects.find(playerGuid())) {
+        RuneState::Regen regen{};
+        for (std::uint16_t i = 0; i < regen.size(); ++i) {
+            regen.at(i) = self->f32(static_cast<std::uint16_t>(net::uf::PLAYER_RUNE_REGEN_1 + i));
+        }
+        m_spells.setRuneRegen(regen);
+    }
     for (const auto& p : m_draining) {
         if (m_observer) m_observer(p);
         handle(p);
@@ -235,6 +243,7 @@ bool Session::update() {
     m_stats.received += m_draining.size();
     m_draining.clear();
     m_spellEvents = m_spells.takeEvents();
+    m_spells.updateRunes(now());
     checkLifeState(now());
 
     if (const auto t = now(); t - m_lastPing >= kPingIntervalMs) {
@@ -306,6 +315,9 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_PERIODICAURALOG, &Session::onPeriodicLog);
         t.emplace(SMSG_AURA_UPDATE, &Session::onSpellPacket<parseAuraUpdate<false>, &SpellState::auraUpdate>);
         t.emplace(SMSG_AURA_UPDATE_ALL, &Session::onSpellPacket<parseAuraUpdate<true>, &SpellState::auraUpdate>);
+        t.emplace(SMSG_RESYNC_RUNES, &Session::onSpellPacket<net::parseResyncRunes, &SpellState::resyncRunes>);
+        t.emplace(SMSG_CONVERT_RUNE, &Session::onSpellPacket<net::parseConvertRune, &SpellState::convertRune>);
+        t.emplace(SMSG_ADD_RUNE_POWER, &Session::onSpellPacket<net::parseAddRunePower, &SpellState::addRunePower>);
         t.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
         t.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
         t.emplace(SMSG_NOTIFICATION, &Session::onNotification);

@@ -2203,6 +2203,10 @@ struct SpellRuneCost {
     static constexpr std::uint32_t kRecordSize = 20;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kBlood = 4; // runes of each type the spell costs (0x005EE5B0 reads +4, +8, +0xC)
+    static constexpr std::uint32_t kUnholy = 8;
+    static constexpr std::uint32_t kFrost = 12;
+    static constexpr std::uint32_t kRunicPower = 16; // runic power it gives
 };
 
 /// SpellShapeshiftForm.dbc — 32 records, 35 fields, 140 bytes/record.

@@ -209,13 +209,17 @@ void writeVec3(core::ByteWriter& w, const Vec3& v) { w.put(v.x).put(v.y).put(v.z
 
 // The rune list of cast_flag::RuneList: which of the six runes were ready before and after, then
 // one byte (the rune's regeneration) per rune that was spent (orig: FUN_00806700's loop).
-void skipRunes(core::ByteReader& r) {
-    const auto before = r.getOr<std::uint8_t>(0);
-    const auto after = r.getOr<std::uint8_t>(0);
-    for (int i = 0; i < 6; ++i) {
+RuneList readRunes(core::ByteReader& r) {
+    RuneList runes;
+    runes.before = r.getOr<std::uint8_t>(0);
+    runes.after = r.getOr<std::uint8_t>(0);
+    for (std::size_t i = 0; i < kRunes; ++i) {
         const auto bit = static_cast<std::uint8_t>(1u << i);
-        if ((before & bit) && !(after & bit)) (void)r.getOr<std::uint8_t>(0);
+        if ((runes.before & bit) != 0 && (runes.after & bit) == 0) {
+            runes.regenerated.at(i) = r.getOr<std::uint8_t>(0);
+        }
     }
+    return runes;
 }
 
 void readCastHeader(core::ByteReader& r, SpellCast& out) {
@@ -269,6 +273,45 @@ void writeSpellTargets(core::ByteWriter& w, const SpellTargets& t) {
     if (t.mask & target_flag::String) w.bytes(t.text);
 }
 
+std::expected<RuneResync, std::string> parseResyncRunes(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto count = r.getOr<std::uint32_t>(0);
+    if (count > kRunes) {
+        return std::unexpected(std::format("resync runes: {} runes", count));
+    }
+    RuneResync out;
+    for (std::uint32_t i = 0; i < count && r.ok(); ++i) {
+        RuneResync::Rune rune;
+        rune.type = r.getOr<std::uint8_t>(0);
+        rune.regenerated = r.getOr<std::uint8_t>(0);
+        out.runes.push_back(rune);
+    }
+    if (!r.ok()) {
+        return std::unexpected("resync runes: truncated");
+    }
+    return out;
+}
+
+std::expected<RuneConversion, std::string> parseConvertRune(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    RuneConversion out;
+    out.index = r.getOr<std::uint8_t>(0);
+    out.type = r.getOr<std::uint8_t>(0);
+    if (!r.ok()) {
+        return std::unexpected("convert rune: truncated");
+    }
+    return out;
+}
+
+std::expected<RunePower, std::string> parseAddRunePower(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    RunePower out{.mask = r.getOr<std::uint32_t>(0)};
+    if (!r.ok()) {
+        return std::unexpected("add rune power: truncated");
+    }
+    return out;
+}
+
 std::expected<SpellCast, std::string> parseSpellStart(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     SpellCast out;
@@ -277,7 +320,9 @@ std::expected<SpellCast, std::string> parseSpellStart(std::span<const std::uint8
     out.castTime = r.getOr<std::uint32_t>(0);
     readSpellTargets(r, out.targets);
     if (out.castFlags & cast_flag::PowerLeft) out.power = r.getOr<std::uint32_t>(0);
-    if (out.castFlags & cast_flag::RuneList) skipRunes(r);
+    if ((out.castFlags & cast_flag::RuneList) != 0) {
+        out.runes = readRunes(r);
+    }
     if (out.castFlags & cast_flag::Projectile) r.skip(8);
     if (out.castFlags & cast_flag::Immunity) r.skip(8);
     return finish(r, std::move(out), "spell start", false);
@@ -301,7 +346,9 @@ std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t>
     }
     readSpellTargets(r, out.targets);
     if (out.castFlags & cast_flag::PowerLeft) out.power = r.getOr<std::uint32_t>(0);
-    if (out.castFlags & cast_flag::RuneList) skipRunes(r);
+    if ((out.castFlags & cast_flag::RuneList) != 0) {
+        out.runes = readRunes(r);
+    }
     if (out.castFlags & cast_flag::AdjustMissile) r.skip(8);
     if (out.castFlags & cast_flag::Projectile) r.skip(8);
     if (out.castFlags & cast_flag::VisualChain) r.skip(8);
