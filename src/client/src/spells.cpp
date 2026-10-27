@@ -34,6 +34,8 @@ bool SpellState::knows(std::uint32_t spellId) const { return std::ranges::binary
 void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
     const bool ours = cast.caster == m_self;
     if (ours && cast.runes) {
+        log::debug("runes: {} spent {:#04x} -> {:#04x} (ours had {:#04x})", cast.spellId, cast.runes->before,
+                   cast.runes->after, m_runes.readyMask() & 0x3F);
         m_runes.spent(*cast.runes, now, m_runeRegen); // orig: 0x00806700 -> 0x005EE240
     }
     if (cast.castTime != 0)
@@ -45,6 +47,8 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
 
 void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
     if (cast.caster == m_self && cast.runes) {
+        log::debug("runes: {} spent {:#04x} -> {:#04x} (ours had {:#04x})", cast.spellId, cast.runes->before,
+                   cast.runes->after, m_runes.readyMask() & 0x3F);
         m_runes.spent(*cast.runes, now, m_runeRegen); // orig: 0x0080E1B0 -> 0x005EE240
     }
     // Only the cast it ends: a unit may start another cast while its last one is still in flight.

@@ -329,6 +329,16 @@ other windows, alive or dead alike (Owtwo alive: 49 -> 1.0 fps; dead Owmage with
 logic advances per frame, so the world crawls too (a 500-yard fall took about 36 s). Use `--novsync` for unattended
 runs; the original keeps running at `maxFPSBk` (30) in the background instead, T-0254.
 
+**A death knight (T-0255).** The server allows one on an account with a level 55 character, so raise one first
+(owtest is a GM): `openwow ... --char Owmage --say ".character level Owtwo 55"`, then
+`owbot --user owtest --pass owtest --create Owdk --race 1 --class 6`. It starts in Ebon Hold (map 609), which a
+death knight may only leave in GM mode: `--say ".gm on" --yell ".go xyz -4932 -1143 501.6 0"` (the yell's teleport
+lands as the session ends), then `--say ".gm off"` once there - Ironforge's training dummies (level 60-83), which
+never die. The `--attack-after` debug line names the nearest attackable unit with its position, for `.go xyz`.
+Runes: `openwow --login owtest:owtest --char Owdk --novsync --cast-every 1.2 --cast-slot 3 -v` (slot 3: Icy Touch)
+logs `runes: 45477 spent 0x3f -> 0x2f (ours had 0x3f)` per rune list and `spellbar: Not enough runes` for our own
+refusals.
+
 ## Native headless client (owbot)
 
 ```sh

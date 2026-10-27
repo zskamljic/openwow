@@ -334,8 +334,14 @@ const object::Object* Hud::nearestAttackable(const client::Session& session) con
             best = &o;
         }
     });
-    log::debug("hud: --attack-after: {} units in reach, {} refused by the server, nearest {:.1f} y", units, refused,
-               std::sqrt(bestSq));
+    if (best != nullptr) {
+        const auto at = best->estimate(session.now()).position;
+        log::debug("hud: --attack-after: {} units in reach, {} refused by the server, nearest {:.1f} y: {:#x} at "
+                   "({:.1f}, {:.1f}, {:.1f})",
+                   units, refused, std::sqrt(bestSq), best->guid(), at.x, at.y, at.z);
+    } else {
+        log::debug("hud: --attack-after: {} units in reach, {} refused by the server, none attackable", units, refused);
+    }
     return best;
 }
 

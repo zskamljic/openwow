@@ -235,7 +235,7 @@ CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destina
 Not done: the cursor's red/valid state and the ground circle (0x00803EE0, the radius), a trajectory spell's
 implicit target 89 clearing 0x40 through its SpellMissile, a spell asking for both source and destination.
 
-## Runes (RE'd in T-0253, not implemented yet)
+## Runes (RE'd in T-0253, implemented in T-0255)
 
 `Spell_C_HasPower` (0x008017E0) asks 0x005EE5B0 for a spell whose power type is 5:
 - the percentage is `round((100 + UNIT_FIELD_POWER_COST_MODIFIER[school]) * POWER_COST_MULTIPLIER[school])`, then
@@ -258,6 +258,12 @@ regeneration start, 0x00C24344 ready time; reset by 0x005EDEF0 to types 0, 0, 1,
 - 0x005EE140: ready time = now + (1 - fraction) * 1000 / regen, regen = PLAYER_RUNE_REGEN_1 + type (runes a
   second: 0.1 is 10 s; below 0.01 there is no ready time);
 - 0x00728A20 (on our own unit's update): a rune that is not ready becomes ready once the time passes its ready time.
+
+Ours: `ow::client::RuneState` (runes.hpp) kept by `SpellState` from the three packets and our casts' rune lists,
+ticked every `Session::update`; `ow::app::hasRunes` behind `hasPower` for power type 5. Checked live (T-0255): a level
+55 death knight casting Icy Touch at Ironforge's training dummies every 1.2 s for 80 s - the server's "ready before"
+mask in each of 27 rune lists equalled ours ("runes: ... (ours had ...)" in `-v`), and our client refused 28 casts
+itself for want of a frost rune (ERR_OUT_OF_RUNES) without the server refusing any.
 
 ## Not done yet
 
