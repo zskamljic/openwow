@@ -307,6 +307,7 @@ UnitState unitState(const object::Object& o) {
     }
     u.charm = o.u64(uf::UNIT_FIELD_CHARM);
     u.summon = o.u64(uf::UNIT_FIELD_SUMMON);
+    u.rangedAttackTime = o.u32(uf::UNIT_FIELD_RANGEDATTACKTIME);
     u.modCastSpeed = o.f32(uf::UNIT_MOD_CAST_SPEED);
     if (u.modCastSpeed <= 0.0f) {
         u.modCastSpeed = 1.0f; // not sent yet
@@ -386,9 +387,13 @@ std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
         // ROUND: the x87's default, to nearest even
         time = static_cast<std::int32_t>(std::nearbyint(static_cast<float>(time) * caster.modCastSpeed));
     }
-    // A ranged attack's own time follows the ranged weapon (0x0088B9C0), which needs the item queries (T-0189).
+    // A ranged attack: half a second more, all of it scaled by the ranged attack time (the weapon's delay with
+    // haste) over the weapon's delay, truncated (0x0088B9C0 is the x87 float-to-int).
     if ((spell.attributes[0] & kAttr0Ranged) != 0) {
         time += kRangedExtra;
+        if (caster.rangedWeaponDelay != 0 && caster.rangedAttackTime != 0)
+            time = static_cast<std::int32_t>(static_cast<double>(caster.rangedAttackTime) /
+                                             static_cast<double>(caster.rangedWeaponDelay) * time);
     }
     return static_cast<std::uint32_t>(std::max(time, 0));
 }
@@ -403,11 +408,16 @@ std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster) {
     return nonNegative(modifiedValue(spell, caster, kSpellModCooldown, static_cast<std::int32_t>(spell.recovery)));
 }
 
-// 0x007FEF60 also adds the ranged weapon's speed to a ranged attack's (Attributes 0x2 without AttributesEx2
-// 0x20000) and scales a category with SpellCategory flag 1 by an aura's value; both wait for what they read.
+// orig: Spell_C_GetCategoryRecovery @ 0x007FEF60. SpellCategory flag 1 scales it by the main hand's delay over a
+// second; a ranged attack (Attributes 0x2 without AttributesEx2 0x20000) adds the ranged attack time.
 std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster) {
-    constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000;
-    const auto base = static_cast<std::int32_t>(spell.categoryRecovery);
+    constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000, kAttr2NotRangedCooldown = 0x20000;
+    constexpr std::uint32_t kAttr0Ranged = 0x2, kCategoryWeaponSpeed = 1;
+    auto base = static_cast<std::int32_t>(spell.categoryRecovery);
+    if ((spell.categoryFlags & kCategoryWeaponSpeed) != 0 && caster.mainHandDelay != 0)
+        base = static_cast<std::int32_t>(static_cast<std::int64_t>(caster.mainHandDelay) * base / 1000);
+    if ((spell.attributes[0] & kAttr0Ranged) != 0 && (spell.attributes[2] & kAttr2NotRangedCooldown) == 0)
+        base += static_cast<std::int32_t>(caster.rangedAttackTime);
     if ((spell.attributes[6] & kAttr6NoCategoryCooldownMods) != 0) {
         return nonNegative(base);
     }
@@ -669,8 +679,11 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
     // more, for melee or at a player.
     if (caster.runningLeeway && target.unit.runningLeeway && ((spell.rangeFlags & 1) != 0 || target.unit.player))
         extra += kMovingLeeway;
-    // SPELLMOD_RANGE: (range + flat) * pct / 100, before the reaches. A ranged weapon's RangedModRange (Attributes
-    // & 2, the item query) is not applied yet.
+    constexpr std::uint32_t kAttr0Ranged = 0x2;
+    // A player's ranged attack: times the ranged slot's RangedModRange / 100 (0x007FF480 reads inventory slot 17).
+    if ((spell.attributes[0] & kAttr0Ranged) != 0 && caster.player && caster.rangedWeaponRange)
+        r.max *= *caster.rangedWeaponRange * 0.01f;
+    // SPELLMOD_RANGE: (range + flat) * pct / 100, before the reaches.
     if (const auto mod = spellModifier(spell, caster, kSpellModRange))
         r.max = (r.max + static_cast<float>(mod->first)) * static_cast<float>(mod->second) * 0.01f;
     r.max += extra;

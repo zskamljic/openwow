@@ -111,6 +111,9 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.recovery = row->getUInt32(S::kRecoveryTime);
     info.categoryRecovery = row->getUInt32(S::kCategoryRecoveryTime);
     info.category = row->getUInt32(S::kCategory);
+    if (const auto categories = m_db.table<schema::SpellCategory>())
+        if (const auto c = categories->get().find(info.category))
+            info.categoryFlags = c->getUInt32(schema::SpellCategory::kFlags);
     info.gcdCategory = row->getUInt32(S::kStartRecoveryCategory);
     info.gcd = row->getUInt32(S::kStartRecoveryTime);
     info.schoolMask = row->getUInt32(S::kSchoolMask);

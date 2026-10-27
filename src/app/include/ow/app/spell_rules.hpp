@@ -61,6 +61,11 @@ struct UnitState {
     std::array<std::int32_t, 7> costModifier{}; // UNIT_FIELD_POWER_COST_MODIFIER, by school
     std::array<float, 7> costMultiplier{};      // UNIT_FIELD_POWER_COST_MULTIPLIER, by school
     float modCastSpeed = 1.0f;                  // UNIT_MOD_CAST_SPEED: haste scales cast times by it
+    std::uint32_t rangedAttackTime = 0;         // UNIT_FIELD_RANGEDATTACKTIME, ms (the weapon's, with haste)
+    // The worn weapons as the item query has them (the caster's, ours only): the ranged slot's delay and
+    // RangedModRange (percent; none while not cached or nothing worn), the main hand's delay.
+    std::uint32_t rangedWeaponDelay = 0, mainHandDelay = 0;
+    std::optional<float> rangedWeaponRange;
     std::uint64_t charm = 0, summon = 0;        // UNIT_FIELD_CHARM, UNIT_FIELD_SUMMON: the pet we control
     const client::RuneState* runes = nullptr;   // ours, a death knight's (the caster's only)
     glm::vec3 position{};

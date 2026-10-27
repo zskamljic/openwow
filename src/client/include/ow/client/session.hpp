@@ -174,6 +174,8 @@ public:
     // An item's record, as the name caches: the first call asks the server (CMSG_ITEM_QUERY_SINGLE), later ones
     // return it once SMSG_ITEM_QUERY_SINGLE_RESPONSE came; null until then or for an entry the server lacks.
     const net::ItemStats* itemStats(std::uint32_t entry);
+    // The same without asking: what is cached already, else null.
+    [[nodiscard]] const net::ItemStats* cachedItemStats(std::uint32_t entry) const;
     // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
     void setSelection(std::uint64_t guid);
 

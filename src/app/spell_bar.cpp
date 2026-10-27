@@ -266,6 +266,9 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
     const UnitState mods = modifierCaster(session);
     u.family = mods.family;
     u.modifiers = mods.modifiers;
+    u.rangedWeaponDelay = mods.rangedWeaponDelay;
+    u.rangedWeaponRange = mods.rangedWeaponRange;
+    u.mainHandDelay = mods.mainHandDelay;
     u.runes = &session.spells().runes();
     if (const auto row = u.form != 0 && m_forms ? m_forms->find(u.form) : std::nullopt)
         u.formFlags = row->getUInt32(db::schema::SpellShapeshiftForm::kFlags);
@@ -293,6 +296,19 @@ UnitState SpellBar::modifierCaster(const client::Session& session) const {
         u.family = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
     }
     u.modifiers = &session.spells().modifiers();
+    u.rangedAttackTime = o != nullptr ? o->u32(net::uf::UNIT_FIELD_RANGEDATTACKTIME) : 0;
+    // The worn weapons' delays and RangedModRange, as far as the item cache has them (a cast asks for what is worn:
+    // carriedItems).
+    const auto worn = [&](std::size_t slot) -> const net::ItemStats* {
+        const auto guid = o != nullptr ? o->u64(static_cast<std::uint16_t>(net::uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)) : 0;
+        const auto* item = guid != 0 ? session.objects().find(guid) : nullptr;
+        return item != nullptr ? session.cachedItemStats(item->u32(net::uf::OBJECT_FIELD_ENTRY)) : nullptr;
+    };
+    if (const auto* ranged = worn(kRangedSlot)) {
+        u.rangedWeaponDelay = ranged->delay;
+        u.rangedWeaponRange = ranged->rangedModRange;
+    }
+    if (const auto* mainHand = worn(kMainHandSlot)) u.mainHandDelay = mainHand->delay;
     return u;
 }
 

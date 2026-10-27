@@ -2041,6 +2041,7 @@ struct SpellCategory {
     static constexpr std::uint32_t kRecordSize = 8;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4; // 1: the cooldown scales with the main hand's speed
 };
 
 /// SpellChainEffects.dbc — 935 records, 48 fields, 177 bytes/record.

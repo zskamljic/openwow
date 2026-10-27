@@ -245,6 +245,21 @@ TEST_CASE("spell rules: range, with both combat reaches") {
     t.unit.position.x = 38.1f;
     CHECK(checkRange(s, u, t) == cr::OutOfRange);
 
+    // A player's ranged attack: times the ranged weapon's RangedModRange / 100, before the reaches.
+    {
+        auto shot = s;
+        shot.attributes[0] = 0x2;
+        auto hunter = u;
+        hunter.player = true;
+        hunter.rangedWeaponRange = 50.0f;
+        CHECK(spellRange(shot, hunter, t).max == doctest::Approx(20.5f)); // 35 * 0.5 + 3
+        hunter.player = false;                                             // only a player's
+        CHECK(spellRange(shot, hunter, t).max == doctest::Approx(38.0f));
+        hunter.player = true;
+        hunter.rangedWeaponRange.reset(); // not cached yet
+        CHECK(spellRange(shot, hunter, t).max == doctest::Approx(38.0f));
+    }
+
     // A minimum range (a hunter's shot): too close inside it; the reaches move it out too.
     s.minRange = 5.0f;
     r = spellRange(s, u, t);
@@ -371,8 +386,14 @@ TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and has
     CHECK_FALSE(checkCast(s, u));
     u.moving = false;
 
-    // A ranged attack adds half a second; never below 0.
+    // A ranged attack adds half a second; never below 0. With a ranged weapon all of it scales by the ranged attack
+    // time over the weapon's delay (haste on the weapon), truncated.
     s.attributes[0] = 0x2;
+    CHECK(castTime(s, u) == 500);
+    u.rangedWeaponDelay = 3000;
+    u.rangedAttackTime = 2000;
+    CHECK(castTime(s, u) == 333); // 500 * 2000 / 3000
+    u.rangedWeaponDelay = 0;      // nothing worn (or not cached): the half second alone
     CHECK(castTime(s, u) == 500);
     s.attributes[0] = 0;
 
@@ -386,6 +407,23 @@ TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and has
     CHECK(globalCooldown(s, u) == 750);
     mods.flat[at(0, kSpellModCooldown)] = -9000;
     CHECK(recovery(s, u) == 0);
+}
+
+// orig: Spell_C_GetCategoryRecovery @ 0x007FEF60's weapon parts (T-0257).
+TEST_CASE("spell rules: the category cooldown and the weapons") {
+    auto s = bolt();
+    s.categoryRecovery = 6000;
+    auto u = caster();
+    u.rangedAttackTime = 2000;
+    u.mainHandDelay = 2600;
+    CHECK(categoryRecovery(s, u) == 6000);
+    s.attributes[0] = 0x2; // a ranged attack: plus the ranged attack time
+    CHECK(categoryRecovery(s, u) == 8000);
+    s.attributes[2] = 0x20000; // ... unless AttributesEx2 0x20000 (Arcane Shot)
+    CHECK(categoryRecovery(s, u) == 6000);
+    s.attributes = {};
+    s.categoryFlags = 1; // SpellCategory flag 1: by the main hand's delay over a second
+    CHECK(categoryRecovery(s, u) == 15600);
 }
 
 // orig: Spell_C_CheckCast @ 0x00739650, its per-effect pet rules (T-0253).

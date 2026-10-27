@@ -351,6 +351,13 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
     if (!blocks) return parseError(p, "update object", blocks.error());
     m_objects.apply(*blocks, t);
     for (const auto& b : *blocks) {
+        // An item the server shows us (ours: worn, carried, in the bank) - the original client asks for its record
+        // as the object is made, so the spell checks and tooltips have it before anyone looks.
+        if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
+            const auto* o = m_objects.find(b.guid);
+            if (o != nullptr && (o->type() == net::ObjectTypeId::Item || o->type() == net::ObjectTypeId::Container))
+                itemStats(o->u32(net::uf::OBJECT_FIELD_ENTRY));
+        }
         if (b.guid != playerGuid() || !b.movement || !b.movement->movement) continue;
         // Our own LIVING block carries the speeds the server wants us to move at.
         m_moverSpeeds = b.movement->speeds;
@@ -421,6 +428,11 @@ const net::ItemStats* Session::itemStats(std::uint32_t entry) {
         send(opcode::CMSG_ITEM_QUERY_SINGLE, net::buildItemQuery(entry));
     }
     return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+const net::ItemStats* Session::cachedItemStats(std::uint32_t entry) const {
+    const auto it = m_items.find(entry);
+    return it != m_items.end() && it->second && it->second->found ? &*it->second : nullptr;
 }
 
 void Session::setSelection(std::uint64_t guid) { send(opcode::CMSG_SET_SELECTION, net::buildSetSelection(guid)); }
