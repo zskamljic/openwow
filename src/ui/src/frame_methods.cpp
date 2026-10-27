@@ -126,7 +126,11 @@ int isVisible(lua_State* L) {
     return 1;
 }
 int setAlpha(lua_State* L) {
-    self(L).alpha = static_cast<float>(luaL_checknumber(L, 2));
+    ScriptObject& object = self(L);
+    object.alpha = static_cast<float>(luaL_checknumber(L, 2));
+    if (auto* region = dynamic_cast<Region*>(&object); region != nullptr && region->type() == "Texture") {
+        region->vertexColor.a = object.alpha; // one byte for both (Region::vertexColor)
+    }
     return 0;
 }
 int getAlpha(lua_State* L) {
@@ -496,7 +500,11 @@ int getDrawLayer(lua_State* L) {
 // On a FontString it is the text's colour (GetTextColor answers it; checked live, T-0239).
 int setVertexColor(lua_State* L) {
     Region& region = regionSelf(L);
-    (region.type() == "FontString" ? region.font.color : region.vertexColor) = colorArguments(L, 2);
+    if (region.type() == "FontString") {
+        region.font.color = colorArguments(L, 2);
+    } else {
+        region.setVertexColor(colorArguments(L, 2));
+    }
     return 0;
 }
 int getVertexColor(lua_State* L) { return pushColor(L, regionSelf(L).vertexColor); }
@@ -1015,7 +1023,7 @@ int setBackdropColor(lua_State* L) {
     (kBorder ? frame.backdrop->borderColor : frame.backdrop->color) = color;
     for (std::size_t i = 0; i < frame.backdrop->pieces.size(); ++i) {
         if (Region* piece = frame.backdrop->pieces.at(i); piece != nullptr && (i != 0) == kBorder) {
-            piece->vertexColor = color;
+            piece->setVertexColor(color);
         }
     }
     return 0;
@@ -1150,13 +1158,14 @@ int getButtonTextHeight(lua_State* L) {
     lua_pushnumber(L, buttonTextSize(L).second);
     return 1;
 }
-// SetNormalFontObject(font or "font"): the font its text uses while enabled.
-int setNormalFontObject(lua_State* L) {
+// SetNormalFontObject / SetDisabledFontObject / SetHighlightFontObject(font or "font").
+template <std::string Frame::* Font>
+int setButtonFontObject(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (lua_isstring(L, 2) != 0) {
-        frame.normalFont = lua_tostring(L, 2);
+        frame.*Font = lua_tostring(L, 2);
     } else if (const auto* font = dynamic_cast<FontObject*>(FrameScript::toObject(L, 2))) {
-        frame.normalFont = font->name();
+        frame.*Font = font->name();
     }
     owner(L).applyButtonFont(frame);
     return 0;
@@ -1265,9 +1274,9 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "SetPushedTexture", .func = accept},
     {.name = "SetHighlightTexture", .func = accept},
     {.name = "SetDisabledTexture", .func = accept},
-    {.name = "SetNormalFontObject", .func = setNormalFontObject},
-    {.name = "SetHighlightFontObject", .func = accept},
-    {.name = "SetDisabledFontObject", .func = accept},
+    {.name = "SetNormalFontObject", .func = setButtonFontObject<&Frame::normalFont>},
+    {.name = "SetHighlightFontObject", .func = setButtonFontObject<&Frame::highlightFont>},
+    {.name = "SetDisabledFontObject", .func = setButtonFontObject<&Frame::disabledFont>},
     {.name = "SetButtonState", .func = setButtonState},
     {.name = "LockHighlight", .func = lockHighlight<true>},
     {.name = "UnlockHighlight", .func = lockHighlight<false>},

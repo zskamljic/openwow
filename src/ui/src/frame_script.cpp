@@ -265,6 +265,9 @@ void FrameScript::updateButtonLook(Frame& button) const {
             state->shown = state == check;
         }
     }
+    if (!button.disabledFont.empty() && button.part("ButtonText") != nullptr) {
+        applyButtonFont(button);
+    }
 }
 
 void FrameScript::applyButtonFont(Frame& button) const {
@@ -282,7 +285,9 @@ void FrameScript::applyButtonFont(Frame& button) const {
     if (!button.text.empty()) {
         text->text = button.text; // a text= on the button is its ButtonText's
     }
-    if (const FontObject* font = button.normalFont.empty() ? nullptr : m_registry.findFont(button.normalFont)) {
+    // Disabled, its text takes the DisabledFont when it has one (SecurityMatrixKeypadButtonOK, T-0218).
+    const std::string& fontName = !button.enabled && !button.disabledFont.empty() ? button.disabledFont : button.normalFont;
+    if (const FontObject* font = fontName.empty() ? nullptr : m_registry.findFont(fontName)) {
         text->font = font->spec;
         text->fontObject = font->name();
     }

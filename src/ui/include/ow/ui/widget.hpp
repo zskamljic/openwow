@@ -112,7 +112,14 @@ public:
     /// Texture coordinates of the corners, as GetTexCoord answers them: upper left, lower left,
     /// upper right, lower right, each (u, v).
     std::array<float, 8> texCoord{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f};
-    glm::vec4 vertexColor{1.0f}; ///< SetVertexColor
+    /// SetVertexColor. Its alpha is the texture's alpha: the client keeps one byte for both (a texture's
+    /// alpha= and the alpha of its <Color> read back from GetAlpha and GetVertexColor alike, T-0218), so
+    /// set them together with setVertexColor.
+    glm::vec4 vertexColor{1.0f};
+    void setVertexColor(glm::vec4 color) {
+        vertexColor = color;
+        alpha = color.a;
+    }
     BlendMode blend = BlendMode::Blend;
     /// A texture of one colour (a <Texture>'s <Color>, SetTexture(r, g, b, a)): GetTexture says "SolidTexture".
     std::optional<glm::vec4> solidColor;
@@ -186,6 +193,10 @@ public:
     /// A button's <NormalFont style=> (or SetNormalFontObject): the font object its ButtonText uses.
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
     std::string normalFont;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
+    std::string disabledFont; ///< <DisabledFont style=> (SetDisabledFontObject): the text's font while disabled
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
+    std::string highlightFont; ///< <HighlightFont style=>: under the mouse (not used yet)
 
     // NOLINTBEGIN(*-non-private-member-variables-in-classes) loader and script state, like parts
     FrameStrata strata = FrameStrata::Medium; ///< change it with setStrata, which its children follow

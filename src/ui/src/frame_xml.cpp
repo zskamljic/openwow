@@ -283,12 +283,14 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             loadRegion(frame, element, "FontString", log, DrawLayer::Artwork, own); // an edit box's text
         } else if (element.is("ButtonText") || element.is("FontString")) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
-        } else if (element.is("NormalFont")) {
+        } else if (element.is("NormalFont") || element.is("DisabledFont") || element.is("HighlightFont")) {
             if (const auto* style = nonEmpty(element.attribute("style"))) {
                 if (m_registry.findFont(*style) == nullptr) {
                     log.warning(std::format("Couldn't find inherited font: {}", *style));
                 }
-                frame.normalFont = *style;
+                (element.is("NormalFont")     ? frame.normalFont
+                 : element.is("DisabledFont") ? frame.disabledFont
+                                              : frame.highlightFont) = *style;
             }
         }
     }
@@ -608,7 +610,8 @@ void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLo
     }
     if (const auto* alpha = nonEmpty(node.attribute("alpha"))) {
         // a byte, as the client keeps it (0.85 reads back 0.851)
-        region.alpha = std::round(std::clamp(std::strtof(alpha->c_str(), nullptr), 0.0f, 1.0f) * 255.0f) / 255.0f;
+        region.vertexColor.a = quantizeColor({0.0f, 0.0f, 0.0f, std::strtof(alpha->c_str(), nullptr)}).a;
+        region.alpha = region.vertexColor.a;
     }
     if (const XmlNode* coords = node.child("TexCoords")) {
         auto& tc = region.texCoord;
@@ -631,8 +634,14 @@ void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLo
             }
         }
     }
+    // With a file it tints it; without one it is a texture of that colour (the original's
+    // CharacterCreateClassButton1Shadow keeps its file and reads alpha 0.851, T-0218).
     if (const XmlNode* color = node.child("Color")) {
-        region.solidColor = readColor(*color);
+        if (region.texture.empty()) {
+            region.solidColor = readColor(*color);
+        } else {
+            region.setVertexColor(readColor(*color));
+        }
     }
 }
 

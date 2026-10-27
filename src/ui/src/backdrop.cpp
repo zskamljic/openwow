@@ -59,7 +59,7 @@ void FrameScript::setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) co
         region.layer = layer;
         setTexture(region, file);
         region.blend = b.blend;
-        region.vertexColor = piece == Background ? b.color : b.borderColor;
+        region.setVertexColor(piece == Background ? b.color : b.borderColor);
         b.pieces.at(piece) = &region;
         return region;
     };

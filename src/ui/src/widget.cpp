@@ -46,7 +46,9 @@ std::string_view drawLayerName(DrawLayer layer) { return kLayerNames.at(std::to_
 std::optional<BlendMode> parseBlendMode(std::string_view name) { return parseName<BlendMode>(kBlendNames, name); }
 glm::vec4 quantizeColor(glm::vec4 color) {
     for (int i = 0; i < 4; ++i) {
-        color[i] = std::round(std::clamp(color[i], 0.0f, 1.0f) * 255.0f) / 255.0f;
+        // in double, as the client's x87 code: 0.9 is 229, not 230 (DropDownList1MenuBackdrop, T-0218)
+        const double byte = std::round(std::clamp(static_cast<double>(color[i]), 0.0, 1.0) * 255.0);
+        color[i] = static_cast<float>(byte / 255.0);
     }
     return color;
 }
