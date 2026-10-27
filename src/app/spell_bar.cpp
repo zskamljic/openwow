@@ -124,15 +124,12 @@ template <typename Schema> const db::DbcStore<Schema>* optionalTable(const db::D
 } // namespace
 
 SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs)
-    : m_book(db, fs), m_items(optionalTable<db::schema::Item>(db)),
+    : m_book(db, fs), m_forms(optionalTable<db::schema::SpellShapeshiftForm>(db)),
+      m_items(optionalTable<db::schema::Item>(db)),
       m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
       m_subClassMasks(optionalTable<db::schema::ItemSubClassMask>(db)),
       m_classes(optionalTable<db::schema::ChrClasses>(db)),
       m_itemDisplays(optionalTable<db::schema::ItemDisplayInfo>(db)) {
-    if (const auto forms = db.table<db::schema::SpellShapeshiftForm>())
-        m_forms = &forms->get();
-    else
-        log::warn("spellbar: {} - no bonus bars for stances and forms", forms.error());
 }
 
 bool SpellBar::key(std::uint32_t keycode, bool shift, bool ctrl) {
