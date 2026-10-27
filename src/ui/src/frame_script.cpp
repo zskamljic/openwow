@@ -242,8 +242,12 @@ void FrameScript::updateTextSize(Region& region) const {
 
 void FrameScript::applyButtonFont(Frame& button) const {
     Region* text = button.part("ButtonText");
-    if (text == nullptr) return;
-    if (!button.text.empty()) text->text = button.text; // a text= on the button is its ButtonText's
+    if (text == nullptr) {
+        return;
+    }
+    if (!button.text.empty()) {
+        text->text = button.text; // a text= on the button is its ButtonText's
+    }
     if (const FontObject* font = button.normalFont.empty() ? nullptr : m_registry.findFont(button.normalFont)) {
         text->font = font->spec;
         text->fontObject = font->name();

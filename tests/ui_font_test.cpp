@@ -18,7 +18,9 @@ std::u32string glyphs(std::string_view text) {
     std::vector<ui::TextPiece> pieces;
     ui::splitText(text, pieces);
     std::u32string out;
-    for (const auto& p : pieces) out.push_back(p.kind == ui::TextPiece::Kind::Newline ? U'\n' : p.codepoint);
+    for (const auto& p : pieces) {
+        out.push_back(p.kind == ui::TextPiece::Kind::Newline ? U'\n' : p.codepoint);
+    }
     return out;
 }
 
@@ -32,6 +34,7 @@ TEST_CASE("ui fonts: the display codes a measurement skips") {
     CHECK(glyphs("caf\xC3\xA9") == U"café");
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
     test::UiFixture ui;
     // A stand-in measurement: 2 units per character, the height for one line; nothing for no text.
@@ -94,23 +97,27 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
 
 // The original's own answers at 1920x1200 (1228.8 x 768 UI units, 1200 / 768 pixels per unit) for
 // glue FontStrings in FRIZQT__.TTF (T-0114's dump, docs/re/ui.md "Fonts").
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp,readability-function-cognitive-complexity)
 TEST_CASE("ui fonts: text measures what the original's does" * doctest::skip(!ow::test::clientDir())) {
     vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
     ui::FontMeasure fonts([&fs](std::string_view path) -> std::optional<std::string> {
         auto data = fs.read(path);
-        if (!data) return std::nullopt;
+        if (!data) {
+            return std::nullopt;
+        }
         return std::string(core::asChars(std::span<const std::uint8_t>(*data)));
     });
     constexpr float kPixelsPerUnit = 1200.0f / 768.0f;
     const auto font = [](float height, float shadow, float spacing = 0.0f) {
-        return ui::FontSpec{.file = "Fonts\\FRIZQT__.TTF",
-                            .height = height,
-                            .outline = ui::FontOutline::Normal,
-                            .spacing = spacing,
-                            .shadowX = shadow,
-                            .shadowY = -shadow};
+        return ui::FontSpec{
+            .file = "Fonts\\FRIZQT__.TTF",
+            .height = height,
+            .outline = ui::FontOutline::Normal,
+            .spacing = spacing,
+            .shadowX = shadow,
+            .shadowY = -shadow,
+        };
     };
     const auto size = [&](const ui::FontSpec& spec, std::string_view text, float wrap = 0.0f) {
         return fonts.measure(spec, text, kPixelsPerUnit, wrap).value_or(std::pair{-1.0f, -1.0f});

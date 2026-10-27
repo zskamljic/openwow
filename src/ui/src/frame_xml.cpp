@@ -246,8 +246,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
         } else if (element.is("NormalFont")) {
             if (const auto* style = nonEmpty(element.attribute("style"))) {
-                if (m_registry.findFont(*style) == nullptr)
+                if (m_registry.findFont(*style) == nullptr) {
                     log.warning(std::format("Couldn't find inherited font: {}", *style));
+                }
                 frame.normalFont = *style;
             }
         }
@@ -339,9 +340,15 @@ void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_v
         spec.outline = parseOutline(node.attribute("outline") != nullptr ? *node.attribute("outline") : "");
         spec.monochrome = xmlTrue(node.attribute("monochrome"));
     }
-    if (const auto* spacing = nonEmpty(node.attribute("spacing"))) spec.spacing = number(spacing);
-    if (const auto* justify = nonEmpty(node.attribute("justifyV"))) spec.justifyV = *justify;
-    if (const auto* justify = nonEmpty(node.attribute("justifyH"))) spec.justifyH = *justify;
+    if (const auto* spacing = nonEmpty(node.attribute("spacing"))) {
+        spec.spacing = number(spacing);
+    }
+    if (const auto* justify = nonEmpty(node.attribute("justifyV"))) {
+        spec.justifyV = *justify;
+    }
+    if (const auto* justify = nonEmpty(node.attribute("justifyH"))) {
+        spec.justifyH = *justify;
+    }
     if (const XmlNode* shadow = node.child("Shadow")) {
         if (const XmlNode* offset = shadow->child("Offset")) {
             const Dimension xy = readDimension(*offset, log);
@@ -466,7 +473,9 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
     apply(node);
     if (fontString) {
         forEachInherited(node, [&](std::string_view name) {
-            if (m_registry.findFont(name) != nullptr && region.fontObject.empty()) region.fontObject = name;
+            if (m_registry.findFont(name) != nullptr && region.fontObject.empty()) {
+                region.fontObject = name;
+            }
         });
         loadFont(region.font, node, region.name(), log);
         m_script.updateTextSize(region);

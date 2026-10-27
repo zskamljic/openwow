@@ -10,6 +10,7 @@
 #include "ow/core/strings.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <format>
 #include <string>
@@ -228,7 +229,9 @@ int setWidth(lua_State* L) {
         return lua::raise(L, std::format("Usage: {}:SetWidth(width)", displayName(object)));
     }
     object.layout.width = static_cast<float>(lua_tonumber(L, 2));
-    if (auto* region = dynamic_cast<Region*>(&object)) owner(L).updateTextSize(*region); // it wraps to it
+    if (auto* region = dynamic_cast<Region*>(&object)) {
+        owner(L).updateTextSize(*region); // it wraps to it
+    }
     return 0;
 }
 int setHeight(lua_State* L) {
@@ -405,7 +408,7 @@ int getTexture(lua_State* L) {
 }
 int setRegionText(lua_State* L) {
     Region& region = regionSelf(L);
-    region.text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    region.text = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
     owner(L).updateTextSize(region);
     return 0;
 }
@@ -594,47 +597,47 @@ constexpr luaL_Reg kTextureMethods[] = {
     {"SetGradientAlpha", accept}, {"SetTexCoordModifiesRect", accept},
 };
 constexpr luaL_Reg kFontStringMethods[] = {
-    {"SetText", setRegionText},
-    {"GetText", getRegionText},
-    {"SetFormattedText", setRegionFormattedText},
-    {"SetTextColor", accept},
-    {"SetFontObject", setFontObject},
-    {"GetFontObject", getFontObject},
-    {"SetFont", setFont},
-    {"GetFont", getFont},
-    {"SetJustifyH", setJustifyH},
-    {"SetJustifyV", setJustifyV},
-    {"GetJustifyH", getJustifyH},
-    {"GetJustifyV", getJustifyV},
-    {"SetNonSpaceWrap", accept},
-    {"SetShadowColor", accept},
-    {"SetShadowOffset", setShadowOffset},
-    {"GetShadowOffset", getShadowOffset},
-    {"SetSpacing", setSpacing},
-    {"GetSpacing", getSpacing},
-    {"SetTextHeight", setTextHeight},
-    {"GetStringWidth", getStringWidth},
-    {"GetStringHeight", getStringHeight},
+    {.name = "SetText", .func = setRegionText},
+    {.name = "GetText", .func = getRegionText},
+    {.name = "SetFormattedText", .func = setRegionFormattedText},
+    {.name = "SetTextColor", .func = accept},
+    {.name = "SetFontObject", .func = setFontObject},
+    {.name = "GetFontObject", .func = getFontObject},
+    {.name = "SetFont", .func = setFont},
+    {.name = "GetFont", .func = getFont},
+    {.name = "SetJustifyH", .func = setJustifyH},
+    {.name = "SetJustifyV", .func = setJustifyV},
+    {.name = "GetJustifyH", .func = getJustifyH},
+    {.name = "GetJustifyV", .func = getJustifyV},
+    {.name = "SetNonSpaceWrap", .func = accept},
+    {.name = "SetShadowColor", .func = accept},
+    {.name = "SetShadowOffset", .func = setShadowOffset},
+    {.name = "GetShadowOffset", .func = getShadowOffset},
+    {.name = "SetSpacing", .func = setSpacing},
+    {.name = "GetSpacing", .func = getSpacing},
+    {.name = "SetTextHeight", .func = setTextHeight},
+    {.name = "GetStringWidth", .func = getStringWidth},
+    {.name = "GetStringHeight", .func = getStringHeight},
 };
 // A <Font> object's own (orig: the CSimpleFont table): the font settings, without a place or a text.
-constexpr luaL_Reg kFontMethods[] = {
-    {"GetName", getName},
-    {"GetObjectType", getObjectType},
-    {"IsObjectType", isObjectType},
-    {"GetFont", getFont},
-    {"SetFont", setFont},
-    {"SetFontObject", setFontObject},
-    {"SetJustifyH", setJustifyH},
-    {"SetJustifyV", setJustifyV},
-    {"GetJustifyH", getJustifyH},
-    {"GetJustifyV", getJustifyV},
-    {"SetSpacing", setSpacing},
-    {"GetSpacing", getSpacing},
-    {"SetTextColor", accept},
-    {"SetShadowColor", accept},
-    {"SetShadowOffset", setShadowOffset},
-    {"GetShadowOffset", getShadowOffset},
-    {"IsForbidden", returnFalse},
+constexpr std::array kFontMethods{
+    luaL_Reg{.name = "GetName", .func = getName},
+    luaL_Reg{.name = "GetObjectType", .func = getObjectType},
+    luaL_Reg{.name = "IsObjectType", .func = isObjectType},
+    luaL_Reg{.name = "GetFont", .func = getFont},
+    luaL_Reg{.name = "SetFont", .func = setFont},
+    luaL_Reg{.name = "SetFontObject", .func = setFontObject},
+    luaL_Reg{.name = "SetJustifyH", .func = setJustifyH},
+    luaL_Reg{.name = "SetJustifyV", .func = setJustifyV},
+    luaL_Reg{.name = "GetJustifyH", .func = getJustifyH},
+    luaL_Reg{.name = "GetJustifyV", .func = getJustifyV},
+    luaL_Reg{.name = "SetSpacing", .func = setSpacing},
+    luaL_Reg{.name = "GetSpacing", .func = getSpacing},
+    luaL_Reg{.name = "SetTextColor", .func = accept},
+    luaL_Reg{.name = "SetShadowColor", .func = accept},
+    luaL_Reg{.name = "SetShadowOffset", .func = setShadowOffset},
+    luaL_Reg{.name = "GetShadowOffset", .func = getShadowOffset},
+    luaL_Reg{.name = "IsForbidden", .func = returnFalse},
 };
 
 // --- frames ------------------------------------------------------------------------------------
@@ -851,7 +854,7 @@ constexpr luaL_Reg kFrameMethods[] = {
 // --- buttons -----------------------------------------------------------------------------------
 
 // A button's text is its ButtonText's (orig: CSimpleButton::SetText into its font string).
-void buttonTextChanged(lua_State* L, Frame& frame) {
+void buttonTextChanged(lua_State* L, const Frame& frame) {
     if (Region* text = frame.part("ButtonText")) {
         text->text = frame.text;
         owner(L).updateTextSize(*text);
@@ -859,7 +862,7 @@ void buttonTextChanged(lua_State* L, Frame& frame) {
 }
 int setFrameText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    frame.text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    frame.text = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
     buttonTextChanged(L, frame);
     return 0;
 }
@@ -877,7 +880,9 @@ int setFrameFormattedText(lua_State* L) {
 // GetStringWidth); 0 without one. The glue sizes buttons with it: SetWidth(self:GetTextWidth() + 50).
 std::pair<float, float> buttonTextSize(lua_State* L) {
     const Region* text = frameSelf(L).part("ButtonText");
-    if (text == nullptr || !owner(L).textSize) return {0.0f, 0.0f};
+    if (text == nullptr || !owner(L).textSize) {
+        return {0.0f, 0.0f};
+    }
     return owner(L).textSize(text->font, text->text, 0.0f).value_or(std::pair{0.0f, 0.0f});
 }
 int getButtonTextWidth(lua_State* L) {
@@ -891,7 +896,7 @@ int getButtonTextHeight(lua_State* L) {
 // SetNormalFontObject(font or "font"): the font its text uses while enabled.
 int setNormalFontObject(lua_State* L) {
     Frame& frame = frameSelf(L);
-    if (lua_isstring(L, 2)) {
+    if (lua_isstring(L, 2) != 0) {
         frame.normalFont = lua_tostring(L, 2);
     } else if (const auto* font = dynamic_cast<FontObject*>(FrameScript::toObject(L, 2))) {
         frame.normalFont = font->name();

@@ -135,8 +135,10 @@ int getCVarDefault(lua_State* L) {
 // we warn and answer nil, since a host may run without CVars.
 int cvarBound(lua_State* L, bool maximum) {
     const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr || !cvars->getString(name)) log::warn("ui: MISSINGCVAR {}", name);
+    const core::CVarRegistry* cvars = owner(L).environment.cvars;
+    if (cvars == nullptr || !cvars->getString(name)) {
+        log::warn("ui: MISSINGCVAR {}", name);
+    }
     if (core::iequals(name, "farclip")) {
         lua_pushnumber(L, maximum ? 1277.0 : 177.0);
     } else if (core::iequals(name, "extShadowQuality") && !maximum) {

@@ -31,7 +31,9 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
 
 FontObject& FrameRegistry::createFont(std::string name) {
     auto& font = *m_fonts.emplace_back(std::make_unique<FontObject>(std::move(name)));
-    if (!font.name().empty()) m_namedFonts.insert_or_assign(font.name(), &font);
+    if (!font.name().empty()) {
+        m_namedFonts.insert_or_assign(font.name(), &font);
+    }
     return font;
 }
 

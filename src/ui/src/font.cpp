@@ -234,6 +234,20 @@ int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPe
     return last ? pen + last->bearing + last->width + outline : 0;
 }
 
+namespace {
+
+// A word onto a line, after a space when the line has something on it already.
+void appendWord(std::vector<char32_t>& line, std::span<const TextPiece> word) {
+    if (!line.empty()) {
+        line.push_back(char32_t{' '});
+    }
+    for (const auto& piece : word) {
+        line.push_back(piece.codepoint);
+    }
+}
+
+} // namespace
+
 // The text's lines: its own line breaks, and with a width to keep to, breaks at the spaces before the
 // words that would not fit (the space itself goes); a word wider than the width stays whole on a line
 // of its own. The height in pixels is the font height on this screen, rounded (FUN_006C0B20) and at
@@ -275,18 +289,13 @@ std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec
         while (end < pieces.size() && isWordGlyph(end)) {
             ++end;
         }
+        const std::span word(pieces.begin() + static_cast<std::ptrdiff_t>(at),
+                             pieces.begin() + static_cast<std::ptrdiff_t>(end));
         candidate = line;
-        if (!candidate.empty()) {
-            candidate.push_back(char32_t{' '});
-        }
-        for (std::size_t k = at; k < end; ++k) {
-            candidate.push_back(pieces[k].codepoint);
-        }
+        appendWord(candidate, word);
         if (limit > 0 && !line.empty() && lineWidth(*f, spec, px, pixelsPerUnit, candidate) > limit) {
             finish();
-            for (std::size_t k = at; k < end; ++k) {
-                line.push_back(pieces[k].codepoint);
-            }
+            appendWord(line, word);
         } else {
             line = candidate;
         }
