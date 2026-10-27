@@ -460,9 +460,9 @@ TEST_CASE("session: SMSG_AURA_UPDATE_ALL replaces the unit's whole aura list") {
     // 0x497: the same per-slot layout, but slots absent from the payload are dropped.
     ow::core::ByteWriter all;
     ow::net::writePackedGuid(all, kWolf);
-    all.put(std::uint8_t{5}).put(std::uint32_t{57}); // slot 5: the wolf gets buffed
+    all.put(std::uint8_t{5}).put(std::uint32_t{57});                     // slot 5: the wolf gets buffed
     all.put(std::uint8_t{0}).put(std::uint8_t{75}).put(std::uint8_t{0}); // flags, caster level, stack
-    ow::net::writePackedGuid(all, SessionFixture::kSelf); // no NotCaster: the caster guid follows
+    ow::net::writePackedGuid(all, SessionFixture::kSelf);                // no NotCaster: the caster guid follows
     f.deliver(opcode::SMSG_AURA_UPDATE_ALL, std::move(all).data());
     const auto* auras = s.spells().aurasOf(kWolf);
     REQUIRE(auras);
