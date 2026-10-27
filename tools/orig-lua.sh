@@ -10,7 +10,9 @@
 # collects any line the snippet sends as `ConsoleExec("OWRES " .. text)` into ow-result.txt.
 # OwPrint(...) is pre-defined here as that call, and multiple arguments are printed
 # tab-separated on one line. Everything printed is echoed after the snippet has run
-# (pass -q to suppress the wait), and the exit status is non-zero if nothing came back.
+# (pass -q to suppress the wait), and the exit status is non-zero if nothing came back. The snippet's
+# last line is OWEND, so a long output is only read once all of it is there (T-0218: it used to be read
+# as soon as the file was non-empty, and came back cut).
 #
 # Snippets run in the game's own FrameScript VM, so /console, frames and addon APIs are
 # all available. The result file is deleted before each run, so only this command's

@@ -356,13 +356,14 @@ anchors like an explicit one. **FontStrings measure their text** instead: an emp
 with three points (below, "Fonts").
 
 **Checked against the original** at the login screen, 1920x1200 (1228.8 x 768 UI units): every named
-object's GetLeft/GetBottom/GetWidth/GetHeight from `tools/orig-lua.sh -f` (in slices of 150 - the result
-bridge truncates longer outputs) against `owtool ui load 'Interface\GlueXML\GlueXML.toc' --screen 1228.8
+object's GetLeft/GetBottom/GetWidth/GetHeight from `tools/orig-lua.sh -f` (in slices of 50 names; the
+script waits for the snippet's end marker since T-0218, before which long outputs came back cut) against `owtool ui load 'Interface\GlueXML\GlueXML.toc' --screen 1228.8
 768 --lua <file.lua>` running the same script. After T-0114, 1353 of 2242 agreed within 0.02. With the fonts
 (T-0217; `--pixels 1200 --event SET_GLUE_SCREEN login`), 2020 do; with the login screen's glue API
 (T-0239; `--event FRAMES_LOADED '' --event SET_GLUE_SCREEN login`, no Lua errors left), 2045. Of the rest:
 - 189 objects are created at run time;
-- 4 are Model frames, whose sizes the original reports as ~317000 (not yet understood, T-0218);
+- 4 are Model frames: their rectangles agree, but the original's GetWidth/GetHeight answer ~317399 x 316498
+  (CSimpleModel seems to override the layout's size, T-0242);
 - 3 depend on the machine: AccountLoginRealmName (the original's install has a realmName), the master
   volume's "21%" (set from Sound_MasterVolume, which our CVars lack) and DropDownList1, last filled with the
   original machine's four sound output drivers.
@@ -415,13 +416,93 @@ Not done: `|T` textures in text, `nonspacewrap`/`indented`, the vertical justifi
 bitmap widths (no glue font uses them); kerning for THICK (unchecked); fonts other than FRIZQT__ (none were
 compared).
 
+## Drawing (T-0218)
+
+What draws, in what order and how, all checked against the original's answers on the login screen
+(`.re-cache/T-0218-dump.lua`: per frame strata, level, toplevel, shown, visible, alpha, parent; per region,
+in GetRegions order, layer, shown, alpha, texture, texture coordinates, vertex colour, blend, or text and
+text colour). With our `owtool ui load ... --event FRAMES_LOADED '' --event SET_GLUE_SCREEN login --lua` all 933
+frames we share with the original agree, and 918 of their region lists agree region for region; the rest are
+float printing, the machine (CVars, the realm name, the sound drivers), SimpleHTML (T-0244) and one dialog the
+original had shown once.
+
+**Strata and levels** (frame +0xD0, +0xD4). A frame takes its parent's strata and the parent's level plus one
+(SetParent 0x004911B0; no parent: MEDIUM, 0). `frameStrata=` / SetFrameStrata (names: the table at
+0x00A43F38, BACKGROUND 1 .. TOOLTIP 8; "Frame %s: Unknown frame strata: %s") sets the frame's and every
+child's (0x00491020). `frameLevel=` (below 1: "Frame %s: Unknown frame level: %s") / SetFrameLevel (negative:
+"%s:SetFrameLevel(): Passed negative frame level: %d") moves the frame and, by the same amount, its children in
+the same strata; a rise is at most 128 (0x004910A0). `toplevel=`, `clampedToScreen=` and `<HitRectInsets>` are
+kept for input (T-0243).
+
+**Regions.** `<Layer level=>` (default ARTWORK; BACKGROUND, BORDER, ARTWORK, OVERLAY, HIGHLIGHT) gives a
+region its layer (region +0xCC, 0x00487ED0). A texture (0x00485F40) has texture coordinates (`<TexCoords>`
+left/right/top/bottom or a `<Rect>` of the corners; SetTexCoord with 4 or 8 numbers; GetTexCoord answers the
+8), a vertex colour, a blend mode (`alphaMode=`, SetBlendMode: DISABLE, BLEND, ALPHAKEY, ADD, MOD) and
+horizTile/vertTile. Details the original showed:
+- a texture's alpha and its vertex colour's alpha are one byte: `alpha=`, `<Color a=>`, SetAlpha and
+  SetVertexColor all set it, GetAlpha and GetVertexColor both answer it;
+- colours are kept in bytes, rounded in double (0.78 reads 0.7804; 0.9 is 229, 0.898);
+- `<Color>` on a texture without a file makes a texture of one colour (GetTexture: "SolidTexture"); with a
+  file it tints it;
+- GetTexture drops the file's extension;
+- a FontString's SetVertexColor sets its text colour (GetTextColor answers it);
+- an edit box makes five regions before its XML: its FontString (its `<FontString>` element sets it up),
+  three hidden ARTWORK textures for the selected text and a hidden OVERLAY one for the cursor;
+- a button shows NormalTexture, PushedTexture or DisabledTexture by its state (a state without one shows the
+  normal one), its HighlightTexture is in the HIGHLIGHT layer; a check button shows CheckedTexture when it is
+  checked and enabled, DisabledCheckedTexture when checked and disabled (both OVERLAY). SetChecked reads a
+  number: `0` and `"0"` uncheck. A disabled button's text takes its `<DisabledFont>`;
+- a button with `text=` and no `<ButtonText>` makes its FontString after its textures;
+- ModelFFX answers GetObjectType "Model".
+
+**The order** (`ow::ui::DrawList`, frame_draw.hpp): visible frames by strata, then level, then the order they
+were made; in each, the layers bottom up, a layer's textures before its font strings (a button's text is its
+first region, yet shows over its textures), then region order. The HIGHLIGHT layer draws only for the frame
+under the mouse or one with LockHighlight.
+
+**Text** (`ow::ui::GlueRenderer`) is laid out by `FontMeasure::layout`, the same rules as the measurement
+(above): the glyphs are drawn from the outline's start, without the shadow offset the pen positions count;
+the shadow goes underneath at its offset, an outline is the glyph in black one pixel around (two for THICK).
+The baseline is 0.85 of the pixel height below the line's top (measured: 14 pixels at 16, 16 at 19), not at
+the face's ascender. Against the original's capture every label on the login screen lands within a pixel.
+
+**Drawing it**: `openwow --glue` loads GlueXML through `ow::ui::Interface` (also owtool's `ui load`), fires
+FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings ask for (unhinted, Latin-1)
+and draws the DrawList every frame with Draw2d: textures through IconCache, tiled ones through a repeating
+sampler, ADD through an additive pipeline. Not yet: the Model frames' scenes (the login background, T-0242),
+input (T-0243), SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
+The capture compared (T-0218):
+
+```sh
+openwow --client "$OPENWOW_CLIENT_DIR" --glue --size 1920x1200 --frames 90 --screenshot ours.ppm
+tools/run-original.sh --hook &          # at its login screen, 1920x1200:
+tools/orig-capture.sh orig.png
+```
+
+## Backdrops (T-0218)
+
+`<Backdrop bgFile= edgeFile= tile= alphaMode=>` with `<TileSize>`, `<EdgeSize>` (default 0.1 of the normalised
+height, 76.8 UI units), `<BackgroundInsets>`, `<Color>` and `<BorderColor>` (0x004A2780), or SetBackdrop(table),
+makes nine textures in the frame (0x004A2E00), in this order:
+- the background, BACKGROUND layer, anchored TOPLEFT (left, -top), TOPRIGHT (-right, -top), BOTTOMLEFT (left,
+  bottom) and BOTTOMRIGHT (-right, **top**: the client uses the top inset there);
+- the edges left, right, top, bottom, then the corners top left, top right, bottom left, bottom right, all in
+  BORDER, each edge size wide (or high), the edges anchored one edge size in from the corners.
+
+The edge file holds eight pieces side by side in that order. Each is cut 1/128 in from its sides and 1/16 in
+from top and bottom, whatever the file's size (a 64x8, a 128x16 and a 256x32 file alike). The corners are cut
+once. The background and the edges are recut when a shown frame is sized (a never shown frame answers 0..1):
+a tiled background runs 0..width/tileSize, 0..height/tileSize; the left and right edges run 1/16 ..
+(height - 2 edge)/edge - 1/16 down; the top and bottom edges are turned on their side, the same along the
+width. SetBackdropColor and SetBackdropBorderColor set the pieces' vertex colours (and so their alpha).
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
 the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
-- **Drawing** (T-0218): frames and regions are laid out and font strings measured (above), but nothing is
-  drawn yet; strata and levels are not kept; the interim front end draws its own widgets.
+- **Input** (T-0243) and the Model frames' scenes (T-0242): `openwow --glue` draws the login screen from
+  GlueXML (above), but nothing reacts yet, so the interim front end is still the default.
 - The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
