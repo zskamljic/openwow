@@ -52,8 +52,8 @@ TEST_CASE("spell start: the optional blocks follow the cast flags") {
         .put(std::uint32_t{49998})
         .put(cast_flag::PowerLeft | cast_flag::RuneList | cast_flag::Immunity);
     w.put(std::uint32_t{0});
-    w.put(std::uint32_t{0});                                                                     // targets: self
-    w.put(std::uint32_t{77});                                                                    // power left
+    w.put(std::uint32_t{0});                                                                      // targets: self
+    w.put(std::uint32_t{77});                                                                     // power left
     w.put(std::uint8_t{0x3F}).put(std::uint8_t{0x3C}).put(std::uint8_t{9}).put(std::uint8_t{51}); // runes 0, 1 spent
     w.put(std::uint32_t{1}).put(std::uint32_t{2});                                                // immunity
     auto s = parseSpellStart(w.data());
@@ -61,11 +61,12 @@ TEST_CASE("spell start: the optional blocks follow the cast flags") {
     CHECK(s->targets.mask == 0);
     CHECK(s->power == 77);
     REQUIRE(s->runes);
-    CHECK(s->runes->before == 0x3F);
-    CHECK(s->runes->after == 0x3C);
-    CHECK(s->runes->regenerated[0] == 9); // by rune index
-    CHECK(s->runes->regenerated[1] == 51);
-    CHECK(s->runes->regenerated[2] == 0);
+    const auto runes = s->runes.value_or(ow::net::RuneList{});
+    CHECK(runes.before == 0x3F);
+    CHECK(runes.after == 0x3C);
+    CHECK(runes.regenerated[0] == 9); // by rune index
+    CHECK(runes.regenerated[1] == 51);
+    CHECK(runes.regenerated[2] == 0);
 
     auto cut = w.data();
     cut.pop_back();

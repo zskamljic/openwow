@@ -159,8 +159,11 @@ inline constexpr std::uint32_t MSG_MOVE_START_DESCEND = 0x3A7;
 inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_FLY = 0x3AD;
 inline constexpr std::uint32_t SMSG_GM_MESSAGECHAT = 0x3B3;
 inline constexpr std::uint32_t CMSG_ALTER_APPEARANCE = 0x426; // reclaim the corpse (T-0075, not yet)
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_CONVERT_RUNE = 0x486;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_RESYNC_RUNES = 0x487;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_ADD_RUNE_POWER = 0x488;
 inline constexpr std::uint32_t SMSG_PRE_RESURRECT = 0x494;
 inline constexpr std::uint32_t SMSG_AURA_UPDATE_ALL = 0x495;

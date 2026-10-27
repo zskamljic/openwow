@@ -368,7 +368,7 @@ bool hasRunes(const SpellInfo& spell, const UnitState& caster) {
         return true; // free
     }
     std::int32_t missing = 0;
-    for (std::uint8_t type = 0; type < spell.runeCost.size(); ++type) {
+    for (std::size_t type = 0; type < spell.runeCost.size(); ++type) {
         auto need = static_cast<std::int32_t>(spell.runeCost.at(type));
         if (need == 0) {
             continue;
@@ -376,7 +376,7 @@ bool hasRunes(const SpellInfo& spell, const UnitState& caster) {
         if (pct > 100) {
             need = need * pct / 100;
         }
-        missing += std::max(need - caster.runes->ready(type), 0);
+        missing += std::max(need - caster.runes->ready(static_cast<std::uint8_t>(type)), 0);
     }
     return missing <= caster.runes->ready(client::RuneState::kDeath);
 }

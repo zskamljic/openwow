@@ -27,7 +27,7 @@
 namespace ow::client {
 struct SpellModifiers;
 class RuneState;
-}
+} // namespace ow::client
 namespace ow::object {
 class Object;
 }

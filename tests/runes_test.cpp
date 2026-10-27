@@ -24,6 +24,7 @@ ow::net::RuneList spend(std::uint8_t before, std::uint8_t after) {
 
 } // namespace
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("runes: the rune packets") {
     ByteWriter resync;
     resync.put(std::uint32_t{6});
@@ -131,13 +132,14 @@ TEST_CASE("runes: the rune cost check") {
     obliterate.powerType = 5;
     obliterate.runeCost = {0, 1, 1};
     obliterate.schoolMask = 1;
-    CHECK(ow::app::hasPower(obliterate, dk)); // unholy from the death rune, frost ready
-    runes.spent(spend(0x31, 0x01), 0, kBaseRegen); // only the death rune left
+    CHECK(ow::app::hasPower(obliterate, dk));       // unholy from the death rune, frost ready
+    runes.spent(spend(0x31, 0x01), 0, kBaseRegen);  // only the death rune left
     CHECK_FALSE(ow::app::hasPower(obliterate, dk)); // two missing, one death rune
 
     // A cost percentage above 100 scales the counts; 0% makes it free.
-    dk.costModifier[0] = 100; // 200%
+    dk.costModifier[0] = 100;                   // 200%
     CHECK_FALSE(ow::app::hasPower(plague, dk)); // two unholy needed, one death rune
-    dk.costModifier[0] = -100; // 0%
+    dk.costModifier[0] = -100;                  // 0%
     CHECK(ow::app::hasPower(obliterate, dk));
 }
+// NOLINTEND(readability-function-cognitive-complexity) doctest CHECK expansions

@@ -8,8 +8,8 @@ namespace ow::client {
 
 namespace {
 
-constexpr float kRegenMs = 10000.0f;  // a whole rune's regeneration on the clock the client keeps (0x009EA4C8)
-constexpr float kMinRegen = 0.01f;    // slower than this, no ready time (0x009F1968)
+constexpr float kRegenMs = 10000.0f; // a whole rune's regeneration on the clock the client keeps (0x009EA4C8)
+constexpr float kMinRegen = 0.01f;   // slower than this, no ready time (0x009F1968)
 constexpr float kByteScale = 1.0f / 255.0f;
 
 float fraction(std::uint8_t regenerated) { return std::min(static_cast<float>(regenerated) * kByteScale, 1.0f); }

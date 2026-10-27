@@ -231,7 +231,7 @@ bool Session::update() {
     // Our rune regeneration rates, for the rune packets and our casts' rune lists among these.
     if (const auto* self = m_objects.find(playerGuid())) {
         RuneState::Regen regen{};
-        for (std::uint16_t i = 0; i < regen.size(); ++i) {
+        for (std::size_t i = 0; i < regen.size(); ++i) {
             regen.at(i) = self->f32(static_cast<std::uint16_t>(net::uf::PLAYER_RUNE_REGEN_1 + i));
         }
         m_spells.setRuneRegen(regen);
