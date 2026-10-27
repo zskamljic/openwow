@@ -18,6 +18,7 @@
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 // All options: options.cpp (usage()).
 
+#include "glue_screen.hpp"
 #include "hud.hpp"
 #include "input.hpp"
 #include "online.hpp"
@@ -226,6 +227,15 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
     }
 }
 
+// Draws the frame for --glue: the GlueXML screen only.
+std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, float t, ow::app::GlueScreen& glue) {
+    try {
+        return gpu.renderFrame(t, [&glue](const ow::gx::FrameContext& frame) { glue.draw(frame); });
+    } catch (const vk::SystemError& vkErr) {
+        return std::unexpected(std::format("vulkan: {}", vkErr.what()));
+    }
+}
+
 // The debug status line every two seconds: fps, the online state and the player.
 class StatusReport {
 public:
@@ -331,6 +341,19 @@ int main(int argc, char** argv) {
         ui = std::move(*created);
     }
 
+    // --glue: the login screen from GlueXML (glue_screen.hpp), in place of the front end above.
+    std::unique_ptr<ow::app::GlueScreen> glue;
+    if (o.glue) {
+        int pixelWidth = o.width, pixelHeight = o.height;
+        SDL_GetWindowSizeInPixels(window.get(), &pixelWidth, &pixelHeight);
+        auto created = ow::app::GlueScreen::create(gpu.device(), gpu.colorFormat(), fs, pixelWidth, pixelHeight);
+        if (!created) {
+            ow::log::error("{}", created.error());
+            return 1;
+        }
+        glue = std::move(*created);
+    }
+
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;
     float hudSince = 0.0f;          // when it came up: the scripted run counts from there
@@ -390,7 +413,9 @@ int main(int argc, char** argv) {
             gpu.requestScreenshot(numbered);
         }
         std::expected<void, std::string> step;
-        if (ui != nullptr) {
+        if (glue != nullptr) {
+            step = renderGlue(gpu, f.t, *glue);
+        } else if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
             if (hud && session) pressScripted(script.due(f.t - hudSince), o, *hud, *session);

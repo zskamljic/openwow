@@ -122,6 +122,15 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     const glm::vec4 shadow(glm::vec3(spec.shadowColor), spec.shadowColor.a * item.alpha);
     const glm::vec2 shadowOffset(spec.shadowX * pixelsPerUnit, -spec.shadowY * pixelsPerUnit);
     const bool hasShadow = shadow.a > 0.0f && (shadowOffset.x != 0.0f || shadowOffset.y != 0.0f);
+    // The pen positions count the shadow's x offset in (the measured width does), but the glyphs are drawn
+    // from the outline's start; the shadow goes on top of that.
+    const int shadowPen = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * pixelsPerUnit)) : 0;
+    // Measured on the original's login screen at 16 and 19 pixels: the baseline sits 0.85 of the pixel
+    // height below the line's top (14 and 16 pixels), not at the face's ascender (16 and 19).
+    const float ascent = std::round(0.85f * static_cast<float>(m_layout.px));
+    // An outline is the glyph in black around itself: one pixel for NORMAL, two for THICK.
+    const int outline = spec.outline == FontOutline::Thick ? 2 : (spec.outline == FontOutline::Normal ? 1 : 0);
+    const glm::vec4 outlineColor(0.0f, 0.0f, 0.0f, color.a);
     for (std::size_t i = 0; i < m_layout.lines.size(); ++i) {
         const TextLayout::Line& line = m_layout.lines[i];
         float left = r.x + std::floor((r.w - static_cast<float>(line.width)) * 0.5f);
@@ -130,19 +139,25 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
         } else if (core::iequals(spec.justifyH, "RIGHT")) {
             left = r.x + r.w - static_cast<float>(line.width);
         }
-        left = std::round(left);
-        const float baseline = std::round(top) + static_cast<float>(i * m_layout.lineStep) + glyphs->ascent();
+        left = std::floor(left) - static_cast<float>(shadowPen);
+        const float baseline = std::floor(top) + static_cast<float>(i * m_layout.lineStep) + ascent;
         const std::span placed(m_layout.glyphs.data() + line.first, line.count);
-        for (const bool shadowPass : {true, false}) {
-            if (shadowPass && !hasShadow) {
-                continue;
-            }
-            const glm::vec2 at = shadowPass ? shadowOffset : glm::vec2{};
+        const auto pass = [&](glm::vec2 at, glm::vec4 tint) {
             for (const auto& g : placed) {
-                m_draw->glyph(*glyphs, left + static_cast<float>(g.x) + at.x, baseline + at.y, g.codepoint,
-                             shadowPass ? shadow : color);
+                m_draw->glyph(*glyphs, left + static_cast<float>(g.x) + at.x, baseline + at.y, g.codepoint, tint);
+            }
+        };
+        if (hasShadow) {
+            pass(shadowOffset, shadow);
+        }
+        for (int dy = -outline; dy <= outline; ++dy) {
+            for (int dx = -outline; dx <= outline; ++dx) {
+                if (dx != 0 || dy != 0) {
+                    pass({static_cast<float>(dx), static_cast<float>(dy)}, outlineColor);
+                }
             }
         }
+        pass({}, color);
     }
 }
 

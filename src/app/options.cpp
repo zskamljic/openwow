@@ -20,7 +20,7 @@ int usage() {
         "usage: openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
-        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N]\n"
+        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N] [--glue]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
@@ -73,6 +73,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.bootstrap = true;
     else if (a == "--ui-step") // run N front-end steps without input, then hold (scripted captures)
         o.uiStep = args.asInt32();
+    else if (a == "--glue") // the GlueXML login screen (T-0218), shown only
+        o.glue = true;
     else if (a == "-v")
         log::setLevel(log::Level::Debug);
     else

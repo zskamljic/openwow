@@ -70,12 +70,17 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
                 !frame.highlightLocked) {
                 continue;
             }
-            for (const Region* region : frame.regions()) {
-                if (std::to_underlying(region->layer) != layer || !region->shown || region->alpha <= 0.0f) {
-                    continue;
-                }
-                if (const auto rect = screenRect(*region, screen)) {
-                    m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
+            // A layer's textures, then its font strings: a button's text is its first region, yet it shows
+            // over the button's textures (the original's login screen).
+            for (const bool text : {false, true}) {
+                for (const Region* region : frame.regions()) {
+                    if (std::to_underlying(region->layer) != layer || !region->shown || region->alpha <= 0.0f ||
+                        (region->type() == "FontString") != text) {
+                        continue;
+                    }
+                    if (const auto rect = screenRect(*region, screen)) {
+                        m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
+                    }
                 }
             }
         }

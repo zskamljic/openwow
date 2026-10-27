@@ -50,6 +50,8 @@ struct Options {
     // the frame, for scripted captures. 0 (the default) drives it from the keyboard and mouse, and
     // --map/--login/--bootstrap skip the front end altogether.
     int uiStep = 0;
+    // --glue: the login screen drawn from GlueXML (T-0218) instead of the interim front end; it only shows.
+    bool glue = false;
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;
     std::optional<world::CharacterAppearance> character; // --character: preview a character
@@ -89,7 +91,7 @@ struct Options {
     bool online() const { return login.has_value(); }
     // The glue screens (screens.hpp): what a bare `openwow` shows. --map, --login and --bootstrap
     // bypass them, and --ui-step forces them for scripted captures.
-    bool frontEnd() const { return uiStep > 0 || (mapName.empty() && !login && !bootstrap); }
+    bool frontEnd() const { return !glue && (uiStep > 0 || (mapName.empty() && !login && !bootstrap)); }
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.

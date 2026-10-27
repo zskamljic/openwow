@@ -1,6 +1,7 @@
 #pragma once
 // What the laid-out frames draw, in the order the client draws it: frames by strata, then level, then
-// the order they were made; each frame's regions by layer, then in the order the frame got them. The
+// the order they were made; each frame's regions by layer, textures before font strings, then in the order
+// the frame got them. The
 // GPU side (glue_renderer.hpp) turns the list into quads; this part needs no GPU, so it is tested on its
 // own (docs/re/ui.md "Drawing").
 
