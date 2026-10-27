@@ -19,7 +19,7 @@ namespace uf = ow::net::uf;
 namespace {
 
 constexpr std::uint64_t kBag = 0x4000000000000100;
-constexpr std::uint64_t kBread = 0x4000000000000101;    // in the bag
+constexpr std::uint64_t kBread = 0x4000000000000101;     // in the bag
 constexpr std::uint64_t kMoreBread = 0x4000000000000102; // in the backpack
 constexpr std::uint64_t kStone = 0x4000000000000103;     // a hearthstone, in the backpack
 constexpr std::uint64_t kTrinket = 0x4000000000000104;   // worn
@@ -43,7 +43,8 @@ void dress(test::SessionFixture& f) {
     test::Fields bag{{uf::OBJECT_FIELD_ENTRY, kBagEntry}, {uf::CONTAINER_FIELD_NUM_SLOTS, 6}};
     putGuid(bag, uf::CONTAINER_FIELD_SLOT_1 + 2 * 2, kBread);
     f.createStill(kBag, net::ObjectTypeId::Container, bag);
-    f.createStill(kBread, net::ObjectTypeId::Item, {{uf::OBJECT_FIELD_ENTRY, kBreadEntry}, {uf::ITEM_FIELD_STACK_COUNT, 5}});
+    f.createStill(kBread, net::ObjectTypeId::Item,
+                  {{uf::OBJECT_FIELD_ENTRY, kBreadEntry}, {uf::ITEM_FIELD_STACK_COUNT, 5}});
     f.createStill(kMoreBread, net::ObjectTypeId::Item,
                   {{uf::OBJECT_FIELD_ENTRY, kBreadEntry}, {uf::ITEM_FIELD_STACK_COUNT, 20}});
     f.createStill(kStone, net::ObjectTypeId::Item, {{uf::OBJECT_FIELD_ENTRY, kStoneEntry}});
@@ -125,7 +126,7 @@ TEST_CASE("item use: an item with ITEM_FLAG_NO_REAGENT_COST casts without the re
 }
 
 TEST_CASE("item use: CMSG_USE_ITEM as the client writes it") {
-    net::SpellTargets self;
+    const net::SpellTargets self;
     const auto packet = net::buildUseItem(3, 8690, net::ItemPlace{.bag = 0xFF, .slot = 23, .guid = kStone}, self);
     core::ByteWriter want;
     want.put(std::uint8_t{0xFF}).put(std::uint8_t{23}).put(std::uint8_t{3}).put(std::uint32_t{8690});

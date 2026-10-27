@@ -485,7 +485,8 @@ void SpellBar::useItem(client::Session& session, world::PlayerController* player
         log::debug("spellbar: {} has no spell to use (flags {:#x})", stats->name, stats->flags);
         return;
     }
-    cast(session, player, spellId, target, ItemCast{.place = *place, .flags = stats->flags, .learns = learnedSpell(*stats)});
+    cast(session, player, spellId, target,
+         ItemCast{.place = *place, .flags = stats->flags, .learns = learnedSpell(*stats)});
 }
 
 void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {
@@ -519,15 +520,16 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         }
     } else if (m_pressed) {
         const auto slot = session.spells().actionBar()[slotOf(*m_pressed)];
-        if (slot != 0 && net::actionType(slot) == net::action_type::Spell)
+        if (slot != 0 && net::actionType(slot) == net::action_type::Spell) {
             cast(session, player, net::actionId(slot), target);
-        else if (net::isMacroAction(slot))
+        } else if (net::isMacroAction(slot)) {
             m_macroPressed = net::macroId(slot); // orig: UseAction -> 0x00566DC0 (RunMacro by id)
-        else if (net::actionType(slot) == net::action_type::Item)
+        } else if (net::actionType(slot) == net::action_type::Item) {
             useItem(session, player, net::actionId(slot), target);
-        else if (slot != 0)
+        } else if (slot != 0) {
             log::debug("spellbar: slot {} holds a {:#x} action, which the bar does not use yet", *m_pressed + 1,
                        net::actionType(slot));
+        }
         m_pressed.reset();
     }
     for (const auto& e : session.spellEvents()) {
@@ -579,7 +581,7 @@ void SpellBar::updateSlots(const client::Session& session, const world::PlayerCo
 }
 
 const std::string& SpellBar::itemIcon(std::uint32_t entry) const {
-    auto it = m_itemIcons.find(entry);
+    const auto it = m_itemIcons.find(entry);
     if (it != m_itemIcons.end()) {
         return it->second;
     }
@@ -659,22 +661,23 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
         const client::Macro* macro = net::isMacroAction(slot) ? session.macro(net::macroId(slot)) : nullptr;
         const auto& state = m_slotState[i];
         const bool item = slot != 0 && net::actionType(slot) == net::action_type::Item;
-        draw.rect(r, info || macro || item ? kSlot : kSlotEmpty);
+        draw.rect(r, info != nullptr || macro != nullptr || item ? kSlot : kSlotEmpty);
         draw.border(r, 1.0f, kBorder);
         if (item) {
             // ActionButton: the item's icon, greyed while none is carried, and the count for a stack or a
             // consumable (ActionButton_UpdateCount: IsConsumableAction or IsStackableAction).
             const auto count = state.itemCount.value_or(0);
             if (const auto icon = icons.get(itemIcon(net::actionId(slot)))) {
-                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon, count > 0 ? kUsable : kUnusable);
+                const ui::Rect inside{.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2};
+                draw.image(inside, icon, count > 0 ? kUsable : kUnusable);
             }
             const auto* stats = session.cachedItemStats(net::actionId(slot));
             constexpr std::uint32_t kConsumable = 0;
             if (stats != nullptr && (stats->stackable > 1 || stats->itemClass == kConsumable)) {
                 SecondsBuffer buf;
                 const auto text = core::formatTo(buf, "{}", count);
-                shadowed(draw, font, r.x + r.w - 4.0f - font.width(text, 0.6f), r.y + r.h - font.lineHeight() * 0.6f - 1,
-                         text, kText, 0.6f);
+                shadowed(draw, font, r.x + r.w - 4.0f - font.width(text, 0.6f),
+                         r.y + r.h - font.lineHeight() * 0.6f - 1, text, kText, 0.6f);
             }
         }
         if (macro) {

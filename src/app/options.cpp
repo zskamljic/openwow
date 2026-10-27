@@ -189,11 +189,11 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         const auto type = static_cast<std::uint32_t>(args.asUInt() & 0xFFu);
         const auto id = static_cast<std::uint32_t>(args.asUInt() & 0xFFFFFFu);
         o.setAction = std::pair{slot, (type << 24) | id};
-    } else if (a == "--say") // the chat box without a keyboard, for unattended runs
+    } else if (a == "--say") { // the chat box without a keyboard, for unattended runs
         o.sayText = args.text();
-    else if (a == "--yell")
+    } else if (a == "--yell") {
         o.yellText = args.text();
-    else if (a == "--whisper") {
+    } else if (a == "--whisper") {
         o.whisperTo.first = args.text();
         o.whisperTo.second = args.text();
     } else if (a == "--unit-at") { // x y z orientation(deg)

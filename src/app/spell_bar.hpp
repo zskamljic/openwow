@@ -184,8 +184,8 @@ private:
     int m_page = 1, m_bonusOffset = 0;
     // ActionButton_UpdateUsable and the range dot: per slot, from the last update().
     struct SlotState {
-        std::optional<std::uint8_t> unusable; // NO_POWER: the blue "not enough mana"
-        std::optional<bool> inRange;          // nothing when the spell has no target to be in range of
+        std::optional<std::uint8_t> unusable;   // NO_POWER: the blue "not enough mana"
+        std::optional<bool> inRange;            // nothing when the spell has no target to be in range of
         std::optional<std::uint32_t> itemCount; // an item slot: how many are carried
     };
     std::array<SlotState, kSlots> m_slotState{};

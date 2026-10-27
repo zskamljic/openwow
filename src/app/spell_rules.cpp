@@ -390,7 +390,10 @@ std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std
         for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
             if (is(slotGuid(slot))) {
                 return net::ItemPlace{
-                    .bag = kPlayerBag, .slot = static_cast<std::uint8_t>(slot), .guid = slotGuid(slot)};
+                    .bag = kPlayerBag,
+                    .slot = static_cast<std::uint8_t>(slot),
+                    .guid = slotGuid(slot),
+                };
             }
         }
     }
@@ -404,7 +407,10 @@ std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std
             const auto guid = bag->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i));
             if (is(guid)) {
                 return net::ItemPlace{
-                    .bag = static_cast<std::uint8_t>(bagSlot), .slot = static_cast<std::uint8_t>(i), .guid = guid};
+                    .bag = static_cast<std::uint8_t>(bagSlot),
+                    .slot = static_cast<std::uint8_t>(i),
+                    .guid = guid,
+                };
             }
         }
     }
@@ -412,7 +418,10 @@ std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std
         const auto guid = me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i));
         if (is(guid)) {
             return net::ItemPlace{
-                .bag = kPlayerBag, .slot = static_cast<std::uint8_t>(kFirstBackpackSlot + i), .guid = guid};
+                .bag = kPlayerBag,
+                .slot = static_cast<std::uint8_t>(kFirstBackpackSlot + i),
+                .guid = guid,
+            };
         }
     }
     return std::nullopt;
@@ -435,7 +444,8 @@ std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t s
     constexpr std::size_t kBackpackSlots = 16;
     constexpr std::size_t kMaxBagSlots = 36;
     for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentSlots; ++bagSlot) {
-        const auto* bag = objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * bagSlot)));
+        const auto* bag =
+            objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * bagSlot)));
         if (bag == nullptr) {
             continue;
         }
@@ -453,7 +463,7 @@ std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t s
 namespace {
 
 std::uint32_t spellWithTrigger(const net::ItemStats& item, std::uint32_t trigger) {
-    const auto it = std::ranges::find_if(
+    const auto* const it = std::ranges::find_if(
         item.spells, [&](const net::ItemStats::Spell& s) { return s.id != 0 && s.trigger == trigger; });
     return it != item.spells.end() ? it->id : 0;
 }
