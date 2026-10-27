@@ -269,6 +269,15 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
     return u;
 }
 
+std::optional<PlaceState> SpellBar::placeState(const client::Session& session, const world::PlayerController* player,
+                                               const std::optional<glm::vec3>& place) {
+    const auto* info = m_targeting ? m_book.find(*m_targeting) : nullptr;
+    if (info == nullptr) {
+        return std::nullopt;
+    }
+    return app::placeState(*info, self(session, player), place);
+}
+
 UnitState SpellBar::modifierCaster(const client::Session& session) const {
     UnitState u;
     const auto* o = session.objects().find(session.playerGuid());

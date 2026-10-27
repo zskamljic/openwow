@@ -227,13 +227,21 @@ Spell.dbc: Blizzard (10), Flare (1543), Flamestrike (2120) and Rain of Fire (574
 
 openwow: `SpellInfo::wantsLocation` (`Targets & 0x60`); `SpellBar` runs the usual checks, then holds the spell
 (`targeting()`); the HUD's next left click casts it at `World::rayHit` under the mouse (`castAt`, targets from
-`placeTargets`), the right button or Escape drop it (`stopTargeting`), and the system crosshair stands in for
-the cast cursor. **Checked on the server** (2026-10-22, a level-20 mage, Blizzard rank 1, `--click-after`):
+`placeTargets`), the right button or Escape drop it (`stopTargeting`).
+
+**The cursor (T-0256).** 0x00803EE0 grades the point under the mouse by its squared distance from the caster
+against the spell's range for a place (0x00802C30 with no target: no target reach): within min..max returns 0,
+beyond `16 * max²` (four times the range, 0x009E8CCC) 2, anything else - too close, too far, nothing hit - 1. 0x004F66C0
+shows cursor 2 for 0 with a ground circle of `min(radius, 20)` (the spell's radius through op 6, 0x008019C0;
+0x009F281C), cursor 0x1C and no circle otherwise. The cursors are a table of names at 0x00AD2808 (1 Point, 2 Cast,
+4 Attack, ... 28 UnableCast, 54 entries), each loaded by 0x006163B0 from `Interface\Cursor\<name>.blp` as a 32x32
+image. Ours: `ow::app::placeState`, `SpellBar::placeState`, the HUD's `Cast`/`UnableCast` SDL cursors from those
+BLPs, graded at the mouse-over pick's pace. **Checked on the server** (2026-10-22, a level-20 mage, Blizzard rank 1, `--click-after`):
 CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destination at the clicked point
 (-8918.7, -120.3, 82.1), MSG_CHANNEL_START and the waves (spell 42208) once a second.
 
-Not done: the cursor's red/valid state and the ground circle (0x00803EE0, the radius), a trajectory spell's
-implicit target 89 clearing 0x40 through its SpellMissile, a spell asking for both source and destination.
+Not done: the ground circle (a decal on the world), a trajectory spell's implicit target 89 clearing 0x40 through
+its SpellMissile, a spell asking for both source and destination, the cursors' hotspots (ours: top left).
 
 ## Runes (RE'd in T-0253, implemented in T-0255)
 

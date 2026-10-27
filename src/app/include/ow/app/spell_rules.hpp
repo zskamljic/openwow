@@ -191,6 +191,13 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
 // TOO_CLOSE or OUT_OF_RANGE, or nothing in range. orig: 0x00803850.
 std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& caster, const CastTarget& target);
 
+// Where a ground spell's targeting cursor points, as 0x00803EE0 grades it for WorldFrame_UpdateSpellTargetCursor
+// (0x004F66C0): within the spell's range for a place (no target's reach) is Valid (the Cast cursor and, with it, the
+// ground circle); beyond four times the maximum is Far; too close, too far or nothing under the mouse is Unable. Far
+// and Unable both show UnableCast.
+enum class PlaceState : std::uint8_t { Valid, Unable, Far };
+[[nodiscard]] PlaceState placeState(const SpellInfo& spell, const UnitState& caster, const std::optional<glm::vec3>& place);
+
 // The targets of a ground spell cast at `place` (the targeting cursor, T-0201): the source location
 // when the spell's Targets ask for one (0x20), else the destination (0x40), with no transport.
 // orig: Spell_C_TargetLocation @ 0x0080C340, which fills the source first and keeps waiting for the

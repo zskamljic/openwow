@@ -449,3 +449,18 @@ TEST_CASE("spell rules: a spell that teaches one we know, or a rank above it") {
     tome.triggerSpell = {500, 0, 0};
     CHECK_FALSE(alreadyKnown(tome, knows, loop));
 }
+
+// orig: 0x00803EE0 for WorldFrame_UpdateSpellTargetCursor @ 0x004F66C0 (T-0256).
+TEST_CASE("spell rules: the targeting cursor's grade of the place under the mouse") {
+    auto blizzard = bolt(); // a ground spell: 30 yards, 0 minimum
+    blizzard.maxRange = blizzard.maxRangeFriendly = 30.0f;
+    auto u = caster();
+    u.combatReach = 1.5f; // the caster's own reach counts, a place has none
+    CHECK(placeState(blizzard, u, std::nullopt) == PlaceState::Unable);
+    CHECK(placeState(blizzard, u, glm::vec3(20.0f, 0.0f, 0.0f)) == PlaceState::Valid);
+    CHECK(placeState(blizzard, u, glm::vec3(31.0f, 0.0f, 0.0f)) == PlaceState::Valid);  // 30 + 1.5
+    CHECK(placeState(blizzard, u, glm::vec3(32.0f, 0.0f, 0.0f)) == PlaceState::Unable); // past the range
+    CHECK(placeState(blizzard, u, glm::vec3(0.0f, 0.0f, 127.0f)) == PlaceState::Far);   // past 4 x 31.5
+    blizzard.minRange = 8.0f; // too close
+    CHECK(placeState(blizzard, u, glm::vec3(5.0f, 0.0f, 0.0f)) == PlaceState::Unable);
+}

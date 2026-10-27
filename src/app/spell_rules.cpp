@@ -596,6 +596,20 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
     return r;
 }
 
+PlaceState placeState(const SpellInfo& spell, const UnitState& caster, const std::optional<glm::vec3>& place) {
+    constexpr float kFarSq = 16.0f; // (4 * max)^2 over max^2 (0x009E8CCC)
+    if (!place) {
+        return PlaceState::Unable;
+    }
+    const auto [min, max] = spellRange(spell, caster, CastTarget{}); // a place has no reach
+    const glm::vec3 d = *place - caster.position;
+    const float sq = glm::dot(d, d);
+    if (min * min <= sq && sq <= max * max) {
+        return PlaceState::Valid;
+    }
+    return sq > max * max * kFarSq ? PlaceState::Far : PlaceState::Unable;
+}
+
 std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& caster, const CastTarget& target) {
     const auto [min, max] = spellRange(spell, caster, target);
     const auto d = caster.position - target.unit.position;

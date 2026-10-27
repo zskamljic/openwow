@@ -60,6 +60,11 @@ class ObjectPresenter;
 
 class Hud {
 public:
+    // Frees an SDL cursor (the targeting cursors).
+    struct CursorDeleter {
+        void operator()(SDL_Cursor* cursor) const;
+    };
+
     static std::expected<std::unique_ptr<Hud>, std::string> create(const gx::Device& device, vk::Format colorFormat,
                                                                    const vfs::FileSystem& fs, const db::Database& db);
     ~Hud();
@@ -122,7 +127,7 @@ public:
 private:
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
     void updateLife(client::Session& session);
-    void showTargetingCursor(bool targeting);
+    void showTargetingCursor(std::optional<PlaceState> state);
     // A macro slot was pressed: its lines in order, as the client's chat box runs them (T-0195, macro.hpp).
     void runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id);
     std::uint64_t unitNamed(client::Session& session, std::string_view name) const;
@@ -227,12 +232,10 @@ private:
     std::uint32_t m_lastPick = 0; // client clock
     std::optional<std::pair<float, float>> m_click;
     std::optional<std::pair<float, float>> m_rightClick; // a right press: start attacking
-    // The crosshair while a ground spell waits for its place (showTargetingCursor).
-    struct CursorDeleter {
-        void operator()(SDL_Cursor* cursor) const;
-    };
-    std::unique_ptr<SDL_Cursor, CursorDeleter> m_crosshair;
-    bool m_targetingCursor = false;
+    // The client's cursors while a ground spell waits for its place (showTargetingCursor): Interface\Cursor\Cast.blp
+    // where it may go, UnableCast.blp where not; the system's crosshair if they cannot be read.
+    std::unique_ptr<SDL_Cursor, CursorDeleter> m_castCursor, m_unableCastCursor, m_crosshair;
+    std::optional<PlaceState> m_cursorState; // what the cursor shows now; nullopt: the normal cursor
     bool m_rightDown = false;
     std::uint64_t m_attackPressed = 0;
     bool m_attackNearest = false;

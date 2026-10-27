@@ -84,6 +84,10 @@ public:
     // The targeting cursor (orig: 0x0080C790 holds the cast at 0x00D3F4E4, Spell_C_TargetLocation
     // @ 0x0080C340 completes it): a ground spell that passed its checks waits for a place.
     [[nodiscard]] bool targeting() const { return m_targeting.has_value(); }
+    // How the waiting ground spell grades `place` (the world point under the mouse), for the cursor; nullopt when
+    // no spell waits.
+    std::optional<PlaceState> placeState(const client::Session& session, const world::PlayerController* player,
+                                         const std::optional<glm::vec3>& place);
     // A click on the world at `place`: casts the waiting spell there. The client sends it without a
     // range check of its own; the server answers "out of range".
     void castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place);

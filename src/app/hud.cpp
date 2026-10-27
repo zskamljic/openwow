@@ -10,10 +10,13 @@
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/formats/blp.hpp"
+#include "ow/formats/decode.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/object/unit.hpp"
+#include "ow/vfs/filesystem.hpp"
 #include "ow/world/world.hpp"
 
 #include <SDL3/SDL.h>
@@ -85,6 +88,26 @@ constexpr std::uint32_t kNotSelectable = 0x2000000;
 using object::isDead;
 using object::isUnit;
 
+
+// One of the client's cursors from its BLP (0x006163B0 reads Interface\\Cursor\\<name>.blp into a 32x32 image), with
+// its hotspot at the top left, where the cursors point. Null when the file cannot be read.
+std::unique_ptr<SDL_Cursor, Hud::CursorDeleter> loadCursor(const vfs::FileSystem& fs, std::string_view path) {
+    const auto data = fs.read(path);
+    auto blp = data ? formats::BlpFile::parse(*data) : std::unexpected(formats::BlpError{});
+    auto image = blp ? formats::decodeImage(*blp) : std::unexpected(blp.error());
+    if (!image || image->empty()) {
+        log::warn("hud: cannot read the cursor {}", path);
+        return nullptr;
+    }
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+        SDL_CreateSurfaceFrom(static_cast<int>(image->width), static_cast<int>(image->height), SDL_PIXELFORMAT_RGBA32,
+                              image->pixels.data(), static_cast<int>(image->width * 4)),
+        &SDL_DestroySurface);
+    if (!surface) {
+        return nullptr;
+    }
+    return std::unique_ptr<SDL_Cursor, Hud::CursorDeleter>(SDL_CreateColorCursor(surface.get(), 0, 0));
+}
 } // namespace
 
 Hud::Hud(const gx::Device& device) : m_device(&device) {}
@@ -109,6 +132,8 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
     hud->m_factions = Factions::load(db);
     hud->m_icons = std::make_unique<IconCache>(device, fs, *hud->m_draw);
     hud->m_spellBar = std::make_unique<SpellBar>(db, fs);
+    hud->m_castCursor = loadCursor(fs, "Interface\\Cursor\\Cast.blp");
+    hud->m_unableCastCursor = loadCursor(fs, "Interface\\Cursor\\UnableCast.blp");
     return hud;
 }
 
@@ -605,20 +630,26 @@ std::uint64_t Hud::unitNamed(client::Session& session, std::string_view name) co
 
 void Hud::CursorDeleter::operator()(SDL_Cursor* cursor) const { SDL_DestroyCursor(cursor); }
 
-// The client swaps to its cast cursor while a spell waits for a place (0x004F66C0: cursor 2 where it
-// may go, 0x1c where not); we have no cursors of our own yet, so the system's crosshair stands in.
-void Hud::showTargetingCursor(bool targeting) {
-    if (targeting == m_targetingCursor) {
+// The client swaps to its cast cursor while a spell waits for a place (0x004F66C0: cursor 2, Cast, where it may go,
+// 0x1C, UnableCast, where not; the names: the table at 0x00AD2808, loaded by 0x006163B0).
+void Hud::showTargetingCursor(std::optional<PlaceState> state) {
+    if (state == m_cursorState) {
         return;
     }
-    m_targetingCursor = targeting;
-    if (targeting && !m_crosshair) {
-        m_crosshair.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR));
-    }
-    if (targeting && m_crosshair) {
-        SDL_SetCursor(m_crosshair.get());
-    } else if (!targeting) {
+    m_cursorState = state;
+    if (!state) {
         SDL_SetCursor(SDL_GetDefaultCursor());
+        return;
+    }
+    SDL_Cursor* cursor = *state == PlaceState::Valid ? m_castCursor.get() : m_unableCastCursor.get();
+    if (cursor == nullptr) {
+        if (!m_crosshair) {
+            m_crosshair.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR));
+        }
+        cursor = m_crosshair.get();
+    }
+    if (cursor != nullptr) {
+        SDL_SetCursor(cursor);
     }
 }
 
@@ -695,7 +726,19 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead())
         if (const auto* o = nearestAttackable(session)) setTarget(session, o->guid());
     m_spellBar->update(session, player, spellTargetOf(session));
-    showTargetingCursor(m_spellBar->targeting());
+    // The targeting cursor follows the place under the mouse, graded at the mouse-over pick's pace.
+    if (!m_spellBar->targeting()) {
+        showTargetingCursor(std::nullopt);
+    } else if (m_lastPick == session.now() || !m_cursorState) {
+        std::optional<glm::vec3> place;
+        if (m_mouseX >= 0.0f) {
+            const Ray ray = screenRay(camera, m_mouseX, m_mouseY, m_width, m_height);
+            if (const auto hit = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange)) {
+                place = glm::vec3(*hit);
+            }
+        }
+        showTargetingCursor(m_spellBar->placeState(session, player, place));
+    }
     if (const auto macro = m_spellBar->takeMacro()) runMacro(session, player, *macro);
     if (m_spellBar->takeAttackToggle()) {
         // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
