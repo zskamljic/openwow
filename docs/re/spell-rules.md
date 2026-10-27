@@ -137,8 +137,31 @@ table 0x00D3C658 or the percent table 0x00D397D8.
 
 0x007FD970 (spell, op) → (flat, pct): nothing (0, 100) unless the spell's SpellFamilyName is the player's
 (0x00D397B4, ChrClasses.SpellClassSet) and it lacks `AttributesEx3 & 0x20000000`; else it sums both tables over
-every family bit the spell has, and if either sum is non-zero, pct = `max(sum + 100, 0)` and it applies. Users
-so far: cost (op 14) and range (op 5); ours: `ow::app::spellModifier`.
+every family bit the spell has, and if either sum is non-zero, pct = `max(sum + 100, 0)` and it applies.
+0x007FDB50 applies it to an integer: `(value + flat) * pct / 100` (rounding towards zero; ours:
+`ow::app::modifiedValue`). The ops the cast path uses (T-0219):
+
+| op | what | where |
+|---|---|---|
+| 5 | range | 0x007FF480 |
+| 10 | cast time | 0x007FF180 |
+| 11 | cooldown: the spell's RecoveryTime and CategoryRecoveryTime | 0x00806DD0, 0x007FEF60 |
+| 14 | power cost | 0x008012F0 |
+| 21 | global cooldown (StartRecoveryTime) | 0x00806DD0, 0x00805D70 |
+
+The tooltips use more (0, 1, 2, 3, 6, 8, 12, 22, 23: durations, radius, ...).
+
+**The cast time** (`Spell_C_GetCastTime` 0x007FF180; ours `ow::app::castTime`): SpellCastTimes' base plus its
+per-level term (by the level 0x007FF070 gives: the unit's vtable +0x13C over 5; the rows with one have minimums of
+half a second or more), op 10, then times the caster's `UNIT_MOD_CAST_SPEED` (unit +0x128, rounded to nearest
+even) unless `Attributes & 0x30` (an ability or a trade skill) or `AttributesEx3 & 0x20000000`; `Attributes & 2`
+(a ranged attack) adds 500 or takes the ranged weapon's time. Never below 0. The moving check (above) asks this,
+so a spell a modifier made instant (a -100% op 10) may be cast on the move.
+
+**The cooldowns**: SMSG_SPELL_COOLDOWN's 0 ms means the spell's own: RecoveryTime with op 11, and
+CategoryRecoveryTime through 0x007FEF60 (op 11 unless `AttributesEx6 & 0x80000000`; SpellCategory flag 1 scales it
+by an aura's value and a ranged attack adds the weapon's speed, neither done yet); the global cooldown takes op 21.
+Ours: `ow::app::recovery`, `categoryRecovery`, `globalCooldown`, used by the spell bar.
 
 0x00803850 compares 3D squared distance: `min² > d²` is too close, `max² < d²` out of range.
 
@@ -214,6 +237,6 @@ implicit target 89 clearing 0x40 through its SpellMissile, a spell asking for bo
 
 ## Not done yet
 
-Pets, runes, a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the other
-spell modifier ops (cast time, cooldown, ...), the targeting cursor's look, and the item-query parts above:
-T-0219.
+Pets, runes, a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the targeting
+cursor's look, the ranged weapon's part of the cast time and the category cooldown, and the item-query parts
+above.
