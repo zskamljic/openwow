@@ -602,6 +602,15 @@ std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& 
     return count;
 }
 
+void Session::setActionButton(std::uint8_t slot, std::uint32_t action) {
+    if (slot >= net::kActionButtons) {
+        return;
+    }
+    send(opcode::CMSG_SET_ACTION_BUTTON, net::buildSetActionButton(slot, action));
+    m_spells.setAction(slot, action);
+    log::debug("session: action slot {} set to {:#x}", slot, action);
+}
+
 std::uint8_t Session::useItem(std::uint32_t spellId, const net::ItemPlace& item, const net::SpellTargets& targets) {
     const auto count = m_spells.nextCastCount();
     send(opcode::CMSG_USE_ITEM, net::buildUseItem(count, spellId, item, targets));

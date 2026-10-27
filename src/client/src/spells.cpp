@@ -17,6 +17,12 @@ void SpellState::initialSpells(const net::InitialSpells& spells, std::uint32_t n
     log::info("spells: we know {} spells, {} cooldowns running", m_known.size(), spells.cooldowns.size());
 }
 
+void SpellState::setAction(std::size_t slot, std::uint32_t action) {
+    if (slot < m_actions.size()) {
+        m_actions.at(slot) = action;
+    }
+}
+
 void SpellState::actionButtons(const net::ActionButtons& buttons) {
     if (buttons.state == 2) {
         m_actions.fill(0);

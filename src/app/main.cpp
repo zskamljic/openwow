@@ -106,6 +106,7 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.petAction) hud.pressPetSlot(static_cast<std::size_t>(o.petAction->second - 1)); // Ctrl+N, T-0196
     // The chat box without a keyboard (T-0124): the same lines the box would send, once.
     if (due.speak) {
+        if (o.setAction) session.setActionButton(o.setAction->first, o.setAction->second);
         if (o.sayText) hud.say(session, *o.sayText);
         if (o.yellText) session.say(*o.yellText, ow::net::ChatType::Yell);
         if (!o.whisperTo.first.empty()) session.whisper(o.whisperTo.first, o.whisperTo.second);

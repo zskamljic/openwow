@@ -26,7 +26,7 @@ ScriptedRun::Due ScriptedRun::due(float t) {
     due.castSpell = o.castSpell && once(o.castSpell->first, t, m_castSpell);
     due.petAction = o.petAction && once(o.petAction->first, t, m_petAction);
     due.click = o.click && once(o.click->first, t, m_clicked);
-    const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty();
+    const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty() || o.setAction;
     due.speak = anythingToSay && once(o.autoDelay, t, m_spoken);
     return due;
 }

@@ -84,6 +84,9 @@ struct Options {
     std::optional<float> sitAfter;       // --sit-after: press X (sit down / stand up) S seconds in
     std::optional<float> releaseAfter;   // --release-after: release our spirit S seconds after --attack-after fired
                                          // (the R key's stand-in, for unattended runs)
+    // --set-action SLOT TYPE ID: put an action on bar slot SLOT (0..143; type 0 spell, 64 macro, 128 item), once in the
+    // world with the chat lines (CMSG_SET_ACTION_BUTTON, unattended).
+    std::optional<std::pair<std::uint8_t, std::uint32_t>> setAction;
     std::optional<std::string> sayText;  // --say TEXT: say it once in the world (the box, unattended)
     std::optional<std::string> yellText; // --yell TEXT: the same, shouted
     std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT: whisper it to somebody

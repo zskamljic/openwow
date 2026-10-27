@@ -84,6 +84,8 @@ public:
     // Packets, in the session's words. `now` is the client clock.
     void initialSpells(const net::InitialSpells& spells, std::uint32_t now);
     void actionButtons(const net::ActionButtons& buttons);
+    // One slot changed by us (CMSG_SET_ACTION_BUTTON); out-of-range slots are ignored.
+    void setAction(std::size_t slot, std::uint32_t action);
     void spellStart(const net::SpellCast& cast, std::uint32_t now);
     void spellGo(const net::SpellCast& cast, std::uint32_t now);
     void castFailed(const net::CastFailed& failed, std::uint32_t now);

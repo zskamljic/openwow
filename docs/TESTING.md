@@ -335,6 +335,14 @@ runs; the original keeps running at `maxFPSBk` (30) in the background instead, T
 death knight may only leave in GM mode: `--say ".gm on" --yell ".go xyz -4932 -1143 501.6 0"` (the yell's teleport
 lands as the session ends), then `--say ".gm off"` once there - Ironforge's training dummies (level 60-83), which
 never die. The `--attack-after` debug line names the nearest attackable unit with its position, for `.go xyz`.
+**Item slots (T-0194).** Owdwarf (a level-10 dwarf hunter, account owtest) starts with water and jerky on buttons
+11/12. `--set-action SLOT TYPE ID` puts an action on bar slot SLOT (0..143; type 0 spell, 64 macro, 128 item) as
+the chat lines go out; the server keeps it, but the login's own SMSG_ACTION_BUTTONS may overwrite our copy that
+session, so press it in the next run:
+`openwow --login owtest:owtest --char Owdwarf --set-action 11 128 6948` (the Hearthstone on button 12), then
+`openwow -v --login owtest:owtest --char Owdwarf --cast-every 5 --cast-slot 12` logs `session: we use item ... (bag
+0xff slot 25) for 8690` and `spellbar: casting Hearthstone (10000 ms)`.
+
 Runes: `openwow --login owtest:owtest --char Owdk --novsync --cast-every 1.2 --cast-slot 3 -v` (slot 3: Icy Touch)
 logs `runes: 45477 spent 0x3f -> 0x2f (ours had 0x3f)` per rune list and `spellbar: Not enough runes` for our own
 refusals.

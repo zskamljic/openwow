@@ -49,10 +49,33 @@ Verified live (2026-10-21): Owlock (warlock) summoned an imp; the server's 112-b
 passive, command follow; attack/follow/stay, Firebolt, three empty spell slots, the three modes), the bar drew
 above ours, and pressing slot 3 sent CMSG_PET_ACTION 0x07000000 (stay).
 
-## Using an item (not done yet, T-0194)
+## Using an item (T-0194)
 
-An item slot (action type 0x80) uses the item through `Spell_C_SendCastSpell` 0x0080AC90's item branch:
-`CMSG_USE_ITEM` (0xAB) = u8 bag (0x006D29F0 of the item's container guid; 0xFF = the backpack), u8 slot in it
-(0x00589C00), u8 cast count, u32 spell id, u64 item guid, u32 glyph index, u8 cast flags, then the cast targets as
-CMSG_CAST_SPELL writes them. AzerothCore reads the same. The spell id is the item's on-use spell, which only the
-item query gives (SMSG_ITEM_QUERY_SINGLE_RESPONSE, T-0189).
+An item slot (action type 0x80, the item's entry) goes through UseAction's body `0x005ABBC0`:
+- **Which item:** Item.dbc's InventoryType 0 (not wearable) -> the first carried one (`0x00754A20` over
+  `0x007546F0`'s walk: the inventory slots in order, into each bag as its slot 19..22 comes, so the bags before the
+  backpack 23..38). Wearable -> the worn one is used (a trinket); one only in the bags is put on instead
+  (`0x006DFEE0`, not done by us). None carried: nothing happens.
+- **Which spell** (`0x00707C60`): the first of the item's five ItemStats spells whose trigger is 0 (ON_USE); with
+  none, an enchantment's use spell (not done). An item without one may still open (ITEM_FLAG_HAS_LOOT 0x4,
+  CMSG_OPEN_ITEM), unwrap (0x200) or be a charter (0x2000) in `0x00708C20` - not done.
+- **The checks** are the spell's (Spell_C_CastSpell), with the item: ITEM_FLAG_NO_REAGENT_COST (0x10000000) skips the
+  reagents, and a LEARN_SPELL effect with EffectTriggerSpell 0 teaches the item's spell with trigger 6 (a tome or a
+  recipe; `0x00739650`), so a known one says ERR_SPELL_ALREADY_KNOWN_S.
+- **The packet:** `CMSG_USE_ITEM` (0xAB) = u8 bag (`0x006D29F0` of the item's container: 0xFF for the player, else the
+  bag's equipment slot 19..22), u8 slot (`0x00589C00`: the inventory slot, 23..38 in the backpack and 0..18 worn, or
+  the index in the bag), u8 cast count, u32 spell, u64 item guid, u32 glyph index (0), u8 cast flags, then the
+  targets as CMSG_CAST_SPELL has them. AzerothCore reads the same.
+- **The button** (ActionButton.lua): the item's icon (Item.dbc display -> ItemDisplayInfo.dbc InventoryIcon[0]),
+  greyed with none carried, and GetActionCount's count for a consumable or a stack.
+
+Ours: `ow::app::findItem`, `carriedCount`, `useSpell`, `learnedSpell`, `SpellBar::useItem`, `net::buildUseItem`,
+`Session::useItem`. Putting an action on a slot: `CMSG_SET_ACTION_BUTTON` (0x128, from AzerothCore's table): u8 slot,
+u32 action; the server keeps it and says nothing (`Session::setActionButton`, `--set-action SLOT TYPE ID`).
+
+**Checked on the server** (2026-10-27, Owdwarf, a level-10 dwarf hunter): its starting bar has Refreshing Spring Water
+and Tough Jerky on buttons 11/12; pressing 12 sent CMSG_USE_ITEM (bag 0xFF, slot 24) for 433 Food and the server
+started it. `--set-action 11 128 6948` put the Hearthstone on button 12 (the next login's SMSG_ACTION_BUTTONS had
+it); pressing it sent spell 8690 from backpack slot 25, SPELL_START 10 s, SPELL_GO and the teleport home. Not ours
+yet: the hearthstone's cooldown - our client let a second press through and the server refused it (the client
+starts its own cooldowns on SPELL_GO, T-0265).

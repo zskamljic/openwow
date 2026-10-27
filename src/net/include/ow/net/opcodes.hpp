@@ -90,6 +90,8 @@ inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
 inline constexpr std::uint32_t CMSG_STANDSTATECHANGE = 0x101;
 inline constexpr std::uint32_t SMSG_ACTION_BUTTONS = 0x129; // 144 action bar slots (FUN_006D8750)
 inline constexpr std::uint32_t SMSG_INITIAL_SPELLS = 0x12A; // known spells + cooldowns at login (FUN_006DF050)
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t CMSG_SET_ACTION_BUTTON = 0x128;
 inline constexpr std::uint32_t CMSG_CAST_SPELL = 0x12E;
 inline constexpr std::uint32_t CMSG_CANCEL_CAST = 0x12F;
 inline constexpr std::uint32_t SMSG_CAST_FAILED = 0x130; // our own cast refused (FUN_00809AF0)

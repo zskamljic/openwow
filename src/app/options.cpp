@@ -184,7 +184,12 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.releaseAfter = args.asFloat();
     else if (a == "--face") // point the character somewhere once, degrees
         o.face = args.asFloat();
-    else if (a == "--say") // the chat box without a keyboard, for unattended runs
+    else if (a == "--set-action") {
+        const auto slot = static_cast<std::uint8_t>(std::min<std::uint64_t>(args.asUInt(), 143));
+        const auto type = static_cast<std::uint32_t>(args.asUInt() & 0xFFu);
+        const auto id = static_cast<std::uint32_t>(args.asUInt() & 0xFFFFFFu);
+        o.setAction = std::pair{slot, (type << 24) | id};
+    } else if (a == "--say") // the chat box without a keyboard, for unattended runs
         o.sayText = args.text();
     else if (a == "--yell")
         o.yellText = args.text();

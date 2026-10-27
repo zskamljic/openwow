@@ -247,6 +247,9 @@ inline constexpr std::uint8_t Item = 0x80;
 [[nodiscard]] constexpr bool isMacroAction(std::uint32_t slot) { return (slot & 0xF0000000) == 0x40000000; }
 [[nodiscard]] constexpr std::uint32_t macroId(std::uint32_t slot) { return slot & 0x0FFFFFFF; }
 [[nodiscard]] std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std::uint8_t> payload);
+// CMSG_SET_ACTION_BUTTON (0x128): u8 slot (0..143), u32 the action as SMSG_ACTION_BUTTONS has it (0 clears it). The
+// server answers nothing; the client changes its own bar (PlaceAction). Opcode from AzerothCore's table.
+[[nodiscard]] std::vector<std::uint8_t> buildSetActionButton(std::uint8_t slot, std::uint32_t action);
 
 // SMSG_SPELLNONMELEEDAMAGELOG: what a spell's direct damage did (orig: FUN_006D3840).
 struct SpellDamage {

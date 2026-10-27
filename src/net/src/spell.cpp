@@ -548,6 +548,12 @@ std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t s
     return std::move(w).data();
 }
 
+std::vector<std::uint8_t> buildSetActionButton(std::uint8_t slot, std::uint32_t action) {
+    core::ByteWriter w;
+    w.put(slot).put(action);
+    return std::move(w).data();
+}
+
 std::vector<std::uint8_t> buildUseItem(std::uint8_t castCount, std::uint32_t spellId, const ItemPlace& item,
                                        const SpellTargets& targets) {
     core::ByteWriter w;
