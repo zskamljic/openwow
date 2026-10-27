@@ -226,7 +226,7 @@ int playGlueMusic(lua_State* L) {
 // PlayGlueAmbience("sound name"[, fade in time]); there is no glue sound yet.
 int playGlueAmbience(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
-        return lua::raise(L, "Usage: PlayGlueAmbience(\"sound name\", \"(optional)fade in time\")");
+        return lua::raise(L, R"(Usage: PlayGlueAmbience("sound name", "(optional)fade in time"))");
     }
     return 0;
 }

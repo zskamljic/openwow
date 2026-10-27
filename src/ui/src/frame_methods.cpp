@@ -1123,10 +1123,10 @@ constexpr luaL_Reg kValueMethods[] = {
 };
 
 // A slider can be disabled too (a status bar cannot; checked live, T-0239).
-constexpr luaL_Reg kSliderMethods[] = {
-    {.name = "Enable", .func = enable},
-    {.name = "Disable", .func = disable},
-    {.name = "IsEnabled", .func = isEnabled},
+constexpr std::array kSliderMethods{
+    luaL_Reg{.name = "Enable", .func = enable},
+    luaL_Reg{.name = "Disable", .func = disable},
+    luaL_Reg{.name = "IsEnabled", .func = isEnabled},
 };
 
 // --- scroll frames, models, message frames -----------------------------------------------------
@@ -1173,7 +1173,7 @@ void FrameScript::installMethods() {
         {"Button", {object, frame, button}},
         {"CheckButton", {object, frame, button, kCheckButtonMethods}},
         {"EditBox", {object, frame, kEditBoxMethods}},
-        {"Slider", {object, frame, value, kSliderMethods}},
+        {.type = "Slider", .tables = {object, frame, value, kSliderMethods}},
         {"StatusBar", {object, frame, value}},
         {"ScrollFrame", {object, frame, kScrollFrameMethods}},
         {"MessageFrame", {object, frame, message}},
