@@ -2,6 +2,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/net/capture.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
@@ -22,24 +23,6 @@ namespace uf = ow::net::uf;
 
 namespace {
 
-// The wire's packed guid: a mask of the nonzero bytes, then those bytes low first.
-void putGuid(ow::core::ByteWriter& w, std::uint64_t guid) {
-    std::array<std::uint8_t, 8> bytes{};
-    std::uint8_t mask = 0;
-    std::size_t count = 0;
-    for (int i = 0; i < 8; ++i) {
-        const auto byte = static_cast<std::uint8_t>(guid >> (8 * i));
-        if (byte != 0) {
-            mask |= static_cast<std::uint8_t>(1u << i);
-            bytes[count] = byte;
-            ++count;
-        }
-    }
-    w.put(mask);
-    for (std::size_t i = 0; i < count; ++i) {
-        w.put(bytes[i]);
-    }
-}
 
 // u8 maskBlocks, u32 mask[maskBlocks], then one u32 per set bit in index order.
 void putValues(ow::core::ByteWriter& w, const ValuesUpdate& values) {
@@ -71,7 +54,7 @@ void putValues(ow::core::ByteWriter& w, const ValuesUpdate& values) {
 void putCreate(ow::core::ByteWriter& w, std::uint64_t guid, ObjectTypeId type, const Vec3& at,
                const ValuesUpdate& values) {
     w.put(std::uint8_t{3});
-    putGuid(w, guid);
+    writePackedGuid(w, guid);
     w.put(std::uint8_t{std::to_underlying(type)});
     if (type == ObjectTypeId::Unit || type == ObjectTypeId::Player) {
         w.put(std::uint16_t{update_flag::Living});
@@ -94,7 +77,7 @@ void putCreate(ow::core::ByteWriter& w, std::uint64_t guid, ObjectTypeId type, c
 
 void putValuesBlock(ow::core::ByteWriter& w, std::uint64_t guid, const ValuesUpdate& values) {
     w.put(std::uint8_t{0}); // UpdateType::Values
-    putGuid(w, guid);
+    writePackedGuid(w, guid);
     putValues(w, values);
 }
 
