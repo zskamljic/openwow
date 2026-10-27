@@ -67,6 +67,15 @@ TEST_CASE("spellbook: a mage's first spells out of the client's data" * doctest:
     CHECK(nova->categoryRecovery == 25000);
     CHECK(nova->category != 0);
 
+    const auto* stoneskin = book.find(8071); // Stoneskin Totem: an Earth Totem (TotemCategory 2: type 2, mask 1)
+    REQUIRE(stoneskin);
+    CHECK(stoneskin->toolCategories[0].id == 2);
+    CHECK(stoneskin->toolCategories[0].type == 2);
+    CHECK(stoneskin->toolCategories[0].mask == 1);
+    CHECK(stoneskin->toolCategories[1].id == 0);
+    CHECK(book.toolCategoryName(166) == "Skinning Knife"); // Skinning's
+    CHECK(book.withArgument(book.castError(0x82), book.toolCategoryName(2)) == "Requires Earth Totem");
+
     CHECK(book.find(0xFFFFFF) == nullptr);
     CHECK(book.castError(0x61) == "Out of range");
     CHECK(book.text("ERR_GENERIC_NO_TARGET") == "You have no target.");

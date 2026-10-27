@@ -159,6 +159,7 @@ inline constexpr std::uint8_t EquippedItemClassMainHand = 0x1E;
 inline constexpr std::uint8_t EquippedItemClassOffHand = 0x1F;
 inline constexpr std::uint8_t Fleeing = 0x22;
 inline constexpr std::uint8_t Moving = 0x33;
+inline constexpr std::uint8_t NeedAmmo = 0x34;
 inline constexpr std::uint8_t NotMounted = 0x40;
 inline constexpr std::uint8_t NotReady = 0x43;
 inline constexpr std::uint8_t NotShapeshift = 0x44;
@@ -175,6 +176,7 @@ inline constexpr std::uint8_t SpellInProgress = 0x69;
 inline constexpr std::uint8_t Stunned = 0x6C;
 inline constexpr std::uint8_t TargetAuraState = 0x6F;
 inline constexpr std::uint8_t TooClose = 0x80;
+inline constexpr std::uint8_t TotemCategory = 0x82;
 inline constexpr std::uint8_t Totems = 0x83;
 } // namespace cast_result
 

@@ -2493,6 +2493,9 @@ struct TotemCategory {
     static constexpr std::uint32_t kRecordSize = 80;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4;            // locstring
+    static constexpr std::uint32_t kCategoryType = 72;   // categories of one type stand in for each other
+    static constexpr std::uint32_t kCategoryMask = 76;   // what this category covers within its type
 };
 
 /// TransportAnimation.dbc — 5262 records, 7 fields, 28 bytes/record.

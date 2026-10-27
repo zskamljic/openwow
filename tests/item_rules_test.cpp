@@ -1,5 +1,5 @@
-// The item checks before a cast (T-0165): totems, reagents and the equipped item, as 0x008091D0 and 0x008093D0
-// test them.
+// The item checks before a cast (T-0165, T-0257): totems, tool categories, reagents, the equipped item and its ammo,
+// as 0x008091D0 and 0x008093D0 test them.
 
 #include "ow/app/spell_rules.hpp"
 #include "ow/net/spell.hpp"
@@ -31,7 +31,7 @@ SpellInfo needsWeapon(std::uint32_t subClassMask) {
 
 CarriedItems wearing(std::size_t slot, std::uint32_t subClass, bool broken = false) {
     CarriedItems items;
-    items.worn[slot] = CarriedItems::Worn{kWeapon, subClass, broken};
+    items.worn[slot] = CarriedItems::Worn{.itemClass = kWeapon, .subClass = subClass, .broken = broken};
     return items;
 }
 
@@ -45,13 +45,13 @@ TEST_CASE("item rules: reagents are counted across the backpack and the bags") {
     CHECK(missing->result == cr::Reagents);
     CHECK(missing->arg1 == kRune);
 
-    items.bags = {{kRune, 1}};
+    items.bags = {{.entry = kRune, .count = 1}};
     CHECK_FALSE(checkItems(teleport(), me, items));
 
     auto portal = teleport();
     portal.reagentCounts[0] = 2;
     CHECK(checkItems(portal, me, items)); // one is not two
-    items.bags.emplace_back(kRune, 1);    // ... but a second stack in another bag makes two
+    items.bags.push_back({.entry = kRune, .count = 1});// ... but a second stack in another bag makes two
     CHECK_FALSE(checkItems(portal, me, items));
 }
 
@@ -84,7 +84,7 @@ TEST_CASE("item rules: totems are carried, not used up, and come before the reag
     REQUIRE(r);
     CHECK(r->result == cr::Totems);
     CHECK(r->arg1 == 5175);
-    items.bags = {{5175, 1}};
+    items.bags = {{.entry = 5175, .count = 1}};
     CHECK(checkItems(spell, UnitState{}, items)->result == cr::Reagents);
 }
 
@@ -124,4 +124,75 @@ TEST_CASE("item rules: the equipped weapon, by class and subclass, and which han
     onItem.targets = 0x10;
     CHECK_FALSE(checkItems(onItem, UnitState{}, CarriedItems{}));
     CHECK_FALSE(checkItems(SpellInfo{}, UnitState{}, CarriedItems{}));
+}
+
+TEST_CASE("item rules: a tool category is covered by carried tools of its type") {
+    // TotemCategory.dbc: 2 Earth Totem (type 2, mask 1), 3 Air Totem (type 2, mask 2); a mask 0xF item stands in for
+    // every totem of the type, and two items may cover a mask between them.
+    SpellInfo spell;
+    spell.toolCategories[0] = ToolCategory{.id = 2, .type = 2, .mask = 1};
+    CarriedItems items;
+    const auto missing = checkItems(spell, UnitState{}, items);
+    REQUIRE(missing);
+    CHECK(missing->result == cr::TotemCategory);
+    CHECK(missing->arg1 == 2);
+    items.tools = {{.type = 2, .mask = 2}}; // an air totem is not an earth totem
+    CHECK(checkItems(spell, UnitState{}, items));
+    items.tools = {{.type = 3, .mask = 1}}; // nor is mask 1 of another type
+    CHECK(checkItems(spell, UnitState{}, items));
+    items.tools = {{.type = 2, .mask = 0xF}};
+    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+
+    spell.toolCategories[0].mask = 3; // needs both bits
+    items.tools = {{.type = 2, .mask = 1}};
+    CHECK(checkItems(spell, UnitState{}, items));
+    items.tools.push_back({.type = 2, .mask = 2});
+    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+}
+
+TEST_CASE("item rules: a reagent that casts the spell itself needs one more") {
+    auto spell = teleport();
+    spell.id = 1234;
+    CarriedItems items;
+    items.bags = {{.entry = kRune, .count = 1, .chargedSpells = {1234}}};
+    const auto r = checkItems(spell, UnitState{}, items);
+    REQUIRE(r);
+    CHECK(r->result == cr::Reagents);
+    items.bags[0].count = 2;
+    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+    items.bags[0] = {.entry = kRune, .count = 1, .chargedSpells = {999}}; // another spell's charges don't count
+    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+}
+
+TEST_CASE("item rules: a ranged weapon needs its ammo in the ammo slot and in the bags") {
+    constexpr std::uint32_t kArrows = 2, kBullets = 3, kArrow = 2512; // Rough Arrow
+    constexpr std::int32_t kProjectile = 6;
+    auto shoot = needsWeapon(1u << kBow);
+    shoot.attributes[0] = 0x2;
+    auto items = wearing(kRangedSlot, kBow);
+    items.worn[kRangedSlot]->ammoType = kArrows;
+    const auto none = checkItems(shoot, UnitState{}, items);
+    REQUIRE(none);
+    CHECK(none->result == cr::NeedAmmo);
+    CHECK(none->arg1 == kArrows);
+    items.ammo = kArrow; // named, but none carried
+    CHECK(checkItems(shoot, UnitState{}, items));
+    items.bags = {{.entry = kArrow, .count = 200, .itemClass = kProjectile, .subClass = kArrows}};
+    CHECK_FALSE(checkItems(shoot, UnitState{}, items));
+    items.bags[0].subClass = kBullets; // the wrong kind for a bow
+    CHECK(checkItems(shoot, UnitState{}, items));
+    items.worn[kRangedSlot]->ammoType = 0; // a thrown weapon or a wand fires none
+    CHECK_FALSE(checkItems(shoot, UnitState{}, items));
+}
+
+TEST_CASE("item rules: both hand flags need a weapon in each hand") {
+    auto both = needsWeapon(1u << kDagger);
+    both.attributes[3] = 0x400 | 0x1000000;
+    auto items = wearing(kMainHandSlot, kDagger);
+    const auto r = checkItems(both, UnitState{}, items);
+    REQUIRE(r);
+    CHECK(r->result == cr::EquippedItemClassOffHand);
+    items.worn[kOffHandSlot] = CarriedItems::Worn{.itemClass = kWeapon, .subClass = kDagger};
+    CHECK_FALSE(checkItems(both, UnitState{}, items));
+    CHECK(checkItems(both, UnitState{}, wearing(kOffHandSlot, kDagger))->result == cr::EquippedItemClassMainHand);
 }

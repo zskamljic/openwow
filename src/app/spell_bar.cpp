@@ -213,14 +213,19 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
 
 // orig: 0x00808200's cases. 0x1D..0x1F name the item kind: ItemSubClassMask.dbc's row for exactly that class and
 // mask, else the first ItemSubClass.dbc row of the class whose subclass bit is in the mask (0x007FEA30; its
-// DisplayName). 0x64/0x83 name the item, from the item cache - which we have no queries for yet (T-0189), so a
-// reagent says the client's own generic text, as it does while the name is not cached.
-std::string SpellBar::itemRefusal(const ItemRefusal& r) const {
+// DisplayName). 0x64/0x83 name the item from the item cache; while it is not cached the client asks for it and says
+// the message when the answer comes (0x007FEA80), we say the reagent's generic text. 0x82 names the TotemCategory.
+std::string SpellBar::itemRefusal(const ItemRefusal& r, client::Session& session) const {
     namespace cr = net::cast_result;
     const auto withName = [&](std::string_view name) {
         return Spellbook::withArgument(m_book.castError(r.result), name);
     };
-    if (r.result == cr::Reagents) return m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC");
+    if (r.result == cr::Reagents || r.result == cr::Totems) {
+        if (const auto* item = session.itemStats(r.arg1)) return withName(item->name);
+        if (r.result == cr::Reagents) return m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC");
+        return withName({});
+    }
+    if (r.result == cr::TotemCategory) return withName(m_book.toolCategoryName(r.arg1));
     if (r.result != cr::EquippedItemClass && r.result != cr::EquippedItemClassMainHand &&
         r.result != cr::EquippedItemClassOffHand)
         return withName({});
@@ -371,8 +376,10 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     }
     if (const auto r = checkCast(*info, me)) return error(refusal(*r, *info), now);
     {
-        const auto items = carriedItems(session.objects(), session.playerGuid(), m_items);
-        if (const auto r = checkItems(*info, me, items)) return error(itemRefusal(*r), now);
+        const auto stats = [&](std::uint32_t entry) { return session.itemStats(entry); };
+        const auto tool = [&](std::uint32_t id) { return m_book.toolCategory(id); };
+        const auto items = carriedItems(session.objects(), session.playerGuid(), m_items, stats, tool);
+        if (const auto r = checkItems(*info, me, items)) return error(itemRefusal(*r, session), now);
     }
     if (info->target != SpellTarget::None && !to)
         return error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);

@@ -132,7 +132,7 @@ private:
     // The client's message for a refusal of `spell`.
     std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
     // The message for an item refusal, with what it names (the client's formatter 0x00808200).
-    std::string itemRefusal(const ItemRefusal& refusal) const;
+    std::string itemRefusal(const ItemRefusal& refusal, client::Session& session) const;
     // We and the target as the rules see us; the aura lists live in m_selfAuras/m_targetAuras.
     UnitState self(const client::Session& session, const world::PlayerController* player);
     // What the spell modifiers read of us: the class's spell family and the modifier tables.

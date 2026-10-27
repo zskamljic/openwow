@@ -131,6 +131,10 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         info.reagents[i] = row->getUInt32(S::kReagent0 + 4 * static_cast<std::uint32_t>(i));
         info.reagentCounts[i] = row->getUInt32(S::kReagentCount0 + 4 * static_cast<std::uint32_t>(i));
     }
+    for (std::size_t i = 0; i < info.toolCategories.size(); ++i) {
+        const auto category = row->getUInt32(S::kTotemCategory0 + 4 * static_cast<std::uint32_t>(i));
+        info.toolCategories[i] = toolCategory(category).value_or(ToolCategory{.id = category});
+    }
     info.equippedItemClass = static_cast<std::int32_t>(row->getUInt32(S::kEquippedItemClass));
     info.equippedItemSubClassMask = row->getUInt32(S::kEquippedItemSubClassMask);
     info.spellFamily = row->getUInt32(S::kSpellFamilyName);
@@ -227,6 +231,20 @@ std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std:
         }
     }
     return 0;
+}
+
+std::optional<ToolCategory> Spellbook::toolCategory(std::uint32_t id) const {
+    const auto table = m_db.table<schema::TotemCategory>();
+    const auto row = id != 0 && table ? table->get().find(id) : std::nullopt;
+    if (!row) return std::nullopt;
+    using T = schema::TotemCategory;
+    return ToolCategory{.id = id, .type = row->getUInt32(T::kCategoryType), .mask = row->getUInt32(T::kCategoryMask)};
+}
+
+std::string Spellbook::toolCategoryName(std::uint32_t id) const {
+    const auto table = m_db.table<schema::TotemCategory>();
+    const auto row = id != 0 && table ? table->get().find(id) : std::nullopt;
+    return row ? std::string{row->getLocString(schema::TotemCategory::kName)} : std::string{};
 }
 
 std::string Spellbook::castError(std::uint8_t result) const {

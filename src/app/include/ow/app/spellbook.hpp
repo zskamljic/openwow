@@ -51,6 +51,13 @@ constexpr std::uint32_t kAttr2CanTargetDead = 0x00000001;
 constexpr std::uint32_t kAttr2NoShapeshiftNeeded = 0x00080000;
 constexpr std::uint32_t kAttr6CanTargetUntargetable = 0x01000000;
 
+// A TotemCategory.dbc row: a kind of tool (a skinning knife, an earth totem, a runed rod). A spell needing one is
+// satisfied by carried items of the same type whose masks together cover its mask (orig: 0x007548F0 ->
+// 0x007541F0, the row's +8 type and +0xC mask).
+struct ToolCategory {
+    std::uint32_t id = 0, type = 0, mask = 0;
+};
+
 struct SpellInfo {
     std::uint32_t id = 0;
     std::string name, rank;
@@ -93,6 +100,7 @@ struct SpellInfo {
     std::array<std::uint32_t, 3> triggerSpell{};                // EffectTriggerSpell: the spell a LEARN_SPELL teaches
     // What it needs carried or worn (0x008091D0, 0x008093D0; spell_rules.hpp checkItems).
     std::array<std::uint32_t, 2> totems{};                    // item ids that must be carried (not used up)
+    std::array<ToolCategory, 2> toolCategories{};             // TotemCategory: a kind of tool to carry
     std::array<std::uint32_t, 8> reagents{}, reagentCounts{}; // item ids and how many of each are used up
     std::int32_t equippedItemClass = -1;                      // -1: no weapon or armour needed
     std::uint32_t equippedItemSubClassMask = 0;               // bit subclass
@@ -119,6 +127,9 @@ public:
     // The rank after `spellId` for a character of `race` and `cls`: its SkillLineAbility row's SupercededBySpell
     // (orig: 0x0071A670 -> 0x00812410, rows by spell and the race/class masks); 0 for none.
     std::uint32_t nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const;
+    // TotemCategory.dbc's row `id` (type and mask), or nothing; and its name, as 0x82 TOTEM_CATEGORY says it.
+    [[nodiscard]] std::optional<ToolCategory> toolCategory(std::uint32_t id) const;
+    [[nodiscard]] std::string toolCategoryName(std::uint32_t id) const;
 
 private:
     const db::Database& m_db;

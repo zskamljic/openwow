@@ -11,6 +11,7 @@
 #include "ow/app/spellbook.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/spell.hpp"
 
 #include <glm/ext/vector_double3.hpp>
@@ -154,12 +155,26 @@ struct CarriedItems {
     struct Worn {
         std::int32_t itemClass = 0;
         std::uint32_t subClass = 0;
-        bool broken = false; // durability 0 out of a maximum above 0: it counts as not worn
+        bool broken = false;        // durability 0 out of a maximum above 0: it counts as not worn
+        std::uint32_t ammoType = 0; // a ranged weapon's: the projectile subclass it fires (item query)
+    };
+    struct Carried {
+        std::uint32_t entry = 0, count = 0;
+        std::int32_t itemClass = -1; // Item.dbc's (or the item query's); -1 unknown
+        std::uint32_t subClass = 0;
+        std::array<std::uint32_t, 5> chargedSpells{}; // its on-use spells that have charges (item query)
+    };
+    // A carried or worn item's TotemCategory (the item query's, resolved through TotemCategory.dbc).
+    struct Tool {
+        std::uint32_t type = 0, mask = 0;
     };
     std::array<std::optional<Worn>, kEquipmentSlots> worn;
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> bags; // item entry, how many (backpack and bags together)
-    std::array<std::uint32_t, 3> noReagentCost{};              // PLAYER_NO_REAGENT_COST_1..3: family flags
+    std::vector<Carried> bags;                    // the backpack and the bags together
+    std::vector<Tool> tools;                      // worn and carried
+    std::array<std::uint32_t, 3> noReagentCost{}; // PLAYER_NO_REAGENT_COST_1..3: family flags
+    std::uint32_t ammo = 0;                       // PLAYER_AMMO_ID: the projectile the ammo slot names
     [[nodiscard]] std::uint32_t count(std::uint32_t entry) const;
+    [[nodiscard]] const Carried* find(std::uint32_t entry) const;
 };
 // Why the item checks refuse, with what the message names: an item id (reagents, totems) or the item class and
 // subclass mask (an equipped weapon or armour).
@@ -167,18 +182,24 @@ struct ItemRefusal {
     std::uint8_t result = 0;
     std::uint32_t arg1 = 0, arg2 = 0;
 };
-// The totems, reagents and equipped item a spell needs, in the client's order: totems (0x83 TOTEMS), reagents (0x64
-// REAGENTS, skipped in an arena's preparation for AttributesEx5 0x2 spells and for the family flags our
-// PLAYER_NO_REAGENT_COST covers), then the equipped item (0x1D EQUIPPED_ITEM_CLASS, 0x1E _MAINHAND, 0x1F _OFFHAND).
-// orig: 0x008091D0 and 0x008093D0. Not done: totem categories and ammo (both need the item query, T-0189), and the
-// extra reagent a spell needs when that reagent is also the item casting it.
+// The totems, tools, reagents and equipped item a spell needs, in the client's order: totems (0x83 TOTEMS), tool
+// categories (0x82 TOTEM_CATEGORY, the category's id), reagents (0x64 REAGENTS, one more of a reagent whose own
+// on-use spell with charges is this spell; skipped in an arena's preparation for AttributesEx5 0x2 spells and for
+// the family flags our PLAYER_NO_REAGENT_COST covers), then the equipped item (0x1D EQUIPPED_ITEM_CLASS,
+// 0x1E _MAINHAND, 0x1F _OFFHAND; both hands for AttributesEx3 0x400|0x1000000) and the ammo a worn ranged weapon
+// fires (0x34 NEED_AMMO, the ammo type): PLAYER_AMMO_ID set and such a projectile carried.
+// orig: 0x008091D0 and 0x008093D0. Not done: 0x008093D0 lets a weapon through without ammo when a list at
+// 0x00AD3F4C (0x34-byte entries keyed by the weapon's guid, flag 0x10) says so; we don't know that list yet.
 std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items);
 
 // What `self` carries and wears, read from our own objects: PLAYER_FIELD_INV_SLOT_HEAD's 23 guids (worn, then the
 // bags), each bag's CONTAINER_FIELD_SLOT_1.., the backpack's PLAYER_FIELD_PACK_SLOT_1..16, every item's entry and
-// stack count; Item.dbc gives a worn item's class and subclass.
+// stack count, PLAYER_AMMO_ID; Item.dbc gives an item's class and subclass, `stats` (the item cache, null while an
+// item is unknown) its ammo type, on-use spells and tool category, which `tool` resolves.
 CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
-                          const db::DbcStore<db::schema::Item>* itemTable);
+                          const db::DbcStore<db::schema::Item>* itemTable,
+                          const std::function<const net::ItemStats*(std::uint32_t)>& stats,
+                          const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool);
 
 // Whether `target` is a kind of unit `spell` takes. orig: the target half of 0x00809610.
 bool targetFits(const SpellInfo& spell, const CastTarget& target);
