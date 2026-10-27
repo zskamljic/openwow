@@ -231,7 +231,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
             if ((slots & (1u << slot)) == 0 || !w.has_value() || w->broken) {
                 continue;
             }
-            if (w->itemClass == spell.equippedItemClass &&
+            if (w->itemClass == spell.equippedItemClass && w->subClass < 32 &&
                 (spell.equippedItemSubClassMask & (1u << w->subClass)) != 0) {
                 return &*w;
             }
