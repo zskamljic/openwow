@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <system_error>
 #include <utility>
 
 namespace ow::ui {
@@ -341,8 +342,8 @@ void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& lo
     }
     if (const auto* level = nonEmpty(node.attribute("frameLevel"))) {
         int parsed = 0;
-        std::from_chars(level->data(), level->data() + level->size(), parsed);
-        if (parsed >= 1) {
+        const auto read = std::from_chars(level->data(), level->data() + level->size(), parsed);
+        if (read.ec == std::errc{} && parsed >= 1) {
             frame.setLevel(parsed);
         } else {
             log.warning(std::format("Frame {}: Unknown frame level: {}", name, *level));
