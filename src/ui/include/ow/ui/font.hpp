@@ -6,6 +6,7 @@
 
 #include <glm/vec4.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -41,6 +42,24 @@ struct FontSpec {
 // SetFont's flags back: "OUTLINE", "THICKOUTLINE", "MONOCHROME", comma separated, or "".
 [[nodiscard]] std::string outlineFlags(const FontSpec& spec);
 
+// Text laid out in pixels as the client's font engine lays it out: each glyph's pen position on its line
+// (the left of its advance; FreeType's bitmap left goes on top), the lines' widths, and the pixel size.
+struct TextLayout {
+    struct Glyph {
+        char32_t codepoint;
+        int x; // pixels from the line's left edge
+    };
+    struct Line {
+        int width = 0; // pixels, as measure() counts them
+        std::size_t first = 0, count = 0; // into glyphs
+    };
+    int px = 0;       // the font's pixel height on this screen
+    int lineStep = 0; // pixels from one line's top to the next's: px plus the spacing
+    int height = 0;   // pixels, as measure() counts them
+    std::vector<Glyph> glyphs;
+    std::vector<Line> lines;
+};
+
 // Measures text the way the client's font engine does: in whole pixels of a font rasterised at the
 // height in pixels, then back in UI units. Faces are read once through `reader` and kept.
 class FontMeasure {
@@ -60,11 +79,14 @@ public:
     // is 0 x 0.
     [[nodiscard]] std::optional<std::pair<float, float>> measure(const FontSpec& spec, std::string_view text,
                                                                  float pixelsPerUnit, float wrapWidth = 0.0f);
+    // The same, glyph by glyph (into `out`, reused); false when the font cannot be read.
+    bool layout(const FontSpec& spec, std::string_view text, float pixelsPerUnit, float wrapWidth, TextLayout& out);
 
 private:
     struct Face;
     Face* face(const std::string& file);
-    static int lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line);
+    static int lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line,
+                         std::vector<TextLayout::Glyph>* placed = nullptr);
 
     FileReader m_reader;
     std::unordered_map<std::string, std::unique_ptr<Face>> m_faces; // by file, null: unreadable

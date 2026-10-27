@@ -215,7 +215,8 @@ FontMeasure::Face* FontMeasure::face(const std::string& file) {
 // the outline's start (2 for NORMAL, 4 for THICK); every glyph but the last adds its advance (one more
 // for THICK) and its kerning with the next; the last adds its left bearing and its bitmap, widened by
 // the outline. Code points the font has no glyph for add nothing.
-int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line) {
+int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line,
+                           std::vector<TextLayout::Glyph>* placed) {
     const int outline = outlineStart(spec.outline);
     const int thick = spec.outline == FontOutline::Thick ? 1 : 0;
     const int shadow = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * pixelsPerUnit)) : 0;
@@ -228,6 +229,9 @@ int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPe
             continue;
         }
         pen += last ? last->advance + thick + f.kern(px, lastCode, c) : shadow + outline;
+        if (placed != nullptr) {
+            placed->push_back({.codepoint = c, .x = pen});
+        }
         last = g;
         lastCode = c;
     }
@@ -256,28 +260,46 @@ void appendWord(std::vector<char32_t>& line, std::span<const TextPiece> word) {
 // pixels at 1200 lines, 2 is 4). The widest line is the width.
 std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec, std::string_view text,
                                                             float pixelsPerUnit, float wrapWidth) {
-    constexpr int kMaxPixels = 32;
-    if (spec.file.empty() || !(spec.height > 0.0f) || !(pixelsPerUnit > 0.0f)) {
+    TextLayout laid;
+    if (!layout(spec, text, pixelsPerUnit, wrapWidth, laid)) {
         return std::nullopt;
+    }
+    int widest = 0;
+    for (const auto& line : laid.lines) {
+        widest = std::max(widest, line.width);
+    }
+    return std::pair{static_cast<float>(widest) / pixelsPerUnit, static_cast<float>(laid.height) / pixelsPerUnit};
+}
+
+bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixelsPerUnit, float wrapWidth,
+                         TextLayout& out) {
+    constexpr int kMaxPixels = 32;
+    out.glyphs.clear();
+    out.lines.clear();
+    out.height = 0;
+    if (spec.file.empty() || !(spec.height > 0.0f) || !(pixelsPerUnit > 0.0f)) {
+        return false;
     }
     Face* f = face(spec.file);
     const int px = std::min(static_cast<int>(std::lround(spec.height * pixelsPerUnit)), kMaxPixels);
     if (f == nullptr || px <= 0) {
-        return std::nullopt;
+        return false;
     }
+    out.px = px;
+    out.lineStep = px + static_cast<int>(std::ceil(spec.spacing * pixelsPerUnit));
     std::vector<TextPiece> pieces;
     splitText(text, pieces);
     if (pieces.empty()) {
-        return std::pair{0.0f, 0.0f};
+        return true;
     }
     const int limit = wrapWidth > 0.0f ? static_cast<int>(wrapWidth * pixelsPerUnit) : 0;
-    int widest = 0;
-    int lines = 0;
     std::vector<char32_t> line;
     std::vector<char32_t> candidate;
     const auto finish = [&] {
-        widest = std::max(widest, lineWidth(*f, spec, px, pixelsPerUnit, line));
-        ++lines;
+        TextLayout::Line done{.first = out.glyphs.size()};
+        done.width = lineWidth(*f, spec, px, pixelsPerUnit, line, &out.glyphs);
+        done.count = out.glyphs.size() - done.first;
+        out.lines.push_back(done);
         line.clear();
     };
     const auto isWordGlyph = [&](std::size_t k) {
@@ -308,9 +330,9 @@ std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec
         at = end + 1;
     }
     finish();
-    const int spacing = static_cast<int>(std::ceil(spec.spacing * pixelsPerUnit));
-    const int height = (lines * px) + ((lines - 1) * spacing);
-    return std::pair{static_cast<float>(widest) / pixelsPerUnit, static_cast<float>(height) / pixelsPerUnit};
+    const auto lines = static_cast<int>(out.lines.size());
+    out.height = (lines * px) + ((lines - 1) * (out.lineStep - px));
+    return true;
 }
 
 } // namespace ow::ui

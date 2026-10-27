@@ -19,11 +19,10 @@
 // `--draw-list` prints what would be drawn, in order: strata, level, layer, rectangle, texture or text.
 
 #include "ow/core/args.hpp"
-#include "ow/core/bytes.hpp"
-#include "ow/formats/blp.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"
 #include "ow/ui/frame_xml.hpp"
+#include "ow/ui/interface.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include "ow_lua.h"
@@ -39,41 +38,6 @@
 #include <vector>
 
 namespace {
-
-// What the host gives the UI: the screen in UI units and pixels, a texture's image size (the BLP's
-// header, ".blp" when the path has none) and the fonts FontStrings are measured with (T-0217).
-void setUpHost(ow::ui::FrameScript& script, const ow::vfs::FileSystem& fs, ow::ui::FontMeasure& fonts,
-               const std::optional<std::pair<float, float>>& screen, const std::optional<float>& pixelHeight) {
-    script.imageSize = [&fs](std::string_view path) -> std::optional<std::pair<float, float>> {
-        std::string file(path);
-        if (!file.contains('.')) {
-            file += ".blp";
-        }
-        const auto data = fs.read(file);
-        if (!data) {
-            return std::nullopt;
-        }
-        const auto blp = ow::formats::BlpFile::parse(*data);
-        if (!blp) {
-            return std::nullopt;
-        }
-        return std::pair{static_cast<float>(blp->width()), static_cast<float>(blp->height())};
-    };
-    if (screen) {
-        script.environment.screenWidth = screen->first;
-        script.environment.screenHeight = screen->second;
-    }
-    // Pixels per UI unit: the window's pixel height over the UI's height (768); without --pixels, one.
-    const float pixelsPerUnit = pixelHeight ? *pixelHeight / script.environment.screenHeight : 1.0f;
-    if (pixelHeight) {
-        script.environment.pixelHeight = static_cast<int>(*pixelHeight);
-        script.environment.pixelWidth =
-            static_cast<int>(*pixelHeight * script.environment.screenWidth / script.environment.screenHeight);
-    }
-    script.textSize = [&fonts, pixelsPerUnit](const ow::ui::FontSpec& font, std::string_view text, float wrapWidth) {
-        return fonts.measure(font, text, pixelsPerUnit, wrapWidth);
-    };
-}
 
 int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     int debugLevel = 0;
@@ -112,39 +76,30 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         std::println(stderr, "owtool ui load: {}", p.what());
         return 2;
     }
-    ow::ui::FrameRegistry registry(game ? std::span<const std::string_view>(ow::ui::kGameFrameTypes)
-                                        : std::span<const std::string_view>(ow::ui::kGlueFrameTypes));
-    auto vm = ow::ui::ScriptVm::create();
-    if (!vm) {
-        std::println(stderr, "{}", vm.error());
+    ow::ui::InterfaceOptions options{.game = game, .pixelHeight = pixelHeight, .debugLevel = debugLevel};
+    if (screen) {
+        options.screenWidth = screen->first;
+        options.screenHeight = screen->second;
+    }
+    auto created = ow::ui::Interface::create(fs, options);
+    if (!created) {
+        std::println(stderr, "{}", created.error());
         return 1;
     }
-    const auto reader = [&](std::string_view path) -> std::optional<std::string> {
-        auto data = fs.read(path);
-        if (!data) return std::nullopt;
-        const auto chars = ow::core::asChars(std::span<const std::uint8_t>(*data));
-        return std::string(chars.begin(), chars.end());
-    };
-    // The fonts FontStrings are measured with (T-0217); before the script, whose hook points at it.
-    ow::ui::FontMeasure fonts(reader);
-    // Declared after the registry and the VM it points into, so it goes first.
-    const auto script = ow::ui::FrameScript::create(*vm, registry);
-    if (!game) script->registerGlueApi();
-    setUpHost(*script, fs, fonts, screen, pixelHeight);
-    ow::ui::FrameXmlLoader loader(reader, registry, *script, debugLevel);
+    ow::ui::Interface& ui = **created;
+    ow::ui::FrameRegistry& registry = ui.registry();
+    ow::ui::ScriptVm* vm = &ui.vm();
     ow::ui::LoadLog log;
-    const bool ok = loader.loadToc(args[0], log);
+    const bool ok = ui.load(args[0], log);
     std::print("{}", log.text());
     // What the client does next, e.g. SET_GLUE_SCREEN login when it shows the login screen: the
     // options panels fill in their labels then (BlizzardOptionsPanel_OnEvent).
     for (const auto& [event, arg] : events) {
         const std::array eventArgs{arg};
-        script->fireEvent(event, eventArgs);
+        ui.script().fireEvent(event, eventArgs);
     }
     // One frame's layout for drawing, as the client lays out what it shows.
-    ow::ui::DrawList drawList;
-    drawList.collect(registry, ow::ui::Screen{.width = script->environment.screenWidth,
-                                              .height = script->environment.screenHeight});
+    const ow::ui::DrawList& drawList = ui.layout();
     if (printDrawList) {
         for (const auto& item : drawList.items()) {
             const auto& r = *item.region;

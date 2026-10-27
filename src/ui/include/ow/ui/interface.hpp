@@ -1,0 +1,87 @@
+#pragma once
+// One interface the way the client runs it - the glue screens or the game's: the frame registry, the Lua
+// VM, the script side, the fonts its text is measured with and the XML loader, wired to the game data
+// (a texture's size from its BLP header, fonts from the archives). owtool's `ui load` and the app's
+// glue screen both start here.
+//
+//   auto ui = Interface::create(fs, {.screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200});
+//   LoadLog log;
+//   (*ui)->load("Interface\\GlueXML\\GlueXML.toc", log);
+//   (*ui)->startGlue("login");                  // FRAMES_LOADED, then SET_GLUE_SCREEN login
+//   const DrawList& list = (*ui)->layout();     // what to draw this frame
+
+#include "ow/ui/font.hpp"
+#include "ow/ui/frame_draw.hpp"
+#include "ow/ui/frame_script.hpp"
+#include "ow/ui/frame_xml.hpp"
+#include "ow/ui/script_vm.hpp"
+#include "ow/ui/widget.hpp"
+
+#include <expected>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::ui {
+
+struct InterfaceOptions {
+    bool game = false;            // the game's frame types (FrameXML), else the glue screens' (GlueXML)
+    float screenWidth = 1024.0f;  // UI units (GetScreenWidth); the height is 768 at any window size
+    float screenHeight = 768.0f;
+    std::optional<float> pixelHeight; // the window's height in pixels, which fonts are measured at; none: one
+                                      // pixel per UI unit
+    int debugLevel = 0;               // FrameXML_Debug
+};
+
+class Interface {
+    struct Token { // only create() makes one
+        explicit Token() = default;
+    };
+
+public:
+    // `fs` is a non-owning observer and must outlive the interface.
+    static std::expected<std::unique_ptr<Interface>, std::string> create(const vfs::FileSystem& fs,
+                                                                         InterfaceOptions options);
+    Interface(Token token, const vfs::FileSystem& fs, InterfaceOptions options, ScriptVm vm);
+    ~Interface();
+    Interface(const Interface&) = delete;
+    Interface& operator=(const Interface&) = delete;
+    Interface(Interface&&) = delete;
+    Interface& operator=(Interface&&) = delete;
+
+    // Loads a TOC and everything it lists (FrameXmlLoader::loadToc).
+    bool load(std::string_view toc, LoadLog& log);
+    // What the client does once the glue screens are loaded: FRAMES_LOADED (glue event 22; GlueParent
+    // localises its frames then), then SET_GLUE_SCREEN with the first screen ("login").
+    void startGlue(std::string_view screen);
+
+    // Lays the shown frames out for drawing (DrawList::collect) and returns what to draw.
+    const DrawList& layout(const Frame* highlighted = nullptr);
+
+    [[nodiscard]] FrameRegistry& registry() { return m_registry; }
+    [[nodiscard]] FrameScript& script() { return *m_script; }
+    [[nodiscard]] ScriptVm& vm() { return m_vm; }
+    [[nodiscard]] FontMeasure& fonts() { return m_fonts; }
+    [[nodiscard]] const FontMeasure::FileReader& reader() const { return m_reader; }
+    [[nodiscard]] Screen screen() const;
+    [[nodiscard]] float pixelsPerUnit() const { return m_pixelsPerUnit; }
+
+private:
+    const vfs::FileSystem* m_fs; // never null
+    FontMeasure::FileReader m_reader;
+    FrameRegistry m_registry;
+    ScriptVm m_vm;
+    FontMeasure m_fonts;
+    // After the registry and the VM it points into, so it goes first.
+    std::unique_ptr<FrameScript> m_script;
+    std::unique_ptr<FrameXmlLoader> m_loader;
+    DrawList m_drawList;
+    float m_pixelsPerUnit = 1.0f;
+};
+
+} // namespace ow::ui

@@ -80,9 +80,15 @@ public:
     static constexpr std::uint32_t kSize = 1024; // texels a side: the glue's 16 and 34 px fonts fit
 
     GlyphAtlas();
+    // How a font is rasterised.
+    struct FontOptions {
+        bool hinted = true;              // false: outlines as designed, as the client's font engine draws them
+        char32_t lastChar = 0x10FFFF;    // the highest code point kept (0xFF: Latin-1 only, for many sizes)
+    };
     // Rasterises every character `ttf` maps from U+0020 on (FRIZQT__.TTF: Latin-1 and a few
     // hundred more) at `pixelSize`.
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize);
+    std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize, FontOptions options);
     [[nodiscard]] std::span<const std::uint8_t> pixels() const { return m_pixels; }
     // The texel solid rects sample, in uv.
     [[nodiscard]] static glm::vec2 solidUv() { return glm::vec2(0.5f / static_cast<float>(kSize)); }
@@ -101,13 +107,16 @@ using ImageId = std::uint32_t;
 // Draws one frame's 2D overlay: begin(), any number of rect()/border()/text()/image(), end().
 class Draw2d {
 public:
-    // How many images one Draw2d holds: the HUD's icons are the spells it shows, a few dozen.
-    static constexpr std::uint32_t kMaxImages = 256;
+    // How many images one Draw2d holds: the HUD's icons are the spells it shows, a few dozen; the glue
+    // screens' textures a few hundred.
+    static constexpr std::uint32_t kMaxImages = 512;
 
     static std::expected<std::unique_ptr<Draw2d>, std::string> create(const gx::Device& device, vk::Format colorFormat);
 
     // Rasterises one size of `ttf` into the shared atlas. Add every font before build().
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize);
+    std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize,
+                                             GlyphAtlas::FontOptions options);
     // Uploads the atlas: call once, after the last addFont(). Until then nothing is drawn.
     std::expected<void, std::string> build(gx::Uploader& uploader);
     // Keeps `image` (RGBA or BC, any size, mipmapped or not) for image(). Its upload may still be
@@ -133,6 +142,16 @@ public:
     void centred(const Font& font, Rect box, std::string_view text, glm::vec4 color, float scale = 1.0f);
     // `image` stretched over `r`, its colours multiplied by `tint`. Nothing for ImageId 0.
     void image(Rect r, ImageId image, glm::vec4 tint = {1.0f, 1.0f, 1.0f, 1.0f});
+    // How a quad is blended and sampled.
+    struct QuadStyle {
+        bool additive = false; // src*a + dst (a texture's ADD blend mode), else alpha blending
+        bool repeat = false;   // texture coordinates past 0..1 wrap around (tiled textures)
+    };
+    // `image` (0: a solid quad) over `r`, the texture coordinates of its corners given top left, top
+    // right, bottom right, bottom left.
+    void image(Rect r, ImageId image, const std::array<glm::vec2, 4>& uv, glm::vec4 tint, QuadStyle style);
+    // One glyph of `font` with its pen at `x` on the baseline `baselineY` (pixels).
+    void glyph(const Font& font, float x, float baselineY, char32_t c, glm::vec4 color);
 
     // A colour packed for the vertex buffer's R8G8B8A8 attribute: each channel rounded, clamped to a
     // byte and stored r lowest. Static, so the tests can pin it (T-0175).
@@ -157,14 +176,18 @@ private:
     struct Batch {
         ImageId image = 0;
         std::uint32_t first = 0;
+        QuadStyle style;
     };
     struct ImageEntry {
         gx::Image image;
         vk::raii::DescriptorSet set{nullptr};
+        vk::raii::DescriptorSet repeatSet{nullptr}; // the same image through the wrapping sampler
     };
 
-    // Starts a new batch when the next quads sample another texture than the last ones.
-    void use(ImageId image);
+    // Starts a new batch when the next quads sample another texture, or blend or wrap otherwise, than
+    // the last ones.
+    void use(ImageId image) { use(image, QuadStyle{}); }
+    void use(ImageId image, QuadStyle style);
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);
     // Any four corners (in order around the quad), solid.
     void quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color);
@@ -172,6 +195,7 @@ private:
     const gx::Device* m_device = nullptr; // a non-owning observer: the device outlives the Draw2d
     gx::Image m_atlas;                    // R8: every font's glyphs, plus an opaque texel at (0,0) for solid rects
     vk::raii::Sampler m_sampler{nullptr};
+    vk::raii::Sampler m_repeatSampler{nullptr};
     vk::raii::DescriptorSetLayout m_setLayout{nullptr};
     vk::raii::DescriptorPool m_pool{nullptr};
     vk::raii::DescriptorSet m_set{nullptr};
@@ -179,6 +203,7 @@ private:
     std::vector<ImageEntry> m_images;              // ImageId - 1
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
+    vk::raii::Pipeline m_additivePipeline{nullptr};
     std::array<gx::Buffer, gx::Renderer::kFramesInFlight> m_buffers;
     GlyphAtlas m_glyphs;
     std::vector<Vertex> m_vertices;
