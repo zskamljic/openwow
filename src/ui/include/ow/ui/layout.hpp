@@ -31,7 +31,7 @@ struct Anchor {
 };
 
 // The edges in UI units, y up from the bottom of the screen.
-struct Rect {
+struct UiRect {
     float left = 0.0f;
     float bottom = 0.0f;
     float right = 0.0f;
@@ -93,6 +93,6 @@ void placeUnanchored(ScriptObject& region, std::string_view justifyH);
 // The object's rectangle in its own scale, or nullopt while its anchors don't pin both axes (the
 // client's GetLeft returning nil). orig: CLayoutFrame rect @ 0x004893C0, edges @ 0x004892A0 (left),
 // 0x00489100 (bottom), 0x00489070 (right), 0x00489330 (top).
-[[nodiscard]] std::optional<Rect> layoutRect(const ScriptObject& object, const Screen& screen);
+[[nodiscard]] std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& screen);
 
 } // namespace ow::ui

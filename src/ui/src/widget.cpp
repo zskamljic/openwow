@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace ow::ui {
@@ -43,6 +44,13 @@ std::string_view frameStrataName(FrameStrata strata) { return kStrataNames.at(st
 std::optional<DrawLayer> parseDrawLayer(std::string_view name) { return parseName<DrawLayer>(kLayerNames, name); }
 std::string_view drawLayerName(DrawLayer layer) { return kLayerNames.at(std::to_underlying(layer)); }
 std::optional<BlendMode> parseBlendMode(std::string_view name) { return parseName<BlendMode>(kBlendNames, name); }
+glm::vec4 quantizeColor(glm::vec4 color) {
+    for (int i = 0; i < 4; ++i) {
+        color[i] = std::round(std::clamp(color[i], 0.0f, 1.0f) * 255.0f) / 255.0f;
+    }
+    return color;
+}
+
 std::string_view blendModeName(BlendMode mode) { return kBlendNames.at(std::to_underlying(mode)); }
 
 FrameRegistry::FrameRegistry(std::span<const std::string_view> extraTypes) {

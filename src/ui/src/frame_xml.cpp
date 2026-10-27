@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <utility>
@@ -66,8 +67,8 @@ float attributeNumber(const XmlNode& node, std::string_view key, float fallback 
 
 // <Color r= g= b= a=>: an absent channel is 0, an absent alpha 1.
 glm::vec4 readColor(const XmlNode& node) {
-    return {attributeNumber(node, "r"), attributeNumber(node, "g"), attributeNumber(node, "b"),
-            attributeNumber(node, "a", 1.0f)};
+    return quantizeColor({attributeNumber(node, "r"), attributeNumber(node, "g"), attributeNumber(node, "b"),
+                          attributeNumber(node, "a", 1.0f)});
 }
 
 // The layer a button's, slider's or status bar's own texture goes in (checked against the
@@ -244,6 +245,7 @@ Frame* FrameXmlLoader::createFrame(const XmlNode& node, Frame* parent, LoadLog& 
     Frame& frame =
         m_registry.createFrame(type, rawName != nullptr ? resolveParentName(*rawName, parent) : std::string{}, parent);
     m_script.bind(frame); // the global name exists before the frame loads (orig: 0x00819880)
+    createBuiltInRegions(frame);
     loadXml(frame, node, log);
     loadChildren(frame, node, log);
     m_script.run(frame, "OnLoad"); // after the children's (orig: CSimpleFrame_PostLoadXML 0x00490410)
@@ -275,6 +277,10 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             loadFrameAttributes(frame, element);
         } else if (const auto layer = partLayer(element.name)) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
+        } else if (element.is("FontString") && frame.type() == "SimpleHTML") {
+            // its text's font: it makes its FontStrings when it gets a text (not drawn yet)
+        } else if (Region* own = element.is("FontString") ? frame.part("FontString") : nullptr) {
+            loadRegion(frame, element, "FontString", log, DrawLayer::Artwork, own); // an edit box's text
         } else if (element.is("ButtonText") || element.is("FontString")) {
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
         } else if (element.is("NormalFont")) {
@@ -287,6 +293,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         }
     }
     m_script.applyButtonFont(frame);
+    m_script.updateButtonLook(frame);
     if (frame.type() != "ScrollFrame") return;
     if (const XmlNode* scrollChild = node.child("ScrollChild")) {
         if (scrollChild->children.empty()) {
@@ -297,6 +304,23 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
             child->layout.point(FramePoint::TopLeft) = Anchor{};
         }
+    }
+}
+
+// The regions a frame of some types makes for itself before its XML: an edit box's text (its
+// <FontString> element sets it up), three textures for the selected text's highlight and one for the
+// cursor, all hidden until used (the original's GetRegions on its edit boxes, T-0218).
+void FrameXmlLoader::createBuiltInRegions(Frame& frame) {
+    if (frame.type() != "EditBox") {
+        return;
+    }
+    Region& text = m_registry.createRegion("FontString", {}, frame);
+    frame.parts.emplace_back("FontString", &text);
+    for (const DrawLayer layer : {DrawLayer::Artwork, DrawLayer::Artwork, DrawLayer::Artwork, DrawLayer::Overlay}) {
+        Region& texture = m_registry.createRegion("Texture", {}, frame);
+        texture.layer = layer;
+        texture.solidColor = glm::vec4{1.0f};
+        texture.shown = false;
     }
 }
 
@@ -528,12 +552,18 @@ void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& lo
 // A region: named like a frame ($parent), with its template's and its own attributes and layout.
 // Its look is still to come (T-0114); what scripts read (the name, the text, shown) is kept.
 Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log,
-                                   DrawLayer layer) {
+                                   DrawLayer layer, Region* existing) {
     const std::string* rawName = nonEmpty(node.attribute("name"));
-    Region& region =
-        m_registry.createRegion(type, rawName != nullptr ? resolveParentName(*rawName, &frame) : std::string{}, frame);
-    region.layer = layer;
-    m_script.bind(region);
+    Region& region = existing != nullptr ? *existing
+                                         : m_registry.createRegion(type,
+                                                                   rawName != nullptr
+                                                                       ? resolveParentName(*rawName, &frame)
+                                                                       : std::string{},
+                                                                   frame);
+    if (existing == nullptr) {
+        region.layer = layer;
+        m_script.bind(region);
+    }
     const bool fontString = type == "FontString";
     const auto apply = [&](const XmlNode& n) {
         loadAttributes(region, n);
@@ -577,7 +607,8 @@ void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLo
         region.blend = parseBlendMode(*mode).value_or(region.blend);
     }
     if (const auto* alpha = nonEmpty(node.attribute("alpha"))) {
-        region.alpha = std::clamp(std::strtof(alpha->c_str(), nullptr), 0.0f, 1.0f);
+        // a byte, as the client keeps it (0.85 reads back 0.851)
+        region.alpha = std::round(std::clamp(std::strtof(alpha->c_str(), nullptr), 0.0f, 1.0f) * 255.0f) / 255.0f;
     }
     if (const XmlNode* coords = node.child("TexCoords")) {
         auto& tc = region.texCoord;

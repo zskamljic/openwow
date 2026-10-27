@@ -240,10 +240,44 @@ void FrameScript::updateTextSize(Region& region) const {
     region.layout.textHeight = std::max(size ? size->second : 0.0f, 1.0f);
 }
 
+// orig: CSimpleButton's state (SetButtonState) and CSimpleCheckButton::SetChecked. A state without a
+// texture of its own shows the normal one. Checked against the original's IsShown on the login screen's
+// buttons and check buttons (T-0218).
+void FrameScript::updateButtonLook(Frame& button) const {
+    Region* normal = button.part("NormalTexture");
+    Region* pushed = button.part("PushedTexture");
+    Region* disabled = button.part("DisabledTexture");
+    Region* current = !button.enabled ? disabled : (button.pushed ? pushed : normal);
+    if (current == nullptr) {
+        current = normal;
+    }
+    for (Region* state : {normal, pushed, disabled}) {
+        if (state != nullptr) {
+            state->shown = state == current;
+        }
+    }
+    Region* checked = button.part("CheckedTexture");
+    Region* disabledChecked = button.part("DisabledCheckedTexture");
+    const bool isChecked = button.value != 0.0f;
+    Region* check = isChecked ? (button.enabled || disabledChecked == nullptr ? checked : disabledChecked) : nullptr;
+    for (Region* state : {checked, disabledChecked}) {
+        if (state != nullptr) {
+            state->shown = state == check;
+        }
+    }
+}
+
 void FrameScript::applyButtonFont(Frame& button) const {
     Region* text = button.part("ButtonText");
     if (text == nullptr) {
-        return;
+        // A button with a text and no <ButtonText> makes one for it, after its textures (the original's
+        // GetRegions on ConnectionHelpOkay, T-0218; orig: CSimpleButton::SetText).
+        if (button.text.empty() || (button.type() != "Button" && button.type() != "CheckButton")) {
+            return;
+        }
+        text = &m_registry.createRegion("FontString", {}, button);
+        button.parts.emplace_back("ButtonText", text);
+        placeUnanchored(*text, text->font.justifyH);
     }
     if (!button.text.empty()) {
         text->text = button.text; // a text= on the button is its ButtonText's

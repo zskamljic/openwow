@@ -65,6 +65,10 @@ enum class BlendMode : std::uint8_t { Disable, Blend, AlphaKey, Add, Mod };
 [[nodiscard]] std::optional<BlendMode> parseBlendMode(std::string_view name);
 [[nodiscard]] std::string_view blendModeName(BlendMode mode);
 
+/// A colour as the client keeps it, a byte a channel: clamped to 0..1 and rounded to 1/255 (GetTextColor
+/// answers 0.7804 for 0.78).
+[[nodiscard]] glm::vec4 quantizeColor(glm::vec4 color);
+
 /// What Lua sees: a frame or a region (Texture, FontString). The client's CScriptObject: its Lua table
 /// holds a pointer back to it at [0] and is created on first use (orig: 0x00819880).
 class ScriptObject {
@@ -190,6 +194,8 @@ public:
     bool clampedToScreen = false;
     std::array<float, 4> hitRectInsets{}; ///< left, right, top, bottom
     std::optional<Backdrop> backdrop;     ///< set through FrameScript::setBackdrop, which makes its pieces
+    bool pushed = false;                  ///< a button's SetButtonState("PUSHED")
+    bool highlightLocked = false;         ///< LockHighlight: its HIGHLIGHT layer shows without the mouse
     // NOLINTEND(*-non-private-member-variables-in-classes)
 
     /// SetFrameStrata: this frame and every child (orig: 0x00491020).

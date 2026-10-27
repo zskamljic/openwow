@@ -23,10 +23,10 @@ constexpr Screen kScreen{.width = 1000.0f, .height = 800.0f};
 void setPoint(ow::ui::ScriptObject& object, FramePoint point, Anchor anchor) { object.layout.point(point) = anchor; }
 
 // The object's rectangle, which the test requires to exist.
-ow::ui::Rect placed(const ow::ui::ScriptObject& object) {
+ow::ui::UiRect placed(const ow::ui::ScriptObject& object) {
     const auto rect = layoutRect(object, kScreen);
     REQUIRE(rect.has_value());
-    return rect.value_or(ow::ui::Rect{});
+    return rect.value_or(ow::ui::UiRect{});
 }
 
 // Runs Lua in the fixture's VM and returns what it left in the global `result`, as a string.

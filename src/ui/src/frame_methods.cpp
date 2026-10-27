@@ -59,8 +59,11 @@ int getName(lua_State* L) {
     pushString(L, self(L).name());
     return 1;
 }
+// A glue ModelFFX answers "Model": it has no type name of its own (the original's AccountLogin and
+// CharacterSelect, checked live, T-0218).
 int getObjectType(lua_State* L) {
-    lua_pushstring(L, self(L).type().c_str());
+    const std::string& type = self(L).type();
+    lua_pushstring(L, type == "ModelFFX" ? "Model" : type.c_str());
     return 1;
 }
 int isObjectType(lua_State* L) {
@@ -267,7 +270,7 @@ int getHeight(lua_State* L) {
     return 1;
 }
 // One edge of the rectangle, or nil while the anchors don't place it (orig: Script_GetLeft @ 0x0049D0B0).
-template <float Rect::* Edge> int getEdge(lua_State* L) {
+template <float UiRect::* Edge> int getEdge(lua_State* L) {
     const auto rect = layoutRect(self(L), screenOf(L));
     if (rect) {
         lua_pushnumber(L, (*rect).*Edge);
@@ -361,10 +364,10 @@ constexpr luaL_Reg kObjectMethods[] = {
     {.name = "SetHeight", .func = setHeight},
     {.name = "GetWidth", .func = getWidth},
     {.name = "GetHeight", .func = getHeight},
-    {.name = "GetLeft", .func = getEdge<&Rect::left>},
-    {.name = "GetRight", .func = getEdge<&Rect::right>},
-    {.name = "GetTop", .func = getEdge<&Rect::top>},
-    {.name = "GetBottom", .func = getEdge<&Rect::bottom>},
+    {.name = "GetLeft", .func = getEdge<&UiRect::left>},
+    {.name = "GetRight", .func = getEdge<&UiRect::right>},
+    {.name = "GetTop", .func = getEdge<&UiRect::top>},
+    {.name = "GetBottom", .func = getEdge<&UiRect::bottom>},
     {.name = "GetCenter", .func = getCenter},
     {.name = "GetRect", .func = getRect},
     {.name = "GetNumPoints", .func = getNumPoints},
@@ -396,10 +399,13 @@ int getEffectiveScale(lua_State* L) {
 
 // --- regions -----------------------------------------------------------------------------------
 
-// Four numbers from stack index `first` (the fourth defaulting to 1) as a colour.
+// Four numbers from stack index `first` (the fourth defaulting to 1) as a colour, kept in bytes as the
+// client keeps it.
 glm::vec4 colorArguments(lua_State* L, int first) {
-    return {static_cast<float>(luaL_checknumber(L, first)), static_cast<float>(luaL_checknumber(L, first + 1)),
-            static_cast<float>(luaL_checknumber(L, first + 2)), static_cast<float>(luaL_optnumber(L, first + 3, 1.0))};
+    return quantizeColor({static_cast<float>(luaL_checknumber(L, first)),
+                          static_cast<float>(luaL_checknumber(L, first + 1)),
+                          static_cast<float>(luaL_checknumber(L, first + 2)),
+                          static_cast<float>(luaL_optnumber(L, first + 3, 1.0))});
 }
 int pushColor(lua_State* L, const glm::vec4& color) {
     for (int i = 0; i < 4; ++i) {
@@ -428,7 +434,13 @@ int getTexture(lua_State* L) {
     } else if (region.texture.empty()) {
         lua_pushnil(L);
     } else {
-        pushString(L, region.texture);
+        // Without its extension: "UI-EmptySlot.blp" reads back "UI-EmptySlot" (checked live, T-0218).
+        std::string_view path = region.texture;
+        if (const auto dot = path.rfind('.'); dot != std::string_view::npos && path.find_first_of("\\/", dot) ==
+                                                                                      std::string_view::npos) {
+            path = path.substr(0, dot);
+        }
+        pushString(L, path);
     }
     return 1;
 }
@@ -481,8 +493,10 @@ int getDrawLayer(lua_State* L) {
     pushString(L, drawLayerName(regionSelf(L).layer));
     return 1;
 }
+// On a FontString it is the text's colour (GetTextColor answers it; checked live, T-0239).
 int setVertexColor(lua_State* L) {
-    regionSelf(L).vertexColor = colorArguments(L, 2);
+    Region& region = regionSelf(L);
+    (region.type() == "FontString" ? region.font.color : region.vertexColor) = colorArguments(L, 2);
     return 0;
 }
 int getVertexColor(lua_State* L) { return pushColor(L, regionSelf(L).vertexColor); }
@@ -1095,10 +1109,12 @@ constexpr luaL_Reg kFrameMethods[] = {
 // --- buttons -----------------------------------------------------------------------------------
 
 // A button's text is its ButtonText's (orig: CSimpleButton::SetText into its font string).
-void buttonTextChanged(lua_State* L, const Frame& frame) {
+void buttonTextChanged(lua_State* L, Frame& frame) {
     if (Region* text = frame.part("ButtonText")) {
         text->text = frame.text;
         owner(L).updateTextSize(*text);
+    } else {
+        owner(L).applyButtonFont(frame); // makes it
     }
 }
 int setFrameText(lua_State* L) {
@@ -1149,6 +1165,7 @@ int enable(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (!frame.enabled) {
         frame.enabled = true;
+        owner(L).updateButtonLook(frame);
         owner(L).run(frame, "OnEnable");
     }
     return 0;
@@ -1157,6 +1174,7 @@ int disable(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (frame.enabled) {
         frame.enabled = false;
+        owner(L).updateButtonLook(frame);
         owner(L).run(frame, "OnDisable");
     }
     return 0;
@@ -1180,7 +1198,28 @@ int click(lua_State* L) {
     return 0;
 }
 int setChecked(lua_State* L) {
-    frameSelf(L).value = lua_toboolean(L, 2) ? 1.0f : 0.0f;
+    Frame& frame = frameSelf(L);
+    // A number, as the original reads it: SetChecked(0) and SetChecked("0") uncheck (checked live, T-0218).
+    const bool checked = lua_isboolean(L, 2) ? lua_toboolean(L, 2) != 0 : lua_tonumber(L, 2) != 0.0;
+    frame.value = checked ? 1.0f : 0.0f;
+    owner(L).updateButtonLook(frame);
+    return 0;
+}
+// SetButtonState("NORMAL" or "PUSHED"[, locked]); GetButtonState answers "DISABLED" for a disabled one.
+int setButtonState(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.pushed = core::iequals(luaL_checkstring(L, 2), "PUSHED");
+    owner(L).updateButtonLook(frame);
+    return 0;
+}
+int getButtonState(lua_State* L) {
+    const Frame& frame = frameSelf(L);
+    lua_pushstring(L, !frame.enabled ? "DISABLED" : (frame.pushed ? "PUSHED" : "NORMAL"));
+    return 1;
+}
+template <bool kLocked>
+int lockHighlight(lua_State* L) {
+    frameSelf(L).highlightLocked = kLocked;
     return 0;
 }
 int getChecked(lua_State* L) {
@@ -1220,7 +1259,7 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "Click", .func = click},
     {.name = "GetTextWidth", .func = getButtonTextWidth},
     {.name = "GetTextHeight", .func = getButtonTextHeight},
-    {.name = "GetButtonState", .func = returnNil},
+    {.name = "GetButtonState", .func = getButtonState},
     {.name = "RegisterForClicks", .func = accept},
     {.name = "SetNormalTexture", .func = accept},
     {.name = "SetPushedTexture", .func = accept},
@@ -1229,9 +1268,9 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "SetNormalFontObject", .func = setNormalFontObject},
     {.name = "SetHighlightFontObject", .func = accept},
     {.name = "SetDisabledFontObject", .func = accept},
-    {.name = "SetButtonState", .func = accept},
-    {.name = "LockHighlight", .func = accept},
-    {.name = "UnlockHighlight", .func = accept},
+    {.name = "SetButtonState", .func = setButtonState},
+    {.name = "LockHighlight", .func = lockHighlight<true>},
+    {.name = "UnlockHighlight", .func = lockHighlight<false>},
     {.name = "SetFontString", .func = accept},
 };
 constexpr luaL_Reg kCheckButtonMethods[] = {

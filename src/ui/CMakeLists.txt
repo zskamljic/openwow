@@ -4,6 +4,7 @@ add_library(ow_ui STATIC
     src/backdrop.cpp
     src/draw2d.cpp
     src/font.cpp
+    src/frame_draw.cpp
     src/frame_methods.cpp
     src/frame_script.cpp
     src/frame_xml.cpp

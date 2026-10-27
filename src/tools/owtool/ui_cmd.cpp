@@ -1,7 +1,7 @@
 // owtool ui — load a UI the way the client does, without rendering it.
 //
 //   owtool [--client DIR] ui load <toc> [--debug N] [--game] [--list-frames] [--screen W H] [--pixels H]
-//                     [--event NAME ARG]... [--lua FILE]
+//                     [--event NAME ARG]... [--draw-list] [--lua FILE]
 //
 // Prints the load log in the client's format (Logs/GlueXML.log / FrameXML.log without the time
 // stamp), then a summary on stderr. `--debug 1` is the client's FrameXML_Debug(1): every file,
@@ -15,11 +15,14 @@
 // rectangles). `--screen W H` is the screen in UI units (GetScreenWidth/GetScreenHeight; default 1024x768);
 // `--pixels H` the window's height in pixels, which fonts are rasterised at (T-0217; default: H UI units);
 // `--event NAME ARG` fires an event after the load (SET_GLUE_SCREEN login, as the client does at the login).
+// After the events the screen is laid out once for drawing (backdrops are cut for their size, T-0218), and
+// `--draw-list` prints what would be drawn, in order: strata, level, layer, rectangle, texture or text.
 
 #include "ow/core/args.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/ui/font.hpp"
+#include "ow/ui/frame_draw.hpp"
 #include "ow/ui/frame_xml.hpp"
 #include "ow/vfs/filesystem.hpp"
 
@@ -76,6 +79,7 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     int debugLevel = 0;
     bool game = false;
     bool listFrames = false;
+    bool printDrawList = false;
     std::string luaFile;
     std::optional<std::pair<float, float>> screen;
     std::optional<float> pixelHeight; // --pixels: the window's height in pixels, which fonts are rasterised at
@@ -86,6 +90,8 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
             game = true;
         } else if (p.is("--list-frames")) {
             listFrames = true;
+        } else if (p.is("--draw-list")) {
+            printDrawList = true;
         } else if (p.is("--debug")) {
             debugLevel = p.asInt32(debugLevel); // the client's FrameXML_Debug levels are small ints
         } else if (p.is("--lua")) {
@@ -134,6 +140,20 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     for (const auto& [event, arg] : events) {
         const std::array eventArgs{arg};
         script->fireEvent(event, eventArgs);
+    }
+    // One frame's layout for drawing, as the client lays out what it shows.
+    ow::ui::DrawList drawList;
+    drawList.collect(registry, ow::ui::Screen{.width = script->environment.screenWidth,
+                                              .height = script->environment.screenHeight});
+    if (printDrawList) {
+        for (const auto& item : drawList.items()) {
+            const auto& r = *item.region;
+            const ow::ui::Frame& frame = *r.parent();
+            std::println("{}\t{}\t{}\t{}\t{:.2f} {:.2f} {:.2f} {:.2f}\t{:.2f}\t{}", frame.name(),
+                         ow::ui::frameStrataName(frame.strata), frame.level, ow::ui::drawLayerName(r.layer),
+                         item.rect.left, item.rect.bottom, item.rect.right, item.rect.top, item.alpha,
+                         r.type() == "FontString" ? r.text : (r.solidColor ? "SolidTexture" : r.texture));
+        }
     }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),
                  registry.templateCount(), log.problemCount(), vm->errors().size());

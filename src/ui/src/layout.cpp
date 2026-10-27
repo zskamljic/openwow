@@ -34,7 +34,7 @@ enum class Axis : std::uint8_t { X, Y };
 
 // Where a point of `rect` is along one axis: the points come in rows of three, top to bottom, each
 // left to right.
-float pointCoordinate(const Rect& rect, FramePoint point, Axis axis) {
+float pointCoordinate(const UiRect& rect, FramePoint point, Axis axis) {
     const int index = std::to_underlying(point);
     const int step = axis == Axis::X ? index % 3 : 2 - index / 3; // 0 low edge, 1 middle, 2 high edge
     const float low = axis == Axis::X ? rect.left : rect.bottom;
@@ -49,7 +49,7 @@ public:
     // The rectangle in screen units (scale 1). Each object is resolved once per Resolver: an
     // anchor's relative is asked for every point and edge, which would otherwise multiply with depth.
     // NOLINTNEXTLINE(misc-no-recursion) anchor chains; bounded by kMaxDepth and the active set
-    std::optional<Rect> screenRect(const ScriptObject& object, int depth) {
+    std::optional<UiRect> screenRect(const ScriptObject& object, int depth) {
         if (const auto it = m_cache.find(&object); it != m_cache.end()) {
             return it->second;
         }
@@ -64,7 +64,7 @@ public:
 
 private:
     // NOLINTNEXTLINE(misc-no-recursion) see screenRect
-    std::optional<Rect> compute(const ScriptObject& object, int depth) {
+    std::optional<UiRect> compute(const ScriptObject& object, int depth) {
         const Layout& layout = object.layout;
         const float scale = effectiveScale(object);
         const auto x = axis(object, Axis::X, scale, layout.sizedWidth() * scale, depth);
@@ -75,7 +75,7 @@ private:
         if (!y) {
             return std::nullopt;
         }
-        return Rect{.left = x->first, .bottom = y->first, .right = x->second, .top = y->second};
+        return UiRect{.left = x->first, .bottom = y->first, .right = x->second, .top = y->second};
     }
 
     // The first set point of `slots` whose relative object is placed, along `axis`.
@@ -89,7 +89,7 @@ private:
             }
             const ScriptObject* relative = anchor->relativeTo != nullptr ? anchor->relativeTo : object.parent();
             const auto rect = relative != nullptr ? screenRect(*relative, depth + 1)
-                                                  : std::optional<Rect>{Rect{
+                                                  : std::optional<UiRect>{UiRect{
                                                         .right = m_screen.width,
                                                         .top = m_screen.height,
                                                     }};
@@ -140,7 +140,7 @@ private:
     }
 
     Screen m_screen;
-    std::unordered_map<const ScriptObject*, std::optional<Rect>> m_cache;
+    std::unordered_map<const ScriptObject*, std::optional<UiRect>> m_cache;
     std::unordered_set<const ScriptObject*> m_active;
 };
 
@@ -207,13 +207,13 @@ bool dependsOn(const ScriptObject& object, const ScriptObject& on) {
     return walk(walk, object, 0);
 }
 
-std::optional<Rect> layoutRect(const ScriptObject& object, const Screen& screen) {
+std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& screen) {
     auto rect = Resolver(screen).screenRect(object, 0);
     if (!rect.has_value()) {
         return std::nullopt;
     }
     const float scale = effectiveScale(object);
-    return Rect{
+    return UiRect{
         .left = rect->left / scale,
         .bottom = rect->bottom / scale,
         .right = rect->right / scale,
