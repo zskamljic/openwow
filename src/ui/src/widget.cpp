@@ -12,9 +12,11 @@ namespace ow::ui {
 namespace {
 
 constexpr std::array<std::string_view, 9> kStrataNames{
-    "WORLD", "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"};
-constexpr std::array<std::string_view, kDrawLayerCount> kLayerNames{"BACKGROUND", "BORDER", "ARTWORK", "OVERLAY",
-                                                                    "HIGHLIGHT"};
+    "WORLD", "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP",
+};
+constexpr std::array<std::string_view, kDrawLayerCount> kLayerNames{
+    "BACKGROUND", "BORDER", "ARTWORK", "OVERLAY", "HIGHLIGHT",
+};
 constexpr std::array<std::string_view, 5> kBlendNames{"DISABLE", "BLEND", "ALPHAKEY", "ADD", "MOD"};
 
 template <typename E, std::size_t N>
@@ -101,6 +103,7 @@ bool Frame::reparent(Frame* parent) {
     return true;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion) down the frame tree, which has no cycles (reparent refuses them)
 void Frame::setStrata(FrameStrata to) {
     if (to == strata) {
         return;
@@ -111,6 +114,7 @@ void Frame::setStrata(FrameStrata to) {
     }
 }
 
+// NOLINTNEXTLINE(misc-no-recursion) down the frame tree, which has no cycles (reparent refuses them)
 void Frame::setLevel(int to, bool children) {
     to = std::max(to, 0);
     if (to == level) {

@@ -4,6 +4,7 @@
 #include "ow/ui/widget.hpp"
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 namespace ow::ui {
@@ -26,10 +27,12 @@ std::optional<UiRect> screenRect(const ScriptObject& object, const Screen& scree
         return std::nullopt;
     }
     const float scale = effectiveScale(object);
-    return UiRect{.left = rect->left * scale,
-                  .bottom = rect->bottom * scale,
-                  .right = rect->right * scale,
-                  .top = rect->top * scale};
+    return UiRect{
+        .left = rect->left * scale,
+        .bottom = rect->bottom * scale,
+        .right = rect->right * scale,
+        .top = rect->top * scale,
+    };
 }
 
 } // namespace
@@ -46,41 +49,40 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
         }
     }
     std::ranges::sort(m_frames, [](const auto& a, const auto& b) {
-        if (a.first->strata != b.first->strata) {
-            return a.first->strata < b.first->strata;
-        }
-        if (a.first->level != b.first->level) {
-            return a.first->level < b.first->level;
-        }
-        return a.second < b.second;
+        return std::tie(a.first->strata, a.first->level, a.second) <
+               std::tie(b.first->strata, b.first->level, b.second);
     });
     for (const auto& entry : m_frames) {
-        Frame& frame = *entry.first;
-        const float alpha = effectiveAlpha(frame);
-        if (alpha <= 0.0f) {
+        addFrame(*entry.first, screen, highlighted);
+    }
+}
+
+// One frame's regions: its layers bottom up; in each, the textures, then the font strings (a button's text
+// is its first region, yet it shows over the button's textures: the original's login screen).
+void DrawList::addFrame(Frame& frame, const Screen& screen, const Frame* highlighted) {
+    const float alpha = effectiveAlpha(frame);
+    if (alpha <= 0.0f) {
+        return;
+    }
+    if (frame.backdrop) {
+        if (const auto rect = layoutRect(frame, screen)) {
+            updateBackdropCoords(frame, rect->right - rect->left, rect->top - rect->bottom);
+        }
+    }
+    const bool lit = &frame == highlighted || frame.highlightLocked;
+    for (std::size_t layer = 0; layer < kDrawLayerCount; ++layer) {
+        if (static_cast<DrawLayer>(layer) == DrawLayer::Highlight && !lit) {
             continue;
         }
-        if (frame.backdrop) {
-            if (const auto rect = layoutRect(frame, screen)) {
-                updateBackdropCoords(frame, rect->right - rect->left, rect->top - rect->bottom);
-            }
-        }
-        for (std::size_t layer = 0; layer < kDrawLayerCount; ++layer) {
-            if (static_cast<DrawLayer>(layer) == DrawLayer::Highlight && &frame != highlighted &&
-                !frame.highlightLocked) {
-                continue;
-            }
-            // A layer's textures, then its font strings: a button's text is its first region, yet it shows
-            // over the button's textures (the original's login screen).
-            for (const bool text : {false, true}) {
-                for (const Region* region : frame.regions()) {
-                    if (std::to_underlying(region->layer) != layer || !region->shown || region->alpha <= 0.0f ||
-                        (region->type() == "FontString") != text) {
-                        continue;
-                    }
-                    if (const auto rect = screenRect(*region, screen)) {
-                        m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
-                    }
+        for (const bool text : {false, true}) {
+            for (const Region* region : frame.regions()) {
+                const bool wanted = std::to_underlying(region->layer) == layer && region->shown &&
+                                    region->alpha > 0.0f && (region->type() == "FontString") == text;
+                if (!wanted) {
+                    continue;
+                }
+                if (const auto rect = screenRect(*region, screen)) {
+                    m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
                 }
             }
         }

@@ -23,10 +23,12 @@ std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(const
     if (!draw) {
         return std::unexpected(draw.error());
     }
-    const float height = static_cast<float>(pixelHeight);
-    auto interface = ui::Interface::create(fs, {.screenWidth = kUiHeight * static_cast<float>(pixelWidth) / height,
-                                                .screenHeight = kUiHeight,
-                                                .pixelHeight = height});
+    const auto height = static_cast<float>(pixelHeight);
+    auto interface = ui::Interface::create(fs, {
+                                                   .screenWidth = kUiHeight * static_cast<float>(pixelWidth) / height,
+                                                   .screenHeight = kUiHeight,
+                                                   .pixelHeight = height,
+                                               });
     if (!interface) {
         return std::unexpected(interface.error());
     }

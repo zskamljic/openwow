@@ -31,12 +31,14 @@ float pieceU1(std::size_t edge) { return (static_cast<float>(edge + 1) / 8.0f) -
 
 // A piece upright: v runs down from `v0` to `v1`.
 void cutUpright(Region& region, Piece piece, float v0, float v1) {
-    const float u0 = pieceU0(edgeIndex(piece)), u1 = pieceU1(edgeIndex(piece));
+    const float u0 = pieceU0(edgeIndex(piece));
+    const float u1 = pieceU1(edgeIndex(piece));
     region.texCoord = {u0, v0, u0, v1, u1, v0, u1, v1};
 }
 // A piece turned on its side (the top and bottom edges): v runs left to right, from `v1` to `v0`.
 void cutSideways(Region& region, Piece piece, float v0, float v1) {
-    const float u0 = pieceU0(edgeIndex(piece)), u1 = pieceU1(edgeIndex(piece));
+    const float u0 = pieceU0(edgeIndex(piece));
+    const float u1 = pieceU1(edgeIndex(piece));
     region.texCoord = {u0, v1, u1, v1, u0, v0, u1, v0};
 }
 
@@ -93,10 +95,12 @@ void FrameScript::setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) co
     edge(Piece::Right, FramePoint::TopRight, 0.0f, -e, FramePoint::BottomRight, 0.0f, e);
     edge(Piece::Top, FramePoint::TopLeft, e, 0.0f, FramePoint::TopRight, -e, 0.0f);
     edge(Piece::Bottom, FramePoint::BottomLeft, e, 0.0f, FramePoint::BottomRight, -e, 0.0f);
-    constexpr std::array<std::pair<Piece, FramePoint>, 4> kCorners{{{Piece::TopLeft, FramePoint::TopLeft},
-                                                                    {Piece::TopRight, FramePoint::TopRight},
-                                                                    {Piece::BottomLeft, FramePoint::BottomLeft},
-                                                                    {Piece::BottomRight, FramePoint::BottomRight}}};
+    constexpr std::array kCorners{
+        std::pair{Piece::TopLeft, FramePoint::TopLeft},
+        std::pair{Piece::TopRight, FramePoint::TopRight},
+        std::pair{Piece::BottomLeft, FramePoint::BottomLeft},
+        std::pair{Piece::BottomRight, FramePoint::BottomRight},
+    };
     for (const auto& [piece, point] : kCorners) {
         Region& corner = make(piece, b.edgeFile, DrawLayer::Border);
         corner.layout.width = corner.layout.height = e;
@@ -114,7 +118,8 @@ void updateBackdropCoords(Frame& frame, float width, float height) {
     const Backdrop& b = *frame.backdrop;
     const auto& pieces = b.pieces;
     if (Region* bg = pieces.at(at(Piece::Background)); bg != nullptr && b.tile && b.tileSize > 0.0f) {
-        const float u = width / b.tileSize, v = height / b.tileSize;
+        const float u = width / b.tileSize;
+        const float v = height / b.tileSize;
         bg->texCoord = {0.0f, 0.0f, 0.0f, v, u, 0.0f, u, v};
     }
     if (b.edgeSize <= 0.0f) {

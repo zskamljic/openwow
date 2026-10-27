@@ -230,10 +230,12 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
 // --screenshot: the last frame of --frames N, or with --shot-every a series to watch something happen (a
 // cast, a missile): out.ppm -> out-00120.ppm, ...
 void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_t frames, bool settled) {
-    if (o.screenshot.empty()) return;
+    if (o.screenshot.empty()) {
+        return;
+    }
     if (o.maxFrames && frames == *o.maxFrames) {
         gpu.requestScreenshot(o.screenshot);
-    } else if (o.shotEvery && settled && frames % o.shotEvery == 0) {
+    } else if (o.shotEvery != 0 && settled && frames % o.shotEvery == 0) {
         auto numbered = std::filesystem::path(o.screenshot);
         numbered.replace_filename(
             std::format("{}-{:05}{}", numbered.stem().string(), frames, numbered.extension().string()));
@@ -241,17 +243,23 @@ void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_
     }
 }
 
-// --glue: the GlueXML login screen for the window's size; null (logged) when it cannot be made.
-std::unique_ptr<ow::app::GlueScreen> startGlue(SDL_Window* window, ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
-                                               const ow::app::Options& o) {
-    int pixelWidth = o.width, pixelHeight = o.height;
+// --glue: the login screen from GlueXML (glue_screen.hpp) for the window's size, into `glue`; false (logged)
+// when it cannot be made. Without --glue, nothing.
+bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
+               const ow::app::Options& o, std::unique_ptr<ow::app::GlueScreen>& glue) {
+    if (!o.glue) {
+        return true;
+    }
+    int pixelWidth = o.width;
+    int pixelHeight = o.height;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
     auto created = ow::app::GlueScreen::create(gpu.device(), gpu.colorFormat(), fs, pixelWidth, pixelHeight);
     if (!created) {
         ow::log::error("{}", created.error());
-        return nullptr;
+        return false;
     }
-    return std::move(*created);
+    glue = std::move(*created);
+    return true;
 }
 
 // Draws the frame for --glue: the GlueXML screen only.
@@ -368,9 +376,10 @@ int main(int argc, char** argv) {
         ui = std::move(*created);
     }
 
-    // --glue: the login screen from GlueXML (glue_screen.hpp), in place of the front end above.
-    std::unique_ptr<ow::app::GlueScreen> glue;
-    if (o.glue && !(glue = startGlue(window.get(), gpu, fs, o))) return 1;
+    std::unique_ptr<ow::app::GlueScreen> glue; // --glue, in place of the front end above
+    if (!startGlue(window.get(), gpu, fs, o, glue)) {
+        return 1;
+    }
 
     // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
     std::unique_ptr<ow::app::Hud> hud;

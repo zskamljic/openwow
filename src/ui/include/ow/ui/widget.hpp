@@ -48,7 +48,7 @@ enum class FrameStrata : std::uint8_t {
     Dialog,
     Fullscreen,
     FullscreenDialog,
-    Tooltip
+    Tooltip,
 };
 /// "BACKGROUND" ... "TOOLTIP", case-insensitive (orig: FUN_00814E40); nullopt for anything else.
 [[nodiscard]] std::optional<FrameStrata> parseFrameStrata(std::string_view name);

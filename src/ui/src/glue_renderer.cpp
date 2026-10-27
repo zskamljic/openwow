@@ -16,6 +16,38 @@ namespace {
 // The client's glyph cache size cap (FUN_006C22F0, docs/re/ui.md "Fonts").
 constexpr int kMaxFontPixels = 32;
 
+// The top of the text block in its rectangle by justifyV (MIDDLE when it is neither TOP nor BOTTOM).
+float blockTop(const FontSpec& spec, const Rect& r, int height) {
+    if (core::iequals(spec.justifyV, "TOP")) {
+        return r.y;
+    }
+    if (core::iequals(spec.justifyV, "BOTTOM")) {
+        return r.y + r.h - static_cast<float>(height);
+    }
+    return r.y + std::floor((r.h - static_cast<float>(height)) * 0.5f);
+}
+
+// A line's left edge in its rectangle by justifyH (CENTER when it is neither LEFT nor RIGHT).
+float lineLeft(const FontSpec& spec, const Rect& r, int width) {
+    if (core::iequals(spec.justifyH, "LEFT")) {
+        return r.x;
+    }
+    if (core::iequals(spec.justifyH, "RIGHT")) {
+        return r.x + r.w - static_cast<float>(width);
+    }
+    return r.x + std::floor((r.w - static_cast<float>(width)) * 0.5f);
+}
+
+// One pixel of outline for NORMAL, two for THICK.
+int outlinePixels(FontOutline outline) {
+    switch (outline) {
+    case FontOutline::Normal: return 1;
+    case FontOutline::Thick: return 2;
+    case FontOutline::None: break;
+    }
+    return 0;
+}
+
 int pixelSize(const FontSpec& spec, float pixelsPerUnit) {
     return std::min(static_cast<int>(std::lround(spec.height * pixelsPerUnit)), kMaxFontPixels);
 }
@@ -66,10 +98,12 @@ const Font* GlueRenderer::font(const FontSpec& spec, int px) const {
 void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixelsPerUnit) {
     for (const DrawItem& item : list.items()) {
         // UI units, y up from the bottom -> pixels, y down from the top.
-        const Rect r{.x = item.rect.left * pixelsPerUnit,
-                     .y = (screen.height - item.rect.top) * pixelsPerUnit,
-                     .w = (item.rect.right - item.rect.left) * pixelsPerUnit,
-                     .h = (item.rect.top - item.rect.bottom) * pixelsPerUnit};
+        const Rect r{
+            .x = item.rect.left * pixelsPerUnit,
+            .y = (screen.height - item.rect.top) * pixelsPerUnit,
+            .w = (item.rect.right - item.rect.left) * pixelsPerUnit,
+            .h = (item.rect.top - item.rect.bottom) * pixelsPerUnit,
+        };
         if (item.region->type() == "FontString") {
             drawText(item, r, pixelsPerUnit);
         } else {
@@ -92,8 +126,12 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
         }
     }
     const auto& tc = region.texCoord; // UL, LL, UR, LR
-    const std::array<glm::vec2, 4> uv{glm::vec2{tc[0], tc[1]}, glm::vec2{tc[4], tc[5]}, glm::vec2{tc[6], tc[7]},
-                                      glm::vec2{tc[2], tc[3]}};
+    const std::array<glm::vec2, 4> uv{
+        glm::vec2{tc[0], tc[1]},
+        glm::vec2{tc[4], tc[5]},
+        glm::vec2{tc[6], tc[7]},
+        glm::vec2{tc[2], tc[3]},
+    };
     const bool outside = std::ranges::any_of(tc, [](float c) { return c < 0.0f || c > 1.0f; });
     m_draw->image(
         r, image, uv, color,
@@ -112,12 +150,7 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     if (glyphs == nullptr) {
         return;
     }
-    float top = r.y + std::floor((r.h - static_cast<float>(m_layout.height)) * 0.5f);
-    if (core::iequals(spec.justifyV, "TOP")) {
-        top = r.y;
-    } else if (core::iequals(spec.justifyV, "BOTTOM")) {
-        top = r.y + r.h - static_cast<float>(m_layout.height);
-    }
+    const float top = std::floor(blockTop(spec, r, m_layout.height));
     const glm::vec4 color(glm::vec3(spec.color), spec.color.a * item.alpha);
     const glm::vec4 shadow(glm::vec3(spec.shadowColor), spec.shadowColor.a * item.alpha);
     const glm::vec2 shadowOffset(spec.shadowX * pixelsPerUnit, -spec.shadowY * pixelsPerUnit);
@@ -128,36 +161,36 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     // Measured on the original's login screen at 16 and 19 pixels: the baseline sits 0.85 of the pixel
     // height below the line's top (14 and 16 pixels), not at the face's ascender (16 and 19).
     const float ascent = std::round(0.85f * static_cast<float>(m_layout.px));
-    // An outline is the glyph in black around itself: one pixel for NORMAL, two for THICK.
-    const int outline = spec.outline == FontOutline::Thick ? 2 : (spec.outline == FontOutline::Normal ? 1 : 0);
-    const glm::vec4 outlineColor(0.0f, 0.0f, 0.0f, color.a);
+    const std::span all(m_layout.glyphs);
     for (std::size_t i = 0; i < m_layout.lines.size(); ++i) {
         const TextLayout::Line& line = m_layout.lines[i];
-        float left = r.x + std::floor((r.w - static_cast<float>(line.width)) * 0.5f);
-        if (core::iequals(spec.justifyH, "LEFT")) {
-            left = r.x;
-        } else if (core::iequals(spec.justifyH, "RIGHT")) {
-            left = r.x + r.w - static_cast<float>(line.width);
-        }
-        left = std::floor(left) - static_cast<float>(shadowPen);
-        const float baseline = std::floor(top) + static_cast<float>(i * m_layout.lineStep) + ascent;
-        const std::span placed(m_layout.glyphs.data() + line.first, line.count);
-        const auto pass = [&](glm::vec2 at, glm::vec4 tint) {
-            for (const auto& g : placed) {
-                m_draw->glyph(*glyphs, left + static_cast<float>(g.x) + at.x, baseline + at.y, g.codepoint, tint);
-            }
-        };
+        const glm::vec2 pen{std::floor(lineLeft(spec, r, line.width)) - static_cast<float>(shadowPen),
+                            top + static_cast<float>(i * m_layout.lineStep) + ascent};
+        const auto placed = all.subspan(line.first, line.count);
         if (hasShadow) {
-            pass(shadowOffset, shadow);
+            drawGlyphs(*glyphs, placed, pen + shadowOffset, shadow);
         }
-        for (int dy = -outline; dy <= outline; ++dy) {
-            for (int dx = -outline; dx <= outline; ++dx) {
-                if (dx != 0 || dy != 0) {
-                    pass({static_cast<float>(dx), static_cast<float>(dy)}, outlineColor);
-                }
+        drawOutline(*glyphs, placed, pen, outlinePixels(spec.outline), glm::vec4(0.0f, 0.0f, 0.0f, color.a));
+        drawGlyphs(*glyphs, placed, pen, color);
+    }
+}
+
+void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen,
+                              glm::vec4 tint) {
+    for (const auto& g : placed) {
+        m_draw->glyph(glyphs, pen.x + static_cast<float>(g.x), pen.y, g.codepoint, tint);
+    }
+}
+
+// An outline is the glyph in black around itself, `pixels` far in every direction.
+void GlueRenderer::drawOutline(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, int pixels,
+                               glm::vec4 tint) {
+    for (int dy = -pixels; dy <= pixels; ++dy) {
+        for (int dx = -pixels; dx <= pixels; ++dx) {
+            if (dx != 0 || dy != 0) {
+                drawGlyphs(glyphs, placed, pen + glm::vec2(static_cast<float>(dx), static_cast<float>(dy)), tint);
             }
         }
-        pass({}, color);
     }
 }
 

@@ -247,7 +247,10 @@ void FrameScript::updateButtonLook(Frame& button) const {
     Region* normal = button.part("NormalTexture");
     Region* pushed = button.part("PushedTexture");
     Region* disabled = button.part("DisabledTexture");
-    Region* current = !button.enabled ? disabled : (button.pushed ? pushed : normal);
+    const Region* current = button.pushed ? pushed : normal;
+    if (!button.enabled) {
+        current = disabled;
+    }
     if (current == nullptr) {
         current = normal;
     }
@@ -259,7 +262,10 @@ void FrameScript::updateButtonLook(Frame& button) const {
     Region* checked = button.part("CheckedTexture");
     Region* disabledChecked = button.part("DisabledCheckedTexture");
     const bool isChecked = button.value != 0.0f;
-    Region* check = isChecked ? (button.enabled || disabledChecked == nullptr ? checked : disabledChecked) : nullptr;
+    const Region* check = button.enabled || disabledChecked == nullptr ? checked : disabledChecked;
+    if (!isChecked) {
+        check = nullptr;
+    }
     for (Region* state : {checked, disabledChecked}) {
         if (state != nullptr) {
             state->shown = state == check;

@@ -79,6 +79,7 @@ TEST_CASE("ui draw: strata and levels follow the parent, and a level change move
 }
 
 // The login screen's account box, cut as the original cuts it (its GetTexCoord and GetPoint, T-0218).
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's") {
     UiFixture ui;
@@ -104,7 +105,7 @@ TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's"
     CHECK(ui.global("BORDER") == "0.8000");
     const ui::Frame& box = frame(ui, "Box");
     REQUIRE(box.backdrop.has_value());
-    const auto& pieces = box.backdrop->pieces;
+    const auto pieces = box.backdrop.value_or(ui::Backdrop{}).pieces;
     REQUIRE(std::ranges::none_of(pieces, [](const ui::Region* p) { return p == nullptr; }));
     // Never shown: 0..1 still, as the original's hidden frames answer.
     CHECK(pieces[1]->texCoord[3] == doctest::Approx(1.0f));
@@ -116,7 +117,7 @@ TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's"
     CHECK(bg.texCoord[6] == doctest::Approx(12.5f)); // 200 / 16
     CHECK(bg.texCoord[7] == doctest::Approx(2.3125f));
     // The background's bottom right takes the top inset (sic, 0x004A2E00).
-    CHECK(bg.layout.point(ui::FramePoint::BottomRight)->y == doctest::Approx(4.0f));
+    CHECK(bg.layout.point(ui::FramePoint::BottomRight).value_or(ui::Anchor{}).y == doctest::Approx(4.0f));
     const std::array left{0.0078f, 0.0625f, 0.0078f, 0.25f, 0.1172f, 0.0625f, 0.1172f, 0.25f};
     const std::array top{0.2578f, 10.4375f, 0.3672f, 10.4375f, 0.2578f, 0.0625f, 0.3672f, 0.0625f};
     const std::array corner{0.5078f, 0.0625f, 0.5078f, 0.9375f, 0.6172f, 0.0625f, 0.6172f, 0.9375f};
@@ -128,6 +129,7 @@ TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's"
     CHECK(pieces[1]->layout.width == doctest::Approx(16.0f));
     CHECK(pieces[3]->layout.height == doctest::Approx(16.0f));
 }
+// NOLINTEND(readability-function-cognitive-complexity) doctest CHECK expansions
 
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: a button shows the texture for its state, a check button its check") {
@@ -241,6 +243,7 @@ TEST_CASE("ui draw: a region's look as the original keeps it") {
     const auto* solid = dynamic_cast<const ui::Region*>(frame(ui, "F").regions()[1]);
     REQUIRE(solid != nullptr);
     REQUIRE(solid->solidColor.has_value());
-    CHECK(solid->solidColor->r == doctest::Approx(229.0f / 255.0f)); // 0.9 is 229, as the client's
+    CHECK(solid->solidColor.value_or(glm::vec4{0.0f}).r ==
+          doctest::Approx(229.0f / 255.0f)); // 0.9 is 229, as the client's
     CHECK(ui::quantizeColor({0.78f, 0.0f, 0.0f, 1.0f}).r == doctest::Approx(199.0f / 255.0f));
 }

@@ -73,6 +73,7 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.bootstrap = true;
     else if (a == "--ui-step") // run N front-end steps without input, then hold (scripted captures)
         o.uiStep = args.asInt32();
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
     else if (a == "--glue") // the GlueXML login screen (T-0218), shown only
         o.glue = true;
     else if (a == "-v")

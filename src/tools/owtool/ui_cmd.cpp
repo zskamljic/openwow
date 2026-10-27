@@ -87,7 +87,7 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         return 1;
     }
     ow::ui::Interface& ui = **created;
-    ow::ui::FrameRegistry& registry = ui.registry();
+    const ow::ui::FrameRegistry& registry = ui.registry();
     ow::ui::ScriptVm* vm = &ui.vm();
     ow::ui::LoadLog log;
     const bool ok = ui.load(args[0], log);
@@ -104,10 +104,16 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         for (const auto& item : drawList.items()) {
             const auto& r = *item.region;
             const ow::ui::Frame& frame = *r.parent();
+            std::string_view what = r.texture;
+            if (r.solidColor) {
+                what = "SolidTexture";
+            }
+            if (r.type() == "FontString") {
+                what = r.text;
+            }
             std::println("{}\t{}\t{}\t{}\t{:.2f} {:.2f} {:.2f} {:.2f}\t{:.2f}\t{}", frame.name(),
                          ow::ui::frameStrataName(frame.strata), frame.level, ow::ui::drawLayerName(r.layer),
-                         item.rect.left, item.rect.bottom, item.rect.right, item.rect.top, item.alpha,
-                         r.type() == "FontString" ? r.text : (r.solidColor ? "SolidTexture" : r.texture));
+                         item.rect.left, item.rect.bottom, item.rect.right, item.rect.top, item.alpha, what);
         }
     }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),

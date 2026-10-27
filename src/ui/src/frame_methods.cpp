@@ -451,13 +451,16 @@ int getTexture(lua_State* L) {
 // LRx, LRy), as GetTexCoord gives them back.
 int setTexCoord(lua_State* L) {
     Region& region = regionSelf(L);
-    auto number = [L](int i) { return static_cast<float>(luaL_checknumber(L, i)); };
+    const auto number = [L](int i) { return static_cast<float>(luaL_checknumber(L, i)); };
     if (lua_gettop(L) >= 9) {
         for (int i = 0; i < 8; ++i) {
             region.texCoord.at(static_cast<std::size_t>(i)) = number(i + 2);
         }
     } else if (lua_gettop(L) >= 5) {
-        const float left = number(2), right = number(3), top = number(4), bottom = number(5);
+        const float left = number(2);
+        const float right = number(3);
+        const float top = number(4);
+        const float bottom = number(5);
         region.texCoord = {left, top, left, bottom, right, top, right, bottom};
     } else {
         return lua::raise(L, std::format("Usage: {}:SetTexCoord(left, right, top, bottom) or "
@@ -1012,26 +1015,26 @@ int setBackdrop(lua_State* L) {
     return 0;
 }
 // SetBackdropColor / SetBackdropBorderColor (r, g, b[, a]): the background's or the edge's pieces.
-template <bool kBorder> int setBackdropColor(lua_State* L) {
+template <bool Border> int setBackdropColor(lua_State* L) {
     Frame& frame = frameSelf(L);
     const glm::vec4 color = colorArguments(L, 2);
     if (!frame.backdrop) {
         return 0;
     }
-    (kBorder ? frame.backdrop->borderColor : frame.backdrop->color) = color;
+    (Border ? frame.backdrop->borderColor : frame.backdrop->color) = color;
     for (std::size_t i = 0; i < frame.backdrop->pieces.size(); ++i) {
-        if (Region* piece = frame.backdrop->pieces.at(i); piece != nullptr && (i != 0) == kBorder) {
+        if (Region* piece = frame.backdrop->pieces.at(i); piece != nullptr && (i != 0) == Border) {
             piece->setVertexColor(color);
         }
     }
     return 0;
 }
-template <bool kBorder> int getBackdropColor(lua_State* L) {
+template <bool Border> int getBackdropColor(lua_State* L) {
     const Frame& frame = frameSelf(L);
     if (!frame.backdrop) {
         return 0;
     }
-    return pushColor(L, kBorder ? frame.backdrop->borderColor : frame.backdrop->color);
+    return pushColor(L, Border ? frame.backdrop->borderColor : frame.backdrop->color);
 }
 int getNumChildren(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(frameSelf(L).children().size()));
@@ -1219,11 +1222,12 @@ int setButtonState(lua_State* L) {
 }
 int getButtonState(lua_State* L) {
     const Frame& frame = frameSelf(L);
-    lua_pushstring(L, !frame.enabled ? "DISABLED" : (frame.pushed ? "PUSHED" : "NORMAL"));
+    const char* state = frame.pushed ? "PUSHED" : "NORMAL";
+    lua_pushstring(L, frame.enabled ? state : "DISABLED");
     return 1;
 }
-template <bool kLocked> int lockHighlight(lua_State* L) {
-    frameSelf(L).highlightLocked = kLocked;
+template <bool Locked> int lockHighlight(lua_State* L) {
+    frameSelf(L).highlightLocked = Locked;
     return 0;
 }
 int getChecked(lua_State* L) {

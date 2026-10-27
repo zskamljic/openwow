@@ -91,7 +91,7 @@ struct Options {
     bool online() const { return login.has_value(); }
     // The glue screens (screens.hpp): what a bare `openwow` shows. --map, --login and --bootstrap
     // bypass them, and --ui-step forces them for scripted captures.
-    bool frontEnd() const { return !glue && (uiStep > 0 || (mapName.empty() && !login && !bootstrap)); }
+    [[nodiscard]] bool frontEnd() const { return !glue && (uiStep > 0 || (mapName.empty() && !login && !bootstrap)); }
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.

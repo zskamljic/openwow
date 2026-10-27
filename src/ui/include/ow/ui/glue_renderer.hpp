@@ -14,6 +14,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +42,9 @@ public:
 private:
     void drawTexture(const DrawItem& item, const Rect& r);
     void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
+    void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint);
+    void drawOutline(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, int pixels,
+                     glm::vec4 tint);
     [[nodiscard]] const Font* font(const FontSpec& spec, int px) const;
 
     Draw2d* m_draw;       // never null

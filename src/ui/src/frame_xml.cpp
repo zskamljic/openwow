@@ -76,11 +76,12 @@ glm::vec4 readColor(const XmlNode& node) {
 // original's GetDrawLayer: the state textures are ARTWORK, the highlight HIGHLIGHT, the checks and
 // a slider's thumb OVERLAY); nullopt for an element that is not one.
 std::optional<DrawLayer> partLayer(std::string_view element) {
-    constexpr std::pair<std::string_view, DrawLayer> kParts[] = {
-        {"NormalTexture", DrawLayer::Artwork},   {"PushedTexture", DrawLayer::Artwork},
-        {"DisabledTexture", DrawLayer::Artwork}, {"HighlightTexture", DrawLayer::Highlight},
-        {"CheckedTexture", DrawLayer::Overlay},  {"DisabledCheckedTexture", DrawLayer::Overlay},
-        {"ThumbTexture", DrawLayer::Overlay},    {"BarTexture", DrawLayer::Artwork},
+    using Part = std::pair<std::string_view, DrawLayer>;
+    constexpr std::array kParts{
+        Part{"NormalTexture", DrawLayer::Artwork},   Part{"PushedTexture", DrawLayer::Artwork},
+        Part{"DisabledTexture", DrawLayer::Artwork}, Part{"HighlightTexture", DrawLayer::Highlight},
+        Part{"CheckedTexture", DrawLayer::Overlay},  Part{"DisabledCheckedTexture", DrawLayer::Overlay},
+        Part{"ThumbTexture", DrawLayer::Overlay},    Part{"BarTexture", DrawLayer::Artwork},
     };
     for (const auto& [name, layer] : kParts) {
         if (core::iequals(name, element)) {
@@ -289,9 +290,13 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
                 if (m_registry.findFont(*style) == nullptr) {
                     log.warning(std::format("Couldn't find inherited font: {}", *style));
                 }
-                (element.is("NormalFont")     ? frame.normalFont
-                 : element.is("DisabledFont") ? frame.disabledFont
-                                              : frame.highlightFont) = *style;
+                std::string* font = &frame.highlightFont;
+                if (element.is("NormalFont")) {
+                    font = &frame.normalFont;
+                } else if (element.is("DisabledFont")) {
+                    font = &frame.disabledFont;
+                }
+                *font = *style;
             }
         }
     }
@@ -341,9 +346,8 @@ void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& lo
         }
     }
     if (const auto* level = nonEmpty(node.attribute("frameLevel"))) {
-        int parsed = 0;
-        const auto read = std::from_chars(level->data(), level->data() + level->size(), parsed);
-        if (read.ec == std::errc{} && parsed >= 1) {
+        // a plain integer, as an id= is read; junk reads 0 and gets the warning
+        if (const int parsed = parseId(*level); parsed >= 1) {
             frame.setLevel(parsed);
         } else {
             log.warning(std::format("Frame {}: Unknown frame level: {}", name, *level));
@@ -355,8 +359,12 @@ void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& lo
     if (const XmlNode* insets = node.child("HitRectInsets")) {
         const XmlNode* abs = insets->child("AbsInset");
         const XmlNode& from = abs != nullptr ? *abs : *insets;
-        frame.hitRectInsets = {attributeNumber(from, "left"), attributeNumber(from, "right"),
-                               attributeNumber(from, "top"), attributeNumber(from, "bottom")};
+        frame.hitRectInsets = {
+            attributeNumber(from, "left"),
+            attributeNumber(from, "right"),
+            attributeNumber(from, "top"),
+            attributeNumber(from, "bottom"),
+        };
     }
 }
 
@@ -596,6 +604,34 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
     return region;
 }
 
+namespace {
+
+// <TexCoords left= right= top= bottom=> or a <Rect> of the corners (ULx= ... LRy=); a side that tiles
+// cannot be cut ("Texture %s: Invalid TexCoords value (horizTile is on)", orig: 0x00485F40).
+void loadTexCoords(Region& region, const XmlNode& coords, std::string_view name, LoadLog& log) {
+    auto& tc = region.texCoord;
+    if (const XmlNode* rect = coords.child("Rect")) {
+        constexpr std::array<std::string_view, 8> kKeys{"ULx", "ULy", "LLx", "LLy", "URx", "URy", "LRx", "LRy"};
+        for (std::size_t i = 0; i < kKeys.size(); ++i) {
+            tc.at(i) = attributeNumber(*rect, kKeys.at(i), tc.at(i));
+        }
+        return;
+    }
+    const auto has = [&](std::string_view key) { return coords.attribute(key) != nullptr; };
+    if ((region.horizTile && (has("left") || has("right"))) || (region.vertTile && (has("top") || has("bottom")))) {
+        log.warning(std::format("Texture {}: Invalid TexCoords value ({} is on)", name,
+                                region.horizTile ? "horizTile" : "vertTile"));
+        return;
+    }
+    const float left = attributeNumber(coords, "left", 0.0f);
+    const float right = attributeNumber(coords, "right", 1.0f);
+    const float top = attributeNumber(coords, "top", 0.0f);
+    const float bottom = attributeNumber(coords, "bottom", 1.0f);
+    tc = {left, top, left, bottom, right, top, right, bottom};
+}
+
+} // namespace
+
 // A texture's look (orig: 0x00485F40): horizTile/vertTile, alphaMode, alpha, <TexCoords> (left=
 // right= top= bottom=, or a <Rect> of the four corners) and <Color>, a texture of one colour.
 void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLog& log) {
@@ -615,25 +651,7 @@ void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLo
         region.alpha = region.vertexColor.a;
     }
     if (const XmlNode* coords = node.child("TexCoords")) {
-        auto& tc = region.texCoord;
-        if (const XmlNode* rect = coords->child("Rect")) {
-            constexpr std::array<std::string_view, 8> kKeys{"ULx", "ULy", "LLx", "LLy", "URx", "URy", "LRx", "LRy"};
-            for (std::size_t i = 0; i < kKeys.size(); ++i) {
-                tc[i] = attributeNumber(*rect, kKeys[i], tc[i]);
-            }
-        } else {
-            const float left = attributeNumber(*coords, "left", 0.0f);
-            const float right = attributeNumber(*coords, "right", 1.0f);
-            const float top = attributeNumber(*coords, "top", 0.0f);
-            const float bottom = attributeNumber(*coords, "bottom", 1.0f);
-            if ((region.horizTile && (coords->attribute("left") != nullptr || coords->attribute("right") != nullptr)) ||
-                (region.vertTile && (coords->attribute("top") != nullptr || coords->attribute("bottom") != nullptr))) {
-                log.warning(std::format("Texture {}: Invalid TexCoords value ({} is on)", name,
-                                        region.horizTile ? "horizTile" : "vertTile"));
-            } else {
-                tc = {left, top, left, bottom, right, top, right, bottom};
-            }
-        }
+        loadTexCoords(region, *coords, name, log);
     }
     // With a file it tints it; without one it is a texture of that colour (the original's
     // CharacterCreateClassButton1Shadow keeps its file and reads alpha 0.851, T-0218).
