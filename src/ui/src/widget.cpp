@@ -11,9 +11,8 @@ namespace ow::ui {
 
 namespace {
 
-constexpr std::array<std::string_view, 9> kStrataNames{"WORLD",  "BACKGROUND", "LOW",
-                                                       "MEDIUM", "HIGH",       "DIALOG",
-                                                       "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"};
+constexpr std::array<std::string_view, 9> kStrataNames{
+    "WORLD", "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"};
 constexpr std::array<std::string_view, kDrawLayerCount> kLayerNames{"BACKGROUND", "BORDER", "ARTWORK", "OVERLAY",
                                                                     "HIGHLIGHT"};
 constexpr std::array<std::string_view, 5> kBlendNames{"DISABLE", "BLEND", "ALPHAKEY", "ADD", "MOD"};

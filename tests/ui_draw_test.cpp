@@ -233,10 +233,10 @@ TEST_CASE("ui draw: a region's look as the original keeps it") {
 </Ui>)");
     INFO(errors(ui));
     CHECK(ui.global("PATH") == "Interface\\Glues\\Shadow,SolidTexture"); // without the extension
-    CHECK(ui.global("ALPHA") == "0.8510,0.8510");                      // one byte for both
+    CHECK(ui.global("ALPHA") == "0.8510,0.8510");                        // one byte for both
     CHECK(ui.global("COORDS") == "0.25,0,0.25,0.5,0.75,0,0.75,0.5");
     CHECK(ui.global("LAYER") == "BORDER");
-    CHECK(ui.global("TEXT") == "0.1020"); // a font string's vertex colour is its text's, in bytes
+    CHECK(ui.global("TEXT") == "0.1020");             // a font string's vertex colour is its text's, in bytes
     CHECK(ui.global("EDIT") == "5FontStringOVERLAY"); // its text, 3 highlight textures, the cursor
     const auto* solid = dynamic_cast<const ui::Region*>(frame(ui, "F").regions()[1]);
     REQUIRE(solid != nullptr);

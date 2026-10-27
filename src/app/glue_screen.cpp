@@ -40,8 +40,7 @@ std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(const
     (*interface)->startGlue("login");
     auto screen = std::make_unique<GlueScreen>(Token{}, device, fs, std::move(*draw), std::move(*interface));
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).
-    if (auto fonts = screen->m_renderer.prepareFonts(screen->m_ui->registry(), screen->m_ui->pixelsPerUnit());
-        !fonts) {
+    if (auto fonts = screen->m_renderer.prepareFonts(screen->m_ui->registry(), screen->m_ui->pixelsPerUnit()); !fonts) {
         return std::unexpected(fonts.error());
     }
     gx::Uploader uploader(device);
@@ -56,7 +55,8 @@ std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(const
 GlueScreen::GlueScreen(Token /*token*/, const gx::Device& device, const vfs::FileSystem& fs,
                        std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui)
     : m_device(&device), m_draw(std::move(draw)), m_images(device, fs, *m_draw), m_ui(std::move(ui)),
-      m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }) {}
+      m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }) {
+}
 
 GlueScreen::~GlueScreen() {
     if (m_draw) {

@@ -166,13 +166,14 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
                                                                    .addressModeV = vk::SamplerAddressMode::eClampToEdge,
                                                                    .addressModeW = vk::SamplerAddressMode::eClampToEdge,
                                                                    .maxLod = vk::LodClampNone}); // icons are mipmapped
-    draw->m_repeatSampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
-                                                                         .minFilter = vk::Filter::eLinear,
-                                                                         .mipmapMode = vk::SamplerMipmapMode::eLinear,
-                                                                         .addressModeU = vk::SamplerAddressMode::eRepeat,
-                                                                         .addressModeV = vk::SamplerAddressMode::eRepeat,
-                                                                         .addressModeW = vk::SamplerAddressMode::eRepeat,
-                                                                         .maxLod = vk::LodClampNone});
+    draw->m_repeatSampler =
+        vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
+                                                     .minFilter = vk::Filter::eLinear,
+                                                     .mipmapMode = vk::SamplerMipmapMode::eLinear,
+                                                     .addressModeU = vk::SamplerAddressMode::eRepeat,
+                                                     .addressModeV = vk::SamplerAddressMode::eRepeat,
+                                                     .addressModeW = vk::SamplerAddressMode::eRepeat,
+                                                     .maxLod = vk::LodClampNone});
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, 1,
                                                  vk::ShaderStageFlagBits::eFragment};
     draw->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
@@ -427,7 +428,7 @@ void Draw2d::end() {
             additive = batch.style.additive;
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, additive ? *m_additivePipeline : *m_pipeline);
         }
-        const vk::DescriptorSet set = batch.image == 0 ? *m_set
+        const vk::DescriptorSet set = batch.image == 0     ? *m_set
                                       : batch.style.repeat ? *m_images[batch.image - 1].repeatSet
                                                            : *m_images[batch.image - 1].set;
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {set}, {});

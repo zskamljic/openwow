@@ -48,7 +48,7 @@ private:
     FontMeasure::FileReader m_reader;
     ImageSource m_images;
     std::map<std::pair<std::string, int>, Font> m_rasterised; // by lower-case file and pixel size
-    TextLayout m_layout{};                                     // reused for every font string
+    TextLayout m_layout{};                                    // reused for every font string
 };
 
 } // namespace ow::ui

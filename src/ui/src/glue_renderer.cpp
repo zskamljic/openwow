@@ -49,7 +49,7 @@ std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry&
         // Unhinted, as the client's font engine draws (load flags 0x208A), and Latin-1 only: the glue
         // screens ask for a dozen sizes, and the whole of FRIZQT__ at each would not fit the atlas.
         auto font = m_draw->addFont(std::as_bytes(std::span(*bytes)), static_cast<float>(px),
-                                   GlyphAtlas::FontOptions{.hinted = false, .lastChar = 0xFF});
+                                    GlyphAtlas::FontOptions{.hinted = false, .lastChar = 0xFF});
         if (!font) {
             return std::unexpected(font.error());
         }
@@ -95,17 +95,17 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
     const std::array<glm::vec2, 4> uv{glm::vec2{tc[0], tc[1]}, glm::vec2{tc[4], tc[5]}, glm::vec2{tc[6], tc[7]},
                                       glm::vec2{tc[2], tc[3]}};
     const bool outside = std::ranges::any_of(tc, [](float c) { return c < 0.0f || c > 1.0f; });
-    m_draw->image(r, image, uv, color,
-                 {.additive = region.blend == BlendMode::Add,
-                  .repeat = region.horizTile || region.vertTile || outside});
+    m_draw->image(
+        r, image, uv, color,
+        {.additive = region.blend == BlendMode::Add, .repeat = region.horizTile || region.vertTile || outside});
 }
 
 // The text inside its rectangle by its justification, line by line, the shadow first.
 void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit) {
     const Region& region = *item.region;
     const FontSpec& spec = region.font;
-    if (region.text.empty() ||
-        !m_fonts->layout(spec, region.text, pixelsPerUnit, region.layout.width, m_layout) || m_layout.lines.empty()) {
+    if (region.text.empty() || !m_fonts->layout(spec, region.text, pixelsPerUnit, region.layout.width, m_layout) ||
+        m_layout.lines.empty()) {
         return;
     }
     const Font* glyphs = font(spec, m_layout.px);

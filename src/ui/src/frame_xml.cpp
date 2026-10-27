@@ -77,10 +77,10 @@ glm::vec4 readColor(const XmlNode& node) {
 // a slider's thumb OVERLAY); nullopt for an element that is not one.
 std::optional<DrawLayer> partLayer(std::string_view element) {
     constexpr std::pair<std::string_view, DrawLayer> kParts[] = {
-        {"NormalTexture", DrawLayer::Artwork},          {"PushedTexture", DrawLayer::Artwork},
-        {"DisabledTexture", DrawLayer::Artwork},        {"HighlightTexture", DrawLayer::Highlight},
-        {"CheckedTexture", DrawLayer::Overlay},         {"DisabledCheckedTexture", DrawLayer::Overlay},
-        {"ThumbTexture", DrawLayer::Overlay},           {"BarTexture", DrawLayer::Artwork},
+        {"NormalTexture", DrawLayer::Artwork},   {"PushedTexture", DrawLayer::Artwork},
+        {"DisabledTexture", DrawLayer::Artwork}, {"HighlightTexture", DrawLayer::Highlight},
+        {"CheckedTexture", DrawLayer::Overlay},  {"DisabledCheckedTexture", DrawLayer::Overlay},
+        {"ThumbTexture", DrawLayer::Overlay},    {"BarTexture", DrawLayer::Artwork},
     };
     for (const auto& [name, layer] : kParts) {
         if (core::iequals(name, element)) {
@@ -559,12 +559,10 @@ void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& lo
 Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log,
                                    DrawLayer layer, Region* existing) {
     const std::string* rawName = nonEmpty(node.attribute("name"));
-    Region& region = existing != nullptr ? *existing
-                                         : m_registry.createRegion(type,
-                                                                   rawName != nullptr
-                                                                       ? resolveParentName(*rawName, &frame)
-                                                                       : std::string{},
-                                                                   frame);
+    Region& region = existing != nullptr
+                         ? *existing
+                         : m_registry.createRegion(
+                               type, rawName != nullptr ? resolveParentName(*rawName, &frame) : std::string{}, frame);
     if (existing == nullptr) {
         region.layer = layer;
         m_script.bind(region);

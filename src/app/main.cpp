@@ -242,8 +242,8 @@ void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_
 }
 
 // --glue: the GlueXML login screen for the window's size; null (logged) when it cannot be made.
-std::unique_ptr<ow::app::GlueScreen> startGlue(SDL_Window* window, ow::gx::Renderer& gpu,
-                                               const ow::vfs::FileSystem& fs, const ow::app::Options& o) {
+std::unique_ptr<ow::app::GlueScreen> startGlue(SDL_Window* window, ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
+                                               const ow::app::Options& o) {
     int pixelWidth = o.width, pixelHeight = o.height;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
     auto created = ow::app::GlueScreen::create(gpu.device(), gpu.colorFormat(), fs, pixelWidth, pixelHeight);

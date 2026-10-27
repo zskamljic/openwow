@@ -406,10 +406,9 @@ int getEffectiveScale(lua_State* L) {
 // Four numbers from stack index `first` (the fourth defaulting to 1) as a colour, kept in bytes as the
 // client keeps it.
 glm::vec4 colorArguments(lua_State* L, int first) {
-    return quantizeColor({static_cast<float>(luaL_checknumber(L, first)),
-                          static_cast<float>(luaL_checknumber(L, first + 1)),
-                          static_cast<float>(luaL_checknumber(L, first + 2)),
-                          static_cast<float>(luaL_optnumber(L, first + 3, 1.0))});
+    return quantizeColor(
+        {static_cast<float>(luaL_checknumber(L, first)), static_cast<float>(luaL_checknumber(L, first + 1)),
+         static_cast<float>(luaL_checknumber(L, first + 2)), static_cast<float>(luaL_optnumber(L, first + 3, 1.0))});
 }
 int pushColor(lua_State* L, const glm::vec4& color) {
     for (int i = 0; i < 4; ++i) {
@@ -440,8 +439,8 @@ int getTexture(lua_State* L) {
     } else {
         // Without its extension: "UI-EmptySlot.blp" reads back "UI-EmptySlot" (checked live, T-0218).
         std::string_view path = region.texture;
-        if (const auto dot = path.rfind('.'); dot != std::string_view::npos && path.find_first_of("\\/", dot) ==
-                                                                                      std::string_view::npos) {
+        if (const auto dot = path.rfind('.');
+            dot != std::string_view::npos && path.find_first_of("\\/", dot) == std::string_view::npos) {
             path = path.substr(0, dot);
         }
         pushString(L, path);
@@ -477,8 +476,8 @@ int setBlendMode(lua_State* L) {
     Region& region = regionSelf(L);
     const auto mode = parseBlendMode(luaL_checkstring(L, 2));
     if (!mode) {
-        return lua::raise(L, std::format("{}:SetBlendMode(): Unknown blend mode: {}", displayName(region),
-                                         lua_tostring(L, 2)));
+        return lua::raise(
+            L, std::format("{}:SetBlendMode(): Unknown blend mode: {}", displayName(region), lua_tostring(L, 2)));
     }
     region.blend = *mode;
     return 0;
@@ -1013,8 +1012,7 @@ int setBackdrop(lua_State* L) {
     return 0;
 }
 // SetBackdropColor / SetBackdropBorderColor (r, g, b[, a]): the background's or the edge's pieces.
-template <bool kBorder>
-int setBackdropColor(lua_State* L) {
+template <bool kBorder> int setBackdropColor(lua_State* L) {
     Frame& frame = frameSelf(L);
     const glm::vec4 color = colorArguments(L, 2);
     if (!frame.backdrop) {
@@ -1028,8 +1026,7 @@ int setBackdropColor(lua_State* L) {
     }
     return 0;
 }
-template <bool kBorder>
-int getBackdropColor(lua_State* L) {
+template <bool kBorder> int getBackdropColor(lua_State* L) {
     const Frame& frame = frameSelf(L);
     if (!frame.backdrop) {
         return 0;
@@ -1159,8 +1156,7 @@ int getButtonTextHeight(lua_State* L) {
     return 1;
 }
 // SetNormalFontObject / SetDisabledFontObject / SetHighlightFontObject(font or "font").
-template <std::string Frame::* Font>
-int setButtonFontObject(lua_State* L) {
+template <std::string Frame::* Font> int setButtonFontObject(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (lua_isstring(L, 2) != 0) {
         frame.*Font = lua_tostring(L, 2);
@@ -1226,8 +1222,7 @@ int getButtonState(lua_State* L) {
     lua_pushstring(L, !frame.enabled ? "DISABLED" : (frame.pushed ? "PUSHED" : "NORMAL"));
     return 1;
 }
-template <bool kLocked>
-int lockHighlight(lua_State* L) {
+template <bool kLocked> int lockHighlight(lua_State* L) {
     frameSelf(L).highlightLocked = kLocked;
     return 0;
 }

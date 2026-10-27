@@ -33,7 +33,7 @@ struct FontSpec {
     std::string justifyV = "MIDDLE";
     float shadowX = 0.0f;
     float shadowY = 0.0f;
-    glm::vec4 color{1.0f};                     // <Color>, SetTextColor
+    glm::vec4 color{1.0f};                         // <Color>, SetTextColor
     glm::vec4 shadowColor{0.0f, 0.0f, 0.0f, 1.0f}; // <Shadow><Color>, SetShadowColor
 };
 
@@ -50,7 +50,7 @@ struct TextLayout {
         int x; // pixels from the line's left edge
     };
     struct Line {
-        int width = 0; // pixels, as measure() counts them
+        int width = 0;                    // pixels, as measure() counts them
         std::size_t first = 0, count = 0; // into glyphs
     };
     int px = 0;       // the font's pixel height on this screen

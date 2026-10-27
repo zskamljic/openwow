@@ -82,8 +82,8 @@ public:
     GlyphAtlas();
     // How a font is rasterised.
     struct FontOptions {
-        bool hinted = true;              // false: outlines as designed, as the client's font engine draws them
-        char32_t lastChar = 0x10FFFF;    // the highest code point kept (0xFF: Latin-1 only, for many sizes)
+        bool hinted = true;           // false: outlines as designed, as the client's font engine draws them
+        char32_t lastChar = 0x10FFFF; // the highest code point kept (0xFF: Latin-1 only, for many sizes)
     };
     // Rasterises every character `ttf` maps from U+0020 on (FRIZQT__.TTF: Latin-1 and a few
     // hundred more) at `pixelSize`.

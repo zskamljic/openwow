@@ -30,8 +30,8 @@ class FileSystem;
 namespace ow::ui {
 
 struct InterfaceOptions {
-    bool game = false;            // the game's frame types (FrameXML), else the glue screens' (GlueXML)
-    float screenWidth = 1024.0f;  // UI units (GetScreenWidth); the height is 768 at any window size
+    bool game = false;           // the game's frame types (FrameXML), else the glue screens' (GlueXML)
+    float screenWidth = 1024.0f; // UI units (GetScreenWidth); the height is 768 at any window size
     float screenHeight = 768.0f;
     std::optional<float> pixelHeight; // the window's height in pixels, which fonts are measured at; none: one
                                       // pixel per UI unit

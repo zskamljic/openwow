@@ -29,9 +29,10 @@ class GlueScreen {
 public:
     // The UI laid out for a window `pixelWidth` x `pixelHeight` (768 UI units high, as the client's).
     // `device` and `fs` are non-owning observers and must outlive the screen.
-    static std::expected<std::unique_ptr<GlueScreen>, std::string>
-    create(const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs, int pixelWidth,
-           int pixelHeight);
+    static std::expected<std::unique_ptr<GlueScreen>, std::string> create(const gx::Device& device,
+                                                                          vk::Format colorFormat,
+                                                                          const vfs::FileSystem& fs, int pixelWidth,
+                                                                          int pixelHeight);
     GlueScreen(Token token, const gx::Device& device, const vfs::FileSystem& fs, std::unique_ptr<ui::Draw2d> draw,
                std::unique_ptr<ui::Interface> ui);
     ~GlueScreen();

@@ -104,10 +104,10 @@ private:
 class Region : public ScriptObject {
 public:
     using ScriptObject::ScriptObject;
-    std::string text;       ///< FontString:SetText
-    std::string texture;    ///< Texture:SetTexture (a path), or empty
-    FontSpec font;          ///< FontString: its font (from the font object it inherits, then its own XML)
-    std::string fontObject; ///< FontString: the font object it was set up from (GetFontObject), or empty
+    std::string text;                     ///< FontString:SetText
+    std::string texture;                  ///< Texture:SetTexture (a path), or empty
+    FontSpec font;                        ///< FontString: its font (from the font object it inherits, then its own XML)
+    std::string fontObject;               ///< FontString: the font object it was set up from (GetFontObject), or empty
     DrawLayer layer = DrawLayer::Artwork; ///< <Layer level=>, SetDrawLayer
     /// Texture coordinates of the corners, as GetTexCoord answers them: upper left, lower left,
     /// upper right, lower right, each (u, v).
