@@ -442,6 +442,36 @@ TEST_CASE("session: SMSG_AURA_UPDATE gives a unit's aura a slot") {
     CHECK_FALSE(auras->contains(4));          // spell 0 in a slot empties it
 }
 
+TEST_CASE("session: SMSG_AURA_UPDATE_ALL replaces the unit's whole aura list") {
+    SessionFixture f;
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    const auto& s = f.session();
+
+    ow::core::ByteWriter w; // the partial update gives the wolf slot 3
+    ow::net::writePackedGuid(w, kWolf);
+    w.put(std::uint8_t{3}).put(std::uint32_t{133});
+    w.put(std::uint8_t{ow::net::aura_flag::Negative | ow::net::aura_flag::NotCaster})
+        .put(std::uint8_t{80})
+        .put(std::uint8_t{0});
+    f.deliver(opcode::SMSG_AURA_UPDATE, std::move(w).data());
+    REQUIRE(s.spells().aurasOf(kWolf));
+    CHECK(s.spells().aurasOf(kWolf)->contains(3));
+
+    // 0x497: the same per-slot layout, but slots absent from the payload are dropped.
+    ow::core::ByteWriter all;
+    ow::net::writePackedGuid(all, kWolf);
+    all.put(std::uint8_t{5}).put(std::uint32_t{57}); // slot 5: the wolf gets buffed
+    ow::net::writePackedGuid(all, SessionFixture::kSelf); // no NotCaster: the caster guid travels
+    all.put(std::uint8_t{75}).put(std::uint8_t{0}).put(std::uint8_t{0});
+    f.deliver(opcode::SMSG_AURA_UPDATE_ALL, std::move(all).data());
+    const auto* auras = s.spells().aurasOf(kWolf);
+    REQUIRE(auras);
+    CHECK_FALSE(auras->contains(3)); // not in the full list any more
+    REQUIRE(auras->contains(5));
+    CHECK(auras->at(5).slot.spellId == 57);
+    CHECK(auras->at(5).slot.caster == SessionFixture::kSelf); // read from the guid this time
+}
+
 TEST_CASE("session: SMSG_SPELLNONMELEEDAMAGELOG and SMSG_PERIODICAURALOG are combat events") {
     SessionFixture f;
     auto& s = f.session();
