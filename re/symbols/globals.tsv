@@ -657,6 +657,11 @@ address	name	status	type	notes
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
+0x00C24304	g_runeType	understood	int[8]	the runes' current types (0 blood, 1 unholy, 2 frost, 3 death); +0x20 their base types
+0x00C24344	g_runeReadyTime	understood	int[8]	ms; see Runes_SetReadyTime
+0x00C24364	g_runeRegenStart	named	int[8]	ms
+0x00C24384	g_runeCount	named	int	6
+0x00C24388	g_runeReadyMask	understood	uint32_t	bit per ready rune
 0x00C24990	g_cvarCameraSubmergeFinalPitch	understood	CVar*	cameraSubmergeFinalPitch, "5.0" degrees: the pitch the view turns to on going under (Camera_Update)
 0x00C24994	g_cvarCameraSurfaceFinalPitch	understood	CVar*	cameraSurfaceFinalPitch, "5.0" degrees: the pitch the view turns to on surfacing (Camera_Update)
 0x00C24998	g_cvarCameraSubmergePitch	named	CVar*	cameraSubmergePitch, "18.0": the cameraDive block of Camera_Update

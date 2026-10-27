@@ -2279,8 +2279,17 @@ address	name	status	signature	reimpl	notes
 0x005ECA30	Script_SetDrawEdge	named	void __cdecl(void* L)		Lua registration entry "SetDrawEdge"; table 0x00ad13a4
 0x005ECA80	Script_GetDrawEdge	named	void __cdecl(void* L)		Lua registration entry "GetDrawEdge"; table 0x00ad13a4
 0x005ECE80	Script_SetCooldown	named	void __cdecl(void* L)		Lua registration entry "SetCooldown"; table 0x00ad13a4
+0x005EDEF0	Runes_Reset	understood	void __cdecl()		types 0,0,1,1,2,2, all ready, 6 runes. docs/re/spell-rules.md "Runes"
+0x005EE020	Runes_SetType	understood	void __cdecl(int index, int type)		SMSG_CONVERT_RUNE: u8 index, u8 type
 0x005EE050	Unit_GetPowerCostModifier	understood	int __thiscall(void* unit, uint32_t schoolMask)	ow::app::powerCost	smallest UNIT_FIELD_POWER_COST_MODIFIER (unit fields +0x1F4) among the mask's schools. docs/re/spell-rules.md
 0x005EE0B0	Unit_GetPowerCostMultiplier	understood	float __thiscall(void* unit, uint32_t schoolMask)	ow::app::powerCost	1.0 + smallest UNIT_FIELD_POWER_COST_MULTIPLIER (+0x210) among the mask's schools. docs/re/spell-rules.md
+0x005EE140	Runes_SetReadyTime	understood	void __cdecl(int index, float regenerated)		ready time = now + (1 - regenerated) * 1000 / PLAYER_RUNE_REGEN[type]; none below 0.01
+0x005EE1F0	Runes_GetReadyTime	named	int __cdecl(int index)		the ready time of a rune that is not ready, else 0
+0x005EE240	Runes_SetReadyMask	understood	void __cdecl(uint before, uint after, uint8_t* regenerated)		from SPELL_START/GO's rune list: the mask becomes `after`; spent runes restart, returned ones clear
+0x005EE3D0	Runes_CountReady	understood	int __cdecl(int type)		ready runes of that type
+0x005EE440	Runes_HandleResync	understood	void __cdecl(CDataStore* msg)		SMSG_RESYNC_RUNES: u32 count, per rune u8 type, u8 regenerated/255
+0x005EE520	Runes_HandleAddPower	understood	void __cdecl(CDataStore* msg)		SMSG_ADD_RUNE_POWER: u32 mask; those not ready restart fully regenerated
+0x005EE5B0	Spell_C_HasRunes	understood	bool __cdecl(int spell, int* missing)		the rune cost check: SpellRuneCost scaled by the cost percentage, shortfalls covered by ready death runes
 0x005F5440	AddonInfo_Encode	reimpl	void __thiscall(void* self)	ow::net::encodeAddonInfo	builds the zlib-compressed addon blob appended to CMSG_AUTH_SESSION (u32 uncompressed size then a zlib stream). Self is the CDataStore already holding the fixed fields; the 0x14-byte digest is appended before this is called.
 0x005F9550	Script_VehicleAimGetNormPower	named	void __cdecl(void* L)		Lua registration entry "VehicleAimGetNormPower"; table 0x00ad1938
 0x005F9DD0	Script_IsMouselooking	named	void __cdecl(void* L)		Lua registration entry "IsMouselooking"; table 0x00ad1938
@@ -2703,6 +2712,7 @@ address	name	status	signature	reimpl	notes
 0x00724500	CGUnit_C_ChooseAnimation	named	int __thiscall(CGUnit_C* self, uint32 priorityMask, int arg, int* standing)		tries the animation sources in priority order (0x00724060, 0x00716FD0, ..., 0x00724280, 0x00724330, 0x0071E180, 0x0071E1F0 stand state, 0x007171C0, ...); 0x1FA = none; falls back to 0x0071E340 (stand/ready). docs/re/stand-state.md
 0x007251C0	CGUnit_C::UnitReaction	named	int __thiscall(CGUnit_C* this, CGUnit_C* other)		0..7 reaction of this to other: self -> 4; both player-controlled: duel/group/FFA rules; else 0x0071F770(this template, other), capped at 7
 0x00727400	CGUnit_C_OnMoveStart	guess	int __thiscall(CGUnit_C* self, ...)	ow::client::Session::updateMover	sets up a movement start (speeds into DAT_00CA11xx) and ends with CGPlayer_C_RequestStandState(0) when the stand state is not 0 and the unit is the active mover
+0x00728A20	Unit_UpdateRunesReady	named	void __thiscall(CGUnit_C* this, int time)		a rune not ready becomes ready once now passes its ready time
 0x00729740	CGUnit_C::CanAttack	named	bool __thiscall(CGUnit_C* this, CGUnit_C* target)		rejects target UNIT_FIELD_FLAGS 0x2/0x80/0x10000/0x100000/0x2000000 and PvP flag combos (0x8 player-controlled, 0x100/0x200 immune); NPC vs player: not if sanctuary (BYTES_2 byte1 0x8) and !IsFriendlyTo; player vs player: PvP/FFA flags. Unit descriptors: obj+0xD0 points at field 6. docs/re/targeting.md
 0x0072BAC0	Unit_CheckSpellShapeshift	understood	bool __thiscall(void* unit, SpellRec* spell, int* result)	ow::app::checkCast	StancesNot -> NOT_SHAPESHIFT 0x44, Stances ok, Attr0 0x10000 while shapeshifted -> 0x44, Ex2 0x80000 unshifted ok, Stances set -> ONLY_SHAPESHIFT 0x5E; aura 275 overrides. docs/re/spell-rules.md
 0x0072BC20	Unit_CheckSpellStealth	understood	bool __thiscall(void* unit, SpellRec* spell, int* result)	ow::app::checkCast	Attr0 0x20000 and not BYTES_1 b2 & 2 -> ONLY_STEALTHED 0x5F. docs/re/spell-rules.md

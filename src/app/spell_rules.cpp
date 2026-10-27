@@ -414,8 +414,10 @@ namespace {
 // The pet rules of Spell_C_CheckCast (orig: 0x00739650, per effect): summoning, taming or charming while we have a
 // charm or a summon (unless AttributesEx 0x1 dismisses it first), and an effect at our pet without one.
 std::optional<std::uint8_t> checkPet(const SpellInfo& spell, const UnitState& caster) {
-    constexpr std::uint32_t kEffectTameCreature = 55, kEffectSummonPet = 56;
-    constexpr std::uint32_t kAuraModPossess = 2, kAuraModCharm = 6;
+    constexpr std::uint32_t kEffectTameCreature = 55;
+    constexpr std::uint32_t kEffectSummonPet = 56;
+    constexpr std::uint32_t kAuraModPossess = 2;
+    constexpr std::uint32_t kAuraModCharm = 6;
     constexpr std::uint32_t kTargetPet = 5;
     constexpr std::uint32_t kAttr1DismissPet = 0x1;
     const std::uint64_t pet = caster.charm != 0 ? caster.charm : caster.summon;
