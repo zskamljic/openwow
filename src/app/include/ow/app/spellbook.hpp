@@ -88,6 +88,7 @@ struct SpellInfo {
     std::uint32_t preventionType = 0;               // 1: silence stops it, 2: pacify does
     std::uint32_t interruptFlags = 0, auraInterruptFlags = 0, channelInterruptFlags = 0;
     std::array<std::uint32_t, 3> effect{}, implicitTargetA{};
+    std::array<std::uint32_t, 3> implicitTargetB{}, auraName{}; // EffectImplicitTargetB, EffectApplyAuraName
     // What it needs carried or worn (0x008091D0, 0x008093D0; spell_rules.hpp checkItems).
     std::array<std::uint32_t, 2> totems{};                    // item ids that must be carried (not used up)
     std::array<std::uint32_t, 8> reagents{}, reagentCounts{}; // item ids and how many of each are used up

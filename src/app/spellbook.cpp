@@ -157,6 +157,8 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     for (std::uint32_t e = 0; e < 3; ++e) {
         info.effect[e] = row->getUInt32(S::kEffect0 + e * 4);
         info.implicitTargetA[e] = row->getUInt32(S::kEffectImplicitTargetA0 + e * 4);
+        info.implicitTargetB[e] = row->getUInt32(S::kEffectImplicitTargetB0 + e * 4);
+        info.auraName[e] = row->getUInt32(S::kEffectApplyAuraName0 + e * 4);
     }
     // The first effect that names a unit target decides; the others are what it does to it.
     for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e)

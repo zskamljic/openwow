@@ -58,6 +58,7 @@ struct UnitState {
     std::array<std::int32_t, 7> costModifier{}; // UNIT_FIELD_POWER_COST_MODIFIER, by school
     std::array<float, 7> costMultiplier{};      // UNIT_FIELD_POWER_COST_MULTIPLIER, by school
     float modCastSpeed = 1.0f;                  // UNIT_MOD_CAST_SPEED: haste scales cast times by it
+    std::uint64_t charm = 0, summon = 0;        // UNIT_FIELD_CHARM, UNIT_FIELD_SUMMON: the pet we control
     glm::vec3 position{};
     bool moving = false;
     // Moving forward, strafing or falling (movement flags 0x100D) faster than twice the walk speed: what

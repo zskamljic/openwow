@@ -112,6 +112,8 @@ inline constexpr std::size_t kSpellModifierBits = 96, kSpellModifierOps = 31;
 // The SpellCastResults the client also gives itself, before it sends a cast (docs/re/spell-rules.md).
 namespace cast_result {
 inline constexpr std::uint8_t AffectingCombat = 0x01;
+inline constexpr std::uint8_t AlreadyHaveCharm = 0x06;
+inline constexpr std::uint8_t AlreadyHaveSummon = 0x07;
 inline constexpr std::uint8_t BadImplicitTargets = 0x0B;
 inline constexpr std::uint8_t BadTargets = 0x0C;
 inline constexpr std::uint8_t CasterAuraState = 0x16;
@@ -126,6 +128,7 @@ inline constexpr std::uint8_t NotMounted = 0x40;
 inline constexpr std::uint8_t NotReady = 0x43;
 inline constexpr std::uint8_t NotShapeshift = 0x44;
 inline constexpr std::uint8_t NotStanding = 0x45;
+inline constexpr std::uint8_t NoPet = 0x54;
 inline constexpr std::uint8_t NoPower = 0x55;
 inline constexpr std::uint8_t OnlyShapeshift = 0x5E;
 inline constexpr std::uint8_t OnlyStealthed = 0x5F;

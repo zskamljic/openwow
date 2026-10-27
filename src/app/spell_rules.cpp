@@ -224,6 +224,8 @@ UnitState unitState(const object::Object& o) {
             static_cast<std::int32_t>(o.u32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER_COST_MODIFIER + s)));
         u.costMultiplier[s] = o.f32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER_COST_MULTIPLIER + s));
     }
+    u.charm = o.u64(uf::UNIT_FIELD_CHARM);
+    u.summon = o.u64(uf::UNIT_FIELD_SUMMON);
     u.modCastSpeed = o.f32(uf::UNIT_MOD_CAST_SPEED);
     if (u.modCastSpeed <= 0.0f) {
         u.modCastSpeed = 1.0f; // not sent yet
@@ -407,8 +409,36 @@ std::optional<std::uint8_t> checkUsable(const SpellInfo& spell, const UnitState&
     return std::nullopt;
 }
 
+namespace {
+
+// The pet rules of Spell_C_CheckCast (orig: 0x00739650, per effect): summoning, taming or charming while we have a
+// charm or a summon (unless AttributesEx 0x1 dismisses it first), and an effect at our pet without one.
+std::optional<std::uint8_t> checkPet(const SpellInfo& spell, const UnitState& caster) {
+    constexpr std::uint32_t kEffectTameCreature = 55, kEffectSummonPet = 56;
+    constexpr std::uint32_t kAuraModPossess = 2, kAuraModCharm = 6;
+    constexpr std::uint32_t kTargetPet = 5;
+    constexpr std::uint32_t kAttr1DismissPet = 0x1;
+    const std::uint64_t pet = caster.charm != 0 ? caster.charm : caster.summon;
+    for (std::size_t e = 0; e < spell.effect.size(); ++e) {
+        const bool makesPet = spell.effect.at(e) == kEffectTameCreature || spell.effect.at(e) == kEffectSummonPet ||
+                              spell.auraName.at(e) == kAuraModCharm || spell.auraName.at(e) == kAuraModPossess;
+        if (makesPet && pet != 0 && (spell.attributes[1] & kAttr1DismissPet) == 0) {
+            return caster.charm != 0 ? cr::AlreadyHaveCharm : cr::AlreadyHaveSummon;
+        }
+        if ((spell.implicitTargetA.at(e) == kTargetPet || spell.implicitTargetB.at(e) == kTargetPet) && pet == 0) {
+            return cr::NoPet;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& caster, const AutoActions& autos) {
     if (!hasPower(spell, caster)) return cr::NoPower;
+    if (const auto pet = checkPet(spell, caster)) {
+        return pet;
+    }
     const auto& attr = spell.attributes;
     if (!caster.dead) {
         // Lost control. The client also lets an aura the spell is immune to through (PREVENTED_BY_MECHANIC).

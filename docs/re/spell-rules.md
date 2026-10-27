@@ -47,7 +47,7 @@ Each refusal goes through 0x00808200. In order (what we do is marked ✓):
 | arena rules | NOT_IN_ARENA / ONLY_IN_ARENA |
 | cooldown | NOT_READY ✓ (done before, step 6) |
 | `Spell_C_HasPower` 0x008017E0 | NO_POWER ✓ |
-| pets, charms, summons | ALREADY_HAVE_*, NO_PET |
+| per effect: summon pet (56), tame (55) or an aura MOD_CHARM (6) / MOD_POSSESS (2) while `UNIT_FIELD_CHARM` or `UNIT_FIELD_SUMMON` is set, unless `AttributesEx & 1`; an implicit target A or B of 5 (our pet) without either; learning a spell already known (not done) | ALREADY_HAVE_CHARM (charm first) / ALREADY_HAVE_SUMMON, NO_PET ✓ |
 | alive: charmed | CHARMED |
 | stunned (`UNIT_FLAGS & 0x40000`), unless `Ex5 & 8` or `Ex7 & 0x100000` | STUNNED ✓ |
 | silenced (`0x2000`) with `PreventionType == 1` | SILENCED ✓ |
@@ -237,6 +237,6 @@ implicit target 89 clearing 0x40 through its SpellMissile, a spell asking for bo
 
 ## Not done yet
 
-Pets, runes, a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the targeting
+Runes, a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the targeting
 cursor's look, the ranged weapon's part of the cast time and the category cooldown, and the item-query parts
 above.

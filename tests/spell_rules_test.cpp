@@ -386,3 +386,36 @@ TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and has
     mods.flat[at(0, kSpellModCooldown)] = -9000;
     CHECK(recovery(s, u) == 0);
 }
+
+// orig: Spell_C_CheckCast @ 0x00739650, its per-effect pet rules (T-0253).
+TEST_CASE("spell rules: a second pet, and a spell at a pet we do not have") {
+    auto summon = bolt(); // Summon Imp: SPELL_EFFECT_SUMMON_PET
+    summon.effect = {56, 0, 0};
+    summon.implicitTargetA = {1, 0, 0};
+    auto u = caster();
+    CHECK_FALSE(checkCast(summon, u));
+    u.summon = 0xF140000000000001;
+    CHECK(checkCast(summon, u) == cr::AlreadyHaveSummon);
+    u.charm = 0xF130000000000002; // a charm counts first
+    CHECK(checkCast(summon, u) == cr::AlreadyHaveCharm);
+    summon.attributes[1] = 0x1; // dismisses the pet first
+    CHECK_FALSE(checkCast(summon, u));
+
+    auto charm = bolt(); // Enslave Demon: an aura of SPELL_AURA_MOD_CHARM
+    charm.effect = {6, 0, 0};
+    charm.auraName = {6, 0, 0};
+    CHECK(checkCast(charm, u) == cr::AlreadyHaveCharm);
+
+    auto mend = bolt(); // Mend Pet: its effect is at TARGET_UNIT_PET, as A or as B
+    mend.implicitTargetA = {5, 0, 0};
+    u = caster();
+    CHECK(checkCast(mend, u) == cr::NoPet);
+    u.summon = 0xF140000000000001;
+    CHECK_FALSE(checkCast(mend, u));
+    mend.implicitTargetA = {1, 0, 0};
+    mend.implicitTargetB = {0, 5, 0};
+    u.summon = 0;
+    CHECK(checkCast(mend, u) == cr::NoPet);
+    u.power[0] = 0; // the power comes first
+    CHECK(checkCast(mend, u) == cr::NoPower);
+}
