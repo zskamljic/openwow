@@ -335,6 +335,7 @@ TEST_CASE("spell rules: talents' spell modifiers on cost and range, for our clas
 }
 
 // orig: Spell_C_GetCastTime @ 0x007FF180, Spell_C_HandleSpellCooldown @ 0x00806DD0 (T-0219).
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and haste") {
     ow::client::SpellModifiers mods;
     const auto at = [](std::size_t bit, std::uint8_t op) { return bit * ow::net::kSpellModifierOps + op; };

@@ -290,7 +290,9 @@ std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std:
 }
 
 std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
-    constexpr std::uint32_t kAttr0Ranged = 0x2, kAttr0AbilityOrTradeskill = 0x30, kAttr3NoSpellMods = 0x20000000;
+    constexpr std::uint32_t kAttr0Ranged = 0x2;
+    constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x30;
+    constexpr std::uint32_t kAttr3NoSpellMods = 0x20000000;
     constexpr std::int32_t kRangedExtra = 500;
     // SpellCastTimes' per-level term goes by a level from the unit's vtable (+0x13C, divided by 5, 0x007FF070);
     // only rows with a minimum of half a second or more have one, so it never makes a cast instant: the base
@@ -431,8 +433,9 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
         if ((attr[1] & kAttr1Channeled) != 0 && (spell.channelInterruptFlags & kInterruptMoveOrTurn) != 0)
             return cr::Moving;
         if ((spell.interruptFlags & kInterruptMovement) != 0 && (attr[2] & kAttr2MoveWhileCasting) == 0 &&
-            (castTime(spell, caster) > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0))
+            (castTime(spell, caster) > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0)) {
             return cr::Moving;
+        }
     }
     // autoUnshift forgives NOT_SHAPESHIFT (the client leaves the form first), except on a taxi and in a form whose
     // flags have 0x100 (0x0071B130). Its flying case (a second CVar) waits for flying.

@@ -187,9 +187,10 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
     const UnitState me = modifierCaster(session);
     if (const auto* c = session.spells().cooldownOf(spellId)) {
         // 0 is "the spell's own": the longer of its recovery and its category's, each with the cooldown modifiers.
-        const auto duration = c->duration != 0 ? c->duration
-                              : info           ? std::max(recovery(*info, me), categoryRecovery(*info, me))
-                                               : 0;
+        std::uint32_t duration = c->duration;
+        if (duration == 0 && info != nullptr) {
+            duration = std::max(recovery(*info, me), categoryRecovery(*info, me));
+        }
         consider(c->start, duration);
     }
     // The category's: every spell of it waits out the CategoryRecoveryTime of the one that was cast.
@@ -198,7 +199,7 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
         for (const auto& [other, c] : session.spells().cooldowns()) {
             if (other == spellId) continue;
             const auto* o = m_book.find(other);
-            if (o && o->category == info->category && o->categoryRecovery != 0) {
+            if (o != nullptr && o->category == info->category && o->categoryRecovery != 0) {
                 consider(c.start, categoryRecovery(*o, me));
             }
         }
@@ -274,8 +275,8 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
 UnitState SpellBar::modifierCaster(const client::Session& session) const {
     UnitState u;
     const auto* o = session.objects().find(session.playerGuid());
-    if (const auto row = o != nullptr && m_classes ? m_classes->find(o->byte(net::uf::UNIT_FIELD_BYTES_0, 1))
-                                                   : std::nullopt) {
+    if (const auto row = o != nullptr && m_classes != nullptr ? m_classes->find(o->byte(net::uf::UNIT_FIELD_BYTES_0, 1))
+                                                              : std::nullopt) {
         u.family = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
     }
     u.modifiers = &session.spells().modifiers();
