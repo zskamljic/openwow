@@ -333,3 +333,55 @@ TEST_CASE("spell rules: talents' spell modifiers on cost and range, for our clas
     CHECK(powerCost(s, u) == 30);
     CHECK(spellRange(s, u, enemyAt(0.0f)).max == doctest::Approx(38.0f));
 }
+
+// orig: Spell_C_GetCastTime @ 0x007FF180, Spell_C_HandleSpellCooldown @ 0x00806DD0 (T-0219).
+TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and haste") {
+    ow::client::SpellModifiers mods;
+    const auto at = [](std::size_t bit, std::uint8_t op) { return bit * ow::net::kSpellModifierOps + op; };
+    auto s = bolt();
+    s.spellFamily = 3;
+    s.spellFamilyFlags = {0x1, 0, 0};
+    s.recovery = 8000;
+    s.categoryRecovery = 6000;
+    s.gcd = 1500;
+    auto u = caster();
+    u.family = 3;
+    u.modifiers = &mods;
+    CHECK(castTime(s, u) == 2500);
+    CHECK(recovery(s, u) == 8000);
+
+    // Haste scales the cast time, to the nearest even millisecond; not an ability's or a trade skill's.
+    u.modCastSpeed = 0.8f;
+    CHECK(castTime(s, u) == 2000);
+    s.attributes[0] = 0x10;
+    CHECK(castTime(s, u) == 2500);
+    s.attributes[0] = 0;
+    u.modCastSpeed = 1.0f;
+
+    // Op 10: -0.5 s flat then -20%; a -100% one makes it instant, so moving no longer refuses it.
+    mods.flat[at(0, kSpellModCastTime)] = -500;
+    mods.pct[at(0, kSpellModCastTime)] = -20;
+    CHECK(castTime(s, u) == 1600); // (2500 - 500) * 80 / 100
+    u.moving = true;
+    CHECK(checkCast(s, u) == cr::Moving);
+    mods.pct[at(0, kSpellModCastTime)] = -100;
+    CHECK(castTime(s, u) == 0);
+    CHECK_FALSE(checkCast(s, u));
+    u.moving = false;
+
+    // A ranged attack adds half a second; never below 0.
+    s.attributes[0] = 0x2;
+    CHECK(castTime(s, u) == 500);
+    s.attributes[0] = 0;
+
+    // Op 11 on the spell's own recovery and its category's; op 21 on the global cooldown.
+    mods.flat[at(0, kSpellModCooldown)] = -2000;
+    CHECK(recovery(s, u) == 6000);
+    CHECK(categoryRecovery(s, u) == 4000);
+    s.attributes[6] = 0x80000000; // the category keeps its own
+    CHECK(categoryRecovery(s, u) == 6000);
+    mods.pct[at(0, kSpellModGlobalCooldown)] = -50;
+    CHECK(globalCooldown(s, u) == 750);
+    mods.flat[at(0, kSpellModCooldown)] = -9000;
+    CHECK(recovery(s, u) == 0);
+}

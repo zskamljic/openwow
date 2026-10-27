@@ -57,6 +57,7 @@ struct UnitState {
     float combatReach = 0.0f;
     std::array<std::int32_t, 7> costModifier{}; // UNIT_FIELD_POWER_COST_MODIFIER, by school
     std::array<float, 7> costMultiplier{};      // UNIT_FIELD_POWER_COST_MULTIPLIER, by school
+    float modCastSpeed = 1.0f;                  // UNIT_MOD_CAST_SPEED: haste scales cast times by it
     glm::vec3 position{};
     bool moving = false;
     // Moving forward, strafing or falling (movement flags 0x100D) faster than twice the walk speed: what
@@ -91,8 +92,23 @@ std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster);
 // the percentage (100 + the percent sum, at least 0) over the spell's SpellFamilyFlags bits; nullopt when nothing
 // applies - another class's spell, AttributesEx3 0x20000000, or all zero. orig: 0x007FD970.
 inline constexpr std::uint8_t kSpellModRange = 5, kSpellModCost = 14;
+inline constexpr std::uint8_t kSpellModCastTime = 10, kSpellModCooldown = 11, kSpellModGlobalCooldown = 21;
 std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
                                                                    std::uint8_t op);
+// `value` with op `op` applied: (value + flat) * percentage / 100, in integers as the client's 0x007FDB50 (the
+// division rounds towards zero); `value` unchanged when nothing applies.
+std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std::uint8_t op, std::int32_t value);
+// The cast time in ms as the client works it out for its own checks (orig: Spell_C_GetCastTime @ 0x007FF180):
+// SpellCastTimes' base, the cast-time modifier (op 10: a -100% one makes the spell instant), then the caster's
+// UNIT_MOD_CAST_SPEED unless the spell is an ability or a trade skill (Attributes 0x30) or ignores modifiers
+// (AttributesEx3 0x20000000); a ranged attack (Attributes 0x2) adds 500. Never below 0.
+std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster);
+// A spell's own cooldowns when SMSG_SPELL_COOLDOWN gives 0 ms for it (orig: Spell_C_HandleSpellCooldown @
+// 0x00806DD0): its RecoveryTime and CategoryRecoveryTime with the cooldown modifier (op 11; the category's not for
+// AttributesEx6 0x80000000, 0x007FEF60), and its global cooldown with op 21. Never below 0.
+std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster);
+std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster);
+std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster);
 // orig: 0x008017E0.
 bool hasPower(const SpellInfo& spell, const UnitState& caster);
 // The GameError the client shows for a cast it has no power for ("ERR_OUT_OF_MANA").

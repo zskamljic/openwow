@@ -131,6 +131,8 @@ private:
     std::string itemRefusal(const ItemRefusal& refusal) const;
     // We and the target as the rules see us; the aura lists live in m_selfAuras/m_targetAuras.
     UnitState self(const client::Session& session, const world::PlayerController* player);
+    // What the spell modifiers read of us: the class's spell family and the modifier tables.
+    UnitState modifierCaster(const client::Session& session) const;
     std::optional<CastTarget> castTarget(const client::Session& session, const Target& target);
     void updateSlots(const client::Session& session, const world::PlayerController* player, const Target& target);
     // ms of cooldown left on `spellId` (its own, its category's, the global one), and the whole of it.

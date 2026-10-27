@@ -184,10 +184,11 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
         }
     };
     const auto* info = m_book.find(spellId);
+    const UnitState me = modifierCaster(session);
     if (const auto* c = session.spells().cooldownOf(spellId)) {
-        // 0 is "the spell's own": the longer of its recovery and its category's.
+        // 0 is "the spell's own": the longer of its recovery and its category's, each with the cooldown modifiers.
         const auto duration = c->duration != 0 ? c->duration
-                              : info           ? std::max(info->recovery, info->categoryRecovery)
+                              : info           ? std::max(recovery(*info, me), categoryRecovery(*info, me))
                                                : 0;
         consider(c->start, duration);
     }
@@ -197,7 +198,9 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
         for (const auto& [other, c] : session.spells().cooldowns()) {
             if (other == spellId) continue;
             const auto* o = m_book.find(other);
-            if (o && o->category == info->category && o->categoryRecovery != 0) consider(c.start, o->categoryRecovery);
+            if (o && o->category == info->category && o->categoryRecovery != 0) {
+                consider(c.start, categoryRecovery(*o, me));
+            }
         }
     }
     if (info && info->gcd != 0) {
@@ -256,15 +259,26 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
     }
     // Ours alone: the class's spell family (ChrClasses.SpellClassSet), the talents' spell modifiers, and our
     // form's SpellShapeshiftForm flags.
-    if (const auto row = o && m_classes ? m_classes->find(o->byte(net::uf::UNIT_FIELD_BYTES_0, 1)) : std::nullopt)
-        u.family = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
-    u.modifiers = &session.spells().modifiers();
+    const UnitState mods = modifierCaster(session);
+    u.family = mods.family;
+    u.modifiers = mods.modifiers;
     if (const auto row = u.form != 0 && m_forms ? m_forms->find(u.form) : std::nullopt)
         u.formFlags = row->getUInt32(db::schema::SpellShapeshiftForm::kFlags);
     m_selfAuras.clear();
     if (const auto* auras = session.spells().aurasOf(session.playerGuid()))
         for (const auto& [slot, a] : *auras) m_selfAuras.push_back(a.slot.spellId);
     u.auras = m_selfAuras;
+    return u;
+}
+
+UnitState SpellBar::modifierCaster(const client::Session& session) const {
+    UnitState u;
+    const auto* o = session.objects().find(session.playerGuid());
+    if (const auto row = o != nullptr && m_classes ? m_classes->find(o->byte(net::uf::UNIT_FIELD_BYTES_0, 1))
+                                                   : std::nullopt) {
+        u.family = row->getUInt32(db::schema::ChrClasses::kSpellClassSet);
+    }
+    u.modifiers = &session.spells().modifiers();
     return u;
 }
 
@@ -365,7 +379,7 @@ void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitS
     // takes it back (update()).
     const auto now = session.now();
     if (info.gcd != 0) {
-        m_gcd[info.gcdCategory] = {.start = now, .duration = info.gcd};
+        m_gcd[info.gcdCategory] = {.start = now, .duration = globalCooldown(info, me)};
     }
     m_lastCast = info.id;
     m_lastCastAt = now;

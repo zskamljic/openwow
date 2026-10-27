@@ -224,6 +224,10 @@ UnitState unitState(const object::Object& o) {
             static_cast<std::int32_t>(o.u32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER_COST_MODIFIER + s)));
         u.costMultiplier[s] = o.f32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER_COST_MULTIPLIER + s));
     }
+    u.modCastSpeed = o.f32(uf::UNIT_MOD_CAST_SPEED);
+    if (u.modCastSpeed <= 0.0f) {
+        u.modCastSpeed = 1.0f; // not sent yet
+    }
     const auto& p = o.position();
     u.position = {p.x, p.y, p.z};
     return u;
@@ -276,6 +280,57 @@ std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellIn
     }
     if (flat == 0 && pct == 0) return std::nullopt;
     return std::pair{flat, std::max(pct + 100, 0)};
+}
+
+std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std::uint8_t op, std::int32_t value) {
+    if (const auto mod = spellModifier(spell, caster, op)) {
+        return (value + mod->first) * mod->second / 100;
+    }
+    return value;
+}
+
+std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
+    constexpr std::uint32_t kAttr0Ranged = 0x2, kAttr0AbilityOrTradeskill = 0x30, kAttr3NoSpellMods = 0x20000000;
+    constexpr std::int32_t kRangedExtra = 500;
+    // SpellCastTimes' per-level term goes by a level from the unit's vtable (+0x13C, divided by 5, 0x007FF070);
+    // only rows with a minimum of half a second or more have one, so it never makes a cast instant: the base
+    // stands in for it.
+    auto time = modifiedValue(spell, caster, kSpellModCastTime, static_cast<std::int32_t>(spell.castTime));
+    if ((spell.attributes[0] & kAttr0AbilityOrTradeskill) == 0 && (spell.attributes[3] & kAttr3NoSpellMods) == 0 &&
+        time > 0 && caster.modCastSpeed != 1.0f) {
+        // ROUND: the x87's default, to nearest even
+        time = static_cast<std::int32_t>(std::nearbyint(static_cast<float>(time) * caster.modCastSpeed));
+    }
+    // A ranged attack's own time follows the ranged weapon (0x0088B9C0), which needs the item queries (T-0189).
+    if ((spell.attributes[0] & kAttr0Ranged) != 0) {
+        time += kRangedExtra;
+    }
+    return static_cast<std::uint32_t>(std::max(time, 0));
+}
+
+namespace {
+
+std::uint32_t nonNegative(std::int32_t ms) { return static_cast<std::uint32_t>(std::max(ms, 0)); }
+
+} // namespace
+
+std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster) {
+    return nonNegative(modifiedValue(spell, caster, kSpellModCooldown, static_cast<std::int32_t>(spell.recovery)));
+}
+
+// 0x007FEF60 also adds the ranged weapon's speed to a ranged attack's (Attributes 0x2 without AttributesEx2
+// 0x20000) and scales a category with SpellCategory flag 1 by an aura's value; both wait for what they read.
+std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster) {
+    constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000;
+    const auto base = static_cast<std::int32_t>(spell.categoryRecovery);
+    if ((spell.attributes[6] & kAttr6NoCategoryCooldownMods) != 0) {
+        return nonNegative(base);
+    }
+    return nonNegative(modifiedValue(spell, caster, kSpellModCooldown, base));
+}
+
+std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster) {
+    return nonNegative(modifiedValue(spell, caster, kSpellModGlobalCooldown, static_cast<std::int32_t>(spell.gcd)));
 }
 
 std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
@@ -370,13 +425,13 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
     if ((attr[0] & kAttr0CastableWhileMounted) == 0 && caster.mounted && !(autos.dismount && !onTaxi))
         return cr::NotMounted;
     if ((attr[0] & kAttr0CastableWhileSitting) == 0 && caster.standState != 0 && !autos.stand) return cr::NotStanding;
-    // Moving: a channel the movement breaks, or a cast with a cast time that movement interrupts.
-    // (The client asks 0x007FF180 for the cast time, with haste; the base time stands in for it.)
+    // Moving: a channel the movement breaks, or a cast with a cast time that movement interrupts (0x007FF180:
+    // a spell a modifier made instant may be cast on the move).
     if (caster.moving && (spell.targets & kTargetLocations) == 0) {
         if ((attr[1] & kAttr1Channeled) != 0 && (spell.channelInterruptFlags & kInterruptMoveOrTurn) != 0)
             return cr::Moving;
         if ((spell.interruptFlags & kInterruptMovement) != 0 && (attr[2] & kAttr2MoveWhileCasting) == 0 &&
-            (spell.castTime > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0))
+            (castTime(spell, caster) > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0))
             return cr::Moving;
     }
     // autoUnshift forgives NOT_SHAPESHIFT (the client leaves the form first), except on a taxi and in a form whose
