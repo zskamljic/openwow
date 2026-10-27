@@ -39,6 +39,25 @@
 
 namespace {
 
+// --draw-list: one line per region to draw, in order: frame, strata, level, layer, rectangle, alpha, and
+// the texture or the text.
+void printDrawItems(const ow::ui::DrawList& drawList) {
+    for (const auto& item : drawList.items()) {
+        const auto& r = *item.region;
+        const ow::ui::Frame& frame = *r.parent();
+        std::string_view what = r.texture;
+        if (r.solidColor) {
+            what = "SolidTexture";
+        }
+        if (r.type() == "FontString") {
+            what = r.text;
+        }
+        std::println("{}\t{}\t{}\t{}\t{:.2f} {:.2f} {:.2f} {:.2f}\t{:.2f}\t{}", frame.name(),
+                     ow::ui::frameStrataName(frame.strata), frame.level, ow::ui::drawLayerName(r.layer), item.rect.left,
+                     item.rect.bottom, item.rect.right, item.rect.top, item.alpha, what);
+    }
+}
+
 int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     int debugLevel = 0;
     bool game = false;
@@ -101,20 +120,7 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     // One frame's layout for drawing, as the client lays out what it shows.
     const ow::ui::DrawList& drawList = ui.layout();
     if (printDrawList) {
-        for (const auto& item : drawList.items()) {
-            const auto& r = *item.region;
-            const ow::ui::Frame& frame = *r.parent();
-            std::string_view what = r.texture;
-            if (r.solidColor) {
-                what = "SolidTexture";
-            }
-            if (r.type() == "FontString") {
-                what = r.text;
-            }
-            std::println("{}\t{}\t{}\t{}\t{:.2f} {:.2f} {:.2f} {:.2f}\t{:.2f}\t{}", frame.name(),
-                         ow::ui::frameStrataName(frame.strata), frame.level, ow::ui::drawLayerName(r.layer),
-                         item.rect.left, item.rect.bottom, item.rect.right, item.rect.top, item.alpha, what);
-        }
+        printDrawItems(drawList);
     }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),
                  registry.templateCount(), log.problemCount(), vm->errors().size());
