@@ -217,7 +217,9 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
 // reagent says the client's own generic text, as it does while the name is not cached.
 std::string SpellBar::itemRefusal(const ItemRefusal& r) const {
     namespace cr = net::cast_result;
-    const auto withName = [&](std::string_view name) { return Spellbook::withArgument(m_book.castError(r.result), name); };
+    const auto withName = [&](std::string_view name) {
+        return Spellbook::withArgument(m_book.castError(r.result), name);
+    };
     if (r.result == cr::Reagents) return m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC");
     if (r.result != cr::EquippedItemClass && r.result != cr::EquippedItemClassMainHand &&
         r.result != cr::EquippedItemClassOffHand)
@@ -362,8 +364,9 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
             [&](std::uint32_t id) { return m_book.nextRank(id, race, cls); });
         if (known) {
             const auto* taught = m_book.find(*known);
-            return error(Spellbook::withArgument(m_book.text("ERR_SPELL_ALREADY_KNOWN_S"), taught ? taught->name : ""),
-                         now);
+            const std::string_view name = taught != nullptr ? std::string_view{taught->name} : std::string_view{};
+            error(Spellbook::withArgument(m_book.text("ERR_SPELL_ALREADY_KNOWN_S"), name), now);
+            return;
         }
     }
     if (const auto r = checkCast(*info, me)) return error(refusal(*r, *info), now);

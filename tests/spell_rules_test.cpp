@@ -9,8 +9,8 @@
 #include <doctest/doctest.h>
 
 #include <array>
-#include <set>
 #include <cstdint>
+#include <set>
 
 using namespace ow::app;
 namespace cr = ow::net::cast_result;
@@ -422,6 +422,7 @@ TEST_CASE("spell rules: a second pet, and a spell at a pet we do not have") {
 }
 
 // orig: Spell_C_CheckCast @ 0x00739650, its SPELL_EFFECT_LEARN_SPELL branch (T-0256).
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell rules: a spell that teaches one we know, or a rank above it") {
     auto tome = bolt(); // a tome or a trainer's teaching spell: effect 36 with the spell it teaches
     tome.effect = {36, 0, 0};
@@ -461,6 +462,6 @@ TEST_CASE("spell rules: the targeting cursor's grade of the place under the mous
     CHECK(placeState(blizzard, u, glm::vec3(31.0f, 0.0f, 0.0f)) == PlaceState::Valid);  // 30 + 1.5
     CHECK(placeState(blizzard, u, glm::vec3(32.0f, 0.0f, 0.0f)) == PlaceState::Unable); // past the range
     CHECK(placeState(blizzard, u, glm::vec3(0.0f, 0.0f, 127.0f)) == PlaceState::Far);   // past 4 x 31.5
-    blizzard.minRange = 8.0f; // too close
+    blizzard.minRange = 8.0f;                                                           // too close
     CHECK(placeState(blizzard, u, glm::vec3(5.0f, 0.0f, 0.0f)) == PlaceState::Unable);
 }

@@ -88,7 +88,6 @@ constexpr std::uint32_t kNotSelectable = 0x2000000;
 using object::isDead;
 using object::isUnit;
 
-
 // One of the client's cursors from its BLP (0x006163B0 reads Interface\\Cursor\\<name>.blp into a 32x32 image), with
 // its hotspot at the top left, where the cursors point. Null when the file cannot be read.
 std::unique_ptr<SDL_Cursor, Hud::CursorDeleter> loadCursor(const vfs::FileSystem& fs, std::string_view path) {

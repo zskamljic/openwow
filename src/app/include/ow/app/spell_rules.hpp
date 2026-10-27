@@ -196,7 +196,8 @@ std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& 
 // ground circle); beyond four times the maximum is Far; too close, too far or nothing under the mouse is Unable. Far
 // and Unable both show UnableCast.
 enum class PlaceState : std::uint8_t { Valid, Unable, Far };
-[[nodiscard]] PlaceState placeState(const SpellInfo& spell, const UnitState& caster, const std::optional<glm::vec3>& place);
+[[nodiscard]] PlaceState placeState(const SpellInfo& spell, const UnitState& caster,
+                                    const std::optional<glm::vec3>& place);
 
 // The targets of a ground spell cast at `place` (the targeting cursor, T-0201): the source location
 // when the spell's Targets ask for one (0x20), else the destination (0x40), with no transport.
