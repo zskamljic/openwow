@@ -126,7 +126,8 @@ friendly-corpse (0x8000) or enemy-corpse (0x200) bit by reaction.
 - both units moving forward, strafing or falling (movement flags `0x100D`) and each faster than twice its walk
   speed (0x00716FA0 is 0: its current speed, 0x00987570, `> 2 * walkSpeed`; walking and swimming never are),
   for melee or at a player: +8/3 (0x00A437D0) on the max.
-- `Attributes & 2`: max `*=` the ranged weapon's `RangedModRange` / 100 (not done by us: the item query); then
+- `Attributes & 2` from a player: max `*=` the ranged slot's (inventory slot 17) `RangedModRange` / 100 (ItemStats
+  +0xFC, from the item cache; T-0257); then
   SPELLMOD_RANGE (5): max = `(max + flat) * pct / 100`. The reaches and the leeway are added after both.
 
 ## Spell modifiers (SPELLMOD_*)
@@ -155,12 +156,16 @@ The tooltips use more (0, 1, 2, 3, 6, 8, 12, 22, 23: durations, radius, ...).
 per-level term (by the level 0x007FF070 gives: the unit's vtable +0x13C over 5; the rows with one have minimums of
 half a second or more), op 10, then times the caster's `UNIT_MOD_CAST_SPEED` (unit +0x128, rounded to nearest
 even) unless `Attributes & 0x30` (an ability or a trade skill) or `AttributesEx3 & 0x20000000`; `Attributes & 2`
-(a ranged attack) adds 500 or takes the ranged weapon's time. Never below 0. The moving check (above) asks this,
+(a ranged attack) adds 500, and for our own cast (not a pet's) with a ranged weapon worn whose delay (ItemStats
++0xF4) and our UNIT_FIELD_RANGEDATTACKTIME are both set, the whole becomes `time * rangedAttackTime / delay`,
+truncated (0x007FF340..0x007FF354: FILD, FIDIV, FIMUL, `_ftol` 0x0088B9C0) - haste on the weapon. Never below 0. The moving check (above) asks this,
 so a spell a modifier made instant (a -100% op 10) may be cast on the move.
 
 **The cooldowns**: SMSG_SPELL_COOLDOWN's 0 ms means the spell's own: RecoveryTime with op 11, and
-CategoryRecoveryTime through 0x007FEF60 (op 11 unless `AttributesEx6 & 0x80000000`; SpellCategory flag 1 scales it
-by an aura's value and a ranged attack adds the weapon's speed, neither done yet); the global cooldown takes op 21.
+CategoryRecoveryTime through 0x007FEF60: SpellCategory.dbc flag 1 scales it by the main hand's delay (inventory slot
+15, ItemStats +0xF4) over 1000; a ranged attack (`Attributes & 2` without `AttributesEx2 & 0x20000`, which Arcane
+and Multi-Shot have) adds UNIT_FIELD_RANGEDATTACKTIME; then op 11 unless `AttributesEx6 & 0x80000000`. The global
+cooldown takes op 21.
 Ours: `ow::app::recovery`, `categoryRecovery`, `globalCooldown`, used by the spell bar.
 
 0x00803850 compares 3D squared distance: `min² > d²` is too close, `max² < d²` out of range.
@@ -183,13 +188,16 @@ the character and now casts a frame later, after `MSG_MOVE_SET_FACING` went out.
 `0x008091D0`, in this order:
 - **Totems** (Spell.dbc Totem[2], item ids): each must be carried (bags or backpack), not used up - else 0x83
   `TOTEMS` ("Requires %s").
-- **Totem categories** (TotemCategory[2]): any carried item of that category - else 0x82. *Not done*: an item's
-  category comes from the item query (T-0189).
+- **Totem categories** (TotemCategory[2], "tools"): `0x007548F0` takes the needed TotemCategory.dbc row's type (+8,
+  file byte 72) and mask (+0xC, byte 76); `0x007541F0` walks the inventory (worn items too, buyback 74..85 skipped,
+  into the bags) and for every item whose own TotemCategory (ItemStats +0x1BC) has the same type clears that row's
+  mask bits from the needed mask - done when none are left. So a mask 0xF item covers each of a type's 1/2/4/8, and
+  two items may cover a mask between them. Else 0x82 `TOTEM_CATEGORY` ("Requires %s", the category's name).
 - **Reagents** (Reagent[8], ReagentCount[8]): enough of each carried - else 0x64 `REAGENTS`. Waived by `0x00800D60`
   in an arena's preparation (UNIT_FLAG_PREPARATION 0x20) for AttributesEx5 0x2 spells, and when our
   PLAYER_NO_REAGENT_COST_1..3 flags meet the spell's SpellFamilyFlags for a spell of our class's family
-  (ChrClasses.SpellClassSet). *Not done*: one more is needed when the reagent is also the item casting the spell
-  (its ItemStats spells, T-0189).
+  (ChrClasses.SpellClassSet). One more is needed for each of the reagent's own five ItemStats spells (+0x100..)
+  that is this spell with charges (+0x128..): the item being used is not a reagent.
 
 `0x008093D0`: the **equipped item**, skipped for a spell on an item (Targets 0x10) or without EquippedItemClass /
 SubClassMask. The slots looked at: the main hand for AttributesEx3 0x400, the off hand for 0x1000000, the ranged slot
@@ -197,12 +205,22 @@ for Attributes 0x2 (ranged), else any of the 23. `0x006DE230` skips a disarmed h
 hand, UNIT_FLAG2 0x80 the off hand, 0x400 ranged) and a broken item (durability 0 of a maximum above 0), then wants
 the item's class and its subclass bit in the mask. Else 0x1E (main hand), 0x1F (off hand) or 0x1D - "Must have a %s
 equipped", the name from ItemSubClassMask.dbc (that class and mask exactly) or else the first ItemSubClass.dbc row of
-the class whose bit is in the mask (DisplayName; `0x007FEA30`). *Not done*: ammo for a ranged weapon (0x34, its
-AmmoType from the item query).
+the class whose bit is in the mask (DisplayName; `0x007FEA30`). With both hand flags (0x1000400) the off hand must
+hold one too, else 0x1F. Then **ammo** (Spell_C_CanCast and Spell_C_CastSpell ask for it): when the found weapon's
+AmmoType (ItemStats +0xF8) is set, PLAYER_AMMO_ID must name a projectile and `0x007FFD60` must find one carried
+(class 6, subclass = the ammo type, that entry) - else 0x34 `NEED_AMMO` ("Ammo needs to be in the paper doll ammo
+slot before it can be fired."). A list at 0x00AD3F4C (0x34-byte entries keyed by the weapon's guid, flag 0x10) lets
+a weapon through without ammo; we don't know that list yet.
 
-A reagent's or totem's message names the item from the item cache; the client queries an uncached one and shows
-the message when the name arrives. Without item queries we say `ERR_SPELL_FAILED_REAGENTS_GENERIC` ("Missing
-reagent").
+A reagent's or totem's message names the item from the item cache (`0x00808200`); the client queries an uncached
+one and shows the message when the name arrives (callback `0x007FEA80`). Ours says the name when cached, else
+`ERR_SPELL_FAILED_REAGENTS_GENERIC` ("Missing reagent"). The session asks for every item's record as its object
+is created, as the original does, so ours is usually cached.
+
+**Checked on the server** (T-0257, 2026-10-27, Owdwarf: a level-10 dwarf hunter): with its bullets removed
+(`.additem 2516 -1000`) Auto Shot gives "Ammo needs to be in the paper doll ammo slot before it can be fired.";
+Skinning (`.learn 8613`) gives "Requires Skinning Knife" until a knife is carried (`.additem 7005`), then goes on
+to the target check.
 
 Ours: `checkItems` and `carriedItems` (spell_rules.hpp), `SpellBar::itemRefusal`. Verified live: Owmage, taught
 Teleport: Stormwind, is refused "Missing reagent" without a rune and sends no CMSG_CAST_SPELL; Owbot's Sinister
@@ -240,8 +258,8 @@ BLPs, graded at the mouse-over pick's pace. **Checked on the server** (2026-10-2
 CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destination at the clicked point
 (-8918.7, -120.3, 82.1), MSG_CHANNEL_START and the waves (spell 42208) once a second.
 
-Not done: the ground circle (a decal on the world), a trajectory spell's implicit target 89 clearing 0x40 through
-its SpellMissile, a spell asking for both source and destination, the cursors' hotspots (ours: top left).
+The hotspot is the top left for every cursor: `Cursor_Apply` (0x006162C0) copies the 32x32 image and calls the
+device's +0x12C with (0, 0). Not done: the ground circle (T-0259), a trajectory spell (T-0260).
 
 ## Runes (RE'd in T-0253, implemented in T-0255)
 
@@ -275,6 +293,5 @@ itself for want of a frost rune (ERR_OUT_OF_RUNES) without the server refusing a
 
 ## Not done yet
 
-Runes (above), a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the targeting
-cursor's look, the ranged weapon's part of the cast time and the category cooldown, and the item-query parts
-above.
+The ground circle under a ground spell's cursor (T-0259) and CMSG_CAST_SPELL's missile-trajectory form (T-0260,
+after vehicles: T-0205). Using an item (tomes, T-0194).

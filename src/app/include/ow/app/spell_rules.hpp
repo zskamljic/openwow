@@ -111,11 +111,13 @@ std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std:
 // The cast time in ms as the client works it out for its own checks (orig: Spell_C_GetCastTime @ 0x007FF180):
 // SpellCastTimes' base, the cast-time modifier (op 10: a -100% one makes the spell instant), then the caster's
 // UNIT_MOD_CAST_SPEED unless the spell is an ability or a trade skill (Attributes 0x30) or ignores modifiers
-// (AttributesEx3 0x20000000); a ranged attack (Attributes 0x2) adds 500. Never below 0.
+// (AttributesEx3 0x20000000); a ranged attack (Attributes 0x2) adds 500, then all of it scales by
+// rangedAttackTime / rangedWeaponDelay when both are known. Never below 0.
 std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster);
 // A spell's own cooldowns when SMSG_SPELL_COOLDOWN gives 0 ms for it (orig: Spell_C_HandleSpellCooldown @
 // 0x00806DD0): its RecoveryTime and CategoryRecoveryTime with the cooldown modifier (op 11; the category's not for
-// AttributesEx6 0x80000000, 0x007FEF60), and its global cooldown with op 21. Never below 0.
+// AttributesEx6 0x80000000, 0x007FEF60, after SpellCategory flag 1's main-hand scaling and a ranged attack's
+// rangedAttackTime), and its global cooldown with op 21. Never below 0.
 std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster);
 std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster);
 std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster);
