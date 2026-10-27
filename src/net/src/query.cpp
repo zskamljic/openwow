@@ -1,5 +1,6 @@
 #include "ow/net/query.hpp"
 
+#include <array>
 #include <format>
 
 #include "ow/core/bytes.hpp"
@@ -103,11 +104,27 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
     for (int i = 0; i < 3; ++i) {
         (void)r.cstring(); // names 2..4, empty in 3.3.5a
     }
-    for (auto* field : {&out.displayId, &out.quality, &out.flags, &out.flags2, &out.buyPrice, &out.sellPrice,
-                        &out.inventoryType, &out.allowableClass, &out.allowableRace, &out.itemLevel,
-                        &out.requiredLevel, &out.requiredSkill, &out.requiredSkillRank, &out.requiredSpell,
-                        &out.requiredHonorRank, &out.requiredCityRank, &out.requiredReputationFaction,
-                        &out.requiredReputationRank}) {
+    const std::array header{
+        &out.displayId,
+        &out.quality,
+        &out.flags,
+        &out.flags2,
+        &out.buyPrice,
+        &out.sellPrice,
+        &out.inventoryType,
+        &out.allowableClass,
+        &out.allowableRace,
+        &out.itemLevel,
+        &out.requiredLevel,
+        &out.requiredSkill,
+        &out.requiredSkillRank,
+        &out.requiredSpell,
+        &out.requiredHonorRank,
+        &out.requiredCityRank,
+        &out.requiredReputationFaction,
+        &out.requiredReputationRank,
+    };
+    for (auto* field : header) {
         *field = u32();
     }
     out.maxCount = i32();
@@ -151,8 +168,11 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
         *field = u32();
     }
     out.material = i32();
-    for (auto* field : {&out.sheath, &out.randomProperty, &out.randomSuffix, &out.block, &out.itemSet,
-                        &out.maxDurability, &out.area, &out.map, &out.bagFamily, &out.totemCategory}) {
+    const std::array tail{
+        &out.sheath,        &out.randomProperty, &out.randomSuffix, &out.block,     &out.itemSet,
+        &out.maxDurability, &out.area,           &out.map,          &out.bagFamily, &out.totemCategory,
+    };
+    for (auto* field : tail) {
         *field = u32();
     }
     for (auto& socket : out.sockets) {

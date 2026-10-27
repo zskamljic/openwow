@@ -39,8 +39,8 @@ std::vector<std::uint8_t> buildCreatureQuery(std::uint32_t entry, std::uint64_t 
 std::expected<CreatureName, std::string> parseCreatureQueryResponse(std::span<const std::uint8_t> payload);
 
 // SMSG_ITEM_QUERY_SINGLE_RESPONSE: u32 entry (bit 31 set = unknown entry, nothing follows), then the item's record
-// as the client's cache reads it (orig: the handler 0x006354D0 -> ItemStats::Read @ 0x0098D910; docs/protocol/items.md).
-// CMSG_ITEM_QUERY_SINGLE asks with the entry alone (4 bytes, as the original sends it).
+// as the client's cache reads it (orig: the handler 0x006354D0 -> ItemStats::Read @ 0x0098D910;
+// docs/protocol/items.md). CMSG_ITEM_QUERY_SINGLE asks with the entry alone (4 bytes, as the original sends it).
 struct ItemStats {
     static constexpr std::size_t kMaxStats = 10;
     struct Stat {
@@ -75,7 +75,7 @@ struct ItemStats {
     std::uint32_t scalingStatDistribution = 0, scalingStatValue = 0;
     std::array<Damage, 2> damage{};
     std::array<std::uint32_t, 7> armorAndResistances{}; // armor, then holy, fire, nature, frost, shadow, arcane
-    std::uint32_t delay = 0;                             // ms between swings
+    std::uint32_t delay = 0;                            // ms between swings
     std::uint32_t ammoType = 0;
     float rangedModRange = 0.0f;
     std::array<Spell, 5> spells{};

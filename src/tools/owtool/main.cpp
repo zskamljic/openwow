@@ -208,9 +208,9 @@ int runPktItems(const std::string& path) {
         ++parsed;
         std::println("{} class {}/{} inv {} display {} material {} sheath {} q{} ilvl {} stats {} dmg {:.0f}-{:.0f} "
                      "delay {} | {}",
-                     item->entry, item->itemClass, item->subClass, item->inventoryType, item->displayId,
-                     item->material, item->sheath, item->quality, item->itemLevel, item->stats.size(),
-                     item->damage[0].min, item->damage[0].max, item->delay, item->name);
+                     item->entry, item->itemClass, item->subClass, item->inventoryType, item->displayId, item->material,
+                     item->sheath, item->quality, item->itemLevel, item->stats.size(), item->damage[0].min,
+                     item->damage[0].max, item->delay, item->name);
     }
     std::println(stderr, "{} item records, {} failed", parsed, failed);
     return failed == 0 ? 0 : 1;

@@ -441,7 +441,8 @@ void Session::onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t) 
 void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
     auto item = net::parseItemQueryResponse(p.payload);
     if (!item) {
-        return parseError(p, "item query", item.error());
+        parseError(p, "item query", item.error());
+        return;
     }
     m_items[item->entry] = std::move(*item);
 }
