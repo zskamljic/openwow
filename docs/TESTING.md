@@ -322,6 +322,13 @@ that swims around down there; a rock on the bed stops a straight swim, so check 
 status lines before planning the way back; and without `--novsync` a covered window drops to a few fps, which
 stretches every `--frames` count.
 
+**A covered window runs at 1 fps** (T-0220). With vsync (FIFO) the compositor hands a window it considers hidden a
+swapchain image about once a second: `-v` prints `1.0 fps`, and the main thread waits in `vkAcquireNextImageKHR`
+(`/proc/<pid>/wchan`: `drm_syncobj_array_wait_timeout`). It starts a few seconds after a test window opens behind
+other windows, alive or dead alike (Owtwo alive: 49 -> 1.0 fps; dead Owmage with `--novsync`: ~1500 fps). Our game
+logic advances per frame, so the world crawls too (a 500-yard fall took about 36 s). Use `--novsync` for unattended
+runs; the original keeps running at `maxFPSBk` (30) in the background instead, T-0254.
+
 ## Native headless client (owbot)
 
 ```sh

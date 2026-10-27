@@ -16,6 +16,7 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 namespace ow::client {
@@ -753,9 +754,14 @@ void Session::checkLifeState(std::uint32_t now) {
         // the world too). The character's arrive by themselves on entering it.
         send(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES);
         if (const auto* self = m_objects.find(playerGuid())) {
+            // A ghost has 1 health, so it is not dead by its health: the flag says it (T-0220).
+            std::string_view state = isDead ? "dead" : "alive";
+            if (isGhost) {
+                state = "a ghost";
+            }
             log::debug("session: our own state at login: {}/{} health, PLAYER_FLAGS {:#x} ({})",
                        self->u32(net::uf::UNIT_FIELD_HEALTH), self->u32(net::uf::UNIT_FIELD_MAXHEALTH),
-                       self->u32(net::uf::PLAYER_FLAGS), isDead ? (isGhost ? "dead and a ghost" : "dead") : "alive");
+                       self->u32(net::uf::PLAYER_FLAGS), state);
         }
     }
     if (isDead != m_wasDead) {
