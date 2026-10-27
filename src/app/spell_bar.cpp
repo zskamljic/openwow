@@ -127,7 +127,8 @@ SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs)
     : m_book(db, fs), m_items(optionalTable<db::schema::Item>(db)),
       m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
       m_subClassMasks(optionalTable<db::schema::ItemSubClassMask>(db)),
-      m_classes(optionalTable<db::schema::ChrClasses>(db)) {
+      m_classes(optionalTable<db::schema::ChrClasses>(db)),
+      m_itemDisplays(optionalTable<db::schema::ItemDisplayInfo>(db)) {
     if (const auto forms = db.table<db::schema::SpellShapeshiftForm>())
         m_forms = &forms->get();
     else
@@ -351,7 +352,7 @@ bool SpellBar::castNamed(client::Session& session, world::PlayerController* play
 }
 
 void SpellBar::cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId,
-                    const Target& target) {
+                    const Target& target, const std::optional<ItemCast>& item) {
     namespace cr = net::cast_result;
     const auto now = session.now();
     const auto* info = m_book.find(spellId);
@@ -388,7 +389,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         const auto cls = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
         const auto known = alreadyKnown(
             *info, [&](std::uint32_t id) { return session.spells().knows(id); },
-            [&](std::uint32_t id) { return m_book.nextRank(id, race, cls); });
+            [&](std::uint32_t id) { return m_book.nextRank(id, race, cls); }, item ? item->learns : 0);
         if (known) {
             const auto* taught = m_book.find(*known);
             const std::string_view name = taught != nullptr ? std::string_view{taught->name} : std::string_view{};
@@ -400,7 +401,9 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     {
         const auto stats = [&](std::uint32_t entry) { return session.itemStats(entry); };
         const auto tool = [&](std::uint32_t id) { return m_book.toolCategory(id); };
-        const auto items = carriedItems(session.objects(), session.playerGuid(), m_items, stats, tool);
+        constexpr std::uint32_t kItemFlagNoReagentCost = 0x10000000;
+        auto items = carriedItems(session.objects(), session.playerGuid(), m_items, stats, tool);
+        items.reagentsFree = item && (item->flags & kItemFlagNoReagentCost) != 0;
         if (const auto r = checkItems(*info, me, items)) {
             error(itemRefusal(*r, session), now);
             return;
@@ -412,6 +415,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     if (info->wantsLocation()) {
         log::debug("spellbar: {} waits for a place", info->name);
         m_targeting = spellId;
+        m_targetingItem = item;
         return;
     }
 
@@ -420,17 +424,21 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.mask = net::target_flag::Unit;
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
-    send(session, *info, me, targets);
+    send(session, *info, me, targets, item);
 }
 
 void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitState& me,
-                    const net::SpellTargets& targets) {
+                    const net::SpellTargets& targets, const std::optional<ItemCast>& item) {
     // autoStand: casting from a seat stands us up first (checkCast let it through for that), as the
     // client's cast path does (0x00731260: RequestStandState(0) when the stand state is not 0).
     if (me.standState != 0 && (info.attributes[0] & kAttr0CastableWhileSitting) == 0) {
         session.requestStandState(0);
     }
-    session.castSpell(info.id, targets);
+    if (item) {
+        session.useItem(info.id, item->place, targets);
+    } else {
+        session.castSpell(info.id, targets);
+    }
     // The global cooldown starts with the request, before the server has said anything; a refusal
     // takes it back (update()).
     const auto now = session.now();
@@ -444,12 +452,40 @@ void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitS
 // orig: Spell_C_TargetLocation @ 0x0080C340 (placeTargets).
 void SpellBar::castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place) {
     const auto spellId = std::exchange(m_targeting, std::nullopt);
+    const auto item = std::exchange(m_targetingItem, std::nullopt);
     const auto* info = spellId.has_value() ? m_book.find(*spellId) : nullptr;
     if (info == nullptr) {
         return;
     }
     log::debug("spellbar: {} at ({:.1f}, {:.1f}, {:.1f})", info->name, place.x, place.y, place.z);
-    send(session, *info, self(session, player), placeTargets(*info, place));
+    send(session, *info, self(session, player), placeTargets(*info, place), item);
+}
+
+void SpellBar::useItem(client::Session& session, world::PlayerController* player, std::uint32_t entry,
+                       const Target& target) {
+    const auto* stats = session.itemStats(entry);
+    if (stats == nullptr) {
+        log::debug("spellbar: item {} is not in the item cache yet", entry);
+        return;
+    }
+    // An item one wears is used where it is worn (a trinket); one in the bags would be put on (0x006DFEE0,
+    // CMSG_AUTOEQUIP_ITEM: not done).
+    const bool wearable = stats->inventoryType != 0;
+    const auto place = findItem(session.objects(), session.playerGuid(), entry, wearable);
+    if (!place) {
+        return; // none carried: the client does nothing
+    }
+    if (wearable && place->bag != 0xFF) {
+        log::debug("spellbar: {} would be equipped, which the bar does not do yet", stats->name);
+        return;
+    }
+    const auto spellId = useSpell(*stats);
+    if (spellId == 0) {
+        // Opening a container (ITEM_FLAG_HAS_LOOT, CMSG_OPEN_ITEM), a charter, a wrapper: not done.
+        log::debug("spellbar: {} has no spell to use (flags {:#x})", stats->name, stats->flags);
+        return;
+    }
+    cast(session, player, spellId, target, ItemCast{.place = *place, .flags = stats->flags, .learns = learnedSpell(*stats)});
 }
 
 void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {
@@ -487,6 +523,8 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
             cast(session, player, net::actionId(slot), target);
         else if (net::isMacroAction(slot))
             m_macroPressed = net::macroId(slot); // orig: UseAction -> 0x00566DC0 (RunMacro by id)
+        else if (net::actionType(slot) == net::action_type::Item)
+            useItem(session, player, net::actionId(slot), target);
         else if (slot != 0)
             log::debug("spellbar: slot {} holds a {:#x} action, which the bar does not use yet", *m_pressed + 1,
                        net::actionType(slot));
@@ -528,12 +566,35 @@ void SpellBar::updateSlots(const client::Session& session, const world::PlayerCo
         const auto slot = bar[slotOf(i)];
         const auto* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
+        if (slot != 0 && net::actionType(slot) == net::action_type::Item) {
+            state.itemCount = carriedCount(session.objects(), session.playerGuid(), net::actionId(slot));
+            continue;
+        }
         if (!info || info->passive) continue;
         state.unusable = checkUsable(*info, me, other ? &*other : nullptr);
         // orig: Script_IsSpellInRange @ 0x00541C60: nothing without a target the spell takes.
         if (other && info->target != SpellTarget::None && targetFits(*info, *other))
             state.inRange = !checkRange(*info, me, *other).has_value();
     }
+}
+
+const std::string& SpellBar::itemIcon(std::uint32_t entry) const {
+    auto it = m_itemIcons.find(entry);
+    if (it != m_itemIcons.end()) {
+        return it->second;
+    }
+    std::string path;
+    const auto item = m_items != nullptr ? m_items->find(entry) : std::nullopt;
+    const auto display = item && m_itemDisplays != nullptr
+                             ? m_itemDisplays->find(item->getUInt32(db::schema::Item::kDisplayInfoId))
+                             : std::nullopt;
+    if (display) {
+        const auto name = display->getString(db::schema::ItemDisplayInfo::kInventoryIcon0);
+        if (!name.empty()) {
+            path = std::string("Interface\\Icons\\").append(name);
+        }
+    }
+    return m_itemIcons.emplace(entry, std::move(path)).first->second;
 }
 
 const std::string& SpellBar::label(const ui::Font& font, const SpellInfo& info) const {
@@ -596,9 +657,26 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         // A macro: its icon (an Interface\\Icons name) and its name under it, as ActionButton shows one.
         const client::Macro* macro = net::isMacroAction(slot) ? session.macro(net::macroId(slot)) : nullptr;
-        draw.rect(r, info || macro ? kSlot : kSlotEmpty);
-        draw.border(r, 1.0f, kBorder);
         const auto& state = m_slotState[i];
+        const bool item = slot != 0 && net::actionType(slot) == net::action_type::Item;
+        draw.rect(r, info || macro || item ? kSlot : kSlotEmpty);
+        draw.border(r, 1.0f, kBorder);
+        if (item) {
+            // ActionButton: the item's icon, greyed while none is carried, and the count for a stack or a
+            // consumable (ActionButton_UpdateCount: IsConsumableAction or IsStackableAction).
+            const auto count = state.itemCount.value_or(0);
+            if (const auto icon = icons.get(itemIcon(net::actionId(slot)))) {
+                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon, count > 0 ? kUsable : kUnusable);
+            }
+            const auto* stats = session.cachedItemStats(net::actionId(slot));
+            constexpr std::uint32_t kConsumable = 0;
+            if (stats != nullptr && (stats->stackable > 1 || stats->itemClass == kConsumable)) {
+                SecondsBuffer buf;
+                const auto text = core::formatTo(buf, "{}", count);
+                shadowed(draw, font, r.x + r.w - 4.0f - font.width(text, 0.6f), r.y + r.h - font.lineHeight() * 0.6f - 1,
+                         text, kText, 0.6f);
+            }
+        }
         if (macro) {
             if (const auto icon = icons.get(std::string("Interface\\Icons\\") + macro->icon))
                 draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon);

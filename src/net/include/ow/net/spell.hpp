@@ -314,6 +314,16 @@ struct AuraUpdate {
 // movement; those are not built here.
 [[nodiscard]] std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t spellId,
                                                        const SpellTargets& targets);
+// Where a carried item is, as CMSG_USE_ITEM names it: the bag (0xFF for the player's own slots - worn and the
+// backpack; else the equipment slot 19..22 of the bag holding it) and the slot in it (0x006D29F0, 0x00589C00).
+struct ItemPlace {
+    std::uint8_t bag = 0xFF, slot = 0;
+    std::uint64_t guid = 0;
+};
+// CMSG_USE_ITEM (0x0AB): u8 bag, u8 slot, u8 cast count, u32 spell, u64 item guid, u32 glyph index (0), u8 cast
+// flags (0), then the targets as CMSG_CAST_SPELL has them (orig: Spell_C_SendCastSpell's item branch, 0x0080AC90).
+[[nodiscard]] std::vector<std::uint8_t> buildUseItem(std::uint8_t castCount, std::uint32_t spellId,
+                                                     const ItemPlace& item, const SpellTargets& targets);
 // CMSG_CANCEL_CAST: u8 0, u32 spell (orig: FUN_00808200 - the client always writes a 0 counter).
 [[nodiscard]] std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId);
 

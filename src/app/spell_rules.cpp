@@ -181,7 +181,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
             return ItemRefusal{.result = cr::TotemCategory, .arg1 = need.id};
         }
     }
-    if (!reagentsWaived(spell, caster, items)) {
+    if (!items.reagentsFree && !reagentsWaived(spell, caster, items)) {
         for (std::size_t i = 0; i < spell.reagents.size(); ++i) {
             const auto reagent = spell.reagents[i];
             if (reagent == 0) {
@@ -367,6 +367,109 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
     return out;
 }
 
+std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry,
+                                       bool worn) {
+    namespace uf = net::uf;
+    const auto* me = objects.find(self);
+    if (me == nullptr || entry == 0) {
+        return std::nullopt;
+    }
+    const auto is = [&](std::uint64_t guid) {
+        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
+        return item != nullptr && item->u32(uf::OBJECT_FIELD_ENTRY) == entry;
+    };
+    const auto slotGuid = [&](std::size_t slot) {
+        return me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot));
+    };
+    constexpr std::uint8_t kPlayerBag = 0xFF;
+    constexpr std::size_t kFirstBagSlot = 19;
+    constexpr std::size_t kFirstBackpackSlot = 23;
+    constexpr std::size_t kBackpackSlots = 16;
+    constexpr std::size_t kMaxBagSlots = 36;
+    if (worn) {
+        for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
+            if (is(slotGuid(slot))) {
+                return net::ItemPlace{
+                    .bag = kPlayerBag, .slot = static_cast<std::uint8_t>(slot), .guid = slotGuid(slot)};
+            }
+        }
+    }
+    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentSlots; ++bagSlot) {
+        const auto* bag = objects.find(slotGuid(bagSlot));
+        if (bag == nullptr) {
+            continue;
+        }
+        const auto n = std::min<std::size_t>(bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto guid = bag->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i));
+            if (is(guid)) {
+                return net::ItemPlace{
+                    .bag = static_cast<std::uint8_t>(bagSlot), .slot = static_cast<std::uint8_t>(i), .guid = guid};
+            }
+        }
+    }
+    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
+        const auto guid = me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i));
+        if (is(guid)) {
+            return net::ItemPlace{
+                .bag = kPlayerBag, .slot = static_cast<std::uint8_t>(kFirstBackpackSlot + i), .guid = guid};
+        }
+    }
+    return std::nullopt;
+}
+
+std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry) {
+    namespace uf = net::uf;
+    const auto* me = objects.find(self);
+    if (me == nullptr || entry == 0) {
+        return 0;
+    }
+    std::uint32_t n = 0;
+    const auto add = [&](std::uint64_t guid) {
+        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
+        if (item != nullptr && item->u32(uf::OBJECT_FIELD_ENTRY) == entry) {
+            n += std::max(item->u32(uf::ITEM_FIELD_STACK_COUNT), 1u);
+        }
+    };
+    constexpr std::size_t kFirstBagSlot = 19;
+    constexpr std::size_t kBackpackSlots = 16;
+    constexpr std::size_t kMaxBagSlots = 36;
+    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentSlots; ++bagSlot) {
+        const auto* bag = objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * bagSlot)));
+        if (bag == nullptr) {
+            continue;
+        }
+        const auto slots = std::min<std::size_t>(bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
+        for (std::size_t i = 0; i < slots; ++i) {
+            add(bag->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i)));
+        }
+    }
+    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
+        add(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i)));
+    }
+    return n;
+}
+
+namespace {
+
+std::uint32_t spellWithTrigger(const net::ItemStats& item, std::uint32_t trigger) {
+    const auto it = std::ranges::find_if(
+        item.spells, [&](const net::ItemStats::Spell& s) { return s.id != 0 && s.trigger == trigger; });
+    return it != item.spells.end() ? it->id : 0;
+}
+
+} // namespace
+
+std::uint32_t useSpell(const net::ItemStats& item) {
+    constexpr std::uint32_t kOnUse = 0;
+    return spellWithTrigger(item, kOnUse);
+}
+
+std::uint32_t learnedSpell(const net::ItemStats& item) {
+    constexpr std::uint32_t kLearnSpellId = 6;
+    return spellWithTrigger(item, kLearnSpellId);
+}
+
 UnitState unitState(const object::Object& o) {
     UnitState u;
     u.player = o.type() == net::ObjectTypeId::Player;
@@ -539,11 +642,12 @@ std::pair<std::int32_t, float> schoolCostScale(const SpellInfo& spell, const Uni
 } // namespace
 
 std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
-                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank) {
+                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank,
+                                          std::uint32_t itemTaught) {
     constexpr std::uint32_t kEffectLearnSpell = 36;
     constexpr int kMaxRanks = 32; // a rank chain longer than any in the data: a loop in it stops here
     for (std::size_t e = 0; e < spell.effect.size(); ++e) {
-        const std::uint32_t taught = spell.triggerSpell.at(e);
+        const std::uint32_t taught = spell.triggerSpell.at(e) != 0 ? spell.triggerSpell.at(e) : itemTaught;
         if (spell.effect.at(e) != kEffectLearnSpell || taught == 0) {
             continue;
         }

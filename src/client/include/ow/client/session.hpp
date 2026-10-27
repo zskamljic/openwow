@@ -242,6 +242,8 @@ public:
     // power) are the caller's; the server refuses what it does not like. Returns the cast count the
     // answers echo.
     std::uint8_t castSpell(std::uint32_t spellId, const net::SpellTargets& targets);
+    // The same through a carried item (CMSG_USE_ITEM): `spellId` is its on-use spell.
+    std::uint8_t useItem(std::uint32_t spellId, const net::ItemPlace& item, const net::SpellTargets& targets);
     // Stops our cast in progress (CMSG_CANCEL_CAST); nothing to do when we are not casting.
     void cancelCast();
     const SpellState& spells() const { return m_spells; }

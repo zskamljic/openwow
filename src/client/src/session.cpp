@@ -602,6 +602,14 @@ std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& 
     return count;
 }
 
+std::uint8_t Session::useItem(std::uint32_t spellId, const net::ItemPlace& item, const net::SpellTargets& targets) {
+    const auto count = m_spells.nextCastCount();
+    send(opcode::CMSG_USE_ITEM, net::buildUseItem(count, spellId, item, targets));
+    log::debug("session: we use item {:#x} (bag {:#x} slot {}) for {} (#{}) at {:#x}", item.guid, item.bag, item.slot,
+               spellId, count, targets.unit);
+    return count;
+}
+
 void Session::cancelCast() {
     const auto* cast = m_spells.castOf(playerGuid());
     if (!cast) return;

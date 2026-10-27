@@ -548,6 +548,15 @@ std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t s
     return std::move(w).data();
 }
 
+std::vector<std::uint8_t> buildUseItem(std::uint8_t castCount, std::uint32_t spellId, const ItemPlace& item,
+                                       const SpellTargets& targets) {
+    core::ByteWriter w;
+    w.put(item.bag).put(item.slot).put(castCount).put(spellId).put(item.guid);
+    w.put(std::uint32_t{0}).put(std::uint8_t{0}); // no glyph, no missile trajectory
+    writeSpellTargets(w, targets);
+    return std::move(w).data();
+}
+
 std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId) {
     core::ByteWriter w;
     w.put(std::uint8_t{0}).put(spellId);

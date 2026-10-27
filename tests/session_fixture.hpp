@@ -155,6 +155,21 @@ public:
         deliver(net::opcode::SMSG_UPDATE_OBJECT, std::move(w).data());
     }
 
+    // SMSG_UPDATE_OBJECT creating an object without movement (an item or a bag).
+    void createStill(std::uint64_t guid, net::ObjectTypeId type, const Fields& fields) {
+        core::ByteWriter w;
+        w.put(std::uint32_t{1});
+        w.put(static_cast<std::uint8_t>(net::UpdateType::CreateObject));
+        net::writePackedGuid(w, guid);
+        w.put(static_cast<std::uint8_t>(type));
+        w.put(std::uint16_t{0}); // no update flags: nothing says where it is
+        Fields all = fields;
+        all.emplace(net::uf::OBJECT_FIELD_GUID, static_cast<std::uint32_t>(guid));
+        all.emplace(net::uf::OBJECT_FIELD_GUID + 1, static_cast<std::uint32_t>(guid >> 32));
+        writeValues(w, all);
+        deliver(net::opcode::SMSG_UPDATE_OBJECT, std::move(w).data());
+    }
+
     // SMSG_UPDATE_OBJECT changing some fields of an object we have.
     void setValues(std::uint64_t guid, const Fields& fields) {
         core::ByteWriter w;

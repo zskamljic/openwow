@@ -127,10 +127,12 @@ std::uint32_t globalCooldown(const SpellInfo& spell, const UnitState& caster);
 bool hasRunes(const SpellInfo& spell, const UnitState& caster);
 // A spell that teaches a spell we already know - or a rank above it, walking the ranks with `nextRank` - gives the
 // client's ERR_SPELL_ALREADY_KNOWN_S with the taught spell, and nothing is cast (orig: 0x00739650's
-// SPELL_EFFECT_LEARN_SPELL branch over 0x007260E0 and 0x00726160). Returns that spell. A taught spell an item names
-// (EffectTriggerSpell 0) and the pet's version (ERR_PET_SPELL_ALREADY_KNOWN_S) are not done.
+// SPELL_EFFECT_LEARN_SPELL branch over 0x007260E0 and 0x00726160). Returns that spell. An effect with
+// EffectTriggerSpell 0 teaches what the casting item names (`itemTaught`: its spell with trigger 6, a tome or a
+// recipe). The pet's version (ERR_PET_SPELL_ALREADY_KNOWN_S) is not done.
 std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
-                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank);
+                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank,
+                                          std::uint32_t itemTaught = 0);
 // orig: 0x008017E0.
 bool hasPower(const SpellInfo& spell, const UnitState& caster);
 // The GameError the client shows for a cast it has no power for ("ERR_OUT_OF_MANA").
@@ -180,6 +182,7 @@ struct CarriedItems {
     std::vector<Tool> tools;                      // worn and carried
     std::array<std::uint32_t, 3> noReagentCost{}; // PLAYER_NO_REAGENT_COST_1..3: family flags
     std::uint32_t ammo = 0;                       // PLAYER_AMMO_ID: the projectile the ammo slot names
+    bool reagentsFree = false; // cast through an item with ITEM_FLAG_NO_REAGENT_COST (0x10000000; Spell_C_CanCast)
     [[nodiscard]] std::uint32_t count(std::uint32_t entry) const;
     [[nodiscard]] const Carried* find(std::uint32_t entry) const;
 };
@@ -207,6 +210,18 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
                           const db::DbcStore<db::schema::Item>* itemTable,
                           const std::function<const net::ItemStats*(std::uint32_t)>& stats,
                           const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool);
+
+// Where the first carried `entry` is, in the client's walk order (0x007546F0 over the inventory slots, into each
+// bag as its slot comes): the worn slots when `worn`, the bags in slots 19..22, then the backpack (slots 23..38).
+std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry,
+                                       bool worn);
+// How many of `entry` the bags and the backpack hold (an item slot's count, GetActionCount).
+[[nodiscard]] std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry);
+// An item's spell for using it: the first of its five with trigger 0 (ON_USE) - 0x00707C60, which falls back to an
+// enchantment's use spell (not done). And the spell a tome or recipe teaches: its spell with trigger 6
+// (LEARN_SPELL_ID; 0x00739650). 0 for none.
+[[nodiscard]] std::uint32_t useSpell(const net::ItemStats& item);
+[[nodiscard]] std::uint32_t learnedSpell(const net::ItemStats& item);
 
 // Whether `target` is a kind of unit `spell` takes. orig: the target half of 0x00809610.
 bool targetFits(const SpellInfo& spell, const CastTarget& target);

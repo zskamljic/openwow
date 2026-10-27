@@ -3,6 +3,7 @@
 add_executable(ow_tests
     main.cpp
     item_rules_test.cpp
+    item_use_test.cpp
     item_query_test.cpp
     macro_test.cpp
     action_bar_test.cpp

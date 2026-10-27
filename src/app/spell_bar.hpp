@@ -92,7 +92,10 @@ public:
     // range check of its own; the server answers "out of range".
     void castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place);
     // SpellStopTargeting (Escape, the right button): drops the waiting spell. True when there was one.
-    bool stopTargeting() { return std::exchange(m_targeting, std::nullopt).has_value(); }
+    bool stopTargeting() {
+        m_targetingItem.reset();
+        return std::exchange(m_targeting, std::nullopt).has_value();
+    }
 
     // How the HUD sees its target, for the spell's target rules.
     struct Target {
@@ -125,9 +128,19 @@ public:
 
 private:
     // Asks the server to cast `spellId` at what the spell wants, or says why not.
-    void cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId, const Target& target);
+    // A cast through an item: where it is, its flags (ITEM_FLAG_NO_REAGENT_COST) and what it teaches (a tome).
+    struct ItemCast {
+        net::ItemPlace place;
+        std::uint32_t flags = 0, learns = 0;
+    };
+    void cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId, const Target& target,
+              const std::optional<ItemCast>& item = std::nullopt);
+    // An item slot pressed (orig: UseAction's item branch 0x005ABBC0 -> CGItem_C use 0x00708C20): the first carried
+    // one, its on-use spell, the usual checks, CMSG_USE_ITEM.
+    void useItem(client::Session& session, world::PlayerController* player, std::uint32_t entry, const Target& target);
     // The request itself, once every check passed: stand up, send, start the global cooldown.
-    void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets);
+    void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets,
+              const std::optional<ItemCast>& item);
     void error(std::string text, std::uint32_t now);
     // The client's message for a refusal of `spell`.
     std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
@@ -156,6 +169,7 @@ private:
     std::optional<std::uint32_t> m_pressedSpell; // pressSpell()
     std::optional<std::uint32_t> m_macroPressed; // a macro slot's macro id, for takeMacro()
     std::optional<std::uint32_t> m_targeting;    // a ground spell waiting for castAt()
+    std::optional<ItemCast> m_targetingItem;     // ... and the item it is cast through, if any
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
     // For the item checks and their messages (checkItems, itemRefusal).
@@ -163,11 +177,16 @@ private:
     const db::DbcStore<db::schema::ItemSubClass>* m_subClasses = nullptr;
     const db::DbcStore<db::schema::ItemSubClassMask>* m_subClassMasks = nullptr;
     const db::DbcStore<db::schema::ChrClasses>* m_classes = nullptr;
+    const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // an item slot's icon
+    // An item slot's icon path by item entry (Item.dbc's display -> ItemDisplayInfo's InventoryIcon), cached.
+    const std::string& itemIcon(std::uint32_t entry) const;
+    mutable std::unordered_map<std::uint32_t, std::string> m_itemIcons;
     int m_page = 1, m_bonusOffset = 0;
     // ActionButton_UpdateUsable and the range dot: per slot, from the last update().
     struct SlotState {
         std::optional<std::uint8_t> unusable; // NO_POWER: the blue "not enough mana"
         std::optional<bool> inRange;          // nothing when the spell has no target to be in range of
+        std::optional<std::uint32_t> itemCount; // an item slot: how many are carried
     };
     std::array<SlotState, kSlots> m_slotState{};
     std::vector<std::uint32_t> m_selfAuras, m_targetAuras;

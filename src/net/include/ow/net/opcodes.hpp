@@ -37,6 +37,8 @@ inline constexpr std::uint32_t SMSG_CHANNEL_NOTIFY = 0x099;
 inline constexpr std::uint32_t CMSG_CHANNEL_LIST = 0x09A;
 inline constexpr std::uint32_t SMSG_CHANNEL_LIST = 0x09B;
 inline constexpr std::uint32_t SMSG_UPDATE_OBJECT = 0x0A9;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t CMSG_USE_ITEM = 0x0AB;
 inline constexpr std::uint32_t SMSG_DESTROY_OBJECT = 0x0AA;
 inline constexpr std::uint32_t MSG_MOVE_START_FORWARD = 0x0B5;
 inline constexpr std::uint32_t MSG_MOVE_START_BACKWARD = 0x0B6;
