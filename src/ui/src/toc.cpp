@@ -13,21 +13,14 @@ namespace {
 
 constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
 
-std::string_view trim(std::string_view s) {
-    const auto first = s.find_first_not_of(" \t");
-    if (first == std::string_view::npos) return {};
-    const auto last = s.find_last_not_of(" \t");
-    return s.substr(first, last - first + 1);
-}
-
 // `## Key: Value`; anything else after "##" is a comment.
 void parseMetadata(std::string_view line, Toc& toc) {
     const std::string_view body = line.substr(2);
     const auto colon = body.find(':');
     if (colon == std::string_view::npos) return;
-    const auto key = trim(body.substr(0, colon));
+    const auto key = core::trim(body.substr(0, colon));
     if (key.empty() || key.contains(' ')) return;
-    toc.metadata.emplace_back(key, trim(body.substr(colon + 1)));
+    toc.metadata.emplace_back(key, core::trim(body.substr(colon + 1)));
 }
 
 } // namespace
