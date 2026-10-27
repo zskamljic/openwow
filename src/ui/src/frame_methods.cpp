@@ -1161,7 +1161,7 @@ void FrameScript::installMethods() {
     const TypeMethods types[] = {
         {"Texture", {object, kRegionMethods, kTextureMethods}},
         {"FontString", {object, kRegionMethods, kFontStringMethods}},
-        {"Font", {kFontMethods}},
+        {.type = "Font", .tables = {kFontMethods}},
         {"Frame", {object, frame}},
         {"Button", {object, frame, button}},
         {"CheckButton", {object, frame, button, kCheckButtonMethods}},
