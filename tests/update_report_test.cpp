@@ -23,7 +23,6 @@ namespace uf = ow::net::uf;
 
 namespace {
 
-
 // u8 maskBlocks, u32 mask[maskBlocks], then one u32 per set bit in index order.
 void putValues(ow::core::ByteWriter& w, const ValuesUpdate& values) {
     std::uint8_t blocks = 1;
