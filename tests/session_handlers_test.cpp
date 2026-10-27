@@ -67,8 +67,10 @@ void deliverCorpseCreate(SessionFixture& f, std::uint64_t guid, std::uint64_t ow
     w.put(static_cast<std::uint8_t>(ow::net::ObjectTypeId::Corpse));
     w.put(static_cast<std::uint16_t>(ow::net::update_flag::StationaryPosition));
     w.put(SessionFixture::kX).put(SessionFixture::kY).put(SessionFixture::kZ).put(0.0f);
-    ow::test::writeValues(w, {{uf::CORPSE_FIELD_OWNER, static_cast<std::uint32_t>(owner)},
-                              {uf::CORPSE_FIELD_OWNER + 1, static_cast<std::uint32_t>(owner >> 32)}});
+    ow::test::writeValues(w, {
+                                 {uf::CORPSE_FIELD_OWNER, static_cast<std::uint32_t>(owner)},
+                                 {uf::CORPSE_FIELD_OWNER + 1, static_cast<std::uint32_t>(owner >> 32)},
+                             });
     f.deliver(opcode::SMSG_UPDATE_OBJECT, std::move(w).data());
 }
 
@@ -137,7 +139,7 @@ TEST_CASE("session: attack sends CMSG_ATTACKSWING; stopping an attack sends CMSG
 
 TEST_CASE("session: SMSG_ATTACKSTOP (packed guids) clears the attacker it names") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // Another unit went for us; the server stops it again (packed attacker, packed target, u32).
     f.deliver(opcode::SMSG_ATTACKSTART, attackStart(kWolf, SessionFixture::kSelf));
@@ -214,7 +216,7 @@ TEST_CASE("session: a swing lands as a combat event; a refused swing only notes 
 
 TEST_CASE("session: SMSG_CANCEL_COMBAT stops our own swing (the client sends the stop itself)") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
     f.deliver(opcode::SMSG_ATTACKSTART, attackStart(SessionFixture::kSelf, kWolf));
     CHECK(s.attacking());
 
@@ -224,9 +226,10 @@ TEST_CASE("session: SMSG_CANCEL_COMBAT stops our own swing (the client sends the
     CHECK(stops[0].empty());
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: the login spell packets fill the spell book and the action bar") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // SMSG_INITIAL_SPELLS (0x12A): dropped u8, spell list, cooldown list with its flag bit.
     ow::core::ByteWriter w;
@@ -247,8 +250,15 @@ TEST_CASE("session: the login spell packets fill the spell book and the action b
     // 0x40 macro, 0x80 item - docs/protocol/spell.md).
     ow::core::ByteWriter b;
     b.put(std::uint8_t{1});
-    for (std::size_t i = 0; i < ow::net::kActionButtons; ++i)
-        b.put(i == 0 ? std::uint32_t{133} : i == 1 ? std::uint32_t{0x40000000u | 7} : std::uint32_t{0});
+    for (std::size_t i = 0; i < ow::net::kActionButtons; ++i) {
+        if (i == 0) {
+            b.put(std::uint32_t{133}); // a spell
+        } else if (i == 1) {
+            b.put(std::uint32_t{0x40000000u | 7}); // a macro, its id in the low 28 bits
+        } else {
+            b.put(std::uint32_t{0});
+        }
+    }
     f.deliver(opcode::SMSG_ACTION_BUTTONS, std::move(b).data());
     CHECK(ow::net::actionType(s.spells().actionBar()[0]) == ow::net::action_type::Spell);
     CHECK(ow::net::actionId(s.spells().actionBar()[0]) == 133);
@@ -295,7 +305,7 @@ TEST_CASE("session: castSpell counts casts from 1 and cancelCast stops only a re
 
 TEST_CASE("session: our cast's SMSG_SPELL_START and SMSG_SPELL_GO arrive as spell events") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // A 1.5 s cast of ours at the wolf.
     ow::core::ByteWriter start;
@@ -333,7 +343,7 @@ TEST_CASE("session: our cast's SMSG_SPELL_START and SMSG_SPELL_GO arrive as spel
 
 TEST_CASE("session: SMSG_CAST_FAILED refuses our cast; SMSG_SPELL_FAILURE interrupts another's") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // The server refused a cast of ours (0x130): count, spell, result, then args only while there.
     ow::core::ByteWriter fail;
@@ -373,7 +383,7 @@ TEST_CASE("session: SMSG_CAST_FAILED refuses our cast; SMSG_SPELL_FAILURE interr
 
 TEST_CASE("session: cooldowns set, deferred, event-started and cleared (ours only)") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // SMSG_SPELL_COOLDOWN (0x134): u64 guid (ours or our pet's, else ignored), u8 flags, pairs.
     ow::core::ByteWriter w;
@@ -412,7 +422,7 @@ TEST_CASE("session: cooldowns set, deferred, event-started and cleared (ours onl
 TEST_CASE("session: SMSG_AURA_UPDATE gives a unit's aura a slot") {
     SessionFixture f;
     f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // 0x496: packed unit guid, one aura (NotCaster: no caster guid, the wolf cast it on itself),
     // then a slot emptied by spell id 0 (spell.md).
@@ -479,6 +489,7 @@ TEST_CASE("session: SMSG_SPELLNONMELEEDAMAGELOG and SMSG_PERIODICAURALOG are com
     CHECK(events[1].damage == 12);
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)") {
     SessionFixture f;
     auto& s = f.session();
@@ -527,11 +538,13 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
 
     // A spirit healer asks us back; take hands it over once, answer goes as guid + status.
     f.deliver(opcode::SMSG_RESURRECT_REQUEST, resurrectRequest(0x3EB, "Chetta", 1));
-    auto request = s.takeResurrectRequest();
-    REQUIRE(request);
-    CHECK(request->resurrector == 0x3EB);
-    CHECK(request->resurrectorName == "Chetta");
-    CHECK(request->resurrectionSickness == 1);
+    const auto request = s.takeResurrectRequest();
+    REQUIRE(request.has_value());
+    if (request) {
+        CHECK(request.value().resurrector == 0x3EB);
+        CHECK(request.value().resurrectorName == "Chetta");
+        CHECK(request.value().resurrectionSickness == 1);
+    }
     CHECK(s.takeResurrectRequest() == std::nullopt); // taken once
 
     // A zero resurrector is answered with nothing (no one to answer to).
@@ -575,58 +588,69 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
     CHECK(s.corpseGuid() == 0xF120000000000011ull); // the new corpse, not the old one
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: mirror timers start, pause, resume, stop; types beyond 3 are ignored") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
 
     // Breath under water (type 1 as in the live capture in docs/protocol/mirror-timer.md).
     f.deliver(opcode::SMSG_START_MIRROR_TIMER, startMirrorTimer(1, 60000, 60000, -1));
     const auto& breath = s.mirrorTimers()[1];
-    REQUIRE(breath);
-    CHECK(breath->max == 60000);
-    CHECK(breath->scale == -1);
-    CHECK_FALSE(breath->paused);
+    REQUIRE(breath.has_value());
+    if (breath) {
+        CHECK(breath.value().max == 60000);
+        CHECK(breath.value().scale == -1);
+        CHECK_FALSE(breath.value().paused);
+    }
 
     // Paused: the value it had reached is held (MirrorTimerFrame stops reading while paused).
     ow::core::ByteWriter pause;
     pause.put(std::uint32_t{1}).put(std::uint8_t{1});
     f.deliver(opcode::SMSG_PAUSE_MIRROR_TIMER, std::move(pause).data());
-    REQUIRE(s.mirrorTimers()[1]);
-    CHECK(s.mirrorTimers()[1]->paused);
-    CHECK(s.mirrorTimers()[1]->progressAt(s.now()) == s.mirrorTimers()[1]->value);
-    CHECK(s.mirrorTimers()[1]->progressAt(0x7fffffff) == s.mirrorTimers()[1]->value); // holds
+    REQUIRE(s.mirrorTimers()[1].has_value());
+    if (const auto& paused = s.mirrorTimers()[1]) {
+        CHECK(paused.value().paused);
+        CHECK(paused.value().progressAt(s.now()) == paused.value().value);
+        CHECK(paused.value().progressAt(0x7fffffff) == paused.value().value); // holds
+    }
 
     // Resumed (the same packet with 0): it runs on from where it held, as the client rebases it.
     ow::core::ByteWriter resume;
     resume.put(std::uint32_t{1}).put(std::uint8_t{0});
     f.deliver(opcode::SMSG_PAUSE_MIRROR_TIMER, std::move(resume).data());
-    REQUIRE(s.mirrorTimers()[1]);
-    CHECK_FALSE(s.mirrorTimers()[1]->paused);
-    // The timer runs on from where it held: a later moment sees less of the bar, deterministically.
-    const auto& t = *s.mirrorTimers()[1];
-    CHECK(t.progressAt(t.startedAt + 10) < t.progressAt(t.startedAt + 5));
+    REQUIRE(s.mirrorTimers()[1].has_value());
+    if (const auto& resumed = s.mirrorTimers()[1]) {
+        CHECK_FALSE(resumed.value().paused);
+        // Runs on from where it held: a later moment sees less of the bar, deterministically.
+        const auto& t = resumed.value();
+        CHECK(t.progressAt(t.startedAt + 10) < t.progressAt(t.startedAt + 5));
+    }
 
     // A pause for a timer nobody started (type 2 here) is harmless.
     ow::core::ByteWriter stray;
     stray.put(std::uint32_t{2}).put(std::uint8_t{1});
     f.deliver(opcode::SMSG_PAUSE_MIRROR_TIMER, std::move(stray).data());
-    CHECK_FALSE(s.mirrorTimers()[2]);
+    CHECK_FALSE(s.mirrorTimers()[2].has_value());
 
     // Surfacing: a fresh START refills from where it got to, replacing the running one.
     f.deliver(opcode::SMSG_START_MIRROR_TIMER, startMirrorTimer(1, 30000, 60000, 10));
-    REQUIRE(s.mirrorTimers()[1]);
-    CHECK(s.mirrorTimers()[1]->scale == 10);
-    CHECK(s.mirrorTimers()[1]->value == 30000);
+    REQUIRE(s.mirrorTimers()[1].has_value());
+    if (const auto& refill = s.mirrorTimers()[1]) {
+        CHECK(refill.value().scale == 10);
+        CHECK(refill.value().value == 30000);
+    }
 
     // Full: the server stops it; the bar is gone.
     ow::core::ByteWriter stop;
     stop.put(std::uint32_t{1});
     f.deliver(opcode::SMSG_STOP_MIRROR_TIMER, std::move(stop).data());
-    CHECK_FALSE(s.mirrorTimers()[1]);
+    CHECK_FALSE(s.mirrorTimers()[1].has_value());
 
     // A type beyond the client's three (0..2) is only logged (NetClient_HandleMirrorTimer).
     f.deliver(opcode::SMSG_START_MIRROR_TIMER, startMirrorTimer(9, 1000, 1000, 1));
-    for (const auto& timer : s.mirrorTimers()) CHECK_FALSE(timer);
+    for (const auto& slot : s.mirrorTimers()) {
+        CHECK_FALSE(slot.has_value());
+    }
     ow::core::ByteWriter stopStray;
     stopStray.put(std::uint32_t{9});
     f.deliver(opcode::SMSG_STOP_MIRROR_TIMER, std::move(stopStray).data()); // harmless
@@ -634,15 +658,17 @@ TEST_CASE("session: mirror timers start, pause, resume, stop; types beyond 3 are
 
 TEST_CASE("session: our own object going away stops the mirror timers (0x006E6020)") {
     SessionFixture f;
-    auto& s = f.session();
+    const auto& s = f.session();
     f.deliver(opcode::SMSG_START_MIRROR_TIMER, startMirrorTimer(0, 60000, 60000, -1)); // fatigue
-    REQUIRE(s.mirrorTimers()[0]);
+    REQUIRE(s.mirrorTimers()[0].has_value());
 
     // SMSG_DESTROY_OBJECT for us: MirrorTimer_StopAll 0x00513EA0 fires for each slot.
     ow::core::ByteWriter w;
     w.put(SessionFixture::kSelf).put(std::uint8_t{0}); // full guid, not died (movement_test)
     f.deliver(opcode::SMSG_DESTROY_OBJECT, std::move(w).data());
-    for (const auto& timer : s.mirrorTimers()) CHECK_FALSE(timer);
+    for (const auto& slot : s.mirrorTimers()) {
+        CHECK_FALSE(slot.has_value());
+    }
 }
 
 TEST_CASE("session: malformed packets are counted, not fatal") {
