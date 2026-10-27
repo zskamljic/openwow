@@ -235,8 +235,32 @@ CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destina
 Not done: the cursor's red/valid state and the ground circle (0x00803EE0, the radius), a trajectory spell's
 implicit target 89 clearing 0x40 through its SpellMissile, a spell asking for both source and destination.
 
+## Runes (RE'd in T-0253, not implemented yet)
+
+`Spell_C_HasPower` (0x008017E0) asks 0x005EE5B0 for a spell whose power type is 5:
+- the percentage is `round((100 + UNIT_FIELD_POWER_COST_MODIFIER[school]) * POWER_COST_MULTIPLIER[school])`, then
+  op 14 (0x007FDB50); 0 means free;
+- SpellRuneCost (the spell's RuneCostID) gives blood, unholy and frost counts; each is scaled by the percentage
+  when that is above 100 (`count * pct / 100`); each type's shortfall is the count less its **ready** runes
+  (0x005EE3D0: runes of that type whose bit is set in the ready mask), and the death runes (type 3) that are ready
+  must cover the sum of the shortfalls, else NO_POWER.
+
+The client keeps the runes itself (0x00C24304 type[6], 0x00C24324 base type[6], 0x00C24388 ready mask, 0x00C24364
+regeneration start, 0x00C24344 ready time; reset by 0x005EDEF0 to types 0, 0, 1, 1, 2, 2, all ready):
+- SMSG_RESYNC_RUNES 0x487 (0x005EE440): u32 count, then per rune u8 type (both type and base type) and u8
+  regenerated fraction (/255, at most 1): start = now - round(10000 * fraction), ready time re-worked (0x005EE140);
+- SMSG_CONVERT_RUNE 0x486: u8 index, u8 new type (0x005EE020);
+- SMSG_ADD_RUNE_POWER 0x488 (0x005EE520): u32 mask: each rune in it that is not ready restarts as fully
+  regenerated (start = now - 10000, fraction 1); the ready bit itself follows from the time;
+- SMSG_SPELL_START / SPELL_GO with cast flag 0x200000 (0x00806700, 0x0080E1B0): u8 ready mask before, u8 after,
+  then the regenerated fractions; 0x005EE240(before, after, fractions) sets the mask to `after`, restarts each
+  rune that was spent and clears the ones that came back;
+- 0x005EE140: ready time = now + (1 - fraction) * 1000 / regen, regen = PLAYER_RUNE_REGEN_1 + type (runes a
+  second: 0.1 is 10 s; below 0.01 there is no ready time);
+- 0x00728A20 (on our own unit's update): a rune that is not ready becomes ready once the time passes its ready time.
+
 ## Not done yet
 
-Runes, a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the targeting
+Runes (above), a ranged weapon's RangedModRange, CMSG_CAST_SPELL's missile-trajectory form (flag 2), the targeting
 cursor's look, the ranged weapon's part of the cast time and the category cooldown, and the item-query parts
 above.
