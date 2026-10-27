@@ -119,8 +119,11 @@ std::optional<std::uint8_t> checkTargetAuras(const SpellInfo& spell, const CastT
 
 std::uint32_t CarriedItems::count(std::uint32_t entry) const {
     std::uint32_t n = 0;
-    for (const auto& item : bags)
-        if (item.entry == entry) n += item.count;
+    for (const auto& item : bags) {
+        if (item.entry == entry) {
+            n += item.count;
+        }
+    }
     return n;
 }
 
@@ -129,92 +132,146 @@ const CarriedItems::Carried* CarriedItems::find(std::uint32_t entry) const {
     return it != bags.end() ? &*it : nullptr;
 }
 
+namespace {
+
+// Whether the tools carried, together, cover `need`'s mask (0x007541F0 clears the mask's bits item by item, among
+// the items of the same type, and is done when none are left).
+bool toolsCover(const ToolCategory& need, const std::vector<CarriedItems::Tool>& tools) {
+    auto mask = need.mask;
+    return std::ranges::any_of(tools, [&](const CarriedItems::Tool& tool) {
+        if (tool.type != need.type) {
+            return false;
+        }
+        mask &= ~tool.mask;
+        return mask == 0;
+    });
+}
+
+// Reagents, unless 0x00800D60 waives them: an arena's preparation (UNIT_FLAG_PREPARATION) for a spell with
+// AttributesEx5 0x2, or our PLAYER_NO_REAGENT_COST family flags covering this spell of our class's family.
+bool reagentsWaived(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
+    constexpr std::uint32_t kUnitFlagPreparation = 0x20;
+    constexpr std::uint32_t kAttr5NoReagentWhilePrep = 0x2;
+    if ((caster.flags & kUnitFlagPreparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0) {
+        return true;
+    }
+    if (spell.spellFamily == 0 || spell.spellFamily != caster.family) {
+        return false;
+    }
+    for (std::size_t i = 0; i < items.noReagentCost.size(); ++i) {
+        if ((items.noReagentCost[i] & spell.spellFamilyFlags[i]) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
     namespace cr = net::cast_result;
     // orig: 0x008091D0. Totems are carried, not used up.
-    for (const auto totem : spell.totems)
-        if (totem != 0 && items.count(totem) == 0) return ItemRefusal{cr::Totems, totem};
-    // A tool category: the carried tools of its type, together, cover its mask (0x007541F0 clears the mask's bits
-    // item by item and is done when none are left).
-    for (const auto& need : spell.toolCategories) {
-        if (need.id == 0) continue;
-        auto mask = need.mask;
-        const auto covered = std::ranges::any_of(items.tools, [&](const CarriedItems::Tool& tool) {
-            if (tool.type != need.type) return false;
-            mask &= ~tool.mask;
-            return mask == 0;
-        });
-        if (!covered) return ItemRefusal{cr::TotemCategory, need.id};
+    for (const auto totem : spell.totems) {
+        if (totem != 0 && items.count(totem) == 0) {
+            return ItemRefusal{.result = cr::Totems, .arg1 = totem};
+        }
     }
-    // Reagents, unless 0x00800D60 waives them: an arena's preparation (UNIT_FLAG_PREPARATION) for a spell with
-    // AttributesEx5 0x2, or our PLAYER_NO_REAGENT_COST family flags covering this spell of our class's family.
-    constexpr std::uint32_t kUnitFlagPreparation = 0x20, kAttr5NoReagentWhilePrep = 0x2;
-    bool waived = (caster.flags & kUnitFlagPreparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0;
-    if (!waived && spell.spellFamily != 0 && spell.spellFamily == caster.family)
-        for (std::size_t i = 0; i < 3; ++i)
-            waived = waived || (items.noReagentCost[i] & spell.spellFamilyFlags[i]) != 0;
-    if (!waived)
+    for (const auto& need : spell.toolCategories) {
+        if (need.id != 0 && !toolsCover(need, items.tools)) {
+            return ItemRefusal{.result = cr::TotemCategory, .arg1 = need.id};
+        }
+    }
+    if (!reagentsWaived(spell, caster, items)) {
         for (std::size_t i = 0; i < spell.reagents.size(); ++i) {
             const auto reagent = spell.reagents[i];
-            if (reagent == 0) continue;
+            if (reagent == 0) {
+                continue;
+            }
             // A reagent that casts this spell itself (its on-use spell, with charges) needs one more of it: the one
             // being used is not a reagent.
             auto need = spell.reagentCounts[i];
-            if (const auto* carried = spell.id != 0 ? items.find(reagent) : nullptr)
+            if (const auto* carried = spell.id != 0 ? items.find(reagent) : nullptr) {
                 need += static_cast<std::uint32_t>(std::ranges::count(carried->chargedSpells, spell.id));
-            if (items.count(reagent) < need) return ItemRefusal{cr::Reagents, reagent};
+            }
+            if (items.count(reagent) < need) {
+                return ItemRefusal{.result = cr::Reagents, .arg1 = reagent};
+            }
         }
+    }
 
     // orig: 0x008093D0. Nothing to wear for a spell on an item (Targets 0x10), or with no class or subclass mask.
-    constexpr std::uint32_t kTargetItem = 0x10, kAttr0Ranged = 0x2, kAttr3MainHand = 0x400, kAttr3OffHand = 0x1000000;
-    if ((spell.targets & kTargetItem) != 0 || spell.equippedItemClass < 0 || spell.equippedItemSubClassMask == 0)
+    constexpr std::uint32_t kTargetItem = 0x10;
+    constexpr std::uint32_t kAttr0Ranged = 0x2;
+    constexpr std::uint32_t kAttr3MainHand = 0x400;
+    constexpr std::uint32_t kAttr3OffHand = 0x1000000;
+    if ((spell.targets & kTargetItem) != 0 || spell.equippedItemClass < 0 || spell.equippedItemSubClassMask == 0) {
         return std::nullopt;
+    }
     const auto attr3 = spell.attributes[3];
+    const bool mainHand = (attr3 & kAttr3MainHand) != 0;
+    const bool offHand = (attr3 & kAttr3OffHand) != 0;
     // orig: 0x006DE230. A disarmed hand holds nothing (UNIT_FLAG_DISARMED, UNIT_FLAG2_DISARM_OFFHAND/_RANGED).
-    constexpr std::uint32_t kDisarmed = 0x200000, kDisarmOffhand = 0x80, kDisarmRanged = 0x400;
+    constexpr std::uint32_t kDisarmed = 0x200000;
+    constexpr std::uint32_t kDisarmOffhand = 0x80;
+    constexpr std::uint32_t kDisarmRanged = 0x400;
     std::uint32_t usable = 0xFFFFFFFFu;
-    if (caster.flags & kDisarmed) usable &= ~(1u << kMainHandSlot);
-    if (caster.flags2 & kDisarmOffhand) usable &= ~(1u << kOffHandSlot);
-    if (caster.flags2 & kDisarmRanged) usable &= ~(1u << kRangedSlot);
+    if ((caster.flags & kDisarmed) != 0) {
+        usable &= ~(1u << kMainHandSlot);
+    }
+    if ((caster.flags2 & kDisarmOffhand) != 0) {
+        usable &= ~(1u << kOffHandSlot);
+    }
+    if ((caster.flags2 & kDisarmRanged) != 0) {
+        usable &= ~(1u << kRangedSlot);
+    }
     const auto wornFor = [&](std::uint32_t slots) -> const CarriedItems::Worn* {
         slots &= usable;
         for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
             const auto& w = items.worn[slot];
-            if ((slots & (1u << slot)) == 0 || !w || w->broken) continue;
-            if (w->itemClass == spell.equippedItemClass && (spell.equippedItemSubClassMask & (1u << w->subClass)) != 0)
+            if ((slots & (1u << slot)) == 0 || !w.has_value() || w->broken) {
+                continue;
+            }
+            if (w->itemClass == spell.equippedItemClass &&
+                (spell.equippedItemSubClassMask & (1u << w->subClass)) != 0) {
                 return &*w;
+            }
         }
         return nullptr;
     };
     std::uint32_t slots = 0xFFFFFFFFu;
-    if (attr3 & kAttr3MainHand)
+    if (mainHand) {
         slots = 1u << kMainHandSlot;
-    else if (attr3 & kAttr3OffHand)
+    } else if (offHand) {
         slots = 1u << kOffHandSlot;
-    else if (spell.attributes[0] & kAttr0Ranged)
+    } else if ((spell.attributes[0] & kAttr0Ranged) != 0) {
         slots = 1u << kRangedSlot;
+    }
     const auto* weapon = wornFor(slots);
-    const ItemRefusal wrongItem{cr::EquippedItemClass, static_cast<std::uint32_t>(spell.equippedItemClass),
-                                spell.equippedItemSubClassMask};
-    if (!weapon) {
-        auto r = wrongItem;
-        if (attr3 & kAttr3MainHand)
-            r.result = cr::EquippedItemClassMainHand;
-        else if (attr3 & kAttr3OffHand)
-            r.result = cr::EquippedItemClassOffHand;
-        return r;
+    const auto wrongItem = [&](std::uint8_t result) {
+        return ItemRefusal{
+            .result = result,
+            .arg1 = static_cast<std::uint32_t>(spell.equippedItemClass),
+            .arg2 = spell.equippedItemSubClassMask,
+        };
+    };
+    if (weapon == nullptr) {
+        if (mainHand) {
+            return wrongItem(cr::EquippedItemClassMainHand);
+        }
+        return wrongItem(offHand ? cr::EquippedItemClassOffHand : cr::EquippedItemClass);
     }
     // Both hand flags: the off hand must hold one too.
-    if ((attr3 & (kAttr3MainHand | kAttr3OffHand)) == (kAttr3MainHand | kAttr3OffHand) &&
-        !wornFor(1u << kOffHandSlot))
-        return ItemRefusal{cr::EquippedItemClassOffHand, wrongItem.arg1, wrongItem.arg2};
+    if (mainHand && offHand && wornFor(1u << kOffHandSlot) == nullptr) {
+        return wrongItem(cr::EquippedItemClassOffHand);
+    }
     // A weapon that fires ammo: the ammo slot names a projectile of its type, and one is carried (0x007FFD60 looks
     // for class 6 PROJECTILE, the subclass, the entry).
     if (weapon->ammoType != 0) {
         constexpr std::int32_t kProjectile = 6;
         const auto* ammo = items.ammo != 0 ? items.find(items.ammo) : nullptr;
-        if (!ammo || ammo->itemClass != kProjectile || ammo->subClass != weapon->ammoType)
-            return ItemRefusal{cr::NeedAmmo, weapon->ammoType};
+        if (ammo == nullptr || ammo->itemClass != kProjectile || ammo->subClass != weapon->ammoType) {
+            return ItemRefusal{.result = cr::NeedAmmo, .arg1 = weapon->ammoType};
+        }
     }
     return std::nullopt;
 }
@@ -226,57 +283,86 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
     namespace uf = net::uf;
     CarriedItems out;
     const auto* me = objects.find(self);
-    if (!me) return out;
+    if (me == nullptr) {
+        return out;
+    }
+    const auto statsOf = [&](std::uint32_t entry) { return stats ? stats(entry) : nullptr; };
     // An item's class and subclass: Item.dbc's, else the item query's (an item newer than the client's data).
-    const auto kind = [&](std::uint32_t entry, const net::ItemStats* s) -> std::optional<std::pair<std::int32_t, std::uint32_t>> {
-        if (const auto row = itemTable ? itemTable->find(entry) : std::nullopt)
-            return std::pair{static_cast<std::int32_t>(row->getUInt32(db::schema::Item::kClass)),
-                             row->getUInt32(db::schema::Item::kSubclass)};
-        if (s) return std::pair{static_cast<std::int32_t>(s->itemClass), s->subClass};
+    using Kind = std::pair<std::int32_t, std::uint32_t>;
+    const auto kind = [&](std::uint32_t entry, const net::ItemStats* s) -> std::optional<Kind> {
+        if (const auto row = itemTable != nullptr ? itemTable->find(entry) : std::nullopt) {
+            return Kind{static_cast<std::int32_t>(row->getUInt32(db::schema::Item::kClass)),
+                        row->getUInt32(db::schema::Item::kSubclass)};
+        }
+        if (s != nullptr) {
+            return Kind{static_cast<std::int32_t>(s->itemClass), s->subClass};
+        }
         return std::nullopt;
     };
     const auto addTool = [&](const net::ItemStats* s) {
-        if (const auto t = s && s->totemCategory != 0 && tool ? tool(s->totemCategory) : std::nullopt)
+        if (s == nullptr || s->totemCategory == 0 || !tool) {
+            return;
+        }
+        if (const auto t = tool(s->totemCategory)) {
             out.tools.push_back({.type = t->type, .mask = t->mask});
+        }
     };
     const auto carry = [&](std::uint64_t guid) {
-        const auto* item = guid ? objects.find(guid) : nullptr;
-        if (!item) return;
+        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
+        if (item == nullptr) {
+            return;
+        }
         const auto entry = item->u32(uf::OBJECT_FIELD_ENTRY);
-        const auto* s = stats ? stats(entry) : nullptr;
+        const auto* s = statsOf(entry);
         CarriedItems::Carried c{.entry = entry, .count = std::max(item->u32(uf::ITEM_FIELD_STACK_COUNT), 1u)};
-        if (const auto k = kind(entry, s)) std::tie(c.itemClass, c.subClass) = *k;
-        if (s)
-            for (std::size_t i = 0; i < c.chargedSpells.size(); ++i)
-                if (s->spells[i].charges != 0) c.chargedSpells[i] = s->spells[i].id;
+        if (const auto k = kind(entry, s)) {
+            std::tie(c.itemClass, c.subClass) = *k;
+        }
+        if (s != nullptr) {
+            for (std::size_t i = 0; i < c.chargedSpells.size(); ++i) {
+                if (s->spells[i].charges != 0) {
+                    c.chargedSpells[i] = s->spells[i].id;
+                }
+            }
+        }
         addTool(s);
         out.bags.push_back(c);
     };
-    constexpr std::size_t kBackpackSlots = 16, kFirstBagSlot = 19, kMaxBagSlots = 36; // a bag holds at most 36
+    constexpr std::size_t kBackpackSlots = 16;
+    constexpr std::size_t kFirstBagSlot = 19;
+    constexpr std::size_t kMaxBagSlots = 36; // a bag holds at most 36
     for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
         const auto* item = objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)));
-        if (!item) continue;
+        if (item == nullptr) {
+            continue;
+        }
         if (slot >= kFirstBagSlot) { // a bag: what is in it counts as carried
             const auto n = std::min<std::size_t>(item->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
-            for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t i = 0; i < n; ++i) {
                 carry(item->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i)));
+            }
             continue;
         }
         const auto entry = item->u32(uf::OBJECT_FIELD_ENTRY);
-        const auto* s = stats ? stats(entry) : nullptr;
+        const auto* s = statsOf(entry);
         addTool(s); // a worn tool counts too (a weapon that is also a mining pick)
         const auto k = kind(entry, s);
-        if (!k) continue; // unknown until the item query answers
-        out.worn[slot] = CarriedItems::Worn{.itemClass = k->first,
-                                            .subClass = k->second,
-                                            .broken = item->u32(uf::ITEM_FIELD_MAXDURABILITY) > 0 &&
-                                                      item->u32(uf::ITEM_FIELD_DURABILITY) == 0,
-                                            .ammoType = s ? s->ammoType : 0};
+        if (!k) {
+            continue; // unknown until the item query answers
+        }
+        out.worn[slot] = CarriedItems::Worn{
+            .itemClass = k->first,
+            .subClass = k->second,
+            .broken = item->u32(uf::ITEM_FIELD_MAXDURABILITY) > 0 && item->u32(uf::ITEM_FIELD_DURABILITY) == 0,
+            .ammoType = s != nullptr ? s->ammoType : 0,
+        };
     }
-    for (std::size_t i = 0; i < kBackpackSlots; ++i)
+    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
         carry(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i)));
-    for (std::size_t i = 0; i < out.noReagentCost.size(); ++i)
+    }
+    for (std::size_t i = 0; i < out.noReagentCost.size(); ++i) {
         out.noReagentCost[i] = me->u32(static_cast<std::uint16_t>(uf::PLAYER_NO_REAGENT_COST_1 + i));
+    }
     out.ammo = me->u32(uf::PLAYER_AMMO_ID);
     return out;
 }
@@ -391,9 +477,10 @@ std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
     // haste) over the weapon's delay, truncated (0x0088B9C0 is the x87 float-to-int).
     if ((spell.attributes[0] & kAttr0Ranged) != 0) {
         time += kRangedExtra;
-        if (caster.rangedWeaponDelay != 0 && caster.rangedAttackTime != 0)
+        if (caster.rangedWeaponDelay != 0 && caster.rangedAttackTime != 0) {
             time = static_cast<std::int32_t>(static_cast<double>(caster.rangedAttackTime) /
                                              static_cast<double>(caster.rangedWeaponDelay) * time);
+        }
     }
     return static_cast<std::uint32_t>(std::max(time, 0));
 }
@@ -411,13 +498,17 @@ std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster) {
 // orig: Spell_C_GetCategoryRecovery @ 0x007FEF60. SpellCategory flag 1 scales it by the main hand's delay over a
 // second; a ranged attack (Attributes 0x2 without AttributesEx2 0x20000) adds the ranged attack time.
 std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster) {
-    constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000, kAttr2NotRangedCooldown = 0x20000;
-    constexpr std::uint32_t kAttr0Ranged = 0x2, kCategoryWeaponSpeed = 1;
+    constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000;
+    constexpr std::uint32_t kAttr2NotRangedCooldown = 0x20000;
+    constexpr std::uint32_t kAttr0Ranged = 0x2;
+    constexpr std::uint32_t kCategoryWeaponSpeed = 1;
     auto base = static_cast<std::int32_t>(spell.categoryRecovery);
-    if ((spell.categoryFlags & kCategoryWeaponSpeed) != 0 && caster.mainHandDelay != 0)
+    if ((spell.categoryFlags & kCategoryWeaponSpeed) != 0 && caster.mainHandDelay != 0) {
         base = static_cast<std::int32_t>(static_cast<std::int64_t>(caster.mainHandDelay) * base / 1000);
-    if ((spell.attributes[0] & kAttr0Ranged) != 0 && (spell.attributes[2] & kAttr2NotRangedCooldown) == 0)
+    }
+    if ((spell.attributes[0] & kAttr0Ranged) != 0 && (spell.attributes[2] & kAttr2NotRangedCooldown) == 0) {
         base += static_cast<std::int32_t>(caster.rangedAttackTime);
+    }
     if ((spell.attributes[6] & kAttr6NoCategoryCooldownMods) != 0) {
         return nonNegative(base);
     }
@@ -681,8 +772,9 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
         extra += kMovingLeeway;
     constexpr std::uint32_t kAttr0Ranged = 0x2;
     // A player's ranged attack: times the ranged slot's RangedModRange / 100 (0x007FF480 reads inventory slot 17).
-    if ((spell.attributes[0] & kAttr0Ranged) != 0 && caster.player && caster.rangedWeaponRange)
-        r.max *= *caster.rangedWeaponRange * 0.01f;
+    if ((spell.attributes[0] & kAttr0Ranged) != 0 && caster.player && caster.rangedWeaponRange.has_value()) {
+        r.max *= caster.rangedWeaponRange.value_or(100.0f) * 0.01f;
+    }
     // SPELLMOD_RANGE: (range + flat) * pct / 100, before the reaches.
     if (const auto mod = spellModifier(spell, caster, kSpellModRange))
         r.max = (r.max + static_cast<float>(mod->first)) * static_cast<float>(mod->second) * 0.01f;

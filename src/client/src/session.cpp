@@ -355,8 +355,9 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
         // as the object is made, so the spell checks and tooltips have it before anyone looks.
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
             const auto* o = m_objects.find(b.guid);
-            if (o != nullptr && (o->type() == net::ObjectTypeId::Item || o->type() == net::ObjectTypeId::Container))
+            if (o != nullptr && (o->type() == net::ObjectTypeId::Item || o->type() == net::ObjectTypeId::Container)) {
                 itemStats(o->u32(net::uf::OBJECT_FIELD_ENTRY));
+            }
         }
         if (b.guid != playerGuid() || !b.movement || !b.movement->movement) continue;
         // Our own LIVING block carries the speeds the server wants us to move at.

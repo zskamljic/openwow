@@ -111,9 +111,11 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.recovery = row->getUInt32(S::kRecoveryTime);
     info.categoryRecovery = row->getUInt32(S::kCategoryRecoveryTime);
     info.category = row->getUInt32(S::kCategory);
-    if (const auto categories = m_db.table<schema::SpellCategory>())
-        if (const auto c = categories->get().find(info.category))
+    if (const auto categories = m_db.table<schema::SpellCategory>()) {
+        if (const auto c = categories->get().find(info.category)) {
             info.categoryFlags = c->getUInt32(schema::SpellCategory::kFlags);
+        }
+    }
     info.gcdCategory = row->getUInt32(S::kStartRecoveryCategory);
     info.gcd = row->getUInt32(S::kStartRecoveryTime);
     info.schoolMask = row->getUInt32(S::kSchoolMask);
@@ -239,7 +241,9 @@ std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std:
 std::optional<ToolCategory> Spellbook::toolCategory(std::uint32_t id) const {
     const auto table = m_db.table<schema::TotemCategory>();
     const auto row = id != 0 && table ? table->get().find(id) : std::nullopt;
-    if (!row) return std::nullopt;
+    if (!row) {
+        return std::nullopt;
+    }
     using T = schema::TotemCategory;
     return ToolCategory{.id = id, .type = row->getUInt32(T::kCategoryType), .mask = row->getUInt32(T::kCategoryMask)};
 }

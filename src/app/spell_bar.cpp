@@ -221,11 +221,14 @@ std::string SpellBar::itemRefusal(const ItemRefusal& r, client::Session& session
         return Spellbook::withArgument(m_book.castError(r.result), name);
     };
     if (r.result == cr::Reagents || r.result == cr::Totems) {
-        if (const auto* item = session.itemStats(r.arg1)) return withName(item->name);
-        if (r.result == cr::Reagents) return m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC");
-        return withName({});
+        if (const auto* item = session.itemStats(r.arg1)) {
+            return withName(item->name);
+        }
+        return r.result == cr::Reagents ? m_book.text("ERR_SPELL_FAILED_REAGENTS_GENERIC") : withName({});
     }
-    if (r.result == cr::TotemCategory) return withName(m_book.toolCategoryName(r.arg1));
+    if (r.result == cr::TotemCategory) {
+        return withName(m_book.toolCategoryName(r.arg1));
+    }
     if (r.result != cr::EquippedItemClass && r.result != cr::EquippedItemClassMainHand &&
         r.result != cr::EquippedItemClassOffHand)
         return withName({});
@@ -300,7 +303,8 @@ UnitState SpellBar::modifierCaster(const client::Session& session) const {
     // The worn weapons' delays and RangedModRange, as far as the item cache has them (a cast asks for what is worn:
     // carriedItems).
     const auto worn = [&](std::size_t slot) -> const net::ItemStats* {
-        const auto guid = o != nullptr ? o->u64(static_cast<std::uint16_t>(net::uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)) : 0;
+        const auto guid =
+            o != nullptr ? o->u64(static_cast<std::uint16_t>(net::uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)) : 0;
         const auto* item = guid != 0 ? session.objects().find(guid) : nullptr;
         return item != nullptr ? session.cachedItemStats(item->u32(net::uf::OBJECT_FIELD_ENTRY)) : nullptr;
     };
@@ -308,7 +312,9 @@ UnitState SpellBar::modifierCaster(const client::Session& session) const {
         u.rangedWeaponDelay = ranged->delay;
         u.rangedWeaponRange = ranged->rangedModRange;
     }
-    if (const auto* mainHand = worn(kMainHandSlot)) u.mainHandDelay = mainHand->delay;
+    if (const auto* mainHand = worn(kMainHandSlot)) {
+        u.mainHandDelay = mainHand->delay;
+    }
     return u;
 }
 
@@ -395,7 +401,10 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         const auto stats = [&](std::uint32_t entry) { return session.itemStats(entry); };
         const auto tool = [&](std::uint32_t id) { return m_book.toolCategory(id); };
         const auto items = carriedItems(session.objects(), session.playerGuid(), m_items, stats, tool);
-        if (const auto r = checkItems(*info, me, items)) return error(itemRefusal(*r, session), now);
+        if (const auto r = checkItems(*info, me, items)) {
+            error(itemRefusal(*r, session), now);
+            return;
+        }
     }
     if (info->target != SpellTarget::None && !to)
         return error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);

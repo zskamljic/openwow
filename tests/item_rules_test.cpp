@@ -14,6 +14,13 @@ namespace {
 constexpr std::uint32_t kRune = 17031; // Rune of Teleportation
 constexpr std::int32_t kWeapon = 2;
 constexpr std::uint32_t kDagger = 15, kSword = 7, kBow = 2;
+const ItemRefusal kAllowed; // what value_or reads when nothing refuses
+
+// What the checks refuse with, result 0 when nothing.
+ItemRefusal refusal(const SpellInfo& spell, const CarriedItems& items) {
+    const UnitState caster;
+    return checkItems(spell, caster, items).value_or(kAllowed);
+}
 
 SpellInfo teleport() {
     SpellInfo s;
@@ -50,8 +57,8 @@ TEST_CASE("item rules: reagents are counted across the backpack and the bags") {
 
     auto portal = teleport();
     portal.reagentCounts[0] = 2;
-    CHECK(checkItems(portal, me, items)); // one is not two
-    items.bags.push_back({.entry = kRune, .count = 1});// ... but a second stack in another bag makes two
+    CHECK(checkItems(portal, me, items));               // one is not two
+    items.bags.push_back({.entry = kRune, .count = 1}); // ... but a second stack in another bag makes two
     CHECK_FALSE(checkItems(portal, me, items));
 }
 
@@ -132,10 +139,9 @@ TEST_CASE("item rules: a tool category is covered by carried tools of its type")
     SpellInfo spell;
     spell.toolCategories[0] = ToolCategory{.id = 2, .type = 2, .mask = 1};
     CarriedItems items;
-    const auto missing = checkItems(spell, UnitState{}, items);
-    REQUIRE(missing);
-    CHECK(missing->result == cr::TotemCategory);
-    CHECK(missing->arg1 == 2);
+    const auto missing = refusal(spell, items);
+    CHECK(missing.result == cr::TotemCategory);
+    CHECK(missing.arg1 == 2);
     items.tools = {{.type = 2, .mask = 2}}; // an air totem is not an earth totem
     CHECK(checkItems(spell, UnitState{}, items));
     items.tools = {{.type = 3, .mask = 1}}; // nor is mask 1 of another type
@@ -155,9 +161,7 @@ TEST_CASE("item rules: a reagent that casts the spell itself needs one more") {
     spell.id = 1234;
     CarriedItems items;
     items.bags = {{.entry = kRune, .count = 1, .chargedSpells = {1234}}};
-    const auto r = checkItems(spell, UnitState{}, items);
-    REQUIRE(r);
-    CHECK(r->result == cr::Reagents);
+    CHECK(checkItems(spell, UnitState{}, items).value_or(kAllowed).result == cr::Reagents);
     items.bags[0].count = 2;
     CHECK_FALSE(checkItems(spell, UnitState{}, items));
     items.bags[0] = {.entry = kRune, .count = 1, .chargedSpells = {999}}; // another spell's charges don't count
@@ -165,23 +169,24 @@ TEST_CASE("item rules: a reagent that casts the spell itself needs one more") {
 }
 
 TEST_CASE("item rules: a ranged weapon needs its ammo in the ammo slot and in the bags") {
-    constexpr std::uint32_t kArrows = 2, kBullets = 3, kArrow = 2512; // Rough Arrow
+    constexpr std::uint32_t kArrows = 2;
+    constexpr std::uint32_t kBullets = 3;
+    constexpr std::uint32_t kArrow = 2512; // Rough Arrow
     constexpr std::int32_t kProjectile = 6;
     auto shoot = needsWeapon(1u << kBow);
     shoot.attributes[0] = 0x2;
-    auto items = wearing(kRangedSlot, kBow);
-    items.worn[kRangedSlot]->ammoType = kArrows;
-    const auto none = checkItems(shoot, UnitState{}, items);
-    REQUIRE(none);
-    CHECK(none->result == cr::NeedAmmo);
-    CHECK(none->arg1 == kArrows);
+    CarriedItems items;
+    items.worn[kRangedSlot] = CarriedItems::Worn{.itemClass = kWeapon, .subClass = kBow, .ammoType = kArrows};
+    const auto none = refusal(shoot, items);
+    CHECK(none.result == cr::NeedAmmo);
+    CHECK(none.arg1 == kArrows);
     items.ammo = kArrow; // named, but none carried
     CHECK(checkItems(shoot, UnitState{}, items));
     items.bags = {{.entry = kArrow, .count = 200, .itemClass = kProjectile, .subClass = kArrows}};
     CHECK_FALSE(checkItems(shoot, UnitState{}, items));
     items.bags[0].subClass = kBullets; // the wrong kind for a bow
     CHECK(checkItems(shoot, UnitState{}, items));
-    items.worn[kRangedSlot]->ammoType = 0; // a thrown weapon or a wand fires none
+    items.worn[kRangedSlot] = CarriedItems::Worn{.itemClass = kWeapon, .subClass = kBow}; // a wand fires none
     CHECK_FALSE(checkItems(shoot, UnitState{}, items));
 }
 
@@ -189,10 +194,9 @@ TEST_CASE("item rules: both hand flags need a weapon in each hand") {
     auto both = needsWeapon(1u << kDagger);
     both.attributes[3] = 0x400 | 0x1000000;
     auto items = wearing(kMainHandSlot, kDagger);
-    const auto r = checkItems(both, UnitState{}, items);
-    REQUIRE(r);
-    CHECK(r->result == cr::EquippedItemClassOffHand);
+    CHECK(checkItems(both, UnitState{}, items).value_or(kAllowed).result == cr::EquippedItemClassOffHand);
     items.worn[kOffHandSlot] = CarriedItems::Worn{.itemClass = kWeapon, .subClass = kDagger};
     CHECK_FALSE(checkItems(both, UnitState{}, items));
-    CHECK(checkItems(both, UnitState{}, wearing(kOffHandSlot, kDagger))->result == cr::EquippedItemClassMainHand);
+    CHECK(checkItems(both, UnitState{}, wearing(kOffHandSlot, kDagger)).value_or(kAllowed).result ==
+          cr::EquippedItemClassMainHand);
 }

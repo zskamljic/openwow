@@ -253,7 +253,7 @@ TEST_CASE("spell rules: range, with both combat reaches") {
         hunter.player = true;
         hunter.rangedWeaponRange = 50.0f;
         CHECK(spellRange(shot, hunter, t).max == doctest::Approx(20.5f)); // 35 * 0.5 + 3
-        hunter.player = false;                                             // only a player's
+        hunter.player = false;                                            // only a player's
         CHECK(spellRange(shot, hunter, t).max == doctest::Approx(38.0f));
         hunter.player = true;
         hunter.rangedWeaponRange.reset(); // not cached yet

@@ -66,8 +66,8 @@ struct UnitState {
     // RangedModRange (percent; none while not cached or nothing worn), the main hand's delay.
     std::uint32_t rangedWeaponDelay = 0, mainHandDelay = 0;
     std::optional<float> rangedWeaponRange;
-    std::uint64_t charm = 0, summon = 0;        // UNIT_FIELD_CHARM, UNIT_FIELD_SUMMON: the pet we control
-    const client::RuneState* runes = nullptr;   // ours, a death knight's (the caster's only)
+    std::uint64_t charm = 0, summon = 0;      // UNIT_FIELD_CHARM, UNIT_FIELD_SUMMON: the pet we control
+    const client::RuneState* runes = nullptr; // ours, a death knight's (the caster's only)
     glm::vec3 position{};
     bool moving = false;
     // Moving forward, strafing or falling (movement flags 0x100D) faster than twice the walk speed: what
