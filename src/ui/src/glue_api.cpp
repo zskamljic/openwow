@@ -207,6 +207,55 @@ int getInputDriverNameByIndex(lua_State* L) {
     return 1;
 }
 
+// SetCurrentScreen("screen") (orig: 0x004DC000): the client also loads the screen's background model.
+int setCurrentScreen(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: SetCurrentScreen(\"screen\")");
+    }
+    owner(L).environment.currentScreen = lua_tostring(L, 1);
+    return 0;
+}
+// PlayGlueMusic("filename") (orig: 0x004DC070); there is no glue music yet.
+int playGlueMusic(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: PlayGlueMusic(\"filename\")");
+    }
+    return 0;
+}
+
+// PlayGlueAmbience("sound name"[, fade in time]); there is no glue sound yet.
+int playGlueAmbience(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: PlayGlueAmbience(\"sound name\", \"(optional)fade in time\")");
+    }
+    return 0;
+}
+// GetServerName(): the realm last played on (the realmName CVar), then whether it is PvP, RP and down;
+// nil without one (the original: "Paradise", nil, nil, 1 on its test install, T-0239).
+int getServerName(lua_State* L) {
+    const core::CVarRegistry* cvars = owner(L).environment.cvars;
+    const auto name = cvars != nullptr ? cvars->getString("realmName") : std::unexpected(std::string{});
+    if (!name || name->empty()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, name->data(), name->size());
+    lua_pushnil(L);
+    lua_pushnil(L);
+    lua_pushnil(L);
+    return 4;
+}
+
+// What the video options read of the device: anisotropy, pixel shaders, vertex shaders, trilinear
+// filtering, triple buffering, the anisotropy limit, a hardware cursor (the original's answers on a
+// current GPU, T-0239).
+int getVideoCaps(lua_State* L) {
+    for (const double cap : {1.0, 1.0, 1.0, 1.0, 1.0, 16.0, 1.0}) {
+        lua_pushnumber(L, cap);
+    }
+    return 7;
+}
+
 constexpr luaL_Reg kFrameGlobals[] = {{"CreateFrame", createFrame}};
 
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
@@ -249,6 +298,30 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {"Sound_GameSystem_GetOutputDriverNameByIndex", getOutputDriverNameByIndex},
     {"Sound_GameSystem_GetNumInputDrivers", getNumInputDrivers},
     {"Sound_GameSystem_GetInputDriverNameByIndex", getInputDriverNameByIndex},
+    {.name = "SetCurrentScreen", .func = setCurrentScreen},
+    {.name = "PlayGlueMusic", .func = playGlueMusic},
+    // Nothing changed that needs a restart (the original answers nil and, with that, nothing; checked
+    // live, T-0239; orig: 0x004DCF30, 0x004DE1F0).
+    {.name = "ShowChangedOptionWarnings", .func = returnNil},
+    {.name = "GetChangedOptionWarnings", .func = accept},
+    {.name = "IsSystemSupported", .func = returnOne}, // orig: 0x004DD540 (SSE present)
+    {.name = "PlayGlueAmbience", .func = playGlueAmbience},
+    {.name = "StopGlueAmbience", .func = accept},
+    {.name = "GetVideoCaps", .func = getVideoCaps},
+    // The original answers 0 and 1 at its defaults (checked live, T-0239); both are set through CVars.
+    {.name = "GetGamma", .func = returnZero},
+    {.name = "GetTerrainMip", .func = returnOne},
+    {.name = "IsPlayerResolutionAvailable", .func = returnOne},
+    // The agreements (the client keeps them in the readEULA, readTOS, ... CVars). openwow shows none
+    // of Blizzard's, so all are answered as the original answers once they were accepted: EULA and TOS
+    // 1, the three the 3.3.5a glue only shows behind a flag nil (checked live, T-0239).
+    {.name = "EULAAccepted", .func = returnOne},
+    {.name = "TOSAccepted", .func = returnOne},
+    {.name = "TerminationWithoutNoticeAccepted", .func = returnNil},
+    {.name = "ScanningAccepted", .func = returnNil},
+    {.name = "ContestAccepted", .func = returnNil},
+    {.name = "IsScanDLLFinished", .func = returnOne}, // the original's answer: no scan DLL to wait for
+    {.name = "GetServerName", .func = getServerName},
 };
 
 } // namespace

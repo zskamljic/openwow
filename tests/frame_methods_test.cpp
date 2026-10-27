@@ -240,6 +240,43 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     CHECK(ui.vm.errors().empty());
 }
 
+// The calls the login screen makes on its way (T-0239), answered as the original answers them.
+TEST_CASE("frame methods: the glue API the login screen calls") {
+    UiFixture ui;
+    ow::core::CVarRegistry cvars;
+    cvars.add("realmName", "", ow::core::CVarType::String);
+    REQUIRE(cvars.set("realmName", "Paradise"));
+    ui.script->environment.cvars = &cvars;
+    ui.script->registerGlueApi();
+    loadXml(ui, R"(<Ui><Script>
+    SetCurrentScreen("login")
+    PlayGlueMusic("GS_LichKing")
+    PlayGlueAmbience("GlueScreenIntro", 4.0)
+    StopGlueAmbience()
+    WARNINGS = tostring(ShowChangedOptionWarnings())
+    AGREED = tostring(EULAAccepted()) .. tostring(TOSAccepted()) .. tostring(ScanningAccepted())
+    SYSTEM = tostring(IsSystemSupported()) .. tostring(IsScanDLLFinished())
+    SERVER = table.concat({tostring(GetServerName())}, ",")
+    CAPS = select('#', GetVideoCaps()) .. ":" .. select(6, GetVideoCaps())
+    MUSIC_USAGE = select(2, pcall(PlayGlueMusic))
+    SCREEN_USAGE = select(2, pcall(SetCurrentScreen))
+  </Script>
+  <Slider name="Volume"/>
+  <Script>Volume:Disable() SLIDER = tostring(Volume:IsEnabled()) Volume:Enable() SLIDER = SLIDER .. tostring(Volume:IsEnabled())</Script>
+  </Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.script->environment.currentScreen == "login");
+    CHECK(ui.global("WARNINGS") == "nil");
+    CHECK(ui.global("AGREED") == "11nil");
+    CHECK(ui.global("SYSTEM") == "11");
+    CHECK(ui.global("SERVER") == "Paradise");
+    CHECK(ui.global("CAPS") == "7:16");
+    CHECK(ui.global("MUSIC_USAGE") == "Usage: PlayGlueMusic(\"filename\")");
+    CHECK(ui.global("SCREEN_USAGE") == "Usage: SetCurrentScreen(\"screen\")");
+    CHECK(ui.global("SLIDER") == "falsetrue");
+    CHECK(ui.vm.errors().empty());
+}
+
 TEST_CASE("frame methods: setglobal and getglobal") {
     UiFixture ui;
     loadXml(ui, R"(<Ui><Script>

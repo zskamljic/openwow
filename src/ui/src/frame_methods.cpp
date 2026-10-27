@@ -1122,6 +1122,13 @@ constexpr luaL_Reg kValueMethods[] = {
     {.name = "GetStatusBarTexture", .func = getPart<kBarTexture>},
 };
 
+// A slider can be disabled too (a status bar cannot; checked live, T-0239).
+constexpr luaL_Reg kSliderMethods[] = {
+    {.name = "Enable", .func = enable},
+    {.name = "Disable", .func = disable},
+    {.name = "IsEnabled", .func = isEnabled},
+};
+
 // --- scroll frames, models, message frames -----------------------------------------------------
 
 constexpr luaL_Reg kScrollFrameMethods[] = {
@@ -1166,7 +1173,7 @@ void FrameScript::installMethods() {
         {"Button", {object, frame, button}},
         {"CheckButton", {object, frame, button, kCheckButtonMethods}},
         {"EditBox", {object, frame, kEditBoxMethods}},
-        {"Slider", {object, frame, value}},
+        {"Slider", {object, frame, value, kSliderMethods}},
         {"StatusBar", {object, frame, value}},
         {"ScrollFrame", {object, frame, kScrollFrameMethods}},
         {"MessageFrame", {object, frame, message}},

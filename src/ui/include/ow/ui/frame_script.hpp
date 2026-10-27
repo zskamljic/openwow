@@ -140,6 +140,7 @@ public:
                                                             ///< GetCurrentResolution answer in pixels, not UI units
         int refreshRate = 60;                               ///< Hz, the window's display (GetRefreshRates)
         int expansion = 2;                                  ///< the client's expansion: 2 = Wrath of the Lich King
+        std::string currentScreen; ///< SetCurrentScreen("login"): the glue screen the host shows the background of
     } environment;
 
 private:

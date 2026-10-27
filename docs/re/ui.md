@@ -263,6 +263,19 @@ because we do not model a CVar's registration-time default; the sound driver lis
 "System Default", because the panel needs an entry to select and there is no sound device yet (T-0127).
 `MISSINGCVAR <name>` goes to the log as a warning.
 
+The login screen's own calls (T-0239) answer as the original does at its defaults, checked live:
+`ShowChangedOptionWarnings` nil (so ChangedOptionsDialog hides itself), `IsSystemSupported`,
+`IsScanDLLFinished`, `IsPlayerResolutionAvailable` 1, `GetVideoCaps` 1,1,1,1,1,16,1, `GetGamma` 0,
+`GetTerrainMip` 1. The agreements are answered as accepted (`EULAAccepted`, `TOSAccepted` 1; the three the
+3.3.5a glue only shows behind a flag nil): the client keeps them in the readEULA/readTOS CVars, and openwow
+shows none of Blizzard's. `GetServerName` is the `realmName` CVar. `SetCurrentScreen` records the screen
+(`FrameScript::environment.currentScreen`; the client also loads its background model there, 0x004DC000);
+`PlayGlueMusic`, `PlayGlueAmbience` and `StopGlueAmbience` check their arguments and play nothing. A
+slider has `Enable`/`Disable`/`IsEnabled`, a status bar has not.
+
+**After the load the client fires `FRAMES_LOADED`** (glue event 22, the table at 0x004DBC70): GlueParent
+answers it with `LocalizeFrames()`, which places the rating texture. Then `SET_GLUE_SCREEN login`.
+
 ## How many frames? (measured against the original, T-0146)
 
 Measured 2026-10-19 at the login screen, with the original client under Wine and the hook
@@ -346,11 +359,13 @@ with three points (below, "Fonts").
 object's GetLeft/GetBottom/GetWidth/GetHeight from `tools/orig-lua.sh -f` (in slices of 150 - the result
 bridge truncates longer outputs) against `owtool ui load 'Interface\GlueXML\GlueXML.toc' --screen 1228.8
 768 --lua <file.lua>` running the same script. After T-0114, 1353 of 2242 agreed within 0.02. With the fonts
-(T-0217; `--pixels 1200 --event SET_GLUE_SCREEN login`), 2020 do. Of the rest:
+(T-0217; `--pixels 1200 --event SET_GLUE_SCREEN login`), 2020 do; with the login screen's glue API
+(T-0239; `--event FRAMES_LOADED '' --event SET_GLUE_SCREEN login`, no Lua errors left), 2045. Of the rest:
 - 189 objects are created at run time;
-- 26 FontStrings get their text from scripts that stop at glue functions we lack (T-0239);
 - 4 are Model frames, whose sizes the original reports as ~317000 (not yet understood, T-0218);
-- 1 Button and 1 Texture are placed by those same scripts.
+- 3 depend on the machine: AccountLoginRealmName (the original's install has a realmName), the master
+  volume's "21%" (set from Sound_MasterVolume, which our CVars lack) and DropDownList1, last filled with the
+  original machine's four sound output drivers.
 
 ## Fonts (T-0217)
 
