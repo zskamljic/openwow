@@ -222,8 +222,10 @@ std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std:
             m_abilities.emplace(row.getUInt32(A::kSpell), index++);
         }
     }
-    const std::uint32_t raceBit = race != 0 ? 1u << (race - 1) : 0;
-    const std::uint32_t classBit = cls != 0 ? 1u << (cls - 1) : 0;
+    // The masks have a bit per race and class id (1-based); an id outside them matches no restricted row.
+    const auto idBit = [](std::uint8_t id) { return id != 0 && id <= 32 ? 1u << (id - 1) : 0u; };
+    const std::uint32_t raceBit = idBit(race);
+    const std::uint32_t classBit = idBit(cls);
     const auto matches = [](std::uint32_t mask, std::uint32_t exclude, std::uint32_t bit) {
         return (mask == 0 || (mask & bit) != 0) && (exclude & bit) == 0;
     };
