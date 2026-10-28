@@ -5,6 +5,8 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/player.hpp"
 
+#include <string_view>
+
 struct SDL_Window;
 
 namespace ow::app {
@@ -16,6 +18,9 @@ namespace ow::app {
 struct HeldKeys {
     bool forward = false, jump = false, sink = false;
     bool backward = false, turnLeft = false, turnRight = false, strafeLeft = false, strafeRight = false, walk = false;
+
+    // The key a --keys name stands for (parseKeyScript accepts only these); nullptr for another name.
+    bool* named(std::string_view name);
 };
 world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel);
 

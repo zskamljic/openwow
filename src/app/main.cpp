@@ -99,12 +99,12 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.castSlot) hud.pressSlot(static_cast<std::size_t>(o.castSlot - 1));
     // --release-after: the R key, so a run can walk its ghost out of the graveyard (T-0075).
     if (due.releaseSpirit) hud.pressReleaseSpirit();
-    if (due.sitStand) hud.pressSitStand();                 // --sit-after: the X key (T-0166)
-    if (due.castSpell) hud.castSpell(o.castSpell->second); // T-0196
-    if (due.click && o.click.has_value()) {                // --click-after, T-0201
-        hud.clickAt(o.click->second.first, o.click->second.second);
+    if (due.sitStand) hud.pressSitStand();               // --sit-after: the X key (T-0166)
+    if (due.castSpell) hud.castSpell(o.castSpell->what); // T-0196
+    if (due.click && o.click.has_value()) {              // --click-after, T-0201
+        hud.clickAt(o.click->what.x, o.click->what.y);
     }
-    if (due.petAction) hud.pressPetSlot(static_cast<std::size_t>(o.petAction->second - 1)); // Ctrl+N, T-0196
+    if (due.petAction) hud.pressPetSlot(static_cast<std::size_t>(o.petAction->what - 1)); // Ctrl+N, T-0196
     // The chat box without a keyboard (T-0124): the same lines the box would send, once.
     if (due.speak) {
         if (o.setAction) {
@@ -170,16 +170,9 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
             .forward = o.autorun && automate, .jump = o.autojump && automate, .sink = o.autosink && automate};
         for (const auto& e : o.keyScript) { // --keys: the events up to now, in order
             if (e.time > f.t) break;
-            bool* key = e.key == "forward"       ? &held.forward
-                        : e.key == "backward"    ? &held.backward
-                        : e.key == "turnleft"    ? &held.turnLeft
-                        : e.key == "turnright"   ? &held.turnRight
-                        : e.key == "strafeleft"  ? &held.strafeLeft
-                        : e.key == "straferight" ? &held.strafeRight
-                        : e.key == "jump"        ? &held.jump
-                        : e.key == "sink"        ? &held.sink
-                                                 : &held.walk;
-            *key = e.down;
+            if (bool* key = held.named(e.key)) {
+                *key = e.down;
+            }
         }
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.

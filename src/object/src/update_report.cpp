@@ -96,7 +96,7 @@ std::string valueOf(const ReportField& field, const Object& object) {
         return std::format("{:#x}{}", flags, (flags & kCorpseBones) != 0 ? " bones" : "");
     }
     }
-    return std::format("{}", object.u32(field.index));
+    return std::format("{}", object.u32(field.index)); // gcc's -Wreturn-type: the enum may hold another value
 }
 
 // The `create` line: guid, type, where it is (when the block says), then every watched field.

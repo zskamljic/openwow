@@ -2,7 +2,30 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
+#include <utility>
+
 namespace ow::app {
+
+bool* HeldKeys::named(std::string_view name) {
+    static constexpr std::array<std::pair<std::string_view, bool HeldKeys::*>, 9> kKeys{{
+        {"forward", &HeldKeys::forward},
+        {"backward", &HeldKeys::backward},
+        {"turnleft", &HeldKeys::turnLeft},
+        {"turnright", &HeldKeys::turnRight},
+        {"strafeleft", &HeldKeys::strafeLeft},
+        {"straferight", &HeldKeys::strafeRight},
+        {"jump", &HeldKeys::jump},
+        {"sink", &HeldKeys::sink},
+        {"walk", &HeldKeys::walk},
+    }};
+    for (const auto& [key, member] : kKeys) {
+        if (key == name) {
+            return &(this->*member);
+        }
+    }
+    return nullptr;
+}
 
 world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel) {
     const bool* keys = SDL_GetKeyboardState(nullptr);

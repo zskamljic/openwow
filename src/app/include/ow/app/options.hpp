@@ -29,6 +29,12 @@ struct KeyEvent {
 };
 std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_view text);
 
+// Something an unattended run does once, `after` seconds in the world (--cast-spell-after, --click-after, ...).
+template <class T> struct Timed {
+    float after = 0.0f;
+    T what{};
+};
+
 // Everything the command line can set. parseOptions fills one in; nothing else touches argv.
 struct Options {
     gx::RendererOptions renderer;
@@ -74,12 +80,12 @@ struct Options {
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
     std::optional<float> castEvery;                      // --cast-every S: press an action key every S seconds (T-0126)
     int castSlot = 1;                                    // --cast-slot N: which one (1..12, the key "1" by default)
-    std::optional<std::pair<float, std::uint32_t>> castSpell; // --cast-spell-after S ID: cast spell ID once, as a
-                                                              // click in the spellbook would (T-0196)
-    std::optional<std::pair<float, int>> petAction;           // --pet-action-after S N: press pet slot N (1..10) once
+    // --cast-spell-after S ID: cast spell ID once, as a click in the spellbook would (T-0196).
+    std::optional<Timed<std::uint32_t>> castSpell;
+    std::optional<Timed<int>> petAction; // --pet-action-after S N: press pet slot N (1..10) once
     // --click-after S X Y: a left click once, at (X, Y) as fractions of the window (0.5 0.6: below the
     // middle, on the ground ahead): the targeting cursor without a mouse (T-0201).
-    std::optional<std::pair<float, std::pair<float, float>>> click;
+    std::optional<Timed<glm::vec2>> click;
     std::optional<float> cameraPitch;    // --camera-pitch DEG: the player camera's pitch (negative looks down)
     std::optional<float> cameraDistance; // --camera-distance N: how far behind the head it wants to be
     std::optional<float> eyeHeight;      // --eye-height N: the camera's pivot above the feet (for comparisons)

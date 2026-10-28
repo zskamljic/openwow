@@ -178,14 +178,14 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.castSlot = std::clamp(args.asInt32(), 1, 12);
     else if (a == "--cast-spell-after") { // cast a spell once that is not on the bar (the spellbook, unattended)
         const float at = args.asFloat();
-        o.castSpell = std::pair{at, static_cast<std::uint32_t>(args.asUInt())};
+        o.castSpell = Timed<std::uint32_t>{.after = at, .what = static_cast<std::uint32_t>(args.asUInt())};
     } else if (a == "--click-after") { // a left click once at fractions of the window (unattended)
         const float at = args.asFloat();
         const float x = args.asFloat();
-        o.click = std::pair{at, std::pair{x, args.asFloat()}};
+        o.click = Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())};
     } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
         const float at = args.asFloat();
-        o.petAction = std::pair{at, std::clamp(args.asInt32(), 1, 10)};
+        o.petAction = Timed<int>{.after = at, .what = std::clamp(args.asInt32(), 1, 10)};
     } else if (a == "--sit-after") // sit down after S seconds (the X key, unattended)
         o.sitAfter = args.asFloat();
     else if (a == "--release-after") // release the spirit after S seconds (the R key, unattended)

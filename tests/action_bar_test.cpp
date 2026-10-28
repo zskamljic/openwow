@@ -23,6 +23,10 @@ TEST_CASE("action bar: a button's slot is its page's, or the bonus bar's on page
     CHECK(actionSlot(2, 1, 0) == 12);
     // The possess bar is bonus bar 5: slots 120..131.
     CHECK(actionSlot(1, kPossessBar, 0) == 120);
+    // Offset 6 is the last page of the 144 slots; past it the main bar shows (T-0229).
+    CHECK(actionSlot(1, 6, 11) == 143);
+    CHECK(actionSlot(1, 7, 0) == 0);
+    CHECK(actionSlot(1, 255, 11) == 11);
     // A page out of range is page 1 (the client refuses such a page in ChangeActionBarPage).
     CHECK(actionSlot(0, 0, 3) == 3);
     CHECK(actionSlot(7, 0, 3) == 3);
