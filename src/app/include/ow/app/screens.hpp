@@ -10,9 +10,8 @@
 // of their own so the screen keeps drawing; a future hands the result back to the main thread. A
 // step owns everything it touches, so quitting or stepping back never waits for one (T-0139).
 
-#include "preview.hpp"
-
 #include "ow/app/options.hpp"
+#include "ow/app/preview.hpp"
 #include "ow/client/logon.hpp"
 #include "ow/client/session.hpp"
 #include "ow/gx/renderer.hpp"

@@ -18,15 +18,14 @@
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 // All options: options.cpp (usage()).
 
-#include "glue_screen.hpp"
-#include "hud.hpp"
-#include "input.hpp"
-#include "online.hpp"
-#include "scene.hpp"
-#include "screens.hpp"
-
 #include "ow/app/frame_clock.hpp"
+#include "ow/app/glue_screen.hpp"
+#include "ow/app/hud.hpp"
+#include "ow/app/input.hpp"
+#include "ow/app/online.hpp"
 #include "ow/app/options.hpp"
+#include "ow/app/scene.hpp"
+#include "ow/app/screens.hpp"
 #include "ow/app/scripted_run.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"

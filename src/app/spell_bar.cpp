@@ -1,7 +1,6 @@
-#include "spell_bar.hpp"
+#include "ow/app/spell_bar.hpp"
 
-#include "icons.hpp"
-
+#include "ow/app/icons.hpp"
 #include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
 #include "ow/client/session.hpp"

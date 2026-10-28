@@ -1,5 +1,4 @@
-#include "scene.hpp"
-
+#include "ow/app/scene.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/world/character.hpp"

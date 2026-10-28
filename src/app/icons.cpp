@@ -1,5 +1,4 @@
-#include "icons.hpp"
-
+#include "ow/app/icons.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/gx/resources.hpp"

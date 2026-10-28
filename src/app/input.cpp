@@ -1,5 +1,4 @@
-#include "input.hpp"
-
+#include "ow/app/input.hpp"
 #include <SDL3/SDL.h>
 
 #include <array>

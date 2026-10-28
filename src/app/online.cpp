@@ -1,7 +1,5 @@
-#include "online.hpp"
-
-#include "scene.hpp"
-
+#include "ow/app/online.hpp"
+#include "ow/app/scene.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"

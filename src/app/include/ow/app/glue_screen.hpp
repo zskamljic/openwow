@@ -4,12 +4,11 @@
 // login screen this way instead of the interim front end (screens.hpp). Nothing reacts to input yet,
 // and the screen's background model (the Model frame AccountLogin) is not drawn.
 
+#include "ow/app/icons.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/interface.hpp"
-
-#include "icons.hpp"
 
 #include <expected>
 #include <memory>

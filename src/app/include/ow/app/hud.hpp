@@ -11,9 +11,8 @@
 // CombatText, nameplates; T-0113/T-0114) and is meant to be deleted with it - keep it small. The
 // targeting rules themselves (ow/app/targeting.hpp) are the client's and stay.
 
-#include "spell_bar.hpp"
-
 #include "ow/app/hud_text.hpp"
+#include "ow/app/spell_bar.hpp"
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/net/chat.hpp"  // net::ChatType

@@ -4,10 +4,9 @@
 // load, what our character looks like, and keeping a world unit for every unit and player the
 // object manager knows about.
 
-#include "ow/app/spell_visuals.hpp"
-
 #include "ow/app/look.hpp"
 #include "ow/app/online_helpers.hpp"
+#include "ow/app/spell_visuals.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/session.hpp"
 #include "ow/net/char_enum.hpp"

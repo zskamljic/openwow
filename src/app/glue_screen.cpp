@@ -1,6 +1,6 @@
 /// @file glue_screen.cpp
-#include "glue_screen.hpp"
 
+#include "ow/app/glue_screen.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"

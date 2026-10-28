@@ -1,7 +1,5 @@
-#include "preview.hpp"
-
-#include "online.hpp"
-
+#include "ow/app/preview.hpp"
+#include "ow/app/online.hpp"
 #include "ow/core/log.hpp"
 #include "ow/world/character.hpp"
 #include "ow/world/player.hpp"
