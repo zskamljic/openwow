@@ -1,3 +1,1 @@
 # tools/lint.py baseline: existing violations per rule and file (long-function: per function, its length in lines). May only shrink (see tools/lint.py).
-long-function	src/app/main.cpp:main	147
-long-function	src/world/src/character.cpp:CharacterLibrary::character	125

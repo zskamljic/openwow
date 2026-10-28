@@ -272,6 +272,54 @@ std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, float t, ow::
     }
 }
 
+// Mounts the client data; false (logged) when the run needs it and it is not there.
+bool mountClient(ow::vfs::FileSystem& fs, const ow::app::Options& o) {
+    const bool mounted = !o.clientDir.empty() && fs.mountClient(o.clientDir) > 0;
+    if ((o.login || !o.mapName.empty()) && !mounted) {
+        ow::log::error("--map and --login need the client data: pass --client or set OPENWOW_CLIENT_DIR");
+        return false;
+    }
+    if (o.frontEnd() && !mounted) {
+        ow::log::warn("no client data: the screens work, but entering the world will fail "
+                      "(pass --client or set OPENWOW_CLIENT_DIR)");
+    }
+    return true;
+}
+
+// What a create() made, or null with its error logged.
+template <class T> std::unique_ptr<T> createLogged(std::expected<std::unique_ptr<T>, std::string> created) {
+    if (!created) {
+        ow::log::error("{}", created.error());
+        return nullptr;
+    }
+    return std::move(*created);
+}
+
+// The front end handed us `session` in the world: its map and character, loaded. False (logged) when that fails.
+bool enterWorld(ow::app::Options& o, ow::client::Session& session, const ow::db::Database& db, ow::app::Scene& scene) {
+    if (auto applied = applyLogin(o, session, db); !applied) {
+        ow::log::error("{}", applied.error());
+        return false;
+    }
+    if (!loadMap(scene, o)) {
+        return false;
+    }
+    if (scene.player()) {
+        session.resetMover(ow::app::moverState(*scene.player()));
+    }
+    ow::log::info("front end: in the world as '{}' on map {}", session.character().name, o.mapName);
+    return true;
+}
+
+// --face DEG points the character that way once, the mouse's stand-in: with --autorun the run then walks in that
+// direction, which is how it reaches water it cannot steer into.
+void faceOnce(ow::app::Scene& scene, ow::app::ScriptedRun& script) {
+    if (const auto face = scene.player() ? script.faceOnce() : std::nullopt) {
+        ow::log::debug("--face {} deg (was {:.0f})", *face, glm::degrees(scene.player()->orientation()));
+        scene.player()->faceToward(glm::radians(*face));
+    }
+}
+
 // Holds the loop to the original's frame rate caps (maxFPS; maxFPSBk while the window has no keyboard focus,
 // is covered or is minimised) and, in the background, lets the renderer skip frames rather than wait for a
 // compositor that hands a hidden window an image about once a second (T-0254).
@@ -363,22 +411,12 @@ int main(int argc, char** argv) {
 
     ow::vfs::FileSystem fs;
     const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the scene
-    const bool mounted = !o.clientDir.empty() && fs.mountClient(o.clientDir) > 0;
-    if ((o.login || !o.mapName.empty()) && !mounted) {
-        ow::log::error("--map and --login need the client data: pass --client or set OPENWOW_CLIENT_DIR");
+    if (!mountClient(fs, o)) {
         return 1;
     }
-    if (o.frontEnd() && !mounted)
-        ow::log::warn("no client data: the screens work, but entering the world will fail "
-                      "(pass --client or set OPENWOW_CLIENT_DIR)");
-    std::unique_ptr<ow::client::Session> session;
-    if (o.login && !o.frontEnd()) {
-        auto online = goOnline(o, db);
-        if (!online) {
-            ow::log::error("{}", online.error());
-            return 1;
-        }
-        session = std::move(*online);
+    std::unique_ptr<ow::client::Session> session; // with --login, before the window: a bad password fails without one
+    if (o.login && !o.frontEnd() && !(session = createLogged(goOnline(o, db)))) {
+        return 1;
     }
 
     SdlSession sdl;
@@ -392,12 +430,11 @@ int main(int argc, char** argv) {
         ow::log::error("SDL_CreateWindow: {}", SDL_GetError());
         return 1;
     }
-    auto renderer = ow::gx::Renderer::create(window.get(), o.renderer);
+    const auto renderer = createLogged(ow::gx::Renderer::create(window.get(), o.renderer));
     if (!renderer) {
-        ow::log::error("{}", renderer.error());
         return 1;
     }
-    auto& gpu = **renderer;
+    auto& gpu = *renderer;
 
     // Declared after the renderer so it is destroyed first: its GPU resources need the device.
     ow::app::Scene scene(gpu, fs, db, o);
@@ -407,13 +444,9 @@ int main(int argc, char** argv) {
 
     // The glue front end (screens.hpp): login, realm and character select before the world.
     std::unique_ptr<ow::app::FrontEnd> ui;
-    if (o.frontEnd()) {
-        auto created = ow::app::FrontEnd::create(window.get(), gpu.device(), gpu.colorFormat(), fs, db, o);
-        if (!created) {
-            ow::log::error("{}", created.error());
-            return 1;
-        }
-        ui = std::move(*created);
+    if (o.frontEnd() &&
+        !(ui = createLogged(ow::app::FrontEnd::create(window.get(), gpu.device(), gpu.colorFormat(), fs, db, o)))) {
+        return 1;
     }
 
     std::unique_ptr<ow::app::GlueScreen> glue; // --glue, in place of the front end above
@@ -425,15 +458,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<ow::app::Hud> hud;
     float hudSince = 0.0f;          // when it came up: the scripted run counts from there
     ow::app::ScriptedRun script(o); // --tab-after, --attack-after, --cast-every, --say, ...
-    const auto startHud = [&](float now) -> bool {
-        auto created = ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db);
-        if (!created) {
-            ow::log::error("{}", created.error());
-            return false;
-        }
-        hud = std::move(*created);
+    const auto startHud = [&](float now) {
+        hud = createLogged(ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db));
         hudSince = now;
-        return true;
+        return hud != nullptr;
     };
     if (session && !startHud(0.0f)) return 1;
 
@@ -455,14 +483,9 @@ int main(int argc, char** argv) {
             if (ui->finished()) {
                 session = ui->takeSession();
                 ui.reset(); // text input off; the 2D layer's GPU resources are dropped with it
-                if (auto applied = applyLogin(o, *session, db); !applied) {
-                    ow::log::error("{}", applied.error());
+                if (!enterWorld(o, *session, db, scene) || !startHud(f.t)) {
                     return 1;
                 }
-                if (!loadMap(scene, o)) return 1;
-                if (scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
-                ow::log::info("front end: in the world as '{}' on map {}", session->character().name, o.mapName);
-                if (!startHud(f.t)) return 1;
             }
         }
 
@@ -480,13 +503,7 @@ int main(int argc, char** argv) {
         } else {
             if (hud && session) pressScripted(script.due(f.t - hudSince), o, *hud, *session);
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
-            // --face DEG points the character that way once, the mouse's stand-in: with --autorun the
-            // run then walks in that direction, which is how it reaches water it cannot steer into. It
-            // goes after stepWorld, because the login teleport puts the server's own facing there.
-            if (const auto face = scene.player() ? script.faceOnce() : std::nullopt) {
-                ow::log::debug("--face {} deg (was {:.0f})", *face, glm::degrees(scene.player()->orientation()));
-                scene.player()->faceToward(glm::radians(*face));
-            }
+            faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
             if (step) step = render(gpu, scene, o.camera, f.t, nullptr, {hud.get(), session.get(), &presenter});
         }
         if (!step) {

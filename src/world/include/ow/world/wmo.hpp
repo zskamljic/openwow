@@ -23,6 +23,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -84,6 +85,8 @@ public:
     std::size_t instanceCount() const { return m_instances.size(); }
 
 private:
+    template <class Renderer>
+    friend void collectIdleModels(Renderer& r, std::string_view what); // collect(); src/world/src/model_cache.hpp
     struct Model;
     struct Instance {
         const Model* model;

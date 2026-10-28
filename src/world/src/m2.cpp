@@ -1,5 +1,7 @@
 #include "ow/world/m2.hpp"
 
+#include "model_cache.hpp"
+
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/formats/m2.hpp"
@@ -526,14 +528,8 @@ void M2Renderer::removeUnit(UnitId id) {
 
 // The particle system forgets an instance 600 frames after its last update (kForgetAfterFrames), well
 // inside the grace period, so no particle state points at a model freed here.
-void M2Renderer::collect() {
-    const auto keys = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);
-    for (const auto& key : keys) {
-        m_models.erase(key); // no frame in flight draws it any more; its textures go idle
-        if (m_resident) m_resident->remove(key);
-    }
-    if (!keys.empty()) log::debug("m2: freed {} models, {} cached", keys.size(), m_models.size());
-}
+// A freed model's textures go idle with it.
+void M2Renderer::collect() { collectIdleModels(*this, "m2"); }
 
 UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,
                               std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader) {

@@ -75,6 +75,24 @@ void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
     }
 }
 
+// A worn item's ItemDisplayInfo row: its geoset groups, body textures, helmet geoset visibility and models.
+ItemDisplay itemDisplay(const db::RecordView& row) {
+    using db::schema::ItemDisplayInfo;
+    ItemDisplay item;
+    for (std::size_t i = 0; i < 3; ++i) {
+        item.geosetGroups[i] = row.getUInt32(ItemDisplayInfo::kGeosetGroup0 + i * 4);
+    }
+    for (std::size_t r = 0; r < 8; ++r) {
+        item.textures[r] = std::string(row.getString(ItemDisplayInfo::kTexture0 + r * 4));
+    }
+    for (std::size_t i = 0; i < 2; ++i) {
+        item.helmetVis[i] = row.getUInt32(ItemDisplayInfo::kHelmetGeosetVis0 + i * 4);
+        item.models[i] = std::string(row.getString(ItemDisplayInfo::kModelName0 + i * 4));
+        item.modelTextures[i] = std::string(row.getString(ItemDisplayInfo::kModelTexture0 + i * 4));
+    }
+    return item;
+}
+
 } // namespace
 
 GeosetSelection GeosetSelection::naked() {
@@ -196,18 +214,8 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         const auto component = componentSlot(static_cast<EquipmentSlot>(s));
         const auto row = equipment.displayIds[s] != 0 ? m_itemDisplay.find(equipment.displayIds[s]) : std::nullopt;
         if (!component || !row) continue;
-        ItemDisplay item;
-        for (std::size_t i = 0; i < 3; ++i)
-            item.geosetGroups[i] = row->getUInt32(ItemDisplayInfo::kGeosetGroup0 + i * 4);
-        for (std::size_t r = 0; r < 8; ++r)
-            item.textures[r] = std::string(row->getString(ItemDisplayInfo::kTexture0 + r * 4));
-        for (std::size_t i = 0; i < 2; ++i) {
-            item.helmetVis[i] = row->getUInt32(ItemDisplayInfo::kHelmetGeosetVis0 + i * 4);
-            item.models[i] = std::string(row->getString(ItemDisplayInfo::kModelName0 + i * 4));
-            item.modelTextures[i] = std::string(row->getString(ItemDisplayInfo::kModelTexture0 + i * 4));
-        }
         auto& stored = items[std::to_underlying(*component)];
-        stored = std::move(item);
+        stored = itemDisplay(*row);
         dressed[*component] = &*stored;
     }
     // Weapons hang on the hands (no component slot).

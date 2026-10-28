@@ -1,5 +1,7 @@
 #include "ow/world/wmo.hpp"
 
+#include "model_cache.hpp"
+
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/formats/m2.hpp"
@@ -184,14 +186,7 @@ void WmoRenderer::remove(std::uint32_t uniqueId) {
     m_placedIds.erase(uniqueId);
 }
 
-void WmoRenderer::collect() {
-    const auto keys = m_residency.collect(m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);
-    for (const auto& key : keys) {
-        m_models.erase(key); // no frame in flight draws it any more
-        if (m_resident) m_resident->remove(key);
-    }
-    if (!keys.empty()) log::debug("wmo: freed {} models, {} cached", keys.size(), m_models.size());
-}
+void WmoRenderer::collect() { collectIdleModels(*this, "wmo"); }
 
 WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
                                                gx::Uploader& uploader) {

@@ -26,6 +26,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -139,6 +140,8 @@ public:
     bool hasModel(const std::string& path) const;
 
 private:
+    template <class Renderer>
+    friend void collectIdleModels(Renderer& r, std::string_view what); // collect(); src/world/src/model_cache.hpp
     struct Model;
     struct Instance {
         Model* model;
