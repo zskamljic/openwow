@@ -579,12 +579,7 @@ void Hud::runMacro(client::Session& session, world::PlayerController* player, st
         return;
     }
     log::debug("hud: running macro {} \"{}\"", id, macro->name);
-    std::string_view body = macro->body;
-    while (!body.empty()) {
-        const auto eol = body.find('\n');
-        const auto text = body.substr(0, eol);
-        body = eol == std::string_view::npos ? std::string_view{} : body.substr(eol + 1);
-        const auto line = parseMacroLine(text);
+    forEachMacroLine(macro->body, [&](std::string_view text, const MacroLine& line) {
         using Kind = MacroLine::Kind;
         switch (line.kind) {
         case Kind::Skip: break;
@@ -599,7 +594,7 @@ void Hud::runMacro(client::Session& session, world::PlayerController* player, st
         case Kind::Chat: say(session, line.arg); break;
         case Kind::Unsupported: log::debug("hud: macro line \"{}\" is not run yet", text); break;
         }
-    }
+    });
 }
 
 // TargetUnit("name") for a name that is not a unit token: the nearest unit called that, without case; else the

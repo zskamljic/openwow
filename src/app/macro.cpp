@@ -53,6 +53,15 @@ MacroLine parseMacroLine(std::string_view line) {
     return out;
 }
 
+void forEachMacroLine(std::string_view body, const std::function<void(std::string_view text, const MacroLine&)>& run) {
+    while (!body.empty()) {
+        const auto eol = body.find('\n');
+        const auto text = body.substr(0, eol);
+        body = eol == std::string_view::npos ? std::string_view{} : body.substr(eol + 1);
+        run(text, parseMacroLine(text));
+    }
+}
+
 std::optional<std::uint32_t> spellByName(std::string_view text, std::span<const std::uint32_t> known,
                                          const Spellbook& book) {
     text = core::trim(text);

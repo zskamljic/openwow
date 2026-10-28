@@ -8,6 +8,7 @@
 #include "ow/app/spellbook.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -30,6 +31,10 @@ struct MacroLine {
     std::string arg;
 };
 MacroLine parseMacroLine(std::string_view line);
+
+// A macro's body as the client runs it: line by line, in order, each read with parseMacroLine and handed to `run`
+// with its text (Hud::runMacro acts on them; T-0228).
+void forEachMacroLine(std::string_view body, const std::function<void(std::string_view text, const MacroLine&)>& run);
 
 // The known spell "/cast" names: "Name" or "Name(Rank N)", by name without case. Without a rank the client casts the
 // highest rank known (CastSpellByName); nullopt when none of `known` has that name (and rank).

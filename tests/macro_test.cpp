@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace ow::net;
@@ -127,6 +128,43 @@ TEST_CASE("macros: what each line does") {
     CHECK(parseMacroLine("just words").kind == MacroLine::Kind::Chat);
     CHECK(parseMacroLine("/dance").kind == MacroLine::Kind::Unsupported);
 }
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("macros: a body runs line by line, in order, as Hud::runMacro takes it") {
+    using Kind = ow::app::MacroLine::Kind;
+    struct Ran {
+        std::string text;
+        Kind kind;
+        std::string arg;
+    };
+    std::vector<Ran> ran;
+    ow::app::forEachMacroLine("#showtooltip\n/target Hogger\n\n/cast Fireball\n/startattack\n/say go\n/dance\n",
+                              [&](std::string_view text, const ow::app::MacroLine& line) {
+                                  ran.push_back({.text = std::string(text), .kind = line.kind, .arg = line.arg});
+                              });
+    REQUIRE(ran.size() == 7); // the empty line too; nothing after the last newline
+    CHECK(ran[0].kind == Kind::Skip);
+    CHECK(ran[1].kind == Kind::Target);
+    CHECK(ran[1].arg == "Hogger"); // targets first, so the cast after it goes at Hogger
+    CHECK(ran[2].kind == Kind::Skip);
+    CHECK(ran[3].kind == Kind::Cast);
+    CHECK(ran[3].arg == "Fireball");
+    CHECK(ran[4].kind == Kind::StartAttack);
+    CHECK(ran[5].kind == Kind::Chat);
+    CHECK(ran[5].arg == "/say go"); // the chat box gets the line as it is
+    CHECK(ran[6].kind == Kind::Unsupported);
+    CHECK(ran[6].text == "/dance"); // the text, for the log line
+
+    std::size_t calls = 0;
+    ow::app::forEachMacroLine("/cleartarget", [&](std::string_view, const ow::app::MacroLine& line) {
+        ++calls;
+        CHECK(line.kind == Kind::ClearTarget); // a last line without a newline still runs
+    });
+    CHECK(calls == 1);
+    ow::app::forEachMacroLine("", [&](std::string_view, const ow::app::MacroLine&) { ++calls; });
+    CHECK(calls == 1);
+}
+// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("macros: /cast picks the highest rank known, or the one named" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
