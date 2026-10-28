@@ -1,6 +1,7 @@
 #include "ow/app/macro.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/net/chat.hpp"
 
 #include <charconv>
 #include <initializer_list>
@@ -24,14 +25,10 @@ MacroLine parseMacroLine(std::string_view line) {
     line = core::trim(line);
     MacroLine out;
     if (line.empty() || line.front() == '#') return out; // Skip
-    const auto space = line.find(' ');
-    const auto word = line.front() == '/' ? line.substr(0, space) : std::string_view{};
-    const auto rest = space == std::string_view::npos ? std::string_view{} : core::trim(line.substr(space + 1));
-    const auto is = [&](std::initializer_list<std::string_view> names) {
-        for (const auto name : names)
-            if (core::iequals(word, name)) return true;
-        return false;
-    };
+    const auto slash = net::splitSlash(line);
+    const auto word = slash.word;
+    const auto rest = core::trim(slash.rest);
+    const auto is = [&](std::initializer_list<std::string_view> names) { return slash.is(names); };
     const auto with = [&](MacroLine::Kind kind) {
         // A conditional ("[target=focus]", "[combat]") decides whether and on what the command runs: not read yet.
         out.kind = rest.starts_with('[') ? MacroLine::Kind::Unsupported : kind;
@@ -44,20 +41,13 @@ MacroLine parseMacroLine(std::string_view line) {
     if (is({"/startattack"})) return with(MacroLine::Kind::StartAttack);
     if (is({"/stopattack"})) return with(MacroLine::Kind::StopAttack);
     out.arg = std::string(line);
-    out.kind = word.empty() ||
-                       is({"/s", "/say", "/y", "/yell", "/sh", "/shout", "/w", "/whisper", "/t", "/tell", "/send",
-                           "/join", "/channel", "/chan", "/leave", "/chatleave"}) ||
-                       (word.size() == 2 && word[1] >= '1' && word[1] <= '9')
-                   ? MacroLine::Kind::Chat
-                   : MacroLine::Kind::Unsupported;
+    out.kind = word.empty() || net::isChatCommand(word) ? MacroLine::Kind::Chat : MacroLine::Kind::Unsupported;
     return out;
 }
 
 void forEachMacroLine(std::string_view body, const std::function<void(std::string_view text, const MacroLine&)>& run) {
     while (!body.empty()) {
-        const auto eol = body.find('\n');
-        const auto text = body.substr(0, eol);
-        body = eol == std::string_view::npos ? std::string_view{} : body.substr(eol + 1);
+        const auto text = core::nextLine(body);
         run(text, parseMacroLine(text));
     }
 }

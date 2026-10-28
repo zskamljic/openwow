@@ -90,3 +90,15 @@ TEST_CASE("strings: case-insensitive map keys") {
     CHECK(m.size() == 1);
     CHECK(m["AZEROTH.ADT"] == 1);
 }
+
+TEST_CASE("strings: nextLine walks LF and CRLF text alike, with no empty line after a final newline") {
+    std::string_view text = "SET a \"1\"\r\n\nlast";
+    CHECK(ow::core::nextLine(text) == "SET a \"1\"");
+    CHECK(ow::core::nextLine(text).empty()); // a blank line in the middle is one
+    CHECK(ow::core::nextLine(text) == "last");
+    CHECK(text.empty());
+
+    std::string_view endsInNewline = "one\n";
+    CHECK(ow::core::nextLine(endsInNewline) == "one");
+    CHECK(endsInNewline.empty());
+}

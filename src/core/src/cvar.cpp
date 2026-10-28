@@ -1,5 +1,7 @@
 #include "ow/core/cvar.hpp"
 
+#include "ow/core/strings.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -216,12 +218,8 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::
     // Split on CRLF (DAT_009f15f0) and also on bare LF: the original writes LF, but other tools
     // rewrite the file, and refusing those would make our loader needlessly stricter.
     std::size_t applied = 0;
-    std::size_t pos = 0;
-    while (pos < text.size()) {
-        std::size_t eol = text.find('\n', pos);
-        std::string_view line{text.data() + pos, (eol == std::string::npos ? text.size() : eol) - pos};
-        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        pos = (eol == std::string::npos) ? text.size() : eol + 1;
+    for (std::string_view rest = text; !rest.empty();) {
+        const auto line = nextLine(rest);
         if (line.empty()) continue;
 
         auto parsed = parseLine(line);

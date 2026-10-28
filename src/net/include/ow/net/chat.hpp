@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -161,6 +162,18 @@ struct ChatCommand {
 };
 // nullopt for an empty line (nothing to send); `line` may start with a space, as the client's does.
 [[nodiscard]] std::optional<ChatCommand> parseChatCommand(std::string_view line);
+
+// A typed line split the way the chat box splits it: the command word ("/y" ... up to the first space; empty for a
+// line that does not start with '/') and the rest after that space. Also what a macro's lines are read with.
+struct SlashLine {
+    std::string_view word, rest;
+    // The word is one of `names`, compared whole and without case (ChatFrame.lua's SLASH_YELL1 "/y", SLASH_YELL2 ...).
+    [[nodiscard]] bool is(std::initializer_list<std::string_view> names) const noexcept;
+};
+[[nodiscard]] SlashLine splitSlash(std::string_view line) noexcept;
+// Whether `word` is one of the chat box's own commands parseChatCommand reads: say, yell, whisper, a channel number,
+// join and leave.
+[[nodiscard]] bool isChatCommand(std::string_view word) noexcept;
 
 // The channels of ChatChannels.dbc (3.3.5a), by name and by the id the server looks them up with.
 // `owtool dbc dump ChatChannels --csv` is where the ids come from; the client keeps its own copy in

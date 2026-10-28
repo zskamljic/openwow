@@ -2,6 +2,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
@@ -56,12 +57,8 @@ char unescape(std::string_view line, std::size_t& i) {
 
 std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view lua) {
     std::unordered_map<std::string, std::string> out;
-    std::size_t pos = 0;
-    while (pos < lua.size()) {
-        auto end = lua.find('\n', pos);
-        if (end == std::string_view::npos) end = lua.size();
-        const auto line = lua.substr(pos, end - pos);
-        pos = end + 1;
+    while (!lua.empty()) {
+        const auto line = core::nextLine(lua);
         const auto eq = line.find(" = \"");
         if (eq == std::string_view::npos || eq == 0) continue;
         const auto key = line.substr(0, eq);

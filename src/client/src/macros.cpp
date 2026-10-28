@@ -31,10 +31,7 @@ std::vector<Macro> parseMacros(std::string_view text) {
     std::optional<Macro> current;
     bool skipping = false; // inside a malformed macro, up to its END
     while (!text.empty()) {
-        const auto eol = text.find('\n');
-        auto line = text.substr(0, eol);
-        text = eol == std::string_view::npos ? std::string_view{} : text.substr(eol + 1);
-        if (line.ends_with('\r')) line.remove_suffix(1);
+        const auto line = core::nextLine(text);
         if (line == "END") {
             if (current) out.push_back(std::move(*current));
             current.reset();

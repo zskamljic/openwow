@@ -360,6 +360,37 @@ std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std
 // friends). A code is '|' plus one character, and '|c' is the only one with eight hex digits after
 // it. A hyperlink is "|H<url>|h<text>|h": the url is dropped and the text kept, the way the client
 // shows it, and "|T<text>|t<url>" (the server's item links) the other way round.
+namespace {
+
+// The chat box's command words (ChatFrame.lua's SLASH_SAY1.., SLASH_YELL1.., ...).
+constexpr std::initializer_list<std::string_view> kSay{"/s", "/say"};
+constexpr std::initializer_list<std::string_view> kYell{"/y", "/yell", "/sh", "/shout"};
+constexpr std::initializer_list<std::string_view> kWhisper{"/w", "/whisper", "/t", "/tell", "/send"};
+constexpr std::initializer_list<std::string_view> kJoin{"/join", "/channel", "/chan"};
+constexpr std::initializer_list<std::string_view> kLeave{"/leave", "/chatleave"};
+
+// "/1".."/9": a message to the channel joined in that place.
+bool isChannelNumber(std::string_view word) { return word.size() == 2 && word[1] >= '1' && word[1] <= '9'; }
+
+} // namespace
+
+SlashLine splitSlash(std::string_view line) noexcept {
+    const auto space = line.find(' ');
+    const auto word = line.starts_with('/') ? line.substr(0, space) : std::string_view{};
+    const auto rest = space == std::string_view::npos ? std::string_view{} : line.substr(space + 1);
+    return {word, rest};
+}
+
+bool SlashLine::is(std::initializer_list<std::string_view> names) const noexcept {
+    return std::ranges::any_of(names, [&](std::string_view name) { return core::iequals(word, name); });
+}
+
+bool isChatCommand(std::string_view word) noexcept {
+    const SlashLine line{word, {}};
+    return line.is(kSay) || line.is(kYell) || line.is(kWhisper) || line.is(kJoin) || line.is(kLeave) ||
+           isChannelNumber(word);
+}
+
 // What a typed line means. The client's own command table (its slash commands live in Lua) maps
 // "/y", "/w", "/1".."/4" and "/join" the same way; everything else is a say, so a server command
 // like ".tele" and an emote like "/dance" need nothing here.
@@ -368,36 +399,30 @@ std::optional<ChatCommand> parseChatCommand(std::string_view line) {
     if (line.empty()) return std::nullopt;
 
     ChatCommand out;
-    // The command word: "/y", "/yell", ... up to the first space, compared whole and without case (the client's
-    // SLASH_YELL1 "/y", SLASH_YELL2 "/yell", ... in ChatFrame.lua). A line without one is said.
-    const auto space = line.find(' ');
-    const auto word = line.front() == '/' ? line.substr(0, space) : std::string_view{};
-    const auto rest = space == std::string_view::npos ? std::string_view{} : line.substr(space + 1);
-    const auto is = [&](std::initializer_list<std::string_view> names) {
-        for (const auto name : names)
-            if (core::iequals(word, name)) return true;
-        return false;
-    };
-    if (is({"/y", "/yell", "/sh", "/shout"})) {
+    // A line without a command word is said.
+    const auto slash = splitSlash(line);
+    const auto [word, rest] = slash;
+    const auto is = [&](std::initializer_list<std::string_view> names) { return slash.is(names); };
+    if (is(kYell)) {
         out.kind = ChatCommand::Kind::Yell;
         out.text = std::string(rest);
-    } else if (is({"/w", "/whisper", "/t", "/tell", "/send"})) {
+    } else if (is(kWhisper)) {
         const auto nameEnd = rest.find(' ');
         if (nameEnd == std::string_view::npos || nameEnd == 0) return std::nullopt; // no name or no text
         out.kind = ChatCommand::Kind::Whisper;
         out.target = std::string(rest.substr(0, nameEnd));
         out.text = std::string(rest.substr(nameEnd + 1));
-    } else if (word.size() == 2 && word[1] >= '1' && word[1] <= '9') {
+    } else if (isChannelNumber(word)) {
         out.kind = ChatCommand::Kind::Channel;
         out.channelIndex = word[1] - '1';
         out.text = std::string(rest);
-    } else if (is({"/join", "/channel", "/chan"})) {
+    } else if (is(kJoin)) {
         out.kind = ChatCommand::Kind::Join;
         out.target = std::string(rest);
-    } else if (is({"/leave", "/chatleave"})) {
+    } else if (is(kLeave)) {
         out.kind = ChatCommand::Kind::Leave;
         out.target = std::string(rest);
-    } else if (is({"/s", "/say"})) {
+    } else if (is(kSay)) {
         out.kind = ChatCommand::Kind::Say;
         out.text = std::string(rest);
     } else if (!word.empty()) {

@@ -64,6 +64,17 @@ namespace ow::core {
     return s.substr(first, s.find_last_not_of(" \t") - first + 1);
 }
 
+// Takes the next line off the front of `text`: up to its '\n' (or the end), without a trailing '\r', so LF and CRLF
+// files read alike. Walk a text with `while (!text.empty()) { const auto line = nextLine(text); ... }`: a final
+// newline gives no empty line after it.
+[[nodiscard]] constexpr std::string_view nextLine(std::string_view& text) noexcept {
+    const auto eol = text.find('\n');
+    auto line = text.substr(0, eol);
+    text = eol == std::string_view::npos ? std::string_view{} : text.substr(eol + 1);
+    if (line.ends_with('\r')) line.remove_suffix(1);
+    return line;
+}
+
 // Whether `s` starts with `prefix`, ignoring ASCII case.
 [[nodiscard]] constexpr bool istartsWith(std::string_view s, std::string_view prefix) noexcept {
     return s.size() >= prefix.size() && iequals(s.substr(0, prefix.size()), prefix);

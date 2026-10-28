@@ -562,3 +562,21 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a whisper from another realm names its sender"
     CHECK(parsed->receiver == kPlayer);
     CHECK(parsed->text == "psst, over the realms");
 }
+
+TEST_CASE("net: a slash line's word and rest, and which words are the chat box's own (T-0230)") {
+    const auto yell = splitSlash("/Y hello there");
+    CHECK(yell.word == "/Y");
+    CHECK(yell.rest == "hello there");
+    CHECK(yell.is({"/y", "/yell"})); // without case
+    CHECK_FALSE(yell.is({"/yell"}));
+    const auto plain = splitSlash("just words");
+    CHECK(plain.word.empty());
+    CHECK(splitSlash("/dance").rest.empty());
+
+    for (const auto* word : {"/s", "/SAY", "/sh", "/whisper", "/send", "/1", "/9", "/chan", "/chatleave"}) {
+        CHECK_MESSAGE(isChatCommand(word), word);
+    }
+    for (const auto* word : {"/0", "/dance", "/cast", "/12", ""}) {
+        CHECK_FALSE_MESSAGE(isChatCommand(word), word);
+    }
+}
