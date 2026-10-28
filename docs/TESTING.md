@@ -112,6 +112,12 @@ build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quit
                                                               # lists every directory
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm
                                                               # automation: save frame 120 and exit
+                                                              # --frames (and --screenshot) imply --no-input
+                                                              # (T-0272): the window takes no focus and ignores
+                                                              # the keyboard and mouse, so typing elsewhere does
+                                                              # not steer the run; --input turns that off. Being
+                                                              # in the background it runs at maxFPSBk (30) with
+                                                              # vsync
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 --frames 120 --screenshot a.ppm
                                                               # --frame-ms N: a synthetic clock (N ms per
                                                               # frame). Two runs write identical files: the

@@ -22,9 +22,10 @@ struct HeldKeys {
     // The key a --keys name stands for (parseKeyScript accepts only these); nullptr for another name.
     bool* named(std::string_view name);
 };
-world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel);
+// `live` false (--no-input): only `held` counts, the keyboard and mouse are not read.
+world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live = true);
 
 // The free camera: WASD/QE fly, right mouse looks, Shift is fast.
-void updateFreeCamera(world::Camera& camera, float dt, SDL_Window* window);
+void updateFreeCamera(world::Camera& camera, float dt, SDL_Window* window, bool live = true);
 
 } // namespace ow::app

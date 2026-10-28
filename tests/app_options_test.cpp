@@ -124,3 +124,21 @@ TEST_CASE("options: the one-off scripted actions keep their time and their argum
     CHECK(click.what.x == doctest::Approx(0.5f));
     CHECK(click.what.y == doctest::Approx(0.6f));
 }
+
+TEST_CASE("options: a --frames run ignores the keyboard and mouse unless --input says otherwise (T-0272)") {
+    const auto plain = parse({});
+    REQUIRE(plain);
+    CHECK(plain->noInput == false);
+    const auto counted = parse({"--frames", "60"});
+    REQUIRE(counted);
+    CHECK(counted->noInput == true);
+    const auto shot = parse({"--screenshot", "a.ppm"}); // --frames 60 implied
+    REQUIRE(shot);
+    CHECK(shot->noInput == true);
+    const auto asked = parse({"--frames", "60", "--input"});
+    REQUIRE(asked);
+    CHECK(asked->noInput == false);
+    const auto told = parse({"--no-input"});
+    REQUIRE(told);
+    CHECK(told->noInput == true);
+}

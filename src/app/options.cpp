@@ -19,6 +19,7 @@ int usage() {
     std::println(
         stderr,
         "usage: openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N] "
+        "[--no-input|--input] "
         "[--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
@@ -62,6 +63,12 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
     // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
     else if (a == "--max-fps-bk") // in the background (no keyboard focus, covered or minimised)
         o.maxFpsBk = static_cast<unsigned>(args.asUInt());
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
+    else if (a == "--no-input")
+        o.noInput = true;
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
+    else if (a == "--input")
+        o.noInput = false;
     else if (a == "--frames")
         o.maxFrames = args.asUInt();
     else if (a == "--frame-ms") // a synthetic clock: exactly N ms per frame, for reproducible captures
@@ -286,6 +293,9 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     if (args.failed()) return std::unexpected(args.what());
     if (o.uiStep < 0 || o.uiStep > 3) return std::unexpected("--ui-step must be 0..3 (login, realm, character)");
     if (!o.screenshot.empty() && !o.maxFrames) o.maxFrames = 60;
+    if (!o.noInput) {
+        o.noInput = o.maxFrames.has_value();
+    }
     if (!o.maxFps) {
         o.maxFps = o.renderer.vsync ? FrameLimiter::kMaxFps : 0;
     }

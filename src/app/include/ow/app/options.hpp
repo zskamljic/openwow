@@ -43,6 +43,10 @@ struct Options {
     // nothing. Always set once parseOptions returns: 200 and 30 by default, none with --novsync, which is
     // the as-fast-as-it-goes mode unattended runs and --stats use.
     std::optional<unsigned> maxFps, maxFpsBk;
+    // --no-input: the window takes no focus and ignores the keyboard and mouse, so a test run is not steered by
+    // whatever the user types meanwhile (T-0272). Implied by --frames; --input turns it back off. Always set once
+    // parseOptions returns.
+    std::optional<bool> noInput;
     std::uint64_t shotEvery = 0; // --shot-every N: also a numbered screenshot every N frames (<screenshot>-NNNNN.ppm)
     float frameMs = 0.0f;        // --frame-ms N: advance the frame clock by exactly N ms each frame
                                  // instead of the wall clock, so captures are reproducible

@@ -134,7 +134,8 @@ void logFrameTimes(std::vector<float> ms) {
 // Window events; false once the user asked to quit (window closed, or Escape outside the front
 // end with nothing targeted). While the front end is up it owns the keyboard and mouse: Escape
 // means "one screen back". In the world the HUD takes clicks, Tab and the first Escape.
-bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud) {
+// `input` false (--no-input, T-0272): the keyboard and mouse are ignored; closing the window still quits.
+bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud, bool input) {
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -143,6 +144,8 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::
             running = false;
         } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
+        } else if (!input) {
+            continue;
         } else if (ui != nullptr) {
             if (!ui->handle(e)) running = false;
         } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
@@ -181,8 +184,9 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         }
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
-        const auto input =
-            (hud && hud->chatOpen()) ? ow::world::PlayerInput{} : ow::app::playerInput(window, held, wheel);
+        const auto input = (hud && hud->chatOpen())
+                               ? ow::world::PlayerInput{}
+                               : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false));
         int width = 0;
         int height = 0;
         SDL_GetWindowSizeInPixels(window, &width, &height);
@@ -192,7 +196,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         if (session) ow::app::publishPlayer(*session, scene, presenter);
         if (session && hud) hud->update(*session, scene.player(), *scene.world(), presenter, camera);
     } else if (scene.world()) {
-        ow::app::updateFreeCamera(camera, f.dt, window);
+        ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
         scene.updatePreview(camera.position);
     }
@@ -435,7 +439,9 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::unique_ptr<SDL_Window, WindowDeleter> window(
-        SDL_CreateWindow("openwow", o.width, o.height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE));
+        SDL_CreateWindow("openwow", o.width, o.height,
+                         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
+                             (o.noInput.value_or(false) ? SDL_WINDOW_NOT_FOCUSABLE : SDL_WindowFlags{0})));
     if (!window) {
         ow::log::error("SDL_CreateWindow: {}", SDL_GetError());
         return 1;
@@ -483,7 +489,7 @@ int main(int argc, char** argv) {
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
-    while (pumpEvents(gpu, wheel, ui.get(), hud.get())) {
+    while (pumpEvents(gpu, wheel, ui.get(), hud.get(), !o.noInput.value_or(false))) {
         const auto now = std::chrono::steady_clock::now();
         const ow::app::Frame f = frameClock.next(now);
 

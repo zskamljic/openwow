@@ -26,8 +26,9 @@ bool* HeldKeys::named(std::string_view name) {
     return nullptr;
 }
 
-world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel) {
-    const bool* keys = SDL_GetKeyboardState(nullptr);
+world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live) {
+    static constexpr std::array<bool, SDL_SCANCODE_COUNT> kNoKeys{};
+    const bool* keys = live ? SDL_GetKeyboardState(nullptr) : kNoKeys.data();
     world::PlayerInput in;
     in.forward = keys[SDL_SCANCODE_W] || held.forward;
     in.backward = keys[SDL_SCANCODE_S] || held.backward;
@@ -42,7 +43,7 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel) {
               held.sink;
     in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE] || held.walk;
     float mx = 0, my = 0;
-    const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
+    const auto buttons = live ? SDL_GetRelativeMouseState(&mx, &my) : SDL_MouseButtonFlags{0};
     const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
     SDL_SetWindowRelativeMouseMode(window, dragging);
     in.steer = (buttons & SDL_BUTTON_RMASK) != 0;
@@ -55,7 +56,10 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel) {
     return in;
 }
 
-void updateFreeCamera(world::Camera& cam, float dt, SDL_Window* window) {
+void updateFreeCamera(world::Camera& cam, float dt, SDL_Window* window, bool live) {
+    if (!live) {
+        return; // --no-input: the camera stays where the command line put it (--fly still moves it)
+    }
     const bool* keys = SDL_GetKeyboardState(nullptr);
     float speed = keys[SDL_SCANCODE_LSHIFT] ? 120.0f : 25.0f;
     const glm::vec3 fwd = cam.forward(), right = cam.right();
