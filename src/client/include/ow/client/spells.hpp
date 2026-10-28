@@ -129,6 +129,8 @@ public:
     std::vector<SpellEvent> takeEvents() { return std::exchange(m_events, {}); }
 
 private:
+    // Our own cast's rune list, if it has one: the runes it spent (the cast packets' cast_flag::RuneList).
+    void spendRunes(const net::SpellCast& cast, std::uint32_t now);
     std::uint64_t m_self = 0;
     SpellModifiers m_modifiers;
     RuneState m_runes;
