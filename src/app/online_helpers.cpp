@@ -3,10 +3,13 @@
 
 #include "ow/app/online_helpers.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
+#include <charconv>
 #include <cmath>
+#include <format>
 #include <numbers>
 
 namespace ow::app {
@@ -17,6 +20,29 @@ std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t ma
     const auto row = maps->get().find(mapId);
     if (!row) return std::nullopt;
     return std::string(row->getString(db::schema::Map::kDirectory));
+}
+
+std::expected<std::string, std::string> resolveMap(const db::Database& db, std::string_view value) {
+    using db::schema::Map;
+    const auto maps = db.table<Map>();
+    if (!maps) {
+        return std::string(value);
+    }
+    std::uint32_t id = 0;
+    const auto* const end = value.data() + value.size();
+    const auto [ptr, ec] = std::from_chars(value.data(), end, id);
+    const bool isId = !value.empty() && ec == std::errc{} && ptr == end;
+    std::string known;
+    for (const auto row : maps->get()) {
+        const auto directory = row.getString(Map::kDirectory);
+        if ((isId && row.getUInt32(Map::kId) == id) || core::iequals(directory, value) ||
+            core::iequals(row.getLocString(Map::kMapName), value)) {
+            return std::string(directory);
+        }
+        known += known.empty() ? "" : ", ";
+        known += directory;
+    }
+    return std::unexpected(std::format("--map {}: no such map in Map.dbc (an id, a name or one of: {})", value, known));
 }
 
 world::CharacterAppearance appearanceOf(const net::CharacterInfo& c) {

@@ -116,3 +116,28 @@ TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map
     if (const auto m = ow::app::mapDirectory(db, 0)) CHECK_FALSE(m->empty());
     CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());
 }
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T-0145)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    const auto sameMap = [&](std::string_view value, std::string_view directory) {
+        const auto resolved = ow::app::resolveMap(db, value);
+        CHECK_MESSAGE(resolved.value_or("") == directory, value);
+    };
+    sameMap("Azeroth", "Azeroth");
+    sameMap("azeroth", "Azeroth");
+    sameMap("0", "Azeroth");
+    sameMap("Eastern Kingdoms", "Azeroth");
+    sameMap("1", "Kalimdor");
+    sameMap("530", "Expansion01");
+    sameMap("outland", "Expansion01");
+    sameMap("571", "Northrend");
+    const auto unknown = ow::app::resolveMap(db, "EasternKingdoms");
+    REQUIRE_FALSE(unknown.has_value());
+    CHECK(unknown.error().find("Kalimdor") != std::string::npos); // the list of directories
+    CHECK_FALSE(ow::app::resolveMap(db, "99999").has_value());
+    CHECK_FALSE(ow::app::resolveMap(db, "").has_value());
+}

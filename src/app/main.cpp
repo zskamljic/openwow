@@ -272,12 +272,21 @@ std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, float t, ow::
     }
 }
 
-// Mounts the client data; false (logged) when the run needs it and it is not there.
-bool mountClient(ow::vfs::FileSystem& fs, const ow::app::Options& o) {
+// Mounts the client data and turns --map into its directory (resolveMap); false (logged) when the run needs the data
+// and it is not there, or the map is unknown.
+bool mountClient(ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::Options& o) {
     const bool mounted = !o.clientDir.empty() && fs.mountClient(o.clientDir) > 0;
     if ((o.login || !o.mapName.empty()) && !mounted) {
         ow::log::error("--map and --login need the client data: pass --client or set OPENWOW_CLIENT_DIR");
         return false;
+    }
+    if (!o.mapName.empty()) {
+        auto directory = ow::app::resolveMap(db, o.mapName);
+        if (!directory) {
+            ow::log::error("{}", directory.error());
+            return false;
+        }
+        o.mapName = std::move(*directory);
     }
     if (o.frontEnd() && !mounted) {
         ow::log::warn("no client data: the screens work, but entering the world will fail "
@@ -411,7 +420,7 @@ int main(int argc, char** argv) {
 
     ow::vfs::FileSystem fs;
     const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the scene
-    if (!mountClient(fs, o)) {
+    if (!mountClient(fs, db, o)) {
         return 1;
     }
     std::unique_ptr<ow::client::Session> session; // with --login, before the window: a bad password fails without one

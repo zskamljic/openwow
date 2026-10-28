@@ -105,6 +105,11 @@ build/debug/src/app/openwow -v --login openwow:openwow --char Owshield --tab-aft
                                                               # T-0122); -v logs the target and the server's copy
 build/debug/src/app/openwow --bootstrap                       # no client data: the gx test triangle
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quits
+                                                              # --map takes Map.dbc's directory (any case), its
+                                                              # id or its English name (T-0145): Azeroth = 0 =
+                                                              # "Eastern Kingdoms", Kalimdor = 1, Expansion01 =
+                                                              # 530 = Outland, Northrend = 571; an unknown one
+                                                              # lists every directory
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm
                                                               # automation: save frame 120 and exit
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 --frames 120 --screenshot a.ppm
