@@ -506,9 +506,9 @@ std::optional<glm::dvec3> World::rayHit(const glm::dvec3& origin, const glm::vec
 }
 
 bool World::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                               std::vector<CollisionTriangle>& out) const {
+                               std::vector<CollisionTriangle>& out, CollisionUse use) const {
     m_ground.collisionTriangles(origin, lo, hi, out);
-    m_wmos->collisionTriangles(origin, lo, hi, out);
+    m_wmos->collisionTriangles(origin, lo, hi, out, use);
     m_m2s->collisionTriangles(origin, lo, hi, out);
     return m_ground.hasTileAt(origin.x, origin.y);
 }

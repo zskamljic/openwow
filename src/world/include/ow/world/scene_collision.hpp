@@ -86,7 +86,8 @@ std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at,
 // World height of the highest floor of the placed WMO straight below `point`.
 std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
 void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,
-                        const glm::vec3& hi, std::vector<CollisionTriangle>& out);
+                        const glm::vec3& hi, std::vector<CollisionTriangle>& out,
+                        CollisionUse use = CollisionUse::Movement);
 
 struct M2Collision {
     std::vector<glm::vec3> triangles; // 3 vertices each, model space

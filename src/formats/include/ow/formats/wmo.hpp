@@ -147,6 +147,12 @@ struct WmoGroup {
         return (f & 0x08) != 0 || ((f & 0x20) != 0 && (f & 0x04) == 0);
     }
 
+    // Whether the camera's probes hit triangle `face`: all but those flagged 0x02 (orig: the face mask 0x82 from
+    // 0x007AE140 for Camera_Collide's flags, tested in 0x007C6C30; 0x80 is the walk's own visited bit).
+    [[nodiscard]] bool cameraCollides(std::size_t face) const {
+        return face >= faceFlags.size() || (faceFlags[face] & 0x02) == 0;
+    }
+
     // Height of the highest triangle straight below `point` (model space), searched through the BSP
     // tree, or nullopt if there is none. Used to find the group that contains a point.
     std::optional<float> floorBelow(const std::array<float, 3>& point) const;

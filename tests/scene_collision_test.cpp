@@ -265,3 +265,23 @@ TEST_CASE("scene collision: Ironforge's fogs, blended for a camera inside" * doc
     // Far outside the model: no WMO fog at all.
     CHECK_FALSE(wmoFog(w, identity, {0.0, 0.0, 5000.0}).has_value());
 }
+
+TEST_CASE("scene collision: the camera hits a WMO's render and detail faces, not those flagged 0x02 (T-0235)") {
+    // One group, three triangles in the box: a render-only detail face (MOPY 0x24), a face flagged "no camera
+    // collision" (0x02 | 0x08) and an ordinary collision face (0x08).
+    ow::formats::WmoGroup g;
+    g.bounds = {-10.0f, -10.0f, -10.0f, 10.0f, 10.0f, 10.0f};
+    g.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    g.indices = {0, 1, 2, 0, 2, 1, 0, 1, 2};
+    g.faceFlags = {0x24, 0x0A, 0x08};
+    WmoCollision w;
+    w.groupSlot = {0};
+    w.addGroup(0, g);
+    const Placement at;
+    std::vector<CollisionTriangle> movement;
+    collisionTriangles(w, at, {0.0, 0.0, 0.0}, glm::vec3(-5.0f), glm::vec3(5.0f), movement);
+    std::vector<CollisionTriangle> camera;
+    collisionTriangles(w, at, {0.0, 0.0, 0.0}, glm::vec3(-5.0f), glm::vec3(5.0f), camera, CollisionUse::Camera);
+    CHECK(movement.size() == 2); // the two 0x08 faces
+    CHECK(camera.size() == 2);   // the detail face and the plain one; the 0x02 face is skipped
+}

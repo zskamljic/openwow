@@ -411,9 +411,10 @@ std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
 }
 
 void WmoRenderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                                     std::vector<CollisionTriangle>& out) const {
-    for (const auto& inst : m_instances)
-        world::collisionTriangles(inst.model->collision, inst.placement, origin, lo, hi, out);
+                                     std::vector<CollisionTriangle>& out, CollisionUse use) const {
+    for (const auto& inst : m_instances) {
+        world::collisionTriangles(inst.model->collision, inst.placement, origin, lo, hi, out, use);
+    }
 }
 
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {

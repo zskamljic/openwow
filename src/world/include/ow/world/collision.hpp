@@ -14,6 +14,14 @@
 
 namespace ow::world {
 
+// Who asks for the world's triangles. The camera's probes (Camera_Collide's World_Intersect flags 0x100171) take a WMO
+// group's faces unless MOPY flags them 0x02, the "no camera collision" bit: render-only and detail faces too, which
+// movement walks through (0x007AE140 builds the face mask 0x82 the BSP walk 0x007C6C30 excludes; T-0235).
+enum class CollisionUse : std::uint8_t {
+    Movement,
+    Camera,
+};
+
 // A one-sided triangle: a sweep only stops at it when moving against its normal, as the client's
 // sweep does (it skips planes whose normal faces along the motion). Positions are relative to the
 // origin of the query that produced them.

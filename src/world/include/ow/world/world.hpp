@@ -177,8 +177,9 @@ public:
                          std::vector<CollisionTriangle>& out) const {
         m_liquidGrid.triangles(origin, lo, hi, out);
     }
+    // `use`: the camera takes more of a WMO's faces than movement (CollisionUse, collision.hpp).
     bool collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                            std::vector<CollisionTriangle>& out) const;
+                            std::vector<CollisionTriangle>& out, CollisionUse use = CollisionUse::Movement) const;
     // The first collision surface (terrain, WMO, doodad) along a ray from `origin` in unit
     // `direction`, at most `maxDistance` away: what a click on the world lands on (the targeting
     // cursor, T-0201). Triangles are one-sided, so a ray from above meets the ground's top.

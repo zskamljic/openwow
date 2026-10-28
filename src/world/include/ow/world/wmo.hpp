@@ -90,7 +90,7 @@ public:
     std::optional<double> floorBelow(const glm::dvec3& point) const;
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
     void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                            std::vector<CollisionTriangle>& out) const;
+                            std::vector<CollisionTriangle>& out, CollisionUse use = CollisionUse::Movement) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
 

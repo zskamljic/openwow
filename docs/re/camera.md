@@ -27,6 +27,14 @@ Every probe is a **segment** test, `World_Intersect` (0x0077F310, thunk to 0x007
 fraction `t`, and flags `0x100171`, plus `0x20000` when the CVar `cameraWaterCollision` is on. That CVar
 defaults to **"1"** (0x00C249B4), so the camera stops at water surfaces by default.
 
+**What the camera hits in a WMO** (T-0235). Map objects go through 0x007A30D0: per group in reach, the group's
+faces through its BSP (0x007AF200 -> 0x007CB2F0 -> leaves 0x007C9A00 -> 0x007C6C30), then for flag 0x1 the
+group's doodads (0x007A2760). 0x007AE140 turns the query flags into a mask of MOPY flags to **skip**: 0xEE by
+default, 0xC6 with 0x10, less 0x24 with 0x20, less 0x02 without 0x40, less 0x40 without 0x4000 (0x80 and over: 0x2CA;
+0x1000000 adds 0x100). For the camera's 0x100171 that is **0x82**: every face but those flagged 0x02 ("no camera
+collision"); 0x80 is the walk's own visited bit. So the camera stops at render-only and detail faces that movement
+walks through. openwow: `CollisionUse::Camera` (collision.hpp), `WmoGroup::cameraCollides`.
+
 1. **Pivot height.** A ray goes up from `target + kCameraMinHeight` (5/6 yard, 0x00A1E324) for the rest of
    the height (at least `kCameraMargin`, 1/9 yard, 0x00A1E354). A hit shortens it to `t` times its length,
    and, when that changed the length, by another 1/9 yard (but not below 1/9). If the followed object is a
@@ -156,6 +164,7 @@ and openwow as Owtwo, with the camera at a pitch of 1.0448 down and a wanted dis
 |---|---|---|
 | on the Lakeshire bridge (z 71.6), 15 yards over the water | flags 0xD6: no water state | no water state |
 | swimming at the surface, feet 54.6335 | flag 0x100000; pivot 1.7512 above the feet, against water + 2/9 = 1.7502 | (not compared, see below) |
+| the abbey doorway (-8908.74, -155.5, 81.94), facing +y, pitch 1.0448 down, pivot 1.746 | camera (-8908.74, -156.36, **85.17**): stopped at 1.8266 | camera (-8908.740, -156.360, **85.167**) (T-0235; before, the full distance) |
 | (-9328.62, -2234.89), feet at 50, submerged | camera (-9331.238, -2235.165, **55.939**), flags 0x042100D6 | camera (-9331.237, -2235.165, **55.942**) |
 
 Submerged, the camera stops at the surface from below and then keeps 2/9 under it. Before the water line was
@@ -176,8 +185,6 @@ and the pitch turn (`PlayerController::updateCameraWater`); tests in `tests/play
 `tests/liquid_grid_test.cpp`. The swim lift we had before (1.1 yards, our own value) is gone.
 
 Not done yet:
-- the abbey doorway (-8908.74, -155.5, 81.94), facing +y: the original's camera stopped at 1.8266 on something
-  about 3.4 yards up that our collision does not have (T-0235);
 - the WMO liquids in the camera's water test (the map-object path 0x007A30D0 is not read), cameraDive
   (T-0237), and the pivot height the original uses while swimming (`[0x4A]` 1.5308, against 1.7463 standing; ours
   keeps `eyeHeight`);

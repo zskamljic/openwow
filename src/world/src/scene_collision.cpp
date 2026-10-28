@@ -269,7 +269,7 @@ std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, c
 }
 
 void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,
-                        const glm::vec3& hi, std::vector<CollisionTriangle>& out) {
+                        const glm::vec3& hi, std::vector<CollisionTriangle>& out, CollisionUse use) {
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
     if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) return;
     // The box in model space (WMO placements only rotate): bounds of its rotated corners.
@@ -288,7 +288,10 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
         if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) continue;
         c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {
             const std::size_t i = face * 3;
-            if (i + 2 >= c.indices.size() || !c.collides(face)) return;
+            const bool hit = use == CollisionUse::Camera ? c.cameraCollides(face) : c.collides(face);
+            if (i + 2 >= c.indices.size() || !hit) {
+                return;
+            }
             const auto world = [&](std::size_t k) {
                 const auto& p = c.positions[c.indices[i + k]];
                 return at.rotation * glm::vec3(p[0], p[1], p[2]) + shift;

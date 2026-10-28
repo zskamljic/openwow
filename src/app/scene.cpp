@@ -142,7 +142,12 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
     const float fovY = camera.fovY, farPlane = camera.farPlane;
     m_player->setCameraAspect(aspect);
-    camera = m_player->camera(collide);
+    // The camera's probes take more of a WMO than movement does (render-only and detail faces; T-0235).
+    const auto collideCamera = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                   std::vector<world::CollisionTriangle>& out) {
+        return m_world->collisionTriangles(origin, lo, hi, out, world::CollisionUse::Camera);
+    };
+    camera = m_player->camera(collideCamera);
     camera.fovY = fovY;
     camera.farPlane = farPlane;
     if (glm::distance(camera.position, m_loggedCamera) > 0.01) { // for comparing with the original's (T-0214)
