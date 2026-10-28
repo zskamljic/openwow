@@ -1044,7 +1044,8 @@ bool Session::requestStandState(std::uint8_t state) {
     if (self == nullptr) {
         return false;
     }
-    if (standStateRefusal(*self, m_moverState, state).has_value()) {
+    if (const auto refusal = standStateRefusal(*self, m_moverState, state)) {
+        log::debug("session: stand state {} refused: {}", state, refusal->reason);
         return false;
     }
     send(opcode::CMSG_STANDSTATECHANGE, net::buildStandStateChange(state));
