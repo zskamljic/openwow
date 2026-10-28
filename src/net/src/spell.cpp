@@ -418,8 +418,16 @@ std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std
         out.spells.push_back(r.getOr<std::uint32_t>(0));
         (void)r.getOr<std::uint16_t>(0);
     }
+    if (!r.ok()) {
+        return std::unexpected("truncated initial spells");
+    }
+    // AzerothCore counts cooldowns it then leaves out (those the client tracks itself, such as a Charge cast just
+    // before logging out: docs/re/server-quirks.md), so the block may end before the count does. The client reads
+    // on regardless: CDataStore::FetchRead fails each read past the end and leaves its value as it was, so the
+    // extra entries repeat the last whole one. We keep the whole entries and stop at the end of the data.
+    constexpr std::size_t kCooldownSize = 16;
     const auto cooldowns = r.getOr<std::uint16_t>(0);
-    for (std::uint16_t i = 0; i < cooldowns && r.ok(); ++i) {
+    for (std::uint16_t i = 0; i < cooldowns && r.ok() && r.remaining() >= kCooldownSize; ++i) {
         InitialSpells::Cooldown c;
         c.spellId = r.getOr<std::uint32_t>(0);
         c.itemId = r.getOr<std::uint16_t>(0);

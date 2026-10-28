@@ -189,6 +189,34 @@ TEST_CASE("initial spells and action buttons") {
     CHECK(c->state == 2);
 }
 
+TEST_CASE("initial spells: a cooldown count larger than the entries sent (AzerothCore, T-0204)") {
+    // Player::SendInitialSpells writes m_spellCooldowns.size() and then skips the cooldowns the client tracks
+    // itself: after a Charge and a quick re-login, a count of 2 with one entry.
+    ByteWriter w;
+    w.put(std::uint8_t{0}).put(std::uint16_t{1});
+    w.put(std::uint32_t{100}).put(std::uint16_t{0});
+    w.put(std::uint16_t{2});
+    w.put(std::uint32_t{100}).put(std::uint16_t{0}).put(std::uint16_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0});
+    auto s = parseInitialSpells(w.data());
+    REQUIRE(s);
+    CHECK(s->spells == std::vector<std::uint32_t>{100});
+    REQUIRE(s->cooldowns.size() == 1);
+    CHECK(s->cooldowns[0].spellId == 100);
+
+    // Every cooldown skipped: a count and nothing after it.
+    ByteWriter none;
+    none.put(std::uint8_t{0}).put(std::uint16_t{1}).put(std::uint32_t{100}).put(std::uint16_t{0}).put(std::uint16_t{1});
+    auto n = parseInitialSpells(none.data());
+    REQUIRE(n);
+    CHECK(n->spells.size() == 1);
+    CHECK(n->cooldowns.empty());
+
+    // A spell list that ends early is still an error.
+    ByteWriter cut;
+    cut.put(std::uint8_t{0}).put(std::uint16_t{2}).put(std::uint32_t{100}).put(std::uint16_t{0});
+    CHECK_FALSE(parseInitialSpells(cut.data()).has_value());
+}
+
 TEST_CASE("spell damage and periodic ticks") {
     ByteWriter w;
     writePackedGuid(w, kWolf);

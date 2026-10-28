@@ -75,6 +75,9 @@ global cooldown is applied.
 `0x12A` `SMSG_INITIAL_SPELLS` (`FUN_006DF050`): u8 (dropped), u16 n × {u32 spell, u16 (dropped)},
 u16 n × {u32 spell, u16 item, u16 category, u32 cooldown ms, u32 category cooldown ms}. The top bit
 of the category cooldown is a flag that the client splits off.
+AzerothCore may send fewer cooldown entries than the count says (it counts the ones the client tracks itself;
+docs/re/server-quirks.md). The client reads past the end regardless (failed reads leave the last entry's values), so
+openwow keeps the whole entries and ignores the shortfall (T-0204).
 
 `0x129` `SMSG_ACTION_BUTTONS` (`FUN_006D8750`): u8 state. Then, only for states 0 and 1, 144 × u32:
 the action id in the low 24 bits and the type in the top byte (0 spell, 0x40 macro, 0x80 item). State 2 clears
