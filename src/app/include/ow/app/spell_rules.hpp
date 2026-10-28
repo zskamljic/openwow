@@ -160,6 +160,20 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
 // What the player carries and wears, as the item checks see it (built from our own item objects).
 inline constexpr std::size_t kEquipmentAndBagSlots = 23; // 0..18 worn, 19..22 the bags (the client's slot loop bound)
 inline constexpr std::size_t kMainHandSlot = 15, kOffHandSlot = 16, kRangedSlot = 17;
+inline constexpr std::size_t kFirstBagSlot = 19;      // 19..22 hold the bags
+inline constexpr std::size_t kFirstBackpackSlot = 23; // the backpack's 16, as an ItemPlace's slot in bag 0xFF
+inline constexpr std::size_t kBackpackSlots = 16;     // PLAYER_FIELD_PACK_SLOT_1..16
+inline constexpr std::size_t kMaxBagSlots = 36;       // the most a bag holds (CONTAINER_FIELD_SLOT_1..36)
+inline constexpr std::uint8_t kPlayerBag = 0xFF;      // an ItemPlace's bag for the worn slots and the backpack
+
+// The item guid in inventory slot `slot` (PLAYER_FIELD_INV_SLOT_HEAD: 0..18 worn, 19..22 the bags); 0 for none.
+[[nodiscard]] std::uint64_t inventorySlotGuid(const object::Object& player, std::size_t slot);
+// Each carried item (not the worn ones) with where it is, in the client's walk order (0x007546F0 over the inventory
+// slots, into each bag as its slot comes): the bags in slots 19..22, then the backpack. Stops at the first item
+// `visit` returns true for and gives its place; nullopt when it never did.
+std::optional<net::ItemPlace>
+walkCarried(const object::ObjectManager& objects, const object::Object& player,
+            const std::function<bool(const net::ItemPlace& place, const object::Object& item)>& visit);
 struct CarriedItems {
     struct Worn {
         std::int32_t itemClass = 0;

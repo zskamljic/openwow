@@ -299,8 +299,7 @@ UnitState SpellBar::modifierCaster(const client::Session& session) const {
     // The worn weapons' delays and RangedModRange, as far as the item cache has them (a cast asks for what is worn:
     // carriedItems).
     const auto worn = [&](std::size_t slot) -> const net::ItemStats* {
-        const auto guid =
-            o != nullptr ? o->u64(static_cast<std::uint16_t>(net::uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)) : 0;
+        const auto guid = o != nullptr ? inventorySlotGuid(*o, slot) : 0;
         const auto* item = guid != 0 ? session.objects().find(guid) : nullptr;
         return item != nullptr ? session.cachedItemStats(item->u32(net::uf::OBJECT_FIELD_ENTRY)) : nullptr;
     };

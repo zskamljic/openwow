@@ -303,14 +303,10 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
             out.tools.push_back({.type = t->type, .mask = t->mask});
         }
     };
-    const auto carry = [&](std::uint64_t guid) {
-        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
-        if (item == nullptr) {
-            return;
-        }
-        const auto entry = item->u32(uf::OBJECT_FIELD_ENTRY);
+    const auto carry = [&](const object::Object& item) {
+        const auto entry = item.u32(uf::OBJECT_FIELD_ENTRY);
         const auto* s = statsOf(entry);
-        CarriedItems::Carried c{.entry = entry, .count = std::max(item->u32(uf::ITEM_FIELD_STACK_COUNT), 1u)};
+        CarriedItems::Carried c{.entry = entry, .count = std::max(item.u32(uf::ITEM_FIELD_STACK_COUNT), 1u)};
         if (const auto k = kind(entry, s)) {
             std::tie(c.itemClass, c.subClass) = *k;
         }
@@ -324,19 +320,10 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
         addTool(s);
         out.bags.push_back(c);
     };
-    constexpr std::size_t kBackpackSlots = 16;
-    constexpr std::size_t kFirstBagSlot = 19;
-    constexpr std::size_t kMaxBagSlots = 36; // a bag holds at most 36
-    for (std::size_t slot = 0; slot < kEquipmentAndBagSlots; ++slot) {
-        const auto* item = objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)));
+    for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
+        const auto guid = inventorySlotGuid(*me, slot);
+        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
         if (item == nullptr) {
-            continue;
-        }
-        if (slot >= kFirstBagSlot) { // a bag: what is in it counts as carried
-            const auto n = std::min<std::size_t>(item->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
-            for (std::size_t i = 0; i < n; ++i) {
-                carry(item->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i)));
-            }
             continue;
         }
         const auto entry = item->u32(uf::OBJECT_FIELD_ENTRY);
@@ -353,14 +340,51 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
             .ammoType = s != nullptr ? s->ammoType : 0,
         };
     }
-    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
-        carry(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i)));
-    }
+    (void)walkCarried(objects, *me, [&](const net::ItemPlace&, const object::Object& item) {
+        carry(item);
+        return false;
+    });
     for (std::size_t i = 0; i < out.noReagentCost.size(); ++i) {
         out.noReagentCost[i] = me->u32(static_cast<std::uint16_t>(uf::PLAYER_NO_REAGENT_COST_1 + i));
     }
     out.ammo = me->u32(uf::PLAYER_AMMO_ID);
     return out;
+}
+
+std::uint64_t inventorySlotGuid(const object::Object& player, std::size_t slot) {
+    return player.u64(static_cast<std::uint16_t>(net::uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot));
+}
+
+std::optional<net::ItemPlace>
+walkCarried(const object::ObjectManager& objects, const object::Object& player,
+            const std::function<bool(const net::ItemPlace& place, const object::Object& item)>& visit) {
+    namespace uf = net::uf;
+    const auto at = [&](std::uint8_t bag, std::size_t slot, std::uint64_t guid) -> std::optional<net::ItemPlace> {
+        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
+        const net::ItemPlace place{.bag = bag, .slot = static_cast<std::uint8_t>(slot), .guid = guid};
+        return item != nullptr && visit(place, *item) ? std::optional{place} : std::nullopt;
+    };
+    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentAndBagSlots; ++bagSlot) {
+        const auto bagGuid = inventorySlotGuid(player, bagSlot);
+        const auto* bag = bagGuid != 0 ? objects.find(bagGuid) : nullptr;
+        if (bag == nullptr) {
+            continue;
+        }
+        const auto n = std::min<std::size_t>(bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto guid = bag->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i));
+            if (auto found = at(static_cast<std::uint8_t>(bagSlot), i, guid)) {
+                return found;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
+        const auto guid = player.u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i));
+        if (auto found = at(kPlayerBag, kFirstBackpackSlot + i, guid)) {
+            return found;
+        }
+    }
+    return std::nullopt;
 }
 
 std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry,
@@ -370,57 +394,18 @@ std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std
     if (me == nullptr || entry == 0) {
         return std::nullopt;
     }
-    const auto is = [&](std::uint64_t guid) {
-        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
-        return item != nullptr && item->u32(uf::OBJECT_FIELD_ENTRY) == entry;
-    };
-    const auto slotGuid = [&](std::size_t slot) {
-        return me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot));
-    };
-    constexpr std::uint8_t kPlayerBag = 0xFF;
-    constexpr std::size_t kFirstBagSlot = 19;
-    constexpr std::size_t kFirstBackpackSlot = 23;
-    constexpr std::size_t kBackpackSlots = 16;
-    constexpr std::size_t kMaxBagSlots = 36;
     if (worn) {
         for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
-            if (is(slotGuid(slot))) {
-                return net::ItemPlace{
-                    .bag = kPlayerBag,
-                    .slot = static_cast<std::uint8_t>(slot),
-                    .guid = slotGuid(slot),
-                };
+            const auto guid = inventorySlotGuid(*me, slot);
+            const auto* item = guid != 0 ? objects.find(guid) : nullptr;
+            if (item != nullptr && item->u32(uf::OBJECT_FIELD_ENTRY) == entry) {
+                return net::ItemPlace{.bag = kPlayerBag, .slot = static_cast<std::uint8_t>(slot), .guid = guid};
             }
         }
     }
-    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentAndBagSlots; ++bagSlot) {
-        const auto* bag = objects.find(slotGuid(bagSlot));
-        if (bag == nullptr) {
-            continue;
-        }
-        const auto n = std::min<std::size_t>(bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
-        for (std::size_t i = 0; i < n; ++i) {
-            const auto guid = bag->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i));
-            if (is(guid)) {
-                return net::ItemPlace{
-                    .bag = static_cast<std::uint8_t>(bagSlot),
-                    .slot = static_cast<std::uint8_t>(i),
-                    .guid = guid,
-                };
-            }
-        }
-    }
-    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
-        const auto guid = me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i));
-        if (is(guid)) {
-            return net::ItemPlace{
-                .bag = kPlayerBag,
-                .slot = static_cast<std::uint8_t>(kFirstBackpackSlot + i),
-                .guid = guid,
-            };
-        }
-    }
-    return std::nullopt;
+    return walkCarried(objects, *me, [&](const net::ItemPlace&, const object::Object& item) {
+        return item.u32(uf::OBJECT_FIELD_ENTRY) == entry;
+    });
 }
 
 std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry) {
@@ -430,29 +415,12 @@ std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t s
         return 0;
     }
     std::uint32_t n = 0;
-    const auto add = [&](std::uint64_t guid) {
-        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
-        if (item != nullptr && item->u32(uf::OBJECT_FIELD_ENTRY) == entry) {
-            n += std::max(item->u32(uf::ITEM_FIELD_STACK_COUNT), 1u);
+    (void)walkCarried(objects, *me, [&](const net::ItemPlace&, const object::Object& item) {
+        if (item.u32(uf::OBJECT_FIELD_ENTRY) == entry) {
+            n += std::max(item.u32(uf::ITEM_FIELD_STACK_COUNT), 1u);
         }
-    };
-    constexpr std::size_t kFirstBagSlot = 19;
-    constexpr std::size_t kBackpackSlots = 16;
-    constexpr std::size_t kMaxBagSlots = 36;
-    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentAndBagSlots; ++bagSlot) {
-        const auto* bag =
-            objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * bagSlot)));
-        if (bag == nullptr) {
-            continue;
-        }
-        const auto slots = std::min<std::size_t>(bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS), kMaxBagSlots);
-        for (std::size_t i = 0; i < slots; ++i) {
-            add(bag->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 2 * i)));
-        }
-    }
-    for (std::size_t i = 0; i < kBackpackSlots; ++i) {
-        add(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_PACK_SLOT_1 + 2 * i)));
-    }
+        return false;
+    });
     return n;
 }
 
