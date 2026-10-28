@@ -319,6 +319,9 @@ subset, and the gap is the client's native option panels plus fonts - both of wh
 
 Frames and regions are both layout objects (the client's CLayoutFrame): up to nine points, an explicit size
 and, for frames, a scale. `ow::ui::layoutRect` (`src/ui/src/layout.cpp`) resolves them the client's way.
+A `LayoutPass` resolves each object once and keeps the result and its in-progress mark on the object, as the
+client keeps its per-edge flags there, so it allocates nothing; a draw collect is one pass, a script getter
+one pass per call (T-0225).
 
 **From XML** (CLayoutFrame::LoadXML, 0x0048B2D0), for each node in inheritance order:
 - `<Size>` goes through the dimension reader 0x00815740: `x=`/`y=` on the element, or on an `<AbsDimension>`
