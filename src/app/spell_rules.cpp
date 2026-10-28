@@ -151,7 +151,6 @@ bool toolsCover(const ToolCategory& need, const std::vector<CarriedItems::Tool>&
 // AttributesEx5 0x2, or our PLAYER_NO_REAGENT_COST family flags covering this spell of our class's family.
 bool reagentsWaived(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
     constexpr std::uint32_t kUnitFlagPreparation = 0x20;
-    constexpr std::uint32_t kAttr5NoReagentWhilePrep = 0x2;
     if ((caster.flags & kUnitFlagPreparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0) {
         return true;
     }
@@ -201,9 +200,6 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
 
     // orig: 0x008093D0. Nothing to wear for a spell on an item (Targets 0x10), or with no class or subclass mask.
     constexpr std::uint32_t kTargetItem = 0x10;
-    constexpr std::uint32_t kAttr0Ranged = 0x2;
-    constexpr std::uint32_t kAttr3MainHand = 0x400;
-    constexpr std::uint32_t kAttr3OffHand = 0x1000000;
     if ((spell.targets & kTargetItem) != 0 || spell.equippedItemClass < 0 || spell.equippedItemSubClassMask == 0) {
         return std::nullopt;
     }
@@ -551,7 +547,6 @@ std::uint32_t spellTargetMask(const SpellInfo& spell) {
 
 std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
                                                                    std::uint8_t op) {
-    constexpr std::uint32_t kAttr3NoSpellMods = 0x20000000;
     if (!caster.modifiers || spell.spellFamily == 0 || spell.spellFamily != caster.family) return std::nullopt;
     if ((spell.attributes[3] & kAttr3NoSpellMods) != 0) return std::nullopt;
     std::int32_t flat = 0, pct = 0;
@@ -573,9 +568,6 @@ std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std:
 }
 
 std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
-    constexpr std::uint32_t kAttr0Ranged = 0x2;
-    constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x30;
-    constexpr std::uint32_t kAttr3NoSpellMods = 0x20000000;
     constexpr std::int32_t kRangedExtra = 500;
     // SpellCastTimes' per-level term goes by a level from the unit's vtable (+0x13C, divided by 5, 0x007FF070);
     // only rows with a minimum of half a second or more have one, so it never makes a cast instant: the base
@@ -611,9 +603,6 @@ std::uint32_t recovery(const SpellInfo& spell, const UnitState& caster) {
 // orig: Spell_C_GetCategoryRecovery @ 0x007FEF60. SpellCategory flag 1 scales it by the main hand's delay over a
 // second; a ranged attack (Attributes 0x2 without AttributesEx2 0x20000) adds the ranged attack time.
 std::uint32_t categoryRecovery(const SpellInfo& spell, const UnitState& caster) {
-    constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000;
-    constexpr std::uint32_t kAttr2NotRangedCooldown = 0x20000;
-    constexpr std::uint32_t kAttr0Ranged = 0x2;
     constexpr std::uint32_t kCategoryWeaponSpeed = 1;
     auto base = static_cast<std::int32_t>(spell.categoryRecovery);
     if ((spell.categoryFlags & kCategoryWeaponSpeed) != 0 && caster.mainHandDelay != 0) {
@@ -780,7 +769,6 @@ std::optional<std::uint8_t> checkPet(const SpellInfo& spell, const UnitState& ca
     constexpr std::uint32_t kAuraModPossess = 2;
     constexpr std::uint32_t kAuraModCharm = 6;
     constexpr std::uint32_t kTargetPet = 5;
-    constexpr std::uint32_t kAttr1DismissPet = 0x1;
     const std::uint64_t pet = caster.charm != 0 ? caster.charm : caster.summon;
     for (std::size_t e = 0; e < spell.effect.size(); ++e) {
         const bool makesPet = spell.effect.at(e) == kEffectTameCreature || spell.effect.at(e) == kEffectSummonPet ||
@@ -884,7 +872,6 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
     // more, for melee or at a player.
     if (caster.runningLeeway && target.unit.runningLeeway && ((spell.rangeFlags & 1) != 0 || target.unit.player))
         extra += kMovingLeeway;
-    constexpr std::uint32_t kAttr0Ranged = 0x2;
     // A player's ranged attack: times the ranged slot's RangedModRange / 100 (0x007FF480 reads inventory slot 17).
     if ((spell.attributes[0] & kAttr0Ranged) != 0 && caster.player && caster.rangedWeaponRange.has_value()) {
         r.max *= caster.rangedWeaponRange.value_or(100.0f) * 0.01f;

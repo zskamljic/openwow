@@ -33,23 +33,32 @@ enum class SpellTarget {
 };
 
 // Spell.dbc attribute bits the rules read (Attributes is word 0, AttributesEx word 1, ...).
-// Shared by spell_rules.cpp and spell_bar.cpp; one definition here (T-0179).
-constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404; // either of the two on-next-swing bits
+// Shared by spell_rules.cpp and spell_bar.cpp; every one is defined here and only here (T-0179, T-0269).
+constexpr std::uint32_t kAttr0Ranged = 0x00000002;
+constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x00000030; // either bit
+constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404;         // either of the two on-next-swing bits
 constexpr std::uint32_t kAttr0NotShapeshift = 0x00010000;
 constexpr std::uint32_t kAttr0OnlyStealthed = 0x00020000;
 constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
 constexpr std::uint32_t kAttr0CastableWhileMounted = 0x01000000;
 constexpr std::uint32_t kAttr0CastableWhileSitting = 0x08000000;
 constexpr std::uint32_t kAttr0NotInCombat = 0x10000000;
+constexpr std::uint32_t kAttr1DismissPet = 0x00000001;
 constexpr std::uint32_t kAttr1Channeled = 0x00000044; // either channel bit
+constexpr std::uint32_t kAttr2CanTargetDead = 0x00000001;
 constexpr std::uint32_t kAttr2MoveWhileCasting = 0x00000020;
+constexpr std::uint32_t kAttr2NotRangedCooldown = 0x00020000;
+constexpr std::uint32_t kAttr2NoShapeshiftNeeded = 0x00080000;
+constexpr std::uint32_t kAttr3MainHand = 0x00000400;
+constexpr std::uint32_t kAttr3OffHand = 0x01000000;
+constexpr std::uint32_t kAttr3NoSpellMods = 0x20000000;
+constexpr std::uint32_t kAttr5NoReagentWhilePrep = 0x00000002;
 constexpr std::uint32_t kAttr5UsableWhileStunned = 0x00000008;
 constexpr std::uint32_t kAttr5UsableWhileFeared = 0x00020000;
 constexpr std::uint32_t kAttr5UsableWhileConfused = 0x00040000;
-constexpr std::uint32_t kAttr7UsableWhileControlLost = 0x00100000; // the bit 0x00739650 tests with each one
-constexpr std::uint32_t kAttr2CanTargetDead = 0x00000001;
-constexpr std::uint32_t kAttr2NoShapeshiftNeeded = 0x00080000;
 constexpr std::uint32_t kAttr6CanTargetUntargetable = 0x01000000;
+constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000;
+constexpr std::uint32_t kAttr7UsableWhileControlLost = 0x00100000; // the bit 0x00739650 tests with each one
 
 // A TotemCategory.dbc row: a kind of tool (a skinning knife, an earth totem, a runed rod). A spell needing one is
 // satisfied by carried items of the same type whose masks together cover its mask (orig: 0x007548F0 ->
