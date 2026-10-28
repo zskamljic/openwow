@@ -125,12 +125,10 @@ template <typename Schema> const db::DbcStore<Schema>* optionalTable(const db::D
 
 SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs)
     : m_book(db, fs), m_forms(optionalTable<db::schema::SpellShapeshiftForm>(db)),
-      m_items(optionalTable<db::schema::Item>(db)),
-      m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
+      m_items(optionalTable<db::schema::Item>(db)), m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
       m_subClassMasks(optionalTable<db::schema::ItemSubClassMask>(db)),
       m_classes(optionalTable<db::schema::ChrClasses>(db)),
-      m_itemDisplays(optionalTable<db::schema::ItemDisplayInfo>(db)) {
-}
+      m_itemDisplays(optionalTable<db::schema::ItemDisplayInfo>(db)) {}
 
 bool SpellBar::key(std::uint32_t keycode, bool shift, bool ctrl) {
     if (ctrl) {
