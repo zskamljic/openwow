@@ -3,8 +3,8 @@
 #include "ow/db/database.hpp"
 
 #include "ow/core/log.hpp"
-#include "ow/core/strings.hpp"
 #include "ow/core/scope.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
