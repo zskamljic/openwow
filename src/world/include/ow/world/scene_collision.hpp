@@ -59,18 +59,13 @@ struct WmoCollision {
     void addGroup(std::uint32_t index, formats::WmoGroup& group);
 };
 
+// Whether model-space `q`, moved along the portal's normal onto its plane, lies inside its polygon (orig: the
+// point-in-polygon test 0x009830D0 after a plane hit).
+[[nodiscard]] bool portalHolds(const WmoCollision& wmo, const formats::WmoPortal& portal, const glm::vec3& q);
+
 // Reads a WMO root and its groups for collision alone.
 std::expected<WmoCollision, std::string> loadWmoCollision(const vfs::FileSystem& fs, std::string_view path);
 
-// Where a point is in one placed WMO: the group whose bounds hold it with the nearest floor below
-// (`drop` yards down), whether that group is an interior, and whether a portal of it leads straight
-// outside. The camera's indoor culling (docs/formats/wmo.md#indoor-culling).
-struct WmoSpot {
-    float drop = 0.0f;
-    bool interior = false;
-    bool outdoorVisible = true;
-};
-std::optional<WmoSpot> locate(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
 // The fog a placed WMO lends the camera at `point` (docs/formats/wmo.md#fog; orig: 0x007A1150, used by
 // the day/night fog 0x007F16F0). In an interior group of a WMO with more than one MFOG fog: fog 0,
 // then the group's fogs whose spheres hold the point, farthest first, each blended in fully inside
@@ -83,7 +78,10 @@ struct WmoFogSample {
     float startScalar = 0.0f;
     float weight = 0.0f;
 };
-std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);
+// `cameraSlot`: the camera's group (wmo_portals.hpp cameraGroups), as the client takes it from its camera group
+// list; -1 looks one up by bounds and the floor below.
+std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point,
+                                   int cameraSlot = -1);
 
 // World height of the highest floor of the placed WMO straight below `point`.
 std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point);

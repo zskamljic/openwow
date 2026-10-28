@@ -46,20 +46,44 @@ Read by the client only when group flag 0x1000 is set (orig 0x7D7C30).
   f32 plane distance. **MOBR** is a u16 list of triangle indices (triangle t = MOVI[3t..3t+2]). The client reads
   them in 0x7D7C30 (group flag 0x1).
 
-## Indoor culling (openwow approximation)
-Inside Ironforge the original shows the fog colour wherever the WMO has no geometry; it draws no terrain, sky or
-outdoor doodads (`.re-cache/screenshots/orig-ironforge-interior-fog.png`, from (-4890, -1000, 518) facing 315°).
-We approximate that without real portal culling (`WmoRenderer::locate`, `World::draw`):
-- The point looked up is 1.5 yards below the camera (where a player's feet would be; the original's lookup point
-  is not RE'd yet).
-- The containing group is the one whose MOGP bounds contain the point and whose floor straight below (a ray
-  through the BSP, `WmoGroup::floorBelow`) is closest.
-- If that group is interior (0x2000, not 0x8) and none of its portals leads straight to an exterior (0x8)
-  group, terrain, sky, ADT doodads, ground clutter and ADT liquids are skipped and the sky pass paints the fog
-  colour. Everything else is drawn as before (no portal visibility yet).
+## Portals
 
-Not done: portal-based visibility, the interior light (the original's fog in Ironforge is a warm pinkish colour,
-ours is Dun Morogh's blue), and the original's own group lookup.
+**MOPR** side: the sign of the plane on which the listing group lies (positive: `n·p + d > 0`). A portal leads
+somewhere only from that side: `(n·eye + d) * sign(side) >= 0`.
+
+**The camera's groups** (0x00795D40, every frame; `ow::world::cameraGroups`, wmo_portals.hpp): a ray from the camera
+(0x00CD8F5C, the eye itself, not the player) 1760 yards straight down (0x00A3E6E8), ending at the terrain if that is
+nearer. Over every WMO placement (0x007D59B0) the nearest group mesh it hits wins; groups flagged 0x80, 0x10000 or
+0x400000 are skipped. Then the portals (0x007AF280): if the ray crosses a portal no farther down (1e-4) than that
+hit, the camera is in the group on its side of the portal, and in the one beyond as well unless that is exterior.
+A first group that is exterior (0x8) means the camera is outside. The list is 0x00CDB0D4, the placement 0x00CD87A4;
+the fog (0x007A1150) reads the same list.
+
+**What is drawn** (0x0079A870; `WmoRenderer::cull`). The walk (0x007AC060, `walkPortals`) goes through portals in
+screen space: each portal's rectangle (0x007A9090, `portalRect`) is the bounds of its polygon clipped to the near
+plane and projected, or the whole screen when the eye is within 0.01 of its plane and over it (0x007A7210). A
+portal that faces the eye and overlaps the current rectangle leads into the group beyond, with the overlap as the
+new rectangle (the client clamps maxY to the portal's alone; kept), unless the overlap is narrower than 0.001; ten
+portals deep at most (0x00ADFE40). Groups flagged 0x10000 are never walked into; they show whenever their box is in
+view.
+- Camera inside (0x007AD1F0): the walk starts at the camera's groups with the whole screen. It stops at exterior
+  groups (0x10008) and notes every portal into a 0x50148 group (0x007A8F20); only when one was noted are the
+  terrain, sky, outdoor doodads, ADT liquids and the other WMOs drawn (else the sky pass paints the fog colour).
+- Camera outside (0x00799F80 -> 0x007B3A10): per placement, every exterior group whose box is in view is drawn and
+  starts a walk that only goes into non-exterior groups. Interior groups no walk reaches are not drawn.
+- A placement's doodads show with the groups that list them (**MODR**, group flag 0x800: u16 MODD indices), and a
+  group's MLIQ with its group. Its cells flagged 0x80 are cut by the planes of the group's portals into groups whose
+  MLIQ grid overlaps the cell in x and y, keeping the group's side, `(n·p + d) · side >= 0` (0x007A7F60 with the
+  polygon clipper 0x007D9470; `liquidCellClips`), and drawn as fans. In Ironforge's lava 12 to 25 cells per group
+  are cut.
+
+Seen inside Ironforge at (-4890, -1000, 518) facing 315: like the original's frame
+(`.re-cache/screenshots/orig-ironforge-interior-fog.png`), the fog colour with only the nearby room; before, the
+far halls, their doodads and the lava showed. Stormwind's trade district at (-8830, 630, 96) had been taken for
+indoors by the old bounds-and-floor guess (a fogged sky); it is outside now.
+
+Not done: the outdoor scene is drawn whole rather than clipped to the noted portals' rectangles (0x0079A790 with
+the union at 0x00ADF58C), and the second camera slot (0x00CDB0E4, placements flagged 0x400).
 
 `nameId` (→ MWID → MWMO path), `uniqueId`, position (x, y = up, z), rotation (degrees), bounds, flags, doodadSet,
 nameSet. The same uniqueId appears in every tile the WMO overlaps: place it once.
@@ -87,8 +111,13 @@ farthest first (a max-heap, 0x007A0F50), each with weight 1 inside the inner rad
 (0x00A32E2C), where `d` is the distance from the camera to the nearest portal into an outside group
 (0x007D77C0: up to four portals deep, only portals nearer than 25 yards, 0x00A2E868; the distance to the
 portal's polygon - to its plane when the camera projects inside it, else to its nearest edge, 0x00984E50).
-No such portal in reach: the WMO fog alone. AreaTable flags 0x20/0x40/0x100 of the camera's area change
-which fog is kept in some cases (the branches after the call); not followed yet.
+No such portal in reach: the WMO fog alone. The branches after the call (T-0221) test the flags (+8) of the
+**LiquidType** the camera is submerged in, not an AreaTable row: `FUN_00780620` returns 0x00CD8794, which
+0x00790920 sets from the liquid at the camera (0x007A0B00 outdoors, 0x007C8360 in a WMO group; its depth below the
+surface in 0x00CD8790), and the row comes from LiquidType's table (0x00AD4084). With no liquid, or none of the
+cases below, the lerp above runs. Under a liquid with flag 0x100 while the WMO fog's first word lacks 0x10, or with
+flag 0x20 while it lacks 0x100, the day/night fog is kept and saved; under one with 0x40 the saved fog replaces the
+day/night one. openwow has no underwater camera fog yet, so none of this is followed.
 
 openwow: `ow::world::wmoFog` (scene_collision.hpp) and World::draw's lerp. Checked inside Ironforge (the
 original's frame from (-4890, -1000, 518) facing 315): background (181, 135, 118) in the original, (182, 136,
@@ -102,5 +131,5 @@ lighting (0x793D20). Stormwind's exterior canal group 283 has an all-black MOCV 
 used for every group without 0x40.
 Unlit materials (flag 0x1) show the raw texture. Clamp flags (0x40/0x80) select clamped samplers.
 MLIQ goes to the LiquidRenderer (`addWmoLiquid`), placed with the WMO's transform.
-TODO: portal visibility, the exact original lighting formula (compare captures),
+TODO: the exact original lighting formula (compare captures),
 second UV set and blend shaders, back-face culling per material (flag 0x4 = two-sided).

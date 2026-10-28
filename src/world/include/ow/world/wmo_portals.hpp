@@ -1,0 +1,75 @@
+#pragma once
+
+// Which WMO groups the camera is in and which it sees through their portals, the way the client works them
+// out each frame (docs/formats/wmo.md#portals). No GPU here: WmoRenderer feeds it the placements and the
+// camera, and draws what comes back.
+
+#include "ow/world/scene_collision.hpp"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace ow::world {
+
+// The groups (slots into WmoCollision::groups) a ray straight down from the eye says the camera is in, in one
+// placed WMO: the group whose geometry it hits first within `maxDrop` yards (the terrain below), or - when it
+// crosses a portal before that - the group on the eye's side of the portal and, unless that is exterior, the one
+// beyond. `exterior`: the first group is exterior (0x8), so the camera counts as outside.
+// orig: 0x00795D40 (the 1760-yard ray from the camera) -> 0x007D59B0 per placement, 0x007AF280 for the portals.
+struct WmoCameraGroups {
+    std::array<int, 2> slots{-1, -1};
+    float drop = 0.0f; // yards from the eye down to the hit
+    bool exterior = false;
+};
+[[nodiscard]] std::optional<WmoCameraGroups> cameraGroups(const WmoCollision& wmo, const Placement& at,
+                                                          const glm::dvec3& eye, float maxDrop);
+
+// A rectangle in normalised device coordinates (x, y in -1..1), the client's portal "view".
+struct NdcRect {
+    float minX = -1.0f, minY = -1.0f, maxX = 1.0f, maxY = 1.0f;
+};
+
+// The frame's camera as the portal walk needs it: the eye and the camera-relative view-projection (Vulkan clip
+// space, depth 0..1; Camera::viewProjection).
+struct PortalCamera {
+    glm::dvec3 eye{0.0};
+    glm::mat4 viewProj{1.0f};
+};
+
+// What a walk found in one placed WMO: the groups to draw and whether a portal into an exterior group was seen
+// (when walking from inside, the outdoor scene is drawn only then).
+struct PortalVisibility {
+    std::vector<bool> visible; // per slot of WmoCollision::groups
+    bool exteriorSeen = false;
+};
+
+// Walks the portals from group `slot` with the screen rectangle `rect`, marking what it reaches visible
+// (orig: 0x007AC060). `fromInside`: the camera is in the WMO (0x007AD1F0's mode); the walk then stops at exterior
+// groups and notes them in `exteriorSeen`. From outside (0x007AD350, started at a frustum-visible exterior group)
+// it goes into interior groups only. Ten portals deep at most (0x00ADFE40).
+void walkPortals(const WmoCollision& wmo, const Placement& at, const PortalCamera& camera, int slot,
+                 const NdcRect& rect, bool fromInside, PortalVisibility& out);
+
+// The screen rectangle portal `portal` covers, if any (orig: 0x007A9090): all of it when the eye is within 0.01 of
+// its plane and over its polygon (0x007A7210), else the bounds of its polygon clipped to the near plane and
+// projected. nullopt when nothing of it is in front of the camera.
+[[nodiscard]] std::optional<NdcRect> portalRect(const WmoCollision& wmo, const Placement& at,
+                                                const PortalCamera& camera, const formats::WmoPortal& portal);
+
+// A group liquid's cell flagged 0x80 and the planes it is cut by: the part with n.p + d >= 0 for each is kept.
+struct LiquidCellClip {
+    std::uint32_t cell = 0; // y * xTiles + x
+    std::vector<glm::vec4> planes;
+};
+// The 0x80 cells of group `slot`'s liquid and their planes (orig: 0x007A7F60): each portal of the group into a group
+// whose liquid grid overlaps the cell in x and y cuts it, keeping this group's side. `liquidOf` holds each slot's
+// liquid (null for none). The rest of the cells are drawn whole (0x007A7920).
+[[nodiscard]] std::vector<LiquidCellClip> liquidCellClips(const WmoCollision& wmo, int slot,
+                                                          const formats::WmoLiquid& liquid,
+                                                          std::span<const formats::WmoLiquid* const> liquidOf);
+
+} // namespace ow::world

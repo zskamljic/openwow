@@ -138,33 +138,6 @@ TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and place
     CHECK_FALSE(floorBelow(*abbey, here, {0.0, 0.0, -5.0}));   // under it
 }
 
-TEST_CASE("scene collision: Northshire Abbey's rooms and their way outside" * doctest::skip(!ow::test::clientDir())) {
-    ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
-    const auto abbey = loadWmoCollision(fs, kAbbey);
-    REQUIRE(abbey);
-    const auto at = turned({100.0, 200.0, 30.0}, 37.0f);
-    const auto spot = [&](float x, float y, float z) {
-        return locate(*abbey, at, at.position + glm::dvec3(at.rotation * glm::vec3(x, y, z)));
-    };
-    // Group 3 (interior, flags 0x2805) has a portal to an exterior group: outdoors stays drawn.
-    const auto side = spot(-20.0f, 21.75f, 8.35f);
-    REQUIRE(side);
-    CHECK(side->interior);
-    CHECK(side->outdoorVisible);
-    // Group 0, the nave (0x2A05), has none.
-    const auto nave = spot(-8.45f, 9.95f, 12.7f);
-    REQUIRE(nave);
-    CHECK(nave->interior);
-    CHECK_FALSE(nave->outdoorVisible);
-    CHECK(nave->drop > 0.0f);
-    // Above the roof, inside the exterior group 5's box (0x209): not indoors.
-    const auto roof = spot(-9.85f, 11.65f, 80.0f);
-    REQUIRE(roof);
-    CHECK_FALSE(roof->interior);
-    CHECK_FALSE(spot(300.0f, 0.0f, 0.0f));
-}
-
 TEST_CASE("scene collision: the walls and floor around a point in the abbey" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);

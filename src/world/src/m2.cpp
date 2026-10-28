@@ -412,6 +412,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
         .radius = 0.0,
         .outdoor = outdoor,
         .owner = d.owner,
+        .wmoDoodad = d.wmoDoodad,
         .appearance = nullptr,
         .animator = {},
         .id = m_nextInstanceId++,
@@ -729,7 +730,50 @@ void M2Renderer::updateParticles(const Instance& inst, std::int32_t boneOffset, 
                         dtSeconds);
 }
 
-void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor) {
+// The bone palette an instance draws with this frame (-1: none): its own when it animates or faces the camera,
+// else the model's shared pose, written once per frame.
+std::int32_t M2Renderer::bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis) {
+    Model& m = *inst.model;
+    if (inst.animator.isPlaying()) {
+        const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
+        return writeBones(frame, m, m.billboards ? &basis : nullptr, &inst.animator);
+    }
+    if (m.billboards) {
+        const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
+        return writeBones(frame, m, &basis);
+    }
+    if (!m.skinned) {
+        return -1;
+    }
+    if (m.poseFrame != m_frameId) {
+        m.boneOffset = writeBones(frame, m, nullptr);
+        m.poseFrame = m_frameId;
+        if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0) {
+            m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
+        }
+    }
+    return m.boneOffset;
+}
+
+// Whether an instance is drawn this frame: outdoors when it is an ADT doodad, its WMO group when it is a WMO's, near
+// enough and in view.
+bool M2Renderer::shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
+                       const WmoDoodadFilter* wmoDoodads) {
+    if (inst.outdoor && !outdoor) {
+        return false;
+    }
+    if (wmoDoodads != nullptr && inst.wmoDoodad != DoodadInstance::kNoWmoDoodad &&
+        !(*wmoDoodads)(inst.owner, inst.wmoDoodad)) {
+        return false; // its WMO group was not drawn
+    }
+    if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) {
+        return false;
+    }
+    return camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius));
+}
+
+void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor,
+                         const WmoDoodadFilter* wmoDoodads) {
     ++m_frameId;
     m_boneCursor = 0;
     m_visible.clear();
@@ -744,27 +788,11 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     applyAnimFiles();
     m_lastTime = frame.time;
     const auto visit = [&](const Instance& inst) {
-        if (inst.outdoor && !outdoor) return;
-        if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) return;
-        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
+        if (!shown(inst, camera, doodadDistance, outdoor, wmoDoodads)) {
             return;
-        Model& m = *inst.model;
-        std::int32_t offset = -1;
-        if (inst.animator.isPlaying()) {
-            const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
-            offset = writeBones(frame, m, m.billboards ? &basis : nullptr, &inst.animator);
-        } else if (m.billboards) {
-            const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
-            offset = writeBones(frame, m, &basis);
-        } else if (m.skinned) {
-            if (m.poseFrame != m_frameId) {
-                m.boneOffset = writeBones(frame, m, nullptr);
-                m.poseFrame = m_frameId;
-                if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0)
-                    m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
-            }
-            offset = m.boneOffset;
         }
+        Model& m = *inst.model;
+        const std::int32_t offset = bonesFor(frame, inst, cameraBasis);
         if (m_particles && !m.anim.particleEmitters.empty())
             updateParticles(inst, offset, camera, globalMs, static_cast<float>(dtMs / 1000.0));
         if (m.animatedBatches && m.stateFrame != m_frameId) {

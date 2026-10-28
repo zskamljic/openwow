@@ -97,7 +97,7 @@ ripple flecks and the deep/shallow look match; ours is slightly bluer, like the 
 
 **Still open:**
 - `CMaterialMagma` (magma/slime): openwow draws the texture lit and opaque.
-- The MCLQ path (0x7C5690), interior water type 17 with the group's light, and portal clipping of 0x80 WMO cells
+- The MCLQ path (0x7C5690), interior water type 17 with the group's light, (portal clipping of 0x80 WMO cells: done, T-0221)
   (T-0051).
 - Point lights in the vertex program; the specular colour's source (+0x6C).
 
@@ -131,7 +131,7 @@ group's light instead of the zone's.
 
 **openwow:** `formats::wmoLiquidType` is 0x82E0 + 0x7310 + 0x8D80. `LiquidRenderer::addWmoLiquid` builds one
 mesh per placed group with the WMO's transform. Approximations:
-- 0x80 cells are drawn whole, not portal-clipped.
+- 0x80 cells are cut by the portal planes as the client does (T-0221, docs/formats/wmo.md#portals).
 - WMO water uses the WMO ramp like the client (above): `data[0]` through depth table 1. In the Stormwind canals it
   is 86 on every wet vertex, so v = 0.34 and the alpha is about 0.67.
 - Interior water keeps type 13 and the zone's river colours (no switch to 17, no group light).

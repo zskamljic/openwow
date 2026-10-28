@@ -34,6 +34,7 @@ address	name	status	type	notes
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
 0x00A37F14	g_collisionSkin	understood	float	1/720 yard: collision distances are kept this far apart
 0x00A37F78	g_stepProbe	understood	float	tan 50 = 1.1918: a step-up probes step height * this forward
+0x00A3E6E8	kCameraGroupRay	understood	float	1760: how far down 0x00795D40's ray from the camera looks for the WMO it is in. docs/formats/wmo.md#portals
 0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
 0x00A3FDC0	g_wmoLiquidCellSize	understood	float	4.1666665 (one ADT unit), MLIQ grid step (0x7A7CC0, 0x7A7F60)
 0x00A3FDC8	g_wmoLiquidFlowUvScale	understood	float	1/256: magma/slime s16 uv scale (0x7A7B00)
@@ -495,6 +496,8 @@ address	name	status	type	notes
 0x00ADFD30	typeid_CGxVertexPT0T1	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPT0T1@@
 0x00ADFD50	typeid_CMapFootprintTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCMapFootprintTexture@@
 0x00ADFD78	typeid_FogQ	named	class TypeDescriptor	RTTI type descriptor .?AVFogQ@@
+0x00ADFE40	g_maxPortalDepth	understood	uint32_t	10: how many portals deep 0x007AC060 walks (copied to 0x00D1BEE4). docs/formats/wmo.md#portals
+0x00ADFF54	g_portalRects	understood	struct[0x800]	per portal, 0x1C bytes: u16 flags (1 nothing, 2 whole screen, 4 noted, 0x10 between interiors), rect (minY, minX, maxY, maxX), frame stamp; 0x007A9090. docs/formats/wmo.md#portals
 0x00AEE010	typeid_?AV?$TSExplicitList@VCMapObj@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCMapObj@@$0?CCCCCCCD@@@ (not demangled)
 0x00AEE048	typeid_CMapObj	named	class TypeDescriptor	RTTI type descriptor .?AVCMapObj@@
 0x00AEE074	typeid_CDetailDoodadInstAdd	named	class TypeDescriptor	RTTI type descriptor .?AVCDetailDoodadInstAdd@@
@@ -684,6 +687,10 @@ address	name	status	type	notes
 0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
+0x00CD8790	g_cameraLiquidDepth	understood	float	how far the camera is under the liquid surface (0x00790920). docs/formats/wmo.md#fog
+0x00CD8794	g_cameraLiquidType	understood	uint32_t	the LiquidType id the camera is in, 0 none (0x00790920). docs/formats/wmo.md#fog
+0x00CD87A4	g_cameraMapObjDef	understood	CMapObjDef*	the WMO def the camera is in (0x00795D40), 0 outside. docs/formats/wmo.md#portals
+0x00CDB0D4	g_cameraGroups	understood	TSGrowableArray<uint32_t>	the camera's WMO groups (count +4, data +8): 0x00795D40 fills it, 0x007A1150 and 0x007B3B20 read it. docs/formats/wmo.md#portals
 0x00CDF7D0	g_liquidDepthTable0	understood	float[256]	min(1, i/42), built at startup by 0x79E3C0 (in .data's uninitialised tail) (T-0098)
 0x00CDFBD0	g_liquidDepthTable1	understood	float[256]	min(1, i/255), built by 0x79E3C0 (T-0098)
 0x00CE049D	g_terrainSpecular	named	uint8_t	terrain specular enabled (_s.blp textures, specular shader variants); written by 0x007BD8A0 (T-0103)

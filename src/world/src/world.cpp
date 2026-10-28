@@ -609,7 +609,14 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     if (m_liquids) {
         m_liquids->addTile(adt, tx, ty, uploader);
         for (const auto& l : wmos.liquids)
-            m_liquids->addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId,
+            m_liquids->addWmoLiquid(*l.liquid, l.type,
+                                    {
+                                        .position = l.placement.position,
+                                        .rotation = l.placement.rotation,
+                                        .owner = l.uniqueId,
+                                        .group = l.group,
+                                        .clips = l.clips,
+                                    },
                                     uploader);
     }
     lap(4);
@@ -674,6 +681,17 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         light.moonDirection = bodies.moon;
         light.lightDirection = lightDirection(timeOfDay);
     }
+    // Which WMO groups the camera is in and sees through their portals; outdoors only when a way out is in view
+    // (docs/formats/wmo.md#portals). The ray down from the eye stops at the terrain (0x00795D40: 1760 yards).
+    const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
+    const glm::mat4 viewProj = camera.viewProjection(aspect);
+    camera.frustum = Frustum::fromViewProjection(viewProj);
+    constexpr float kCameraRay = 1760.0f; // 0x00A3E6E8
+    const auto ground = terrainHeight(camera.position.x, camera.position.y);
+    const float maxDrop = ground && *ground <= camera.position.z
+                              ? std::min(kCameraRay, static_cast<float>(camera.position.z - *ground))
+                              : kCameraRay;
+    const auto location = m_wmos->cull(camera, viewProj, maxDrop);
     // Inside a WMO with fogs of its own, they take over from the outdoor fog by how far in we are
     // (orig: 0x007F16F0 lerps the day/night fog toward 0x007A1150's; docs/formats/wmo.md#fog).
     if (const auto wmoFog = m_wmos->fogAt(camera.position)) {
@@ -688,10 +706,8 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
             m_lastWmoFogWeight = w;
         }
     }
-    const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
     SceneUniformData u{};
-    u.viewProj = camera.viewProjection(aspect);
-    camera.frustum = Frustum::fromViewProjection(u.viewProj);
+    u.viewProj = viewProj;
     u.invViewProj = glm::inverse(u.viewProj);
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.lightDirection = glm::vec4(light.lightDirection, 0);
@@ -707,12 +723,8 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     // Terrain specular: the client's c27 is the Sun band with a hardcoded exponent (T-0106). Zeroed
     // when the specular CVar is off, like the client's non-specular path, which adds no term at all.
     u.specular = m_specular ? glm::vec4(light.color(LightColor::Sun), kTerrainSpecularExponent) : glm::vec4(0.0f);
-    // Inside a WMO with no portal to the outside, the original draws no terrain, sky or outdoor
-    // doodads; whatever the WMO doesn't cover shows the fog colour.
-    // The client locates the player; a free camera stands in for the player's eye, so look up the
-    // point where the feet would be (approximation, see docs/formats/wmo.md#indoor-culling).
-    constexpr double kEyeHeight = 1.5;
-    const auto location = m_wmos->locate(camera.position - glm::dvec3(0.0, 0.0, kEyeHeight));
+    // Inside a WMO with no way out in view the original draws no terrain, sky or outdoor doodads; whatever the WMO
+    // doesn't cover shows the fog colour.
     const bool outdoor = !location.interior || location.outdoorVisible;
     if (outdoor != m_outdoor) {
         log::debug("world: camera {} at ({:.1f}, {:.1f}, {:.1f})",
@@ -730,10 +742,18 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     if (m_skyVisible) m_sky->draw(frame, light);
     if (outdoor) m_terrain->draw(frame, camera);
     m_wmos->draw(frame, camera, false);
-    m_m2s->prepare(frame, camera, outdoor);
+    const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
+        return m_wmos->doodadVisible(static_cast<std::uint32_t>(owner), modd);
+    };
+    m_m2s->prepare(frame, camera, outdoor, &wmoDoodads);
     m_m2s->draw(frame, camera, false);
     if (m_details && outdoor) m_details->draw(frame, camera);
-    if (m_liquids) m_liquids->draw(frame, camera, light, static_cast<std::uint64_t>(frame.time * 1000.0), outdoor);
+    const LiquidRenderer::WmoGroupFilter wmoGroups = [this](std::uint32_t owner, std::uint32_t group) {
+        return m_wmos->groupVisible(owner, group);
+    };
+    if (m_liquids) {
+        m_liquids->draw(frame, camera, light, static_cast<std::uint64_t>(frame.time * 1000.0), outdoor, &wmoGroups);
+    }
     m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
     m_m2s->draw(frame, camera, true);
 }

@@ -15,6 +15,7 @@
 #include "ow/world/model_prep.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
+#include "ow/world/wmo_portals.hpp"
 #include "ow/world/world.hpp"
 
 #include <glm/glm.hpp>
@@ -39,7 +40,9 @@ struct PlacedWmoLiquid {
     const formats::WmoLiquid* liquid; // owned by the WmoRenderer's model
     std::uint32_t type;               // LiquidType id
     Placement placement;
-    std::uint32_t uniqueId; // the WMO placement's
+    std::uint32_t uniqueId;                // the WMO placement's
+    std::uint32_t group;                   // its group's slot (WmoRenderer::groupVisible)
+    std::span<const LiquidCellClip> clips; // its 0x80 cells cut by portal planes (owned by the model)
 };
 
 class WmoRenderer {
@@ -67,14 +70,21 @@ public:
     void setResidentKeys(ResidentKeys* keys) { m_resident = keys; }
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
 
-    // Where a world-space point (the camera) is: inside an interior WMO group, and whether that
-    // group has a portal straight to the outside. Outdoor scenery is hidden when it hasn't.
+    // Where the camera is: inside a WMO group (not an exterior one), and whether a portal to the outside is in view
+    // from there. Outdoor scenery and the other WMOs are hidden when it isn't.
     struct CameraLocation {
         bool interior = false;
         bool outdoorVisible = true;
     };
-    CameraLocation locate(const glm::dvec3& point) const;
-    // The WMO fog for a camera at `point`, from the instance it is in (wmoFog, scene_collision.hpp).
+    // Once per frame, before fogAt and draw: the camera's groups (a ray straight down from the eye, `maxDrop` yards
+    // to the terrain) and the groups each placement shows through its portals (wmo_portals.hpp; orig: 0x0079A870).
+    CameraLocation cull(const Camera& camera, const glm::mat4& viewProj, float maxDrop);
+    // Whether the doodad MODD `modd` of the placement `uniqueId` shows this frame: a group that lists it (MODR) was
+    // drawn (cull()). The original draws a WMO's doodads with their groups.
+    bool doodadVisible(std::uint32_t uniqueId, std::uint32_t modd) const;
+    // Whether group slot `group` of the placement `uniqueId` was drawn this frame (its liquid shows with it).
+    bool groupVisible(std::uint32_t uniqueId, std::uint32_t group) const;
+    // The WMO fog for the camera at `point`, from the group cull() put it in (wmoFog, scene_collision.hpp).
     std::optional<WmoFogSample> fogAt(const glm::dvec3& point) const;
     // World height of the highest WMO collision triangle straight below `point`, if any.
     std::optional<double> floorBelow(const glm::dvec3& point) const;
@@ -89,13 +99,28 @@ private:
     friend void collectIdleModels(Renderer& r, std::string_view what); // collect(); src/world/src/model_cache.hpp
     struct Model;
     struct Instance {
-        const Model* model;
+        const Model* model = nullptr;
         Placement placement;
-        glm::dvec3 centre; // world-space bounding-sphere centre for distance culling
-        double radius;
-        std::uint32_t uniqueId;
+        glm::dvec3 centre{0.0}; // world-space bounding-sphere centre for distance culling
+        double radius = 0.0;
+        std::uint32_t uniqueId = 0;
+        std::vector<bool> visible; // per group, set by cull(); empty draws nothing
+        std::vector<bool> doodads; // per MODD index: listed by a visible group (cull())
     };
+    std::unordered_map<std::uint32_t, std::size_t> m_indexOf; // uniqueId -> m_instances index (cull())
+    bool m_indexDirty = true;
+    // The placement the camera is in (an index into m_instances, set by cull(); npos: none) and its groups there.
+    static constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    std::size_t m_cameraIn = kNone;
+    WmoCameraGroups m_cameraGroups;
+    std::pair<std::uint32_t, int> m_lastCameraGroup{0, -1}; // for the debug line when it changes
     const Model* model(const std::string& path, gx::Uploader& uploader);
+    // cull()'s steps: the camera's placement and groups, the walk from them, the walks into the others, and the
+    // doodads of what is drawn.
+    void locateCamera(const glm::dvec3& eye, float maxDrop);
+    bool cullInside(Instance& in, const PortalCamera& eye, const Camera& camera) const;
+    static void cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera, bool outdoor);
+    static void markDoodads(Instance& inst);
     // Appends group `index` as GPU buffers, batches and collision data; false if the upload fails.
     bool addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepared, std::span<const int> materialTextures,
                   Model& model, gx::Uploader& uploader);

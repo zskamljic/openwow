@@ -17,9 +17,11 @@
 #include "ow/world/camera.hpp"
 #include "ow/world/lighting.hpp"
 #include "ow/world/textures.hpp"
+#include "ow/world/wmo_portals.hpp"
 #include "ow/world/world.hpp"
 
 #include <expected>
+#include <functional>
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -97,16 +99,25 @@ public:
     void addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader);
     // A WMO group's MLIQ, placed with world = rotation * modelPoint + position. `type` is the
     // resolved LiquidType id (formats::wmoLiquidType).
-    // `owner` identifies the WMO placement (its uniqueId) for removeOwner().
-    void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
-                      const glm::mat3& rotation, std::uint32_t owner, gx::Uploader& uploader);
+    // `owner` identifies the WMO placement (its uniqueId) for removeOwner(); `group` its group's slot, for draw()'s
+    // filter. `clips`: the 0x80 cells the portals cut (liquidCellClips), drawn as the part that is left.
+    struct WmoLiquidPlace {
+        glm::dvec3 position{0.0};
+        glm::mat3 rotation{1.0f};
+        std::uint32_t owner = 0, group = 0;
+        std::span<const LiquidCellClip> clips;
+    };
+    void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const WmoLiquidPlace& at,
+                      gx::Uploader& uploader);
     // Free GPU resources: the caller makes sure no frame in flight still uses them.
     void removeTile(int tx, int ty);
     void removeWmo(std::uint32_t owner);
     // `timeMs` drives the texture animation; `light` gives the water colours. `outdoor` = false
-    // draws only WMO liquids (camera inside a WMO with no view outside).
+    // draws only WMO liquids (camera inside a WMO with no view outside). `wmoGroups`, when given, says which WMO
+    // groups were drawn (owner uniqueId, group slot): a liquid shows with its group.
+    using WmoGroupFilter = std::function<bool(std::uint32_t owner, std::uint32_t group)>;
     void draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light, std::uint64_t timeMs,
-              bool outdoor = true) const;
+              bool outdoor = true, const WmoGroupFilter* wmoGroups = nullptr) const;
 
     std::size_t meshCount() const { return m_meshes.size(); }
 

@@ -22,6 +22,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -47,8 +48,12 @@ struct DoodadInstance {
     std::string model;
     glm::dvec3 position{0.0};
     glm::mat3 rotationScale{1.0f};
-    std::uint64_t owner = 0; // M2Renderer::remove() key; see wmoDoodadOwner()
+    std::uint64_t owner = 0;                // M2Renderer::remove() key; see wmoDoodadOwner()
+    std::uint32_t wmoDoodad = kNoWmoDoodad; // a WMO's doodad: its MODD index (shown with its groups)
+    static constexpr std::uint32_t kNoWmoDoodad = 0xFFFFFFFF;
 };
+// Whether a WMO's doodad shows this frame (owner: wmoDoodadOwner(MODF uniqueId), its MODD index); WmoRenderer.
+using WmoDoodadFilter = std::function<bool(std::uint64_t owner, std::uint32_t modd)>;
 
 using UnitId = std::uint32_t;
 
@@ -128,7 +133,9 @@ public:
     std::optional<UnitBounds> unitBounds(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
-    void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true);
+    // `wmoDoodads`: which WMO doodads show (their groups were drawn); null shows them all.
+    void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true,
+                 const WmoDoodadFilter* wmoDoodads = nullptr);
     // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive) of the
     // instances prepare() selected.
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
@@ -151,11 +158,15 @@ private:
         double radius;
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
         std::uint64_t owner;
+        std::uint32_t wmoDoodad = DoodadInstance::kNoWmoDoodad;
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
         UnitAnimator animator;
         std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
         bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
     };
+    std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
+    static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
+                      const WmoDoodadFilter* wmoDoodads);
     struct Visible {
         const Instance* instance;
         std::int32_t boneOffset; // first matrix in the frame's bone buffer, -1 = bind pose

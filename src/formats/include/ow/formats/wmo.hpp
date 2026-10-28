@@ -135,8 +135,9 @@ struct WmoGroup {
     std::uint16_t portalStart = 0, portalCount = 0; // range of WmoRoot::portalRefs
     std::array<std::uint8_t, 4> fogIds{};           // MOGP: WmoRoot::fogs this group blends in (0: none)
     std::vector<WmoBspNode> bspNodes;
-    std::vector<std::uint16_t> bspFaces; // MOBR: triangle indices (into indices / 3)
-    std::vector<std::uint8_t> faceFlags; // MOPY: per triangle, 0x04 detail, 0x08 collision, 0x20 render
+    std::vector<std::uint16_t> bspFaces;   // MOBR: triangle indices (into indices / 3)
+    std::vector<std::uint8_t> faceFlags;   // MOPY: per triangle, 0x04 detail, 0x08 collision, 0x20 render
+    std::vector<std::uint16_t> doodadRefs; // MODR (flag 0x800): the root's MODD doodads this group shows
 
     // Whether units collide with triangle `face`: collision faces and rendered faces that are not
     // detail (the usual reading of the MOPY flags; the client's own filter is not RE'd yet).

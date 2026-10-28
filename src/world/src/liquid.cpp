@@ -113,6 +113,7 @@ struct LiquidRenderer::Mesh {
     glm::dvec3 origin{0.0};
     bool wmo = false;        // a WMO group's liquid: removeWmo(), and drawn indoors too
     std::uint32_t owner = 0; // tile (ty * 64 + tx) for ADT meshes, WMO uniqueId for WMO meshes
+    std::uint32_t group = 0; // a WMO mesh's group slot
     gx::Buffer vertices, indices;
     std::vector<Draw> draws;
 };
@@ -240,9 +241,6 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
     if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
 
-// orig: CMapObjGroup liquid geometry @ 0x7A7CC0 (vertices) and 0x7A7920 (cells); see
-// docs/re/liquids.md#wmo-liquids-mliq. Cells flagged 0x80 are clipped against portals there
-// (0x7A7F60); we draw them whole.
 void LiquidRenderer::removeTile(int tx, int ty) {
     const auto owner = static_cast<std::uint32_t>(formats::TileCoord{tx, ty}.key());
     gx::retireIf(m_device, m_meshes, [&](const std::unique_ptr<Mesh>& m) { return !m->wmo && m->owner == owner; });
@@ -252,36 +250,113 @@ void LiquidRenderer::removeWmo(std::uint32_t owner) {
     gx::retireIf(m_device, m_meshes, [&](const std::unique_ptr<Mesh>& m) { return m->wmo && m->owner == owner; });
 }
 
-void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t typeId, const glm::dvec3& position,
-                                  const glm::mat3& rotation, std::uint32_t owner, gx::Uploader& uploader) {
+namespace {
+
+// A liquid vertex before the placement's rotation, so a cell can be cut by model-space planes.
+struct CellCorner {
+    glm::vec3 model{0.0f};
+    glm::vec2 uv{0.0f};
+    float depth = 0.0f;
+};
+
+// Sutherland-Hodgman: what of the convex polygon has plane . p >= 0.
+std::vector<CellCorner> keepFront(const std::vector<CellCorner>& polygon, const glm::vec4& plane) {
+    std::vector<CellCorner> out;
+    const auto side = [&](const CellCorner& c) { return glm::dot(glm::vec3(plane), c.model) + plane.w; };
+    for (std::size_t i = 0; i < polygon.size(); ++i) {
+        const auto& a = polygon[i];
+        const auto& b = polygon[(i + 1) % polygon.size()];
+        const float da = side(a);
+        const float db = side(b);
+        if (da >= 0.0f) {
+            out.push_back(a);
+        }
+        if ((da >= 0.0f) != (db >= 0.0f)) {
+            const float t = da / (da - db);
+            out.push_back({
+                .model = glm::mix(a.model, b.model, t),
+                .uv = glm::mix(a.uv, b.uv, t),
+                .depth = std::lerp(a.depth, b.depth, t),
+            });
+        }
+    }
+    return out;
+}
+
+// The planes cell `cell` of a WMO liquid is cut by (`clips` in cell order, from `next` on); empty for a whole cell.
+std::span<const glm::vec4> cutsOf(std::span<const LiquidCellClip> clips, std::uint32_t cell, std::size_t& next) {
+    while (next < clips.size() && clips[next].cell < cell) {
+        ++next;
+    }
+    return next < clips.size() && clips[next].cell == cell ? std::span(clips[next].planes)
+                                                           : std::span<const glm::vec4>{};
+}
+
+} // namespace
+
+// orig: CMapObjGroup liquid geometry @ 0x7A7CC0 (vertices), 0x7A7920 (whole cells) and 0x7A7F60 (the 0x80 cells
+// cut by portals, as fans); docs/re/liquids.md#wmo-liquids-mliq.
+void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t typeId, const WmoLiquidPlace& at,
+                                  gx::Uploader& uploader) {
     if (liquid.tiles.empty()) return;
     animation(typeId, uploader);
     const auto& type = m_types.find(typeId);
     const bool flowUvs = type.kind == LiquidTypes::Kind::Magma || type.kind == LiquidTypes::Kind::Slime;
     auto mesh = std::make_unique<Mesh>();
-    mesh->origin = position;
+    mesh->origin = at.position;
+    mesh->group = at.group;
     mesh->wmo = true;
-    mesh->owner = owner;
+    mesh->owner = at.owner;
 
+    const auto corner = [&](std::uint32_t x, std::uint32_t y) {
+        const std::size_t i = std::size_t{y} * liquid.xVerts + x;
+        // The grid runs along +x and +y of the model from `corner`.
+        const glm::vec2 offset(static_cast<float>(x) * formats::kUnitSize, static_cast<float>(y) * formats::kUnitSize);
+        return CellCorner{
+            .model = glm::vec3(liquid.corner[0] + offset.x, liquid.corner[1] + offset.y, liquid.heights[i]),
+            .uv = flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : detail::waterUv(offset, type, kWmoUvPerYard),
+            .depth = static_cast<float>(liquid.data[i][0]),
+        };
+    };
+    const auto vertex = [&](const CellCorner& c) {
+        const glm::vec3 p = at.rotation * c.model;
+        return Vertex{.pos = {p.x, p.y, p.z}, .uv = {c.uv.x, c.uv.y}, .depth = c.depth};
+    };
+    // A cell the portals cut (0x007A7F60): what is left of its quad, as a fan of its own vertices.
+    const auto addCut = [&](std::uint32_t x, std::uint32_t y, std::span<const glm::vec4> planes,
+                            std::vector<Vertex>& vertices, std::vector<std::uint32_t>& indices) {
+        std::vector<CellCorner> piece{corner(x, y), corner(x, y + 1), corner(x + 1, y + 1), corner(x + 1, y)};
+        for (const auto& plane : planes) {
+            piece = keepFront(piece, plane);
+        }
+        const auto base = static_cast<std::uint32_t>(vertices.size());
+        for (const auto& c : piece) {
+            vertices.push_back(vertex(c));
+        }
+        for (std::uint32_t k = 1; k + 1 < piece.size(); ++k) {
+            indices.insert(indices.end(), {base, base + k, base + k + 1});
+        }
+    };
     std::vector<Vertex> vertices;
     vertices.reserve(liquid.heights.size());
     for (std::uint32_t y = 0; y < liquid.yVerts; ++y) {
         for (std::uint32_t x = 0; x < liquid.xVerts; ++x) {
-            const std::size_t i = std::size_t{y} * liquid.xVerts + x;
-            // The grid runs along +x and +y of the model from `corner`.
-            const glm::vec2 offset(static_cast<float>(x) * formats::kUnitSize,
-                                   static_cast<float>(y) * formats::kUnitSize);
-            const glm::vec3 model(liquid.corner[0] + offset.x, liquid.corner[1] + offset.y, liquid.heights[i]);
-            const glm::vec3 p = rotation * model;
-            const glm::vec2 uv =
-                flowUvs ? glm::vec2(liquid.uv(i)[0], liquid.uv(i)[1]) : detail::waterUv(offset, type, kWmoUvPerYard);
-            vertices.push_back({{p.x, p.y, p.z}, {uv.x, uv.y}, static_cast<float>(liquid.data[i][0])});
+            vertices.push_back(vertex(corner(x, y)));
         }
     }
     std::vector<std::uint32_t> indices;
+    std::size_t nextClip = 0; // clips come in cell order
+    std::size_t cells = 0;
+    std::size_t cut = 0;
     for (std::uint32_t y = 0; y < liquid.yTiles; ++y) {
         for (std::uint32_t x = 0; x < liquid.xTiles; ++x) {
             if (!liquid.hasTile(x, y)) continue;
+            ++cells;
+            if (const auto planes = cutsOf(at.clips, y * liquid.xTiles + x, nextClip); !planes.empty()) {
+                addCut(x, y, planes, vertices, indices);
+                ++cut;
+                continue;
+            }
             const auto i0 = y * liquid.xVerts + x;
             const auto i1 = i0 + 1, i2 = i0 + liquid.xVerts, i3 = i2 + 1;
             indices.insert(indices.end(), {i0, i2, i1, i1, i2, i3});
@@ -289,8 +364,8 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
     }
     if (indices.empty()) return;
     const auto& first = vertices[indices.front()].pos;
-    log::debug("liquid: WMO liquid type {}, {} cells, first at ({:.0f}, {:.0f}, {:.1f})", typeId, indices.size() / 6,
-               position.x + first[0], position.y + first[1], position.z + first[2]);
+    log::debug("liquid: WMO liquid type {}, {} cells ({} cut by portals), first at ({:.0f}, {:.0f}, {:.1f})", typeId,
+               cells, cut, at.position.x + first[0], at.position.y + first[1], at.position.z + first[2]);
     mesh->draws.push_back({typeId, 0, static_cast<std::uint32_t>(indices.size())});
     if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
@@ -311,7 +386,7 @@ bool LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex>
 }
 
 void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light,
-                          std::uint64_t timeMs, bool outdoor) const {
+                          std::uint64_t timeMs, bool outdoor, const WmoGroupFilter* wmoGroups) const {
     if (m_meshes.empty()) return;
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
@@ -320,6 +395,9 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
     PushConstants pc{};
     for (const auto& mesh : m_meshes) {
         if (!mesh->wmo && !outdoor) continue;
+        if (mesh->wmo && wmoGroups != nullptr && !(*wmoGroups)(mesh->owner, mesh->group)) {
+            continue; // its group was not drawn
+        }
         pc.offset = glm::vec4(glm::vec3(mesh->origin - camera.position), 1.0f);
         cmd.bindVertexBuffers(0, {mesh->vertices.handle()}, {0});
         cmd.bindIndexBuffer(mesh->indices.handle(), 0, vk::IndexType::eUint32);

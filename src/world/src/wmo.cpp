@@ -52,11 +52,14 @@ struct WmoRenderer::Model {
         glm::vec3 position;
         glm::quat rotation;
         float scale;
+        std::uint32_t modd; // its MODD index (the groups' MODR name it)
     };
     std::vector<std::vector<Doodad>> doodadSets; // MODS order; set 0 is always placed
     struct Liquid {
         formats::WmoLiquid liquid;
         std::uint32_t type;
+        std::uint32_t group;               // the slot of the group it belongs to
+        std::vector<LiquidCellClip> clips; // its 0x80 cells and the portal planes that cut them
     };
     std::vector<Liquid> liquids;
     std::vector<TextureRef> textures; // the materials'
@@ -107,7 +110,14 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepa
                            std::span<const int> materialTextures, Model& model, gx::Uploader& uploader) {
     auto& group = prepared.group;
     const auto& vertices = prepared.vertices;
-    if (group.liquid) model.liquids.push_back({*group.liquid, formats::wmoLiquidType(root.flags, group)});
+    if (group.liquid) {
+        model.liquids.push_back({
+            .liquid = *group.liquid,
+            .type = formats::wmoLiquidType(root.flags, group),
+            .group = static_cast<std::uint32_t>(model.groups.size()),
+            .clips = {},
+        });
+    }
     Model::Group g;
     g.flags = group.flags;
     for (const auto& b : group.batches) {
@@ -167,11 +177,26 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
             const auto& d = root->doodads[i];
             if (d.nameOffset >= root->doodadNames.size()) continue;
             const std::string name(root->doodadNames.data() + d.nameOffset);
-            out.push_back({formats::m2Path(name), glm::vec3(d.position[0], d.position[1], d.position[2]),
-                           glm::quat(d.rotation[3], d.rotation[0], d.rotation[1], d.rotation[2]), d.scale});
+            out.push_back({
+                .path = formats::m2Path(name),
+                .position = glm::vec3(d.position[0], d.position[1], d.position[2]),
+                .rotation = glm::quat(d.rotation[3], d.rotation[0], d.rotation[1], d.rotation[2]),
+                .scale = d.scale,
+                .modd = i,
+            });
         }
     }
     if (model->groups.empty()) return nullptr;
+    // The 0x80 cells are cut by the portals into groups with liquid of their own (0x007A7F60).
+    std::vector<const formats::WmoLiquid*> liquidOf(model->collision.groups.size(), nullptr);
+    for (const auto& l : model->liquids) {
+        if (l.group < liquidOf.size()) {
+            liquidOf[l.group] = &l.liquid;
+        }
+    }
+    for (auto& l : model->liquids) {
+        l.clips = liquidCellClips(model->collision, static_cast<int>(l.group), l.liquid, liquidOf);
+    }
     slot = std::move(model);
     if (m_resident) m_resident->add(key);
     return slot.get();
@@ -184,6 +209,7 @@ void WmoRenderer::remove(std::uint32_t uniqueId) {
         return true;
     });
     m_placedIds.erase(uniqueId);
+    m_indexDirty = true;
 }
 
 void WmoRenderer::collect() { collectIdleModels(*this, "wmo"); }
@@ -196,7 +222,10 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
         if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
         const Model* m = model(p.model, uploader);
         if (!m) continue;
-        Instance inst{m, placementToWorld(p.position, p.rotation), {}, 0.0, p.uniqueId};
+        Instance inst;
+        inst.model = m;
+        inst.placement = placementToWorld(p.position, p.rotation);
+        inst.uniqueId = p.uniqueId;
         // Doodad set 0 is the WMO's global set and always shown; the MODF picks one more.
         for (std::size_t set = 0; set < m->doodadSets.size(); ++set) {
             if (set != 0 && set != p.doodadSet) continue;
@@ -206,45 +235,171 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
                 di.position = inst.placement.position + glm::dvec3(inst.placement.rotation * d.position);
                 di.rotationScale = inst.placement.rotation * glm::mat3_cast(d.rotation) * d.scale;
                 di.owner = wmoDoodadOwner(p.uniqueId);
+                di.wmoDoodad = d.modd;
                 doodads.push_back(std::move(di));
             }
         }
-        for (const auto& l : m->liquids) placed.liquids.push_back({&l.liquid, l.type, inst.placement, p.uniqueId});
+        for (const auto& l : m->liquids) {
+            placed.liquids.push_back({
+                .liquid = &l.liquid,
+                .type = l.type,
+                .placement = inst.placement,
+                .uniqueId = p.uniqueId,
+                .group = l.group,
+                .clips = l.clips,
+            });
+        }
         const auto& c = m->collision;
         inst.centre =
             inst.placement.position + glm::dvec3(inst.placement.rotation * ((c.boundsMin + c.boundsMax) * 0.5f));
         inst.radius = glm::length(c.boundsMax - c.boundsMin) * 0.5;
         m_residency.acquire(m->key);
         m_instances.push_back(inst);
+        m_indexDirty = true;
     }
     return placed;
 }
 
-// The group of whichever placement has the nearest floor below the point (wmo.md#indoor-culling).
-WmoRenderer::CameraLocation WmoRenderer::locate(const glm::dvec3& point) const {
-    std::optional<WmoSpot> best;
-    for (const auto& inst : m_instances)
-        if (const auto spot = world::locate(inst.model->collision, inst.placement, point);
-            spot && (!best || spot->drop < best->drop))
-            best = spot;
-    if (!best) return {};
-    return {best->interior, best->outdoorVisible};
+namespace {
+
+constexpr std::uint32_t kExteriorGroup = 0x8;
+constexpr std::uint32_t kAlwaysDrawGroup = 0x10000; // shown whenever its box is in view, never walked into
+
+// Whether a placed group's box (as a sphere) is in the camera's frustum.
+bool groupInView(const Camera& camera, const Placement& at, const formats::WmoGroup& g) {
+    const glm::vec3 lo(g.bounds[0], g.bounds[1], g.bounds[2]);
+    const glm::vec3 hi(g.bounds[3], g.bounds[4], g.bounds[5]);
+    return camera.frustum.intersectsSphere(glm::vec3(at.position - camera.position) + at.rotation * ((lo + hi) * 0.5f),
+                                           glm::length(hi - lo) * 0.5f);
+}
+
+} // namespace
+
+// orig: 0x0079A870's WMO part. The camera's placement and groups come from a ray straight down from the eye
+// (0x00795D40: the nearest hit over every placement; an exterior group there means outside). Inside, the walk starts
+// at the camera's groups with the whole screen (0x007AD1F0) and the other placements show only when a way out is in
+// view; outside (and for those), each exterior group in view starts a walk inwards (0x00799F80 -> 0x007B3A10).
+// Groups flagged 0x10000 show whenever their box is in view. docs/formats/wmo.md#portals.
+WmoRenderer::CameraLocation WmoRenderer::cull(const Camera& camera, const glm::mat4& viewProj, float maxDrop) {
+    locateCamera(camera.position, maxDrop);
+    const PortalCamera eye{.eye = camera.position, .viewProj = viewProj};
+    CameraLocation out;
+    if (m_cameraIn != kNone) {
+        out = {.interior = true, .outdoorVisible = cullInside(m_instances[m_cameraIn], eye, camera)};
+    }
+    for (std::size_t i = 0; i < m_instances.size(); ++i) {
+        if (i != m_cameraIn) {
+            cullOutside(m_instances[i], eye, camera, out.outdoorVisible);
+        }
+    }
+    for (auto& inst : m_instances) {
+        markDoodads(inst);
+    }
+    if (m_indexDirty) {
+        m_indexOf.clear();
+        for (std::size_t i = 0; i < m_instances.size(); ++i) {
+            m_indexOf[m_instances[i].uniqueId] = i;
+        }
+        m_indexDirty = false;
+    }
+    return out;
+}
+
+void WmoRenderer::locateCamera(const glm::dvec3& eye, float maxDrop) {
+    m_cameraIn = kNone;
+    float nearest = maxDrop;
+    for (std::size_t i = 0; i < m_instances.size(); ++i) {
+        const auto& inst = m_instances[i];
+        if (const auto groups = cameraGroups(inst.model->collision, inst.placement, eye, nearest)) {
+            nearest = groups->drop;
+            m_cameraIn = groups->exterior ? kNone : i;
+            m_cameraGroups = *groups;
+        }
+    }
+    const auto where =
+        m_cameraIn != kNone ? std::pair{m_instances[m_cameraIn].uniqueId, m_cameraGroups.slots[0]} : std::pair{0U, -1};
+    if (where != m_lastCameraGroup) {
+        log::debug("wmo: camera {}", where.second < 0 ? std::string("outside")
+                                                      : std::format("in placement {} group slot {} ({:.1f} yd up)",
+                                                                    where.first, where.second, m_cameraGroups.drop));
+        m_lastCameraGroup = where;
+    }
+}
+
+// orig: 0x007AD1F0. True when a way out was seen.
+bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera& camera) const {
+    const auto& wmo = in.model->collision;
+    PortalVisibility seen;
+    seen.visible.assign(wmo.groups.size(), false);
+    for (const int slot : m_cameraGroups.slots) {
+        walkPortals(wmo, in.placement, eye, slot, NdcRect(), true, seen);
+    }
+    for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
+        if ((wmo.groups[s].flags & kAlwaysDrawGroup) != 0 && groupInView(camera, in.placement, wmo.groups[s])) {
+            seen.visible[s] = true;
+        }
+    }
+    in.visible = std::move(seen.visible);
+    return seen.exteriorSeen;
+}
+
+// orig: 0x00799F80 -> 0x007B3A10, for a placement the camera is not in; nothing while `outdoor` is false.
+void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera, bool outdoor) {
+    const auto& wmo = inst.model->collision;
+    PortalVisibility seen;
+    seen.visible.assign(wmo.groups.size(), false);
+    for (std::size_t s = 0; outdoor && s < wmo.groups.size(); ++s) {
+        const auto& g = wmo.groups[s];
+        if ((g.flags & (kExteriorGroup | kAlwaysDrawGroup)) == 0 || !groupInView(camera, inst.placement, g)) {
+            continue;
+        }
+        if ((g.flags & kAlwaysDrawGroup) != 0) {
+            seen.visible[s] = true;
+        } else {
+            walkPortals(wmo, inst.placement, eye, static_cast<int>(s), NdcRect(), false, seen);
+        }
+    }
+    inst.visible = std::move(seen.visible);
+}
+
+// The doodads the drawn groups list (MODR).
+void WmoRenderer::markDoodads(Instance& inst) {
+    inst.doodads.assign(inst.doodads.size(), false);
+    const auto& groups = inst.model->collision.groups;
+    for (std::size_t s = 0; s < groups.size() && s < inst.visible.size(); ++s) {
+        for (const auto modd : inst.visible[s] ? std::span(groups[s].doodadRefs) : std::span<const std::uint16_t>{}) {
+            if (modd >= inst.doodads.size()) {
+                inst.doodads.resize(std::size_t{modd} + 1, false);
+            }
+            inst.doodads[modd] = true;
+        }
+    }
+}
+
+bool WmoRenderer::groupVisible(std::uint32_t uniqueId, std::uint32_t group) const {
+    const auto it = m_indexOf.find(uniqueId);
+    if (it == m_indexOf.end() || it->second >= m_instances.size()) {
+        return true; // not ours to hide
+    }
+    const auto& visible = m_instances[it->second].visible;
+    return group < visible.size() && visible[group];
+}
+
+bool WmoRenderer::doodadVisible(std::uint32_t uniqueId, std::uint32_t modd) const {
+    const auto it = m_indexOf.find(uniqueId);
+    if (it == m_indexOf.end() || it->second >= m_instances.size()) {
+        return true; // not ours to hide
+    }
+    const auto& doodads = m_instances[it->second].doodads;
+    return modd < doodads.size() && doodads[modd];
 }
 
 std::optional<WmoFogSample> WmoRenderer::fogAt(const glm::dvec3& point) const {
-    const Instance* in = nullptr;
-    float bestDrop = std::numeric_limits<float>::max();
-    for (const auto& inst : m_instances) {
-        if (const auto spot = world::locate(inst.model->collision, inst.placement, point);
-            spot && spot->drop < bestDrop) {
-            bestDrop = spot->drop;
-            in = &inst;
-        }
-    }
-    if (in == nullptr) {
+    if (m_cameraIn >= m_instances.size()) {
         return std::nullopt;
     }
-    return wmoFog(in->model->collision, in->placement, point);
+    const auto& in = m_instances[m_cameraIn];
+    return wmoFog(in.model->collision, in.placement, point, m_cameraGroups.slots[0]);
 }
 
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
@@ -274,7 +429,11 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
         const glm::vec3 offset(inst.placement.position - camera.position);
         pc.model = glm::mat4(inst.placement.rotation);
         pc.model[3] = glm::vec4(offset, 1.0f);
-        for (const auto& g : inst.model->groups) {
+        for (std::size_t gi = 0; gi < inst.model->groups.size(); ++gi) {
+            if (gi >= inst.visible.size() || !inst.visible[gi]) {
+                continue; // not reached through the portals this frame (cull)
+            }
+            const auto& g = inst.model->groups[gi];
             const auto& gb = g.bounds;
             const glm::vec3 lo(gb[0], gb[1], gb[2]), hi(gb[3], gb[4], gb[5]);
             if (!camera.frustum.intersectsSphere(offset + inst.placement.rotation * ((lo + hi) * 0.5f),
