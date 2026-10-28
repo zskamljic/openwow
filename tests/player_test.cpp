@@ -888,6 +888,61 @@ TEST_CASE("player: diving from the surface turns the view to 5 degrees down (T-0
     CHECK(player.camera(world.collide()).pitch == doctest::Approx(glm::radians(-5.0f)));
 }
 
+TEST_CASE("player: the swim pitch follows the steered view, level at the surface within 18 degrees (T-0237)") {
+    // cameraDive (0x006023D0, Camera_Update @ 0x00606F90): steering with the mouse swims along the view, except
+    // that at the surface a view less than cameraSubmergePitch (18 degrees) down keeps the stroke level; without
+    // steering a pitch is levelled at the surface and kept under water (cameraSurfacePitch is 0). The pitch takes
+    // the view's on a mouse move (0x005FBA60), so each new view gets a nudge of the mouse.
+    TestWorld world;
+    world.floor(-40.0);
+    PlayerController player({0.0, 0.0, -1.6});
+    flood(player, 0.0f);
+    run(player, kIdle, world, 0.5f);
+    REQUIRE(player.swimState() == SwimState::Surface);
+
+    PlayerInput steer;
+    steer.steer = steer.forward = true;
+    PlayerInput nudge = steer;
+    nudge.lookX = 1e-4f;
+    player.setCameraPitch(glm::radians(-10.0f));
+    const double z0 = player.position().z;
+    player.update(0.016f, nudge, world.collide());
+    run(player, steer, world, 0.5f);
+    CHECK(player.swimPitch() == 0.0f);
+    CHECK(player.moveState().pitch == 0.0f);
+    CHECK(player.position().z == doctest::Approx(z0).epsilon(0.05));
+    CHECK(player.position().x > 1.0);
+
+    // 30 degrees down is past the dead zone: we dive along the view.
+    player.setCameraPitch(glm::radians(-30.0f));
+    player.update(0.016f, nudge, world.collide());
+    CHECK(player.swimPitch() == doctest::Approx(glm::radians(-30.0f)));
+    CHECK(player.moveState().pitch == doctest::Approx(glm::radians(-30.0f)));
+    const glm::dvec3 start = player.position();
+    run(player, steer, world, 1.0f);
+    const glm::dvec3 way = player.position() - start;
+    CHECK(way.z < -1.0);
+    CHECK(std::atan2(-way.z, way.x) == doctest::Approx(glm::radians(30.0)).epsilon(0.02));
+    REQUIRE(player.swimState() == SwimState::Under);
+    // Going under turned the view to 5 degrees down; with no mouse move the stroke kept its own pitch.
+    CHECK(player.camera(world.collide()).pitch == doctest::Approx(glm::radians(-5.0f)));
+
+    // Under water, letting go of the mouse keeps the pitch: forward goes on down the same slope.
+    PlayerInput ahead;
+    ahead.forward = true;
+    run(player, ahead, world, 0.5f);
+    CHECK(player.swimPitch() == doctest::Approx(glm::radians(-30.0f)));
+
+    // Steering up takes us back to the surface, where letting go of the mouse levels the stroke.
+    player.setCameraPitch(glm::radians(40.0f));
+    player.update(0.016f, nudge, world.collide());
+    CHECK(player.swimPitch() == doctest::Approx(glm::radians(40.0f)));
+    run(player, steer, world, 3.0f);
+    CHECK(player.swimState() == SwimState::Surface);
+    run(player, ahead, world, 0.2f);
+    CHECK(player.swimPitch() == 0.0f);
+}
+
 namespace {
 
 // A 40-degree slope up +y with a 0.6-yard band at 52 degrees across it (too steep to walk, low enough to

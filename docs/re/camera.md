@@ -149,7 +149,39 @@ at the distance it gives.
 `cameraSubmergeFinalPitch`; the reverse turns it to `cameraSurfaceFinalPitch`. Both default to 5 degrees
 down. The turn runs at `cameraPitchSmoothSpeed`, 45 degrees a second (`Camera_TurnPitch`, 0x00601190).
 `cameraDive`, `cameraSurfacePitch` (0) and `cameraSubmergePitch` (18) drive another block, which acts on the
-movement rather than on the camera (T-0237).
+movement rather than on the camera: below.
+
+### Diving (cameraDive, T-0237)
+
+A swimmer moves along its pitch (movement `+0x5C`, positive up): `CMovement_ComputeDirection` (0x00987E30) makes
+the direction `(cos p cos f, cos p sin f, sin p)` while swimming or flying. The pitch comes from the view, with a
+dead zone that keeps a swimmer at the surface from diving at every glance down. With `v` the view pitch
+(camera `+0x120` + `+0x130`, positive down, clamped to +-89 degrees):
+
+- **Steering** (`0x006023D0`, called by the mouse-move handler 0x005FBA60 while the mouse steers, and by
+  0x005FA170 when both buttons go down): the facing takes the camera's yaw and the pitch takes `-v`, but `0`
+  when cameraDive is on, camera flag 0x100 is off, the unit is not drunk, and either the camera is **at the
+  surface** (0x100000) with `0 < v < cameraSubmergePitch`, or **submerged** (0x200000) with
+  `cameraSurfacePitch < v < 0`. The pitch then goes through `InputControl_SetPitch` (0x005FBE70: negated, plus
+  a vehicle seat's pitch) to 0x005FB3A0, 0x0072EAD0 and 0x006EE460, which queues the move event (sent as
+  `MSG_MOVE_SET_PITCH`). The view turning by itself (the 5 degrees on diving) moves no mouse, so it leaves the
+  pitch alone.
+- **Levelling** (Camera_Update, every frame): if the followed object is a unit that swims (movement flags
+  0x200000), is not a drunk player (0x004F7290, the drunk fraction from `PLAYER_BYTES_3`), is not moving by
+  click-to-move (0x00721F90: the active player with the CTM action 0x00CA11F4 not 0xD), and has a pitch
+  (vtable `+0x14C`, the one `Script_GetUnitPitch` reads) other than 0, then with cameraDive on the pitch is set to
+  0 when the camera is at the surface, cameraSubmergePitch > 0, and either the mouse does not steer
+  (`InputControl +4 & 0x2000001`: 0x1 the right button, 0x2000000 mouselook) or `0 < v < cameraSubmergePitch`;
+  or submerged, cameraSurfacePitch < 0, and either no steering or `cameraSurfacePitch < v < 0`. The view here also
+  adds camera `+0x134`.
+
+With the defaults (0 and 18 degrees): at the surface, a view up to 18 degrees down swims level and anything
+steeper dives; letting go of the mouse at the surface levels the stroke; under water the pitch stays what the
+last steer made it. `InputControl` is the singleton at `*0x00C24954` (0x005F95D0 returns it).
+
+openwow: `PlayerController::updateSwimPitch` (player.cpp; `swimPitch()`, `MoveState::pitch`), the motion in
+`updateSwim`, the packet in `MovementSender`; `tests/player_test.cpp` ("the swim pitch follows the steered view")
+and `tests/movement_sender_test.cpp`. Drunk, click-to-move, mouselook mode and vehicles are not there yet.
 
 CVars (registered in 0x005FD910; the global holds the CVar): cameraWaterCollision 0x00C249B4, cameraDive
 0x00C249A0, cameraSurfacePitch 0x00C2499C, cameraSubmergePitch 0x00C24998, cameraSurfaceFinalPitch 0x00C24994,
@@ -185,8 +217,7 @@ and the pitch turn (`PlayerController::updateCameraWater`); tests in `tests/play
 `tests/liquid_grid_test.cpp`. The swim lift we had before (1.1 yards, our own value) is gone.
 
 Not done yet:
-- the WMO liquids in the camera's water test (the map-object path 0x007A30D0 is not read), cameraDive
-  (T-0237), and the pivot height the original uses while swimming (`[0x4A]` 1.5308, against 1.7463 standing; ours
+- the WMO liquids in the camera's water test (the map-object path 0x007A30D0 is not read), and the pivot height the original uses while swimming (`[0x4A]` 1.5308, against 1.7463 standing; ours
   keeps `eyeHeight`);
 - the unit-height floor of step 1 and the `[0x4F]` offset;
 - smoothing (`cameraDistanceSmoothSpeed`, `cameraHeightSmoothSpeed` and the other CVars registered in

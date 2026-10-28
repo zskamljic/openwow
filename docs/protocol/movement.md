@@ -231,11 +231,15 @@ at `depth > 0.75 H` (0x009E9EE4; 1.523) and stops at `depth < 0.75 H - 1/36` (0x
 (0x0071CBA0 sound 0xC9). Our floating depth, 1.6, is above both, so a character that logs in floating where the
 server put it (1.6 deep in Lake Everstill) swims at once instead of sinking to the old 1.9 yard threshold.
 
-**The packets.** `MovementInfo` carries `Swimming` (0x200000), `PitchUp` (0x40), `PitchDown`
-(0x80), `Ascending` (0x400000) and `Descending` (0x800000) - AC's bits, `UnitDefines.h:378`.
-The swim state and the pitch have start/stop packets of their own, sent on the transition like
-every other direction: `MSG_MOVE_START_SWIM` 0x0CA / `MSG_MOVE_STOP_SWIM` 0x0CB, and
-`MSG_MOVE_START_PITCH_UP` 0x0BF / `START_PITCH_DOWN` 0x0C0 / `STOP_PITCH` 0x0C1. Rising and
+**The packets.** `MovementInfo` carries `Swimming` (0x200000), `Ascending` (0x400000) and `Descending`
+(0x800000) - AC's bits, `UnitDefines.h:378` - and, while swimming, the pitch float (radians, positive up).
+The swim state has start/stop packets of its own, sent on the transition like every other direction:
+`MSG_MOVE_START_SWIM` 0x0CA / `MSG_MOVE_STOP_SWIM` 0x0CB. The swim pitch comes from the view while steering
+with the mouse (cameraDive, [camera.md](../re/camera.md#diving-cameradive-t-0237)) and goes out as
+`MSG_MOVE_SET_PITCH` 0x0DB, throttled like `MSG_MOVE_SET_FACING` (the original sends one when steering
+starts, captures/2026-10-14-130051.owpk at 766.854 s). `PitchUp` (0x40) / `PitchDown` (0x80) and
+`MSG_MOVE_START_PITCH_UP` 0x0BF / `START_PITCH_DOWN` 0x0C0 / `STOP_PITCH` 0x0C1 belong to the pitch keys,
+which we do not bind; until T-0237 we sent them from guessed view thresholds. Rising and
 sinking are *not* packets: they ride along in the next heartbeat. Swimming counts as "moving" for
 the heartbeat rule - without that the server never learns our depth.
 
@@ -246,7 +250,8 @@ after five contacts. `CMovement_ExecuteMove` @ 0x00762E00 picks it when `CMoveme
 @ 0x0075EE00 says so (movement flags `& 0x2200000`, Swimming or Flying, via 0x0075EDA0); otherwise it
 drops the motion's z. `PlayerController::moveSwimming` does the same, so the lake bed and walls stop
 a swimmer. There is no lower depth limit: a dive ends on the bottom. There is no buoyancy either: the swim step
-moves vertically only for Ascending/Descending (and the pitch), so with no key held a swimmer stays
+moves vertically only for Ascending/Descending and the pitch (forward along `(cos p cos f, cos p sin f,
+sin p)`, `CMovement_ComputeDirection` @ 0x00987E30), so with no key held a swimmer stays
 at its depth. We settle the body at the floating depth only near the surface.
 
 **What is ours.** The 1.6 yard floating depth, the bob, the 3 / 5 y/s vertical speeds, the wading slowdown and the

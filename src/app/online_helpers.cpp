@@ -82,8 +82,7 @@ client::MoverState moverState(const world::PlayerController& player) {
     s.swimBackward = m.swimBackward;
     s.rising = m.rising;
     s.sinking = m.sinking;
-    s.pitchUp = m.pitchUp;
-    s.pitchDown = m.pitchDown;
+    s.pitch = m.pitch;
     return s;
 }
 

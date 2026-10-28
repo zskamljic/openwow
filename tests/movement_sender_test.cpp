@@ -223,27 +223,32 @@ TEST_CASE("movement sender: swimming has its own start and stop packets") {
     CHECK((out.front().movement.flags & mf::Swimming) != 0);
     CHECK((out.front().movement.flags & mf::Ascending) != 0);
 
-    // Looking up while swimming pitches the character up, which is a packet of its own.
+    // A steered swim pitch is MSG_MOVE_SET_PITCH with the pitch in the movement info (T-0237), at most every
+    // 100 ms like the facing; no PitchUp/PitchDown flag, which are the pitch keys'.
     MoverState pitched = swimming;
-    pitched.pitchUp = true;
+    pitched.pitch = 0.4f;
     out = h.step(pitched, 200);
     REQUIRE(out.size() == 1);
-    CHECK(out.front().opcode == op::MSG_MOVE_START_PITCH_UP);
-    CHECK((out.front().movement.flags & mf::PitchUp) != 0);
+    CHECK(out.front().opcode == op::MSG_MOVE_SET_PITCH);
+    CHECK(out.front().movement.pitch == 0.4f);
+    CHECK((out.front().movement.flags & (mf::PitchUp | mf::PitchDown)) == 0);
+    pitched.pitch = 0.41f; // below the threshold
+    CHECK(h.step(pitched, 300).empty());
 
+    // Levelling is sent however small the step.
     MoverState level = pitched;
-    level.pitchUp = false;
-    out = h.step(level, 300);
+    level.pitch = 0.0f;
+    out = h.step(level, 400);
     REQUIRE(out.size() == 1);
-    CHECK(out.front().opcode == op::MSG_MOVE_STOP_PITCH);
-    CHECK((out.front().movement.flags & mf::PitchUp) == 0);
+    CHECK(out.front().opcode == op::MSG_MOVE_SET_PITCH);
+    CHECK(out.front().movement.pitch == 0.0f);
 
     // Descending is not a packet of its own: the flag rides along in the next heartbeat, as the
-    // client's own vertical movement does (only the swim state and the pitch have start/stop packets).
+    // client's own vertical movement does (only the swim state has start/stop packets).
     MoverState sinking = level;
     sinking.sinking = true;
     sinking.rising = false;
-    CHECK(h.step(sinking, 400).empty());
+    CHECK(h.step(sinking, 500).empty());
     out = h.step(sinking, 900); // past the 500 ms heartbeat
     REQUIRE(out.size() == 1);
     CHECK(out.front().opcode == op::MSG_MOVE_HEARTBEAT);

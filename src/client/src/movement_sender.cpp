@@ -48,9 +48,9 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     if (s.turnLeft) m.flags |= TurnLeft;
     if (s.turnRight) m.flags |= TurnRight;
     if (s.walking) m.flags |= Walking;
-    if (s.swimming) m.flags |= Swimming;
-    if (s.pitchUp) m.flags |= PitchUp;
-    if (s.pitchDown) m.flags |= PitchDown;
+    if (s.swimming) {
+        m.flags |= Swimming;
+    }
     // Vertical control while swimming: the server reads it from the flags, the position carries the
     // motion itself (AC's Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
     if (s.rising) m.flags |= Ascending;
@@ -58,6 +58,9 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     m.time = time;
     m.position = s.position;
     m.orientation = s.orientation;
+    if (s.swimming) {
+        m.pitch = s.pitch;
+    }
     // The original keeps sending the last fall's duration after landing, until the next fall.
     m.fallTime = s.airTimeMs;
     if (s.airborne) {
@@ -74,6 +77,7 @@ void MovementSender::reset(const MoverState& state, std::uint32_t time) {
     m_haveLast = true;
     m_lastSend = m_lastFacingSend = time;
     m_sentOrientation = state.orientation;
+    m_sentPitch = state.swimming ? state.pitch : 0.0f;
 }
 
 void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
@@ -95,6 +99,7 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         out.push_back({op, movementInfo(state, time)});
         m_lastSend = time;
         m_sentOrientation = state.orientation;
+        m_sentPitch = state.swimming ? state.pitch : 0.0f;
     };
     const auto emit = [&](std::uint32_t op) { emitAs(op, grounded); };
 
@@ -113,12 +118,10 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
     }
     // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
     if (!p.airborne && s.airborne && s.jumped) emitAs(MSG_MOVE_JUMP, s);
-    // Swimming has its own start/stop packets (0x0CA/0x0CB) and so has the pitch
-    // (0x0BF/0x0C0/0x0C1) - the client sends them as the state flips, like every other direction.
-    if (p.swimming != s.swimming) emitAs(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s);
-    if (const int pitch = (s.pitchUp ? 1 : 0) - (s.pitchDown ? 1 : 0);
-        pitch != (p.pitchUp ? 1 : 0) - (p.pitchDown ? 1 : 0))
-        emit(pitch > 0 ? MSG_MOVE_START_PITCH_UP : pitch < 0 ? MSG_MOVE_START_PITCH_DOWN : MSG_MOVE_STOP_PITCH);
+    // Swimming has its own start/stop packets (0x0CA/0x0CB), sent as the state flips like every other direction.
+    if (p.swimming != s.swimming) {
+        emitAs(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s);
+    }
 
     if (out.size() == before) {
         // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
@@ -129,6 +132,13 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         if (!turning && angleDelta(s.orientation, m_sentOrientation) > kFacingThreshold &&
             time - m_lastFacingSend >= kFacingIntervalMs) {
             emitAs(MSG_MOVE_SET_FACING, s);
+            m_lastFacingSend = time;
+        } else if (s.swimming && s.pitch != m_sentPitch &&
+                   (s.pitch == 0.0f || std::abs(s.pitch - m_sentPitch) > kFacingThreshold) &&
+                   time - m_lastFacingSend >= kFacingIntervalMs) {
+            // A steered swim pitch, sent as the facing is (the client's 0x006EE460 queues it; T-0237). Levelling
+            // it is always sent, however small the step.
+            emitAs(MSG_MOVE_SET_PITCH, s);
             m_lastFacingSend = time;
         } else if (moving && time - m_lastSend >= kHeartbeatMs) {
             emitAs(MSG_MOVE_HEARTBEAT, s);

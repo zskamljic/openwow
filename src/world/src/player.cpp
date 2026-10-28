@@ -157,6 +157,11 @@ constexpr float kCameraPullInMin = 0x1p-20f;
 constexpr float kCameraWaterLift = 2.0f / 9.0f;
 constexpr float kCameraWaterFinalPitch = -5.0f * std::numbers::pi_v<float> / 180.0f; // ours: negative looks down
 constexpr float kCameraPitchSmoothSpeed = 45.0f * std::numbers::pi_v<float> / 180.0f;
+// cameraDive (on by default) and its dead zones, in our sign (positive looks up): at the surface a view less
+// than cameraSubmergePitch (18 degrees) down keeps the swim level, and under water one less than
+// cameraSurfacePitch (0: no zone) up does (0x006023D0, Camera_Update @ 0x00606F90; docs/re/camera.md).
+constexpr float kCameraSubmergePitch = -18.0f * std::numbers::pi_v<float> / 180.0f;
+constexpr float kCameraSurfacePitch = 0.0f;
 // The client's world intersect is a segment test; a cube this small is our ray.
 constexpr float kRaySize = 0.001f;
 
@@ -236,7 +241,8 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_stateTime = 0.0f;
     }
     // Wading slows the step itself, so the slower move still goes through the collision sweep.
-    glm::vec2 velocity = groundVelocity(fwd, side, in.walk) * updateSwim(dt, in);
+    glm::vec2 velocity = groundVelocity(fwd, side, in.walk);
+    updateSwim(dt, in, velocity);
     const MoveState::Motion keys{fwd > 0.0f, fwd < 0.0f, side > 0.0f, side < 0.0f};
     // In the air the take-off's velocity carries on: keys only turn the facing, except that a standing
     // jump's first key starts it moving at once, at walk speed (CMovement 0x00988A20 / 0x00988B00 with
@@ -275,9 +281,10 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
 //   - shallower: we wade - walking as usual, slowed a little with the water over our legs;
 //   - no liquid under us: nothing changes.
 // The state machine and its thresholds are ours; the client's swim *motion* is CMovement_SwimStep.
-// The swim bits the movement packets need are set here too (MoveState), pitch included: looking up
-// while swimming pitches the character up, which is a packet of its own (0x0BF / 0x0C0 / 0x0C1).
-float PlayerController::updateSwim(float dt, PlayerInput& in) {
+// The swim bits the movement packets need are set here too (MoveState), and so is the swim pitch
+// (swimPitch()), along which forward and backward take us. `velocity` is the frame's ground velocity; swimming
+// tilts its forward part along the pitch and wading slows it.
+void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity) {
     m_swimTime += dt;
     m_liquidHeight = m_liquid ? m_liquid({m_position.x, m_position.y}) : std::nullopt;
     const float depth = m_liquidHeight ? *m_liquidHeight - static_cast<float>(m_position.z) : 0.0f;
@@ -292,13 +299,21 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
         // Downward positive, like the packets and like the jump speed the client sends.
         const bool rise = in.jump, sink = in.sink;
         m_verticalSpeed = (rise ? -kSwimUpSpeed : 0.0f) + (sink ? kSwimDownSpeed : 0.0f);
-        // With neither key held we stay at our depth: the client's swim step moves vertically only for
-        // the ascend/descend/pitch flags (CMovement_SwimStep has no buoyancy). Only at the surface do we
-        // settle onto the floating depth, which keeps the head out of the water. Downward is positive,
-        // so rising towards the surface is negative here.
-        if (!rise && !sink && atSurface)
+        // The pitch tilts the forward part of the motion: the client's 3D direction is (cos p cos f,
+        // cos p sin f, sin p) while swimming (CMovement_ComputeDirection @ 0x00987E30).
+        updateSwimPitch(in);
+        const glm::vec2 facing(std::cos(m_orientation), std::sin(m_orientation));
+        const float ahead = glm::dot(velocity, facing);
+        velocity -= facing * (ahead * (1.0f - std::cos(m_swimPitch)));
+        m_verticalSpeed -= ahead * std::sin(m_swimPitch);
+        // With neither key held nor a pitched stroke we stay at our depth: the client's swim step moves
+        // vertically only for the ascend/descend flags and the pitch (CMovement_SwimStep has no buoyancy). Only
+        // at the surface do we settle onto the floating depth, which keeps the head out of the water. Downward
+        // is positive, so rising towards the surface is negative here.
+        if (!rise && !sink && atSurface && m_verticalSpeed == 0.0f) {
             m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt, -kSwimUpSpeed,
                                          kSwimUpSpeed);
+        }
         m_swimBob = atSurface
                         ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
                         : 0.0f;
@@ -316,23 +331,40 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
         m_move.swimBackward = in.backward;
         m_move.rising = rise;
         m_move.sinking = sink;
-        // The client pitches the character with the camera while swimming: up while looking up, down
-        // while looking well below the horizon.
-        m_move.pitchUp = m_cameraPitch > 0.05f;
-        m_move.pitchDown = m_cameraPitch < -0.35f;
-        return 1.0f;
+        m_move.pitch = m_swimPitch;
+        return;
     }
 
     // Liquid somewhere under us is not wading: on a bridge 15 yards above a lake we are on land.
     m_swim = m_liquidHeight && depth > 0.0f ? SwimState::Wade : SwimState::Land;
     m_swimBob = 0.0f;
     m_move.swimming = m_move.swimBackward = false;
-    m_move.rising = m_move.sinking = m_move.pitchUp = m_move.pitchDown = false;
+    m_move.rising = m_move.sinking = false;
+    m_swimPitch = m_move.pitch = 0.0f;
     // Wading: the deeper it is, the slower (our curve; the client also slows a wading character).
     if (m_liquidHeight && depth > 0.5f) {
-        return std::clamp(1.0f - (depth - 0.5f) / swimHeight * 0.5f, 0.5f, 1.0f);
+        velocity *= std::clamp(1.0f - (depth - 0.5f) / swimHeight * 0.5f, 0.5f, 1.0f);
     }
-    return 1.0f;
+}
+
+// orig: 0x006023D0 (steering) and Camera_Update @ 0x00606F90 (levelling), with cameraDive on. A mouse move while
+// steering (the handler 0x005FBA60 calls 0x006023D0) sets the swim pitch to the view's, except in the dead zone of
+// the camera's water state; the view turning by itself (the 5 degrees on diving) does not. Without steering, or
+// with the view in the dead zone, a pitch is levelled every frame, which at the default cameraSurfacePitch of 0
+// happens only at the surface. The client skips the levelling while drunk or moving by click-to-move, which we
+// have neither of. The water state is the camera's (cameraWater), from the last frame as the client's is.
+void PlayerController::updateSwimPitch(const PlayerInput& in) {
+    const bool surface = m_cameraWater == CameraWater::Surface;
+    const bool submerged = m_cameraWater == CameraWater::Submerged;
+    const bool deadZone = (surface && kCameraSubmergePitch < m_cameraPitch && m_cameraPitch < 0.0f) ||
+                          (submerged && 0.0f < m_cameraPitch && m_cameraPitch < kCameraSurfacePitch);
+    if (in.steer && (in.lookX != 0.0f || in.lookY != 0.0f)) {
+        m_swimPitch = deadZone ? 0.0f : m_cameraPitch;
+    }
+    const bool levels = (surface && kCameraSubmergePitch < 0.0f) || (submerged && kCameraSurfacePitch > 0.0f);
+    if (levels && (!in.steer || deadZone)) {
+        m_swimPitch = 0.0f;
+    }
 }
 
 void PlayerController::updateSwimAnimation(float fwd, float side, bool moving) {

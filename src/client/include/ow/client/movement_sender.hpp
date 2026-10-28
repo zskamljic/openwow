@@ -2,10 +2,10 @@
 
 // Turns our own mover's state into the MSG_MOVE_* stream the server expects: a start/stop packet
 // whenever a direction key, the walk toggle or the jump state changes, MSG_MOVE_SET_FACING for
-// mouse turns, and a heartbeat kHeartbeatMs after the last packet while moving or falling (not
-// while only turning). Matches the original client's stream packet for packet in a capture of it
-// walking, jumping, strafing and turning (docs/protocol/movement.md).
-// Original counterpart: CMovement / the active mover's send path (docs/protocol/movement.md).
+// mouse turns, MSG_MOVE_SET_PITCH for a swimmer's steered pitch, and a heartbeat kHeartbeatMs after the last packet
+// while moving or falling (not while only turning). Matches the original client's stream packet for packet in a capture
+// of it walking, jumping, strafing and turning (docs/protocol/movement.md). Original counterpart: CMovement / the
+// active mover's send path (docs/protocol/movement.md).
 
 #include "ow/net/update_object.hpp"
 
@@ -22,11 +22,11 @@ struct MoverState {
     bool turnLeft = false, turnRight = false;
     bool walking = false;
     bool airborne = false; // jumping or falling
-    // Swimming (T-0125): the swim state itself (its own start/stop packet), the pitch, and the
-    // vertical control, which the movement info carries as Ascending/Descending.
+    // Swimming (T-0125): the swim state itself (its own start/stop packet), the vertical control, which the
+    // movement info carries as Ascending/Descending, and the swim pitch (radians, positive up; T-0237).
     bool swimming = false, swimBackward = false;
     bool rising = false, sinking = false;
-    bool pitchUp = false, pitchDown = false;
+    float pitch = 0;
     bool jumped = false;         // the airborne phase started with a jump
     std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
     float takeoffAngle = 0;      // direction of horizontal motion at take-off
@@ -41,7 +41,7 @@ class MovementSender {
 public:
     static constexpr std::uint32_t kHeartbeatMs = 500;
     static constexpr std::uint32_t kFacingIntervalMs = 100;
-    static constexpr float kFacingThreshold = 0.02f; // radians
+    static constexpr float kFacingThreshold = 0.02f; // radians, also for the swim pitch
     // The client's jump speed, stored negative (downward is positive): float at 0x00AA33DC,
     // used by the jump start FUN_009883F0.
     static constexpr float kJumpZSpeed = -7.955547f;
@@ -66,6 +66,7 @@ private:
     std::uint32_t m_lastSend = 0;
     std::uint32_t m_lastFacingSend = 0;
     float m_sentOrientation = 0;
+    float m_sentPitch = 0; // the swim pitch the last packet carried
 };
 
 } // namespace ow::client

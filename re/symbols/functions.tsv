@@ -563,6 +563,7 @@ address	name	status	signature	reimpl	notes
 0x004F5130	Math_AngleTo	reimpl	float __cdecl(const C3Vector* from, const C3Vector* to)	ow::app::angleTo	atan2 in the xy plane; |dx| < 2^-22 (0x009EA27C) gives pi/2 or 3pi/2 (dy<0), |dy| tiny gives 0 or pi. docs/re/targeting.md
 0x004F5720	ClntObjMgr_InitUnknownFieldTables	named	void __cdecl(void*)		builds a 30-dword 'unknown field' template via FUN_004F56C0 and copies it into each class's table
 0x004F66C0	WorldFrame_UpdateSpellTargetCursor	named	void __cdecl(void* worldHit)		While a spell waits for a place: range-checks the point under the mouse (0x00803EE0), cursor 2 or 0x1c, the ground circle radius. docs/re/spell-rules.md "The targeting cursor"
+0x004F7290	Player_DrunkFraction	guess	float __fastcall(void* playerFields)		max(PLAYER_BYTES_3 byte 1, client +0x2B8), at most 100, times 0x009F1968; Camera_Update and 0x006023D0 skip the cameraDive rule when non-zero (docs/re/camera.md, T-0237)
 0x004F8770	CGWorldFrame_UpdateGlow	named	void __cdecl(void)		per frame: SetParams(3,{mode, floor(DayNight+0x12C*255), drunk blur}) on the world EffectGlow *0x00B74364 (docs/re/glow.md, T-0104)
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
 0x004FBD20	Script_LoggingCombat	named	void __cdecl(void* L)		Lua registration entry "LoggingCombat"; table 0x00ac7a58
@@ -2295,6 +2296,7 @@ address	name	status	signature	reimpl	notes
 0x005EE5B0	Spell_C_HasRunes	reimpl	bool __cdecl(int spell, int* missing)	ow::app::hasRunes	the rune cost check: SpellRuneCost scaled by the cost percentage, shortfalls covered by ready death runes
 0x005F5440	AddonInfo_Encode	reimpl	void __thiscall(void* self)	ow::net::encodeAddonInfo	builds the zlib-compressed addon blob appended to CMSG_AUTH_SESSION (u32 uncompressed size then a zlib stream). Self is the CDataStore already holding the fixed fields; the 0x14-byte digest is appended before this is called.
 0x005F9550	Script_VehicleAimGetNormPower	named	void __cdecl(void* L)		Lua registration entry "VehicleAimGetNormPower"; table 0x00ad1938
+0x005F95D0	InputControl_Get	named	CGInputControl* __cdecl(void)		returns *0x00C24954
 0x005F9DD0	Script_IsMouselooking	named	void __cdecl(void* L)		Lua registration entry "IsMouselooking"; table 0x00ad1938
 0x005F9E10	Script_VehicleAimGetAngle	named	void __cdecl(void* L)		Lua registration entry "VehicleAimGetAngle"; table 0x00ad1938
 0x005F9E60	Script_VehicleAimGetNormAngle	named	void __cdecl(void* L)		Lua registration entry "VehicleAimGetNormAngle"; table 0x00ad1938
@@ -2302,7 +2304,9 @@ address	name	status	signature	reimpl	notes
 0x005F9F70	Script_IsVehicleAimAngleAdjustable	named	void __cdecl(void* L)		Lua registration entry "IsVehicleAimAngleAdjustable"; table 0x00ad1938
 0x005F9FE0	Script_IsVehicleAimPowerAdjustable	named	void __cdecl(void* L)		Lua registration entry "IsVehicleAimPowerAdjustable"; table 0x00ad1938
 0x005FA050	Script_DetectWowMouse	named	void __cdecl(void* L)		Lua registration entry "DetectWowMouse"; table 0x00ad1938
+0x005FA170	InputControl_SetFlags	guess	int __thiscall(CGInputControl* this, uint flags, int time)		ORs flags into +4 (0x1 right button, 0x2 left, 0x300 turn keys, 0x2000000 mouselook); both buttons down calls 0x006023D0 (T-0237)
 0x005FAAE0	Script_ToggleRun	named	void __cdecl(void* L)		Lua registration entry "ToggleRun"; table 0x00ad1938
+0x005FB3A0	InputControl_ApplyUnitPitch	guess	void __thiscall(CGInputControl* this, CGUnit_C* unit, int time, float pitch)		clamps to a vehicle seat's range, then 0x0072EAD0 (or the vehicle aim path) (T-0237)
 0x005FB660	Script_VehicleExit	named	void __cdecl(void* L)		Lua registration entry "VehicleExit"; table 0x00ad1938
 0x005FB6D0	Script_VehiclePrevSeat	named	void __cdecl(void* L)		Lua registration entry "VehiclePrevSeat"; table 0x00ad1938
 0x005FB720	Script_VehicleNextSeat	named	void __cdecl(void* L)		Lua registration entry "VehicleNextSeat"; table 0x00ad1938
@@ -2313,6 +2317,8 @@ address	name	status	signature	reimpl	notes
 0x005FB970	Script_IsUsingVehicleControls	named	void __cdecl(void* L)		Lua registration entry "IsUsingVehicleControls"; table 0x00ad1938
 0x005FB9C0	Script_CanExitVehicle	named	void __cdecl(void* L)		Lua registration entry "CanExitVehicle"; table 0x00ad1938
 0x005FBA10	Script_CanSwitchVehicleSeats	named	void __cdecl(void* L)		Lua registration entry "CanSwitchVehicleSeats"; table 0x00ad1938
+0x005FBA60	InputControl_OnMouseMove	guess	void __thiscall(CGInputControl* this, void* event)		mouse deltas at event +0x24/+0x28 turn the camera (0x006020B0); while steering calls 0x006023D0 (T-0237)
+0x005FBE70	InputControl_SetPitch	understood	void __thiscall(CGInputControl* this, int time, float viewPitch)	ow::world::PlayerController::updateSwimPitch	unit pitch = -viewPitch (+ vehicle seat pitch) via 0x005FB3A0; clears +4 flag 0x80000. Camera_Update calls it with 0 to level a swimmer (cameraDive, docs/re/camera.md, T-0237)
 0x005FBF80	Script_JumpOrAscendStart	named	void __cdecl(void* L)		Lua registration entry "JumpOrAscendStart"; table 0x00ad1938
 0x005FC0A0	Script_AscendStop	named	void __cdecl(void* L)		Lua registration entry "AscendStop"; table 0x00ad1938
 0x005FC140	Script_DescendStop	named	void __cdecl(void* L)		Lua registration entry "DescendStop"; table 0x00ad1938
@@ -2365,6 +2371,7 @@ address	name	status	signature	reimpl	notes
 0x006018A0	Script_VehicleCameraZoomIn	named	void __cdecl(void* L)		Lua registration entry "VehicleCameraZoomIn"; table 0x00ad2060
 0x006018B0	Script_VehicleCameraZoomOut	named	void __cdecl(void* L)		Lua registration entry "VehicleCameraZoomOut"; table 0x00ad2060
 0x00601D60	Camera_PositionFromPivot	understood	C3Vector* __thiscall(CCamera* this, C3Vector* out, C3Vector* pivot, float distance, C3Vector* offset)		pivot - forward * distance, plus up * [0xB0]*[0x4F]*distance/max([0x46],[0x7A]) when [0x4F] is set, plus `offset`. Camera_Collide uses it for the eye of the frustum test
+0x006023D0	Camera_SteerUnit	understood	void __fastcall(CCamera* this)	ow::world::PlayerController::updateSwimPitch	mouse steering: facing = camera yaw +0x11C; pitch = clamp(+0x120 + +0x130, +-89 deg), 0 in cameraDive's dead zone (surface: 0 < v < cameraSubmergePitch; submerged: cameraSurfacePitch < v < 0), then InputControl_SetPitch (docs/re/camera.md, T-0237)
 0x006039B0	Script_SetView	named	void __cdecl(void* L)		Lua registration entry "SetView"; table 0x00ad2060
 0x006049C0	Camera_WaterState	verified	float __thiscall(CCamera* this, CGUnit_C* unit)	ow::world::PlayerController::camera	Clears flags 0x300000; with a liquid level on the unit (FUN_0077F1E0): depth = level - feet z, flag 0x100000 when depth <= height - 2/9 (surface) else 0x200000 (submerged); returns depth for Camera_Collide. Checked with the hook at Lake Everstill (T-0215)
 0x00604C80	Script_ResetView	named	void __cdecl(void* L)		Lua registration entry "ResetView"; table 0x00ad2060
@@ -2726,6 +2733,7 @@ address	name	status	signature	reimpl	notes
 0x0071E1F0	CGUnit_C_StandStateAnimation	reimpl	bool __thiscall(CGUnit_C* self, uint32 priorityMask, int* animationOut)	ow::world::standAnimation	the stand-state case of the animation chooser 0x00724500, active only while +0xA38 has 0x40 (set by 0x0073F060): switch on GetStandState (vtable +0x138) with the previous state at +0x9F8 -> AnimationData ids 96..104/114..116; table in docs/re/stand-state.md
 0x0071F060	Unit_WriteMovementForSpell	guess	void __cdecl(CGUnit_C* mover, uint opcode, CDataStore* msg, bool write)		u8 1 then the mover's movement block under opcode (0xB7 from Spell_C_SendCastSpell's trajectory form), else u8 0 (T-0260)
 0x0071F770	CGUnit_C_ReactionByTemplate	reimpl	int __cdecl(uint32 factionTemplate, CGUnit_C* other)	ow::app::Factions::reaction	unknown template -> 3; for the active player: forced reactions (0x005D06A0), reputation standing (0x00718B30/0x005D0600); else 0x00715440
+0x00721F90	Unit_IsClickToMoving	guess	bool __fastcall(CGUnit_C* unit)		the active player with the click-to-move action 0x00CA11F4 not 0xD (none) (T-0237)
 0x00724500	CGUnit_C_ChooseAnimation	named	int __thiscall(CGUnit_C* self, uint32 priorityMask, int arg, int* standing)		tries the animation sources in priority order (0x00724060, 0x00716FD0, ..., 0x00724280, 0x00724330, 0x0071E180, 0x0071E1F0 stand state, 0x007171C0, ...); 0x1FA = none; falls back to 0x0071E340 (stand/ready). docs/re/stand-state.md
 0x007251C0	CGUnit_C::UnitReaction	named	int __thiscall(CGUnit_C* this, CGUnit_C* other)		0..7 reaction of this to other: self -> 4; both player-controlled: duel/group/FFA rules; else 0x0071F770(this template, other), capped at 7
 0x007260E0	Player_KnowsSpell	understood	bool __thiscall(CGPlayer_C* this, uint spell)	ow::client::SpellState::knows	our known-spell bitset 0x00BE8DC4; the pet's through 0x0053B900

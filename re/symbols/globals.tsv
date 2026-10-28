@@ -668,11 +668,12 @@ address	name	status	type	notes
 0x00C24364	g_runeRegenStart	named	int[8]	ms
 0x00C24384	g_runeCount	named	int	6
 0x00C24388	g_runeReadyMask	understood	uint32_t	bit per ready rune
+0x00C24954	g_inputControl	named	CGInputControl*	the input control singleton (InputControl_Get 0x005F95D0); flags at +4: 0x1 right button, 0x2 left button, 0x300 turn keys, 0x2000000 mouselook (T-0237)
 0x00C24990	g_cvarCameraSubmergeFinalPitch	understood	CVar*	cameraSubmergeFinalPitch, "5.0" degrees: the pitch the view turns to on going under (Camera_Update)
 0x00C24994	g_cvarCameraSurfaceFinalPitch	understood	CVar*	cameraSurfaceFinalPitch, "5.0" degrees: the pitch the view turns to on surfacing (Camera_Update)
-0x00C24998	g_cvarCameraSubmergePitch	named	CVar*	cameraSubmergePitch, "18.0": the cameraDive block of Camera_Update
-0x00C2499C	g_cvarCameraSurfacePitch	named	CVar*	cameraSurfacePitch, "0.0": the cameraDive block of Camera_Update
-0x00C249A0	g_cvarCameraDive	named	CVar*	cameraDive, "1"
+0x00C24998	g_cvarCameraSubmergePitch	understood	CVar*	cameraSubmergePitch, "18.0" degrees: at the surface a view less than this far down swims level (Camera_SteerUnit 0x006023D0, Camera_Update; docs/re/camera.md, T-0237)
+0x00C2499C	g_cvarCameraSurfacePitch	understood	CVar*	cameraSurfacePitch, "0.0" degrees: under water a view less than -this up swims level; 0 turns the zone off (T-0237)
+0x00C249A0	g_cvarCameraDive	understood	CVar*	cameraDive, "1": the swim pitch's dead zones (docs/re/camera.md "Diving", T-0237)
 0x00C249B4	g_cvarCameraWaterCollision	understood	CVar*	cameraWaterCollision, default "1"; value int at +0x30; adds world intersect flag 0x20000 to the camera rays
 0x00C24E38	g_cvarCameraPitchSmoothSpeed	understood	CVar*	cameraPitchSmoothSpeed, "45" degrees a second (Camera_TurnPitch)
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
@@ -685,6 +686,7 @@ address	name	status	type	notes
 0x00C60308	g_nextFrameMs	understood	uint32_t	OsGetAsyncTimeMs time the next frame may start; GxDevice_LimitFrameRate. docs/re/frame-rate.md
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
+0x00CA11F4	g_clickToMoveAction	guess	int	the click-to-move action, 0xD = none; set in 0x007272C0 / CGUnit_C_OnMoveStart (T-0237)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
 0x00CD8790	g_cameraLiquidDepth	understood	float	how far the camera is under the liquid surface (0x00790920). docs/formats/wmo.md#fog

@@ -110,12 +110,13 @@ struct MoveState {
     // MovementFlag FallingFar 0x2000: a fall without a jump that has lasted 500 ms, or a jump that has
     // come down more than 1/9 yard below where it started (FUN_0075CF80, 0x007617EA).
     bool fallingFar = false;
-    // Swimming: the client sends MSG_MOVE_START_SWIM/STOP_SWIM when this flips and pitches up or
-    // down with it (0x0BF/0x0C0/0x0C1). `rising`/`sinking` are the vertical control while swimming.
+    // Swimming: the client sends MSG_MOVE_START_SWIM/STOP_SWIM when this flips. `rising`/`sinking` are the
+    // vertical control while swimming, `pitch` the swim pitch (radians, positive up; the movement's +0x5C),
+    // which the movement info carries while swimming and MSG_MOVE_SET_PITCH sends when it changes.
     bool swimming = false;
     bool swimBackward = false;
     bool rising = false, sinking = false;
-    bool pitchUp = false, pitchDown = false;
+    float pitch = 0.0f;
 };
 
 // How deep the player is in the water (T-0125). The server's own hint is UNIT_FLAG_SWIMMING (0x8000 in
@@ -229,6 +230,9 @@ public:
     bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
     std::optional<float> liquidHeight() const { return m_liquidHeight; }
     float swimBob() const { return m_swimBob; }
+    // The pitch we swim along (radians, positive up): the view's while steering with the mouse, level at the
+    // surface while the view looks less than 18 degrees down (cameraDive).
+    [[nodiscard]] float swimPitch() const { return m_swimPitch; }
     const glm::dvec3& position() const { return m_position; }
     float orientation() const { return m_orientation; }
     bool airborne() const { return m_airborne; }
@@ -272,7 +276,8 @@ private:
     void updateAnimation(float fwd, float side, bool moving, bool walk);
     // The water: work out how deep we are and the vertical speed that floats us at the surface or
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
-    float updateSwim(float dt, PlayerInput& in);
+    void updateSwim(float dt, PlayerInput& in, glm::vec2& velocity);
+    void updateSwimPitch(const PlayerInput& in);
     // The camera and the water (orig 0x006049C0): none, the unit at the surface (camera flag 0x100000) or
     // under it (0x200000), and the pitch the view turns to when that changes, if it still is.
     enum class CameraWater : std::uint8_t { None, Surface, Submerged };
@@ -317,7 +322,7 @@ private:
     // m_verticalSpeed is the swim's vertical speed (downward positive, like the packets).
     SwimState m_swim = SwimState::Land;
     std::optional<float> m_liquidHeight;
-    float m_swimBob = 0.0f, m_swimTime = 0.0f;
+    float m_swimBob = 0.0f, m_swimTime = 0.0f, m_swimPitch = 0.0f;
     LiquidFn m_liquid;
     LiquidTrianglesFn m_liquidTriangles;
     // The pitch the view turns to after the water state changed, while it still is.
