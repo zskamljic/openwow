@@ -7,8 +7,12 @@
 
 #include "ow_lua.h"
 
+#include <format>
 #include <span>
+#include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 namespace ow::ui::lua {
 
@@ -39,11 +43,19 @@ inline int returnOne(lua_State* L) {
     return 1;
 }
 
-/// luaL_error with the message formatted beforehand (std::format), so no C varargs: the same
-/// "where:" prefix, then a Lua error, which does not return.
-inline int raise(lua_State* L, std::string_view message) {
+/// luaL_error with a std::format message, so no C varargs: the same "where:" prefix, then a Lua error,
+/// which does not return. lua_error longjmps past every destructor, so the message is formatted and
+/// destroyed in here, and an argument may not be a temporary that owns memory: the caller's
+/// full-expression never ends (pass a named string, or a const char*).
+template <typename... Args> int raise(lua_State* L, std::format_string<Args...> format, Args&&... args) {
+    static_assert(
+        ((std::is_lvalue_reference_v<Args> || std::is_trivially_destructible_v<std::remove_cvref_t<Args>>) && ...),
+        "a temporary argument would leak past lua_error's longjmp");
     luaL_where(L, 1);
-    lua_pushlstring(L, message.data(), message.size());
+    {
+        const std::string message = std::format(format, std::forward<Args>(args)...);
+        lua_pushlstring(L, message.data(), message.size());
+    }
     lua_concat(L, 2);
     return lua_error(L);
 }

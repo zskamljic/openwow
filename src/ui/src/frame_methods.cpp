@@ -173,18 +173,17 @@ ScriptObject* anchorArgument(lua_State* L, int index, ScriptObject& object, std:
         relative = FrameScript::toObject(L, -1);
         lua_pop(L, 1);
         if (relative == nullptr) {
-            lua::raise(L, std::format("{}:{}(): Couldn't find region named '{}'", displayName(object), method,
-                                      lua_tostring(L, index)));
+            lua::raise(L, "{}:{}(): Couldn't find region named '{}'", displayName(object), method,
+                       lua_tostring(L, index));
         }
     } else {
         relative = FrameScript::toObject(L, index);
     }
     if (relative == &object) {
-        lua::raise(L, std::format("{}:{}(): trying to anchor to itself", displayName(object), method));
+        lua::raise(L, "{}:{}(): trying to anchor to itself", displayName(object), method);
     }
     if (relative != nullptr && dependsOn(*relative, object)) {
-        lua::raise(
-            L, std::format("{}:{}(): {} is dependent on this", displayName(object), method, displayName(*relative)));
+        lua::raise(L, "{}:{}(): {} is dependent on this", displayName(object), method, displayName(*relative));
     }
     return relative;
 }
@@ -195,7 +194,7 @@ int setPoint(lua_State* L) {
     ScriptObject& object = self(L);
     const auto point = lua_type(L, 2) == LUA_TSTRING ? parseFramePoint(lua_tostring(L, 2)) : std::nullopt;
     if (!point.has_value()) {
-        return lua::raise(L, std::format(kSetPointUsage, displayName(object)));
+        return lua::raise(L, kSetPointUsage, displayName(object));
     }
     int next = 3;
     ScriptObject* relative = object.parent();
@@ -207,7 +206,7 @@ int setPoint(lua_State* L) {
     if (lua_type(L, next) == LUA_TSTRING) {
         const auto parsed = parseFramePoint(lua_tostring(L, next));
         if (!parsed.has_value()) {
-            return lua::raise(L, std::format(kSetPointUsage, displayName(object)));
+            return lua::raise(L, kSetPointUsage, displayName(object));
         }
         relativePoint = *parsed;
         ++next;
@@ -233,7 +232,7 @@ int setAllPoints(lua_State* L) {
 int setWidth(lua_State* L) {
     ScriptObject& object = self(L);
     if (lua_isnumber(L, 2) == 0) {
-        return lua::raise(L, std::format("Usage: {}:SetWidth(width)", displayName(object)));
+        return lua::raise(L, "Usage: {}:SetWidth(width)", displayName(object));
     }
     object.layout.width = static_cast<float>(lua_tonumber(L, 2));
     if (auto* region = dynamic_cast<Region*>(&object)) {
@@ -244,7 +243,7 @@ int setWidth(lua_State* L) {
 int setHeight(lua_State* L) {
     ScriptObject& object = self(L);
     if (lua_isnumber(L, 2) == 0) {
-        return lua::raise(L, std::format("Usage: {}:SetHeight(height)", displayName(object)));
+        return lua::raise(L, "Usage: {}:SetHeight(height)", displayName(object));
     }
     object.layout.height = static_cast<float>(lua_tonumber(L, 2));
     return 0;
@@ -383,11 +382,11 @@ constexpr luaL_Reg kObjectMethods[] = {
 int setScale(lua_State* L) { // orig: Script_SetScale @ 0x004A6650
     Frame& frame = frameSelf(L);
     if (lua_isnumber(L, 2) == 0) {
-        return lua::raise(L, std::format("Usage: {}:SetScale(scale)", displayName(frame)));
+        return lua::raise(L, "Usage: {}:SetScale(scale)", displayName(frame));
     }
     const auto scale = static_cast<float>(lua_tonumber(L, 2));
     if (scale <= 0.0f) {
-        return lua::raise(L, std::format("{}:SetScale(): Scale must be > 0", displayName(frame)));
+        return lua::raise(L, "{}:SetScale(): Scale must be > 0", displayName(frame));
     }
     frame.layout.scale = scale;
     return 0;
@@ -463,9 +462,10 @@ int setTexCoord(lua_State* L) {
         const float bottom = number(5);
         region.texCoord = {left, top, left, bottom, right, top, right, bottom};
     } else {
-        return lua::raise(L, std::format("Usage: {}:SetTexCoord(left, right, top, bottom) or "
-                                         "SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy)",
-                                         displayName(region)));
+        return lua::raise(L,
+                          "Usage: {}:SetTexCoord(left, right, top, bottom) or "
+                          "SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy)",
+                          displayName(region));
     }
     return 0;
 }
@@ -479,8 +479,7 @@ int setBlendMode(lua_State* L) {
     Region& region = regionSelf(L);
     const auto mode = parseBlendMode(luaL_checkstring(L, 2));
     if (!mode) {
-        return lua::raise(
-            L, std::format("{}:SetBlendMode(): Unknown blend mode: {}", displayName(region), lua_tostring(L, 2)));
+        return lua::raise(L, "{}:SetBlendMode(): Unknown blend mode: {}", displayName(region), lua_tostring(L, 2));
     }
     region.blend = *mode;
     return 0;
@@ -587,20 +586,19 @@ const FontObject* fontObjectArgument(lua_State* L) {
     if (lua_isstring(L, 2) != 0) {
         const FontObject* font = owner(L).registry().findFont(lua_tostring(L, 2));
         if (font == nullptr) {
-            lua::raise(L, std::format("{}:SetFontObject(): Couldn't find font named {}", displayName(self(L)),
-                                      lua_tostring(L, 2)));
+            lua::raise(L, "{}:SetFontObject(): Couldn't find font named {}", displayName(self(L)), lua_tostring(L, 2));
         }
         return font;
     }
     if (lua_istable(L, 2)) {
         const auto* font = dynamic_cast<FontObject*>(FrameScript::toObject(L, 2));
         if (font == nullptr) {
-            lua::raise(L, std::format("{}:SetFontObject(): Wrong object type, expected font", displayName(self(L))));
+            lua::raise(L, "{}:SetFontObject(): Wrong object type, expected font", displayName(self(L)));
         }
         return font;
     }
     if (!lua_isnoneornil(L, 2)) {
-        lua::raise(L, std::format("Usage: {}:SetFontObject(font or \"font\" or nil)", displayName(self(L))));
+        lua::raise(L, "Usage: {}:SetFontObject(font or \"font\" or nil)", displayName(self(L)));
     }
     return nullptr;
 }
@@ -609,7 +607,7 @@ int setFontObject(lua_State* L) {
     FontSpec& spec = fontSpecSelf(L);
     const FontObject* font = fontObjectArgument(L);
     if (font != nullptr && font == dynamic_cast<FontObject*>(&self(L))) {
-        lua::raise(L, std::format("{}:SetFontObject(): Can't create a font object loop", displayName(self(L))));
+        lua::raise(L, "{}:SetFontObject(): Can't create a font object loop", displayName(self(L)));
     }
     if (font != nullptr) {
         spec = font->spec;
@@ -908,12 +906,11 @@ int getRegions(lua_State* L) {
 int setFrameStrata(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (lua_isstring(L, 2) == 0) {
-        return lua::raise(L, std::format("Usage: {}:SetFrameStrata(level)", displayName(frame)));
+        return lua::raise(L, "Usage: {}:SetFrameStrata(level)", displayName(frame));
     }
     const auto strata = parseFrameStrata(lua_tostring(L, 2));
     if (!strata) {
-        return lua::raise(
-            L, std::format("{}:SetFrameStrata(): Unknown frame strata: {}", displayName(frame), lua_tostring(L, 2)));
+        return lua::raise(L, "{}:SetFrameStrata(): Unknown frame strata: {}", displayName(frame), lua_tostring(L, 2));
     }
     frame.setStrata(*strata);
     return 0;
@@ -926,12 +923,11 @@ int getFrameStrata(lua_State* L) {
 int setFrameLevel(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (lua_isnumber(L, 2) == 0) {
-        return lua::raise(L, std::format("Usage: {}:SetFrameLevel(level)", displayName(frame)));
+        return lua::raise(L, "Usage: {}:SetFrameLevel(level)", displayName(frame));
     }
     const int level = static_cast<int>(lua_tonumber(L, 2));
     if (level < 0) {
-        return lua::raise(
-            L, std::format("{}:SetFrameLevel(): Passed negative frame level: {}", displayName(frame), level));
+        return lua::raise(L, "{}:SetFrameLevel(): Passed negative frame level: {}", displayName(frame), level);
     }
     frame.setLevel(level);
     return 0;

@@ -20,21 +20,6 @@ float effectiveAlpha(const Frame& frame) {
     return alpha;
 }
 
-// The rectangle in screen UI units (layoutRect answers in the object's own scale).
-std::optional<UiRect> screenRect(const ScriptObject& object, const Screen& screen) {
-    auto rect = layoutRect(object, screen);
-    if (!rect) {
-        return std::nullopt;
-    }
-    const float scale = effectiveScale(object);
-    return UiRect{
-        .left = rect->left * scale,
-        .bottom = rect->bottom * scale,
-        .right = rect->right * scale,
-        .top = rect->top * scale,
-    };
-}
-
 } // namespace
 
 void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Frame* highlighted) {
@@ -52,20 +37,22 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
         return std::tie(a.first->strata, a.first->level, a.second) <
                std::tie(b.first->strata, b.first->level, b.second);
     });
+    // Nothing moves while the list is collected: one pass places every frame and region.
+    const LayoutPass layout(screen);
     for (const auto& entry : m_frames) {
-        addFrame(*entry.first, screen, highlighted);
+        addFrame(*entry.first, layout, highlighted);
     }
 }
 
 // One frame's regions: its layers bottom up; in each, the textures, then the font strings (a button's text
 // is its first region, yet it shows over the button's textures: the original's login screen).
-void DrawList::addFrame(Frame& frame, const Screen& screen, const Frame* highlighted) {
+void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* highlighted) {
     const float alpha = effectiveAlpha(frame);
     if (alpha <= 0.0f) {
         return;
     }
     if (frame.backdrop) {
-        if (const auto rect = layoutRect(frame, screen)) {
+        if (const auto rect = layout.rect(frame)) {
             updateBackdropCoords(frame, rect->right - rect->left, rect->top - rect->bottom);
         }
     }
@@ -81,7 +68,7 @@ void DrawList::addFrame(Frame& frame, const Screen& screen, const Frame* highlig
                 if (!wanted) {
                     continue;
                 }
-                if (const auto rect = screenRect(*region, screen)) {
+                if (const auto rect = layout.screenRect(*region)) {
                     m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
                 }
             }

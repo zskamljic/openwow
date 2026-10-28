@@ -5,8 +5,6 @@
 
 #include <algorithm>
 #include <span>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 
 namespace ow::ui {
@@ -42,24 +40,26 @@ float pointCoordinate(const UiRect& rect, FramePoint point, Axis axis) {
     return std::array{low, (low + high) * 0.5f, high}[static_cast<std::size_t>(step)];
 }
 
+// One LayoutPass's walk; its state is on the objects (Layout::resolvedPass and so on).
 class Resolver {
 public:
-    explicit Resolver(const Screen& screen) : m_screen(screen) {}
+    Resolver(const Screen& screen, std::uint64_t pass) : m_screen(screen), m_pass(pass) {}
 
-    // The rectangle in screen units (scale 1). Each object is resolved once per Resolver: an
-    // anchor's relative is asked for every point and edge, which would otherwise multiply with depth.
-    // NOLINTNEXTLINE(misc-no-recursion) anchor chains; bounded by kMaxDepth and the active set
+    // The rectangle in screen units (scale 1), resolved once per pass.
+    // NOLINTNEXTLINE(misc-no-recursion) anchor chains; bounded by kMaxDepth and the active pass
     std::optional<UiRect> screenRect(const ScriptObject& object, int depth) {
-        if (const auto it = m_cache.find(&object); it != m_cache.end()) {
-            return it->second;
+        const Layout& layout = object.layout;
+        if (layout.resolvedPass == m_pass) {
+            return layout.resolved;
         }
-        if (depth > kMaxDepth || !m_active.insert(&object).second) {
+        if (depth > kMaxDepth || layout.activePass == m_pass) {
             return std::nullopt; // an anchor loop
         }
-        const auto rect = compute(object, depth);
-        m_active.erase(&object);
-        m_cache.emplace(&object, rect);
-        return rect;
+        layout.activePass = m_pass;
+        layout.resolved = compute(object, depth);
+        layout.activePass = 0;
+        layout.resolvedPass = m_pass;
+        return layout.resolved;
     }
 
 private:
@@ -140,9 +140,14 @@ private:
     }
 
     Screen m_screen;
-    std::unordered_map<const ScriptObject*, std::optional<UiRect>> m_cache;
-    std::unordered_set<const ScriptObject*> m_active;
+    std::uint64_t m_pass;
 };
+
+// A new pass number for each LayoutPass, so what an earlier pass left on the objects is stale.
+std::uint64_t nextPass() {
+    static std::uint64_t pass = 0;
+    return ++pass;
+}
 
 } // namespace
 
@@ -207,8 +212,14 @@ bool dependsOn(const ScriptObject& object, const ScriptObject& on) {
     return walk(walk, object, 0);
 }
 
-std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& screen) {
-    auto rect = Resolver(screen).screenRect(object, 0);
+LayoutPass::LayoutPass(const Screen& screen) : m_screen(screen), m_pass(nextPass()) {}
+
+std::optional<UiRect> LayoutPass::screenRect(const ScriptObject& object) const {
+    return Resolver(m_screen, m_pass).screenRect(object, 0);
+}
+
+std::optional<UiRect> LayoutPass::rect(const ScriptObject& object) const {
+    const auto rect = screenRect(object);
     if (!rect.has_value()) {
         return std::nullopt;
     }
@@ -219,6 +230,10 @@ std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& scree
         .right = rect->right / scale,
         .top = rect->top / scale,
     };
+}
+
+std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& screen) {
+    return LayoutPass(screen).rect(object);
 }
 
 } // namespace ow::ui

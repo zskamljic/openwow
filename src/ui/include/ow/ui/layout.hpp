@@ -70,6 +70,12 @@ struct Layout {
     [[nodiscard]] const std::optional<Anchor>& point(FramePoint p) const { return points[std::to_underlying(p)]; }
     [[nodiscard]] int pointCount() const;
     void clearPoints() { points.fill(std::nullopt); }
+
+    // LayoutPass's scratch, as the client keeps its in-progress flags on the object: the pass that
+    // placed this object and the rectangle it got (screen units), and the pass walking through it now.
+    mutable std::uint64_t resolvedPass = 0;
+    mutable std::uint64_t activePass = 0;
+    mutable std::optional<UiRect> resolved;
 };
 
 // The screen the top-level objects are laid out in, in UI units (GetScreenWidth, GetScreenHeight).
@@ -90,9 +96,26 @@ void placeUnanchored(ScriptObject& region, std::string_view justifyH);
 // parents (the client refuses such a SetPoint: "%s is dependent on this").
 [[nodiscard]] bool dependsOn(const ScriptObject& object, const ScriptObject& on);
 
-// The object's rectangle in its own scale, or nullopt while its anchors don't pin both axes (the
-// client's GetLeft returning nil). orig: CLayoutFrame rect @ 0x004893C0, edges @ 0x004892A0 (left),
-// 0x00489100 (bottom), 0x00489070 (right), 0x00489330 (top).
+// Rectangles for as long as no anchor, size or scale changes: each object is resolved once per pass
+// (an anchor's relative is asked for every point and edge) and the result kept on the object, so a
+// pass allocates nothing. A draw takes one pass for every frame; layoutRect takes one per call.
+class LayoutPass {
+public:
+    explicit LayoutPass(const Screen& screen);
+
+    // The object's rectangle in its own scale, or nullopt while its anchors don't pin both axes (the
+    // client's GetLeft returning nil). orig: CLayoutFrame rect @ 0x004893C0, edges @ 0x004892A0 (left),
+    // 0x00489100 (bottom), 0x00489070 (right), 0x00489330 (top).
+    [[nodiscard]] std::optional<UiRect> rect(const ScriptObject& object) const;
+    // The same in screen units (scale 1).
+    [[nodiscard]] std::optional<UiRect> screenRect(const ScriptObject& object) const;
+
+private:
+    Screen m_screen;
+    std::uint64_t m_pass;
+};
+
+// LayoutPass(screen).rect(object).
 [[nodiscard]] std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& screen);
 
 } // namespace ow::ui

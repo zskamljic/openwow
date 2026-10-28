@@ -36,7 +36,7 @@ public:
     [[nodiscard]] std::span<const DrawItem> items() const { return m_items; }
 
 private:
-    void addFrame(Frame& frame, const Screen& screen, const Frame* highlighted);
+    void addFrame(Frame& frame, const LayoutPass& layout, const Frame* highlighted);
 
     std::vector<DrawItem> m_items;
     std::vector<std::pair<Frame*, std::size_t>> m_frames; // the visible ones and their creation index
