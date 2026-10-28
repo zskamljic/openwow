@@ -40,6 +40,9 @@ TEST_CASE("runes: the rune packets") {
     ByteWriter tooMany;
     tooMany.put(std::uint32_t{7});
     CHECK_FALSE(ow::net::parseResyncRunes(tooMany.data()));
+    ByteWriter shortResync; // says two runes, carries one
+    shortResync.put(std::uint32_t{2}).put(std::uint8_t{0}).put(std::uint8_t{255});
+    CHECK_FALSE(ow::net::parseResyncRunes(shortResync.data()));
 
     ByteWriter convert;
     convert.put(std::uint8_t{1}).put(std::uint8_t{3});
@@ -47,6 +50,9 @@ TEST_CASE("runes: the rune packets") {
     REQUIRE(c);
     CHECK(c->index == 1);
     CHECK(c->type == 3);
+    ByteWriter shortConvert; // the index without the type
+    shortConvert.put(std::uint8_t{1});
+    CHECK_FALSE(ow::net::parseConvertRune(shortConvert.data()));
 
     ByteWriter power;
     power.put(std::uint32_t{0x12});
