@@ -119,10 +119,9 @@ struct MoveState {
 };
 
 // How deep the player is in the water (T-0125). The server's own hint is UNIT_FLAG_SWIMMING (0x8000 in
-// UNIT_FIELD_FLAGS, AC's Unit::SetSwim), but the depth test is ours: the character floats with its head
-// at the surface and swims when the water is deeper than a wading height. The client's own test (the
-// code that sets MovementInfo's Swimming flag 0x200000) has not been found; the thresholds in
-// player.cpp are our values, not the client's (docs/protocol/movement.md).
+// UNIT_FIELD_FLAGS, AC's Unit::SetSwim). The depth test is the client's (0x00730D10, T-0236): swimming starts when
+// the water over the feet is deeper than 0.75 of the unit's height and stops 1/36 yard shallower; the character
+// floats with its head at the surface (player.cpp).
 enum class SwimState {
     Land,    // no liquid under us
     Wade,    // the surface above the feet, shallow enough to walk in it

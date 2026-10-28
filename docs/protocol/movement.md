@@ -224,9 +224,12 @@ answer:
 | `Surface` | deeper: swimming, the body held `kSwimDepth` 1.6 yards below the surface so the head is out, plus a small bob |
 | `Under` | swimming deeper (Space rises 3 y/s, the crouch key sinks 5 y/s) |
 
-Entering and leaving swimming use **two** thresholds (1.9 and 0.9 yards): a floating player has
-their feet 1.6 yards below the surface, which is shallower than the wading threshold, so a single
-threshold pops them out of swimming every frame.
+Entering and leaving swimming use the client's two thresholds (0x00730D10, T-0236): with `depth` the liquid level
+above the feet and `H` the unit's height (+0x854; we use the collision height, 2.031 for a human), swimming starts
+at `depth > 0.75 H` (0x009E9EE4; 1.523) and stops at `depth < 0.75 H - 1/36` (0x00A3F854; 1.495). Starting calls
+0x00721210, stopping 0x00721290 (not while flying, 0x2000000); crossing `0.4 H` (0x009F98D8) plays the splash
+(0x0071CBA0 sound 0xC9). Our floating depth, 1.6, is above both, so a character that logs in floating where the
+server put it (1.6 deep in Lake Everstill) swims at once instead of sinking to the old 1.9 yard threshold.
 
 **The packets.** `MovementInfo` carries `Swimming` (0x200000), `PitchUp` (0x40), `PitchDown`
 (0x80), `Ascending` (0x400000) and `Descending` (0x800000) - AC's bits, `UnitDefines.h:378`.
@@ -246,10 +249,9 @@ a swimmer. There is no lower depth limit: a dive ends on the bottom. There is no
 moves vertically only for Ascending/Descending (and the pitch), so with no key held a swimmer stays
 at its depth. We settle the body at the floating depth only near the surface.
 
-**What we did not RE.** The client's own liquid test - the code that sets `Swimming` 0x200000 from
-the depth (`Script_IsSwimming` @ 0x006124A0 reads that bit at `Player_C + 0xA30`). So the state
-machine above and its 1.9 / 0.9 / 1.6 yard values are **ours**, as are the bob, the 3 / 5 y/s
-vertical speeds, the wading slowdown and the camera lift. The two agree on the packets, which is
+**What is ours.** The 1.6 yard floating depth, the bob, the 3 / 5 y/s vertical speeds, the wading slowdown and the
+camera lift. The swim test itself is the client's (above). `Script_IsSwimming` @ 0x006124A0 reads the flag the test
+sets, at `Player_C + 0xA30` (0x00730D10 writes it at `+0xA30`, `[0x28C]`). The two agree on the packets, which is
 what the server sees. The server side is `UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_FIELD_FLAGS` (AC's
 `Unit::SetSwim`), which we do not read yet - our depth is computed locally.
 

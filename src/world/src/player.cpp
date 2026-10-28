@@ -126,16 +126,13 @@ constexpr float kMaxFrameTime = 0.1f;
 constexpr float kJumpStartTime = 0.35f, kLandingTime = 0.3f;
 // Extra room around the frame's motion when gathering collision triangles.
 constexpr float kGatherMargin = 0.5f;
-// Water (T-0125). All of these are our values, chosen to look right; the client's own depth test has
-// not been found (docs/protocol/movement.md). The wading height is how far the surface may be above
-// the feet before we swim instead of walking; the swim depth is how far the body sits below the
-// surface, which is what keeps the head out of the water while floating; the bob is the small rise
-// and fall at the surface.
-constexpr float kWadeHeight = 1.9f;
-// ... and the shallower height at which swimming stops. It has to be *below* the swim depth: a
-// floating player has their feet kSwimDepth below the surface, which is shallower than the wading
-// threshold, so a single threshold would pop them back out of swimming every frame.
-constexpr float kUnswimHeight = 0.9f;
+// Water. The client's swim test (0x00730D10, T-0236): with depth = the liquid's level above the feet, a unit starts
+// swimming when depth > its height (+0x854, the collision height) times kSwimStart (0x009E9EE4) and stops when depth
+// falls below that less kSwimStop (0x00A3F854). For a human (2.031) that is 1.523 and 1.495. The rest are our
+// values (T-0125), chosen to look right: the swim depth is how far the body sits below the surface, which keeps the
+// head out of the water while floating; the bob is the small rise and fall at the surface.
+constexpr float kSwimStart = 0.75f;
+constexpr float kSwimStop = 1.0f / 36.0f;
 constexpr float kSwimDepth = 1.6f;
 constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
 constexpr float kSwimUpSpeed = 3.0f, kSwimDownSpeed = 5.0f;
@@ -270,7 +267,8 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
 }
 
 // Water. We ask the terrain for the surface under the character and then:
-//   - deeper than kWadeHeight above the feet: we swim, with gravity off, Space rising and the crouch
+//   - deeper than the client's swim height (kSwimStart of the unit's height) above the feet: we swim, with gravity off,
+//   Space rising and the crouch
 //     key sinking, and staying at our depth with neither; near the surface the body settles kSwimDepth
 //     below it (so the head is out of it), with a small bob. The motion itself is move()'s swept swim step, so the
 //     lake bed and the walls stop it;
@@ -284,7 +282,8 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
     m_liquidHeight = m_liquid ? m_liquid({m_position.x, m_position.y}) : std::nullopt;
     const float depth = m_liquidHeight ? *m_liquidHeight - static_cast<float>(m_position.z) : 0.0f;
 
-    if (m_liquidHeight && depth > (swimming() ? kUnswimHeight : kWadeHeight)) {
+    const float swimHeight = m_shape.height * kSwimStart; // orig: 0x00730D10
+    if (m_liquidHeight && depth > (swimming() ? swimHeight - kSwimStop : swimHeight)) {
         const float surface = *m_liquidHeight;
         // "At the surface" means the body is at its floating depth, so the head is out of the water. The
         // settling stops exactly there, so the test needs a little slack or the state flips on rounding.
@@ -303,9 +302,12 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
         m_swimBob = atSurface
                         ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
                         : 0.0f;
-        // Never rise above the floating depth. Higher, the water over the feet drops below kUnswimHeight,
-        // swimming ends, and the held Space turns into a jump out of open water (seen live, T-0155).
-        const float highest = surface - kSwimDepth + m_swimBob;
+        // Never rise above the floating depth. Higher, the water over the feet drops below the stop height,
+        // swimming ends, and the held Space turns into a jump out of open water (seen live, T-0155). The bob's
+        // crest stays a little under that height too.
+        constexpr float kStopMargin = 0.01f;
+        const float highest =
+            std::min(surface - kSwimDepth + m_swimBob, surface - (swimHeight - kSwimStop) - kStopMargin);
         if (m_verticalSpeed < 0.0f)
             m_verticalSpeed = std::max(m_verticalSpeed, -(highest - static_cast<float>(m_position.z)) / dt);
         m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
@@ -327,7 +329,9 @@ float PlayerController::updateSwim(float dt, PlayerInput& in) {
     m_move.swimming = m_move.swimBackward = false;
     m_move.rising = m_move.sinking = m_move.pitchUp = m_move.pitchDown = false;
     // Wading: the deeper it is, the slower (our curve; the client also slows a wading character).
-    if (m_liquidHeight && depth > 0.5f) return std::clamp(1.0f - (depth - 0.5f) / kWadeHeight * 0.5f, 0.5f, 1.0f);
+    if (m_liquidHeight && depth > 0.5f) {
+        return std::clamp(1.0f - (depth - 0.5f) / swimHeight * 0.5f, 0.5f, 1.0f);
+    }
     return 1.0f;
 }
 

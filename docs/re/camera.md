@@ -159,8 +159,9 @@ and openwow as Owtwo, with the camera at a pitch of 1.0448 down and a wanted dis
 | (-9328.62, -2234.89), feet at 50, submerged | camera (-9331.238, -2235.165, **55.939**), flags 0x042100D6 | camera (-9331.237, -2235.165, **55.942**) |
 
 Submerged, the camera stops at the surface from below and then keeps 2/9 under it. Before the water line was
-in, ours was at 56.063. The surface case was not compared side by side: ours sinks 0.45 yard after logging in
-at the surface (T-0236), so the two did not stand at the same height. A GM `.summon` of an offline character
+in, ours was at 56.063. The surface case was not compared side by side: ours sank 0.45 yard after logging in
+at the surface, so the two did not stand at the same height (fixed by the client's swim test, T-0236: ours now stays
+at 54.561). A GM `.summon` of an offline character
 writes the summoner's exact position into it, which is how both stood on the same spot submerged.
 
 ## openwow

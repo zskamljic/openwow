@@ -619,6 +619,24 @@ TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
     CHECK(ow::net::MoveSpeeds::kCount == 9);
 }
 
+TEST_CASE("player: logging in afloat stays afloat, by the client's swim test (T-0236)") {
+    // Lake Everstill: the server stores Owtwo 1.6 yards under the surface (54.5615 under 56.1615) with the lake
+    // bed far below. The client's test (0x00730D10) swims from 0.75 of the height (1.523 for a human), so it floats
+    // there at once; our old 1.9 yard threshold let it fall to 54.109 first.
+    TestWorld world;
+    world.floor(30.0);
+    const auto collide = world.collide();
+    PlayerController player({-9328.62, -2234.89, 54.5615});
+    player.setLiquidFn([](const glm::dvec2&) { return std::optional<float>(56.1615f); });
+    const PlayerInput idle;
+    for (int i = 0; i < 120; ++i) {
+        player.update(0.016f, idle, collide);
+    }
+    CHECK(player.swimming());
+    CHECK(player.swimState() == SwimState::Surface);
+    CHECK(player.position().z == doctest::Approx(54.5615).epsilon(0.002));
+}
+
 TEST_CASE("player: water decides between wading, floating at the surface and diving (T-0125)") {
     // Flat ground at z = 0 and a water surface over it: wading until the surface is more than the
     // wading height above the feet, then swimming with the body kSwimDepth below the surface.
