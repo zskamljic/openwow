@@ -102,3 +102,14 @@ TEST_CASE("strings: nextLine walks LF and CRLF text alike, with no empty line af
     CHECK(ow::core::nextLine(endsInNewline) == "one");
     CHECK(endsInNewline.empty());
 }
+
+TEST_CASE("strings: parseNumber takes a whole number and nothing else") {
+    CHECK(ow::core::parseNumber<std::uint32_t>("530") == 530u);
+    CHECK(ow::core::parseNumber<std::uint32_t>("0") == 0u);
+    CHECK_FALSE(ow::core::parseNumber<std::uint32_t>("").has_value());
+    CHECK_FALSE(ow::core::parseNumber<std::uint32_t>("12a").has_value());
+    CHECK_FALSE(ow::core::parseNumber<std::uint32_t>(" 1").has_value());
+    CHECK_FALSE(ow::core::parseNumber<std::uint32_t>("-1").has_value());
+    CHECK_FALSE(ow::core::parseNumber<std::uint32_t>("99999999999").has_value()); // too big for 32 bits
+    CHECK(ow::core::parseNumber<int>("-7") == -7);
+}

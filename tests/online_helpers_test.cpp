@@ -117,6 +117,7 @@ TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map
     CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());
 }
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T-0145)" *
           doctest::skip(!ow::test::clientDir())) {
@@ -141,3 +142,4 @@ TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T
     CHECK_FALSE(ow::app::resolveMap(db, "99999").has_value());
     CHECK_FALSE(ow::app::resolveMap(db, "").has_value());
 }
+// NOLINTEND(readability-function-cognitive-complexity)

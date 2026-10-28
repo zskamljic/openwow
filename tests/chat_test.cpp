@@ -563,6 +563,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a whisper from another realm names its sender"
     CHECK(parsed->text == "psst, over the realms");
 }
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("net: a slash line's word and rest, and which words are the chat box's own (T-0230)") {
     const auto yell = splitSlash("/Y hello there");
     CHECK(yell.word == "/Y");
@@ -580,3 +581,4 @@ TEST_CASE("net: a slash line's word and rest, and which words are the chat box's
         CHECK_FALSE_MESSAGE(isChatCommand(word), word);
     }
 }
+// NOLINTEND(readability-function-cognitive-complexity)

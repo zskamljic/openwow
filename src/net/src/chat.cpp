@@ -378,7 +378,7 @@ SlashLine splitSlash(std::string_view line) noexcept {
     const auto space = line.find(' ');
     const auto word = line.starts_with('/') ? line.substr(0, space) : std::string_view{};
     const auto rest = space == std::string_view::npos ? std::string_view{} : line.substr(space + 1);
-    return {word, rest};
+    return {.word = word, .rest = rest};
 }
 
 bool SlashLine::is(std::initializer_list<std::string_view> names) const noexcept {
@@ -386,7 +386,7 @@ bool SlashLine::is(std::initializer_list<std::string_view> names) const noexcept
 }
 
 bool isChatCommand(std::string_view word) noexcept {
-    const SlashLine line{word, {}};
+    const SlashLine line{.word = word, .rest = {}};
     return line.is(kSay) || line.is(kYell) || line.is(kWhisper) || line.is(kJoin) || line.is(kLeave) ||
            isChannelNumber(word);
 }

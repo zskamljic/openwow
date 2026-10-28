@@ -7,7 +7,6 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
-#include <charconv>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -28,14 +27,11 @@ std::expected<std::string, std::string> resolveMap(const db::Database& db, std::
     if (!maps) {
         return std::string(value);
     }
-    std::uint32_t id = 0;
-    const auto* const end = value.data() + value.size();
-    const auto [ptr, ec] = std::from_chars(value.data(), end, id);
-    const bool isId = !value.empty() && ec == std::errc{} && ptr == end;
+    const auto id = core::parseNumber<std::uint32_t>(value); // a map id, if the whole value is one
     std::string known;
     for (const auto row : maps->get()) {
         const auto directory = row.getString(Map::kDirectory);
-        if ((isId && row.getUInt32(Map::kId) == id) || core::iequals(directory, value) ||
+        if ((id && row.getUInt32(Map::kId) == *id) || core::iequals(directory, value) ||
             core::iequals(row.getLocString(Map::kMapName), value)) {
             return std::string(directory);
         }

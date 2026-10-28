@@ -213,7 +213,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     for (std::size_t s = 0; s < kEquipmentSlots; ++s) {
         const auto component = componentSlot(static_cast<EquipmentSlot>(s));
         const auto row = equipment.displayIds[s] != 0 ? m_itemDisplay.find(equipment.displayIds[s]) : std::nullopt;
-        if (!component || !row) continue;
+        if (!component || !row) {
+            continue;
+        }
         auto& stored = items[std::to_underlying(*component)];
         stored = itemDisplay(*row);
         dressed[*component] = &*stored;

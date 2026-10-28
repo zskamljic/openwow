@@ -313,7 +313,7 @@ bool enterWorld(ow::app::Options& o, ow::client::Session& session, const ow::db:
     if (!loadMap(scene, o)) {
         return false;
     }
-    if (scene.player()) {
+    if (scene.player() != nullptr) {
         session.resetMover(ow::app::moverState(*scene.player()));
     }
     ow::log::info("front end: in the world as '{}' on map {}", session.character().name, o.mapName);
@@ -323,7 +323,7 @@ bool enterWorld(ow::app::Options& o, ow::client::Session& session, const ow::db:
 // --face DEG points the character that way once, the mouse's stand-in: with --autorun the run then walks in that
 // direction, which is how it reaches water it cannot steer into.
 void faceOnce(ow::app::Scene& scene, ow::app::ScriptedRun& script) {
-    if (const auto face = scene.player() ? script.faceOnce() : std::nullopt) {
+    if (const auto face = scene.player() != nullptr ? script.faceOnce() : std::nullopt) {
         ow::log::debug("--face {} deg (was {:.0f})", *face, glm::degrees(scene.player()->orientation()));
         scene.player()->faceToward(glm::radians(*face));
     }
@@ -423,8 +423,9 @@ int main(int argc, char** argv) {
     if (!mountClient(fs, db, o)) {
         return 1;
     }
-    std::unique_ptr<ow::client::Session> session; // with --login, before the window: a bad password fails without one
-    if (o.login && !o.frontEnd() && !(session = createLogged(goOnline(o, db)))) {
+    const bool online = o.login && !o.frontEnd(); // before the window: a bad password fails without one
+    std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
+    if (online && !session) {
         return 1;
     }
 
@@ -452,9 +453,10 @@ int main(int argc, char** argv) {
     if (session && scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
 
     // The glue front end (screens.hpp): login, realm and character select before the world.
-    std::unique_ptr<ow::app::FrontEnd> ui;
-    if (o.frontEnd() &&
-        !(ui = createLogged(ow::app::FrontEnd::create(window.get(), gpu.device(), gpu.colorFormat(), fs, db, o)))) {
+    std::unique_ptr<ow::app::FrontEnd> ui =
+        o.frontEnd() ? createLogged(ow::app::FrontEnd::create(window.get(), gpu.device(), gpu.colorFormat(), fs, db, o))
+                     : nullptr;
+    if (o.frontEnd() && !ui) {
         return 1;
     }
 

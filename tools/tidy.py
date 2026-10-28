@@ -86,11 +86,25 @@ def scope_tus() -> list[str]:
     return sorted({rel for rel in (rel_of(entry["file"]) for entry in db) if in_scope(rel)})
 
 
+# A moved file's new path -> its old one: its hunks are the ones the move changed, not the whole file (T-0233).
+RENAMED: dict[str, str] = {}
+
+
 def changed_files() -> dict[str, str | None]:
     """rel path -> the revision it is a diff against (None for an untracked file)."""
     base = merge_base()
     out: dict[str, str | None] = {}
-    for rel in git("diff", "--name-only", "-z", base, "--", *SOURCE_DIRS).split("\0"):
+    fields = git("diff", "--name-status", "-M", "-z", base, "--", *SOURCE_DIRS).split("\0")
+    i = 0
+    while i < len(fields) and fields[i]:
+        status = fields[i]
+        if status.startswith(("R", "C")):  # a rename or copy names the old path, then the new one
+            old, rel = fields[i + 1], fields[i + 2]
+            RENAMED[rel] = old
+            i += 3
+        else:
+            rel = fields[i + 1]
+            i += 2
         if rel and in_scope(rel):
             out[rel] = base
     for rel in git("ls-files", "--others", "--exclude-standard", "-z", "--", *SOURCE_DIRS).split("\0"):
@@ -103,7 +117,8 @@ def changed_hunks(rev: str | None, rel: str) -> list[tuple[int, int]]:
     """(first_line, count) ranges of the diff for rel; a whole untracked file is one range."""
     if rev is None:
         return [(1, 1 << 30)]
-    diff = git("diff", "-U0", rev, "--", rel)
+    paths = [RENAMED[rel], rel] if rel in RENAMED else [rel]
+    diff = git("diff", "-U0", "-M", rev, "--", *paths)
     return [(int(m.group(1)), max(int(m.group(2) or "1"), 1)) for m in HUNK.finditer(diff)]
 
 

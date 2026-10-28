@@ -10,12 +10,16 @@
 // This header used to be six copies of `lower()` and two of `upper()` (see the
 // case-helper lint rule). If you are about to write another one, use these.
 
+#include <charconv>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace ow::core {
 
@@ -64,6 +68,17 @@ namespace ow::core {
     return s.substr(first, s.find_last_not_of(" \t") - first + 1);
 }
 
+// `s` as a number when all of it is one (decimal, no sign for unsigned types, no spaces); nullopt otherwise.
+template <class T> [[nodiscard]] std::optional<T> parseNumber(std::string_view s) noexcept {
+    T value{};
+    const auto* const last = std::to_address(s.end());
+    const auto [end, ec] = std::from_chars(std::to_address(s.begin()), last, value);
+    if (s.empty() || ec != std::errc{} || end != last) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 // Takes the next line off the front of `text`: up to its '\n' (or the end), without a trailing '\r', so LF and CRLF
 // files read alike. Walk a text with `while (!text.empty()) { const auto line = nextLine(text); ... }`: a final
 // newline gives no empty line after it.
@@ -71,7 +86,9 @@ namespace ow::core {
     const auto eol = text.find('\n');
     auto line = text.substr(0, eol);
     text = eol == std::string_view::npos ? std::string_view{} : text.substr(eol + 1);
-    if (line.ends_with('\r')) line.remove_suffix(1);
+    if (line.ends_with('\r')) {
+        line.remove_suffix(1);
+    }
     return line;
 }
 
