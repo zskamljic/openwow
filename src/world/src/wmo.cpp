@@ -155,6 +155,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
     if (!*prepared) {
         log::warn("wmo: {}", (*prepared).error());
+        if (m_resident) m_resident->fail(key); // the slot stays null: streaming skips it too
         return nullptr;
     }
     auto& p = **prepared;
@@ -170,7 +171,10 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
 
     model->collision = WmoCollision(*root);
     for (auto& g : p.groups)
-        if (!addGroup(*root, g, materialTextures, *model, uploader)) return nullptr;
+        if (!addGroup(*root, g, materialTextures, *model, uploader)) {
+            if (m_resident) m_resident->fail(key);
+            return nullptr;
+        }
     for (const auto& set : root->doodadSets) {
         auto& out = model->doodadSets.emplace_back();
         for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
@@ -186,7 +190,10 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
             });
         }
     }
-    if (model->groups.empty()) return nullptr;
+    if (model->groups.empty()) {
+        if (m_resident) m_resident->fail(key);
+        return nullptr;
+    }
     // The 0x80 cells are cut by the portals into groups with liquid of their own (0x007A7F60).
     std::vector<const formats::WmoLiquid*> liquidOf(model->collision.groups.size(), nullptr);
     for (const auto& l : model->liquids) {

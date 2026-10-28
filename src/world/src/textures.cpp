@@ -13,7 +13,6 @@
 #include <format>
 
 namespace ow::world {
-namespace {} // namespace
 
 namespace detail {
 
@@ -191,6 +190,8 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
                           : std::expected<gx::Image, std::string>(std::unexpected(decoded->error()));
     if (!image) {
         log::warn("texture: {}: {}", key, image.error());
+        // acquire() keeps the fallback in this slot for good; streaming stops decoding it too.
+        if (m_resident) m_resident->fail(key);
         return nullptr;
     }
     auto owned = std::make_unique<gx::Image>(std::move(*image));

@@ -175,9 +175,11 @@ struct World::Streamer {
             r.adt = std::move(*adt);
         else
             r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
-        if (r.adt) {
+        // A stop (the map unloads) refuses the work left: the result is never integrated.
+        if (r.adt && !stop.stop_requested()) {
             r.terrain = buildTerrainMesh(*r.adt, tx, ty);
             for (const auto& c : r.adt->chunks) r.details.push_back(DetailChunk::from(c, tx, ty));
+            if (stop.stop_requested()) return r;
             prepareAssets(fs, config, *r.adt, r.assets, stop);
         }
         return r;
@@ -207,15 +209,17 @@ private:
     static void prepareAssets(const vfs::FileSystem& fs, const Config& config, const formats::AdtFile& adt,
                               TileAssets& out, std::stop_token stop) {
         const auto loaded = [&](const std::string& key) { return config.resident && config.resident->contains(key); };
+        const auto failed = [&](const std::string& key) { return config.resident && config.resident->failed(key); };
         const auto texture = [&](std::string_view path) {
             auto key = core::toLowerAscii(path);
-            if (key.empty() || loaded(key) || out.textures.contains(key)) return;
+            if (stop.stop_requested() || key.empty() || loaded(key) || failed(key) || out.textures.contains(key))
+                return;
             auto decoded = decodeBlp(fs, key);
             out.textures.emplace(std::move(key), std::move(decoded));
         };
         const auto m2 = [&](std::string_view path) {
             auto key = m2Key(path);
-            if (stop.stop_requested() || loaded(key) || out.m2s.contains(key)) return;
+            if (stop.stop_requested() || loaded(key) || failed(key) || out.m2s.contains(key)) return;
             auto prepared = prepareM2(fs, key);
             if (prepared)
                 for (const auto& t : prepared->m2.textures)
@@ -240,7 +244,7 @@ private:
         for (const auto& p : adt.wmos) {
             if (stop.stop_requested()) return;
             auto key = core::toLowerAscii(p.model);
-            if (out.wmos.contains(key)) continue;
+            if (out.wmos.contains(key) || failed(key)) continue; // a failed WMO places no doodads either
             if (loaded(key)) { // its doodads may still be new (another set, or freed): the root names them
                 if (const auto bytes = fs.read(p.model))
                     if (const auto root = formats::parseWmoRoot(*bytes)) doodads(*root, p.doodadSet);

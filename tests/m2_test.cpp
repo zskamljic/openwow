@@ -362,3 +362,17 @@ TEST_CASE("m2: skin vertices in the skin's order, bones outside the skeleton dro
     skin.vertices = {0, 5};
     CHECK_FALSE(ow::world::skinVertices(m2, skin));
 }
+
+TEST_CASE("m2: resident keys keep a failed key apart and for good") {
+    ow::world::ResidentKeys keys;
+    keys.add("a.m2");
+    keys.fail("broken.m2");
+    CHECK(keys.contains("a.m2"));
+    CHECK_FALSE(keys.failed("a.m2"));
+    CHECK(keys.failed("broken.m2"));
+    CHECK_FALSE(keys.contains("broken.m2"));
+    keys.remove("broken.m2"); // freeing a model does not make a failed file loadable
+    CHECK(keys.failed("broken.m2"));
+    keys.remove("a.m2");
+    CHECK_FALSE(keys.contains("a.m2"));
+}

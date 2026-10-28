@@ -93,6 +93,8 @@ struct TileAssets {
 
 // Keys the main thread has loaded, so the streaming thread does not prepare them again. A key that
 // goes between the check and the tile's arrival is prepared on the spot instead: only slower.
+// Keys that failed to load are kept apart and for good: the renderers do not retry them (a null model
+// slot, a fallback texture slot), so a missing or broken file is not read again for every tile naming it.
 class ResidentKeys {
 public:
     void add(const std::string& key) {
@@ -103,14 +105,22 @@ public:
         std::scoped_lock lock(m_mutex);
         m_keys.erase(key);
     }
+    void fail(const std::string& key) {
+        std::scoped_lock lock(m_mutex);
+        m_failed.insert(key);
+    }
     [[nodiscard]] bool contains(const std::string& key) const {
         std::scoped_lock lock(m_mutex);
         return m_keys.contains(key);
     }
+    [[nodiscard]] bool failed(const std::string& key) const {
+        std::scoped_lock lock(m_mutex);
+        return m_failed.contains(key);
+    }
 
 private:
     mutable std::mutex m_mutex;
-    std::unordered_set<std::string> m_keys;
+    std::unordered_set<std::string> m_keys, m_failed;
 };
 
 } // namespace ow::world

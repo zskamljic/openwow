@@ -355,6 +355,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     }
     if (!*prepared) {
         log::warn("m2: {}", (*prepared).error());
+        if (m_resident) m_resident->fail(key); // the slot stays null: streaming skips it too
         return nullptr;
     }
     auto& p = **prepared;
@@ -384,7 +385,10 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     if (vertices->empty() || indices.empty()) {
         // Nothing to draw but its particles: most spell effects (Spells\Fire_Precast_Hand.m2 has an
         // empty skin). Kept without a mesh; drawPass binds buffers per batch, and there are none.
-        if (model->anim.particleEmitters.empty()) return nullptr;
+        if (model->anim.particleEmitters.empty()) {
+            if (m_resident) m_resident->fail(key);
+            return nullptr;
+        }
         slot = std::move(model);
         if (m_resident) m_resident->add(key);
         return slot.get();
@@ -392,6 +396,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     auto mesh = gx::createMesh(m_device, uploader, std::span(*vertices), indices);
     if (!mesh) {
         log::error("m2: {}", mesh.error());
+        if (m_resident) m_resident->fail(key);
         return nullptr;
     }
     model->vertices = std::move(mesh->vertices);
@@ -582,6 +587,7 @@ void M2Renderer::applyAnimFiles() {
         const auto it = m_models.find(r.request.model);
         if (it == m_models.end() || !it->second) continue; // freed meanwhile: asked again if it comes back
         auto& model = *it->second;
+        if (r.request.sequence >= model.sequenceKeys.size()) continue; // as ensureSequence bounds it
         auto& keys = model.sequenceKeys[r.request.sequence];
         if (keys == Keys::Loaded) {
             continue;
