@@ -131,10 +131,34 @@ void logFrameTimes(std::vector<float> ms) {
                   sum / static_cast<double>(ms.size()), pct(0.5), pct(0.99), ms.back());
 }
 
-// Window events; false once the user asked to quit (window closed, or Escape outside the front
-// end with nothing targeted). While the front end is up it owns the keyboard and mouse: Escape
-// means "one screen back". In the world the HUD takes clicks, Tab and the first Escape.
-// `input` false (--no-input, T-0272): the keyboard and mouse are ignored; closing the window still quits.
+// One keyboard or mouse event; false when it asks to quit (Escape outside the front end with nothing targeted).
+// While the front end is up it owns the keyboard and mouse: Escape means "one screen back". In the world the HUD
+// takes clicks, Tab and the first Escape.
+bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud) {
+    if (ui != nullptr) {
+        return ui->handle(e);
+    }
+    if (e.type == SDL_EVENT_MOUSE_WHEEL) {
+        // Shift+wheel pages the action bar (SHIFT-MOUSEWHEELUP is PREVIOUSACTIONPAGE); otherwise it zooms.
+        if (hud != nullptr && (SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && e.wheel.y != 0.0f) {
+            hud->stepActionPage(e.wheel.y > 0.0f ? -1 : 1);
+        } else {
+            wheel += e.wheel.y;
+        }
+        return true;
+    }
+    if (hud != nullptr && hud->handle(e)) {
+        return true;
+    }
+    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
+        ow::log::debug("quit: Escape");
+        return false;
+    }
+    return true;
+}
+
+// Window events; false once the user asked to quit (window closed, or handleInput). `input` false (--no-input,
+// T-0272): the keyboard and mouse are ignored; closing the window still quits.
 bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud, bool input) {
     bool running = true;
     SDL_Event e;
@@ -144,20 +168,7 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::
             running = false;
         } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
-        } else if (!input) {
-            continue;
-        } else if (ui != nullptr) {
-            if (!ui->handle(e)) running = false;
-        } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
-            // Shift+wheel pages the action bar (SHIFT-MOUSEWHEELUP is PREVIOUSACTIONPAGE); otherwise it zooms.
-            if (hud != nullptr && (SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && e.wheel.y != 0.0f)
-                hud->stepActionPage(e.wheel.y > 0.0f ? -1 : 1);
-            else
-                wheel += e.wheel.y;
-        } else if (hud != nullptr && hud->handle(e)) {
-            continue;
-        } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
-            ow::log::debug("quit: Escape");
+        } else if (input && !handleInput(e, wheel, ui, hud)) {
             running = false;
         }
     }
@@ -184,7 +195,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         }
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
-        const auto input = (hud && hud->chatOpen())
+        const auto input = (hud != nullptr && hud->chatOpen())
                                ? ow::world::PlayerInput{}
                                : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false));
         int width = 0;
