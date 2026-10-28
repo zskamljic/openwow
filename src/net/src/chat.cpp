@@ -238,14 +238,16 @@ constexpr std::array kChannels = std::to_array<ChannelInfo>({
     {26, "LookingForGroup"},
 });
 
-// The channel a name means, matched the way the client's own lookup does: the name as written, or
-// the shorthand with no zone in it ("General - Elwynn Forest" is "General").
+// The channel a name means, matched the way the client's own lookup does: the whole name against the
+// DBC's shortcut ("General"), ignoring case (0x0076EA40 with no length limit, in ClientServices_SendJoinChannel
+// and ClientServices_SendLeaveChannel). Anything else - a prefix, an empty name - is no constant channel
+// (T-0267); the client would take it for a custom channel, which we do not join.
 std::optional<std::uint32_t> findChannelId(std::string_view name) {
-    const auto match = [&](std::string_view entry) {
-        return entry.size() >= name.size() && entry.substr(0, name.size()) == name;
-    };
-    for (const auto& channel : kChannels)
-        if (match(channel.name)) return channel.id;
+    for (const auto& channel : kChannels) {
+        if (core::iequals(channel.name, name)) {
+            return channel.id;
+        }
+    }
     return std::nullopt;
 }
 

@@ -362,6 +362,13 @@ TEST_CASE("net: the channels of ChatChannels.dbc, by name and id") {
     CHECK(channelId("General") == 1);
     CHECK(channelId("Trade") == 2);
     CHECK_FALSE(channelId("Nonsense").has_value());
+    // The whole name, in any case, as the client compares (0x0076EA40); not a prefix, not empty (T-0267).
+    CHECK(channelId("general") == 1);
+    CHECK(channelId("LOOKINGFORGROUP") == 26);
+    CHECK_FALSE(channelId("Gen").has_value());
+    CHECK_FALSE(channelId("").has_value());
+    CHECK_FALSE(buildJoinChannel("").has_value());
+    CHECK_FALSE(buildLeaveChannel("").has_value());
     CHECK(std::ranges::any_of(channels(), [](const ChannelInfo& c) { return c.id == 22; }));
 }
 

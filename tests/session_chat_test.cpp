@@ -191,10 +191,11 @@ TEST_CASE("session: joinChannel and leaveChannel send the channel packets; the n
     SessionFixture f;
     auto& s = f.session();
 
-    // An unknown channel has no id to send. (An *empty* name is not refused here: the channel
-    // lookup matches the client's own by prefix, and an empty prefix matches the first channel -
-    // T-0267.)
+    // An unknown channel has no id to send, nor has an empty name (T-0267: FrameXML's /join prints its
+    // help for one, and the client's lookup never matches it to a constant channel).
     CHECK_FALSE(s.joinChannel("no-such-channel"));
+    CHECK_FALSE(s.joinChannel(""));
+    CHECK(f.sent(opcode::CMSG_JOIN_CHANNEL).empty());
     f.transport().clearSent();
     REQUIRE(s.joinChannel("General"));
     const auto joins = f.sent(opcode::CMSG_JOIN_CHANNEL);
