@@ -8,7 +8,7 @@
 namespace ow::app {
 
 bool* HeldKeys::named(std::string_view name) {
-    static constexpr std::array<std::pair<std::string_view, bool HeldKeys::*>, 9> kKeys{{
+    static constexpr auto kKeys = std::to_array<std::pair<std::string_view, bool HeldKeys::*>>({
         {"forward", &HeldKeys::forward},
         {"backward", &HeldKeys::backward},
         {"turnleft", &HeldKeys::turnLeft},
@@ -18,7 +18,7 @@ bool* HeldKeys::named(std::string_view name) {
         {"jump", &HeldKeys::jump},
         {"sink", &HeldKeys::sink},
         {"walk", &HeldKeys::walk},
-    }};
+    });
     for (const auto& [key, member] : kKeys) {
         if (key == name) {
             return &(this->*member);
