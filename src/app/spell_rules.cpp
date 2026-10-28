@@ -222,7 +222,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
     }
     const auto wornFor = [&](std::uint32_t slots) -> const CarriedItems::Worn* {
         slots &= usable;
-        for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        for (std::size_t slot = 0; slot < kEquipmentAndBagSlots; ++slot) {
             const auto& w = items.worn[slot];
             if ((slots & (1u << slot)) == 0 || !w.has_value() || w->broken) {
                 continue;
@@ -327,7 +327,7 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
     constexpr std::size_t kBackpackSlots = 16;
     constexpr std::size_t kFirstBagSlot = 19;
     constexpr std::size_t kMaxBagSlots = 36; // a bag holds at most 36
-    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+    for (std::size_t slot = 0; slot < kEquipmentAndBagSlots; ++slot) {
         const auto* item = objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot)));
         if (item == nullptr) {
             continue;
@@ -393,7 +393,7 @@ std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std
             }
         }
     }
-    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentSlots; ++bagSlot) {
+    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentAndBagSlots; ++bagSlot) {
         const auto* bag = objects.find(slotGuid(bagSlot));
         if (bag == nullptr) {
             continue;
@@ -439,7 +439,7 @@ std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t s
     constexpr std::size_t kFirstBagSlot = 19;
     constexpr std::size_t kBackpackSlots = 16;
     constexpr std::size_t kMaxBagSlots = 36;
-    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentSlots; ++bagSlot) {
+    for (std::size_t bagSlot = kFirstBagSlot; bagSlot < kEquipmentAndBagSlots; ++bagSlot) {
         const auto* bag =
             objects.find(me->u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + 2 * bagSlot)));
         if (bag == nullptr) {

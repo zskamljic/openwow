@@ -158,7 +158,7 @@ struct AutoActions {
 std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& caster, const AutoActions& autos = {});
 
 // What the player carries and wears, as the item checks see it (built from our own item objects).
-inline constexpr std::size_t kEquipmentSlots = 23; // 0..18 worn, 19..22 the bags (the client's slot loop bound)
+inline constexpr std::size_t kEquipmentAndBagSlots = 23; // 0..18 worn, 19..22 the bags (the client's slot loop bound)
 inline constexpr std::size_t kMainHandSlot = 15, kOffHandSlot = 16, kRangedSlot = 17;
 struct CarriedItems {
     struct Worn {
@@ -177,7 +177,7 @@ struct CarriedItems {
     struct Tool {
         std::uint32_t type = 0, mask = 0;
     };
-    std::array<std::optional<Worn>, kEquipmentSlots> worn;
+    std::array<std::optional<Worn>, kEquipmentAndBagSlots> worn;
     std::vector<Carried> bags;                    // the backpack and the bags together
     std::vector<Tool> tools;                      // worn and carried
     std::array<std::uint32_t, 3> noReagentCost{}; // PLAYER_NO_REAGENT_COST_1..3: family flags

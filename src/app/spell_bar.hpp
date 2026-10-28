@@ -60,7 +60,6 @@ public:
     bool key(std::uint32_t keycode, bool shift = false, bool ctrl = false);
     // Shift+mouse wheel: -1 the previous page (wheel up), +1 the next one.
     void stepPage(int direction) { m_page = direction < 0 ? previousActionPage(m_page) : nextActionPage(m_page); }
-    int page() const { return m_page; }
     // The action slot (0..143) button `button` (0..11) shows now: the page, or the form's bonus bar on page 1.
     std::size_t slotOf(std::size_t button) const { return actionSlot(m_page, m_bonusOffset, button); }
     // Presses slot `slot` from the code (--cast-every), turning to face the target first - the
@@ -115,10 +114,6 @@ public:
     // box), then the target's cast bar and auras under its frame at (x, y), and ours top right.
     void draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float width,
               float height, float left) const;
-    // The pet's bar above ours, when we have a pet: spells by icon, commands and modes by their icons, the
-    // pet's current mode and stay/follow outlined (PetActionBarFrame).
-    void drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float x,
-                    float y) const;
     void drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
                     std::uint64_t target, float x, float y, float w) const;
 
@@ -127,6 +122,10 @@ public:
     bool takeAttackToggle() { return std::exchange(m_attackToggle, false); }
 
 private:
+    // The pet's bar above ours, when we have a pet: spells by icon, commands and modes by their icons, the
+    // pet's current mode and stay/follow outlined (PetActionBarFrame). Part of draw().
+    void drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float x,
+                    float y) const;
     // Asks the server to cast `spellId` at what the spell wants, or says why not.
     // A cast through an item: where it is, its flags (ITEM_FLAG_NO_REAGENT_COST) and what it teaches (a tome).
     struct ItemCast {
