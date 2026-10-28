@@ -64,9 +64,15 @@ public:
     // Call when the window size changed; the swapchain is rebuilt before the next frame.
     void notifyResized() { m_resized = true; }
 
+    // While set, renderFrame does not wait for a swapchain image: when none is free it draws nothing and
+    // returns (counted in skippedFrames()). For a window in the background, whose compositor may hand out
+    // images about once a second (T-0254).
+    void setNonBlocking(bool nonBlocking) { m_nonBlocking = nonBlocking; }
+
     const Device& device() const { return *m_device; }
     const Swapchain& swapchain() const { return *m_swapchain; }
-    std::uint64_t frameIndex() const { return m_frameIndex; }
+    [[nodiscard]] std::uint64_t frameIndex() const { return m_frameIndex; } // frames presented so far
+    [[nodiscard]] std::uint64_t skippedFrames() const { return m_skippedFrames; }
 
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
@@ -96,7 +102,9 @@ private:
     vk::raii::PipelineLayout m_pipelineLayout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
     std::uint64_t m_frameIndex = 0;
+    std::uint64_t m_skippedFrames = 0; // renderFrame calls that found no free image (setNonBlocking)
     bool m_resized = false;
+    bool m_nonBlocking = false;
     std::optional<std::filesystem::path> m_screenshotPath;
 };
 

@@ -152,9 +152,17 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         return std::unexpected("fence wait failed");
     m_device->beginFrame(m_frameIndex, kFramesInFlight); // frees what earlier frames retired
 
-    auto [acquire, imageIndex] = m_swapchain->handle().acquireNextImage(UINT64_MAX, *frame.imageAvailable);
+    // In the background a compositor that thinks the window is hidden may hand out an image about once a
+    // second; waiting for it would hold the whole client at 1 fps (T-0254). Then skip the frame instead: the
+    // caller's logic keeps running and draws again once an image is free. A pending screenshot waits.
+    const bool block = !m_nonBlocking || m_screenshotPath.has_value();
+    auto [acquire, imageIndex] = m_swapchain->handle().acquireNextImage(block ? UINT64_MAX : 0, *frame.imageAvailable);
     if (acquire == vk::Result::eErrorOutOfDateKHR) {
         if (auto rc = recreateSwapchain(); !rc) return std::unexpected(rc.error());
+        return {};
+    }
+    if (acquire == vk::Result::eNotReady || acquire == vk::Result::eTimeout) {
+        ++m_skippedFrames;
         return {};
     }
     dev.resetFences(*frame.inFlight);

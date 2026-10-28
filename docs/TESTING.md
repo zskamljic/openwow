@@ -275,8 +275,8 @@ The status line names the state and the heights, so a capture's log is enough:
 says the same from the server's side.
 
 Two traps: **the server drowns a character** that stays under for about a minute (the breath bar at
-the top shows how long is left; `-v` logs `session: mirror timer 1 started at ...`), and **a FIFO swapchain drops to 1 fps** when the window is covered or the screen
-blanks, which freezes an unattended run - pass `--novsync`, but then `--frames` goes by at ~200 fps
+the top shows how long is left; `-v` logs `session: mirror timer 1 started at ...`), and **a window in the background runs at 30 fps** (`maxFPSBk`, T-0254), so `--frames`
+goes by slower than in front - pass `--novsync` to run uncapped, but then `--frames` goes by at ~200 fps
 (1100 frames is 8 s).
 
 Which water is where: `--login -v` logs one `liquid: tile X,Y instance type T at chunk (x, y),
@@ -319,15 +319,15 @@ bones until the next login (then the corpse turns into bones at login). Going ba
 
 Caveats: bones live **60 minutes** (AzerothCore's `Corpse::IsExpired`); the murlocs on the lake bed kill a level 3
 that swims around down there; a rock on the bed stops a straight swim, so check the death position in the `-v`
-status lines before planning the way back; and without `--novsync` a covered window drops to a few fps, which
+status lines before planning the way back; and without `--novsync` a window in the background runs at 30 fps, which
 stretches every `--frames` count.
 
-**A covered window runs at 1 fps** (T-0220). With vsync (FIFO) the compositor hands a window it considers hidden a
-swapchain image about once a second: `-v` prints `1.0 fps`, and the main thread waits in `vkAcquireNextImageKHR`
-(`/proc/<pid>/wchan`: `drm_syncobj_array_wait_timeout`). It starts a few seconds after a test window opens behind
-other windows, alive or dead alike (Owtwo alive: 49 -> 1.0 fps; dead Owmage with `--novsync`: ~1500 fps). Our game
-logic advances per frame, so the world crawls too (a 500-yard fall took about 36 s). Use `--novsync` for unattended
-runs; the original keeps running at `maxFPSBk` (30) in the background instead, T-0254.
+**A window in the background runs at 30 fps** (T-0254, docs/re/frame-rate.md). Like the original, the loop is capped
+at `maxFPS` (200, `--max-fps N`) and, without keyboard focus or covered, at `maxFPSBk` (30, `--max-fps-bk N`). With
+vsync (FIFO) the compositor hands a window it considers hidden a swapchain image about once a second; the loop then
+skips drawing and keeps going, and `-v` prints both rates: `30.3 fps, 1.0 drawn`. (Before T-0254 the whole client
+waited in `vkAcquireNextImageKHR` and ran at 1 fps, T-0220.) `--novsync` lifts both caps unless they are given, for
+`--stats` and fast unattended runs (~200 fps online, ~1500 in a dead or quiet scene).
 
 **A death knight (T-0255).** The server allows one on an account with a level 55 character, so raise one first
 (owtest is a GM): `openwow ... --char Owmage --say ".character level Owtwo 55"`, then

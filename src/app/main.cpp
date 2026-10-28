@@ -1,8 +1,8 @@
 // openwow — the client executable.
 //
 //   openwow [--client DIR]                      # the login, realm and character screens
-//   openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] [--size WxH] [-v]
-//           [--ui-step N] ...
+//   openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N]
+//           [--screenshot out.ppm] [--size WxH] [-v] [--ui-step N] ...
 //
 // With none of --map, --login or --bootstrap the app shows the glue front end (screens.hpp):
 // log in (--login USER:PASS and --server prefill the fields), pick a realm, pick a character and
@@ -43,6 +43,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -128,8 +129,7 @@ void logFrameTimes(std::vector<float> ms) {
 // Window events; false once the user asked to quit (window closed, or Escape outside the front
 // end with nothing targeted). While the front end is up it owns the keyboard and mouse: Escape
 // means "one screen back". In the world the HUD takes clicks, Tab and the first Escape.
-bool pumpEvents(SDL_Window* window, ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud) {
-    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_WaitEventTimeout(nullptr, 100); // don't spin
+bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud) {
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -274,17 +274,55 @@ std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, float t, ow::
     }
 }
 
+// Holds the loop to the original's frame rate caps (maxFPS; maxFPSBk while the window has no keyboard focus,
+// is covered or is minimised) and, in the background, lets the renderer skip frames rather than wait for a
+// compositor that hands a hidden window an image about once a second (T-0254).
+void pace(SDL_Window* window, ow::gx::Renderer& gpu, const ow::app::Options& o, ow::app::FrameLimiter& limiter) {
+    const auto flags = SDL_GetWindowFlags(window);
+    const bool minimised = (flags & SDL_WINDOW_MINIMIZED) != 0;
+    const bool background = minimised || (flags & SDL_WINDOW_OCCLUDED) != 0 || (flags & SDL_WINDOW_INPUT_FOCUS) == 0;
+    gpu.setNonBlocking(background);
+    auto fps = ow::app::FrameLimiter::cap(o.maxFps.value_or(0), o.maxFpsBk.value_or(0), background);
+    if (fps == 0 && minimised) {
+        fps = ow::app::FrameLimiter::kMaxFpsBk; // nothing to draw: don't spin
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const auto wake = limiter.next(now, fps);
+    if (wake > now) {
+        std::this_thread::sleep_until(wake);
+    }
+}
+
+// The end of a run: log out, report, and the exit code (3 when the validation layers complained).
+int finish(const ow::gx::Renderer& gpu, ow::client::Session* session, const ow::app::Options& o,
+           std::vector<float> frameTimes) {
+    if (session != nullptr) {
+        session->logout();
+    }
+    if (o.stats) {
+        logFrameTimes(std::move(frameTimes));
+    }
+    const auto issues = gpu.device().validationIssues();
+    ow::log::info("exiting after {} frames, {} validation issue(s)", gpu.frameIndex(), issues);
+    return issues == 0 ? 0 : 3;
+}
+
 // The debug status line every two seconds: fps, the online state and the player.
 class StatusReport {
 public:
     explicit StatusReport(std::chrono::steady_clock::time_point start) : m_last(start) {}
 
-    void frame(std::chrono::steady_clock::time_point now, ow::app::Scene& scene, const ow::client::Session* session,
-               const ow::app::ObjectPresenter& presenter) {
+    // `presented`: the renderer's frames presented so far.
+    void frame(std::chrono::steady_clock::time_point now, std::uint64_t presented, ow::app::Scene& scene,
+               const ow::client::Session* session, const ow::app::ObjectPresenter& presenter) {
         ++m_frames;
         if (now - m_last < std::chrono::seconds(2)) return;
         const double secs = std::chrono::duration<double>(now - m_last).count();
-        ow::log::debug("{:.1f} fps", m_frames / secs);
+        // Frames drawn: in the background (T-0254) the loop may run on without a swapchain image.
+        const auto drawn = presented - m_presented;
+        ow::log::debug("{:.1f} fps{}", static_cast<double>(m_frames) / secs,
+                       drawn == m_frames ? "" : std::format(", {:.1f} drawn", static_cast<double>(drawn) / secs));
+        m_presented = presented;
         if (session) ow::app::logOnlineStatus(*session, presenter);
         if (const auto* player = scene.player()) {
             // Water: the surface under us and the state it puts us in (T-0125), so a capture's log says
@@ -312,6 +350,7 @@ public:
 private:
     std::chrono::steady_clock::time_point m_last;
     std::uint64_t m_frames = 0;
+    std::uint64_t m_presented = 0;
 };
 
 } // namespace
@@ -403,10 +442,11 @@ int main(int argc, char** argv) {
     float wheel = 0.0f;
     const auto start = std::chrono::steady_clock::now();
     ow::app::FrameClock frameClock{o.frameMs, start};
+    ow::app::FrameLimiter limiter; // maxFPS, maxFPSBk
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
-    while (pumpEvents(window.get(), gpu, wheel, ui.get(), hud.get())) {
+    while (pumpEvents(gpu, wheel, ui.get(), hud.get())) {
         const auto now = std::chrono::steady_clock::now();
         const ow::app::Frame f = frameClock.next(now);
 
@@ -455,12 +495,9 @@ int main(int argc, char** argv) {
             ow::log::error("{}", step.error());
             return 1;
         }
-        report.frame(now, scene, session.get(), presenter);
+        report.frame(now, gpu.frameIndex(), scene, session.get(), presenter);
         if (o.maxFrames && frames >= *o.maxFrames) break;
+        pace(window.get(), gpu, o, limiter);
     }
-    if (session) session->logout();
-    if (o.stats) logFrameTimes(std::move(frameTimes));
-    const auto issues = gpu.device().validationIssues();
-    ow::log::info("exiting after {} frames, {} validation issue(s)", gpu.frameIndex(), issues);
-    return issues == 0 ? 0 : 3;
+    return finish(gpu, session.get(), o, std::move(frameTimes));
 }

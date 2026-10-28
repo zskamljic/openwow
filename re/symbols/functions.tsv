@@ -2629,6 +2629,11 @@ address	name	status	signature	reimpl	notes
 0x00637C50	WowClientDB_AreaTable_Load	understood	void __thiscall(WowClientDB* this, const char* srcFile, int srcLine)		checks magic WDBC, column count 0x24 and row size 0x90 (fatal 0x85100079 on mismatch), allocates the string table, calls vtable+0xC (0x006593F0) for the records, then reads the strings. One generated copy per DB class. docs/formats/dbc.md
 0x006593F0	WowClientDB_AreaTable_LoadRecords	understood	void __thiscall(WowClientDB* this, void* file, const char* srcFile, int srcLine)		allocates recordCount x 0x50-byte in-memory records, reads each with AreaTableRec_Read (0x008A9C60), tracks min/max id and builds the id-indexed pointer table (WowClientDB.h:0x1C7). docs/formats/dbc.md
 0x0067B840	DBCache_Creature_HandleResponse	guess	void __thiscall(DBCache* this, CDataStore* msg, char single)		reads u32 entry (bit 31 = unknown), finds/creates the record, reads it with 0x0098D4C0, runs the waiting callbacks
+0x00681770	GxDevice_SetMaxFps	understood	void __cdecl(uint32_t fps)		stores the maxFPS cap in 0x00C5DF7C; only caller the maxFPS CVar handler. docs/re/frame-rate.md
+0x00681780	GxDevice_GetMaxFps	understood	uint32_t __cdecl(void)		returns 0x00C5DF7C. docs/re/frame-rate.md
+0x00681790	GxDevice_SetMaxFpsBk	understood	void __cdecl(uint32_t fps)		stores the maxFPSBk cap in 0x00C5DF74. docs/re/frame-rate.md
+0x006817A0	GxDevice_GetMaxFpsBk	understood	uint32_t __cdecl(void)		returns 0x00C5DF74. docs/re/frame-rate.md
+0x006836D0	GxDevice_LimitFrameRate	understood	void __fastcall(CGxDevice* self)	ow::app::FrameLimiter	called after each present (e.g. 0x0069E220, the OpenGL swap): cap = maxFPS, or maxFPSBk when self+0xF64 (active?) is 0 and it is lower; 0 = none, below 9 -> 8; sleeps until 0x00C60308, then sets it to now + 1000/cap ms. docs/re/frame-rate.md
 0x006B0B50	ClientServices::SendPacket	named	void __cdecl(CDataStore* msg)		NetClient::Send on global connection 0x00C79CF4; fatal error if null
 0x006B0B80	ClientServices_SetMessageHandler	named	void __cdecl(uint32_t opcode, void* handler, void* context)		registers a world opcode handler (wraps NetClient::SetMessageHandler 0x00631FA0); ~44 registrars call it. Found for T-0126; docs/protocol/spell.md
 0x006B1930	ClientServices::Logout	guess	void __thiscall(ClientServices* this, uint8_t reason, char instant)		sends CMSG_LOGOUT_REQUEST (0x4B) or 0x4A when `instant`; called on idle timeout from 0x0052AF40
@@ -2813,6 +2818,8 @@ address	name	status	signature	reimpl	notes
 0x00767FC0	ConsoleVar_Register	reimpl	CVar* __cdecl(char* name, char* desc, uint flags, void* storage, cb callback, uint type, char a7, uint a8, char a9)	ow::core::CVarRegistry::add	the CVar registration function. flags arg supplies bits 4-5 only (save group); bit0 always set, bit31 from a7==0, bit7 from a9. struct: +0x00 hash, +0x14 name, +0x18 type, +0x1c flags, +0x28 value, +0x40/+0x58 reset+default, +0x68 callback. docs/re/cvars.md
 0x007681F0	Script_Command_cvar	named	void __cdecl(void* L)		console command 'cvar': set the value of a CVar; registered at DAT_00a385e0
 0x00768340	ConsoleVar_SetConfigFile	understood	void __cdecl(char* name)		DAT_00ca19f4 = name, DAT_00ca19f9 = 1, registers the cvar console commands and loads
+0x00769830	CVar_maxFPS_Handler	understood	int __cdecl(CVar* var, char* old, char* value, void* arg)		value 1..7 becomes 8, then GxDevice_SetMaxFps; returns 1. docs/re/frame-rate.md
+0x00769860	CVar_maxFPSBk_Handler	understood	int __cdecl(CVar* var, char* old, char* value, void* arg)		value 1..7 becomes 8, then GxDevice_SetMaxFpsBk; returns 1. docs/re/frame-rate.md
 0x0076DC20	CDataStore_ReadPackedGuid	understood	int __cdecl(void* ds, void* out)		reads a packed GUID: u8 mask then one byte per set bit, low byte first. Used by every update block. docs/protocol/update-object.md
 0x0076ED20	ConsoleVar_StrCopyBounded	understood	int __cdecl(char* dst, char* src, int maxlen)		strlcpy-style bounded copy; 0x7fffffff means unbounded
 0x0076EE30	CStrLen	reimpl	uint32_t __cdecl(const char* s)	std::strlen	plain strlen. Gives the length of the account name for Sha1_Update and for PutCString.
@@ -3112,6 +3119,7 @@ address	name	status	signature	reimpl	notes
 0x00854E50	Script_status	named	void __cdecl(void* L)		Lua registration entry "status"; table 0x00a47d28
 0x00854F20	Script_running	named	void __cdecl(void* L)		Lua registration entry "running"; table 0x00a47d28
 0x0086AE20	OsGetAsyncTimeMs	guess	uint32_t __cdecl(void)		client clock in ms (GetTickCount or QPC via FUN_0086ADC0); used for idle and billing timers. Called by the hook command channel
+0x0086B280	OsSleep	understood	void __cdecl(uint32_t ms)	std::this_thread::sleep_until	Sleep(ms). docs/re/frame-rate.md
 0x008A1D60	Liquid_CMaterialSettings_GetFrameTexture	reimpl	void* __thiscall(CMaterialSettings* s, int slot, uint32_t periodMs)	ow::world::LiquidRenderer::draw	frame = round(n * (OsGetAsyncTimeMs() % period) / period - 0.5)
 0x008A2AC0	Liquid_FillWmoWaterTexture	reimpl	void __cdecl(int msg, ...)	liquid.frag ramp()	proceduralWmoWaterTex fill (msg 1): 8x64, left 4 px = DayNight +0x118 (river far colour), right 4 px white; alpha lerps +0x140 -> +0x144 (river shallow/deep) by row/64. (T-0098)
 0x008A2BF0	Liquid_FillDepthRampTexture	reimpl	void __cdecl(int msg, int width, int height, ..., int ocean0river1, ...)	ow::world::liquidRampRow	proceduralRiver/OceanDepthTex fill (msg 1): row y = close + (far - close)*y/64 (8.8 fixed point) in rgb and alpha; river (1) DayNight +0x114/+0x118 and +0x140/+0x144, ocean (0) +0x10C/+0x110 and +0x148/+0x14C. The ocean's last row: RGB->HSV, V*0.9 (0x00A02A34), back, alpha 0xFF. (T-0098)

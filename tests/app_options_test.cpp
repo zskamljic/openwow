@@ -91,3 +91,20 @@ TEST_CASE("options: --keys replays key presses and releases in time order") {
     CHECK_FALSE(parse({"--keys", "x+jump"}));
     CHECK_FALSE(parse({"--keys", "jump"}));
 }
+
+TEST_CASE("options: the frame rate caps default to the original's, and --novsync lifts them") {
+    const auto plain = parse({});
+    REQUIRE(plain);
+    CHECK(plain->maxFps == 200u);
+    CHECK(plain->maxFpsBk == 30u);
+
+    const auto fast = parse({"--novsync"});
+    REQUIRE(fast);
+    CHECK(fast->maxFps == 0u);
+    CHECK(fast->maxFpsBk == 0u);
+
+    const auto set = parse({"--max-fps-bk", "10", "--novsync", "--max-fps", "60"});
+    REQUIRE(set);
+    CHECK(set->maxFps == 60u);
+    CHECK(set->maxFpsBk == 10u);
+}

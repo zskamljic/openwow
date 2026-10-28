@@ -677,6 +677,9 @@ address	name	status	type	notes
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2
 0x00C5D638	g_netMessagesProcessed	guess	uint32_t	incremented in NetClient::ProcessMessage
 0x00C5DE9C	g_dbLocale	guess	int	locale index the generated DBC record readers use to pick one of a locstring's 16 offsets (AreaTableRec_Read 0x008A9C60). docs/formats/dbc.md
+0x00C5DF74	g_maxFpsBk	understood	uint32_t	the maxFPSBk CVar's cap (0 = none). docs/re/frame-rate.md
+0x00C5DF7C	g_maxFps	understood	uint32_t	the maxFPS CVar's cap (0 = none). docs/re/frame-rate.md
+0x00C60308	g_nextFrameMs	understood	uint32_t	OsGetAsyncTimeMs time the next frame may start; GxDevice_LimitFrameRate. docs/re/frame-rate.md
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)

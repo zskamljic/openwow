@@ -5,6 +5,7 @@
 // animation and the particles seed off frame time, and the wall clock made them differ between
 // otherwise same runs. Moved out of main.cpp's anonymous namespace so both modes are tested.
 
+#include <algorithm>
 #include <chrono>
 
 namespace ow::app {
@@ -31,6 +32,39 @@ private:
     float m_frameMs; // ms per frame; 0: the wall clock
     std::chrono::steady_clock::time_point m_start, m_last;
     float m_pinned = 0.0f; // seconds the synthetic clock has run for
+};
+
+// The original's frame rate cap (CVars maxFPS, default 200, and maxFPSBk, default 30, for a window in the
+// background): after each frame it sleeps until 1000 / cap ms after it last woke.
+// orig: GxDevice_LimitFrameRate @ 0x006836D0 (see docs/re/frame-rate.md)
+class FrameLimiter {
+public:
+    static constexpr unsigned kMaxFps = 200; // the CVars' defaults
+    static constexpr unsigned kMaxFpsBk = 30;
+
+    // The cap for a frame: maxFPS, or maxFPSBk in the background when that is lower; a CVar at 0 caps
+    // nothing, and 0 comes back when neither does. A cap below 8 reads as 8.
+    [[nodiscard]] static unsigned cap(unsigned maxFps, unsigned maxFpsBk, bool background) {
+        unsigned fps = maxFps;
+        if (background && maxFpsBk != 0 && (fps == 0 || maxFpsBk <= fps)) {
+            fps = maxFpsBk;
+        }
+        return fps == 0 ? 0 : std::max(fps, 8u);
+    }
+
+    // When the frame after the one that ended at `now` may start, at most `fps` a second (0: right away).
+    // The caller sleeps until then. A wait of a second or more (the clock jumped) is not waited for.
+    [[nodiscard]] std::chrono::steady_clock::time_point next(std::chrono::steady_clock::time_point now, unsigned fps) {
+        auto wake = now;
+        if (m_next > now && m_next - now < std::chrono::seconds(1)) {
+            wake = m_next;
+        }
+        m_next = fps == 0 ? wake : wake + std::chrono::milliseconds(1000 / fps);
+        return wake;
+    }
+
+private:
+    std::chrono::steady_clock::time_point m_next;
 };
 
 } // namespace ow::app

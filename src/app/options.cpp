@@ -1,5 +1,6 @@
 #include "ow/app/options.hpp"
 
+#include "ow/app/frame_clock.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
 
@@ -17,7 +18,8 @@ namespace ow::app {
 int usage() {
     std::println(
         stderr,
-        "usage: openwow [--validate|--no-validate] [--novsync] [--no-glow] [--frames N] [--screenshot out.ppm] "
+        "usage: openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N] "
+        "[--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
         "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N] [--glue]\n"
@@ -54,6 +56,12 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.renderer.vsync = false;
     else if (a == "--no-glow") // the original's ffxGlow 0
         o.renderer.glow = false;
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
+    else if (a == "--max-fps")
+        o.maxFps = static_cast<unsigned>(args.asUInt());
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
+    else if (a == "--max-fps-bk") // in the background (no keyboard focus, covered or minimised)
+        o.maxFpsBk = static_cast<unsigned>(args.asUInt());
     else if (a == "--frames")
         o.maxFrames = args.asUInt();
     else if (a == "--frame-ms") // a synthetic clock: exactly N ms per frame, for reproducible captures
@@ -278,6 +286,12 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     if (args.failed()) return std::unexpected(args.what());
     if (o.uiStep < 0 || o.uiStep > 3) return std::unexpected("--ui-step must be 0..3 (login, realm, character)");
     if (!o.screenshot.empty() && !o.maxFrames) o.maxFrames = 60;
+    if (!o.maxFps) {
+        o.maxFps = o.renderer.vsync ? FrameLimiter::kMaxFps : 0;
+    }
+    if (!o.maxFpsBk) {
+        o.maxFpsBk = o.renderer.vsync ? FrameLimiter::kMaxFpsBk : 0;
+    }
     if (o.login && o.login->user.empty()) return std::unexpected("--login needs USER:PASSWORD");
     return o;
 }

@@ -48,7 +48,7 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Window plus Vulkan device, swapchain, frame pacing | basic | `openwow` app: SDL3 + Vulkan 1.3 (Vulkan-Hpp RAII, VMA), test triangle, screenshot readback |
+| Window plus Vulkan device, swapchain, frame pacing | basic | `openwow` app: SDL3 + Vulkan 1.3 (Vulkan-Hpp RAII, VMA), test triangle, screenshot readback; frame pacing like the original (maxFPS 200, maxFPSBk 30 in the background, which keeps running when the compositor hides the window; T-0254, docs/re/frame-rate.md) |
 | Shaders and material system | — | |
 | WDT/ADT terrain (MCNK, texture layers, alpha maps, holes, shadows) | basic | `openwow --map Azeroth --pos X Y Z`; tiles stream around the camera (loader thread + prefetch), frustum culling per chunk/group/instance; textures and models are never evicted yet; docs/formats/adt.md |
 | Liquids (MH2O, MCLQ, WMO liquids) | basic | ADT MH2O and WMO MLIQ water/ocean/magma/slime with animated textures and zone-light colours; water colour model from the client's shaders and procedural depth ramps (T-0098); magma/slime material, MLIQ portal clipping and interior water not yet (docs/re/liquids.md); no MCLQ |

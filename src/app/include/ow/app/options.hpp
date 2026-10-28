@@ -33,6 +33,10 @@ std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_vie
 struct Options {
     gx::RendererOptions renderer;
     std::optional<std::uint64_t> maxFrames;
+    // The original's maxFPS and maxFPSBk (frame_clock.hpp FrameLimiter): --max-fps N, --max-fps-bk N; 0 caps
+    // nothing. Always set once parseOptions returns: 200 and 30 by default, none with --novsync, which is
+    // the as-fast-as-it-goes mode unattended runs and --stats use.
+    std::optional<unsigned> maxFps, maxFpsBk;
     std::uint64_t shotEvery = 0; // --shot-every N: also a numbered screenshot every N frames (<screenshot>-NNNNN.ppm)
     float frameMs = 0.0f;        // --frame-ms N: advance the frame clock by exactly N ms each frame
                                  // instead of the wall clock, so captures are reproducible
