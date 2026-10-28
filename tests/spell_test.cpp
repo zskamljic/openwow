@@ -8,6 +8,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
 using namespace ow::net;
 using ow::core::ByteWriter;
 
@@ -282,6 +286,55 @@ SpellCast castOf(std::uint64_t caster, std::uint32_t spell, std::uint32_t castTi
 }
 
 } // namespace
+
+TEST_CASE("spell state: SMSG_INITIAL_SPELLS sorts what we know and starts the running cooldowns") {
+    SpellState s;
+    InitialSpells spells;
+    spells.spells = {6603, 133, 168};
+    spells.cooldowns = {
+        {.spellId = 133, .cooldown = 3000},
+        {.spellId = 168, .categoryCooldown = 1500}, // the longer of the two counts
+        {.spellId = 6603},                          // nothing left: no cooldown
+    };
+    s.initialSpells(spells, 1000);
+    CHECK(s.known() == std::vector<std::uint32_t>{133, 168, 6603});
+    CHECK(s.knows(168));
+    CHECK_FALSE(s.knows(116));
+    REQUIRE(s.cooldownOf(133));
+    CHECK(s.cooldownOf(133)->start == 1000);
+    CHECK(s.cooldownOf(133)->duration == 3000);
+    REQUIRE(s.cooldownOf(168));
+    CHECK(s.cooldownOf(168)->duration == 1500);
+    CHECK(s.cooldownOf(6603) == nullptr);
+
+    // A second list replaces the first.
+    InitialSpells relearned;
+    relearned.spells = {116};
+    s.initialSpells(relearned, 2000);
+    CHECK(s.known() == std::vector<std::uint32_t>{116});
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("spell state: SMSG_ACTION_BUTTONS fills the bars; state 2 clears them") {
+    SpellState s;
+    ActionButtons buttons;
+    buttons.slots[0] = 133;                                              // a spell
+    buttons.slots[13] = (std::uint32_t{action_type::Item} << 24) | 6948; // an item on the second page
+    s.actionButtons(buttons);
+    CHECK(s.actionBar()[0] == 133);
+    CHECK(actionType(s.actionBar()[13]) == action_type::Item);
+    CHECK(actionId(s.actionBar()[13]) == 6948);
+    CHECK(s.actionBar()[1] == 0);
+
+    s.setAction(1, 168);
+    s.setAction(kActionButtons, 116); // out of range: ignored
+    CHECK(s.actionBar()[1] == 168);
+
+    ActionButtons cleared;
+    cleared.state = 2; // the server's "clear" (talent reset)
+    s.actionButtons(cleared);
+    CHECK(std::ranges::all_of(s.actionBar(), [](std::uint32_t a) { return a == 0; }));
+}
 
 TEST_CASE("spell state: a cast runs from its start to its go") {
     SpellState s;

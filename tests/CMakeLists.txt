@@ -25,6 +25,7 @@ add_executable(ow_tests
     scene_collision_test.cpp
     server_spline_test.cpp
     session_handlers_test.cpp
+    session_chat_test.cpp
     session_test.cpp
     stand_state_test.cpp
     stand_state_rules_test.cpp

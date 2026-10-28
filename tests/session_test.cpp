@@ -5,13 +5,16 @@
 #include "session_fixture.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/update_fields.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <tuple>
 #include <vector>
 
 using ow::test::SessionFixture;
@@ -99,6 +102,21 @@ TEST_CASE("session: stand state requests follow the client's rules (docs/re/stan
     s.updateMover(moving);
     REQUIRE(f.sent(opcode::CMSG_STANDSTATECHANGE).size() == 1);
     CHECK(f.sent(opcode::CMSG_STANDSTATECHANGE)[0] == u32(0));
+    // Only as the move starts: the next tick of the same move asks nothing more.
+    s.updateMover(moving);
+    CHECK(f.sent(opcode::CMSG_STANDSTATECHANGE).size() == 1);
+
+    // Standing up is allowed on the move; sitting is not.
+    CHECK(s.requestStandState(0));
+    CHECK_FALSE(s.requestStandState(3));
+    s.updateMover({});
+
+    // Dead: no stand-state change at all, and starting to move asks for nothing.
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_HEALTH, 0}});
+    f.transport().clearSent();
+    CHECK_FALSE(s.requestStandState(0));
+    s.updateMover(moving);
+    CHECK(f.sent(opcode::CMSG_STANDSTATECHANGE).empty());
 }
 
 TEST_CASE("session: SMSG_START_MIRROR_TIMER starts the breath bar") {
@@ -113,6 +131,7 @@ TEST_CASE("session: SMSG_START_MIRROR_TIMER starts the breath bar") {
     CHECK(breath->scale == -1);
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: a root survives only as long as the server's own view of us says so (T-0074)") {
     SessionFixture f;
     auto& s = f.session();
@@ -134,4 +153,160 @@ TEST_CASE("session: a root survives only as long as the server's own view of us 
     f.create(SessionFixture::kSelf, ow::net::ObjectTypeId::Player, {{uf::UNIT_FIELD_HEALTH, 100}},
              ow::net::update_flag::Self, ow::net::movement_flag::Root);
     CHECK(s.moverRooted());
+}
+
+TEST_CASE("session: the server unroots us as it rooted us, ack included") {
+    SessionFixture f;
+    const auto& s = f.session();
+    ow::core::ByteWriter root; // SMSG_FORCE_MOVE_ROOT: packed guid, u32 counter
+    ow::net::writePackedGuid(root, SessionFixture::kSelf);
+    root.put(std::uint32_t{1});
+    f.deliver(opcode::SMSG_FORCE_MOVE_ROOT, std::move(root).data());
+    CHECK(s.moverRooted());
+
+    // SMSG_FORCE_MOVE_UNROOT: the same shape, the opposite ack and root off.
+    f.transport().clearSent();
+    ow::core::ByteWriter unroot;
+    ow::net::writePackedGuid(unroot, SessionFixture::kSelf);
+    unroot.put(std::uint32_t{2});
+    f.deliver(opcode::SMSG_FORCE_MOVE_UNROOT, std::move(unroot).data());
+    CHECK_FALSE(s.moverRooted());
+    const auto unroots = f.sent(opcode::CMSG_FORCE_MOVE_UNROOT_ACK);
+    REQUIRE(unroots.size() == 1);
+    ow::core::ByteReader a(unroots[0]);
+    CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+    CHECK(a.get<std::uint32_t>() == 2); // the counter, echoed
+    CHECK(ow::net::readMovementInfo(a).flags == 0);
+    CHECK(a.remaining() == 0);
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("session: a forced speed change is applied to our mover and answered") {
+    SessionFixture f;
+    const auto& s = f.session();
+    CHECK(s.moverSpeeds().run == doctest::Approx(7.0f)); // our create block carries the speeds
+
+    // SMSG_FORCE_RUN_SPEED_CHANGE: packed guid, u32 counter, a u8 (the original caches the speed
+    // again when non-zero), f32 speed. We apply it, then ack.
+    ow::core::ByteWriter w;
+    ow::net::writePackedGuid(w, SessionFixture::kSelf);
+    w.put(std::uint32_t{9}).put(std::uint8_t{0}).put(14.0f);
+    f.deliver(opcode::SMSG_FORCE_RUN_SPEED_CHANGE, std::move(w).data());
+    CHECK(s.moverSpeeds().run == doctest::Approx(14.0f));
+    const auto acks = f.sent(opcode::CMSG_FORCE_RUN_SPEED_CHANGE_ACK);
+    REQUIRE(acks.size() == 1);
+    ow::core::ByteReader a(acks[0]);
+    CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+    CHECK(a.get<std::uint32_t>() == 9); // the counter, echoed
+    const auto info = ow::net::readMovementInfo(a);
+    CHECK(info.flags == 0);                          // we are not moving
+    CHECK(a.get<float>() == doctest::Approx(14.0f)); // the new speed at the end
+    CHECK(a.remaining() == 0);
+
+    // The other three forced speeds carry no extra byte, and each answers with its own ack.
+    const std::array speedCases{
+        std::tuple{opcode::SMSG_FORCE_WALK_SPEED_CHANGE, opcode::CMSG_FORCE_WALK_SPEED_CHANGE_ACK,
+                   &ow::net::MoveSpeeds::walk, 3.5f},
+        std::tuple{opcode::SMSG_FORCE_RUN_BACK_SPEED_CHANGE, opcode::CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK,
+                   &ow::net::MoveSpeeds::runBack, 2.5f},
+        std::tuple{opcode::SMSG_FORCE_SWIM_SPEED_CHANGE, opcode::CMSG_FORCE_SWIM_SPEED_CHANGE_ACK,
+                   &ow::net::MoveSpeeds::swim, 4.5f},
+    };
+    for (const auto& [op, ackOp, field, value] : speedCases) {
+        ow::core::ByteWriter change;
+        ow::net::writePackedGuid(change, SessionFixture::kSelf);
+        change.put(std::uint32_t{1}).put(value); // counter, speed
+        f.deliver(op, std::move(change).data());
+        const auto speeds = s.moverSpeeds();
+        CHECK(speeds.*field == doctest::Approx(value));
+        const auto ack = f.sent(ackOp);
+        REQUIRE(ack.size() == 1);
+        ow::core::ByteReader r(ack[0]);
+        CHECK(ow::net::readPackedGuid(r) == SessionFixture::kSelf);
+        CHECK(r.get<std::uint32_t>() == 1);
+        CHECK(ow::net::readMovementInfo(r).flags == 0); // our plain MovementInfo between
+        CHECK(r.get<float>() == doctest::Approx(value));
+        CHECK(r.remaining() == 0);
+    }
+}
+
+TEST_CASE("session: another unit's speed arrives through the movement opcodes (both layouts)") {
+    SessionFixture f;
+    auto& s = f.session();
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    const auto& wolf = *s.objects().find(kWolf);
+    CHECK(wolf.speeds().run == doctest::Approx(7.0f));
+
+    // MSG_MOVE_SET_RUN_SPEED carries the unit's MovementInfo before the new speed.
+    ow::core::ByteWriter w;
+    ow::net::writePackedGuid(w, kWolf);
+    ow::net::writeMovementInfo(w, ow::net::MovementInfo{}); // flags 0: nothing optional follows
+    w.put(3.5f);
+    f.deliver(opcode::MSG_MOVE_SET_RUN_SPEED, std::move(w).data());
+    CHECK(wolf.speeds().run == doctest::Approx(3.5f));
+    CHECK(wolf.speeds().walk == doctest::Approx(7.0f)); // one field at a time
+
+    // SMSG_SPLINE_SET_RUN_SPEED carries none: guid, speed.
+    ow::core::ByteWriter spline;
+    ow::net::writePackedGuid(spline, kWolf);
+    spline.put(9.0f);
+    f.deliver(opcode::SMSG_SPLINE_SET_RUN_SPEED, std::move(spline).data());
+    CHECK(wolf.speeds().run == doctest::Approx(9.0f));
+
+    // A guid we do not know (the object is gone): ignored, no crash.
+    ow::core::ByteWriter stray;
+    ow::net::writePackedGuid(stray, 0x99999);
+    stray.put(5.0f);
+    f.deliver(opcode::SMSG_SPLINE_SET_RUN_SPEED, std::move(stray).data());
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("session: MSG_MOVE_TELEPORT_ACK moves us (and echoes the ack); SMSG_NEW_WORLD clears the world") {
+    SessionFixture f;
+    auto& s = f.session();
+    (void)s.takeTeleport(); // the login placement, tested above
+
+    // A teleport within the map: packed guid, u32 counter, MovementInfo. We answer it with
+    // MSG_MOVE_TELEPORT_ACK: guid, counter and our client time.
+    ow::core::ByteWriter w;
+    ow::net::writePackedGuid(w, SessionFixture::kSelf);
+    w.put(std::uint32_t{1});
+    ow::net::MovementInfo moved;
+    moved.time = 12345;
+    moved.position = {.x = SessionFixture::kX + 10, .y = SessionFixture::kY, .z = SessionFixture::kZ};
+    moved.orientation = 2.0f;
+    ow::net::writeMovementInfo(w, moved);
+    f.deliver(opcode::MSG_MOVE_TELEPORT_ACK, std::move(w).data());
+    const auto acks = f.sent(opcode::MSG_MOVE_TELEPORT_ACK);
+    REQUIRE(acks.size() == 1);
+    ow::core::ByteReader a(acks[0]);
+    CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+    CHECK(a.get<std::uint32_t>() == 1); // the counter, echoed
+    CHECK(a.get<std::uint32_t>() > 0);  // our client clock
+    auto taken = s.takeTeleport();
+    REQUIRE(taken);
+    auto tp = taken.value_or(ow::client::Teleport{});
+    CHECK(tp.position.x == doctest::Approx(SessionFixture::kX + 10));
+    CHECK(tp.orientation == doctest::Approx(2.0f));
+    CHECK_FALSE(tp.newMap);
+    CHECK(s.mapId() == SessionFixture::kMap);
+    CHECK(s.takeTeleport() == std::nullopt); // the app applies it once
+
+    // A map change (SMSG_NEW_WORLD: u32 map, the position, the orientation): everything goes away -
+    // the server sends it all again after our worldport ack.
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    f.deliver(opcode::SMSG_NEW_WORLD, [&] {
+        ow::core::ByteWriter nw;
+        nw.put(std::uint32_t{1}).put(SessionFixture::kX + 30).put(SessionFixture::kY).put(SessionFixture::kZ);
+        nw.put(0.5f);
+        return std::move(nw).data();
+    }());
+    CHECK(s.mapId() == 1);
+    taken = s.takeTeleport();
+    REQUIRE(taken);
+    tp = taken.value_or(ow::client::Teleport{});
+    CHECK(tp.mapId == 1);
+    CHECK(tp.position.x == doctest::Approx(SessionFixture::kX + 30));
+    CHECK(tp.newMap); // the world is not loaded yet: finishWorldPort() follows
+    CHECK(s.objects().find(kWolf) == nullptr);
 }
