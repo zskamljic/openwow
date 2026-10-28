@@ -346,6 +346,12 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     const auto key = m2Key(path);
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // a model that fails stays null: it is not retried
+    const auto failed = [&] {   // nor prepared again by streaming
+        if (m_resident != nullptr) {
+            m_resident->fail(key);
+        }
+        return nullptr;
+    };
 
     // The streaming thread prepared the tile's models (TileAssets); anything else is prepared here.
     auto prepared = m_assets ? TileAssets::take(m_assets->m2s, key) : std::nullopt;
@@ -355,8 +361,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     }
     if (!*prepared) {
         log::warn("m2: {}", (*prepared).error());
-        if (m_resident) m_resident->fail(key); // the slot stays null: streaming skips it too
-        return nullptr;
+        return failed();
     }
     auto& p = **prepared;
     auto* m2 = &p.m2;
@@ -386,8 +391,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
         // Nothing to draw but its particles: most spell effects (Spells\Fire_Precast_Hand.m2 has an
         // empty skin). Kept without a mesh; drawPass binds buffers per batch, and there are none.
         if (model->anim.particleEmitters.empty()) {
-            if (m_resident) m_resident->fail(key);
-            return nullptr;
+            return failed();
         }
         slot = std::move(model);
         if (m_resident) m_resident->add(key);
@@ -396,8 +400,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     auto mesh = gx::createMesh(m_device, uploader, std::span(*vertices), indices);
     if (!mesh) {
         log::error("m2: {}", mesh.error());
-        if (m_resident) m_resident->fail(key);
-        return nullptr;
+        return failed();
     }
     model->vertices = std::move(mesh->vertices);
     model->indices = std::move(mesh->indices);
@@ -587,7 +590,9 @@ void M2Renderer::applyAnimFiles() {
         const auto it = m_models.find(r.request.model);
         if (it == m_models.end() || !it->second) continue; // freed meanwhile: asked again if it comes back
         auto& model = *it->second;
-        if (r.request.sequence >= model.sequenceKeys.size()) continue; // as ensureSequence bounds it
+        if (r.request.sequence >= model.sequenceKeys.size()) { // as ensureSequence bounds it
+            continue;
+        }
         auto& keys = model.sequenceKeys[r.request.sequence];
         if (keys == Keys::Loaded) {
             continue;

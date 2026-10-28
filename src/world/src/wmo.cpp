@@ -145,7 +145,13 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepa
 const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Uploader& uploader) {
     const auto key = core::toLowerAscii(path);
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
-    auto& slot = m_models[key]; // nullptr until loaded successfully
+    auto& slot = m_models[key]; // nullptr until loaded successfully; a failure is not retried
+    const auto failed = [&] {   // nor prepared again by streaming
+        if (m_resident != nullptr) {
+            m_resident->fail(key);
+        }
+        return nullptr;
+    };
 
     // The streaming thread prepared the tile's WMOs (TileAssets); anything else is prepared here.
     auto prepared = m_assets ? TileAssets::take(m_assets->wmos, key) : std::nullopt;
@@ -155,8 +161,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
     if (!*prepared) {
         log::warn("wmo: {}", (*prepared).error());
-        if (m_resident) m_resident->fail(key); // the slot stays null: streaming skips it too
-        return nullptr;
+        return failed();
     }
     auto& p = **prepared;
     const auto* root = &p.root;
@@ -172,8 +177,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     model->collision = WmoCollision(*root);
     for (auto& g : p.groups)
         if (!addGroup(*root, g, materialTextures, *model, uploader)) {
-            if (m_resident) m_resident->fail(key);
-            return nullptr;
+            return failed();
         }
     for (const auto& set : root->doodadSets) {
         auto& out = model->doodadSets.emplace_back();
@@ -191,8 +195,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         }
     }
     if (model->groups.empty()) {
-        if (m_resident) m_resident->fail(key);
-        return nullptr;
+        return failed();
     }
     // The 0x80 cells are cut by the portals into groups with liquid of their own (0x007A7F60).
     std::vector<const formats::WmoLiquid*> liquidOf(model->collision.groups.size(), nullptr);
