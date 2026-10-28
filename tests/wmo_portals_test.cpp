@@ -36,6 +36,7 @@ WmoCollision twoRooms(std::uint32_t secondFlags) {
     w.groups[1].portalStart = 1;
     w.groups[1].portalCount = 1;
     w.groupSlot = {0, 1};
+    w.groupFile = {0, 1};
     w.portalVertices = {{-1.0f, 0.0f, -1.0f}, {1.0f, 0.0f, -1.0f}, {1.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 1.0f}};
     w.portals = {{.startVertex = 0, .vertexCount = 4, .plane = {0.0f, 1.0f, 0.0f, 0.0f}}};
     w.portalRefs = {{.portal = 0, .group = 1, .side = 1}, {.portal = 0, .group = 0, .side = -1}};

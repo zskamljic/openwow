@@ -162,8 +162,6 @@ constexpr float kCameraPitchSmoothSpeed = 45.0f * std::numbers::pi_v<float> / 18
 // cameraSurfacePitch (0: no zone) up does (0x006023D0, Camera_Update @ 0x00606F90; docs/re/camera.md).
 constexpr float kCameraSubmergePitch = -18.0f * std::numbers::pi_v<float> / 180.0f;
 constexpr float kCameraSurfacePitch = 0.0f;
-// The client's world intersect is a segment test; a cube this small is our ray.
-constexpr float kRaySize = 0.001f;
 
 // The client's float tolerances: 2^-22 (Math_FloatsDiffer @ 0x00482900) and 2^-20 (0x009F1224).
 constexpr float kAngleEpsilon = 0x1p-22f;
@@ -605,7 +603,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
             }
         }
     }
-    static const ConvexShape ray = ConvexShape::cube(kRaySize);
+    const auto& ray = ConvexShape::ray();
     const auto probe = [&](const glm::vec3& from, const glm::vec3& direction, float length) {
         auto hit = sweep(ray, from, direction, length, m_triangles);
         if (const auto water = sweep(ray, from, direction, length, m_waterTriangles)) {

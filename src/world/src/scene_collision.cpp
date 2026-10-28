@@ -52,6 +52,7 @@ void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     c.faceFlags = std::move(group.faceFlags);
     c.doodadRefs = std::move(group.doodadRefs);
     groupSlot[index] = static_cast<int>(groups.size());
+    groupFile.push_back(index);
     groups.push_back(std::move(c));
 }
 

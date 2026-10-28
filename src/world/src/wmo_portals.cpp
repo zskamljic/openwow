@@ -32,8 +32,8 @@ float planeAt(const formats::WmoPortal& portal, const glm::vec3& q) {
 
 // The file index of the group in slot `slot` (the portal references name groups by file index).
 std::size_t fileIndexOf(const WmoCollision& wmo, int slot) {
-    const auto it = std::ranges::find(wmo.groupSlot, slot);
-    return static_cast<std::size_t>(it - wmo.groupSlot.begin());
+    const auto s = static_cast<std::size_t>(slot);
+    return s < wmo.groupFile.size() ? wmo.groupFile[s] : std::numeric_limits<std::size_t>::max();
 }
 
 // What one walk carries along (orig: the globals 0x007AC060 reads).
@@ -101,23 +101,6 @@ void visit(const Walk& walk, int slot, std::size_t from, const NdcRect& rect, in
             visit(walk, target, here, *next, depth + 1);
         }
     }
-}
-
-// Sutherland-Hodgman against the near plane (clip z >= 0, Vulkan's depth range).
-std::vector<glm::vec4> clipNear(const std::vector<glm::vec4>& polygon) {
-    std::vector<glm::vec4> out;
-    for (std::size_t i = 0; i < polygon.size(); ++i) {
-        const auto& a = polygon[i];
-        const auto& b = polygon[(i + 1) % polygon.size()];
-        if (a.z >= 0.0f) {
-            out.push_back(a);
-        }
-        if ((a.z >= 0.0f) != (b.z >= 0.0f)) {
-            const float t = a.z / (a.z - b.z);
-            out.push_back(a + (b - a) * t);
-        }
-    }
-    return out;
 }
 
 // The nearest floor a ray straight down from model-space `q` hits within `limit` yards, among the groups it may hit
@@ -257,29 +240,42 @@ std::optional<NdcRect> portalRect(const WmoCollision& wmo, const Placement& at, 
     if (side > -kOnPlane && side < kOnPlane && portalHolds(wmo, portal, eye)) {
         return NdcRect(); // the camera stands in the portal: all of the screen
     }
-    std::vector<glm::vec4> polygon;
-    polygon.reserve(count);
+    // Sutherland-Hodgman against the near plane (clip z >= 0, Vulkan's depth range), keeping only the bounds of
+    // what it emits: no polygon is built, so a frame's walk allocates nothing.
     const glm::vec3 offset(at.position - camera.eye);
-    for (std::size_t i = first; i < first + count; ++i) {
-        const auto& v = wmo.portalVertices[i];
-        polygon.push_back(camera.viewProj * glm::vec4(at.rotation * glm::vec3(v[0], v[1], v[2]) + offset, 1.0f));
-    }
-    const auto clipped = clipNear(polygon);
-    if (clipped.size() < 3) {
-        return std::nullopt;
-    }
+    const auto clipAt = [&](std::size_t i) {
+        const auto& v = wmo.portalVertices[first + i % count];
+        return camera.viewProj * glm::vec4(at.rotation * glm::vec3(v[0], v[1], v[2]) + offset, 1.0f);
+    };
     NdcRect r{
         .minX = std::numeric_limits<float>::max(),
         .minY = std::numeric_limits<float>::max(),
         .maxX = std::numeric_limits<float>::lowest(),
         .maxY = std::numeric_limits<float>::lowest(),
     };
-    for (const auto& c : clipped) {
+    std::size_t emitted = 0;
+    const auto emit = [&](const glm::vec4& c) {
         const float w = std::max(c.w, kEpsilon);
         r.minX = std::min(r.minX, c.x / w);
         r.maxX = std::max(r.maxX, c.x / w);
         r.minY = std::min(r.minY, c.y / w);
         r.maxY = std::max(r.maxY, c.y / w);
+        ++emitted;
+    };
+    const glm::vec4 start = clipAt(0);
+    glm::vec4 a = start;
+    for (std::size_t i = 0; i < count; ++i) {
+        const glm::vec4 b = i + 1 < count ? clipAt(i + 1) : start;
+        if (a.z >= 0.0f) {
+            emit(a);
+        }
+        if ((a.z >= 0.0f) != (b.z >= 0.0f)) {
+            emit(a + (b - a) * (a.z / (a.z - b.z)));
+        }
+        a = b;
+    }
+    if (emitted < 3) {
+        return std::nullopt;
     }
     return r;
 }

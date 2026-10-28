@@ -40,6 +40,12 @@ ConvexShape ConvexShape::cube(float h) {
     return shape;
 }
 
+const ConvexShape& ConvexShape::ray() {
+    constexpr float kRaySize = 0.001f;
+    static const ConvexShape shape = cube(kRaySize);
+    return shape;
+}
+
 namespace {
 
 struct Impact {

@@ -339,7 +339,7 @@ void WmoRenderer::locateCamera(const glm::dvec3& eye, float maxDrop) {
 // orig: 0x007AD1F0. True when a way out was seen.
 bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera& camera) const {
     const auto& wmo = in.model->collision;
-    PortalVisibility seen;
+    PortalVisibility seen{.visible = std::move(in.visible)}; // last frame's buffer, refilled: no allocation
     seen.visible.assign(wmo.groups.size(), false);
     for (const int slot : m_cameraGroups.slots) {
         walkPortals(wmo, in.placement, eye, slot, NdcRect(), true, seen);
@@ -356,7 +356,7 @@ bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera
 // orig: 0x00799F80 -> 0x007B3A10, for a placement the camera is not in; nothing while `outdoor` is false.
 void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera, bool outdoor) {
     const auto& wmo = inst.model->collision;
-    PortalVisibility seen;
+    PortalVisibility seen{.visible = std::move(inst.visible)}; // last frame's buffer, refilled: no allocation
     seen.visible.assign(wmo.groups.size(), false);
     for (std::size_t s = 0; outdoor && s < wmo.groups.size(); ++s) {
         const auto& g = wmo.groups[s];

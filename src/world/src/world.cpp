@@ -4,6 +4,7 @@
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/core/scope.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
@@ -501,12 +502,10 @@ std::optional<double> World::groundHeight(const glm::dvec3& position, double ste
 }
 
 std::optional<glm::dvec3> World::rayHit(const glm::dvec3& origin, const glm::vec3& direction, float maxDistance) const {
-    constexpr float kRaySize = 0.001f; // a cube this small is the ray (the camera's trick, player.cpp)
-    static const ConvexShape ray = ConvexShape::cube(kRaySize);
     const glm::vec3 end = direction * maxDistance;
     std::vector<CollisionTriangle> triangles;
     collisionTriangles(origin, glm::min(end, glm::vec3(0.0f)) - 1.0f, glm::max(end, glm::vec3(0.0f)) + 1.0f, triangles);
-    const auto hit = sweep(ray, glm::vec3(0.0f), direction, maxDistance, triangles);
+    const auto hit = sweep(ConvexShape::ray(), glm::vec3(0.0f), direction, maxDistance, triangles);
     log::debug("world: ray from ({:.1f}, {:.1f}, {:.1f}) dir ({:.2f}, {:.2f}, {:.2f}): {} triangles, {}", origin.x,
                origin.y, origin.z, direction.x, direction.y, direction.z, triangles.size(),
                hit ? std::format("hit at {:.1f}", hit->distance) : std::string("no hit"));
@@ -576,11 +575,11 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     m_textures->setAssets(&assets);
     m_wmos->setAssets(&assets);
     m_m2s->setAssets(&assets);
-    const auto done = std::unique_ptr<World, decltype([](World* w) {
-                                          w->m_textures->setAssets(nullptr);
-                                          w->m_wmos->setAssets(nullptr);
-                                          w->m_m2s->setAssets(nullptr);
-                                      })>(this);
+    const core::ScopeExit lent([this] {
+        m_textures->setAssets(nullptr);
+        m_wmos->setAssets(nullptr);
+        m_m2s->setAssets(nullptr);
+    });
     // Where a tile add's main-thread time goes: terrain, WMOs, M2s, ground clutter, liquids, the upload wait.
     std::array<double, 6> ms{};
     auto t0 = std::chrono::steady_clock::now();

@@ -66,6 +66,9 @@ struct ConvexShape {
     static ConvexShape unit(const UnitShape& shape);
     // An axis-aligned cube centred on the reference point.
     static ConvexShape cube(float halfSize);
+    // What a ray is swept as: the client's world intersect is a segment test, and a cube this small (0.001 yd
+    // half-width) is ours. One shape, built once.
+    static const ConvexShape& ray();
 };
 
 struct SweepHit {

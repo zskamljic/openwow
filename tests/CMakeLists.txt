@@ -23,6 +23,7 @@ add_executable(ow_tests
     pet_test.cpp
     residency_test.cpp
     scene_collision_test.cpp
+    scope_test.cpp
     wmo_portals_test.cpp
     server_spline_test.cpp
     session_handlers_test.cpp

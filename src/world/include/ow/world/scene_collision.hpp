@@ -45,6 +45,7 @@ struct WmoCollision {
     // flags, portal range, positions, indices, BSP, face flags).
     std::vector<formats::WmoGroup> groups;
     std::vector<int> groupSlot; // file group index -> index into `groups`, -1 if it failed to load
+    std::vector<std::uint32_t> groupFile; // index into `groups` -> its file group index (groupSlot's inverse)
     std::vector<formats::WmoPortalRef> portalRefs;
     std::vector<formats::WmoPortal> portals;
     std::vector<std::array<float, 3>> portalVertices;
