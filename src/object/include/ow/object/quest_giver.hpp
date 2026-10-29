@@ -20,7 +20,8 @@ inline constexpr std::uint8_t kGameObjectTypeQuestGiver = 2;
 // CGGameObject_C 0x0070F7B0 tests GAMEOBJECT_BYTES_1 byte 1 == 2. Other objects never are.
 inline bool isQuestGiver(const Object& o) {
     if (isUnit(o)) return (o.u32(net::uf::UNIT_NPC_FLAGS) & kNpcFlagQuestGiver) != 0;
-    if (o.type() == ObjectTypeId::GameObject) return o.byte(net::uf::GAMEOBJECT_BYTES_1, 1) == kGameObjectTypeQuestGiver;
+    if (o.type() == ObjectTypeId::GameObject)
+        return o.byte(net::uf::GAMEOBJECT_BYTES_1, 1) == kGameObjectTypeQuestGiver;
     return false;
 }
 
