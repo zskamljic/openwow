@@ -116,6 +116,7 @@ inline constexpr std::uint32_t SMSG_RESURRECT_REQUEST = 0x15B;  // a healer want
 inline constexpr std::uint32_t CMSG_RESURRECT_RESPONSE = 0x15C; // our answer: u64 guid + u8
 inline constexpr std::uint32_t CMSG_PET_ACTION = 0x175;
 inline constexpr std::uint32_t SMSG_PET_SPELLS = 0x179;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_QUESTGIVER_STATUS = 0x183; // guid npc, u8 status ("!"/"?" over its head)
 inline constexpr std::uint32_t SMSG_NOTIFICATION = 0x1CB;
 inline constexpr std::uint32_t SMSG_START_MIRROR_TIMER = 0x1D9; // breath/fatigue/feign death bars
@@ -167,9 +168,12 @@ inline constexpr std::uint32_t CMSG_TIME_SYNC_RESP = 0x391;
 inline constexpr std::uint32_t MSG_MOVE_START_DESCEND = 0x3A7;
 inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_FLY = 0x3AD;
 inline constexpr std::uint32_t SMSG_GM_MESSAGECHAT = 0x3B3;
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY = 0x417; // no payload
-inline constexpr std::uint32_t SMSG_QUESTGIVER_STATUS_MULTIPLE = 0x418;       // u32 count, (guid, u8) each
-inline constexpr std::uint32_t CMSG_ALTER_APPEARANCE = 0x426;                 // reclaim the corpse (T-0075, not yet)
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t SMSG_QUESTGIVER_STATUS_MULTIPLE = 0x418; // u32 count, (guid, u8) each
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t CMSG_ALTER_APPEARANCE = 0x426; // reclaim the corpse (T-0075, not yet)
 // NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_CONVERT_RUNE = 0x486;
 // NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names

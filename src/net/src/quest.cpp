@@ -21,7 +21,9 @@ bool readEntry(core::ByteReader& r, QuestGiverStatus& out) {
 std::expected<QuestGiverStatus, std::string> parseQuestGiverStatus(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     QuestGiverStatus out;
-    if (!readEntry(r, out)) return std::unexpected("truncated quest giver status");
+    if (!readEntry(r, out)) {
+        return std::unexpected("truncated quest giver status");
+    }
     return out;
 }
 
@@ -30,20 +32,27 @@ std::expected<std::vector<QuestGiverStatus>, std::string>
 parseQuestGiverStatusMultiple(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto count = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated quest giver status list");
+    if (!r.ok()) {
+        return std::unexpected("truncated quest giver status list");
+    }
     // Never trust the count: each entry is 9 bytes, so the payload bounds it.
     constexpr std::size_t kEntrySize = sizeof(std::uint64_t) + sizeof(std::uint8_t);
-    if (count > (payload.size() - sizeof(std::uint32_t)) / kEntrySize)
+    if (count > (payload.size() - sizeof(std::uint32_t)) / kEntrySize) {
         return std::unexpected(
             std::format("quest giver status list claims {} entries in {} bytes", count, payload.size()));
+    }
     std::vector<QuestGiverStatus> out;
     out.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) {
         QuestGiverStatus entry;
-        if (!readEntry(r, entry)) return std::unexpected("truncated quest giver status list");
+        if (!readEntry(r, entry)) {
+            return std::unexpected("truncated quest giver status list");
+        }
         out.push_back(entry);
     }
-    if (!r.ok()) return std::unexpected("truncated quest giver status list");
+    if (!r.ok()) {
+        return std::unexpected("truncated quest giver status list");
+    }
     return out;
 }
 

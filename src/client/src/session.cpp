@@ -468,7 +468,10 @@ void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
 // (0x00744400, unit +0x90); we keep the same bytes per guid, dropped with the object below.
 void Session::onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t) {
     auto giver = net::parseQuestGiverStatus(p.payload);
-    if (!giver) return parseError(p, "quest giver status", giver.error());
+    if (!giver) {
+        parseError(p, "quest giver status", giver.error());
+        return;
+    }
     m_questGiverStatus[giver->guid] = giver->status;
 }
 
@@ -476,8 +479,13 @@ void Session::onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t) {
 // we are in the world (see checkLifeState).
 void Session::onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t) {
     auto givers = net::parseQuestGiverStatusMultiple(p.payload);
-    if (!givers) return parseError(p, "quest giver status list", givers.error());
-    for (const auto& giver : *givers) m_questGiverStatus[giver.guid] = giver.status;
+    if (!givers) {
+        parseError(p, "quest giver status list", givers.error());
+        return;
+    }
+    for (const auto& giver : *givers) {
+        m_questGiverStatus[giver.guid] = giver.status;
+    }
 }
 
 std::uint8_t Session::questGiverStatus(std::uint64_t npc) const {

@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace {
@@ -36,6 +37,8 @@ constexpr std::array<std::uint8_t, 121> kMultiple{
     0x00, 0x30, 0xf1, 0x00, 0xee, 0x17, 0x00, 0x02, 0x02, 0x00, 0x30, 0xf1, 0x00,
 };
 
+std::vector<std::uint8_t> bytesOf(std::span<const std::uint8_t> data) { return {data.begin(), data.end()}; }
+
 } // namespace
 
 TEST_CASE("quest: SMSG_QUESTGIVER_STATUS is a guid and a status byte") {
@@ -48,8 +51,9 @@ TEST_CASE("quest: SMSG_QUESTGIVER_STATUS is a guid and a status byte") {
     REQUIRE(unavailable.has_value());
     CHECK(unavailable->guid == 0xF1300000FD000486ULL);
     CHECK(unavailable->status == 1);
+}
 
-    // The same layout written the way the server builds it.
+TEST_CASE("quest: SMSG_QUESTGIVER_STATUS built the way the server builds it") {
     ByteWriter w;
     w.put(std::uint64_t{0xF1300000FD000486ULL}).put(std::uint8_t{1});
     const auto built = ow::net::parseQuestGiverStatus(w.data());
@@ -62,7 +66,7 @@ TEST_CASE("quest: a truncated or short status packet is an error") {
     CHECK_FALSE(ow::net::parseQuestGiverStatus({}).has_value());
     CHECK_FALSE(ow::net::parseQuestGiverStatus(std::span{kGiver8}.first(8)).has_value());
     // Extra bytes after the status are the server's business; the original reads what it needs.
-    std::vector<std::uint8_t> longer(kGiver8.begin(), kGiver8.end());
+    auto longer = bytesOf(kGiver8);
     longer.push_back(0xff);
     CHECK(ow::net::parseQuestGiverStatus(longer).has_value());
 }
@@ -71,7 +75,7 @@ TEST_CASE("quest: SMSG_QUESTGIVER_STATUS_MULTIPLE from a capture") {
     const auto givers = ow::net::parseQuestGiverStatusMultiple(kMultiple);
     REQUIRE(givers.has_value());
     REQUIRE(givers->size() == 13);
-    // A sample of the entries: the first, then the three the server marked unavailable (status 1).
+    // A sample of the entries: the first, the three the server marked unavailable, and the last.
     CHECK((*givers)[0].guid == 0xF1300017E9001A68ULL);
     CHECK((*givers)[0].status == 0);
     CHECK((*givers)[7].guid == 0xF1300000FD0017FCULL);
@@ -80,19 +84,22 @@ TEST_CASE("quest: SMSG_QUESTGIVER_STATUS_MULTIPLE from a capture") {
     CHECK((*givers)[9].status == 1);
     CHECK((*givers)[12].guid == 0xF1300002020017EEULL);
     CHECK((*givers)[12].status == 0);
-    // Three of the thirteen are unavailable; the rest have no quest for us.
     CHECK(std::ranges::count_if(*givers, [](const auto& g) { return g.status == 1; }) == 3);
-    for (const auto& g : *givers) CHECK(g.guid != 0);
+    for (const auto& g : *givers) {
+        CHECK(g.guid != 0);
+    }
 }
 
-TEST_CASE("quest: an empty status list and a count past the payload") {
+TEST_CASE("quest: an empty status list") {
     ByteWriter empty;
     empty.put(std::uint32_t{0});
     const auto none = ow::net::parseQuestGiverStatusMultiple(empty.data());
     REQUIRE(none.has_value());
     CHECK(none->empty());
+}
 
-    // AzerothCore answers an empty list with exactly 4 bytes; four of them are the count, no more.
+TEST_CASE("quest: a status list whose count lies about its bytes is refused") {
+    // Four bytes are the count and nothing else: not even the count itself can be read.
     CHECK_FALSE(ow::net::parseQuestGiverStatusMultiple({}).has_value());
 
     // The count is bounded by the bytes that follow, so a lying one is refused instead of read past.
@@ -103,7 +110,7 @@ TEST_CASE("quest: an empty status list and a count past the payload") {
     CHECK(refused.error().find("4294967295") != std::string::npos); // the message names the count
 
     // A count that fits the bytes but whose last entry is cut short is a truncation, not a bad count.
-    std::vector<std::uint8_t> shortList(kMultiple.begin(), kMultiple.end() - 1);
+    const auto shortList = bytesOf(std::span{kMultiple}.first(kMultiple.size() - 1));
     CHECK_FALSE(ow::net::parseQuestGiverStatusMultiple(shortList).has_value());
 }
 
@@ -118,20 +125,32 @@ TEST_CASE("session: quest giver status per npc, asked for once in the world") {
     constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
     f.create(kNpc8, ow::net::ObjectTypeId::Unit, {});
     CHECK(f.session().questGiverStatus(kNpc8) == 0); // nothing said about it yet
-    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, {kGiver8.begin(), kGiver8.end()});
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, bytesOf(kGiver8));
     CHECK(f.session().questGiverStatus(kNpc8) == 8);
     CHECK(f.session().questGiverStatus(0x1234) == 0); // an npc we were never told about
+}
 
-    // The list the query is answered with replaces what we had for those npcs.
+TEST_CASE("session: the status list is kept even for npcs we cannot see") {
+    ow::test::SessionFixture f;
     constexpr std::uint64_t kNpc1 = 0xF1300000FD0017FCULL;
-    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, {kMultiple.begin(), kMultiple.end()});
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, bytesOf(kMultiple));
     CHECK(f.session().questGiverStatus(kNpc1) == 1);
-    REQUIRE(f.session().objects().find(kNpc1) == nullptr); // we never saw that one, but the status is kept
+    CHECK(f.session().objects().find(kNpc1) == nullptr); // we never saw that one, but the status is kept
+}
+
+TEST_CASE("session: an npc's status goes away with the npc, and a bad packet changes nothing") {
+    ow::test::SessionFixture f;
+    constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
+    constexpr std::uint64_t kNpc1 = 0xF1300000FD0017FCULL;
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, {});
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, bytesOf(kGiver8));
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, bytesOf(kMultiple));
+    REQUIRE(f.session().questGiverStatus(kNpc8) == 8);
 
     // The status lives on the unit, so destroying the npc drops it (orig: 0x00744400 on the object).
     ByteWriter destroy;
     destroy.put(kNpc8).put(std::uint8_t{0}); // guid, "died"
-    f.deliver(ow::net::opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
+    f.deliver(ow::net::opcode::SMSG_DESTROY_OBJECT, destroy.data());
     CHECK(f.session().questGiverStatus(kNpc8) == 0);
     CHECK(f.session().questGiverStatus(kNpc1) == 1); // the other one is untouched
 
