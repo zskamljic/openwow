@@ -1,0 +1,143 @@
+/// @file quest_test.cpp
+/// Quest giver status (T-0191): SMSG_QUESTGIVER_STATUS (0x183) and SMSG_QUESTGIVER_STATUS_MULTIPLE (0x418), whose
+/// readers are the quest-giver dispatcher 0x006D7F10's branches 0x006D11C0 and 0x006D1230, plus the query the client
+/// sends once it is in the world (CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY, 0x417) and Session's per-npc state.
+#include "session_fixture.hpp"
+
+#include "ow/core/bytes.hpp"
+#include "ow/net/opcodes.hpp"
+#include "ow/net/quest.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace {
+
+using ow::core::ByteWriter;
+
+// SMSG_QUESTGIVER_STATUS, 9 bytes, from captures/2026-10-11-185601.owpk: creature 0xF130000337000325, status 8.
+constexpr std::array<std::uint8_t, 9> kGiver8{0x25, 0x03, 0x00, 0x37, 0x03, 0x00, 0x30, 0xf1, 0x08};
+// ... and creature 0xF1300000FD000486 with status 1 (unavailable), from the same capture.
+constexpr std::array<std::uint8_t, 9> kGiver1{0x86, 0x04, 0x00, 0xfd, 0x00, 0x00, 0x30, 0xf1, 0x01};
+
+// SMSG_QUESTGIVER_STATUS_MULTIPLE, 121 bytes with 13 entries, from captures/2026-10-13-165914.owpk.
+constexpr std::array<std::uint8_t, 121> kMultiple{
+    0x0d, 0x00, 0x00, 0x00, 0x68, 0x1a, 0x00, 0xe9, 0x17, 0x00, 0x30, 0xf1, 0x00, 0xf6, 0x17, 0x00, 0x48, 0x01,
+    0x00, 0x30, 0xf1, 0x00, 0xf7, 0x17, 0x00, 0x7a, 0x1a, 0x00, 0x30, 0xf1, 0x00, 0xaa, 0x17, 0x00, 0xa4, 0x2e,
+    0x00, 0x30, 0xf1, 0x00, 0xe3, 0x17, 0x00, 0x9f, 0x03, 0x00, 0x30, 0xf1, 0x00, 0xf8, 0x17, 0x00, 0x27, 0x01,
+    0x00, 0x30, 0xf1, 0x00, 0xf9, 0x17, 0x00, 0x79, 0x01, 0x00, 0x30, 0xf1, 0x00, 0xfc, 0x17, 0x00, 0xfd, 0x00,
+    0x00, 0x30, 0xf1, 0x01, 0xe4, 0x17, 0x00, 0xf1, 0x00, 0x00, 0x30, 0xf1, 0x01, 0xec, 0x17, 0x00, 0xf0, 0x00,
+    0x00, 0x30, 0xf1, 0x01, 0xeb, 0x17, 0x00, 0x91, 0x03, 0x00, 0x30, 0xf1, 0x00, 0x6f, 0x17, 0x00, 0x95, 0x03,
+    0x00, 0x30, 0xf1, 0x00, 0xee, 0x17, 0x00, 0x02, 0x02, 0x00, 0x30, 0xf1, 0x00,
+};
+
+} // namespace
+
+TEST_CASE("quest: SMSG_QUESTGIVER_STATUS is a guid and a status byte") {
+    const auto giver = ow::net::parseQuestGiverStatus(kGiver8);
+    REQUIRE(giver.has_value());
+    CHECK(giver->guid == 0xF130000337000325ULL);
+    CHECK(giver->status == 8);
+
+    const auto unavailable = ow::net::parseQuestGiverStatus(kGiver1);
+    REQUIRE(unavailable.has_value());
+    CHECK(unavailable->guid == 0xF1300000FD000486ULL);
+    CHECK(unavailable->status == 1);
+
+    // The same layout written the way the server builds it.
+    ByteWriter w;
+    w.put(std::uint64_t{0xF1300000FD000486ULL}).put(std::uint8_t{1});
+    const auto built = ow::net::parseQuestGiverStatus(w.data());
+    REQUIRE(built.has_value());
+    CHECK(built->guid == 0xF1300000FD000486ULL);
+    CHECK(built->status == 1);
+}
+
+TEST_CASE("quest: a truncated or short status packet is an error") {
+    CHECK_FALSE(ow::net::parseQuestGiverStatus({}).has_value());
+    CHECK_FALSE(ow::net::parseQuestGiverStatus(std::span{kGiver8}.first(8)).has_value());
+    // Extra bytes after the status are the server's business; the original reads what it needs.
+    std::vector<std::uint8_t> longer(kGiver8.begin(), kGiver8.end());
+    longer.push_back(0xff);
+    CHECK(ow::net::parseQuestGiverStatus(longer).has_value());
+}
+
+TEST_CASE("quest: SMSG_QUESTGIVER_STATUS_MULTIPLE from a capture") {
+    const auto givers = ow::net::parseQuestGiverStatusMultiple(kMultiple);
+    REQUIRE(givers.has_value());
+    REQUIRE(givers->size() == 13);
+    // A sample of the entries: the first, then the three the server marked unavailable (status 1).
+    CHECK((*givers)[0].guid == 0xF1300017E9001A68ULL);
+    CHECK((*givers)[0].status == 0);
+    CHECK((*givers)[7].guid == 0xF1300000FD0017FCULL);
+    CHECK((*givers)[7].status == 1);
+    CHECK((*givers)[8].status == 1);
+    CHECK((*givers)[9].status == 1);
+    CHECK((*givers)[12].guid == 0xF1300002020017EEULL);
+    CHECK((*givers)[12].status == 0);
+    // Three of the thirteen are unavailable; the rest have no quest for us.
+    CHECK(std::ranges::count_if(*givers, [](const auto& g) { return g.status == 1; }) == 3);
+    for (const auto& g : *givers) CHECK(g.guid != 0);
+}
+
+TEST_CASE("quest: an empty status list and a count past the payload") {
+    ByteWriter empty;
+    empty.put(std::uint32_t{0});
+    const auto none = ow::net::parseQuestGiverStatusMultiple(empty.data());
+    REQUIRE(none.has_value());
+    CHECK(none->empty());
+
+    // AzerothCore answers an empty list with exactly 4 bytes; four of them are the count, no more.
+    CHECK_FALSE(ow::net::parseQuestGiverStatusMultiple({}).has_value());
+
+    // The count is bounded by the bytes that follow, so a lying one is refused instead of read past.
+    ByteWriter lying;
+    lying.put(std::uint32_t{0xFFFFFFFFu}).put(std::uint64_t{0x1}).put(std::uint8_t{0});
+    const auto refused = ow::net::parseQuestGiverStatusMultiple(lying.data());
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().find("4294967295") != std::string::npos); // the message names the count
+
+    // A count that fits the bytes but whose last entry is cut short is a truncation, not a bad count.
+    std::vector<std::uint8_t> shortList(kMultiple.begin(), kMultiple.end() - 1);
+    CHECK_FALSE(ow::net::parseQuestGiverStatusMultiple(shortList).has_value());
+}
+
+TEST_CASE("session: quest giver status per npc, asked for once in the world") {
+    ow::test::SessionFixture f;
+    // The fixture's own update() is the first one in the world, so that is where the query went out: once, empty.
+    const auto queries = f.sent(ow::net::opcode::CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY);
+    REQUIRE(queries.size() == 1);
+    CHECK(queries.front().empty());
+
+    // A single status: the npc keeps it until the object goes.
+    constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, {});
+    CHECK(f.session().questGiverStatus(kNpc8) == 0); // nothing said about it yet
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, {kGiver8.begin(), kGiver8.end()});
+    CHECK(f.session().questGiverStatus(kNpc8) == 8);
+    CHECK(f.session().questGiverStatus(0x1234) == 0); // an npc we were never told about
+
+    // The list the query is answered with replaces what we had for those npcs.
+    constexpr std::uint64_t kNpc1 = 0xF1300000FD0017FCULL;
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, {kMultiple.begin(), kMultiple.end()});
+    CHECK(f.session().questGiverStatus(kNpc1) == 1);
+    REQUIRE(f.session().objects().find(kNpc1) == nullptr); // we never saw that one, but the status is kept
+
+    // The status lives on the unit, so destroying the npc drops it (orig: 0x00744400 on the object).
+    ByteWriter destroy;
+    destroy.put(kNpc8).put(std::uint8_t{0}); // guid, "died"
+    f.deliver(ow::net::opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
+    CHECK(f.session().questGiverStatus(kNpc8) == 0);
+    CHECK(f.session().questGiverStatus(kNpc1) == 1); // the other one is untouched
+
+    // A malformed packet is counted as a parse error and changes nothing.
+    const auto errors = f.session().stats().parseErrors;
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, std::vector<std::uint8_t>{0x01});
+    CHECK(f.session().stats().parseErrors == errors + 1);
+    CHECK(f.session().questGiverStatus(kNpc1) == 1);
+}

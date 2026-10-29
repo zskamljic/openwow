@@ -103,13 +103,10 @@ _WATER_WALK/_LAND_WALK, _START/STOP_SWIM (0x30B/0x30C), _SET_RUN_MODE/_SET_WALK_
 
 ## Quest givers (T-0191)
 
-| Opcode | Handler | Layout |
-|---|---|---|
-| `0x183` SMSG_QUESTGIVER_STATUS | `0x006D7F10` -> `0x006D11C0` | guid npc, u8 status (the "!"/"?" over its head; AzerothCore's QuestGiverStatus: 0 none ... 8 available, 10 reward) |
-| `0x418` SMSG_QUESTGIVER_STATUS_MULTIPLE | `0x006D7F10` -> `0x006D1230` | u32 count, loop count: (guid npc, u8 status) |
-
-The original asks with CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY (no payload) after entering the world (seen in the
-captures); AzerothCore then answers for every quest giver in range.
+**Done in T-0191, see docs/protocol/quests.md** (`0x183` SMSG_QUESTGIVER_STATUS and `0x418`
+SMSG_QUESTGIVER_STATUS_MULTIPLE, handlers `0x006D7F10` -> `0x006D11C0` / `0x006D1230`). The quest dialogs
+(`0x185` gossip list, `0x188` details, `0x18B` request items, `0x18D` offer reward, `0x18F` invalid,
+`0x191` complete, `0x192` failed) are the same dispatcher and still open.
 
 ## Death extras (T-0192)
 

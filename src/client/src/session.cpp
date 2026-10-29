@@ -290,6 +290,8 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_NAME_QUERY_RESPONSE, &Session::onNameQueryResponse);
         t.emplace(SMSG_CREATURE_QUERY_RESPONSE, &Session::onCreatureQueryResponse);
         t.emplace(SMSG_ITEM_QUERY_SINGLE_RESPONSE, &Session::onItemQueryResponse);
+        t.emplace(SMSG_QUESTGIVER_STATUS, &Session::onQuestGiverStatus);
+        t.emplace(SMSG_QUESTGIVER_STATUS_MULTIPLE, &Session::onQuestGiverStatusMultiple);
         t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
         t.emplace(SMSG_ATTACKSTOP, &Session::onAttackStop);
         t.emplace(SMSG_ATTACKERSTATEUPDATE, &Session::onAttackerStateUpdate);
@@ -402,6 +404,8 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     m_spells.forget(destroyed->guid);
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(destroyed->guid);
+    // The quest-giver status lives on the unit, so it goes with it.
+    m_questGiverStatus.erase(destroyed->guid);
     // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
     if (destroyed->guid == playerGuid()) m_mirrorTimers = {};
 }
@@ -458,6 +462,27 @@ void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     m_items[item->entry] = std::move(*item);
+}
+
+// orig: 0x006D7F10 -> 0x006D11C0 (SMSG_QUESTGIVER_STATUS). The original stores the status on the unit
+// (0x00744400, unit +0x90); we keep the same bytes per guid, dropped with the object below.
+void Session::onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t) {
+    auto giver = net::parseQuestGiverStatus(p.payload);
+    if (!giver) return parseError(p, "quest giver status", giver.error());
+    m_questGiverStatus[giver->guid] = giver->status;
+}
+
+// orig: 0x006D7F10 -> 0x006D1230 (SMSG_QUESTGIVER_STATUS_MULTIPLE), the answer to the query we send once
+// we are in the world (see checkLifeState).
+void Session::onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t) {
+    auto givers = net::parseQuestGiverStatusMultiple(p.payload);
+    if (!givers) return parseError(p, "quest giver status list", givers.error());
+    for (const auto& giver : *givers) m_questGiverStatus[giver.guid] = giver.status;
+}
+
+std::uint8_t Session::questGiverStatus(std::uint64_t npc) const {
+    const auto it = m_questGiverStatus.find(npc);
+    return it == m_questGiverStatus.end() ? 0 : it->second;
 }
 
 void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {
@@ -814,6 +839,9 @@ void Session::checkLifeState(std::uint32_t now) {
     if (!m_loggedLife) {
         m_loggedLife = true;
         askForChannels(); // which channels we are on is only knowable by asking
+        // Every quest giver's status in range (0x417, no payload), as the original asks once we are in the
+        // world; the server answers with one SMSG_QUESTGIVER_STATUS_MULTIPLE and later single statuses.
+        send(opcode::CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY);
         // The account's data times (the glue screens send this before the character list; the server answers in
         // the world too). The character's arrive by themselves on entering it.
         send(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES);

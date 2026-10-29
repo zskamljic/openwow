@@ -18,6 +18,7 @@ add_library(ow_net STATIC
     src/movement.cpp
     src/pet.cpp
     src/query.cpp
+    src/quest.cpp
     src/update_object.cpp
     src/world_session.cpp)
 add_library(ow::net ALIAS ow_net)

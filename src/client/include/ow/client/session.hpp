@@ -23,6 +23,7 @@
 #include "ow/net/mirror_timer.hpp"
 #include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
+#include "ow/net/quest.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/world_session.hpp"
 #include "ow/object/object_manager.hpp"
@@ -178,6 +179,11 @@ public:
     [[nodiscard]] const net::ItemStats* cachedItemStats(std::uint32_t entry) const;
     // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
     void setSelection(std::uint64_t guid);
+    // The status the server gave an NPC for its quests (SMSG_QUESTGIVER_STATUS and _MULTIPLE): 0 while we
+    // know nothing about it, else the server's byte. The marker over its head ("!"/"?"/"...") is drawn
+    // later; the entry goes away with the npc. The original keeps it on the unit (0x00744400), which is
+    // why nothing survives a destroy (orig: 0x006D11C0 / 0x006D1230, docs/protocol/quests.md).
+    std::uint8_t questGiverStatus(std::uint64_t npc) const;
 
     // Melee: ask the server to start (CMSG_ATTACKSWING) or stop (CMSG_ATTACKSTOP) attacking. As in
     // the client, the checks (range, facing, CanAttack) are ours to do before asking; the server
@@ -329,6 +335,8 @@ private:
     void onNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onItemQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t now);
+    void onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStart(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
@@ -384,6 +392,8 @@ private:
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;
     std::unordered_map<std::uint32_t, std::optional<net::CreatureName>> m_creatureNames;
     std::unordered_map<std::uint32_t, std::optional<net::ItemStats>> m_items; // by entry; nullopt: asked
+    // Quest givers we were told about: npc guid -> the server's status byte, kept until the npc goes.
+    std::unordered_map<std::uint64_t, std::uint8_t> m_questGiverStatus;
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.
     AttackTargets m_attacks;

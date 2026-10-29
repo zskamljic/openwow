@@ -5,6 +5,7 @@ add_executable(ow_tests
     item_rules_test.cpp
     item_use_test.cpp
     item_query_test.cpp
+    quest_test.cpp
     macro_test.cpp
     action_bar_test.cpp
     adt_test.cpp
