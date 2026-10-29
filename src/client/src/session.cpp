@@ -10,6 +10,7 @@
 #include "ow/net/stand_state.hpp"
 #include "ow/net/update_fields.hpp" // net::uf:: the update field ids
 #include "ow/net/update_object.hpp"
+#include "ow/object/quest_giver.hpp"
 #include "ow/object/unit.hpp"
 
 #include <algorithm>
@@ -360,6 +361,12 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
             if (o != nullptr && (o->type() == net::ObjectTypeId::Item || o->type() == net::ObjectTypeId::Container)) {
                 itemStats(o->u32(net::uf::OBJECT_FIELD_ENTRY));
             }
+            // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
+            // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.
+            // The original first skips givers hostile to us; AzerothCore answers those with status 0 (T-0276).
+            if (o != nullptr && b.guid != playerGuid() && object::isQuestGiver(*o)) {
+                send(opcode::CMSG_QUESTGIVER_STATUS_QUERY, net::buildQuestGiverStatusQuery(b.guid));
+            }
         }
         if (b.guid != playerGuid() || !b.movement || !b.movement->movement) continue;
         // Our own LIVING block carries the speeds the server wants us to move at.
@@ -464,19 +471,25 @@ void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
     m_items[item->entry] = std::move(*item);
 }
 
-// orig: 0x006D7F10 -> 0x006D11C0 (SMSG_QUESTGIVER_STATUS). The original stores the status on the unit
-// (0x00744400, unit +0x90); we keep the same bytes per guid, dropped with the object below.
+// The original stores the status on the object (0x00744400, +0x90), so a guid it cannot find, or an object
+// that is no quest giver, is dropped (0x006D11C0 / 0x006D1230); the entry goes with it (onDestroyObject).
+void Session::setQuestGiverStatus(const net::QuestGiverStatus& giver) {
+    const auto* o = m_objects.find(giver.guid);
+    if (o && object::isQuestGiver(*o)) m_questGiverStatus[giver.guid] = giver.status;
+}
+
+// orig: 0x006D7F10 -> 0x006D11C0 (SMSG_QUESTGIVER_STATUS).
 void Session::onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t) {
     auto giver = net::parseQuestGiverStatus(p.payload);
     if (!giver) {
         parseError(p, "quest giver status", giver.error());
         return;
     }
-    m_questGiverStatus[giver->guid] = giver->status;
+    setQuestGiverStatus(*giver);
 }
 
-// orig: 0x006D7F10 -> 0x006D1230 (SMSG_QUESTGIVER_STATUS_MULTIPLE), the answer to the query we send once
-// we are in the world (see checkLifeState).
+// orig: 0x006D7F10 -> 0x006D1230 (SMSG_QUESTGIVER_STATUS_MULTIPLE). AzerothCore pushes it after login and answers
+// CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY with it; the original sends that query only on quest events (T-0276).
 void Session::onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t) {
     auto givers = net::parseQuestGiverStatusMultiple(p.payload);
     if (!givers) {
@@ -484,7 +497,7 @@ void Session::onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_
         return;
     }
     for (const auto& giver : *givers) {
-        m_questGiverStatus[giver.guid] = giver.status;
+        setQuestGiverStatus(giver);
     }
 }
 
@@ -847,9 +860,6 @@ void Session::checkLifeState(std::uint32_t now) {
     if (!m_loggedLife) {
         m_loggedLife = true;
         askForChannels(); // which channels we are on is only knowable by asking
-        // Every quest giver's status in range (0x417, no payload), as the original asks once we are in the
-        // world; the server answers with one SMSG_QUESTGIVER_STATUS_MULTIPLE and later single statuses.
-        send(opcode::CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY);
         // The account's data times (the glue screens send this before the character list; the server answers in
         // the world too). The character's arrive by themselves on entering it.
         send(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES);

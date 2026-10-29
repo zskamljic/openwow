@@ -25,6 +25,9 @@ struct QuestGiverStatus {
     std::uint8_t status = 0;
 };
 
+// CMSG_QUESTGIVER_STATUS_QUERY (0x182): guid npc. The server answers with SMSG_QUESTGIVER_STATUS.
+[[nodiscard]] std::vector<std::uint8_t> buildQuestGiverStatusQuery(std::uint64_t npc);
+
 // SMSG_QUESTGIVER_STATUS (0x183): guid npc, u8 status - 9 bytes.
 [[nodiscard]] std::expected<QuestGiverStatus, std::string> parseQuestGiverStatus(std::span<const std::uint8_t> payload);
 

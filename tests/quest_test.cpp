@@ -1,12 +1,13 @@
 /// @file quest_test.cpp
 /// Quest giver status (T-0191): SMSG_QUESTGIVER_STATUS (0x183) and SMSG_QUESTGIVER_STATUS_MULTIPLE (0x418), whose
 /// readers are the quest-giver dispatcher 0x006D7F10's branches 0x006D11C0 and 0x006D1230, plus the query the client
-/// sends once it is in the world (CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY, 0x417) and Session's per-npc state.
+/// sends for each quest giver it creates (CMSG_QUESTGIVER_STATUS_QUERY, 0x182) and Session's per-npc state.
 #include "session_fixture.hpp"
 
 #include "ow/core/bytes.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/quest.hpp"
+#include "ow/net/update_fields.hpp"
 
 #include <doctest/doctest.h>
 
@@ -37,9 +38,18 @@ constexpr std::array<std::uint8_t, 121> kMultiple{
     0x00, 0x30, 0xf1, 0x00, 0xee, 0x17, 0x00, 0x02, 0x02, 0x00, 0x30, 0xf1, 0x00,
 };
 
+// A creature with UNIT_NPC_FLAGS 0x2, the quest-giver flag the original checks before it stores a status.
+const ow::test::Fields kQuestNpc{{ow::net::uf::UNIT_NPC_FLAGS, 0x2}};
+
 std::vector<std::uint8_t> bytesOf(std::span<const std::uint8_t> data) { return {data.begin(), data.end()}; }
 
 } // namespace
+
+TEST_CASE("quest: CMSG_QUESTGIVER_STATUS_QUERY is the npc's guid") {
+    // The original's 0x182 right after entering the world (captures/2026-10-13-165914.owpk, 664 s).
+    const auto query = ow::net::buildQuestGiverStatusQuery(0xF1300002020017EEULL);
+    CHECK(query == std::vector<std::uint8_t>{0xee, 0x17, 0x00, 0x02, 0x02, 0x00, 0x30, 0xf1});
+}
 
 TEST_CASE("quest: SMSG_QUESTGIVER_STATUS is a guid and a status byte") {
     const auto giver = ow::net::parseQuestGiverStatus(kGiver8);
@@ -114,40 +124,64 @@ TEST_CASE("quest: a status list whose count lies about its bytes is refused") {
     CHECK_FALSE(ow::net::parseQuestGiverStatusMultiple(shortList).has_value());
 }
 
-TEST_CASE("session: quest giver status per npc, asked for once in the world") {
+TEST_CASE("session: a quest giver asks for its status as it is made, and keeps the answer") {
     ow::test::SessionFixture f;
-    // The fixture's own update() is the first one in the world, so that is where the query went out: once, empty.
-    const auto queries = f.sent(ow::net::opcode::CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY);
-    REQUIRE(queries.size() == 1);
-    CHECK(queries.front().empty());
+    // Entering the world asks nothing at once: the original sends 0x417 only on quest events (T-0276).
+    CHECK(f.sent(ow::net::opcode::CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY).empty());
 
-    // A single status: the npc keeps it until the object goes.
+    // Each quest giver created asks with its guid (vtable +0x50 -> 0x006D5000); a plain creature does not.
     constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
-    f.create(kNpc8, ow::net::ObjectTypeId::Unit, {});
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, kQuestNpc);
+    f.create(0xF130000000000999ULL, ow::net::ObjectTypeId::Unit, {});
+    const auto queries = f.sent(ow::net::opcode::CMSG_QUESTGIVER_STATUS_QUERY);
+    REQUIRE(queries.size() == 1);
+    CHECK(queries.front() == ow::net::buildQuestGiverStatusQuery(kNpc8));
+    CHECK(queries.front().size() == 8);
+
+    // The answer: the npc keeps it until the object goes.
     CHECK(f.session().questGiverStatus(kNpc8) == 0); // nothing said about it yet
     f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, bytesOf(kGiver8));
     CHECK(f.session().questGiverStatus(kNpc8) == 8);
     CHECK(f.session().questGiverStatus(0x1234) == 0); // an npc we were never told about
 }
 
-TEST_CASE("session: the status list is kept even for npcs we cannot see") {
+TEST_CASE("session: a status is kept only on a quest giver we can see, as the original keeps it on the object") {
     ow::test::SessionFixture f;
-    constexpr std::uint64_t kNpc1 = 0xF1300000FD0017FCULL;
+    // The capture's list names npcs this session never saw: the original finds no object and drops them.
+    constexpr std::uint64_t kUnseen = 0xF1300000FD0017FCULL;
     f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, bytesOf(kMultiple));
-    CHECK(f.session().questGiverStatus(kNpc1) == 1);
-    CHECK(f.session().objects().find(kNpc1) == nullptr); // we never saw that one, but the status is kept
+    CHECK(f.session().questGiverStatus(kUnseen) == 0);
+
+    // A creature without UNIT_NPC_FLAGS 0x2 is no quest giver (0x007192C0), so its status is dropped too.
+    constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, {{ow::net::uf::UNIT_NPC_FLAGS, 0x1}}); // gossip only
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, bytesOf(kGiver8));
+    CHECK(f.session().questGiverStatus(kNpc8) == 0);
+
+    // A game object of type 2 (GAMEOBJECT_BYTES_1 byte 1, 0x0070F7B0) is one; a chest (type 3) is not.
+    constexpr std::uint64_t kPoster = 0xF110000000000101ULL;
+    constexpr std::uint64_t kChest = 0xF110000000000102ULL;
+    f.create(kPoster, ow::net::ObjectTypeId::GameObject, {{ow::net::uf::GAMEOBJECT_BYTES_1, 2U << 8}});
+    f.create(kChest, ow::net::ObjectTypeId::GameObject, {{ow::net::uf::GAMEOBJECT_BYTES_1, 3U << 8}});
+    ByteWriter w;
+    w.put(std::uint32_t{2}).put(kPoster).put(std::uint8_t{8}).put(kChest).put(std::uint8_t{8});
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, w.data());
+    CHECK(f.session().questGiverStatus(kPoster) == 8);
+    CHECK(f.session().questGiverStatus(kChest) == 0);
 }
 
 TEST_CASE("session: an npc's status goes away with the npc, and a bad packet changes nothing") {
     ow::test::SessionFixture f;
     constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
     constexpr std::uint64_t kNpc1 = 0xF1300000FD0017FCULL;
-    f.create(kNpc8, ow::net::ObjectTypeId::Unit, {});
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, kQuestNpc);
+    f.create(kNpc1, ow::net::ObjectTypeId::Unit, kQuestNpc);
     f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, bytesOf(kGiver8));
     f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, bytesOf(kMultiple));
     REQUIRE(f.session().questGiverStatus(kNpc8) == 8);
+    REQUIRE(f.session().questGiverStatus(kNpc1) == 1);
 
-    // The status lives on the unit, so destroying the npc drops it (orig: 0x00744400 on the object).
+    // The status lives on the object, so destroying the npc drops it (orig: 0x00744400 on the object).
     ByteWriter destroy;
     destroy.put(kNpc8).put(std::uint8_t{0}); // guid, "died"
     f.deliver(ow::net::opcode::SMSG_DESTROY_OBJECT, destroy.data());

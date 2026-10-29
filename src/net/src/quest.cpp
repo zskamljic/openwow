@@ -17,6 +17,13 @@ bool readEntry(core::ByteReader& r, QuestGiverStatus& out) {
 
 } // namespace
 
+// orig: 0x006D5000 (reached through 0x006D5080)
+std::vector<std::uint8_t> buildQuestGiverStatusQuery(std::uint64_t npc) {
+    core::ByteWriter w;
+    w.put(npc);
+    return std::move(w).data();
+}
+
 // orig: FUN_006D11C0, called from the dispatcher FUN_006D7F10 for opcode 0x183
 std::expected<QuestGiverStatus, std::string> parseQuestGiverStatus(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);

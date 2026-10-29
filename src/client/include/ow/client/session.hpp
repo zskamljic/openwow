@@ -180,9 +180,10 @@ public:
     // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
     void setSelection(std::uint64_t guid);
     // The status the server gave an NPC for its quests (SMSG_QUESTGIVER_STATUS and _MULTIPLE): 0 while we
-    // know nothing about it, else the server's byte. The marker over its head ("!"/"?"/"...") is drawn
-    // later; the entry goes away with the npc. The original keeps it on the unit (0x00744400), which is
-    // why nothing survives a destroy (orig: 0x006D11C0 / 0x006D1230, docs/protocol/quests.md).
+    // know nothing about it, else the server's byte. Like the original, which keeps it on the object
+    // (0x00744400), a status for a guid we cannot see or that is no quest giver (object::isQuestGiver) is
+    // dropped, and the entry goes away with the npc.
+    // The marker over its head ("!"/"?") is drawn later. orig: 0x006D11C0 / 0x006D1230, docs/protocol/quests.md
     std::uint8_t questGiverStatus(std::uint64_t npc) const;
 
     // Melee: ask the server to start (CMSG_ATTACKSWING) or stop (CMSG_ATTACKSTOP) attacking. As in
@@ -337,6 +338,7 @@ private:
     void onItemQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t now);
     void onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t now);
+    void setQuestGiverStatus(const net::QuestGiverStatus& giver);
     void onAttackStart(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);

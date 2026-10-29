@@ -1,8 +1,8 @@
 # Quest givers: the "!" and "?" over NPCs
 
 The marker over an NPC whose quests the player can take, is doing, or can hand in. The server sends
-one status byte per NPC; the client stores it on the unit and the UI decides which marker that byte
-means. openwow keeps the byte per NPC for now (`client::Session::questGiverStatus`), the drawing
+one status byte per NPC (or quest-giver game object); the client stores it on the object and the UI
+decides which marker that byte means. openwow keeps the byte per NPC for now (`client::Session::questGiverStatus`), the drawing
 (T-0191's later task) turns it into a marker.
 
 ## Packets
@@ -19,18 +19,31 @@ opcode table registers for `0x183`, `0x185`, `0x188`, `0x18B`, `0x18D`, `0x18F`,
 | `0x182` CMSG_QUESTGIVER_STATUS_QUERY | - | guid npc (8 bytes) |
 
 Both readers do the same thing per entry: `GetGuid64`, `GetUInt8`, `ObjectManager_FindByGuid`, then the
-unit's vtable slot `+0x4C` (an is-a-unit check) before calling `0x00744400`. A guid the object manager
-does not have is silently dropped, so the status of an npc that is not in range never arrives.
+object's vtable slot `+0x4C`, "is a quest giver", before calling `0x00744400`:
 
-The query is how the client asks about everything nearby at once; it also asks per NPC with `0x182`
-when one appears. The original sends `0x417` (empty) after entering the world and again as units come
-into range (captures: `0x417` at 585 s, 663 s, 797 s ... in `captures/2026-10-11-185601.owpk`, each
-followed a second later by a `0x418`). openwow sends it once, in its first `update()` in the world.
+- units and players (`0x007192C0`): `UNIT_NPC_FLAGS & 0x2` (read as `+0xD0` -> `+0x130`, field 0x52);
+- game objects (`0x0070F7B0`): `GAMEOBJECT_BYTES_1` byte 1 (the type) `== 2`, a quest-giver object.
+
+A guid the object manager does not have, or an object that is no quest giver, is silently dropped.
+openwow: `object::isQuestGiver`, `Session::setQuestGiverStatus`.
+
+### Who asks
+
+The original asks per object with `0x182` as it is made: vtable slot `+0x50` (`0x00729F40` for units,
+`0x007111A0` for game objects) checks our reaction to it (below 3, hostile: the status is cleared instead) and
+`+0x4C`, then `0x006D5080` -> `0x006D5000` sends the guid. In the captures that is one `0x182` per giver right
+after the first update in the world (13 at 664 s in `captures/2026-10-13-165914.owpk`, 8 at 326 s in
+`2026-10-11-185601.owpk`). openwow sends it for every quest giver created; the hostile filter is T-0276
+(AzerothCore answers a hostile giver with status 0 anyway).
+
+`0x417` is **not** sent at world entry: its senders `0x006D50C0` and `0x006DC5A0` are reached from event paths
+(585, 663, 797, 1102 s in `2026-10-11-185601.owpk`, while playing; T-0276). AzerothCore pushes an empty `0x418`
+by itself right after login.
 
 ## The status byte
 
-`0x00744400` (CGUnit_C's setter) stores the byte at unit `+0x90` and compares the marker "kind" of the
-new status with the old one (`0x00A34F5C + status * 4`); when it changes it fires the unit's vtable
+`0x00744400` (CGObject_C's setter, units and game objects alike) stores the byte at `+0x90` and compares
+the marker "kind" of the new status with the old one (`0x00A34F5C + status * 4`); when it changes it fires the unit's vtable
 `+0x54`. The table it reads has ten entries, `0x00A34F5C .. 0x00A34F80`:
 
 | status | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
@@ -56,7 +69,6 @@ own when a giver's status changes (creature 0xF130000337000325 got status 8 that
 
 - The markers themselves: font string or texture over each NPC, taking the status through the table
   above (and the `"!"`/`"?"` textures in Interface).
-- The per-NPC query (`0x182`) when an NPC appears, if the once-in-the-world `0x417` turns out to leave
-  gaps (the original asks again on every create).
+- T-0276: the event-driven `0x417` and the hostile-giver filter of the per-object query.
 - The quest dialogs (`0x185` gossip list, `0x188` details, ...) - the other opcodes on the dispatcher,
   still in `docs/protocol/pending.md`.

@@ -30,7 +30,7 @@ address	name	status	type	notes
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
 0x00A32830	g_collisionPyramidHeight	understood	float	1.8494: the unit shape's bottom pyramid is radius * this tall; the ground is followed down by the move length * this
 0x00A32E2C	kWmoFogDepthScale	understood	float	0.04: WMO fog weight = depth to the nearest exterior portal * this, clamped (0x007F16F0)
-0x00A34F5C	g_questGiverMarkerKind	understood	const uint32_t[10]	status -> marker kind for the quest-giver "!"/"?" over a unit: 0,6,1,2,3,5,10,11,4,9 for statuses 0..9; read by CGUnit_C_SetQuestGiverStatus (0x00744400). docs/protocol/quests.md
+0x00A34F5C	g_questGiverMarkerKind	understood	const uint32_t[10]	status -> marker kind for the quest-giver "!"/"?" over a unit: 0,6,1,2,3,5,10,11,4,9 for statuses 0..9; read by CGObject_C_SetQuestGiverStatus (0x00744400). docs/protocol/quests.md
 0x00A37F0C	g_walkableNormalZ	understood	float	cos 50 = 0.6428: walkable surface normal z for the locally controlled unit
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
 0x00A37F14	g_collisionSkin	understood	float	1/720 yard: collision distances are kept this far apart

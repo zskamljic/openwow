@@ -117,6 +117,8 @@ inline constexpr std::uint32_t CMSG_RESURRECT_RESPONSE = 0x15C; // our answer: u
 inline constexpr std::uint32_t CMSG_PET_ACTION = 0x175;
 inline constexpr std::uint32_t SMSG_PET_SPELLS = 0x179;
 // NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
+inline constexpr std::uint32_t CMSG_QUESTGIVER_STATUS_QUERY = 0x182; // guid npc
+// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_QUESTGIVER_STATUS = 0x183; // guid npc, u8 status ("!"/"?" over its head)
 inline constexpr std::uint32_t SMSG_NOTIFICATION = 0x1CB;
 inline constexpr std::uint32_t SMSG_START_MIRROR_TIMER = 0x1D9; // breath/fatigue/feign death bars
