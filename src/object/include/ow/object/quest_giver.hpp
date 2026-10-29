@@ -19,9 +19,12 @@ inline constexpr std::uint8_t kGameObjectTypeQuestGiver = 2;
 // orig: CGUnit_C 0x007192C0 (unit and player vtables, slot +0x4C) tests UNIT_NPC_FLAGS & 0x2;
 // CGGameObject_C 0x0070F7B0 tests GAMEOBJECT_BYTES_1 byte 1 == 2. Other objects never are.
 inline bool isQuestGiver(const Object& o) {
-    if (isUnit(o)) return (o.u32(net::uf::UNIT_NPC_FLAGS) & kNpcFlagQuestGiver) != 0;
-    if (o.type() == ObjectTypeId::GameObject)
+    if (isUnit(o)) {
+        return (o.u32(net::uf::UNIT_NPC_FLAGS) & kNpcFlagQuestGiver) != 0;
+    }
+    if (o.type() == ObjectTypeId::GameObject) {
         return o.byte(net::uf::GAMEOBJECT_BYTES_1, 1) == kGameObjectTypeQuestGiver;
+    }
     return false;
 }
 

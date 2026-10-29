@@ -39,7 +39,7 @@ constexpr std::array<std::uint8_t, 121> kMultiple{
 };
 
 // A creature with UNIT_NPC_FLAGS 0x2, the quest-giver flag the original checks before it stores a status.
-const ow::test::Fields kQuestNpc{{ow::net::uf::UNIT_NPC_FLAGS, 0x2}};
+ow::test::Fields questNpc() { return {{ow::net::uf::UNIT_NPC_FLAGS, 0x2}}; }
 
 std::vector<std::uint8_t> bytesOf(std::span<const std::uint8_t> data) { return {data.begin(), data.end()}; }
 
@@ -81,6 +81,7 @@ TEST_CASE("quest: a truncated or short status packet is an error") {
     CHECK(ow::net::parseQuestGiverStatus(longer).has_value());
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("quest: SMSG_QUESTGIVER_STATUS_MULTIPLE from a capture") {
     const auto givers = ow::net::parseQuestGiverStatusMultiple(kMultiple);
     REQUIRE(givers.has_value());
@@ -131,7 +132,7 @@ TEST_CASE("session: a quest giver asks for its status as it is made, and keeps t
 
     // Each quest giver created asks with its guid (vtable +0x50 -> 0x006D5000); a plain creature does not.
     constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
-    f.create(kNpc8, ow::net::ObjectTypeId::Unit, kQuestNpc);
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, questNpc());
     f.create(0xF130000000000999ULL, ow::net::ObjectTypeId::Unit, {});
     const auto queries = f.sent(ow::net::opcode::CMSG_QUESTGIVER_STATUS_QUERY);
     REQUIRE(queries.size() == 1);
@@ -174,8 +175,8 @@ TEST_CASE("session: an npc's status goes away with the npc, and a bad packet cha
     ow::test::SessionFixture f;
     constexpr std::uint64_t kNpc8 = 0xF130000337000325ULL;
     constexpr std::uint64_t kNpc1 = 0xF1300000FD0017FCULL;
-    f.create(kNpc8, ow::net::ObjectTypeId::Unit, kQuestNpc);
-    f.create(kNpc1, ow::net::ObjectTypeId::Unit, kQuestNpc);
+    f.create(kNpc8, ow::net::ObjectTypeId::Unit, questNpc());
+    f.create(kNpc1, ow::net::ObjectTypeId::Unit, questNpc());
     f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, bytesOf(kGiver8));
     f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS_MULTIPLE, bytesOf(kMultiple));
     REQUIRE(f.session().questGiverStatus(kNpc8) == 8);

@@ -475,7 +475,9 @@ void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
 // that is no quest giver, is dropped (0x006D11C0 / 0x006D1230); the entry goes with it (onDestroyObject).
 void Session::setQuestGiverStatus(const net::QuestGiverStatus& giver) {
     const auto* o = m_objects.find(giver.guid);
-    if (o && object::isQuestGiver(*o)) m_questGiverStatus[giver.guid] = giver.status;
+    if (o != nullptr && object::isQuestGiver(*o)) {
+        m_questGiverStatus[giver.guid] = giver.status;
+    }
 }
 
 // orig: 0x006D7F10 -> 0x006D11C0 (SMSG_QUESTGIVER_STATUS).
