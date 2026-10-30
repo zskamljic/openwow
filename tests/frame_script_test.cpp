@@ -151,6 +151,25 @@ TEST_CASE("frame script: SetParent refuses a loop with the client's message") {
     CHECK(ui.global("MOVED") == "yes");
 }
 
+TEST_CASE("frame script: replacing a backdrop destroys its old regions and invalidates retained tables") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    F = CreateFrame("Frame", "BackdropFrame")
+    F:SetBackdrop({bgFile = "background", edgeFile = "edge"})
+    local old = {F:GetRegions()}
+    F:SetBackdrop({bgFile = "background", edgeFile = "edge"})
+    local ok, err = pcall(function() old[1]:GetTexture() end)
+    DELETED = tostring(err)
+    for i = 1, 100 do F:SetBackdrop({bgFile = "background", edgeFile = "edge"}) end
+    COUNT = F:GetNumRegions()
+</Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("DELETED").contains("Attempt to access a deleted object"));
+    CHECK(ui.global("COUNT") == "9");
+    CHECK(ui.registry.regions().size() == 9);
+    CHECK(ui.vm.errors().empty());
+}
+
 TEST_CASE("frame script: HookScript runs the old handler, then the hook, with the same arguments") {
     UiFixture ui;
     loadXml(ui, R"(<Ui><Script>

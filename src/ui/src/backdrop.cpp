@@ -51,9 +51,11 @@ void anchor(Region& region, FramePoint point, float x, float y) {
 // orig: SetBackdrop 0x004905A0 -> 0x004A2E00. The background goes in BACKGROUND, the edges in BORDER.
 void FrameScript::setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) const {
     if (frame.backdrop) {
-        for (Region* piece : frame.backdrop->pieces) {
+        const Backdrop oldBackdrop = std::move(*frame.backdrop);
+        frame.backdrop.reset();
+        for (Region* piece : oldBackdrop.pieces) {
             if (piece != nullptr) {
-                frame.removeRegion(*piece);
+                destroyRegion(*piece);
             }
         }
     }

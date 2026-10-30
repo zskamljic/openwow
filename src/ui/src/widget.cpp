@@ -80,6 +80,12 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
     return region;
 }
 
+void FrameRegistry::destroyRegion(Region& region) {
+    region.parent()->removeRegion(region);
+    std::erase_if(region.parent()->parts, [&](const auto& part) { return part.second == &region; });
+    std::erase_if(m_regions, [&](const auto& owned) { return owned.get() == &region; });
+}
+
 FontObject& FrameRegistry::createFont(std::string name) {
     auto& font = *m_fonts.emplace_back(std::make_unique<FontObject>(std::move(name)));
     if (!font.name().empty()) {

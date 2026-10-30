@@ -133,6 +133,8 @@ public:
     void updateButtonLook(Frame& button) const;
     /// SetBackdrop / <Backdrop>: replaces the frame's backdrop and its nine textures (none: no backdrop).
     void setBackdrop(Frame& frame, std::optional<Backdrop> backdrop) const;
+    /// Invalidates retained Lua tables and destroys a region that is no longer in use.
+    void destroyRegion(Region& region) const;
     /// A button's ButtonText takes the font of its NormalFont (orig: CSimpleButton's font string).
     void applyButtonFont(Frame& button) const;
 

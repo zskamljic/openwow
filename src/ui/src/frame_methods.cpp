@@ -23,9 +23,13 @@ using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne,
 
 // The object a method was called on (argument 1), with the client's messages for a bad call.
 ScriptObject& self(lua_State* L) {
-    if (!lua_istable(L, 1)) luaL_error(L, "Attempt to find 'this' in non-table object (used '.' instead of ':' ?)");
+    if (!lua_istable(L, 1)) {
+        lua::raise(L, "Attempt to find 'this' in non-table object (used '.' instead of ':' ?)");
+    }
     ScriptObject* object = FrameScript::toObject(L, 1);
-    if (object == nullptr) luaL_error(L, "Attempt to find 'this' in non-framescript object");
+    if (object == nullptr) {
+        lua::raise(L, "Attempt to access a deleted object");
+    }
     return *object;
 }
 Frame& frameSelf(lua_State* L) {

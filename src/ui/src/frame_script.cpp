@@ -211,6 +211,19 @@ void FrameScript::push(ScriptObject& object) {
     lua_rawgeti(state(), LUA_REGISTRYINDEX, object.luaRef);
 }
 
+void FrameScript::destroyRegion(Region& region) const {
+    if (region.luaRef != 0) {
+        lua_State* L = state();
+        lua_rawgeti(L, LUA_REGISTRYINDEX, region.luaRef);
+        lua_pushnil(L);
+        lua_rawseti(L, -2, 0);
+        lua_pop(L, 1);
+        luaL_unref(L, LUA_REGISTRYINDEX, region.luaRef);
+        region.luaRef = 0;
+    }
+    m_registry.destroyRegion(region);
+}
+
 void FrameScript::setParentKey(ScriptObject& object, std::string_view key) {
     Frame* parent = object.parent();
     if (parent == nullptr || key.empty()) return;

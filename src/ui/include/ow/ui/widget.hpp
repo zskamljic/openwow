@@ -240,6 +240,8 @@ public:
 
     /// A Texture or FontString owned by `parent`.
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
+    /// Destroys a region after its Lua table has been invalidated by FrameScript.
+    void destroyRegion(Region& region);
     [[nodiscard]] std::span<const std::unique_ptr<Region>> regions() const noexcept { return m_regions; }
 
     /// A <Font> object; a later one of the same name replaces it in the name lookup.
