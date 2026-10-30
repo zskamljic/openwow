@@ -19,8 +19,8 @@ public:
     template <class F>
         requires(!std::is_same_v<std::remove_cvref_t<F>, FunctionRef> &&
                  !std::is_function_v<std::remove_reference_t<F>> && std::is_invocable_r_v<R, F&, Args...>)
-    // Implicit, as std::function's is; only f's address is kept, so it is not forwarded.
-    // NOLINTNEXTLINE(*-explicit-constructor,hicpp-explicit-conversions,cppcoreguidelines-missing-std-forward)
+    // Implicit, as std::function's is; it keeps only f's address, so f is not forwarded.
+    // NOLINTNEXTLINE(*-explicit-constructor,hicpp-explicit-conversions,*-missing-std-forward) see above
     FunctionRef(F&& f) noexcept
         // NOLINTNEXTLINE(*-const-cast) m_call casts back to F's own constness
         : m_object(const_cast<void*>(static_cast<const void*>(std::addressof(f)))),
