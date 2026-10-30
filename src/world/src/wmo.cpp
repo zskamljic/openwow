@@ -286,7 +286,7 @@ bool groupInView(const Camera& camera, const Placement& at, const formats::WmoGr
 // (0x00795D40: the nearest hit over every placement; an exterior group there means outside). Inside, the walk starts
 // at the camera's groups with the whole screen (0x007AD1F0) and the other placements show only when a way out is in
 // view; outside (and for those), each exterior group in view starts a walk inwards (0x00799F80 -> 0x007B3A10).
-// Groups flagged always_draw show whenever their box is in view. docs/formats/wmo.md#portals.
+// Groups flagged wmoGroupFlag::kAlwaysDraw (0x10000) show whenever their box is in view. docs/formats/wmo.md#portals.
 WmoRenderer::CameraLocation WmoRenderer::cull(const Camera& camera, const glm::mat4& viewProj, float maxDrop) {
     locateCamera(camera.position, maxDrop);
     const PortalCamera eye{.eye = camera.position, .viewProj = viewProj};

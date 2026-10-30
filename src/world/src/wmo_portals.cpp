@@ -44,8 +44,8 @@ bool entersGroup(const Walk& walk, const formats::WmoGroup& other) {
     if (walk.fromInside && (other.flags & formats::wmoGroupFlag::kOutsidePortalTarget) != 0) {
         walk.out->exteriorSeen = true; // 0x007A8F20 notes the way out for the outdoor scene
     }
-    return (other.flags & formats::wmoGroupFlag::kNoPortalEntry) ==
-           0; // from inside it stops at those, from outside it only goes in
+    // From inside it stops at those, from outside it only goes in.
+    return (other.flags & formats::wmoGroupFlag::kNoPortalEntry) == 0;
 }
 
 // The part of `rect` portal `ref` shows from the walk's eye: nothing when it faces away, is out of view or what is
