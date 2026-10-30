@@ -57,7 +57,7 @@ TEST_CASE("liquid: LiquidType ramps and depth tables from the real client" * doc
     CHECK(types->find(3).scroll.x == doctest::Approx(0.025f));
     CHECK(types->find(3).scroll.y == 0.0f);
     CHECK(types->find(3).periodMs == 1250u);
-    CHECK(types->find(19).scroll.y == doctest::Approx(0.1f)); // WMO Magma
+    CHECK(types->find(19).scroll.y == doctest::Approx(0.1f));            // WMO Magma
     CHECK((types->find(14).flags & LiquidTypes::kFlagExteriorLit) != 0); // WMO Ocean
     CHECK((types->find(13).flags & LiquidTypes::kFlagExteriorLit) == 0);
 }
