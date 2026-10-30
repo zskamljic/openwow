@@ -45,24 +45,31 @@ struct FtFace {
     FtFace& operator=(const FtFace&) = delete;
 };
 
+// A FreeType bitmap's rows, `pitch` bytes apart (FT_PIXEL_MODE_GRAY: a byte a texel, top row first).
+std::span<const std::uint8_t> bitmapBytes(const FT_Bitmap& bitmap) {
+    return {bitmap.buffer, static_cast<std::size_t>(bitmap.pitch) * bitmap.rows};
+}
+
 // A glyph's bitmap grown by `pixels` texels on every side: at each texel, the coverage of the glyph
 // drawn at every offset up to `pixels` away but (0,0), each over the others (1 - the product of what
 // each leaves through).
 std::vector<std::uint8_t> outlineBitmap(const FT_Bitmap& bitmap, int pixels) {
-    const int w = static_cast<int>(bitmap.width), h = static_cast<int>(bitmap.rows);
-    const int ow = w + 2 * pixels, oh = h + 2 * pixels;
-    std::vector<float> through(static_cast<std::size_t>(ow) * static_cast<std::size_t>(oh), 1.0f);
-    for (int dy = -pixels; dy <= pixels; ++dy) {
-        for (int dx = -pixels; dx <= pixels; ++dx) {
-            if (dx == 0 && dy == 0) {
+    const auto source = bitmapBytes(bitmap);
+    const auto pitch = static_cast<std::size_t>(bitmap.pitch);
+    const std::size_t w = bitmap.width;
+    const std::size_t h = bitmap.rows;
+    const auto grow = static_cast<std::size_t>(pixels);
+    const std::size_t outW = w + (2 * grow);
+    std::vector<float> through(outW * (h + (2 * grow)), 1.0f);
+    for (std::size_t oy = 0; oy <= 2 * grow; ++oy) { // the offset plus `pixels`
+        for (std::size_t ox = 0; ox <= 2 * grow; ++ox) {
+            if (ox == grow && oy == grow) {
                 continue;
             }
-            for (int y = 0; y < h; ++y) {
-                const std::uint8_t* row = bitmap.buffer + static_cast<std::ptrdiff_t>(y) * bitmap.pitch;
-                float* out = through.data() + static_cast<std::size_t>(y + pixels + dy) * static_cast<std::size_t>(ow) +
-                             static_cast<std::size_t>(pixels + dx);
-                for (int x = 0; x < w; ++x) {
-                    out[x] *= 1.0f - static_cast<float>(row[x]) / 255.0f;
+            for (std::size_t y = 0; y < h; ++y) {
+                for (std::size_t x = 0; x < w; ++x) {
+                    through[((y + oy) * outW) + x + ox] *=
+                        1.0f - (static_cast<float>(source[(y * pitch) + x]) / 255.0f);
                 }
             }
         }
@@ -157,18 +164,24 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
             const int grow = std::max(options.outline, 0);
             const std::uint32_t w = slot->bitmap.width + 2 * static_cast<std::uint32_t>(grow);
             const std::uint32_t h = slot->bitmap.rows + 2 * static_cast<std::uint32_t>(grow);
-            std::uint32_t x = 0, y = 0;
-            if (!pack(w, h, x, y))
+            std::uint32_t x = 0;
+            std::uint32_t y = 0;
+            if (!pack(w, h, x, y)) {
                 return std::unexpected(
                     std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, kSize, kSize));
+            }
+            // The bitmap, or its outline, row by row into the atlas.
+            std::vector<std::uint8_t> outline;
+            std::span<const std::uint8_t> rows = bitmapBytes(slot->bitmap);
+            std::size_t pitch = static_cast<std::size_t>(slot->bitmap.pitch);
             if (grow > 0) {
-                const auto outline = outlineBitmap(slot->bitmap, grow);
-                for (std::uint32_t row = 0; row < h; ++row)
-                    std::memcpy(m_pixels.data() + (y + row) * kSize + x, outline.data() + row * w, w);
-            } else {
-                for (std::uint32_t row = 0; row < h; ++row)
-                    std::memcpy(m_pixels.data() + (y + row) * kSize + x, slot->bitmap.buffer + row * slot->bitmap.pitch,
-                                w);
+                outline = outlineBitmap(slot->bitmap, grow);
+                rows = outline;
+                pitch = w;
+            }
+            for (std::size_t row = 0; row < h; ++row) {
+                std::ranges::copy(rows.subspan(row * pitch, w),
+                                  m_pixels.begin() + static_cast<std::ptrdiff_t>(((y + row) * kSize) + x));
             }
             constexpr float size = kSize;
             glyph.x = static_cast<float>(slot->bitmap_left - grow);
