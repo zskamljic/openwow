@@ -16,7 +16,8 @@
 // `--pixels H` the window's height in pixels, which fonts are rasterised at (T-0217; default: H UI units);
 // `--event NAME ARG` fires an event after the load (SET_GLUE_SCREEN login, as the client does at the login).
 // After the events the screen is laid out once for drawing (backdrops are cut for their size, T-0218), and
-// `--draw-list` prints what would be drawn, in order: strata, level, layer, rectangle, texture or text.
+// `--draw-list` prints what would be drawn, in order: strata, level, layer, rectangle, texture or text; with
+// `--lua` it is printed after the script, laid out again, so a script can show a panel first (T-0246).
 
 #include "ow/core/args.hpp"
 #include "ow/ui/font.hpp"
@@ -119,7 +120,7 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     }
     // One frame's layout for drawing, as the client lays out what it shows.
     const ow::ui::DrawList& drawList = ui.layout();
-    if (printDrawList) {
+    if (printDrawList && luaFile.empty()) {
         printDrawItems(drawList);
     }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),
@@ -166,6 +167,9 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
                 std::println(stderr, "lua: {}", error);
             }
             return 1;
+        }
+        if (printDrawList) {
+            printDrawItems(ui.layout());
         }
     }
     return ok ? 0 : 1;

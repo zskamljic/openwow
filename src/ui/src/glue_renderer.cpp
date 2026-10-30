@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <tuple>
 
 namespace ow::ui {
 
@@ -55,10 +56,14 @@ int pixelSize(const FontSpec& spec, float pixelsPerUnit) {
 } // namespace
 
 std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry& registry, float pixelsPerUnit) {
-    std::set<std::pair<std::string, int>> wanted;
+    std::set<std::tuple<std::string, int, int>> wanted; // file, pixel size, outline pixels
     const auto want = [&](const FontSpec& spec) {
         if (!spec.file.empty() && spec.height > 0.0f) {
-            wanted.emplace(spec.file, pixelSize(spec, pixelsPerUnit));
+            const int px = pixelSize(spec, pixelsPerUnit);
+            wanted.emplace(spec.file, px, 0);
+            if (const int outline = outlinePixels(spec.outline); outline > 0) {
+                wanted.emplace(spec.file, px, outline);
+            }
         }
     };
     for (const auto& frame : registry.frames()) {
@@ -68,8 +73,8 @@ std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry&
             }
         }
     }
-    for (const auto& [file, px] : wanted) {
-        auto key = std::pair{core::toLowerAscii(file), px};
+    for (const auto& [file, px, outline] : wanted) {
+        auto key = std::tuple{core::toLowerAscii(file), px, outline};
         if (m_rasterised.contains(key)) {
             continue;
         }
@@ -80,8 +85,9 @@ std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry&
         }
         // Unhinted, as the client's font engine draws (load flags 0x208A), and Latin-1 only: the glue
         // screens ask for a dozen sizes, and the whole of FRIZQT__ at each would not fit the atlas.
+        // An outlined font gets its outline as a font of its own, one quad a glyph under the glyph's.
         auto font = m_draw->addFont(std::as_bytes(std::span(*bytes)), static_cast<float>(px),
-                                    GlyphAtlas::FontOptions{.hinted = false, .lastChar = 0xFF});
+                                    GlyphAtlas::FontOptions{.hinted = false, .lastChar = 0xFF, .outline = outline});
         if (!font) {
             return std::unexpected(font.error());
         }
@@ -90,8 +96,8 @@ std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry&
     return {};
 }
 
-const Font* GlueRenderer::font(const FontSpec& spec, int px) const {
-    const auto it = m_rasterised.find({core::toLowerAscii(spec.file), px});
+const Font* GlueRenderer::font(const FontSpec& spec, int px, int outline) const {
+    const auto it = m_rasterised.find({core::toLowerAscii(spec.file), px, outline});
     return it == m_rasterised.end() ? nullptr : &it->second;
 }
 
@@ -146,10 +152,12 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
         m_layout.lines.empty()) {
         return;
     }
-    const Font* glyphs = font(spec, m_layout.px);
+    const Font* glyphs = font(spec, m_layout.px, 0);
     if (glyphs == nullptr) {
         return;
     }
+    const int outlinePx = outlinePixels(spec.outline);
+    const Font* outline = outlinePx > 0 ? font(spec, m_layout.px, outlinePx) : nullptr;
     const float top = std::floor(blockTop(spec, r, m_layout.height));
     const glm::vec4 color(glm::vec3(spec.color), spec.color.a * item.alpha);
     const glm::vec4 shadow(glm::vec3(spec.shadowColor), spec.shadowColor.a * item.alpha);
@@ -170,7 +178,9 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
         if (hasShadow) {
             drawGlyphs(*glyphs, placed, pen + shadowOffset, shadow);
         }
-        drawOutline(*glyphs, placed, pen, outlinePixels(spec.outline), glm::vec4(0.0f, 0.0f, 0.0f, color.a));
+        if (outline != nullptr) {
+            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a));
+        }
         drawGlyphs(*glyphs, placed, pen, color);
     }
 }
@@ -179,18 +189,6 @@ void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Gl
                               glm::vec4 tint) {
     for (const auto& g : placed) {
         m_draw->glyph(glyphs, pen.x + static_cast<float>(g.x), pen.y, g.codepoint, tint);
-    }
-}
-
-// An outline is the glyph in black around itself, `pixels` far in every direction.
-void GlueRenderer::drawOutline(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, int pixels,
-                               glm::vec4 tint) {
-    for (int dy = -pixels; dy <= pixels; ++dy) {
-        for (int dx = -pixels; dx <= pixels; ++dx) {
-            if (dx != 0 || dy != 0) {
-                drawGlyphs(glyphs, placed, pen + glm::vec2(static_cast<float>(dx), static_cast<float>(dy)), tint);
-            }
-        }
     }
 }
 

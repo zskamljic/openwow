@@ -54,12 +54,8 @@ public:
     [[nodiscard]] float width(std::string_view text, float scale = 1.0f) const;
     // Whether the font has `c` (a space counts: it has an advance).
     [[nodiscard]] bool has(char32_t c) const;
-
-private:
-    friend class Draw2d;
-    friend class GlyphAtlas;
     // A glyph's quad in pixels relative to the pen (the pen is on the baseline) and its rect in the
-    // atlas in texels. w == 0 means nothing to draw (a space).
+    // atlas in uv. w == 0 means nothing to draw (a space).
     struct Glyph {
         float x = 0, y = 0, w = 0, h = 0;
         float u = 0, v = 0, uw = 0, vh = 0;
@@ -67,6 +63,10 @@ private:
     };
     // The glyph for `c`, null when the font has none.
     [[nodiscard]] const Glyph* glyph(char32_t c) const;
+
+private:
+    friend class Draw2d;
+    friend class GlyphAtlas;
     std::array<Glyph, 128> m_ascii{};       // indexed by the byte; advance 0 = none
     std::flat_map<char32_t, Glyph> m_other; // everything past ASCII the font maps
     float m_pixelSize = 0, m_ascent = 0, m_lineHeight = 0;
@@ -77,13 +77,18 @@ private:
 // without a GPU.
 class GlyphAtlas {
 public:
-    static constexpr std::uint32_t kSize = 1024; // texels a side: the glue's 16 and 34 px fonts fit
+    // Texels a side: the glue screens' dozen Latin-1 sizes, and an outline font for each outlined one (T-0246).
+    static constexpr std::uint32_t kSize = 2048;
 
     GlyphAtlas();
     // How a font is rasterised.
     struct FontOptions {
         bool hinted = true;           // false: outlines as designed, as the client's font engine draws them
         char32_t lastChar = 0x10FFFF; // the highest code point kept (0xFF: Latin-1 only, for many sizes)
+        // Above 0: each glyph is its outline instead, the glyph's coverage drawn at every offset up to
+        // `outline` texels away but its own (as if it were drawn there in black, one over the other),
+        // so the outline under a glyph is one quad, not eight (T-0246).
+        int outline = 0;
     };
     // Rasterises every character `ttf` maps from U+0020 on (FRIZQT__.TTF: Latin-1 and a few
     // hundred more) at `pixelSize`.

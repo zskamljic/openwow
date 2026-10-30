@@ -8,7 +8,9 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 TEST_CASE("glyph atlas: FRIZQT__.TTF draws accented letters, and both glue sizes fit" *
@@ -36,4 +38,58 @@ TEST_CASE("glyph atlas: FRIZQT__.TTF draws accented letters, and both glue sizes
     CHECK(body->width("\xC3\xA9") > 0.0f);
     CHECK(body->width("caf\xC3\xA9") > body->width("caf"));
     CHECK(body->width("a\xE4\xB8\xAD") == body->width("a"));
+}
+
+// An outline font's glyph is the glyph's coverage at every offset up to the outline's width but its own,
+// each over the others: what drawing the glyph there in black, one after another, leaves (T-0246).
+TEST_CASE("glyph atlas: an outline glyph is its glyph drawn around itself" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const auto ttf = fs.read("Fonts\\FRIZQT__.TTF");
+    REQUIRE(ttf);
+    ow::ui::GlyphAtlas atlas;
+    const auto bytes = std::as_bytes(std::span(*ttf));
+    constexpr int kThick = 2;
+    auto plain = atlas.addFont(bytes, 19.0f, {.hinted = false, .lastChar = 0xFF});
+    REQUIRE(plain);
+    auto outline = atlas.addFont(bytes, 19.0f, {.hinted = false, .lastChar = 0xFF, .outline = kThick});
+    REQUIRE(outline);
+
+    const auto texel = [&](const ow::ui::Font::Glyph& g, int x, int y) -> float {
+        if (x < 0 || y < 0 || x >= static_cast<int>(g.w) || y >= static_cast<int>(g.h)) {
+            return 0.0f;
+        }
+        const auto u =
+            static_cast<std::size_t>(std::lround(g.u * ow::ui::GlyphAtlas::kSize)) + static_cast<std::size_t>(x);
+        const auto v =
+            static_cast<std::size_t>(std::lround(g.v * ow::ui::GlyphAtlas::kSize)) + static_cast<std::size_t>(y);
+        return static_cast<float>(atlas.pixels()[(v * ow::ui::GlyphAtlas::kSize) + u]) / 255.0f;
+    };
+    for (const char32_t c : {U'A', U'g', U'é'}) {
+        CAPTURE(static_cast<std::uint32_t>(c));
+        const auto* g = plain->glyph(c);
+        const auto* o = outline->glyph(c);
+        REQUIRE(g != nullptr);
+        REQUIRE(o != nullptr);
+        CHECK(o->advance == g->advance); // laid out like the glyph
+        CHECK(o->x == g->x - kThick);
+        CHECK(o->y == g->y - kThick);
+        CHECK(o->w == g->w + (2 * kThick));
+        CHECK(o->h == g->h + (2 * kThick));
+        int mismatched = 0;
+        for (int y = 0; y < static_cast<int>(o->h); ++y) {
+            for (int x = 0; x < static_cast<int>(o->w); ++x) {
+                float through = 1.0f;
+                for (int dy = -kThick; dy <= kThick; ++dy) {
+                    for (int dx = -kThick; dx <= kThick; ++dx) {
+                        if (dx != 0 || dy != 0) {
+                            through *= 1.0f - texel(*g, x - kThick - dx, y - kThick - dy);
+                        }
+                    }
+                }
+                mismatched += std::abs(texel(*o, x, y) - (1.0f - through)) > 1.0f / 255.0f ? 1 : 0;
+            }
+        }
+        CHECK(mismatched == 0);
+    }
 }

@@ -19,8 +19,8 @@
 namespace ow::ui {
 namespace {
 
-// The per-frame vertex buffers: one frame of the glue screens is a few hundred
-// glyphs, so 4096 quads is a hard ceiling we never reach (extra draws are dropped, not corrupt).
+// The per-frame vertex buffers: the glue screens' busiest (the options panels) are ~2100 quads, three
+// a glyph (T-0246), so 4096 is a ceiling with room (extra draws are dropped, not corrupt).
 constexpr std::uint32_t kGlyphPadding = 1;
 constexpr std::size_t kMaxVertices = 4096 * 6;
 
@@ -44,6 +44,35 @@ struct FtFace {
     FtFace(const FtFace&) = delete;
     FtFace& operator=(const FtFace&) = delete;
 };
+
+// A glyph's bitmap grown by `pixels` texels on every side: at each texel, the coverage of the glyph
+// drawn at every offset up to `pixels` away but (0,0), each over the others (1 - the product of what
+// each leaves through).
+std::vector<std::uint8_t> outlineBitmap(const FT_Bitmap& bitmap, int pixels) {
+    const int w = static_cast<int>(bitmap.width), h = static_cast<int>(bitmap.rows);
+    const int ow = w + 2 * pixels, oh = h + 2 * pixels;
+    std::vector<float> through(static_cast<std::size_t>(ow) * static_cast<std::size_t>(oh), 1.0f);
+    for (int dy = -pixels; dy <= pixels; ++dy) {
+        for (int dx = -pixels; dx <= pixels; ++dx) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            for (int y = 0; y < h; ++y) {
+                const std::uint8_t* row = bitmap.buffer + static_cast<std::ptrdiff_t>(y) * bitmap.pitch;
+                float* out = through.data() + static_cast<std::size_t>(y + pixels + dy) * static_cast<std::size_t>(ow) +
+                             static_cast<std::size_t>(pixels + dx);
+                for (int x = 0; x < w; ++x) {
+                    out[x] *= 1.0f - static_cast<float>(row[x]) / 255.0f;
+                }
+            }
+        }
+    }
+    std::vector<std::uint8_t> coverage(through.size());
+    std::ranges::transform(through, coverage.begin(), [](float t) {
+        return static_cast<std::uint8_t>(std::lround((1.0f - t) * 255.0f));
+    });
+    return coverage;
+}
 
 } // namespace
 
@@ -126,18 +155,27 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
         Font::Glyph glyph;
         glyph.advance = static_cast<float>(slot->advance.x) / 64.0f;
         if (slot->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY && slot->bitmap.width != 0 && slot->bitmap.rows != 0) {
+            const int grow = std::max(options.outline, 0);
+            const std::uint32_t w = slot->bitmap.width + 2 * static_cast<std::uint32_t>(grow);
+            const std::uint32_t h = slot->bitmap.rows + 2 * static_cast<std::uint32_t>(grow);
             std::uint32_t x = 0, y = 0;
-            if (!pack(slot->bitmap.width, slot->bitmap.rows, x, y))
+            if (!pack(w, h, x, y))
                 return std::unexpected(
                     std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, kSize, kSize));
-            for (std::uint32_t row = 0; row < slot->bitmap.rows; ++row)
-                std::memcpy(m_pixels.data() + (y + row) * kSize + x, slot->bitmap.buffer + row * slot->bitmap.pitch,
-                            slot->bitmap.width);
+            if (grow > 0) {
+                const auto outline = outlineBitmap(slot->bitmap, grow);
+                for (std::uint32_t row = 0; row < h; ++row)
+                    std::memcpy(m_pixels.data() + (y + row) * kSize + x, outline.data() + row * w, w);
+            } else {
+                for (std::uint32_t row = 0; row < h; ++row)
+                    std::memcpy(m_pixels.data() + (y + row) * kSize + x,
+                                slot->bitmap.buffer + row * slot->bitmap.pitch, w);
+            }
             constexpr float size = kSize;
-            glyph.x = static_cast<float>(slot->bitmap_left);
-            glyph.y = -static_cast<float>(slot->bitmap_top); // the pen sits on the baseline
-            glyph.w = static_cast<float>(slot->bitmap.width);
-            glyph.h = static_cast<float>(slot->bitmap.rows);
+            glyph.x = static_cast<float>(slot->bitmap_left - grow);
+            glyph.y = -static_cast<float>(slot->bitmap_top + grow); // the pen sits on the baseline
+            glyph.w = static_cast<float>(w);
+            glyph.h = static_cast<float>(h);
             glyph.u = static_cast<float>(x) / size;
             glyph.v = static_cast<float>(y) / size;
             glyph.uw = glyph.w / size;

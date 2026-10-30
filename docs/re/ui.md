@@ -468,6 +468,11 @@ under the mouse or one with LockHighlight.
 the shadow goes underneath at its offset, an outline is the glyph in black one pixel around (two for THICK).
 The baseline is 0.85 of the pixel height below the line's top (measured: 14 pixels at 16, 16 at 19), not at
 the face's ascender. Against the original's capture every label on the login screen lands within a pixel.
+The outline is rasterised into the glyph atlas as a font of its own (`GlyphAtlas::FontOptions::outline`): each
+texel is the glyph's coverage at every offset up to the outline's width but its own, composited, which is what
+eight black draws of the glyph left, so a glyph costs three quads (shadow, outline, glyph), not ten (T-0246; the
+login capture is unchanged within 2/255). With the video options open the glue screen is ~1860 of Draw2d's 4096
+quads a frame (`owtool ui load ... --lua show.lua --draw-list`), the audio options ~2110.
 
 **Drawing it**: `openwow --glue` loads GlueXML through `ow::ui::Interface` (also owtool's `ui load`), fires
 FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings ask for (unhinted, Latin-1)

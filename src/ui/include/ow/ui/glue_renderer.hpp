@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace ow::ui {
@@ -43,16 +44,15 @@ private:
     void drawTexture(const DrawItem& item, const Rect& r);
     void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
     void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint);
-    void drawOutline(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, int pixels,
-                     glm::vec4 tint);
-    [[nodiscard]] const Font* font(const FontSpec& spec, int px) const;
+    // The font rasterised for `spec` at `px`, or its outline (`outline` pixels; 0: the glyphs).
+    [[nodiscard]] const Font* font(const FontSpec& spec, int px, int outline) const;
 
     Draw2d* m_draw;       // never null
     FontMeasure* m_fonts; // never null
     FontMeasure::FileReader m_reader;
     ImageSource m_images;
-    std::map<std::pair<std::string, int>, Font> m_rasterised; // by lower-case file and pixel size
-    TextLayout m_layout{};                                    // reused for every font string
+    std::map<std::tuple<std::string, int, int>, Font> m_rasterised; // by lower-case file, pixel size, outline
+    TextLayout m_layout{};                                          // reused for every font string
 };
 
 } // namespace ow::ui
