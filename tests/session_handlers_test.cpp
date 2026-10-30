@@ -723,7 +723,7 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     constexpr std::uint64_t kUnit = 0xF1300000002A;
     constexpr std::uint64_t kVictim = 0xF13000000003;
     constexpr std::uint64_t kOtherVictim = 0xF13000000004;
-    f.create(kUnit, ow::net::ObjectTypeId::Unit);
+    f.create(kUnit, ow::net::ObjectTypeId::Unit, {});
 
     ow::core::ByteWriter update;
     ow::net::writePackedGuid(update, kUnit);
