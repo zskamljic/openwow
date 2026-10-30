@@ -153,12 +153,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     const auto key = core::toLowerAscii(path);
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // nullptr until loaded successfully; a failure is not retried
-    const auto failed = [&] {   // nor prepared again by streaming
-        if (m_resident != nullptr) {
-            m_resident->fail(key);
-        }
-        return nullptr;
-    };
+    const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 
     // The streaming thread prepared the tile's WMOs (TileAssets); anything else is prepared here.
     auto prepared = m_assets ? TileAssets::take(m_assets->wmos, key) : std::nullopt;

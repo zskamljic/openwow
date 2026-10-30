@@ -83,9 +83,7 @@ void visit(const Walk& walk, int slot, std::size_t from, const NdcRect& rect, in
     }
     walk.out->visible[static_cast<std::size_t>(slot)] = true;
     const std::size_t here = fileIndexOf(wmo, slot);
-    for (std::size_t i = group.portalStart;
-         i < std::size_t{group.portalStart} + group.portalCount && i < wmo.portalRefs.size(); ++i) {
-        const auto& ref = wmo.portalRefs[i];
+    for (const auto& ref : portalRefsOf(wmo, group)) {
         int target = -1;
         const auto* other = ref.group != from ? slotGroup(wmo, ref.group, target) : nullptr;
         if (other == nullptr || ref.portal >= wmo.portals.size()) {
@@ -149,9 +147,7 @@ std::optional<PortalHit> portalHit(const WmoCollision& wmo, const glm::vec3& q, 
     std::optional<PortalHit> out;
     for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
         const auto& g = wmo.groups[s];
-        for (std::size_t i = g.portalStart; i < std::size_t{g.portalStart} + g.portalCount && i < wmo.portalRefs.size();
-             ++i) {
-            const auto& ref = wmo.portalRefs[i];
+        for (const auto& ref : portalRefsOf(wmo, g)) {
             const auto t = crossing(wmo, ref, q, maxDrop);
             if (!t || (out && *t >= out->drop)) {
                 continue;
@@ -175,9 +171,7 @@ std::vector<glm::vec4> cellCuts(const WmoCollision& wmo, const formats::WmoGroup
                                 const glm::vec2& hi, std::span<const formats::WmoLiquid* const> liquidOf) {
     const float size = formats::kUnitSize;
     std::vector<glm::vec4> planes;
-    for (std::size_t i = group.portalStart;
-         i < std::size_t{group.portalStart} + group.portalCount && i < wmo.portalRefs.size(); ++i) {
-        const auto& ref = wmo.portalRefs[i];
+    for (const auto& ref : portalRefsOf(wmo, group)) {
         int other = -1;
         (void)slotGroup(wmo, ref.group, other);
         const auto* beyond = other >= 0 && static_cast<std::size_t>(other) < liquidOf.size()
@@ -202,7 +196,7 @@ std::vector<glm::vec4> cellCuts(const WmoCollision& wmo, const formats::WmoGroup
 
 std::optional<WmoCameraGroups> cameraGroups(const WmoCollision& wmo, const Placement& at, const glm::dvec3& eye,
                                             float maxDrop) {
-    const glm::vec3 q = glm::transpose(at.rotation) * glm::vec3(eye - at.position);
+    const glm::vec3 q = at.toModel(eye);
     if (q.x < wmo.boundsMin.x || q.y < wmo.boundsMin.y || q.x > wmo.boundsMax.x || q.y > wmo.boundsMax.y ||
         q.z < wmo.boundsMin.z || q.z - maxDrop > wmo.boundsMax.z) {
         return std::nullopt;
@@ -230,7 +224,7 @@ std::optional<NdcRect> portalRect(const WmoCollision& wmo, const Placement& at, 
     if (count < 3 || first + count > wmo.portalVertices.size()) {
         return std::nullopt;
     }
-    const glm::vec3 eye = glm::transpose(at.rotation) * glm::vec3(camera.eye - at.position);
+    const glm::vec3 eye = at.toModel(camera.eye);
     const float side = planeAt(portal, eye);
     if (side > -kOnPlane && side < kOnPlane && portalHolds(wmo, portal, eye)) {
         return NdcRect(); // the camera stands in the portal: all of the screen
@@ -306,7 +300,7 @@ void walkPortals(const WmoCollision& wmo, const Placement& at, const PortalCamer
         return;
     }
     out.visible.resize(wmo.groups.size(), false);
-    const glm::vec3 eye = glm::transpose(at.rotation) * glm::vec3(camera.eye - at.position);
+    const glm::vec3 eye = at.toModel(camera.eye);
     const Walk walk{
         .wmo = &wmo,
         .at = &at,

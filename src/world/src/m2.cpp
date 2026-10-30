@@ -346,12 +346,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     const auto key = m2Key(path);
     if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // a model that fails stays null: it is not retried
-    const auto failed = [&] {   // nor prepared again by streaming
-        if (m_resident != nullptr) {
-            m_resident->fail(key);
-        }
-        return nullptr;
-    };
+    const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 
     // The streaming thread prepared the tile's models (TileAssets); anything else is prepared here.
     auto prepared = m_assets ? TileAssets::take(m_assets->m2s, key) : std::nullopt;

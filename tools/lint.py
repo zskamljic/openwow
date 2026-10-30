@@ -78,6 +78,8 @@ RULES = [
          dirs=("src",), exempt=("src/core/",)),
     Rule("wait-idle", rx(r"\.waitIdle\(\)"), "a full GPU stall: defer destruction by frames in flight (see T-0069)",
          dirs=("src",)),
+    Rule("world-transform", rx(r"glm::transpose\([^)]*\.rotation\)\s*\*"),
+         "convert world positions with Placement::toModel (see T-0274)", dirs=("src/world/",)),
     Rule("speed-index", rx(r"[sS]peeds\[\d\]"), "use named movement speeds, not array indices (see T-0066)",
          dirs=("src",)),
     Rule("pi-literal", rx(r"\b3\.141592\d*"), "use std::numbers::pi_v<float> / std::numbers::pi (see T-0085)",

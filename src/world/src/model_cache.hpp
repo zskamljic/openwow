@@ -7,11 +7,19 @@
 
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/world/model_prep.hpp"
 #include "ow/world/residency.hpp"
 
 #include <string_view>
 
 namespace ow::world {
+
+template <class Model> Model* failModelLoad(ResidentKeys* resident, const std::string& key) {
+    if (resident != nullptr) {
+        resident->fail(key);
+    }
+    return nullptr;
+}
 
 template <class Renderer> void collectIdleModels(Renderer& r, std::string_view what) {
     const auto keys = r.m_residency.collect(r.m_device.frame(), gx::Renderer::kFramesInFlight, kIdleGraceFrames);

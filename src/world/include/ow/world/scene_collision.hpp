@@ -16,11 +16,13 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,7 +37,18 @@ namespace ow::world {
 struct Placement {
     glm::dvec3 position{0.0};
     glm::mat3 rotation{1.0f};
+
+    [[nodiscard]] glm::dvec3 toModel(const glm::dvec3& point) const {
+        return glm::transpose(rotation) * (point - position);
+    }
 };
+
+template <class Wmo>
+[[nodiscard]] std::span<const formats::WmoPortalRef> portalRefsOf(const Wmo& wmo, const formats::WmoGroup& group) {
+    const auto start = std::min<std::size_t>(group.portalStart, wmo.portalRefs.size());
+    const auto count = std::min<std::size_t>(group.portalCount, wmo.portalRefs.size() - start);
+    return std::span{wmo.portalRefs}.subspan(start, count);
+}
 // Converts an ADT/WDT placement (MODF/MDDF: position (x, y=up, z), rotation in degrees) into a
 // world transform: world = rotation * modelPoint + position.
 Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees);

@@ -1,4 +1,5 @@
 #include "ow/world/liquid_grid.hpp"
+#include "ow/world/scene_collision.hpp"
 
 #include "ow/core/log.hpp"
 
@@ -89,7 +90,7 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
     // A WMO group's MLIQ, in the group's model space (the renderer places its vertices with
     // rotation * model + position).
     for (const auto& g : m_wmos) {
-        const glm::dvec3 local = glm::transpose(g.rotation) * (glm::dvec3{xz.x, xz.y, 0.0} - g.position);
+        const glm::dvec3 local = Placement{.position = g.position, .rotation = g.rotation}.toModel({xz.x, xz.y, 0.0});
         const double gx = (local.x - g.corner[0]) / unit;
         const double gy = (local.y - g.corner[1]) / unit;
         const int column = static_cast<int>(std::floor(gx)), row = static_cast<int>(std::floor(gy));

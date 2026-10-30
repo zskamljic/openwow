@@ -172,9 +172,7 @@ void nearestWayOut(const WmoCollision& wmo, const formats::WmoGroup& group, cons
     if (depth >= kMaxPortals) {
         return;
     }
-    for (std::size_t i = group.portalStart;
-         i < std::size_t{group.portalStart} + group.portalCount && i < wmo.portalRefs.size(); ++i) {
-        const auto& ref = wmo.portalRefs[i];
+    for (const auto& ref : portalRefsOf(wmo, group)) {
         const auto* other = groupBySlot(wmo, ref.group);
         if (other == nullptr || other == from) {
             continue;
@@ -208,7 +206,7 @@ std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at,
     if (glm::length(point - centre) > radius) {
         return std::nullopt;
     }
-    const glm::vec3 q = glm::transpose(at.rotation) * glm::vec3(point - at.position);
+    const glm::vec3 q = at.toModel(point);
     float drop = 0.0f;
     const auto* group = cameraSlot >= 0 && static_cast<std::size_t>(cameraSlot) < wmo.groups.size()
                             ? &wmo.groups[static_cast<std::size_t>(cameraSlot)]
@@ -255,7 +253,7 @@ std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at,
 std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point) {
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
     if (glm::length(point - centre) > radius) return std::nullopt;
-    const glm::vec3 q = glm::transpose(at.rotation) * glm::vec3(point - at.position);
+    const glm::vec3 q = at.toModel(point);
     std::optional<double> best;
     for (const auto& g : wmo.groups) {
         const auto& b = g.bounds;
@@ -273,12 +271,10 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
     if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) return;
     // The box in model space (WMO placements only rotate): bounds of its rotated corners.
-    const glm::mat3 toModel = glm::transpose(at.rotation);
-    const glm::vec3 offset(origin - at.position);
     glm::vec3 mlo(std::numeric_limits<float>::max()), mhi(std::numeric_limits<float>::lowest());
     for (int i = 0; i < 8; ++i) {
         const glm::vec3 corner((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
-        const glm::vec3 m = toModel * (offset + corner);
+        const glm::vec3 m = at.toModel(origin + glm::dvec3(corner));
         mlo = glm::min(mlo, m);
         mhi = glm::max(mhi, m);
     }
