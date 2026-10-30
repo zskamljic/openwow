@@ -20,7 +20,7 @@ namespace {
 constexpr std::uint32_t kMaxFrames = 64;
 // One repeat per 4 cells (0x00A40410 in 0x7CE390), before LiquidType's texture matrix.
 constexpr float kAdtUvPerYard = 0.06f;
-// Magma/slime vertices carry s16 flow coordinates: ADT ones scaled by 3/256 (0x00A40414 in 0x7CE390), WMO ones
+// Magma/slime vertices carry flow coordinates: ADT ones (u16) scaled by 3/256 (0x00A40414 in 0x7CE390), WMO ones
 // by 1/256 (formats::WmoLiquid::uv).
 constexpr float kAdtFlowUvScale = 3.0f / 256.0f;
 // CMaterialMagma's render (0x8A6090) picks its frame with a fixed period; LiquidType int 1 is 0 for magma.
@@ -257,11 +257,9 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                     v.pos[1] = static_cast<float>(wy - mesh->origin.y);
                     v.pos[2] = h;
                     // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per tile).
-                    // Magma/slime carry their own s16 flow coordinates.
+                    // Magma/slime carry their own (unsigned) flow coordinates.
                     const glm::vec2 uv = i < l->uvs.size()
-                                             ? glm::vec2(static_cast<std::int16_t>(l->uvs[i][0]),
-                                                         static_cast<std::int16_t>(l->uvs[i][1])) *
-                                                   kAdtFlowUvScale
+                                             ? glm::vec2(l->uvs[i][0], l->uvs[i][1]) * kAdtFlowUvScale
                                              : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
                     v.uv[0] = uv.x;
                     v.uv[1] = uv.y;

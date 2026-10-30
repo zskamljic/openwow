@@ -21,6 +21,9 @@ There are two sources, both handled per map chunk:
     Hillsbrad Past, Zul'Gurub, Karazhan, Ahn'Qiraj, battlegrounds PVPZone01..05, Utgarde "Valgarde70", Drak'Tharon
     …). openwow drew no liquid in any of them before T-0121.
   - Both kinds are built per chunk (MCLQ first, then MH2O); a 3.3.5a tile carries one or the other.
+  - Compared with the original in Zangarmarsh (975, 8510, 30, facing south-west;
+    `.re-cache/screenshots/compare-zangarmarsh-mclq.png`, top = original): the water is there with the same
+    outline and tone; the original's ripple flecks look 2-3x larger (open, T-0279).
 - **MH2O**, a top-level ADT chunk (also pointed to by MHDR +0x28).
   - It starts with 256 headers of `{u32 ofsInstances, u32 layerCount, u32 ofsAttributes}`, in
     the same order as the MCNKs. All offsets are relative to the chunk's data.
@@ -116,8 +119,8 @@ Vtable 0xA595A4, constructor 0x8A4190 (loads `vsLiquidMagma` / `psLiquidMagma`),
 openwow: `liquid.frag`'s ramp-None branch, `ow::world::liquidScroll`.
 
 **Animation frame** (0x8A1D60): `round(frames * (timeMs % period) / period - 0.5)`.
-**UVs:** ADT water `position * 0.06` per yard (0xA40410, one repeat per 4 cells), magma/slime `s16 * 3 / 256`
-(0xA40414; the MH2O uv words are signed), then the texture matrix.
+**UVs:** ADT water `position * 0.06` per yard (0xA40410, one repeat per 4 cells), magma/slime `u16 * 3 / 256`
+(0xA40414; 0x7CE390 reads the uv words as unsigned), then the texture matrix.
 
 Compared with the original at Crystal Lake (-9400, -180, 07:18) and in the Stormwind canals (-8740, 740, 08:20),
 `.re-cache/screenshots/compare-crystal-lake-water.png` / `compare-stormwind-canal.png` (top = original): opacity,
