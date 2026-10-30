@@ -183,15 +183,15 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
                 std::ranges::copy(rows.subspan(row * pitch, w),
                                   m_pixels.begin() + static_cast<std::ptrdiff_t>(((y + row) * kSize) + x));
             }
-            constexpr float size = kSize;
+            constexpr float kAtlasSize = kSize;
             glyph.x = static_cast<float>(slot->bitmap_left - grow);
             glyph.y = -static_cast<float>(slot->bitmap_top + grow); // the pen sits on the baseline
             glyph.w = static_cast<float>(w);
             glyph.h = static_cast<float>(h);
-            glyph.u = static_cast<float>(x) / size;
-            glyph.v = static_cast<float>(y) / size;
-            glyph.uw = glyph.w / size;
-            glyph.vh = glyph.h / size;
+            glyph.u = static_cast<float>(x) / kAtlasSize;
+            glyph.v = static_cast<float>(y) / kAtlasSize;
+            glyph.uw = glyph.w / kAtlasSize;
+            glyph.vh = glyph.h / kAtlasSize;
         }
         if (c < font.m_ascii.size())
             font.m_ascii[c] = glyph;
