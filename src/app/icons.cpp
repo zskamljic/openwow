@@ -8,8 +8,12 @@ namespace ow::app {
 
 ui::ImageId IconCache::get(std::string_view path) {
     if (path.empty()) return 0;
-    if (core::iendsWith(path, ".blp")) path.remove_suffix(4);
-    if (const auto it = m_ids.find(path); it != m_ids.end()) return it->second;
+    if (core::iendsWith(path, ".blp")) {
+        path.remove_suffix(4);
+    }
+    if (const auto it = m_ids.find(path); it != m_ids.end()) {
+        return it->second;
+    }
     std::string key = core::toLowerAscii(path) + ".blp";
     ui::ImageId id = 0;
     gx::Uploader uploader(m_device);

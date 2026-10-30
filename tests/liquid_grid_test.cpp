@@ -5,6 +5,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 using namespace ow;
 using namespace ow::world;
 
@@ -203,15 +207,13 @@ TEST_CASE("liquid grid: a box over a tile border gets the triangles of the tiles
                  adtWith(flatLiquid(5.0f, 5.0f, 8), 12.0f * ow::formats::kTileSize, 12.0f * ow::formats::kTileSize));
     std::vector<CollisionTriangle> out;
     grid.triangles(glm::dvec3(0.0), {-u, -u, 0.0f}, {u, u, 10.0f}, out);
-    bool below = false;
-    bool above = false;
+    std::vector<float> xs;
     for (const auto& t : out) {
         for (const auto& v : t.v) {
-            CHECK(std::abs(v.x) <= 2.0f * u);
-            below = below || v.x < 0.0f;
-            above = above || v.x > 0.0f;
+            xs.push_back(v.x);
         }
     }
-    CHECK(below);
-    CHECK(above);
+    CHECK(std::ranges::all_of(xs, [&](float x) { return std::abs(x) <= 2.0f * u; }));
+    CHECK(std::ranges::any_of(xs, [](float x) { return x < 0.0f; }));
+    CHECK(std::ranges::any_of(xs, [](float x) { return x > 0.0f; }));
 }
