@@ -219,7 +219,8 @@ std::vector<AdtLiquid> parseMclq(std::span<const std::uint8_t> data, std::uint32
     constexpr std::uint32_t kOutland = 530;
     constexpr std::uint16_t kGreenLava = 15;
     constexpr std::size_t kLayerSize = 0x324;
-    constexpr std::size_t kVerticesAt = 8, kCellsAt = 0x290;
+    constexpr std::size_t kVerticesAt = 8;
+    constexpr std::size_t kCellsAt = 0x290;
     std::vector<AdtLiquid> out;
     std::size_t at = 0;
     for (std::uint16_t kind = 0; kind < 4; ++kind) {
@@ -262,6 +263,18 @@ std::vector<AdtLiquid> parseMclq(std::span<const std::uint8_t> data, std::uint32
         }
     }
     return out;
+}
+
+// The MCLQ of one MCNK through the header's offset and size (MCLQ's own size field is not reliable in old files).
+void appendMclq(std::span<const std::uint8_t> whole, std::uint32_t ofsLiquid, std::uint32_t sizeLiquid,
+                std::uint32_t flags, std::uint32_t chunkIndex, std::uint32_t mapId, std::vector<AdtLiquid>& mclq) {
+    if ((flags & 0x3C) == 0 || ofsLiquid == 0 || sizeLiquid <= 8 || std::size_t{ofsLiquid} + 8 > whole.size()) {
+        return;
+    }
+    const auto data = whole.subspan(ofsLiquid + 8);
+    std::ranges::move(
+        parseMclq(data.first(std::min<std::size_t>(sizeLiquid - 8, data.size())), flags, chunkIndex, mapId),
+        std::back_inserter(mclq));
 }
 
 // One MCNK: a 0x80-byte header, then sub-chunks addressed by offsets from the MCNK header start. Its MCLQ layers,
@@ -320,14 +333,8 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
     if (auto mcal = chunkAt(whole, ofsAlpha); ofsAlpha && mcal && mcal->magic == fourcc("MCAL")) mcalData = mcal->data;
     readAlphaMaps(chunk, mcalData, bigAlpha);
     if (chunk.flags & 0x1) chunk.shadow = readShadow(chunkAt(whole, ofsShadow));
-    // MCLQ's own size field is not reliable in old files, so it is read through the header's offset and size.
-    const auto ofsLiquid = core::readAt<std::uint32_t>(d, 0x60);
-    const auto sizeLiquid = core::readAt<std::uint32_t>(d, 0x64);
-    if ((chunk.flags & 0x3C) != 0 && ofsLiquid != 0 && sizeLiquid > 8 && ofsLiquid < whole.size()) {
-        const auto data =
-            whole.subspan(ofsLiquid + 8).first(std::min<std::size_t>(sizeLiquid - 8, whole.size() - ofsLiquid - 8));
-        std::ranges::move(parseMclq(data, chunk.flags, chunkIndex, mapId), std::back_inserter(mclq));
-    }
+    appendMclq(whole, core::readAt<std::uint32_t>(d, 0x60), core::readAt<std::uint32_t>(d, 0x64), chunk.flags,
+               chunkIndex, mapId, mclq);
     return chunk;
 }
 

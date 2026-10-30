@@ -171,12 +171,13 @@ struct World::Streamer {
         r.ty = ty;
         const auto path = formats::adtPath(config.mapDirectory, tx, ty);
         auto bytes = fs.read(path);
-        if (!bytes)
+        if (!bytes) {
             r.adt = std::unexpected(std::format("{} not found", path));
-        else if (auto adt = formats::parseAdt(*bytes, config.bigAlpha, config.mapId))
+        } else if (auto adt = formats::parseAdt(*bytes, config.bigAlpha, config.mapId)) {
             r.adt = std::move(*adt);
-        else
+        } else {
             r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
+        }
         // A stop (the map unloads) refuses the work left: the result is never integrated.
         if (r.adt && !stop.stop_requested()) {
             r.terrain = buildTerrainMesh(*r.adt, tx, ty);
@@ -396,8 +397,14 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     m_mapDirectory = mapDirectory;
     m_wdt = std::make_unique<formats::WdtFile>(std::move(*wdt));
     if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
-    Streamer::Config config{
-        m_mapDirectory, m_wdt->bigAlpha(), m_specular, &m_resident, m_liquids ? &m_liquids->types() : nullptr, m_mapId};
+    const Streamer::Config config{
+        .mapDirectory = m_mapDirectory,
+        .bigAlpha = m_wdt->bigAlpha(),
+        .specular = m_specular,
+        .resident = &m_resident,
+        .liquids = m_liquids ? &m_liquids->types() : nullptr,
+        .mapId = m_mapId,
+    };
     m_streamer = std::make_unique<Streamer>(m_fs, config);
 
     // Everything in range now, so the first frame (and every screenshot) is complete.
