@@ -308,6 +308,12 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_QUESTGIVER_STATUS, &Session::onQuestGiverStatus);
         t.emplace(SMSG_QUESTGIVER_STATUS_MULTIPLE, &Session::onQuestGiverStatusMultiple);
         t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
+        t.emplace(SMSG_THREAT_UPDATE, &Session::onThreatUpdate);
+        t.emplace(SMSG_HIGHEST_THREAT_UPDATE, &Session::onThreatUpdate);
+        t.emplace(SMSG_THREAT_CLEAR, &Session::onThreatClear);
+        t.emplace(SMSG_THREAT_REMOVE, &Session::onThreatRemove);
+        t.emplace(SMSG_AI_REACTION, &Session::onAiReaction);
+        t.emplace(SMSG_EMOTE, &Session::onEmote);
         t.emplace(SMSG_ATTACKSTOP, &Session::onAttackStop);
         t.emplace(SMSG_ATTACKERSTATEUPDATE, &Session::onAttackerStateUpdate);
         for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING, SMSG_ATTACKSWING_DEADTARGET,
@@ -435,6 +441,7 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     m_spells.forget(destroyed->guid);
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(destroyed->guid);
+    m_threatLists.erase(destroyed->guid);
     // The quest-giver status lives on the unit, so it goes with it.
     m_questGiverStatus.erase(destroyed->guid);
     // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
@@ -731,6 +738,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_teleport = tp;
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
+    m_threatLists.clear();
     m_mirrorTimers = {}; // our player object goes too, and with it the timers (see onDestroyObject)
 }
 
@@ -786,6 +794,98 @@ void Session::onAttackStart(const net::WorldPacket& p, std::uint32_t) {
     if (!start) return parseError(p, "attack start", start.error());
     m_attacks[start->attacker] = start->target;
     log::debug("session: {:#x} attacks {:#x}", start->attacker, start->target);
+}
+
+void Session::onThreatUpdate(const net::WorldPacket& p, std::uint32_t) {
+    const bool hasHighest = p.opcode == opcode::SMSG_HIGHEST_THREAT_UPDATE;
+    auto update = net::parseThreatUpdate(p.payload, hasHighest);
+    if (!update) {
+        parseError(p, "threat update", update.error());
+        return;
+    }
+    const auto* unit = m_objects.find(update->unit);
+    if (unit == nullptr || !object::isUnit(*unit)) {
+        return;
+    }
+    auto& list = m_threatLists[update->unit];
+    list.victims.clear();
+    for (const auto& entry : update->entries) {
+        list.victims.insert_or_assign(entry.victim, entry.threat);
+    }
+    if (hasHighest) {
+        list.highest = update->highest;
+    } else if (list.victims.empty()) {
+        list.highest = 0;
+    } else {
+        const auto highest = std::ranges::max_element(list.victims, {}, [](const auto& entry) { return entry.second; });
+        list.highest = highest->first;
+    }
+}
+
+void Session::onThreatClear(const net::WorldPacket& p, std::uint32_t) {
+    auto unit = net::parseThreatClear(p.payload);
+    if (!unit) {
+        parseError(p, "threat clear", unit.error());
+        return;
+    }
+    const auto* object = m_objects.find(*unit);
+    if (object == nullptr || !object::isUnit(*object)) {
+        return;
+    }
+    auto& list = m_threatLists[*unit];
+    list.victims.clear();
+    list.highest = 0;
+}
+
+void Session::onThreatRemove(const net::WorldPacket& p, std::uint32_t) {
+    auto removed = net::parseThreatRemove(p.payload);
+    if (!removed) {
+        parseError(p, "threat remove", removed.error());
+        return;
+    }
+    const auto* unit = m_objects.find(removed->unit);
+    if (unit == nullptr || !object::isUnit(*unit)) {
+        return;
+    }
+    const auto it = m_threatLists.find(removed->unit);
+    if (it == m_threatLists.end()) {
+        return;
+    }
+    it->second.victims.erase(removed->victim);
+    if (it->second.highest == removed->victim) {
+        it->second.highest = 0;
+        if (!it->second.victims.empty()) {
+            const auto highest =
+                std::ranges::max_element(it->second.victims, {}, [](const auto& entry) { return entry.second; });
+            it->second.highest = highest->first;
+        }
+    }
+}
+
+void Session::onAiReaction(const net::WorldPacket& p, std::uint32_t) {
+    auto reaction = net::parseAiReaction(p.payload);
+    if (!reaction) {
+        parseError(p, "AI reaction", reaction.error());
+        return;
+    }
+    const auto* unit = m_objects.find(reaction->unit);
+    if (unit == nullptr || !object::isUnit(*unit)) {
+        return;
+    }
+    m_aiReactions.push_back(*reaction);
+}
+
+void Session::onEmote(const net::WorldPacket& p, std::uint32_t) {
+    auto emote = net::parseEmote(p.payload);
+    if (!emote) {
+        parseError(p, "emote", emote.error());
+        return;
+    }
+    const auto* unit = m_objects.find(emote->unit);
+    if (unit == nullptr || !object::isUnit(*unit)) {
+        return;
+    }
+    m_emotes.push_back(*emote);
 }
 
 void Session::onAttackStop(const net::WorldPacket& p, std::uint32_t) {
@@ -1281,6 +1381,10 @@ void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
 std::vector<net::SwingError> Session::takeSwingErrors() { return std::exchange(m_swingErrors, {}); }
 
 std::vector<CombatEvent> Session::takeCombatEvents() { return std::exchange(m_combatEvents, {}); }
+
+std::vector<net::AiReaction> Session::takeAiReactions() { return std::exchange(m_aiReactions, {}); }
+
+std::vector<net::Emote> Session::takeEmotes() { return std::exchange(m_emotes, {}); }
 
 std::vector<XpEvent> Session::takeXpEvents() { return std::exchange(m_xpEvents, {}); }
 

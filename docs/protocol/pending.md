@@ -25,17 +25,6 @@ here.
 | `0x3C9` SMSG_FEATURE_SYSTEM_STATUS | `0x006E2E90` case 0x3C9 | u8 complaint system, u8 voice chat (stored to 0x00BCEFFC / 0x00BCF004) |
 | `0x0FA` SMSG_TRIGGER_CINEMATIC | `0x006E2E90` case 0xFA | u32 CinematicSequences id (played at once, or kept in 0x00C9EAAC until the world is up) |
 
-## Threat, AI reactions and emotes (T-0187)
-
-| Opcode | Handler | Layout |
-|---|---|---|
-| `0x483` SMSG_THREAT_UPDATE | `0x00741C90` -> `0x007417A0` | pguid unit, u32 count, loop count: (pguid victim, u32 threat) |
-| `0x482` SMSG_HIGHEST_THREAT_UPDATE | `0x00741C90` -> `0x007417A0` | pguid unit, **pguid new highest**, u32 count, loop count: (pguid victim, u32 threat) |
-| `0x485` SMSG_THREAT_CLEAR | `0x00734B00` | pguid unit |
-| `0x484` SMSG_THREAT_REMOVE | `0x00737B20` | pguid unit, pguid victim |
-| `0x13C` SMSG_AI_REACTION | `0x00716B10` | guid unit, u32 reaction (2 = hostile: the creature noticed us, the client plays its aggro sound) |
-| `0x103` SMSG_EMOTE | `0x006CFE70` | u32 Emotes.dbc id, guid unit (the unit plays the emote's animation once, or holds a state emote) |
-
 ## Query responses (T-0189)
 
 **`0x058` SMSG_ITEM_QUERY_SINGLE_RESPONSE**: done in T-0189, see docs/protocol/items.md.

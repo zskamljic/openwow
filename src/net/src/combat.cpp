@@ -109,6 +109,58 @@ std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::ui
     return finishPacket(r, out, "energize log");
 }
 
+std::expected<ThreatUpdate, std::string> parseThreatUpdate(std::span<const std::uint8_t> payload, bool hasHighest) {
+    core::ByteReader r(payload);
+    ThreatUpdate out;
+    out.unit = readPackedGuid(r);
+    out.hasHighest = hasHighest;
+    if (hasHighest) {
+        out.highest = readPackedGuid(r);
+    }
+    const auto count = r.get<std::uint32_t>();
+    if (!count) {
+        return std::unexpected("truncated threat update");
+    }
+    if (*count > r.remaining() / 5) {
+        return std::unexpected("truncated threat update");
+    }
+    out.entries.reserve(*count);
+    for (std::uint32_t i = 0; i < *count; ++i) {
+        out.entries.push_back({.victim = readPackedGuid(r), .threat = r.getOr<std::uint32_t>(0)});
+    }
+    return finishPacket(r, std::move(out), "threat update");
+}
+
+std::expected<ThreatRemove, std::string> parseThreatRemove(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const ThreatRemove out{.unit = readPackedGuid(r), .victim = readPackedGuid(r)};
+    return finishPacket(r, out, "threat remove");
+}
+
+std::expected<std::uint64_t, std::string> parseThreatClear(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto unit = readPackedGuid(r);
+    if (!r.ok()) {
+        return std::unexpected("truncated threat clear");
+    }
+    if (r.remaining() != 0) {
+        return std::unexpected("trailing bytes after threat clear");
+    }
+    return unit;
+}
+
+std::expected<AiReaction, std::string> parseAiReaction(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const AiReaction out{.unit = r.getOr<std::uint64_t>(0), .reaction = r.getOr<std::uint32_t>(0)};
+    return finishPacket(r, out, "AI reaction");
+}
+
+std::expected<Emote, std::string> parseEmote(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const Emote out{.id = r.getOr<std::uint32_t>(0), .unit = r.getOr<std::uint64_t>(0)};
+    return finishPacket(r, out, "emote");
+}
+
 std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target) {
     core::ByteWriter w;
     w.put(target); // the full guid, not a packed one (orig: FUN_006E2610)

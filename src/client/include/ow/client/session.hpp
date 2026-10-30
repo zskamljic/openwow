@@ -340,6 +340,16 @@ public:
     // Every unit that is attacking something, and what: read by the presenter to animate swings.
     const AttackTargets& attacks() const { return m_attacks; }
 
+    struct ThreatList {
+        std::uint64_t highest = 0;
+        std::flat_map<std::uint64_t, std::uint32_t> victims;
+    };
+    [[nodiscard]] const std::flat_map<std::uint64_t, ThreatList>& threatLists() const { return m_threatLists; }
+    // lint: allow(undrained-queue) queued for a later presenter consumer
+    [[nodiscard]] std::vector<net::AiReaction> takeAiReactions();
+    // lint: allow(undrained-queue) queued for a later presenter consumer
+    [[nodiscard]] std::vector<net::Emote> takeEmotes();
+
     object::ObjectManager& objects() { return m_objects; }
     const object::ObjectManager& objects() const { return m_objects; }
 
@@ -401,6 +411,11 @@ private:
     void onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t now);
     void setQuestGiverStatus(const net::QuestGiverStatus& giver);
     void onAttackStart(const net::WorldPacket& p, std::uint32_t now);
+    void onThreatUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onThreatClear(const net::WorldPacket& p, std::uint32_t now);
+    void onThreatRemove(const net::WorldPacket& p, std::uint32_t now);
+    void onAiReaction(const net::WorldPacket& p, std::uint32_t now);
+    void onEmote(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
@@ -470,6 +485,9 @@ private:
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.
     AttackTargets m_attacks;
+    std::flat_map<std::uint64_t, ThreatList> m_threatLists;
+    std::vector<net::AiReaction> m_aiReactions;
+    std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
     // Experience (LOG_XPGAIN and discoveries), items the server pushed and enchantments: the app

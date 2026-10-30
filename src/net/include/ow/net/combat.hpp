@@ -160,6 +160,40 @@ struct EnergizeLog {
 };
 [[nodiscard]] std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::uint8_t> payload);
 
+// SMSG_THREAT_UPDATE and SMSG_HIGHEST_THREAT_UPDATE: packed unit guid, then (for the latter)
+// packed highest-threat victim, u32 count, and count packed victim/u32 threat pairs. orig:
+// 0x00741C90 -> 0x007417A0 (docs/protocol/combat.md).
+struct ThreatEntry {
+    std::uint64_t victim = 0;
+    std::uint32_t threat = 0;
+};
+struct ThreatUpdate {
+    std::uint64_t unit = 0;
+    std::uint64_t highest = 0;
+    bool hasHighest = false;
+    std::vector<ThreatEntry> entries;
+};
+[[nodiscard]] std::expected<ThreatUpdate, std::string> parseThreatUpdate(std::span<const std::uint8_t> payload,
+                                                                         bool hasHighest);
+
+struct ThreatRemove {
+    std::uint64_t unit = 0, victim = 0;
+};
+[[nodiscard]] std::expected<ThreatRemove, std::string> parseThreatRemove(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<std::uint64_t, std::string> parseThreatClear(std::span<const std::uint8_t> payload);
+
+struct AiReaction {
+    std::uint64_t unit = 0;
+    std::uint32_t reaction = 0;
+};
+[[nodiscard]] std::expected<AiReaction, std::string> parseAiReaction(std::span<const std::uint8_t> payload);
+
+struct Emote {
+    std::uint32_t id = 0;
+    std::uint64_t unit = 0;
+};
+[[nodiscard]] std::expected<Emote, std::string> parseEmote(std::span<const std::uint8_t> payload);
+
 // CMSG_ATTACKSWING: the target's guid and nothing else. The client checks range, facing and
 // CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0), and the guid is a **full u64,
 // not packed** - orig: Player_C.cpp:0x2e10, FUN_006E2610, which does PutUInt32(0x141) followed by

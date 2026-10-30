@@ -157,3 +157,61 @@ TEST_CASE("net: SMSG_ATTACKERSTATEUPDATE rejects a hostile school count") {
     payload[countAt] = 200; // more schools than any swing carries
     CHECK_FALSE(parseAttackerStateUpdate(payload).has_value());
 }
+
+TEST_CASE("net: threat, AI reaction and emote packets parse their exact layouts") {
+    using ow::core::ByteWriter;
+    ByteWriter threat;
+    writePackedGuid(threat, 0xF1300000002A);
+    threat.put(std::uint32_t{2});
+    writePackedGuid(threat, 0xF13000000003);
+    threat.put(std::uint32_t{15});
+    writePackedGuid(threat, 0xF13000000004);
+    threat.put(std::uint32_t{27});
+    const auto update = parseThreatUpdate(threat.data(), false);
+    REQUIRE(update);
+    CHECK(update->unit == 0xF1300000002A);
+    CHECK_FALSE(update->hasHighest);
+    REQUIRE(update->entries.size() == 2);
+    CHECK(update->entries[1].victim == 0xF13000000004);
+    CHECK(update->entries[1].threat == 27);
+
+    ByteWriter highest;
+    writePackedGuid(highest, 0xF1300000002A);
+    writePackedGuid(highest, 0xF13000000004);
+    highest.put(std::uint32_t{0});
+    const auto highestUpdate = parseThreatUpdate(highest.data(), true);
+    REQUIRE(highestUpdate);
+    CHECK(highestUpdate->highest == 0xF13000000004);
+    CHECK(highestUpdate->entries.empty());
+
+    ByteWriter remove;
+    writePackedGuid(remove, 0xF1300000002A);
+    writePackedGuid(remove, 0xF13000000003);
+    const auto removed = parseThreatRemove(remove.data());
+    REQUIRE(removed);
+    CHECK(removed->unit == 0xF1300000002A);
+    CHECK(removed->victim == 0xF13000000003);
+    ByteWriter clear;
+    writePackedGuid(clear, 0xF1300000002A);
+    CHECK(parseThreatClear(clear.data()) == 0xF1300000002A);
+
+    ByteWriter reaction;
+    reaction.put(std::uint64_t{0xF1300000002A}).put(std::uint32_t{2});
+    const auto ai = parseAiReaction(reaction.data());
+    REQUIRE(ai);
+    CHECK(ai->unit == 0xF1300000002A);
+    CHECK(ai->reaction == 2);
+    ByteWriter emote;
+    emote.put(std::uint32_t{66}).put(std::uint64_t{0xF1300000002A});
+    const auto parsedEmote = parseEmote(emote.data());
+    REQUIRE(parsedEmote);
+    CHECK(parsedEmote->id == 66);
+    CHECK(parsedEmote->unit == 0xF1300000002A);
+
+    CHECK_FALSE(parseThreatUpdate(std::vector<std::uint8_t>{0x01, 0x01}, false));
+    CHECK_FALSE(parseThreatUpdate(std::vector<std::uint8_t>{0x01, 0xff, 0xff, 0xff, 0xff, 0x7f}, false));
+    CHECK_FALSE(parseThreatClear(std::vector<std::uint8_t>{}));
+    CHECK_FALSE(parseThreatRemove(std::vector<std::uint8_t>{0x01}));
+    CHECK_FALSE(parseAiReaction(std::vector<std::uint8_t>{0x01}));
+    CHECK_FALSE(parseEmote(std::vector<std::uint8_t>{0x01}));
+}

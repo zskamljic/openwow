@@ -716,3 +716,81 @@ TEST_CASE("session: malformed packets are counted, not fatal") {
     CHECK(s.takeSwingErrors().empty());
     CHECK(s.mirrorTimers()[1] == std::nullopt);
 }
+
+TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") {
+    SessionFixture f;
+    auto& s = f.session();
+    constexpr std::uint64_t kUnit = 0xF1300000002A;
+    constexpr std::uint64_t kVictim = 0xF13000000003;
+    constexpr std::uint64_t kOtherVictim = 0xF13000000004;
+    f.create(kUnit, ow::net::ObjectTypeId::Unit);
+
+    ow::core::ByteWriter update;
+    ow::net::writePackedGuid(update, kUnit);
+    update.put(std::uint32_t{2});
+    ow::net::writePackedGuid(update, kVictim);
+    update.put(std::uint32_t{15});
+    ow::net::writePackedGuid(update, kOtherVictim);
+    update.put(std::uint32_t{27});
+    f.deliver(opcode::SMSG_THREAT_UPDATE, std::move(update).data());
+    REQUIRE(s.threatLists().contains(kUnit));
+    CHECK(s.threatLists().at(kUnit).victims.at(kVictim) == 15);
+    CHECK(s.threatLists().at(kUnit).highest == kOtherVictim);
+
+    ow::core::ByteWriter highest;
+    ow::net::writePackedGuid(highest, kUnit);
+    ow::net::writePackedGuid(highest, kVictim);
+    highest.put(std::uint32_t{1});
+    ow::net::writePackedGuid(highest, kVictim);
+    highest.put(std::uint32_t{31});
+    f.deliver(opcode::SMSG_HIGHEST_THREAT_UPDATE, std::move(highest).data());
+    CHECK(s.threatLists().at(kUnit).highest == kVictim);
+    CHECK(s.threatLists().at(kUnit).victims.size() == 1);
+    CHECK(s.threatLists().at(kUnit).victims.at(kVictim) == 31);
+
+    ow::core::ByteWriter remove;
+    ow::net::writePackedGuid(remove, kUnit);
+    ow::net::writePackedGuid(remove, kVictim);
+    f.deliver(opcode::SMSG_THREAT_REMOVE, std::move(remove).data());
+    CHECK(s.threatLists().at(kUnit).victims.empty());
+    CHECK(s.threatLists().at(kUnit).highest == 0);
+
+    ow::core::ByteWriter clear;
+    ow::net::writePackedGuid(clear, kUnit);
+    f.deliver(opcode::SMSG_THREAT_CLEAR, std::move(clear).data());
+    CHECK(s.threatLists().at(kUnit).victims.empty());
+
+    ow::core::ByteWriter reaction;
+    reaction.put(kUnit).put(std::uint32_t{2});
+    f.deliver(opcode::SMSG_AI_REACTION, std::move(reaction).data());
+    const auto reactions = s.takeAiReactions();
+    REQUIRE(reactions.size() == 1);
+    CHECK(reactions[0].unit == kUnit);
+    CHECK(reactions[0].reaction == 2);
+    CHECK(s.takeAiReactions().empty());
+
+    ow::core::ByteWriter emote;
+    emote.put(std::uint32_t{66}).put(kUnit);
+    f.deliver(opcode::SMSG_EMOTE, std::move(emote).data());
+    const auto emotes = s.takeEmotes();
+    REQUIRE(emotes.size() == 1);
+    CHECK(emotes[0].id == 66);
+    CHECK(emotes[0].unit == kUnit);
+    CHECK(s.takeEmotes().empty());
+
+    ow::core::ByteWriter unknownReaction;
+    unknownReaction.put(kVictim).put(std::uint32_t{2});
+    f.deliver(opcode::SMSG_AI_REACTION, std::move(unknownReaction).data());
+    CHECK(s.takeAiReactions().empty());
+
+    ow::core::ByteWriter restore;
+    ow::net::writePackedGuid(restore, kUnit);
+    restore.put(std::uint32_t{1});
+    ow::net::writePackedGuid(restore, kOtherVictim);
+    restore.put(std::uint32_t{1});
+    f.deliver(opcode::SMSG_THREAT_UPDATE, std::move(restore).data());
+    ow::core::ByteWriter destroy;
+    destroy.put(kUnit).put(std::uint8_t{0});
+    f.deliver(opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
+    CHECK_FALSE(s.threatLists().contains(kUnit));
+}
