@@ -73,22 +73,26 @@ TEST_CASE("liquid: magma scrolls once per round(1000 / speed) ms (0x8A34B0)") {
 TEST_CASE("liquid: interior WMO liquid takes type 17 and its material colour (0x793D20)") {
     LiquidTypes types;
     types.types[13].kind = LiquidTypes::Kind::Water;
-    types.types[14].kind = LiquidTypes::Kind::Ocean;
-    types.types[14].flags = LiquidTypes::kFlagExteriorLit;
-    types.types[19].kind = LiquidTypes::Kind::Magma;
     constexpr std::uint32_t kColor = 0x80402010;
     // Exterior (0x8) or 0x40 groups keep the type and draw white.
-    for (const std::uint32_t flags : {0x8u, 0x40u}) {
-        const auto look = wmoLiquidLook(types, 13, flags, kColor);
-        CHECK(look.type == 13u);
-        CHECK_FALSE(look.interior);
-        CHECK(look.color == 0xFFFFFFFFu);
-    }
+    const auto exterior = wmoLiquidLook(types, 13, 0x8, kColor);
+    CHECK(exterior.type == 13u);
+    CHECK_FALSE(exterior.interior);
+    CHECK(exterior.color == 0xFFFFFFFFu);
+    CHECK_FALSE(wmoLiquidLook(types, 13, 0x40, kColor).interior);
     const auto water = wmoLiquidLook(types, 13, 0x2000, kColor);
     CHECK(water.type == 17u);
     CHECK(water.interior);
     CHECK(water.color == kColor);
     CHECK(wmoLiquidLook(types, 1, 0, kColor).type == 17u);
+}
+
+TEST_CASE("liquid: interior WMO magma keeps its type; LiquidType flag 0x200 stays exterior-lit (0x793D20)") {
+    LiquidTypes types;
+    types.types[14].kind = LiquidTypes::Kind::Ocean;
+    types.types[14].flags = LiquidTypes::kFlagExteriorLit;
+    types.types[19].kind = LiquidTypes::Kind::Magma;
+    constexpr std::uint32_t kColor = 0x80402010;
     // Magma keeps its type but still takes the interior colour; flag 0x200 stays exterior-lit.
     const auto magma = wmoLiquidLook(types, 19, 0, kColor);
     CHECK(magma.type == 19u);

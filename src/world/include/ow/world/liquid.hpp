@@ -61,7 +61,7 @@ struct LiquidTypes {
         std::uint32_t depthTable = 0;  // int 0: liquidDepthCoord's table
         std::uint32_t periodMs = 1250; // int 1: one pass through the animation frames (magma: always 1250)
 
-        bool magma() const { return kind == Kind::Magma || kind == Kind::Slime; }
+        [[nodiscard]] bool magma() const { return kind == Kind::Magma || kind == Kind::Slime; }
     };
     std::unordered_map<std::uint32_t, Type> types;
 

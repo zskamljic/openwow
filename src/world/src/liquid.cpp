@@ -99,7 +99,9 @@ glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, b
 }
 
 float liquidScroll(float perSecond, std::uint64_t timeMs) {
-    if (perSecond <= 0.0f) return 0.0f;
+    if (perSecond <= 0.0f) {
+        return 0.0f;
+    }
     const auto period = static_cast<std::uint64_t>(std::max(1.0f, std::round(1000.0f / perSecond)));
     return static_cast<float>(timeMs % period) / static_cast<float>(period);
 }
@@ -170,7 +172,8 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32Sfloat, offsetof(Vertex, depth)},
-        vk::VertexInputAttributeDescription{3, 0, vk::Format::eB8G8R8A8Unorm, offsetof(Vertex, color)},
+        vk::VertexInputAttributeDescription{
+            .location = 3, .binding = 0, .format = vk::Format::eB8G8R8A8Unorm, .offset = offsetof(Vertex, color)},
     };
     m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kLiquidVert,
                                                           .fragmentShader = kLiquidFrag,
@@ -251,10 +254,11 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                     v.pos[2] = h;
                     // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per tile).
                     // Magma/slime carry their own s16 flow coordinates.
-                    glm::vec2 uv = i < l->uvs.size() ? glm::vec2(static_cast<std::int16_t>(l->uvs[i][0]),
-                                                                 static_cast<std::int16_t>(l->uvs[i][1])) *
-                                                           kAdtFlowUvScale
-                                                     : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
+                    const glm::vec2 uv = i < l->uvs.size()
+                                             ? glm::vec2(static_cast<std::int16_t>(l->uvs[i][0]),
+                                                         static_cast<std::int16_t>(l->uvs[i][1])) *
+                                                   kAdtFlowUvScale
+                                             : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
                     v.uv[0] = uv.x;
                     v.uv[1] = uv.y;
                     v.depth = i < l->depths.size() ? static_cast<float>(l->depths[i]) : 0.0f;
@@ -406,7 +410,10 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
                "{:.1f})",
                typeId, look.interior ? " (interior)" : "", look.color, cells, cut, at.position.x + first[0],
                at.position.y + first[1], at.position.z + first[2]);
-    mesh->draws.push_back({typeId, 0, static_cast<std::uint32_t>(indices.size()), look.interior});
+    mesh->draws.push_back({.type = typeId,
+                           .firstIndex = 0,
+                           .indexCount = static_cast<std::uint32_t>(indices.size()),
+                           .interior = look.interior});
     if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
 
