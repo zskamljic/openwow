@@ -461,23 +461,35 @@ const net::ItemStats* Session::cachedItemStats(std::uint32_t entry) const {
 }
 
 const net::GameObjectStats* Session::gameObjectStats(std::uint32_t entry, std::uint64_t guid) {
-    if (entry == 0) return nullptr;
+    if (entry == 0) {
+        return nullptr;
+    }
     const auto [it, inserted] = m_gameObjectStats.try_emplace(entry);
-    if (inserted) send(opcode::CMSG_GAMEOBJECT_QUERY, net::buildGameObjectQuery(entry, guid));
+    if (inserted) {
+        send(opcode::CMSG_GAMEOBJECT_QUERY, net::buildGameObjectQuery(entry, guid));
+    }
     return it->second && it->second->found ? &*it->second : nullptr;
 }
 
 const net::GuildInfo* Session::guildInfo(std::uint32_t guildId) {
-    if (guildId == 0) return nullptr;
+    if (guildId == 0) {
+        return nullptr;
+    }
     const auto [it, inserted] = m_guildInfos.try_emplace(guildId);
-    if (inserted) send(opcode::CMSG_GUILD_QUERY, net::buildGuildQuery(guildId));
+    if (inserted) {
+        send(opcode::CMSG_GUILD_QUERY, net::buildGuildQuery(guildId));
+    }
     return it->second && it->second->found ? &*it->second : nullptr;
 }
 
 const net::PetName* Session::petName(std::uint32_t petNumber, std::uint64_t guid) {
-    if (petNumber == 0) return nullptr;
+    if (petNumber == 0) {
+        return nullptr;
+    }
     const auto [it, inserted] = m_petNames.try_emplace(petNumber);
-    if (inserted) send(opcode::CMSG_PET_NAME_QUERY, net::buildPetNameQuery(petNumber, guid));
+    if (inserted) {
+        send(opcode::CMSG_PET_NAME_QUERY, net::buildPetNameQuery(petNumber, guid));
+    }
     return it->second && it->second->found ? &*it->second : nullptr;
 }
 
@@ -507,19 +519,28 @@ void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
 
 void Session::onGameObjectQueryResponse(const net::WorldPacket& p, std::uint32_t) {
     auto stats = net::parseGameObjectQueryResponse(p.payload);
-    if (!stats) return parseError(p, "gameobject query", stats.error());
+    if (!stats) {
+        parseError(p, "gameobject query", stats.error());
+        return;
+    }
     m_gameObjectStats[stats->entry] = std::move(*stats);
 }
 
 void Session::onGuildQueryResponse(const net::WorldPacket& p, std::uint32_t) {
     auto info = net::parseGuildQueryResponse(p.payload);
-    if (!info) return parseError(p, "guild query", info.error());
+    if (!info) {
+        parseError(p, "guild query", info.error());
+        return;
+    }
     m_guildInfos[info->id] = std::move(*info);
 }
 
 void Session::onPetNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
     auto name = net::parsePetNameQueryResponse(p.payload);
-    if (!name) return parseError(p, "pet name query", name.error());
+    if (!name) {
+        parseError(p, "pet name query", name.error());
+        return;
+    }
     m_petNames[name->number] = std::move(*name);
 }
 
