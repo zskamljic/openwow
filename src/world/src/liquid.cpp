@@ -173,7 +173,11 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32Sfloat, offsetof(Vertex, depth)},
         vk::VertexInputAttributeDescription{
-            .location = 3, .binding = 0, .format = vk::Format::eB8G8R8A8Unorm, .offset = offsetof(Vertex, color)},
+            .location = 3,
+            .binding = 0,
+            .format = vk::Format::eB8G8R8A8Unorm,
+            .offset = offsetof(Vertex, color),
+        },
     };
     m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kLiquidVert,
                                                           .fragmentShader = kLiquidFrag,
@@ -410,10 +414,12 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
                "{:.1f})",
                typeId, look.interior ? " (interior)" : "", look.color, cells, cut, at.position.x + first[0],
                at.position.y + first[1], at.position.z + first[2]);
-    mesh->draws.push_back({.type = typeId,
-                           .firstIndex = 0,
-                           .indexCount = static_cast<std::uint32_t>(indices.size()),
-                           .interior = look.interior});
+    mesh->draws.push_back({
+        .type = typeId,
+        .firstIndex = 0,
+        .indexCount = static_cast<std::uint32_t>(indices.size()),
+        .interior = look.interior,
+    });
     if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
 
