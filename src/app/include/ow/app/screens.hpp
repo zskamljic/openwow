@@ -28,6 +28,7 @@
 #include <vector>
 
 struct SDL_Window;
+// NOLINTNEXTLINE(readability-identifier-naming) SDL's public event type.
 union SDL_Event;
 
 namespace ow::db {

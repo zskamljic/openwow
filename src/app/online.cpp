@@ -17,7 +17,7 @@ namespace ow::app {
 namespace {
 
 // AnimationData.dbc ids of the gameobject state animations.
-namespace go_anim {
+namespace goAnim {
 constexpr std::uint16_t kClose = 146, kClosed = 147, kOpen = 148, kOpened = 149, kDestroy = 150, kDestroyed = 151;
 }
 // GAMEOBJECT_BYTES_1 byte 0: the state (0 open/active, 1 closed/ready, 2 destroyed).
@@ -107,13 +107,25 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
     // State animations: the one-shot (Open/Close/Destroy) when the state changes, then the held one.
     // Models without them fall back to Stand (World::setUnitAnimation).
     const auto state = o.byte(uf::GAMEOBJECT_BYTES_1, 0);
-    const std::uint16_t held = state == kGoStateOpen        ? go_anim::kOpened
-                               : state == kGoStateDestroyed ? go_anim::kDestroyed
-                                                            : go_anim::kClosed;
+    const std::uint16_t held = [&] {
+        if (state == kGoStateOpen) {
+            return goAnim::kOpened;
+        }
+        if (state == kGoStateDestroyed) {
+            return goAnim::kDestroyed;
+        }
+        return goAnim::kClosed;
+    }();
     if (shown.state != 0xFF && state != shown.state) {
-        const std::uint16_t change = state == kGoStateOpen        ? go_anim::kOpen
-                                     : state == kGoStateDestroyed ? go_anim::kDestroy
-                                                                  : go_anim::kClose;
+        const std::uint16_t change = [&] {
+            if (state == kGoStateOpen) {
+                return goAnim::kOpen;
+            }
+            if (state == kGoStateDestroyed) {
+                return goAnim::kDestroy;
+            }
+            return goAnim::kClose;
+        }();
         pose.animation = change;
         pose.loop = false;
     } else if (now < shown.transitionEnd) {

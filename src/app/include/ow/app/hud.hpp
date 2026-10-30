@@ -32,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+// NOLINTNEXTLINE(readability-identifier-naming) SDL's public event type.
 union SDL_Event;
 
 struct SDL_Cursor;
