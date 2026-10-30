@@ -38,9 +38,19 @@ openwow gathers the same three sources:
 - **WMO:** triangles from the BSP leaves (MOBN/MOBR) inside the box.
 - **M2:** the doodad collision meshes.
 
-**WMO face filter (unverified).** openwow keeps a WMO triangle when its MOPY flags have 0x08 (collision),
-or 0x20 (render) without 0x04 (detail). That is the usual reading of the flags; the client's own filter
-inside `FUN_007A55E0` is not RE'd yet.
+**WMO face filter (T-0082).** A unit collides with every WMO face **except the detail faces** (MOPY 0x04),
+whatever its other flags, and with nothing in a group whose MOGP flags have 0x80:
+- the query flags (`CMovement_CollisionQueryFlags`, 0x0075E3D0: 0x100111, 0x102111 for units the client doesn't
+  control; water walking and flying add bits that do not change the mask) go through `CMapObj_IntersectFaceMask`
+  (0x007AE140), which gives **0x84**; the group query (0x007CB7B0) adds 0x80, the walk's visited bit;
+- the BSP walk's face test (0x007C9B10) skips a face whose MOPY byte has any bit of the mask, then sets 0x80 on it;
+- the map object's group loop (0x007AEF00) skips groups that are not loaded or whose MOGP flags
+  (`CMapObjGroup+0x30`, the word the chunk reader 0x007D7C30 tests) have 0x80. The camera's query goes
+  through the same loop (its flags have 0x10 too), so it skips those groups as well.
+
+openwow: `WmoGroup::collides`, `wmoGroupFlag::kNoCollision` (`collisionTriangles`). The rule used before, 0x08 or
+0x20 without 0x04, gives the same faces on every face of Northshire Abbey, Ironforge and Stormwind (1.08 million);
+the difference is Stormwind's two 0x80 groups (12 faces).
 
 **Winding.** Collision is one-sided, so every triangle must face outward. The winding
 `(v1 − v0) × (v2 − v0)` points outward for more than 97% of Northshire Abbey's WMO faces (checked against
@@ -118,8 +128,8 @@ openwow does all of this (`PlayerController::moveOnGround`, `stepUpProbe`, `walk
 **Differences from the client (deliberate or not yet RE'd):**
 - **Not loaded yet:** where the terrain tile isn't loaded, the player keeps its height. The client falls
   when its cache is empty, but it never runs before its tiles are in.
-- **Air control:** while airborne, input still steers. The client keeps the take-off momentum.
-- **Not implemented:** swimming, hover and flying collision; transports.
+- **Not implemented:** swimming, hover and flying collision; transports. Other units' walkable limit (cos 80) and
+  step height (2.0) are not used: openwow moves only its own player with collision; the server places the rest.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
   and back along the view, a frustum pull-in, and a 1/9-yard margin.
 
