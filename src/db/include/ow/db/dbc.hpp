@@ -24,22 +24,22 @@ namespace ow::db {
 /// Locale indices for localised string fields (WotLK order).
 /// Reference: https://wowdev.wiki/Localization
 enum class Locale : std::uint8_t {
-    enUS = 0, // also enGB
-    koKR = 1,
-    frFR = 2,
-    deDE = 3,
-    enCN = 4, // also zhCN
-    enTW = 5, // also zhTW
-    esES = 6,
-    esMX = 7,
-    ruRU = 8,
-    jaJP = 9,
-    ptPT = 10, // also ptBR
-    itIT = 11,
-    unknown12 = 12,
-    unknown13 = 13,
-    unknown14 = 14,
-    unknown15 = 15,
+    EnUs = 0, // also enGB
+    KoKr = 1,
+    FrFr = 2,
+    DeDe = 3,
+    EnCn = 4, // also zhCN
+    EnTw = 5, // also zhTW
+    EsEs = 6,
+    EsMx = 7,
+    RuRu = 8,
+    JaJp = 9,
+    PtPt = 10, // also ptBR
+    ItIt = 11,
+    Unknown12 = 12,
+    Unknown13 = 13,
+    Unknown14 = 14,
+    Unknown15 = 15,
     Count = 16
 };
 
@@ -110,7 +110,7 @@ public:
 
     /// Read a localised string for the given locale at the given byte offset.
     /// The offset points to the first of the 17 uint32s (16 locales + flags).
-    [[nodiscard]] std::string_view getLocString(std::size_t offset, Locale locale = Locale::enUS) const noexcept {
+    [[nodiscard]] std::string_view getLocString(std::size_t offset, Locale locale = Locale::EnUs) const noexcept {
         return atString(getUInt32(offset + static_cast<std::size_t>(locale) * 4));
     }
 

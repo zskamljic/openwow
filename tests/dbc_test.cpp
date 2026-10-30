@@ -282,7 +282,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 281.
         CHECK(azeroth->getString(ow::db::schema::Map::kDirectory) == "Azeroth");
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 281.
-        CHECK(azeroth->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::enUS) == "Eastern Kingdoms");
+        CHECK(azeroth->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::EnUs) == "Eastern Kingdoms");
 
         // Map ID 1 = Kalimdor
         auto kalimdor = maps.find(1);
@@ -290,7 +290,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 289.
         CHECK(kalimdor->getString(ow::db::schema::Map::kDirectory) == "Kalimdor");
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 289.
-        CHECK(kalimdor->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::enUS) == "Kalimdor");
+        CHECK(kalimdor->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::EnUs) == "Kalimdor");
     }
 
     // ChrClasses.dbc spot-check: ID 1 = Warrior
@@ -306,7 +306,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 305.
         CHECK(warrior->getString(ow::db::schema::ChrClasses::kFilename) == "WARRIOR");
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 305.
-        CHECK(warrior->getLocString(ow::db::schema::ChrClasses::kName, ow::db::Locale::enUS) == "Warrior");
+        CHECK(warrior->getLocString(ow::db::schema::ChrClasses::kName, ow::db::Locale::EnUs) == "Warrior");
     }
 
     // ChrRaces.dbc spot-check: ID 1 = Human
@@ -322,7 +322,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 321.
         CHECK(human->getString(ow::db::schema::ChrRaces::kClientFileString) == "Human");
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 321.
-        CHECK(human->getLocString(ow::db::schema::ChrRaces::kName, ow::db::Locale::enUS) == "Human");
+        CHECK(human->getLocString(ow::db::schema::ChrRaces::kName, ow::db::Locale::EnUs) == "Human");
     }
 
     // AreaTable.dbc spot-check: ID 1 = Dun Morogh
@@ -336,7 +336,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         auto dunMorogh = areas.find(1);
         REQUIRE(dunMorogh.has_value());
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 337.
-        CHECK(dunMorogh->getLocString(ow::db::schema::AreaTable::kAreaName, ow::db::Locale::enUS) == "Dun Morogh");
+        CHECK(dunMorogh->getLocString(ow::db::schema::AreaTable::kAreaName, ow::db::Locale::EnUs) == "Dun Morogh");
     }
 
     // Spell.dbc spot-check: ID 133 = Fireball (Rank 1). The fields on both sides of the 64-bit stance
