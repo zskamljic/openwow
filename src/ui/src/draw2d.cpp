@@ -68,9 +68,8 @@ std::vector<std::uint8_t> outlineBitmap(const FT_Bitmap& bitmap, int pixels) {
         }
     }
     std::vector<std::uint8_t> coverage(through.size());
-    std::ranges::transform(through, coverage.begin(), [](float t) {
-        return static_cast<std::uint8_t>(std::lround((1.0f - t) * 255.0f));
-    });
+    std::ranges::transform(through, coverage.begin(),
+                           [](float t) { return static_cast<std::uint8_t>(std::lround((1.0f - t) * 255.0f)); });
     return coverage;
 }
 
@@ -168,8 +167,8 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
                     std::memcpy(m_pixels.data() + (y + row) * kSize + x, outline.data() + row * w, w);
             } else {
                 for (std::uint32_t row = 0; row < h; ++row)
-                    std::memcpy(m_pixels.data() + (y + row) * kSize + x,
-                                slot->bitmap.buffer + row * slot->bitmap.pitch, w);
+                    std::memcpy(m_pixels.data() + (y + row) * kSize + x, slot->bitmap.buffer + row * slot->bitmap.pitch,
+                                w);
             }
             constexpr float size = kSize;
             glyph.x = static_cast<float>(slot->bitmap_left - grow);
