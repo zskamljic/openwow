@@ -173,7 +173,7 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
             // The bitmap, or its outline, row by row into the atlas.
             std::vector<std::uint8_t> outline;
             std::span<const std::uint8_t> rows = bitmapBytes(slot->bitmap);
-            std::size_t pitch = static_cast<std::size_t>(slot->bitmap.pitch);
+            auto pitch = static_cast<std::size_t>(slot->bitmap.pitch);
             if (grow > 0) {
                 outline = outlineBitmap(slot->bitmap, grow);
                 rows = outline;
