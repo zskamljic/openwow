@@ -30,14 +30,22 @@ namespace ow::net {
 
 // SpellCastTargets::m_targetMask. Which bits pull which field is the reader's test
 // (FUN_009AB9C0) and the writer's (FUN_009AB8B0), not a guess from the names.
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace target_flag {
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Unit = 0x00000002;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Item = 0x00000010;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t SourceLocation = 0x00000020; // a packed transport guid + x, y, z
-inline constexpr std::uint32_t DestLocation = 0x00000040;   // ... the same for the destination
-inline constexpr std::uint32_t String = 0x00002000;         // 128 bytes
-inline constexpr std::uint32_t UnitMask = 0x00018A02;       // any of these: the unit/object guid follows
-inline constexpr std::uint32_t ItemMask = 0x00001010;       // any of these: the item guid follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t DestLocation = 0x00000040; // ... the same for the destination
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t String = 0x00002000; // 128 bytes
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t UnitMask = 0x00018A02; // any of these: the unit/object guid follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t ItemMask = 0x00001010; // any of these: the item guid follows
 } // namespace target_flag
 
 struct SpellTargets {
@@ -52,14 +60,22 @@ bool readSpellTargets(core::ByteReader& r, SpellTargets& out);
 void writeSpellTargets(core::ByteWriter& w, const SpellTargets& targets);
 
 // SMSG_SPELL_START / SMSG_SPELL_GO cast flags: the ones that add fields to the packet.
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace cast_flag {
-inline constexpr std::uint32_t Pending = 0x00000001;       // no cast animation (FUN_00806700: !(flags & 1))
-inline constexpr std::uint32_t Projectile = 0x00000020;    // u32 ammo display id, u32 inventory type
-inline constexpr std::uint32_t PowerLeft = 0x00000800;     // u32 the caster's power after the cast
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Pending = 0x00000001; // no cast animation (FUN_00806700: !(flags & 1))
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Projectile = 0x00000020; // u32 ammo display id, u32 inventory type
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t PowerLeft = 0x00000800; // u32 the caster's power after the cast
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t AdjustMissile = 0x00020000; // float elevation, u32 delay (GO only)
-inline constexpr std::uint32_t VisualChain = 0x00080000;   // u32, u32 (GO only)
-inline constexpr std::uint32_t RuneList = 0x00200000;      // u8 before, u8 after, a u8 per spent rune
-inline constexpr std::uint32_t Immunity = 0x04000000;      // u32 school, u32 mechanic (START only)
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t VisualChain = 0x00080000; // u32, u32 (GO only)
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t RuneList = 0x00200000; // u8 before, u8 after, a u8 per spent rune
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Immunity = 0x04000000; // u32 school, u32 mechanic (START only)
 } // namespace cast_flag
 
 // The common part of SMSG_SPELL_START and SMSG_SPELL_GO (orig: FUN_0080FEE0, which reads it and
@@ -143,41 +159,69 @@ inline constexpr std::size_t kSpellModifierBits = 96, kSpellModifierOps = 31;
 [[nodiscard]] std::expected<SpellModifierUpdate, std::string> parseSpellModifier(std::span<const std::uint8_t> payload);
 
 // The SpellCastResults the client also gives itself, before it sends a cast (docs/re/spell-rules.md).
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace cast_result {
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t AffectingCombat = 0x01;
 // NOLINTNEXTLINE(readability-identifier-naming) the namespace's style, T-0212
 inline constexpr std::uint8_t AlreadyHaveCharm = 0x06;
 // NOLINTNEXTLINE(readability-identifier-naming) the namespace's style, T-0212
 inline constexpr std::uint8_t AlreadyHaveSummon = 0x07;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t BadImplicitTargets = 0x0B;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t BadTargets = 0x0C;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t CasterAuraState = 0x16;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t CasterDead = 0x17;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Confused = 0x1A;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t EquippedItemClass = 0x1D;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t EquippedItemClassMainHand = 0x1E;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t EquippedItemClassOffHand = 0x1F;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Fleeing = 0x22;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Moving = 0x33;
 inline constexpr std::uint8_t NeedAmmo = 0x34; // NOLINT(readability-identifier-naming) the namespace's style, T-0212
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t NotMounted = 0x40;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t NotReady = 0x43;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t NotShapeshift = 0x44;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t NotStanding = 0x45;
 inline constexpr std::uint8_t NoPet = 0x54; // NOLINT(readability-identifier-naming) the namespace's style, T-0212
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t NoPower = 0x55;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t OnlyShapeshift = 0x5E;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t OnlyStealthed = 0x5F;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t OutOfRange = 0x61;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Pacified = 0x62;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Reagents = 0x64;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Silenced = 0x68;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t SpellInProgress = 0x69;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Stunned = 0x6C;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t TargetAuraState = 0x6F;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t TooClose = 0x80;
 // NOLINTNEXTLINE(readability-identifier-naming) the namespace's style, T-0212
 inline constexpr std::uint8_t TotemCategory = 0x82;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Totems = 0x83;
 } // namespace cast_result
 
@@ -234,9 +278,13 @@ struct ActionButtons {
     std::uint8_t state = 0;
     std::array<std::uint32_t, kActionButtons> slots{};
 };
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace action_type {
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Spell = 0x00;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Macro = 0x40;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Item = 0x80;
 } // namespace action_type
 [[nodiscard]] constexpr std::uint32_t actionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }
@@ -292,10 +340,15 @@ struct PeriodicLog {
 
 // SMSG_AURA_UPDATE / SMSG_AURA_UPDATE_ALL: a unit's aura slots (orig: FUN_007300A0, entries read by
 // FUN_00716510). A spell id of 0 empties the slot; _ALL replaces every slot the unit had.
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace aura_flag {
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t NotCaster = 0x08; // no caster guid follows: the unit cast it on itself
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Positive = 0x10;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Duration = 0x20; // u32 full duration, u32 remaining follow
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Negative = 0x80;
 } // namespace aura_flag
 struct AuraSlot {

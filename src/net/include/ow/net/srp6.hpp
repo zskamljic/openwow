@@ -18,16 +18,21 @@ using SrpKey = std::array<std::uint8_t, 32>;     // A, B, N, s
 using SessionKey = std::array<std::uint8_t, 40>; // K
 
 struct SrpChallenge {
+    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     SrpKey B{};
     std::uint8_t g = 7;
+    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     SrpKey N{};
     SrpKey salt{};
 };
 
 struct SrpProof {
+    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     SrpKey A{};
+    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     Sha1Digest M1{};
     Sha1Digest expectedM2{};
+    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     SessionKey K{};
 };
 

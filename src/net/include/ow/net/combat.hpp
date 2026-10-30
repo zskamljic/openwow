@@ -58,23 +58,41 @@ enum class SwingError {
 // The hit flags of SMSG_ATTACKERSTATEUPDATE (its first field). Named after what the client's
 // combat text does with them (FUN_007512B0) and the server's comments; "sub damage" is the
 // per-school split that follows the count.
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace hit_flag {
-inline constexpr std::uint32_t Debug = 0x00000001;         // the debug tail follows
-inline constexpr std::uint32_t Offhand = 0x00000004;       // the off-hand swing
-inline constexpr std::uint32_t Miss = 0x00000010;          // dodged, parried, blocked or missed
-inline constexpr std::uint32_t FullAbsorb = 0x00000020;    // the absorb list follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Debug = 0x00000001; // the debug tail follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Offhand = 0x00000004; // the off-hand swing
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Miss = 0x00000010; // dodged, parried, blocked or missed
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t FullAbsorb = 0x00000020; // the absorb list follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PartialAbsorb = 0x00000040; // ... and so does this one
-inline constexpr std::uint32_t FullResist = 0x00000080;    // the resist list follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t FullResist = 0x00000080; // the resist list follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PartialResist = 0x00000100; // ... and so does this one
-inline constexpr std::uint32_t CriticalHit = 0x00000200;   // crit
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t CriticalHit = 0x00000200; // crit
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t RolledDodge = 0x00000400;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t RolledParry = 0x00000800;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t RolledBlock = 0x00001000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Block = 0x00002000; // the blocked amount follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t NoAnimation = 0x00040000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Glancing = 0x00010000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Crushing = 0x00020000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t RageGain = 0x00800000; // an extra amount follows
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t FakeDamage = 0x01000000;
 } // namespace hit_flag
 

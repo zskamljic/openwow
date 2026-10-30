@@ -37,49 +37,90 @@ enum class ObjectTypeId : std::uint8_t {
     Corpse = 7,
 };
 
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace update_flag {
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Self = 0x0001;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Transport = 0x0002;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t HasTarget = 0x0004;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Unknown = 0x0008;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t LowGuid = 0x0010;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Living = 0x0020;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t StationaryPosition = 0x0040;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Vehicle = 0x0080;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Position = 0x0100;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t Rotation = 0x0200;
 } // namespace update_flag
 
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace movement_flag {
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Forward = 0x00000001;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Backward = 0x00000002;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t StrafeLeft = 0x00000004;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t StrafeRight = 0x00000008;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t TurnLeft = 0x00000010;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t TurnRight = 0x00000020;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PitchUp = 0x00000040;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PitchDown = 0x00000080;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Walking = 0x00000100;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t OnTransport = 0x00000200;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Root = 0x00000800;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Falling = 0x00001000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t FallingFar = 0x00002000;
 // A key changed in the air: noted, applied on landing (orig: 0x006EB3B0; AC's MOVEMENTFLAG_PENDING_*).
-inline constexpr std::uint32_t PendingStop = 0x00004000;       // forward/backward released
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t PendingStop = 0x00004000; // forward/backward released
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PendingStrafeStop = 0x00008000; // strafe released
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PendingForward = 0x00010000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PendingBackward = 0x00020000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PendingStrafeLeft = 0x00040000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t PendingStrafeRight = 0x00080000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t MoveMask = Forward | Backward | StrafeLeft | StrafeRight;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t TurnMask = TurnLeft | TurnRight;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Swimming = 0x00200000;
-inline constexpr std::uint32_t Ascending = 0x00400000;  // Space while swimming
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint32_t Ascending = 0x00400000; // Space while swimming
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Descending = 0x00800000; // the crouch key while swimming
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Flying = 0x02000000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t SplineElevation = 0x04000000;
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t SplineEnabled = 0x08000000;
-inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;  // flags2
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020; // flags2
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
 } // namespace movement_flag
 

@@ -14,6 +14,7 @@
 namespace ow::net {
 
 // The eight types (the index into the client's table at 0x00AD94E0, 0x40 bytes each).
+// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 namespace account_data {
 inline constexpr std::uint32_t kGlobalConfig = 0, kCharacterConfig = 1, kGlobalBindings = 2, kCharacterBindings = 3,
                                kGlobalMacros = 4, kCharacterMacros = 5, kCharacterLayout = 6, kCharacterChat = 7;
