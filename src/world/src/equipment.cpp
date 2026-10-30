@@ -132,9 +132,12 @@ void applyHelmGeosets(GeosetSelection& g, const std::array<std::uint32_t, 7>& ma
     const auto hides = [&](std::size_t i) { return race < 32 && (masks[i] & (1u << race)) != 0; };
     if (hides(0)) g.hair = 1; // the bald scalp cap
     using enum GeosetGroup;
-    constexpr std::array groups{FacialHair1, FacialHair2, FacialHair3, Ears, FacialExtra1, FacialExtra2};
-    for (std::size_t i = 0; i < groups.size(); ++i)
-        if (hides(i + 1)) g[groups[i]] = 1;
+    constexpr std::array kGroups{FacialHair1, FacialHair2, FacialHair3, Ears, FacialExtra1, FacialExtra2};
+    for (std::size_t i = 0; i < kGroups.size(); ++i) {
+        if (hides(i + 1)) {
+            g[kGroups[i]] = 1;
+        }
+    }
 }
 
 std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender) {

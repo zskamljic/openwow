@@ -10,6 +10,7 @@
 #include "ow/world/model_prep.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 
 namespace ow::world {
@@ -82,9 +83,9 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
     if (!fallback) return std::unexpected(std::format("fallback image: {}", fallback.error()));
     auto fallbackOwned = std::make_unique<gx::Image>(std::move(*fallback));
     gx::Uploader uploader(device);
-    static constexpr std::uint8_t magenta[4] = {255, 0, 255, 255};
+    static constexpr std::array<std::uint8_t, 4> kMagenta{255, 0, 255, 255};
     const gx::Uploader::Region region{0, 0, 0, 4};
-    uploader.upload(*fallbackOwned, magenta, std::span(&region, 1));
+    uploader.upload(*fallbackOwned, std::span(kMagenta), std::span(&region, 1));
     if (!uploader.ok()) return std::unexpected(std::format("fallback upload: {}", uploader.error()));
     uploader.flush();
     cache->m_nextSlot = 1;

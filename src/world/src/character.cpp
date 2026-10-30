@@ -199,10 +199,11 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
             rec.getUInt32(CharacterFacialHairStyles::kSexId) == a.gender &&
             rec.getUInt32(CharacterFacialHairStyles::kVariationId) == a.facialHair) {
             using enum GeosetGroup;
-            constexpr std::array groups{FacialHair1, FacialHair3, FacialHair2, FacialExtra1, FacialExtra2};
-            for (std::size_t i = 0; i < groups.size(); ++i)
-                geosets[groups[i]] =
+            constexpr std::array kGroups{FacialHair1, FacialHair3, FacialHair2, FacialExtra1, FacialExtra2};
+            for (std::size_t i = 0; i < kGroups.size(); ++i) {
+                geosets[kGroups[i]] =
                     static_cast<std::uint16_t>(rec.getUInt32(CharacterFacialHairStyles::kGeoset0 + i * 4));
+            }
             break;
         }
     }
@@ -281,12 +282,16 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
     }
     look.model = formats::m2Path(modelData->getString(CreatureModelData::kModelName));
     const auto dir = directoryOf(look.model);
-    constexpr std::array<std::size_t, 3> variations{CreatureDisplayInfo::kTextureVariation0,
-                                                    CreatureDisplayInfo::kTextureVariation1,
-                                                    CreatureDisplayInfo::kTextureVariation2};
-    for (std::size_t i = 0; i < 3; ++i)
-        if (const auto name = info->getString(variations[i]); !name.empty())
+    constexpr std::array<std::size_t, 3> kVariations{
+        CreatureDisplayInfo::kTextureVariation0,
+        CreatureDisplayInfo::kTextureVariation1,
+        CreatureDisplayInfo::kTextureVariation2,
+    };
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (const auto name = info->getString(kVariations[i]); !name.empty()) {
             look.monster[i] = std::format("{}{}.blp", dir, name);
+        }
+    }
     look.scale = info->getFloat(CreatureDisplayInfo::kCreatureModelScale);
     if (!(look.scale > 0.0f)) look.scale = 1.0f;
     look.collision = collisionShape(*modelData, look.scale);
