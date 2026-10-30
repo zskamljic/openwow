@@ -25,7 +25,7 @@ std::pair<std::uint16_t, std::uint16_t> UnitAnimator::swingAnimations() const {
 }
 
 bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate,
-                                const std::function<KeyStatus(std::size_t dataSequence)>& checkKey) {
+                                std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey) {
     if (m_model == nullptr) {
         return false;
     }
@@ -44,8 +44,8 @@ bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate
         return false;
     }
 
-    if (checkKey != nullptr) {
-        const auto status = checkKey(m_model->dataSequence(*index));
+    if (checkKey) {
+        const auto status = (*checkKey)(m_model->dataSequence(*index));
         if (status == KeyStatus::Pending) {
             m_pending = Pending{
                 .animation = animationId,

@@ -11,6 +11,7 @@
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <map>
@@ -18,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 
 namespace ow::ui {
@@ -41,6 +43,27 @@ public:
     void draw(const DrawList& list, const Screen& screen, float pixelsPerUnit);
 
 private:
+    // A font string laid out, kept until what it was laid out from changes: text is laid out again only
+    // when its text, font or wrap width does, so a steady frame allocates nothing.
+    struct LaidText {
+        std::string text;
+        std::string file;
+        float height = 0.0f;
+        float spacing = 0.0f;
+        float shadowX = 0.0f;
+        FontOutline outline = FontOutline::None;
+        float pixelsPerUnit = 0.0f;
+        float wrapWidth = 0.0f;
+        TextLayout layout;
+        const Font* glyphs = nullptr;  // null: nothing to draw
+        const Font* outlined = nullptr; // the outline's font, or null
+        std::uint64_t drawn = 0;        // the last draw() that showed it
+
+        [[nodiscard]] bool laidFrom(const Region& region, float perUnit) const;
+    };
+
+    // `region`'s text laid out for this screen, or null when there is nothing to draw.
+    const LaidText* laidOut(const Region& region, float pixelsPerUnit);
     void drawTexture(const DrawItem& item, const Rect& r);
     void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
     void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint);
@@ -52,7 +75,8 @@ private:
     FontMeasure::FileReader m_reader;
     ImageSource m_images;
     std::map<std::tuple<std::string, int, int>, Font> m_rasterised; // by lower-case file, pixel size, outline
-    TextLayout m_layout{};                                          // reused for every font string
+    std::unordered_map<const Region*, LaidText> m_texts;           // the font strings drawn lately
+    std::uint64_t m_drawCount = 0;
 };
 
 } // namespace ow::ui

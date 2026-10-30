@@ -3,11 +3,11 @@
 // A unit's animation clock, apart from the GPU: which sequence plays, its cross-fade from the last one,
 // looping, rate, and a request waiting for its .anim keys. M2Renderer owns one per unit (T-0176).
 
+#include "ow/core/function_ref.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/world/m2_animation.hpp"
 
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <utility>
 
@@ -41,7 +41,7 @@ public:
     // the request is kept in pending until startPending() is called. If checkKey returns Failed, returns false.
     // Returns true if animationId was found in the model; false if fallback was used or neither was found.
     bool setAnimation(std::uint16_t animationId, bool loop = true, float rate = 1.0f,
-                      const std::function<KeyStatus(std::size_t dataSequence)>& checkKey = nullptr);
+                      std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt);
 
     [[nodiscard]] bool hasPending() const { return m_pending.has_value(); }
     [[nodiscard]] const std::optional<Pending>& pending() const { return m_pending; }

@@ -128,9 +128,18 @@ void LiquidGrid::triangles(const glm::dvec3& origin, const glm::vec3& lo, const 
                            std::vector<CollisionTriangle>& out) const {
     const glm::dvec3 low = origin + glm::dvec3(lo);
     const glm::dvec3 high = origin + glm::dvec3(hi);
-    for (const auto& [key, liquids] : m_tiles) {
-        for (const auto& l : liquids) {
-            appendTriangles(l, origin, low, high, out);
+    // Only the tiles under the box: a tile's instances never reach past it (surfaceAt).
+    const auto a = formats::TileCoord::at(static_cast<float>(low.x), static_cast<float>(low.y));
+    const auto b = formats::TileCoord::at(static_cast<float>(high.x), static_cast<float>(high.y));
+    for (int ty = std::min(a.ty, b.ty); ty <= std::max(a.ty, b.ty); ++ty) {
+        for (int tx = std::min(a.tx, b.tx); tx <= std::max(a.tx, b.tx); ++tx) {
+            const auto it = m_tiles.find(tileKey(tx, ty));
+            if (it == m_tiles.end()) {
+                continue;
+            }
+            for (const auto& l : it->second) {
+                appendTriangles(l, origin, low, high, out);
+            }
         }
     }
 }

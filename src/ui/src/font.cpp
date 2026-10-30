@@ -185,9 +185,8 @@ struct FontMeasure::Face {
 FontMeasure::FontMeasure(FileReader reader) : m_reader(std::move(reader)) {}
 FontMeasure::~FontMeasure() = default;
 
-FontMeasure::Face* FontMeasure::face(const std::string& file) {
-    const std::string key = core::toLowerAscii(file);
-    if (const auto it = m_faces.find(key); it != m_faces.end()) {
+FontMeasure::Face* FontMeasure::face(std::string_view file) {
+    if (const auto it = m_faces.find(file); it != m_faces.end()) {
         return it->second.get();
     }
     std::unique_ptr<Face> loaded;
@@ -207,7 +206,7 @@ FontMeasure::Face* FontMeasure::face(const std::string& file) {
     if (!loaded) {
         log::warn("ui: cannot read the font {}", file);
     }
-    return m_faces.emplace(key, std::move(loaded)).first->second.get();
+    return m_faces.emplace(std::string(file), std::move(loaded)).first->second.get();
 }
 
 // One line's width in pixels (orig: FUN_006C1430 over FUN_006C3D40 and FUN_006C09A0): the pen starts
@@ -260,7 +259,7 @@ void appendWord(std::vector<char32_t>& line, std::span<const TextPiece> word) {
 // pixels at 1200 lines, 2 is 4). The widest line is the width.
 std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec, std::string_view text,
                                                             float pixelsPerUnit, float wrapWidth) {
-    TextLayout laid;
+    TextLayout& laid = m_measured;
     if (!layout(spec, text, pixelsPerUnit, wrapWidth, laid)) {
         return std::nullopt;
     }
@@ -287,14 +286,15 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
     }
     out.px = px;
     out.lineStep = px + static_cast<int>(std::ceil(spec.spacing * pixelsPerUnit));
-    std::vector<TextPiece> pieces;
+    std::vector<TextPiece>& pieces = m_pieces;
     splitText(text, pieces);
     if (pieces.empty()) {
         return true;
     }
     const int limit = wrapWidth > 0.0f ? static_cast<int>(wrapWidth * pixelsPerUnit) : 0;
-    std::vector<char32_t> line;
-    std::vector<char32_t> candidate;
+    std::vector<char32_t>& line = m_line;
+    std::vector<char32_t>& candidate = m_candidate;
+    line.clear();
     const auto finish = [&] {
         TextLayout::Line done{.first = out.glyphs.size()};
         done.width = lineWidth(*f, spec, px, pixelsPerUnit, line, &out.glyphs);

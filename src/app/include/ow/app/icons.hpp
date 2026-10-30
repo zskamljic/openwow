@@ -4,6 +4,7 @@
 // extension) loaded the first time it is asked for and kept in the 2D layer as an image. A path
 // that cannot be loaded is remembered as 0, so it is tried once and the caller draws its fallback.
 
+#include "ow/core/strings.hpp"
 #include "ow/ui/draw2d.hpp"
 
 #include <string>
@@ -33,7 +34,8 @@ private:
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
     ui::Draw2d& m_draw;
-    std::unordered_map<std::string, ui::ImageId> m_ids; // key: lower-case path with ".blp"
+    // By path without ".blp", any case, so that a lookup builds no key.
+    std::unordered_map<std::string, ui::ImageId, core::CaseInsensitiveHash, core::CaseInsensitiveEqual> m_ids;
 };
 
 } // namespace ow::app

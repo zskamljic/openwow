@@ -102,6 +102,7 @@ const Font* GlueRenderer::font(const FontSpec& spec, int px, int outline) const 
 }
 
 void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixelsPerUnit) {
+    ++m_drawCount;
     for (const DrawItem& item : list.items()) {
         // UI units, y up from the bottom -> pixels, y down from the top.
         const Rect r{
@@ -116,6 +117,43 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
             drawTexture(item, r);
         }
     }
+    // Forget the font strings no longer shown (hidden, or gone and their address maybe reused), now and
+    // then rather than every frame.
+    if (m_texts.size() > (2 * list.items().size()) + 64) {
+        std::erase_if(m_texts, [&](const auto& entry) { return entry.second.drawn != m_drawCount; });
+    }
+}
+
+bool GlueRenderer::LaidText::laidFrom(const Region& region, float perUnit) const {
+    const FontSpec& spec = region.font;
+    return text == region.text && file == spec.file && height == spec.height && spacing == spec.spacing &&
+           shadowX == spec.shadowX && outline == spec.outline && pixelsPerUnit == perUnit &&
+           wrapWidth == region.layout.width;
+}
+
+const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float pixelsPerUnit) {
+    LaidText& laid = m_texts[&region];
+    laid.drawn = m_drawCount;
+    if (!laid.laidFrom(region, pixelsPerUnit)) {
+        const FontSpec& spec = region.font;
+        laid.text = region.text;
+        laid.file = spec.file;
+        laid.height = spec.height;
+        laid.spacing = spec.spacing;
+        laid.shadowX = spec.shadowX;
+        laid.outline = spec.outline;
+        laid.pixelsPerUnit = pixelsPerUnit;
+        laid.wrapWidth = region.layout.width;
+        laid.glyphs = nullptr;
+        laid.outlined = nullptr;
+        if (m_fonts->layout(spec, region.text, pixelsPerUnit, region.layout.width, laid.layout) &&
+            !laid.layout.lines.empty()) {
+            laid.glyphs = font(spec, laid.layout.px, 0);
+            const int outlinePx = outlinePixels(spec.outline);
+            laid.outlined = outlinePx > 0 ? font(spec, laid.layout.px, outlinePx) : nullptr;
+        }
+    }
+    return laid.glyphs != nullptr ? &laid : nullptr;
 }
 
 void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
@@ -148,17 +186,14 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
 void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit) {
     const Region& region = *item.region;
     const FontSpec& spec = region.font;
-    if (region.text.empty() || !m_fonts->layout(spec, region.text, pixelsPerUnit, region.layout.width, m_layout) ||
-        m_layout.lines.empty()) {
+    const LaidText* laid = region.text.empty() ? nullptr : laidOut(region, pixelsPerUnit);
+    if (laid == nullptr) {
         return;
     }
-    const Font* glyphs = font(spec, m_layout.px, 0);
-    if (glyphs == nullptr) {
-        return;
-    }
-    const int outlinePx = outlinePixels(spec.outline);
-    const Font* outline = outlinePx > 0 ? font(spec, m_layout.px, outlinePx) : nullptr;
-    const float top = std::floor(blockTop(spec, r, m_layout.height));
+    const TextLayout& layout = laid->layout;
+    const Font& glyphs = *laid->glyphs;
+    const Font* outline = laid->outlined;
+    const float top = std::floor(blockTop(spec, r, layout.height));
     const glm::vec4 color(glm::vec3(spec.color), spec.color.a * item.alpha);
     const glm::vec4 shadow(glm::vec3(spec.shadowColor), spec.shadowColor.a * item.alpha);
     const glm::vec2 shadowOffset(spec.shadowX * pixelsPerUnit, -spec.shadowY * pixelsPerUnit);
@@ -168,20 +203,20 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     const int shadowPen = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * pixelsPerUnit)) : 0;
     // Measured on the original's login screen at 16 and 19 pixels: the baseline sits 0.85 of the pixel
     // height below the line's top (14 and 16 pixels), not at the face's ascender (16 and 19).
-    const float ascent = std::round(0.85f * static_cast<float>(m_layout.px));
-    const std::span all(m_layout.glyphs);
-    for (std::size_t i = 0; i < m_layout.lines.size(); ++i) {
-        const TextLayout::Line& line = m_layout.lines[i];
+    const float ascent = std::round(0.85f * static_cast<float>(layout.px));
+    const std::span all(layout.glyphs);
+    for (std::size_t i = 0; i < layout.lines.size(); ++i) {
+        const TextLayout::Line& line = layout.lines[i];
         const glm::vec2 pen{std::floor(lineLeft(spec, r, line.width)) - static_cast<float>(shadowPen),
-                            top + static_cast<float>(i * m_layout.lineStep) + ascent};
+                            top + static_cast<float>(i * layout.lineStep) + ascent};
         const auto placed = all.subspan(line.first, line.count);
         if (hasShadow) {
-            drawGlyphs(*glyphs, placed, pen + shadowOffset, shadow);
+            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow);
         }
         if (outline != nullptr) {
             drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a));
         }
-        drawGlyphs(*glyphs, placed, pen, color);
+        drawGlyphs(glyphs, placed, pen, color);
     }
 }
 

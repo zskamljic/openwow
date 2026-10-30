@@ -4,6 +4,8 @@
 // the text measurement of its font engine, which a FontString's size comes from (GxuFont; orig:
 // FUN_006C1430, FUN_006C8CC0; docs/re/ui.md "Fonts").
 
+#include "ow/core/strings.hpp"
+
 #include <glm/vec4.hpp>
 
 #include <cstddef>
@@ -60,6 +62,13 @@ struct TextLayout {
     std::vector<Line> lines;
 };
 
+// The client's escape codes in display text (orig: FUN_006BD5A0): what a measurement sees of it.
+struct TextPiece {
+    enum class Kind : std::uint8_t { Glyph, Newline };
+    Kind kind;
+    char32_t codepoint; // a Glyph's
+};
+
 // Measures text the way the client's font engine does: in whole pixels of a font rasterised at the
 // height in pixels, then back in UI units. Faces are read once through `reader` and kept.
 class FontMeasure {
@@ -84,20 +93,21 @@ public:
 
 private:
     struct Face;
-    Face* face(const std::string& file);
+    Face* face(std::string_view file);
     static int lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line,
                          std::vector<TextLayout::Glyph>* placed = nullptr);
 
     FileReader m_reader;
-    std::unordered_map<std::string, std::unique_ptr<Face>> m_faces; // by file, null: unreadable
+    // By file (any case), null: unreadable.
+    std::unordered_map<std::string, std::unique_ptr<Face>, core::CaseInsensitiveHash, core::CaseInsensitiveEqual>
+        m_faces;
+    // layout()'s scratch, kept so that laying a text out again allocates nothing.
+    std::vector<TextPiece> m_pieces;
+    std::vector<char32_t> m_line;
+    std::vector<char32_t> m_candidate;
+    TextLayout m_measured; // measure()'s
 };
 
-// The client's escape codes in display text (orig: FUN_006BD5A0): what a measurement sees of it.
-struct TextPiece {
-    enum class Kind : std::uint8_t { Glyph, Newline };
-    Kind kind;
-    char32_t codepoint; // a Glyph's
-};
 // Splits `text` into glyphs and line breaks, dropping colour (|cAARRGGBB, |r) and link (|H...|h, |h)
 // codes; "||" is a literal bar and "|n" or "\n" a new line. Invalid UTF-8 bytes are skipped.
 void splitText(std::string_view text, std::vector<TextPiece>& out);

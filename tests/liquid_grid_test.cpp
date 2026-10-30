@@ -191,3 +191,26 @@ TEST_CASE("liquid grid: the camera's triangles are two per wet cell, on the surf
     grid.triangles(origin, {100.0f, 100.0f, 0.0f}, {110.0f, 110.0f, 1.0f}, out);
     CHECK(out.empty());
 }
+
+TEST_CASE("liquid grid: a box over a tile border gets the triangles of the tiles on both sides") {
+    LiquidGrid grid;
+    const auto u = ow::formats::kUnitSize;
+    // Tile (32, 32) ends at the world origin going up; tile (31, 31) starts there, its chunk 8 units further.
+    grid.addTile(32, 32, adtWith(flatLiquid(5.0f, 5.0f, 8), 0.0f, 0.0f));
+    grid.addTile(31, 31, adtWith(flatLiquid(5.0f, 5.0f, 8), 8.0f * u, 8.0f * u));
+    // And one far away, which the box does not reach.
+    grid.addTile(20, 20, adtWith(flatLiquid(5.0f, 5.0f, 8), 12.0f * ow::formats::kTileSize, 12.0f * ow::formats::kTileSize));
+    std::vector<CollisionTriangle> out;
+    grid.triangles(glm::dvec3(0.0), {-u, -u, 0.0f}, {u, u, 10.0f}, out);
+    bool below = false;
+    bool above = false;
+    for (const auto& t : out) {
+        for (const auto& v : t.v) {
+            CHECK(std::abs(v.x) <= 2.0f * u);
+            below = below || v.x < 0.0f;
+            above = above || v.x > 0.0f;
+        }
+    }
+    CHECK(below);
+    CHECK(above);
+}

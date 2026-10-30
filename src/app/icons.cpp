@@ -8,9 +8,9 @@ namespace ow::app {
 
 ui::ImageId IconCache::get(std::string_view path) {
     if (path.empty()) return 0;
-    std::string key = core::toLowerAscii(path);
-    if (!key.ends_with(".blp")) key += ".blp";
-    if (const auto it = m_ids.find(key); it != m_ids.end()) return it->second;
+    if (core::iendsWith(path, ".blp")) path.remove_suffix(4);
+    if (const auto it = m_ids.find(path); it != m_ids.end()) return it->second;
+    std::string key = core::toLowerAscii(path) + ".blp";
     ui::ImageId id = 0;
     gx::Uploader uploader(m_device);
     if (auto image = world::loadBlpImage(m_device, m_fs, key, uploader); !image) {
@@ -22,7 +22,7 @@ ui::ImageId IconCache::get(std::string_view path) {
         else
             log::warn("icons: {}: {}", key, added.error());
     }
-    m_ids.emplace(std::move(key), id);
+    m_ids.emplace(std::string(path), id);
     return id;
 }
 

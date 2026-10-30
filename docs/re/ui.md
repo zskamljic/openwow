@@ -477,7 +477,8 @@ quads a frame (`owtool ui load ... --lua show.lua --draw-list`), the audio optio
 **Drawing it**: `openwow --glue` loads GlueXML through `ow::ui::Interface` (also owtool's `ui load`), fires
 FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings ask for (unhinted, Latin-1)
 and draws the DrawList every frame with Draw2d: textures through IconCache, tiled ones through a repeating
-sampler, ADD through an additive pipeline. Not yet: the Model frames' scenes (the login background, T-0242),
+sampler, ADD through an additive pipeline. A font string is laid out again only when its text, font or wrap
+width changes (GlueRenderer keeps the layout per region), so a steady frame allocates nothing (T-0247). Not yet: the Model frames' scenes (the login background, T-0242),
 input (T-0243), SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
 The capture compared (T-0218):
 
