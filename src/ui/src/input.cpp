@@ -17,8 +17,9 @@ namespace ow::ui {
 
 namespace {
 
-constexpr std::array<std::string_view, 5> kMouseButtonNames{"LeftButton", "RightButton", "MiddleButton", "Button4",
-                                                            "Button5"};
+constexpr std::array<std::string_view, 5> kMouseButtonNames{
+    "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5",
+};
 
 bool isButton(const Frame& frame) { return frame.type() == "Button" || frame.type() == "CheckButton"; }
 bool isEditBox(const Frame& frame) { return frame.type() == "EditBox"; }

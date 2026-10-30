@@ -1248,8 +1248,9 @@ int registerForClicks(lua_State* L) {
     Frame& frame = frameSelf(L);
     frame.clickUp = 0;
     frame.clickDown = 0;
-    constexpr std::array<std::string_view, 5> kButtons{"LeftButton", "RightButton", "MiddleButton", "Button4",
-                                                       "Button5"};
+    constexpr std::array<std::string_view, 5> kButtons{
+        "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5",
+    };
     for (int i = 2; i <= lua_gettop(L); ++i) {
         const std::string_view name = luaL_checkstring(L, i);
         const bool up = name.ends_with("Up");
