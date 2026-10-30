@@ -265,6 +265,26 @@ std::vector<AdtLiquid> parseMclq(std::span<const std::uint8_t> data, std::uint32
     return out;
 }
 
+// MCNR: three signed bytes per vertex.
+void readNormals(std::span<const std::uint8_t> data, AdtChunk& chunk) {
+    for (int i = 0; i < kChunkVertices; ++i) {
+        for (int k = 0; k < 3; ++k) {
+            chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
+                core::readAt<std::int8_t>(data, static_cast<std::size_t>(i * 3 + k));
+        }
+    }
+}
+
+// MCCV: four bytes (BGRA) per vertex; the caller checked the size.
+void readVertexColors(std::span<const std::uint8_t> data, AdtChunk& chunk) {
+    auto& colors = chunk.vertexColors.emplace();
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            colors[i][k] = data[i * 4 + k];
+        }
+    }
+}
+
 // The MCLQ of one MCNK through the header's offset and size (MCLQ's own size field is not reliable in old files).
 void appendMclq(std::span<const std::uint8_t> whole, std::uint32_t ofsLiquid, std::uint32_t sizeLiquid,
                 std::uint32_t flags, std::uint32_t chunkIndex, std::uint32_t mapId, std::vector<AdtLiquid>& mclq) {
@@ -310,16 +330,11 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
     for (int i = 0; i < kChunkVertices; ++i)
         chunk.heights[static_cast<std::size_t>(i)] = core::readAt<float>(mcvt->data, static_cast<std::size_t>(i) * 4);
     if (auto mcnr = chunkAt(whole, ofsNormal); mcnr && mcnr->magic == fourcc("MCNR")) {
-        for (int i = 0; i < kChunkVertices; ++i)
-            for (int k = 0; k < 3; ++k)
-                chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
-                    core::readAt<std::int8_t>(mcnr->data, static_cast<std::size_t>(i * 3 + k));
+        readNormals(mcnr->data, chunk);
     }
     if (auto mccv = chunkAt(whole, ofsVertexColor);
         ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4) {
-        auto& colors = chunk.vertexColors.emplace();
-        for (std::size_t i = 0; i < colors.size(); ++i)
-            for (std::size_t k = 0; k < 4; ++k) colors[i][k] = mccv->data[i * 4 + k];
+        readVertexColors(mccv->data, chunk);
     }
     if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
         for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {
