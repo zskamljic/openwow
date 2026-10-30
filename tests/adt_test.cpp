@@ -607,10 +607,10 @@ TEST_CASE("adt: TileCoord::distanceTo and chunkAt agree with the tile's span") {
 // NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("adt: MCLQ liquid in Ahn'Qiraj tile 28_48 (no MH2O)" * doctest::skip(!ow::test::clientDir())) {
-    const auto dir = ow::test::clientDir();
-    REQUIRE(dir.has_value());
+    const auto dir = ow::test::clientDir().value_or(std::filesystem::path{});
+    REQUIRE_FALSE(dir.empty());
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(dir.value()) > 0);
+    REQUIRE(fs.mountClient(dir) > 0);
     auto bytes = fs.read(adtPath("AhnQiraj", 28, 48));
     REQUIRE(bytes.has_value());
     auto adt = parseAdt(*bytes, false);

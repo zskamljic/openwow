@@ -267,10 +267,9 @@ std::vector<AdtLiquid> parseMclq(std::span<const std::uint8_t> data, std::uint32
 
 // MCNR: three signed bytes per vertex.
 void readNormals(std::span<const std::uint8_t> data, AdtChunk& chunk) {
-    for (int i = 0; i < kChunkVertices; ++i) {
-        for (int k = 0; k < 3; ++k) {
-            chunk.normals[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] =
-                core::readAt<std::int8_t>(data, static_cast<std::size_t>(i * 3 + k));
+    for (std::size_t i = 0; i < chunk.normals.size(); ++i) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            chunk.normals[i][k] = core::readAt<std::int8_t>(data, i * 3 + k);
         }
     }
 }
