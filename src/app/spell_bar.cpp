@@ -752,6 +752,7 @@ void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
 
 void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
                           float x, float y) const {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) draw() checks session.pet() at line 644.
     const auto& pet = *session.pet();
     static constexpr std::array<std::string_view, net::kPetActionSlots> kKeys{"1", "2", "3", "4", "5",
                                                                               "6", "7", "8", "9", "0"};

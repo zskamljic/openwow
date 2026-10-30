@@ -690,9 +690,10 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         if (const auto* o = nearestAttackable(session)) attack(session, player, *o);
     }
     if ((m_rightClick || m_attackPressed != 0) && !session.dead()) {
-        const auto press = m_attackPressed != 0
-                               ? m_attackPressed
-                               : unitAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
+        auto press = m_attackPressed;
+        if (press == 0 && m_rightClick) {
+            press = unitAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
+        }
         if (const auto* o = session.objects().find(press)) {
             if (canAttack(*o, session)) {
                 attack(session, player, *o);
@@ -981,30 +982,49 @@ void Hud::drawLifeState(const client::Session& session) {
 // else GlobalStrings' BREATH_LABEL etc. (0x005199A0).
 void Hud::drawMirrorTimers(const client::Session& session) {
     const auto& timers = session.mirrorTimers();
-    for (auto& bar : m_mirrorBars)
-        if (bar.type && !timers[*bar.type]) bar.type.reset(); // MIRROR_TIMER_STOP hides the frame
+    for (auto& bar : m_mirrorBars) {
+        if (bar.type) {
+            const auto type = *bar.type;
+            if (type >= timers.size() || !timers[type]) {
+                bar.type.reset(); // MIRROR_TIMER_STOP hides the frame
+            }
+        }
+    }
     for (std::uint32_t type = 0; type < timers.size(); ++type) {
-        if (!timers[type]) continue;
+        const auto& timer = timers[type];
+        if (!timer) {
+            continue;
+        }
         auto it = std::ranges::find(m_mirrorBars, std::optional{type}, &MirrorBar::type);
         if (it == m_mirrorBars.end())
             it = std::ranges::find(m_mirrorBars, std::optional<std::uint32_t>{}, &MirrorBar::type);
-        if (it->type == type && it->spellId == timers[type]->spellId && !it->label.empty()) continue;
+        if (it->type == type && it->spellId == timer->spellId && !it->label.empty()) {
+            continue;
+        }
         it->type = type;
-        it->spellId = timers[type]->spellId;
+        it->spellId = timer->spellId;
         const auto* spell = it->spellId ? m_spellBar->book().find(it->spellId) : nullptr;
         it->label = spell ? spell->name : m_spellBar->book().text(mirrorTimerLabelKey(type));
     }
     const auto now = session.now();
     float y = kMirrorTop;
     for (const auto& bar : m_mirrorBars) {
-        if (bar.type) {
-            const ui::Rect back{(m_width - kMirrorBarW) * 0.5f, y + 2.0f, kMirrorBarW, kMirrorBarH};
-            m_draw->rect(back, kMirrorBack);
-            const float fill = mirrorTimerFill(*timers[*bar.type], now);
-            m_draw->rect({back.x, back.y, back.w * fill, back.h}, mirrorTimerColor(*bar.type));
-            m_draw->border(back, 1.0f, kBorder);
-            shadowed(m_body, back.x + (back.w - m_body.width(bar.label)) * 0.5f,
-                     back.y + (back.h - m_body.lineHeight()) * 0.5f, bar.label, kText);
+        if (bar.type && *bar.type < timers.size()) {
+            const auto& timer = timers[*bar.type];
+            if (timer) {
+                const ui::Rect back{
+                    .x = (m_width - kMirrorBarW) * 0.5f,
+                    .y = y + 2.0f,
+                    .w = kMirrorBarW,
+                    .h = kMirrorBarH,
+                };
+                m_draw->rect(back, kMirrorBack);
+                const float fill = mirrorTimerFill(*timer, now);
+                m_draw->rect({.x = back.x, .y = back.y, .w = back.w * fill, .h = back.h}, mirrorTimerColor(*bar.type));
+                m_draw->border(back, 1.0f, kBorder);
+                shadowed(m_body, back.x + (back.w - m_body.width(bar.label)) * 0.5f,
+                         back.y + (back.h - m_body.lineHeight()) * 0.5f, bar.label, kText);
+            }
         }
         y += kMirrorFrameH; // the frames are anchored one under the other, shown or not
     }

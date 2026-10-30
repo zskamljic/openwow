@@ -306,7 +306,7 @@ TEST_CASE("cvar: load of a missing file is an error") {
 // The reference install's own WTF files are the authority on the syntax. These run only when
 // OPENWOW_CLIENT_DIR is set; they never write there.
 TEST_CASE("cvar: parses the client's own WTF files" * doctest::skip(!ow::test::clientDir())) {
-    const auto client = *ow::test::clientDir();
+    const auto client = ow::test::requireValue(ow::test::clientDir());
     const auto config = client / "WTF" / "Config.wtf";
     REQUIRE(std::filesystem::exists(config));
 
@@ -332,7 +332,7 @@ TEST_CASE("cvar: parses the client's own WTF files" * doctest::skip(!ow::test::c
 
 TEST_CASE("cvar: the client's files round trip through our writer byte for byte" *
           doctest::skip(!ow::test::clientDir())) {
-    const auto client = *ow::test::clientDir();
+    const auto client = ow::test::requireValue(ow::test::clientDir());
 
     // Load the real Config.wtf into a registry that has no idea what is in it, then write it
     // back out. The bytes must be identical: same names, same order, same quoting, same LF.

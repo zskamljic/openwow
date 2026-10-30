@@ -186,7 +186,9 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     CHECK(t->guid == 0x3EA);
     CHECK(t->counter == 1);
     REQUIRE(t->movement.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 188.
     CHECK(t->movement->position.x == doctest::Approx(-9370.0f));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 188.
     CHECK(t->movement->position.z == doctest::Approx(58.0f));
 
     // ...and the client's answer (338.300 s): guid, counter, time.
@@ -199,6 +201,7 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     auto s = parseForcedMove(opcode::SMSG_FORCE_RUN_SPEED_CHANGE, std::move(w).data());
     REQUIRE(s.has_value());
     CHECK(s->counter == 5);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 202.
     CHECK(s->speed.value() == doctest::Approx(14.0f));
 }
 
@@ -218,10 +221,13 @@ TEST_CASE("move: the builders round trip through the parsers") {
     CHECK(parsed->guid == 0xABCDEF);
     CHECK(parsed->movement.position.x == doctest::Approx(7.25f));
     CHECK(parsed->movement.time == 0xDEADBEEF);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 220.
     CHECK(parsed->movement.pitch.value() == doctest::Approx(0.5f));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 220.
     CHECK(parsed->movement.splineElevation.value() == doctest::Approx(1.5f));
     CHECK(parsed->movement.flags == m.flags);
     REQUIRE(parsed->movement.jump.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 229.
     CHECK(parsed->movement.jump->xySpeed == doctest::Approx(2.0f));
 
     // A heartbeat from the original client while falling (captures/2026-10-11-185601.owpk,
@@ -235,8 +241,11 @@ TEST_CASE("move: the builders round trip through the parsers") {
     CHECK(hb->movement.flags == (movement_flag::Falling | movement_flag::FallingFar));
     CHECK(hb->movement.fallTime == 500);
     REQUIRE(hb->movement.jump.has_value());
-    CHECK(hb->movement.jump->cosAngle == doctest::Approx(-1.0f)); // facing pi: cos first, then sin
-    CHECK(hb->movement.jump->sinAngle == doctest::Approx(0.0f).epsilon(1e-5));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 243.
+    CHECK(hb->movement.jump->cosAngle == doctest::Approx(-1.0f));
+    CHECK(
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 243.
+        hb->movement.jump->sinAngle == doctest::Approx(0.0f).epsilon(1e-5));
     CHECK(buildMovePacket(hb->guid, hb->movement) == heartbeat);
 }
 
@@ -254,10 +263,15 @@ TEST_CASE("move: a builder with a transport survives the round trip") {
     auto parsed = parseMove(buildMovePacket(0x77, m));
     REQUIRE(parsed.has_value());
     REQUIRE(parsed->movement.transport.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 265.
     CHECK(parsed->movement.transport->guid == 0x99);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 265.
     CHECK(parsed->movement.transport->offset.z == doctest::Approx(0.125f));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 265.
     CHECK(parsed->movement.transport->time == 555);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 265.
     CHECK(parsed->movement.transport->seat == 2);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 265.
     CHECK_FALSE(parsed->movement.transport->time2.has_value());
 }
 
@@ -333,9 +347,13 @@ TEST_CASE("move: a living update block with a spline keeps the spline") {
     CHECK(parsed->at(0).type == UpdateType::Movement);
     CHECK(parsed->at(0).guid == 0x1234);
     REQUIRE(parsed->at(0).movement.has_value());
-    REQUIRE(parsed->at(0).movement->movement.has_value());
+    REQUIRE(
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 349.
+        parsed->at(0).movement->movement.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 349.
     CHECK((parsed->at(0).movement->movement->flags & movement_flag::SplineEnabled) != 0);
-    const auto& s = *parsed->at(0).movement->spline;
+    const auto& s =
+        *parsed->at(0).movement->spline; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 349.
     CHECK(s.flags == 0x00008000);
     CHECK(s.timePassed == 300);
     CHECK(s.duration == 1200);
@@ -350,9 +368,10 @@ TEST_CASE("move: a living update block with a spline keeps the spline") {
     CHECK(s.points[2].z == doctest::Approx(18.0f));
     CHECK(s.mode == 3);
     CHECK(s.finalPoint.has_value());
-    CHECK(s.finalPoint->x == doctest::Approx(4.0f));
-    CHECK(s.finalPoint->y == doctest::Approx(5.0f));
-    CHECK(s.finalPoint->z == doctest::Approx(6.0f));
+    const auto finalPoint = ow::test::requireValue(s.finalPoint);
+    CHECK(finalPoint.x == doctest::Approx(4.0f));
+    CHECK(finalPoint.y == doctest::Approx(5.0f));
+    CHECK(finalPoint.z == doctest::Approx(6.0f));
     CHECK(s.finalDestination.x == doctest::Approx(19.0f));
     CHECK(s.finalDestination.y == doctest::Approx(20.0f));
     CHECK(s.finalDestination.z == doctest::Approx(21.0f));
@@ -376,19 +395,20 @@ TEST_CASE("move: the spline flag decides which facing it carries") {
         writeSplineBlock(w, c.flags);
         const auto parsed = parseUpdateObject(std::move(w).data());
         REQUIRE(parsed.has_value());
-        const auto& s = *parsed->at(0).movement->spline;
+        const auto& s =
+            *parsed->at(0).movement->spline; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 397.
         CHECK(s.flags == c.flags);
         if (c.flags & 0x00020000) {
             REQUIRE(s.finalAngle.has_value());
-            CHECK(s.finalAngle.value() == doctest::Approx(c.angle));
+            CHECK(ow::test::requireValue(s.finalAngle) == doctest::Approx(c.angle));
         }
         if (c.flags & 0x00010000) {
             REQUIRE(s.finalTarget.has_value());
-            CHECK(s.finalTarget.value() == c.target);
+            CHECK(ow::test::requireValue(s.finalTarget) == c.target);
         }
         if (c.flags & 0x00008000) {
             REQUIRE(s.finalPoint.has_value());
-            CHECK(s.finalPoint->x == doctest::Approx(c.point.x));
+            CHECK(ow::test::requireValue(s.finalPoint).x == doctest::Approx(c.point.x));
         }
     }
 }

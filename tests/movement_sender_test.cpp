@@ -1,3 +1,5 @@
+#include "test_env.hpp"
+
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/movement.hpp"
 
@@ -105,9 +107,13 @@ TEST_CASE("movement sender: a running jump and the landing") {
     CHECK(p[0].movement.flags == (mf::Forward | mf::Falling));
     CHECK(p[0].movement.fallTime == 0);
     REQUIRE(p[0].movement.jump.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->zSpeed == doctest::Approx(-7.955547f));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->cosAngle == doctest::Approx(std::cos(1.0f)));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->sinAngle == doctest::Approx(std::sin(1.0f)));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->xySpeed == doctest::Approx(7.0f));
     // The packet survives the wire format (fall time and jump block are present).
     CHECK(net::parseMove(net::buildMovePacket(0x10, p[0].movement)).has_value());
@@ -182,7 +188,7 @@ TEST_CASE("movement sender: walking off a ledge sends nothing until the heartbea
     REQUIRE(p.size() == 1);
     CHECK(p[0].opcode == op::MSG_MOVE_HEARTBEAT);
     CHECK(p[0].movement.flags == (mf::Backward | mf::Falling));
-    CHECK(p[0].movement.jump->zSpeed == 0.0f);
+    CHECK(ow::test::requireValue(p[0].movement.jump).zSpeed == 0.0f);
     s.airborne = false;
     CHECK(h.step(s, 600)[0].opcode == op::MSG_MOVE_FALL_LAND);
 }
@@ -341,7 +347,7 @@ TEST_CASE("movement sender: a standing jump's first key starts the motion at onc
     REQUIRE(p.size() == 1);
     CHECK(p[0].opcode == op::MSG_MOVE_START_FORWARD);
     CHECK(p[0].movement.flags == (mf::Forward | mf::Falling));
-    CHECK(p[0].movement.jump->xySpeed == doctest::Approx(2.5f));
+    CHECK(ow::test::requireValue(p[0].movement.jump).xySpeed == doctest::Approx(2.5f));
 }
 
 TEST_CASE("movement sender: a long fall carries FallingFar") {

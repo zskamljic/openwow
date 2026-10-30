@@ -17,7 +17,7 @@
 TEST_CASE("glyph atlas: FRIZQT__.TTF draws accented letters, and both glue sizes fit" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto ttf = fs.read("Fonts\\FRIZQT__.TTF");
     REQUIRE(ttf);
     ow::ui::GlyphAtlas atlas;

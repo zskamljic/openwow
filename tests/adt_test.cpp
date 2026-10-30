@@ -181,7 +181,7 @@ TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
 
         // Shadow: bit i of byte i/8 is texel i, LSB first, 0 or 255.
         REQUIRE(c.shadow.has_value());
-        const auto& sh = *c.shadow;
+        const auto& sh = *c.shadow; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 183.
         CHECK(sh[0] == 255);
         for (std::size_t t = 1; t < 8; ++t) CHECK(sh[t] == 0);
         CHECK(sh[75] == 255); // texel 72 + 3, from byte 9's bit 3
@@ -228,7 +228,7 @@ TEST_CASE("adt: tile lookup and paths") {
 
 TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto wdtBytes = fs.read(wdtPath("Azeroth"));
     REQUIRE(wdtBytes.has_value());
     auto wdt = parseWdt(*wdtBytes);
@@ -294,7 +294,7 @@ TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::tes
 
 TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto bytes = fs.read(adtPath("Azeroth", 32, 49));
     REQUIRE(bytes.has_value());
     auto adt = parseAdt(*bytes, false);
@@ -339,7 +339,7 @@ TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::ski
 
 TEST_CASE("adt: every Azeroth tile parses" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto wdt = parseWdt(*fs.read(wdtPath("Azeroth")));
     REQUIRE(wdt.has_value());
     int tiles = 0;
@@ -357,7 +357,7 @@ TEST_CASE("adt: every Azeroth tile parses" * doctest::skip(!ow::test::clientDir(
 
 TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
     const auto it =
@@ -385,7 +385,7 @@ TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test:
 
 TEST_CASE("m2: Elwynn doodads from tile 32_48 parse with their skins" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
     CHECK(adt->doodads.size() == 785);
@@ -435,7 +435,7 @@ TEST_CASE("wmo: liquid type resolution") {
 
 TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto load = [&](const std::string& path, std::uint32_t index) {
         auto root = parseWmoRoot(*fs.read(path));
         REQUIRE(root.has_value());
@@ -448,7 +448,7 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
     };
 
     const auto [swFlags, canal] = load("World\\wmo\\Azeroth\\Buildings\\Stormwind\\Stormwind.wmo", 281);
-    const auto& l = *canal.liquid;
+    const auto& l = *canal.liquid; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE SKIP line 436.
     CHECK(canal.groupLiquid == 5);
     CHECK(wmoLiquidType(swFlags, canal) == 13);
     CHECK(l.xTiles == 52);
@@ -480,7 +480,7 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
 
 TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const std::string path = "World\\wmo\\KhazModan\\Cities\\Ironforge\\ironforge.wmo";
     auto root = parseWmoRoot(*fs.read(path));
     REQUIRE(root.has_value());
@@ -504,7 +504,8 @@ TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!o
         const auto slow = brute.floorBelow(p);
         REQUIRE(fast.has_value() == slow.has_value());
         if (fast) {
-            CHECK(*fast == doctest::Approx(*slow));
+            CHECK(*fast ==
+                  doctest::Approx(*slow)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 505.
             ++hits;
         }
     }
@@ -512,7 +513,7 @@ TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!o
     // The camera point used for the indoor check (docs/formats/wmo.md#indoor-culling).
     const auto floor = group->floorBelow({-191.6f, 4.3f, 11.3f});
     REQUIRE(floor.has_value());
-    CHECK(*floor < 11.3f);
+    CHECK(*floor < 11.3f); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 515.
 }
 
 TEST_CASE("adt: TileCoord::at keeps WoW's tx-from-y transposition") {

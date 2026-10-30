@@ -21,13 +21,17 @@ using namespace ow::world;
 TEST_CASE("collision: a sweep stops short of a wall and reports its normal") {
     const auto wall = CollisionTriangle::make({2, -5, -5}, {2, 5, -5}, {2, 0, 5});
     REQUIRE(wall.has_value());
-    const auto facing = *CollisionTriangle::make({2, -5, -5}, {2, 0, 5}, {2, 5, -5}); // normal -x, towards us
+    const auto facing =
+        ow::test::requireValue(CollisionTriangle::make({2, -5, -5}, {2, 0, 5}, {2, 5, -5})); // normal -x, towards us
     const auto shape = ConvexShape::unit({});
     const auto hit = sweep(shape, {0, 0, 0}, {1, 0, 0}, 5.0f, std::span(&facing, 1));
     REQUIRE(hit.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 28.
     CHECK(hit->distance == doctest::Approx(2.0f - UnitShape{}.radius).epsilon(0.01));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 28.
     CHECK(hit->normal.x == doctest::Approx(-1.0f));
     // One-sided: the back of the wall lets the shape through, and so does a short move.
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 23.
     CHECK_FALSE(sweep(shape, {0, 0, 0}, {1, 0, 0}, 5.0f, std::span(&*wall, 1)).has_value());
     CHECK_FALSE(sweep(shape, {0, 0, 0}, {1, 0, 0}, 1.0f, std::span(&facing, 1)).has_value());
 }
@@ -112,7 +116,7 @@ glm::vec3 vec(const std::array<float, 3>& a) { return {a[0], a[1], a[2]}; }
 TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * doctest::skip(!ow::test::clientDir())) {
     using namespace ow::formats;
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
 

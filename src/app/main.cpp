@@ -76,6 +76,7 @@ std::expected<void, std::string> applyLogin(ow::app::Options& o, const ow::clien
 // Logs in and applies it. Done before the window opens, so a bad password fails without one.
 std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::app::Options& o,
                                                                           const ow::db::Database& db) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) main() checks o.login at line 442 before goOnline at line 443.
     auto session = ow::client::Session::login(*o.login);
     if (!session) return std::unexpected(session.error());
     if (auto applied = applyLogin(o, **session, db); !applied) return std::unexpected(applied.error());

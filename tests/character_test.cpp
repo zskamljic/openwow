@@ -36,7 +36,7 @@ TEST_CASE("character: body regions tile the 512x512 texture without overlap") {
 
 TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     auto lib = CharacterLibrary::load(db);
     REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
@@ -50,9 +50,9 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
     CHECK(look->body[0].texture.find("HumanFemaleSkin00_09") != std::string::npos);
     CHECK(look->hair.find("Hair") != std::string::npos);
     REQUIRE(look->geosets.has_value());
-    CHECK(look->geosets->hair == 11);     // CharHairGeosets (1, 1, 9)
-    CHECK(look->geosets->values[3] == 4); // CharacterFacialHairStyles (1, 1, 3): groups 1/3/2 = 0/4/0
-    CHECK(look->geosets->values[1] == 0);
+    CHECK(look->geosets->hair == 11);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 52.
+    CHECK(look->geosets->values[3] == 4); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 52.
+    CHECK(look->geosets->values[1] == 0); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 52.
     for (const auto& layer : look->body) CHECK_MESSAGE(fs.read(layer.texture).has_value(), layer.texture);
 
     const auto image = compositeBody(fs, look->body);

@@ -254,7 +254,7 @@ second:SetScript("OnEvent", function() COUNT = COUNT + 10 end)
 // what those logs list. The logs themselves are not in the repository (Blizzard frame names).
 TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto reader = [&](std::string_view path) -> std::optional<std::string> {
         auto data = fs.read(path);
         if (!data) return std::nullopt;

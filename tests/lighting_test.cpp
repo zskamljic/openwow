@@ -48,7 +48,7 @@ TEST_CASE("lighting: world light direction matches the original") {
 
 TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     auto lights = LightSystem::load(db);
     REQUIRE_MESSAGE(lights.has_value(), (lights ? "" : lights.error()));

@@ -35,7 +35,7 @@ inline bool fullSweep() {
 TEST_CASE("formats: parsing real data never reads past a buffer" *
           doctest::skip(!ow::test::clientDir() || !fullSweep())) {
     vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
 
     core::resetReadOverruns();
     std::size_t adts = 0, wmos = 0, groups = 0, m2s = 0;

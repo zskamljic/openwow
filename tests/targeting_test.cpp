@@ -50,7 +50,7 @@ TEST_CASE("targeting: faction template reaction (orig 0x00715440)") {
 
 TEST_CASE("targeting: FactionTemplate.dbc reactions" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const auto factions = Factions::load(db);
     // A human player (template 1) looking at: an orc player (2), a monster (16, faction 14), a kobold
@@ -78,16 +78,16 @@ TEST_CASE("targeting: Tab reach and order (orig 0x00524440, 0x005131D0)") {
         const float a = glm::radians(degrees);
         return glm::vec3(std::cos(a) * distance, std::sin(a) * distance, 0.0f);
     };
-    CHECK(tabCandidate(1, me, north, at(29.0f, 30.0f))->inFront);
-    CHECK(tabCandidate(1, me, north, at(-29.0f, 30.0f))->inFront);
+    CHECK(ow::test::requireValue(tabCandidate(1, me, north, at(29.0f, 30.0f))).inFront);
+    CHECK(ow::test::requireValue(tabCandidate(1, me, north, at(-29.0f, 30.0f))).inFront);
     CHECK_FALSE(tabCandidate(1, me, north, at(31.0f, 30.0f)));
-    CHECK_FALSE(tabCandidate(1, me, north, at(31.0f, 5.0f))->inFront);
+    CHECK_FALSE(ow::test::requireValue(tabCandidate(1, me, north, at(31.0f, 5.0f))).inFront);
     // Facing west (pi/2): the cone turns with us.
-    CHECK(tabCandidate(1, me, std::numbers::pi_v<float> / 2, {0.0f, 30.0f, 0.0f})->inFront);
+    CHECK(ow::test::requireValue(tabCandidate(1, me, std::numbers::pi_v<float> / 2, {0.0f, 30.0f, 0.0f})).inFront);
     // 3D distance; straight above is a quarter turn off our facing (0x004F5130), so not in front.
     CHECK_FALSE(tabCandidate(1, me, north, {0.0f, 0.0f, 11.0f}));
-    CHECK_FALSE(tabCandidate(1, me, north, {0.0f, 0.0f, 9.0f})->inFront);
-    CHECK(tabCandidate(1, me, north, {30.0f, 0.0f, 20.0f})->inFront);
+    CHECK_FALSE(ow::test::requireValue(tabCandidate(1, me, north, {0.0f, 0.0f, 9.0f})).inFront);
+    CHECK(ow::test::requireValue(tabCandidate(1, me, north, {30.0f, 0.0f, 20.0f})).inFront);
     CHECK(angleTo(me, {-5.0f, 0.0f, 0.0f}) == doctest::Approx(std::numbers::pi));
     CHECK(angleTo(me, {0.0f, -5.0f, 0.0f}) == doctest::Approx(1.5 * std::numbers::pi));
 
@@ -165,15 +165,18 @@ TEST_CASE("targeting: clicking a unit's box and projecting names") {
     CHECK(centre.direction.y == doctest::Approx(0.0).epsilon(1e-5));
     const auto onScreen = projectToScreen(camera, {10.0, 0.0, 0.0}, w, h);
     REQUIRE(onScreen);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 167.
     CHECK(onScreen->x == doctest::Approx(w / 2));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 167.
     CHECK(onScreen->y == doctest::Approx(h / 2));
     // West (+y) is on the left, up is up (y grows downwards on screen).
-    CHECK(projectToScreen(camera, {10.0, 2.0, 0.0}, w, h)->x < w / 2);
-    CHECK(projectToScreen(camera, {10.0, 0.0, 2.0}, w, h)->y < h / 2);
+    CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 2.0, 0.0}, w, h)).x < w / 2);
+    CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 0.0, 2.0}, w, h)).y < h / 2);
     CHECK_FALSE(projectToScreen(camera, {-10.0, 0.0, 0.0}, w, h));
     // A ray through a projected point goes back through it.
     const auto p = projectToScreen(camera, {20.0, -3.0, 1.5}, w, h);
-    const Ray back = screenRay(camera, p->x, p->y, w, h);
+    const auto point = ow::test::requireValue(p);
+    const Ray back = screenRay(camera, point.x, point.y, w, h);
     const glm::dvec3 hit = back.origin + back.direction * (20.0 - back.origin.x) / back.direction.x;
     CHECK(hit.y == doctest::Approx(-3.0).epsilon(1e-3));
     CHECK(hit.z == doctest::Approx(1.5).epsilon(1e-3));
@@ -187,7 +190,7 @@ TEST_CASE("targeting: clicking a unit's box and projecting names") {
     // Turned, its 0.25 half-depth points along x: the front face is at 10 - 0.5.
     const auto d = rayBoxDistance(centre, box);
     REQUIRE(d);
-    CHECK(*d == doctest::Approx(9.5 - centre.origin.x).epsilon(1e-4));
+    CHECK(ow::test::requireValue(d) == doctest::Approx(9.5 - centre.origin.x).epsilon(1e-4));
     CHECK_FALSE(rayBoxDistance(screenRay(camera, 0, 0, w, h), box));
     CHECK_FALSE(rayBoxDistance(Ray{{20.0, 0.0, 0.0}, {1.0, 0.0, 0.0}}, box)); // behind the ray
     const glm::dvec3 top = boundsTop(box);

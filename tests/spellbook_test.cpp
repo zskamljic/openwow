@@ -34,7 +34,7 @@ TEST_CASE("spellbook: GlobalStrings lines, escapes, and what is not a string") {
 
 TEST_CASE("spellbook: a mage's first spells out of the client's data" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const Spellbook book(db, fs);
 
@@ -86,7 +86,7 @@ TEST_CASE("spellbook: a mage's first spells out of the client's data" * doctest:
 // runs it. Every string global the file sets must come out of parseGlobalStrings with the same bytes.
 TEST_CASE("spellbook: parseGlobalStrings reads the shipped file as Lua does" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto file = fs.read("Interface\\FrameXML\\GlobalStrings.lua");
     REQUIRE(file);
     const auto text = ow::core::asChars(*file);

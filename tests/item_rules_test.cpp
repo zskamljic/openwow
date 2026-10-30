@@ -1,6 +1,8 @@
 // The item checks before a cast (T-0165, T-0257): totems, tool categories, reagents, the equipped item and its ammo,
 // as 0x008091D0 and 0x008093D0 test them.
 
+#include "test_env.hpp"
+
 #include "ow/app/spell_rules.hpp"
 #include "ow/net/spell.hpp"
 
@@ -49,8 +51,8 @@ TEST_CASE("item rules: reagents are counted across the backpack and the bags") {
     CarriedItems items;
     const auto missing = checkItems(teleport(), me, items);
     REQUIRE(missing);
-    CHECK(missing->result == cr::Reagents);
-    CHECK(missing->arg1 == kRune);
+    CHECK(missing->result == cr::Reagents); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 53.
+    CHECK(missing->arg1 == kRune);          // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 53.
 
     items.bags = {{.entry = kRune, .count = 1}};
     CHECK_FALSE(checkItems(teleport(), me, items));
@@ -89,10 +91,10 @@ TEST_CASE("item rules: totems are carried, not used up, and come before the reag
     CarriedItems items;
     const auto r = checkItems(spell, UnitState{}, items);
     REQUIRE(r);
-    CHECK(r->result == cr::Totems);
-    CHECK(r->arg1 == 5175);
+    CHECK(r->result == cr::Totems); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 93.
+    CHECK(r->arg1 == 5175);         // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 93.
     items.bags = {{.entry = 5175, .count = 1}};
-    CHECK(checkItems(spell, UnitState{}, items)->result == cr::Reagents);
+    CHECK(ow::test::requireValue(checkItems(spell, UnitState{}, items)).result == cr::Reagents);
 }
 
 TEST_CASE("item rules: the equipped weapon, by class and subclass, and which hand") {
@@ -100,19 +102,22 @@ TEST_CASE("item rules: the equipped weapon, by class and subclass, and which han
     CHECK_FALSE(checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kDagger)));
     const auto none = checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kSword));
     REQUIRE(none);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 104.
     CHECK(none->result == cr::EquippedItemClass);
-    CHECK(none->arg1 == kWeapon);
-    CHECK(none->arg2 == 1u << kDagger);
+    CHECK(none->arg1 == kWeapon);       // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 104.
+    CHECK(none->arg2 == 1u << kDagger); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 104.
     // A broken one counts as not worn.
     CHECK(checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kDagger, true)));
 
     // AttributesEx3 0x400: the main hand only (a dagger in the off hand does not do); 0x1000000: the off hand.
     auto mainHand = daggers;
     mainHand.attributes[3] = 0x400;
-    CHECK(checkItems(mainHand, UnitState{}, wearing(kOffHandSlot, kDagger))->result == cr::EquippedItemClassMainHand);
+    CHECK(ow::test::requireValue(checkItems(mainHand, UnitState{}, wearing(kOffHandSlot, kDagger))).result ==
+          cr::EquippedItemClassMainHand);
     auto offHand = daggers;
     offHand.attributes[3] = 0x1000000;
-    CHECK(checkItems(offHand, UnitState{}, wearing(kMainHandSlot, kDagger))->result == cr::EquippedItemClassOffHand);
+    CHECK(ow::test::requireValue(checkItems(offHand, UnitState{}, wearing(kMainHandSlot, kDagger))).result ==
+          cr::EquippedItemClassOffHand);
     CHECK_FALSE(checkItems(offHand, UnitState{}, wearing(kOffHandSlot, kDagger)));
 
     // A ranged spell (Attributes 0x2) looks in the ranged slot.

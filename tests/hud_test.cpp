@@ -95,9 +95,9 @@ TEST_CASE("hud: unit frame numbers") {
     CHECK(healthText(warrior, buf) == "80 / 100");
     const auto rage = powerShown(warrior);
     REQUIRE(rage);
-    CHECK(rage->type == 1);
-    CHECK(rage->current == 23); // kept in tenths
-    CHECK(rage->max == 100);
+    CHECK(rage->type == 1);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 97.
+    CHECK(rage->current == 23); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 97.
+    CHECK(rage->max == 100);    // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 97.
 
     warrior.applyValues({{uf::UNIT_FIELD_HEALTH, 0}});
     CHECK(healthText(warrior, buf) == "Dead");

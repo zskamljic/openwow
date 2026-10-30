@@ -38,7 +38,7 @@ TEST_CASE("liquid: depth ramp rows (0x8A2BF0)") {
 
 TEST_CASE("liquid: LiquidType ramps and depth tables from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     auto types = LiquidTypes::load(db);
     REQUIRE_MESSAGE(types.has_value(), (types ? "" : types.error()));

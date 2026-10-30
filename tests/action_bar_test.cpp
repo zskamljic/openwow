@@ -46,7 +46,7 @@ TEST_CASE("action bar: no form, or no table, is no bonus bar") {
 
 TEST_CASE("action bar: the forms' bonus bars from SpellShapeshiftForm.dbc" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const auto forms = db.table<ow::db::schema::SpellShapeshiftForm>();
     REQUIRE(forms);

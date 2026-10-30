@@ -1,6 +1,8 @@
 // The pet bar's packets (T-0196): SMSG_PET_SPELLS as the client reads it (0x005D6B90) and CMSG_PET_ACTION
 // as it writes it (0x005D4210), and Session keeping the bar and pressing it.
 
+#include "test_env.hpp"
+
 #include "session_fixture.hpp"
 
 #include "ow/core/bytes.hpp"
@@ -95,9 +97,9 @@ TEST_CASE("pet: Session keeps the bar, presses it, and shows a new mode at once"
     CHECK(sent[0] == buildPetAction(kImp, command(pet_action::kCommandAttack), 0x1234));
 
     s.petAction(2, 0); // stay
-    CHECK(s.pet()->commandState() == pet_action::kCommandStay);
+    CHECK(ow::test::requireValue(s.pet()).commandState() == pet_action::kCommandStay);
     s.petAction(9, 0); // passive
-    CHECK(s.pet()->reactState() == 0);
+    CHECK(ow::test::requireValue(s.pet()).reactState() == 0);
     s.petAction(5, 0); // an empty slot sends nothing
     CHECK(f.sent(opcode::CMSG_PET_ACTION).size() == 3);
 

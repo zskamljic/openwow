@@ -37,6 +37,7 @@ TEST_CASE("terrain: height interpolation on a chunk") {
         for (float col : {0.0f, 0.7f, 2.5f, 6.1f, 8.0f}) {
             const auto z = ow::formats::terrainHeight(pos, h, 0, pos[0] - row * kUnitSize, pos[1] - col * kUnitSize);
             REQUIRE(z.has_value());
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 39.
             CHECK(*z == doctest::Approx(10.0f + 0.5f * row + 0.25f * col).epsilon(1e-4));
         }
     // Outside the chunk / in a hole.
@@ -45,14 +46,14 @@ TEST_CASE("terrain: height interpolation on a chunk") {
     // A raised inner vertex: the centre of its cell takes exactly that height.
     h.fill(0.0f);
     h[9] = 4.0f; // inner vertex of cell (0, 0)
-    CHECK(*ow::formats::terrainHeight(pos, h, 0, pos[0] - 0.5f * kUnitSize, pos[1] - 0.5f * kUnitSize) ==
-          doctest::Approx(14.0f));
-    CHECK(*ow::formats::terrainHeight(pos, h, 0, pos[0], pos[1]) == doctest::Approx(10.0f));
+    CHECK(ow::test::requireValue(ow::formats::terrainHeight(pos, h, 0, pos[0] - 0.5f * kUnitSize,
+                                                            pos[1] - 0.5f * kUnitSize)) == doctest::Approx(14.0f));
+    CHECK(ow::test::requireValue(ow::formats::terrainHeight(pos, h, 0, pos[0], pos[1])) == doctest::Approx(10.0f));
 }
 
 TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto adt = ow::formats::parseAdt(*fs.read(ow::formats::adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
     for (const auto& c : adt->chunks) {
@@ -61,6 +62,7 @@ TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow
             const auto p = c.vertexPosition(i);
             const auto z = c.heightAt(p[0], p[1]);
             REQUIRE(z.has_value());
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 64.
             CHECK(*z == doctest::Approx(p[2]).epsilon(1e-4));
         }
     }

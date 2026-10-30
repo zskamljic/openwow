@@ -287,56 +287,57 @@ TEST_CASE("net: the chat box's lines mean what the client means by them") {
     using Kind = ChatCommand::Kind;
     const auto say = parseChatCommand("hello there");
     REQUIRE(say);
-    CHECK(say->kind == Kind::Say);
-    CHECK(say->text == "hello there");
+    CHECK(say->kind == Kind::Say);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 289.
+    CHECK(say->text == "hello there"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 289.
     // The client sends what is typed with its leading space, so we ignore one.
     const auto spaced = parseChatCommand(" hello there");
     REQUIRE(spaced);
-    CHECK(spaced->text == "hello there");
+    CHECK(spaced->text == "hello there"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 294.
 
     const auto yell = parseChatCommand("/y look out");
     REQUIRE(yell);
-    CHECK(yell->kind == Kind::Yell);
-    CHECK(yell->text == "look out");
+    CHECK(yell->kind == Kind::Yell); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 298.
+    CHECK(yell->text == "look out"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 298.
 
     const auto whisper = parseChatCommand("/w Owtwo meet me");
     REQUIRE(whisper);
-    CHECK(whisper->kind == Kind::Whisper);
-    CHECK(whisper->target == "Owtwo");
-    CHECK(whisper->text == "meet me");
+    CHECK(whisper->kind == Kind::Whisper); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 303.
+    CHECK(whisper->target == "Owtwo");     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 303.
+    CHECK(whisper->text == "meet me");     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 303.
 
     const auto channel = parseChatCommand("/1 anyone selling a role");
     REQUIRE(channel);
-    CHECK(channel->kind == Kind::Channel);
-    CHECK(channel->channelIndex == 0);
+    CHECK(channel->kind == Kind::Channel); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 309.
+    CHECK(channel->channelIndex == 0);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 309.
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 309.
     CHECK(channel->text == "anyone selling a role");
     const auto fourth = parseChatCommand("/4 fourth");
     REQUIRE(fourth);
-    CHECK(fourth->channelIndex == 3);
+    CHECK(fourth->channelIndex == 3); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 315.
 
     const auto join = parseChatCommand("/join General");
     REQUIRE(join);
-    CHECK(join->kind == Kind::Join);
-    CHECK(join->target == "General");
+    CHECK(join->kind == Kind::Join);  // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 319.
+    CHECK(join->target == "General"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 319.
     const auto leave = parseChatCommand("/leave Trade");
     REQUIRE(leave);
-    CHECK(leave->kind == Kind::Leave);
-    CHECK(leave->target == "Trade");
+    CHECK(leave->kind == Kind::Leave); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 323.
+    CHECK(leave->target == "Trade");   // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 323.
 
     // The long forms, and whole words only: "/yell" is not "/y" + "ell".
     const auto yellLong = parseChatCommand("/yell look out");
     REQUIRE(yellLong);
-    CHECK(yellLong->kind == Kind::Yell);
-    CHECK(yellLong->text == "look out");
+    CHECK(yellLong->kind == Kind::Yell); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 329.
+    CHECK(yellLong->text == "look out"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 329.
     const auto tell = parseChatCommand("/tell Owtwo meet me");
     REQUIRE(tell);
-    CHECK(tell->kind == Kind::Whisper);
-    CHECK(tell->target == "Owtwo");
+    CHECK(tell->kind == Kind::Whisper); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 333.
+    CHECK(tell->target == "Owtwo");     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 333.
     const auto sayLong = parseChatCommand("/s hello");
     REQUIRE(sayLong);
-    CHECK(sayLong->kind == Kind::Say);
-    CHECK(sayLong->text == "hello");
-    CHECK(parseChatCommand("/SAY hello")->text == "hello");
+    CHECK(sayLong->kind == Kind::Say); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 337.
+    CHECK(sayLong->text == "hello");   // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 337.
+    CHECK(ow::test::requireValue(parseChatCommand("/SAY hello")).text == "hello");
     // A slash command that is not chat is never said as text (the client's are Lua: /dance is DoEmote, /cast is
     // CastSpellByName); unknown here until something handles it.
     CHECK_FALSE(parseChatCommand("/dance").has_value());
@@ -346,8 +347,8 @@ TEST_CASE("net: the chat box's lines mean what the client means by them") {
     for (const auto* line : {".tele WestfallLighthouse", ".levelup 1"}) {
         const auto command = parseChatCommand(line);
         REQUIRE(command);
-        CHECK(command->kind == Kind::Say);
-        CHECK(command->text == line);
+        CHECK(command->kind == Kind::Say); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 349.
+        CHECK(command->text == line);      // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 349.
     }
     // Nothing to send: an empty line, a "/y" with no text, and a whisper without both halves.
     CHECK_FALSE(parseChatCommand("").has_value());

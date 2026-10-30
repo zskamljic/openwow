@@ -419,7 +419,7 @@ TEST_CASE("dxt: a 4x4 DXT5 block round-trips through the whole block") {
 
 TEST_CASE("blp: small mip levels with an undersized record still decode" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     // World map tiles record a 16-byte size for their last levels, which is one DXT block
     // rather than the four or two the dimensions imply.
     const char* path = "Interface\\WORLDMAP\\Westfall\\TheDustPlains2.blp";
@@ -473,7 +473,7 @@ TEST_CASE("blp: PNG output round-trips through our own reader") {
 
 TEST_CASE("blp: decodes shipped textures from the real client archives" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
 
     // Named textures rather than a mask: FileSystem::list walks every archive's whole
     // internal listfile (the known slowness in T-0010), which is far too slow for a unit
@@ -526,7 +526,7 @@ TEST_CASE("blp: decodes shipped textures from the real client archives" * doctes
 
 TEST_CASE("blp: a shipped DXT3 texture decodes with 4-bit-quantised alpha" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const char* path = "Interface\\GLUES\\CREDITS\\Illidan7.blp";
     if (!fs.exists(path)) return;
 

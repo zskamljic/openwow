@@ -1132,7 +1132,13 @@ void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
     const auto pause = net::parsePauseMirrorTimer(p.payload);
     if (!pause) return parseError(p, "pause mirror timer", pause.error());
     log::debug("session: mirror timer {} {}", pause->type, pause->paused ? "paused" : "resumed");
-    if (pause->type >= m_mirrorTimers.size() || !m_mirrorTimers[pause->type]) return;
+    if (pause->type >= m_mirrorTimers.size()) {
+        return;
+    }
+    if (!m_mirrorTimers[pause->type]) {
+        return;
+    }
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) onPauseMirrorTimer checks the slot at line 1138.
     auto& timer = *m_mirrorTimers[pause->type];
     const bool paused = pause->paused != 0;
     if (paused == timer.paused) return;
@@ -1244,18 +1250,24 @@ void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t) {
 // orig: 0x005D4210 (CastPetAction, PetAttack, PetFollow, ... all end here). The client's own checks before
 // sending (a spell's range and cooldown, an attack's target) are the caller's.
 void Session::petAction(std::size_t slot, std::uint64_t target) {
-    if (!m_pet || slot >= net::kPetActionSlots) return;
-    const auto action = m_pet->actions[slot];
+    if (slot >= net::kPetActionSlots) {
+        return;
+    }
+    if (!m_pet) {
+        return;
+    }
+    auto& pet = *m_pet;
+    const auto action = pet.actions[slot];
     // An empty slot, or an empty spell slot (kind 1, id 0, as the server fills them): the client finds no spell
     // for it and sends nothing.
     if (action == 0 || (net::petActionKind(action) == 1 && net::petActionId(action) == 0)) return;
-    send(opcode::CMSG_PET_ACTION, net::buildPetAction(m_pet->pet, action, target));
+    send(opcode::CMSG_PET_ACTION, net::buildPetAction(pet.pet, action, target));
     // The client shows the new mode at once (0x005D2FF0 for a reaction, 0x005D3020 for stay/follow).
     const auto id = net::petActionId(action);
     if (net::petActionKind(action) == net::pet_action::Reaction)
-        m_pet->state = (m_pet->state & ~0xFFu) | (id & 0xFF);
+        pet.state = (pet.state & ~0xFFu) | (id & 0xFF);
     else if (net::petActionKind(action) == net::pet_action::Command && id < net::pet_action::kCommandAttack)
-        m_pet->state = (m_pet->state & ~0xFF00u) | ((id & 0xFF) << 8);
+        pet.state = (pet.state & ~0xFF00u) | ((id & 0xFF) << 8);
     log::debug("session: pet action {:#x} at {:#x}", action, target);
 }
 

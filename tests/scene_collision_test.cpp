@@ -106,7 +106,7 @@ TEST_CASE("scene collision: an ADT placement converts to the world's corner-orig
 TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and placed" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto abbey = loadWmoCollision(fs, kAbbey);
     REQUIRE(abbey);
     CHECK(abbey->groups.size() == 14);
@@ -125,11 +125,15 @@ TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and place
                 REQUIRE(floor.has_value() == expected.has_value());
                 if (!floor) continue;
                 ++floors;
+                // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 126.
                 CHECK(*floor == doctest::Approx(*expected).epsilon(1e-4));
                 // The same building turned and moved: the same floor, moved with it.
                 const auto placed = floorBelow(*abbey, at, at.position + glm::dvec3(at.rotation * p));
                 REQUIRE(placed);
-                CHECK(*placed == doctest::Approx(at.position.z + *expected).epsilon(1e-6));
+                // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 132.
+                CHECK(*placed ==
+                      // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 125.
+                      doctest::Approx(at.position.z + *expected).epsilon(1e-6));
             }
         }
     }
@@ -140,7 +144,7 @@ TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and place
 
 TEST_CASE("scene collision: the walls and floor around a point in the abbey" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto abbey = loadWmoCollision(fs, kAbbey);
     REQUIRE(abbey);
     const auto at = turned({-8900.0, -150.0, 100.0}, 90.0f);
@@ -149,12 +153,14 @@ TEST_CASE("scene collision: the walls and floor around a point in the abbey" * d
     REQUIRE(floor);
     // A unit's box on that floor: its triangles include the floor right under it, facing up.
     const glm::dvec3 origin = at.position + glm::dvec3(at.rotation * glm::vec3(local.x, local.y, 0.0f));
-    const glm::dvec3 feet(origin.x, origin.y, *floor);
+    const glm::dvec3 feet(origin.x, origin.y,
+                          *floor); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 153.
     std::vector<CollisionTriangle> near;
     collisionTriangles(*abbey, at, feet, {-1.0f, -1.0f, -0.5f}, {1.0f, 1.0f, 2.0f}, near);
     REQUIRE_FALSE(near.empty());
     const auto under = floorUnderOrigin(near);
     REQUIRE(under);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 162.
     CHECK(*under == doctest::Approx(0.0f).epsilon(1e-3));
     // Far from the building: nothing.
     std::vector<CollisionTriangle> none;
@@ -164,7 +170,7 @@ TEST_CASE("scene collision: the walls and floor around a point in the abbey" * d
 
 TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto fence = loadM2Collision(fs, kFence);
     REQUIRE(fence);
     CHECK(fence->triangles.size() == 52 * 3);
@@ -176,20 +182,26 @@ TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::
     const glm::vec3 local(0.0f, 2.8f, 3.0f); // above the middle of the wall
     const auto top = floorBelow(*fence, glm::dvec3(0.0), glm::mat3(1.0f), glm::dvec3(local));
     REQUIRE(top);
-    CHECK(*top > 1.0);
-    CHECK(*top <= 1.2851);
+    CHECK(*top > 1.0);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 184.
+    CHECK(*top <= 1.2851); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 184.
     const auto scaled = floorBelow(*fence, position, twice, position + glm::dvec3(twice * local));
     REQUIRE(scaled);
-    CHECK(*scaled == doctest::Approx(position.z + 2.0 * *top));
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 188.
+    CHECK(*scaled ==
+          doctest::Approx(position.z +
+                          2.0 * *top)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 184.
     CHECK_FALSE(floorBelow(*fence, position, twice, position + glm::dvec3(5.0, 2.8, 3.0))); // beside it
 
     // A box straddling the wall gets its triangles, the same ones the floor came from.
     std::vector<CollisionTriangle> near;
-    const glm::dvec3 origin(position.x, position.y + 5.6, position.z + 2.0 * *top);
+    const glm::dvec3 origin(position.x, position.y + 5.6,
+                            position.z +
+                                2.0 * *top); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 184.
     collisionTriangles(*fence, position, twice, origin, {-1.0f, -1.0f, -0.5f}, {1.0f, 1.0f, 1.0f}, near);
     REQUIRE_FALSE(near.empty());
     const auto under = floorUnderOrigin(near);
     REQUIRE(under);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 203.
     CHECK(*under == doctest::Approx(0.0f).epsilon(1e-3));
     std::vector<CollisionTriangle> none;
     collisionTriangles(*fence, position, twice, origin + glm::dvec3(0.0, 0.0, 10.0), {-1.0f, -1.0f, -0.5f},
@@ -200,7 +212,7 @@ TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::
 TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto bytes = fs.read(ow::formats::adtPath("Azeroth", 32, 48));
     REQUIRE(bytes);
     const auto adt = ow::formats::parseAdt(*bytes, false);
@@ -221,11 +233,13 @@ TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" 
                                                            static_cast<float>(y));
             REQUIRE(h.has_value() == direct.has_value());
             if (!h) continue; // a hole
-            CHECK(*h == doctest::Approx(*direct));
+            CHECK(*h ==
+                  doctest::Approx(*direct)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 234.
             std::vector<CollisionTriangle> near;
             ground.collisionTriangles({x, y, *h + 0.5}, {-0.5f, -0.5f, -1.0f}, {0.5f, 0.5f, 1.0f}, near);
             const auto under = floorUnderOrigin(near);
             REQUIRE(under);
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 241.
             CHECK(*under == doctest::Approx(-0.5f).epsilon(1e-3));
             ++checked;
         }

@@ -36,8 +36,11 @@ inline std::vector<Chunk> topLevelChunks(std::span<const std::uint8_t> d) {
     std::vector<Chunk> out;
     for (std::size_t off = 0; off + 8 <= d.size();) {
         auto c = chunkAt(d, off);
-        out.push_back(*c);
+        if (!c) {
+            break; // loop bounds guarantee the chunk header is present
+        }
         off += 8 + c->data.size();
+        out.push_back(*c);
     }
     return out;
 }

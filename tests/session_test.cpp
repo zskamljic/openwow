@@ -47,8 +47,9 @@ TEST_CASE("session: logs in over a transport and places us where our create bloc
     // Our own create block is the placement the app applies.
     const auto placed = s.takeTeleport();
     REQUIRE(placed);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 49.
     CHECK(placed->position.y == doctest::Approx(SessionFixture::kY));
-    CHECK_FALSE(placed->newMap);
+    CHECK_FALSE(placed->newMap); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 49.
 }
 
 TEST_CASE("session: SMSG_ATTACKSTART has us attacking; a swing from a seat stands up first") {
@@ -127,8 +128,8 @@ TEST_CASE("session: SMSG_START_MIRROR_TIMER starts the breath bar") {
     f.deliver(opcode::SMSG_START_MIRROR_TIMER, std::move(w).data());
     const auto& breath = f.session().mirrorTimers()[1];
     REQUIRE(breath);
-    CHECK(breath->max == 60000);
-    CHECK(breath->scale == -1);
+    CHECK(breath->max == 60000); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 130.
+    CHECK(breath->scale == -1);  // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 130.
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions

@@ -3,9 +3,18 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace ow::test {
+
+template <class T> T requireValue(std::optional<T> value) {
+    if (!value) {
+        throw std::runtime_error("expected optional value in test");
+    }
+    return std::move(*value);
+}
 
 // Path of the original client install, or nullopt when OPENWOW_CLIENT_DIR is unset.
 inline std::optional<std::filesystem::path> clientDir() {

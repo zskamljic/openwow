@@ -79,7 +79,7 @@ TEST_CASE("unitState: dead follows health, signed") {
 
 TEST_CASE("LookResolver::resolve: Model takes the path as it is" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     auto lib = ow::world::CharacterLibrary::load(db);
     REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
@@ -101,7 +101,7 @@ TEST_CASE("LookResolver::resolve: Model takes the path as it is" * doctest::skip
 TEST_CASE("LookResolver::resolve: Character and Creature go through the library" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     auto lib = ow::world::CharacterLibrary::load(db);
     REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));

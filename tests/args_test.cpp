@@ -150,8 +150,8 @@ TEST_CASE("args: WxH sizes") {
     CHECK(args.next());
     const auto size = args.asSize();
     REQUIRE(size.has_value());
-    CHECK(size->first == 1280);
-    CHECK(size->second == 720);
+    CHECK(size->first == 1280); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 152.
+    CHECK(size->second == 720); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 152.
 
     Argv bad({"prog", "--size", "1280*"});
     core::ArgParser b(static_cast<int>(bad.owned.size()), bad);
@@ -166,8 +166,8 @@ TEST_CASE("args: HH:MM clocks, range-checked") {
     CHECK(args.next());
     const auto clock = args.asClock();
     REQUIRE(clock.has_value());
-    CHECK(clock->first == 19);
-    CHECK(clock->second == 30);
+    CHECK(clock->first == 19);  // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 168.
+    CHECK(clock->second == 30); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 168.
 
     // sscanf("%d:%d") accepted 99:99 silently and produced a nonsense time-of-day.
     Argv bad({"prog", "--time", "99:99"});
@@ -190,8 +190,8 @@ TEST_CASE("args: HOST[:PORT] in one argument") {
     CHECK(args.next());
     const auto server = args.asHostPort(3724);
     REQUIRE(server.has_value());
-    CHECK(server->first == "127.0.0.1");
-    CHECK(server->second == 8086);
+    CHECK(server->first == "127.0.0.1"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 192.
+    CHECK(server->second == 8086);       // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 192.
     CHECK(args.next());
     CHECK(args.flag() == "--char"); // the next option is untouched
     CHECK_FALSE(args.failed());
@@ -234,9 +234,9 @@ TEST_CASE("args: comma-separated lists of an exact length") {
     CHECK(args.next());
     const auto list = args.asUIntList(7);
     REQUIRE(list.has_value());
-    CHECK(list->size() == 7);
-    CHECK((*list)[0] == 1);
-    CHECK((*list)[6] == 3);
+    CHECK(list->size() == 7); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 236.
+    CHECK((*list)[0] == 1);   // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 236.
+    CHECK((*list)[6] == 3);   // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 236.
 
     // sscanf("%u,%u,%u,%u,%u,%u,%u") leaves the missing ones untouched, so
     // "--character 1,0" used to silently produce race=1, gender=0 and six stale defaults.

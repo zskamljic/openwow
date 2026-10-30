@@ -167,7 +167,7 @@ TEST_CASE("dbc: the shipped tables whose field count disagrees with their record
     // SpellChainEffects.dbc (48 in 177), CharBaseInfo.dbc (2 in 2), PowerDisplay.dbc (6 in 15) and
     // SpellItemEnchantmentCondition.dbc (31 in 64). Inference must stop at the record, not at the header.
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     for (const char* name : {"CharStartOutfit.dbc", "SpellChainEffects.dbc", "CharBaseInfo.dbc", "PowerDisplay.dbc",
                              "SpellItemEnchantmentCondition.dbc"}) {
         const auto data = fs.read(std::string("DBFilesClient\\") + name);
@@ -245,11 +245,11 @@ TEST_CASE("dbc: DbcStore indexed lookup") {
     // Find existing records
     auto r42 = store.find(42);
     REQUIRE(r42.has_value());
-    CHECK(r42->getString(8) == "TestString");
+    CHECK(r42->getString(8) == "TestString"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 247.
 
     auto r100 = store.find(100);
     REQUIRE(r100.has_value());
-    CHECK(r100->getString(8) == "Second");
+    CHECK(r100->getString(8) == "Second"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 251.
 
     // Non-existent ID
     CHECK_FALSE(store.find(999).has_value());
@@ -266,7 +266,7 @@ TEST_CASE("dbc: DbcStore indexed lookup") {
 
 TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
 
     // Map.dbc spot-check: ID 0 = "Azeroth" (Eastern Kingdoms)
     {
@@ -279,13 +279,17 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
 
         auto azeroth = maps.find(0);
         REQUIRE(azeroth.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 281.
         CHECK(azeroth->getString(ow::db::schema::Map::kDirectory) == "Azeroth");
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 281.
         CHECK(azeroth->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::enUS) == "Eastern Kingdoms");
 
         // Map ID 1 = Kalimdor
         auto kalimdor = maps.find(1);
         REQUIRE(kalimdor.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 289.
         CHECK(kalimdor->getString(ow::db::schema::Map::kDirectory) == "Kalimdor");
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 289.
         CHECK(kalimdor->getLocString(ow::db::schema::Map::kMapName, ow::db::Locale::enUS) == "Kalimdor");
     }
 
@@ -299,7 +303,9 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
 
         auto warrior = classes.find(1);
         REQUIRE(warrior.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 305.
         CHECK(warrior->getString(ow::db::schema::ChrClasses::kFilename) == "WARRIOR");
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 305.
         CHECK(warrior->getLocString(ow::db::schema::ChrClasses::kName, ow::db::Locale::enUS) == "Warrior");
     }
 
@@ -313,7 +319,9 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
 
         auto human = races.find(1);
         REQUIRE(human.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 321.
         CHECK(human->getString(ow::db::schema::ChrRaces::kClientFileString) == "Human");
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 321.
         CHECK(human->getLocString(ow::db::schema::ChrRaces::kName, ow::db::Locale::enUS) == "Human");
     }
 
@@ -327,6 +335,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
 
         auto dunMorogh = areas.find(1);
         REQUIRE(dunMorogh.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 337.
         CHECK(dunMorogh->getLocString(ow::db::schema::AreaTable::kAreaName, ow::db::Locale::enUS) == "Dun Morogh");
     }
 
@@ -342,21 +351,38 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
 
         auto fireball = spells.find(133);
         REQUIRE(fireball.has_value());
-        CHECK(fireball->getUInt32(S::kCastingTimeIndex) == 16); // 1500 ms
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kCastingTimeIndex) == 16);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getUInt32(S::kRangeIndex) == 35);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getFloat(S::kSpeed) == doctest::Approx(24.0f));
-        CHECK(fireball->getUInt32(S::kEffect0) == 2);                  // school damage
-        CHECK(fireball->getUInt32(S::kEffect0 + 4) == 6);              // apply aura
-        CHECK(fireball->getUInt32(S::kEffectApplyAuraName0 + 4) == 3); // periodic damage
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kEffect0) == 2);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kEffect0 + 4) == 6);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kEffectApplyAuraName0 + 4) == 3);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getUInt32(S::kEffectAmplitude0 + 4) == 2000);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getUInt32(S::kSpellIconId) == 185);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getLocString(S::kSpellName) == "Fireball");
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getLocString(S::kRank) == "Rank 1");
-        CHECK(fireball->getLocString(S::kDescription).starts_with("Hurls a fiery ball"));
-        CHECK(fireball->getUInt32(S::kStartRecoveryCategory) == 133); // the global cooldown
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getLocString(S::kDescription)
+                  .starts_with(
+                      "Hurls a fiery ball")); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kStartRecoveryCategory) == 133);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
         CHECK(fireball->getUInt32(S::kStartRecoveryTime) == 1500);
-        CHECK(fireball->getUInt32(S::kSpellFamilyName) == 3); // mage
-        CHECK(fireball->getUInt32(S::kSchoolMask) == 4);      // fire
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kSpellFamilyName) == 3);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
+        CHECK(fireball->getUInt32(S::kSchoolMask) == 4);
     }
     // What Fireball's indices point at.
     {
@@ -373,20 +399,25 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         REQUIRE(spellIcons.load(std::move(*icons)).has_value());
         const auto t = castTimes.find(16);
         REQUIRE(t.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 401.
         CHECK(t->getInt32(sc::SpellCastTimes::kBase) == 1500);
         const auto r = spellRanges.find(35);
         REQUIRE(r.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 405.
         CHECK(r->getFloat(sc::SpellRange::kRangeMax0) == doctest::Approx(35.0f));
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 405.
         CHECK(r->getLocString(sc::SpellRange::kDisplayName) == "Medium-Long Range");
         const auto i = spellIcons.find(185);
         REQUIRE(i.has_value());
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 411.
         CHECK(i->getString(sc::SpellIcon::kTextureFilename) == "Interface\\Icons\\Spell_Fire_FlameBolt");
+        // line 410.
     }
 }
 
 TEST_CASE("dbc: all 245 DBCs load and match schema record sizes" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
 
     std::size_t loadedCount = 0;
     std::size_t removedCount = 0;
@@ -441,7 +472,7 @@ TEST_CASE("database: a missing table is an error naming the file, every time") {
 
 TEST_CASE("database: tables are loaded once and shared" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
 
     auto first = db.table<ow::db::schema::Map>();
@@ -449,6 +480,7 @@ TEST_CASE("database: tables are loaded once and shared" * doctest::skip(!ow::tes
     auto second = db.table<ow::db::schema::Map>();
     REQUIRE(second.has_value());
     CHECK(&first->get() == &second->get()); // the same store, not a second copy
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 479.
     CHECK(first->get().find(1)->getString(ow::db::schema::Map::kDirectory) == "Kalimdor");
 
     auto both = db.tables<ow::db::schema::Map, ow::db::schema::ChrRaces>();
@@ -513,7 +545,7 @@ TEST_CASE("dbc: column types are inferred from the whole column") {
 TEST_CASE("dbc: inferred column types on real client data" * doctest::skip(!ow::test::clientDir())) {
     using enum ow::db::ColumnType;
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto types = [&](std::string_view name) {
         auto data = fs.read(std::string("DBFilesClient\\") + std::string(name));
         REQUIRE(data.has_value());
@@ -553,7 +585,7 @@ TEST_CASE("dbc: inferred column types on real client data" * doctest::skip(!ow::
 TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     namespace schema = ow::db::schema;
     using ow::db::ColumnType;
 
@@ -621,7 +653,7 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
 // Tables without a declared layout keep their inferred types.
 TEST_CASE("dbc: a table with no declared layout falls back to inference" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     auto data = fs.read("DBFilesClient\\Map.dbc");
     REQUIRE(data.has_value());
     auto dbc = ow::db::DbcFile::load(std::move(*data));

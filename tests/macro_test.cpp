@@ -168,7 +168,7 @@ TEST_CASE("macros: a body runs line by line, in order, as Hud::runMacro takes it
 
 TEST_CASE("macros: /cast picks the highest rank known, or the one named" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const ow::app::Spellbook book(db, fs);
     const std::vector<std::uint32_t> known{133, 143, 145, 168}; // Fireball ranks 1..3, Frost Armor

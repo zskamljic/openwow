@@ -82,7 +82,7 @@ TEST_CASE("look: a corpse is its owner's model, lying where they fell") {
 
 TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const LookResolver looks(db);
 
@@ -127,6 +127,7 @@ TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * d
         for (std::uint8_t gender : {0, 1}) {
             const auto model = looks.bonesModel(race, gender);
             REQUIRE(model);
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 129.
             CHECK_MESSAGE(fs.exists(ow::formats::m2Path(*model)), *model);
         }
     CHECK_FALSE(looks.bonesModel(200, 0));
@@ -141,7 +142,7 @@ TEST_CASE("look: every values update bumps the object's version") {
 
 TEST_CASE("look: worn items, a shield in the off hand, and a gear change" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const LookResolver looks(db);
 

@@ -34,8 +34,8 @@ TEST_CASE("random: deterministic, signed floats in [-1, 1]") {
 
 TEST_CASE("detail: generator on Elwynn (32_48)" * doctest::skip(!ow::test::clientDir())) {
     vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
-    const auto table = core::loadRandomTable(*ow::test::clientDir() / "Wow.exe");
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto table = core::loadRandomTable(ow::test::requireValue(ow::test::clientDir()) / "Wow.exe");
     REQUIRE(table.has_value());
     const db::Database database(fs);
     auto effects = world::GroundEffects::load(database);
@@ -52,7 +52,9 @@ TEST_CASE("detail: generator on Elwynn (32_48)" * doctest::skip(!ow::test::clien
     std::vector<world::DetailPlacement> out, again;
     for (const auto& c : adt->chunks) {
         const auto chunk = world::DetailChunk::from(c, 32, 48);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 42.
         world::generateDetailDoodads(chunk, *effects, 64, *table, out);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 42.
         world::generateDetailDoodads(chunk, *effects, 64, *table, again);
         REQUIRE(out.size() == again.size());
         const auto [minH, maxH] = std::ranges::minmax(chunk.heights);

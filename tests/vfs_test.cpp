@@ -20,7 +20,7 @@ TEST_CASE("vfs: locale patches have the highest priority") {
 
 TEST_CASE("vfs: reads from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
 
     // Present in every 3.3.5a install; case and separator must not matter.
     CHECK(fs.exists("DBFilesClient\\Map.dbc"));
@@ -39,7 +39,7 @@ TEST_CASE("vfs: the archive that wins is the one the original reads" * doctest::
     // than one archive, every one was served from the archive clientArchiveOrder() ranks highest.
     // These files differ in size between the archives that hold them, so the size names the winner.
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto size = [&](std::string_view path) { return fs.read(path).value_or(std::vector<std::uint8_t>{}).size(); };
     // patch 1523936, patch-2 1518800, patch-3 1518736: patch-3 wins
     CHECK(size("Character\\Human\\Female\\HumanFemale.m2") == 1518736u);
@@ -54,7 +54,7 @@ TEST_CASE("vfs: a patch's delete marker removes the file" * doctest::skip(!ow::t
     // still hold in full (460992 bytes), and patch.MPQ deletes Creature\Nefarian (now
     // Creature\Dragon). The client's lookup stops at the marker (SFile_LookupFile 0x0045FA10).
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     for (const auto* gone : {"World\\Maps\\Kalimdor\\Kalimdor_47_14.adt", "Creature\\Nefarian\\DragonNefarian.m2"}) {
         CAPTURE(gone);
         CHECK_FALSE(fs.exists(gone));
@@ -83,7 +83,7 @@ TEST_CASE("vfs: wildcard masks") {
 
 TEST_CASE("vfs: index lists every DBC exactly once" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     std::size_t dbcs = 0;
     fs.list("DBFilesClient\\*.dbc", [&](std::string_view) { ++dbcs; });
     CHECK(dbcs == 245); // 246 listed; patch-enUS.MPQ deletes CharVariations.dbc

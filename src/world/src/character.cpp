@@ -228,10 +228,11 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         const auto row = id != 0 ? m_itemDisplay.find(id) : std::nullopt;
         if (!row) continue;
         ItemDisplay item;
-        item.models[0] = std::string(row->getString(ItemDisplayInfo::kModelName0));
-        item.modelTextures[0] = std::string(row->getString(ItemDisplayInfo::kModelTexture0));
+        item.models[0] = std::string(row.value().getString(ItemDisplayInfo::kModelName0));
+        item.modelTextures[0] = std::string(row.value().getString(ItemDisplayInfo::kModelTexture0));
         held[i] = std::move(item);
     }
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) character() guards both optionals at line 236.
     const HeldItems hands{held[0] ? &*held[0] : nullptr, held[1] ? &*held[1] : nullptr,
                           equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield};
     if (const auto race = m_races.find(a.race))

@@ -32,12 +32,12 @@ TEST_CASE("options: --login, --server and --char fill in the login") {
     const auto o = parse({"--login", "owtest:secret", "--server", "example.org:8086", "--char", "Owmage"});
     REQUIRE(o);
     REQUIRE(o->login);
-    CHECK(o->login->user == "owtest");
-    CHECK(o->login->password == "secret");
-    CHECK(o->login->host == "example.org");
-    CHECK(o->login->port == 8086);
-    CHECK(o->login->character == "Owmage");
-    CHECK_FALSE(o->frontEnd()); // --login goes straight into the world
+    CHECK(o->login->user == "owtest");      // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
+    CHECK(o->login->password == "secret");  // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
+    CHECK(o->login->host == "example.org"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
+    CHECK(o->login->port == 8086);          // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
+    CHECK(o->login->character == "Owmage"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
+    CHECK_FALSE(o->frontEnd());             // --login goes straight into the world
 }
 
 TEST_CASE("options: the unattended run's timings") {
