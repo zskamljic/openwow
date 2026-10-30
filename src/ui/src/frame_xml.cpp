@@ -346,7 +346,8 @@ void FrameXmlLoader::finishEditBox(Frame& frame) {
     if (frame.type() != "EditBox" || text == nullptr) return;
     const auto& [left, right, top, bottom] = frame.edit.textInsets;
     text->layout.clearPoints();
-    text->layout.point(FramePoint::TopLeft) = Anchor{.relativeTo = &frame, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top};
+    text->layout.point(FramePoint::TopLeft) =
+        Anchor{.relativeTo = &frame, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top};
     text->layout.point(FramePoint::BottomRight) =
         Anchor{.relativeTo = &frame, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
     text->font.justifyH = "LEFT";

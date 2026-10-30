@@ -134,7 +134,8 @@ void logFrameTimes(std::vector<float> ms) {
 // One keyboard or mouse event; false when it asks to quit (Escape outside the front end with nothing targeted).
 // While the front end is up it owns the keyboard and mouse: Escape means "one screen back". In the world the HUD
 // takes clicks, Tab and the first Escape.
-bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue, ow::app::Hud* hud) {
+bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue,
+                 ow::app::Hud* hud) {
     if (ui != nullptr) {
         return ui->handle(e);
     }
@@ -162,8 +163,8 @@ bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::ap
 
 // Window events; false once the user asked to quit (window closed, or handleInput). `input` false (--no-input,
 // T-0272): the keyboard and mouse are ignored; closing the window still quits.
-bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue, ow::app::Hud* hud,
-                bool input) {
+bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue,
+                ow::app::Hud* hud, bool input) {
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {

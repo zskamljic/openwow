@@ -85,7 +85,7 @@ private:
     IconCache m_images;
     std::unique_ptr<ui::Interface> m_ui;
     ui::GlueRenderer m_renderer;
-    ui::Screen m_screen;   // the UI's size, which the input router reads
+    ui::Screen m_screen; // the UI's size, which the input router reads
     ui::InputRouter m_input;
     client::LoginOptions m_server;
     std::future<StepResult> m_work;

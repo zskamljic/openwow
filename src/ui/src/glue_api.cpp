@@ -290,7 +290,8 @@ int defaultServerLogin(lua_State* L) {
     }
     std::string account = lua_tostring(L, 1);
     std::string password = lua_tostring(L, 2);
-    if (const FrameScript& script = owner(L); script.serverLogin) script.serverLogin(std::move(account), std::move(password));
+    if (const FrameScript& script = owner(L); script.serverLogin)
+        script.serverLogin(std::move(account), std::move(password));
     return 0;
 }
 // CancelLogin, and StatusDialogClick (orig: 0x004DC500, the status dialog's button): stop a login in flight.
@@ -376,8 +377,8 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "SetUsesToken", .func = setUsesToken},
     {.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
     {.name = "PlaySound", .func = playSound},
-    {.name = "SetSavedAccountList", .func = accept}, // the Battle.net account list (WoWAccountSelect): none kept
-    {.name = "GetNumAddOns", .func = returnZero},    // no addons are loaded yet
+    {.name = "SetSavedAccountList", .func = accept},      // the Battle.net account list (WoWAccountSelect): none kept
+    {.name = "GetNumAddOns", .func = returnZero},         // no addons are loaded yet
     {.name = "StopAllSFX", .func = accept},               // StopAllSFX(fade seconds): there is no sound yet
     {.name = "ReadyForAccountDataTimes", .func = accept}, // asks the realm for the account data times; none kept
     {.name = "CancelLogin", .func = cancelLogin},

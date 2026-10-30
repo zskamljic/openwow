@@ -28,12 +28,23 @@ std::string keyName(SDL_Keycode key) {
         const char* name;
     };
     static constexpr std::array kNamed{
-        Named{SDLK_RETURN, "ENTER"},      Named{SDLK_KP_ENTER, "ENTER"},     Named{SDLK_ESCAPE, "ESCAPE"},
-        Named{SDLK_TAB, "TAB"},           Named{SDLK_BACKSPACE, "BACKSPACE"}, Named{SDLK_DELETE, "DELETE"},
-        Named{SDLK_INSERT, "INSERT"},     Named{SDLK_LEFT, "LEFT"},           Named{SDLK_RIGHT, "RIGHT"},
-        Named{SDLK_UP, "UP"},             Named{SDLK_DOWN, "DOWN"},           Named{SDLK_HOME, "HOME"},
-        Named{SDLK_END, "END"},           Named{SDLK_PAGEUP, "PAGEUP"},       Named{SDLK_PAGEDOWN, "PAGEDOWN"},
-        Named{SDLK_SPACE, "SPACE"},       Named{SDLK_PRINTSCREEN, "PRINTSCREEN"},
+        Named{SDLK_RETURN, "ENTER"},
+        Named{SDLK_KP_ENTER, "ENTER"},
+        Named{SDLK_ESCAPE, "ESCAPE"},
+        Named{SDLK_TAB, "TAB"},
+        Named{SDLK_BACKSPACE, "BACKSPACE"},
+        Named{SDLK_DELETE, "DELETE"},
+        Named{SDLK_INSERT, "INSERT"},
+        Named{SDLK_LEFT, "LEFT"},
+        Named{SDLK_RIGHT, "RIGHT"},
+        Named{SDLK_UP, "UP"},
+        Named{SDLK_DOWN, "DOWN"},
+        Named{SDLK_HOME, "HOME"},
+        Named{SDLK_END, "END"},
+        Named{SDLK_PAGEUP, "PAGEUP"},
+        Named{SDLK_PAGEDOWN, "PAGEDOWN"},
+        Named{SDLK_SPACE, "SPACE"},
+        Named{SDLK_PRINTSCREEN, "PRINTSCREEN"},
     };
     for (const Named& named : kNamed) {
         if (named.key == key) return named.name;
@@ -112,8 +123,7 @@ std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(SDL_W
 }
 
 GlueScreen::GlueScreen(Token /*token*/, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
-                       std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui,
-                       client::LoginOptions server)
+                       std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui, client::LoginOptions server)
     : m_window(window), m_device(&device), m_draw(std::move(draw)), m_images(device, fs, *m_draw), m_ui(std::move(ui)),
       m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }),
       m_screen(m_ui->screen()), m_input(m_ui->script(), m_screen), m_server(std::move(server)) {}
@@ -150,11 +160,8 @@ bool GlueScreen::handle(const SDL_Event& event) {
     case SDL_EVENT_KEY_UP:
         if (const std::string key = keyName(event.key.key); !key.empty()) m_input.keyUp(key);
         break;
-    case SDL_EVENT_TEXT_INPUT:
-        m_input.text(event.text.text);
-        break;
-    default:
-        break;
+    case SDL_EVENT_TEXT_INPUT: m_input.text(event.text.text); break;
+    default: break;
     }
     return !m_quit;
 }

@@ -52,7 +52,8 @@ void clickAt(ui::InputRouter& input, float x, float y, ui::MouseButton button = 
 }
 
 // Every frame below is anchored at the screen's bottom left, so its rectangle is its offset and size.
-constexpr const char* kBox = R"(<Anchors><Anchor point="BOTTOMLEFT" relativeTo="UIParent"><Offset x="%X" y="%Y"/></Anchor></Anchors>)";
+constexpr const char* kBox =
+    R"(<Anchors><Anchor point="BOTTOMLEFT" relativeTo="UIParent"><Offset x="%X" y="%Y"/></Anchor></Anchors>)";
 
 std::string box(float x, float y) {
     std::string out = kBox;
@@ -68,20 +69,23 @@ TEST_CASE("ui input: the frame under the mouse is the top mouse frame, inside it
     UiFixture ui;
     loadXml(ui, R"(<Ui>
   <Frame name="UIParent" setAllPoints="true"/>
-  <Frame name="Low" enableMouse="true"><Size x="100" y="100"/>)" + box(0, 0) + R"(
+  <Frame name="Low" enableMouse="true"><Size x="100" y="100"/>)" +
+                    box(0, 0) + R"(
     <Scripts>
       <OnEnter>LOG = (LOG or "") .. "+low" .. tostring(motion) .. ","</OnEnter>
       <OnLeave>LOG = (LOG or "") .. "-low" .. tostring(motion) .. ","</OnLeave>
     </Scripts>
   </Frame>
-  <Frame name="High" enableMouse="true" frameStrata="HIGH"><Size x="50" y="50"/>)" + box(40, 40) + R"(
+  <Frame name="High" enableMouse="true" frameStrata="HIGH"><Size x="50" y="50"/>)" +
+                    box(40, 40) + R"(
     <HitRectInsets><AbsInset left="10" right="0" top="0" bottom="0"/></HitRectInsets>
     <Scripts>
       <OnEnter>LOG = (LOG or "") .. "+high,"</OnEnter>
       <OnLeave>LOG = (LOG or "") .. "-high,"</OnLeave>
     </Scripts>
   </Frame>
-  <Frame name="Deaf"><Size x="1000" y="1000"/>)" + box(0, 0) + R"(</Frame>
+  <Frame name="Deaf"><Size x="1000" y="1000"/>)" +
+                    box(0, 0) + R"(</Frame>
 </Ui>)");
     ui::InputRouter input(*ui.script, kScreen);
     CHECK(input.frameAt(10, 10) == &frame(ui, "Low"));
@@ -107,7 +111,8 @@ TEST_CASE("ui input: a button clicks on the release over it, for the clicks it r
     UiFixture ui;
     loadXml(ui, R"(<Ui>
   <Frame name="UIParent" setAllPoints="true"/>
-  <Button name="B"><Size x="100" y="20"/>)" + box(0, 0) + R"(
+  <Button name="B"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(
     <Scripts>
       <OnMouseDown>LOG = (LOG or "") .. "down " .. button .. " " .. self:GetButtonState() .. ","</OnMouseDown>
       <PreClick>LOG = (LOG or "") .. "pre,"</PreClick>
@@ -115,7 +120,8 @@ TEST_CASE("ui input: a button clicks on the release over it, for the clicks it r
       <PostClick>LOG = (LOG or "") .. "post,"</PostClick>
     </Scripts>
   </Button>
-  <CheckButton name="C"><Size x="20" y="20"/>)" + box(200, 0) + R"(
+  <CheckButton name="C"><Size x="20" y="20"/>)" +
+                    box(200, 0) + R"(
     <Scripts><OnClick>CHECKED = tostring(self:GetChecked())</OnClick></Scripts>
   </CheckButton>
 </Ui>)");
@@ -161,7 +167,8 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     UiFixture ui;
     loadXml(ui, R"(<Ui>
   <Frame name="UIParent" setAllPoints="true"/>
-  <EditBox name="Name" letters="5"><Size x="100" y="20"/>)" + box(0, 0) + R"(
+  <EditBox name="Name" letters="5"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(
     <Scripts>
       <OnEditFocusGained>LOG = (LOG or "") .. "gained,"</OnEditFocusGained>
       <OnEditFocusLost>LOG = (LOG or "") .. "lost,"</OnEditFocusLost>
@@ -172,16 +179,18 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     <FontString/>
     <TextInsets><AbsInset left="12" right="5" top="0" bottom="5"/></TextInsets>
   </EditBox>
-  <EditBox name="Pass" password="1"><Size x="100" y="20"/>)" + box(0, 100) + R"(
+  <EditBox name="Pass" password="1"><Size x="100" y="20"/>)" +
+                    box(0, 100) + R"(
     <Scripts><OnEditFocusGained>LOG = (LOG or "") .. "pass,"</OnEditFocusGained></Scripts>
   </EditBox>
-  <EditBox name="Digits" numeric="true"><Size x="100" y="20"/>)" + box(0, 200) + R"(</EditBox>
+  <EditBox name="Digits" numeric="true"><Size x="100" y="20"/>)" +
+                    box(0, 200) + R"(</EditBox>
 </Ui>)");
     ui::InputRouter input(*ui.script, kScreen);
     ui::Frame& name = frame(ui, "Name");
     clickAt(input, 50, 10);
     CHECK(ui.script->focus == &name);
-    CHECK(input.text("héllo!!"));          // five letters at most: "!!" do not fit
+    CHECK(input.text("héllo!!")); // five letters at most: "!!" do not fit
     CHECK(name.text == "héllo");
     CHECK(ui.global("CHANGED") == "héllo:true");
     input.keyDown("BACKSPACE");

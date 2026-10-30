@@ -84,13 +84,25 @@ bool XmlNode::is(std::string_view elementName) const { return core::iequals(name
 bool xmlTrue(const std::string* value) {
     if (value == nullptr || value->empty()) return false;
     switch (value->front()) {
-    case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9':
-    case 'T': case 't': case 'Y': case 'y':
-        return true;
-    case '0': case 'F': case 'f': case 'N': case 'n':
-        return false;
-    default:
-        return core::iequals(*value, "on") || core::iequals(*value, "enabled");
+    case '1':
+    case '2':
+    case '3':
+    case '4':
+    case '5':
+    case '6':
+    case '7':
+    case '8':
+    case '9':
+    case 'T':
+    case 't':
+    case 'Y':
+    case 'y': return true;
+    case '0':
+    case 'F':
+    case 'f':
+    case 'N':
+    case 'n': return false;
+    default: return core::iequals(*value, "on") || core::iequals(*value, "enabled");
     }
 }
 

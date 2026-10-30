@@ -216,14 +216,14 @@ public:
     std::uint8_t clickDown = 0;
     /// An edit box's own state (orig: CSimpleEditBox). `text` is its text; its FontString shows it.
     struct EditBox {
-        std::size_t cursor = 0;             ///< a byte offset into the text, at a character's start
-        bool password = false;              ///< password=, SetPassword: shown as one '*' per character
-        bool numeric = false;               ///< numeric=, SetNumeric: digits only
-        bool autoFocus = true;              ///< autoFocus=, SetAutoFocus
-        int maxLetters = 0;                 ///< letters=, SetMaxLetters: characters, 0 = no limit
-        int maxBytes = 0;                   ///< SetMaxBytes: bytes, 0 = no limit
-        std::array<float, 4> textInsets{};  ///< <TextInsets>, SetTextInsets: left, right, top, bottom
-        float blink = 0.0f;                 ///< seconds into the cursor's blink
+        std::size_t cursor = 0;            ///< a byte offset into the text, at a character's start
+        bool password = false;             ///< password=, SetPassword: shown as one '*' per character
+        bool numeric = false;              ///< numeric=, SetNumeric: digits only
+        bool autoFocus = true;             ///< autoFocus=, SetAutoFocus
+        int maxLetters = 0;                ///< letters=, SetMaxLetters: characters, 0 = no limit
+        int maxBytes = 0;                  ///< SetMaxBytes: bytes, 0 = no limit
+        std::array<float, 4> textInsets{}; ///< <TextInsets>, SetTextInsets: left, right, top, bottom
+        float blink = 0.0f;                ///< seconds into the cursor's blink
     } edit;
     // NOLINTEND(*-non-private-member-variables-in-classes)
 
