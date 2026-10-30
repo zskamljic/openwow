@@ -41,18 +41,6 @@ here.
 | `0x3C9` SMSG_FEATURE_SYSTEM_STATUS | `0x006E2E90` case 0x3C9 | u8 complaint system, u8 voice chat (stored to 0x00BCEFFC / 0x00BCF004) |
 | `0x0FA` SMSG_TRIGGER_CINEMATIC | `0x006E2E90` case 0xFA | u32 CinematicSequences id (played at once, or kept in 0x00C9EAAC until the world is up) |
 
-## Power, experience and the small logs (T-0186)
-
-| Opcode | Handler | Layout |
-|---|---|---|
-| `0x480` SMSG_POWER_UPDATE | `0x007236C0` | pguid unit, u8 power type, u32 value (between update blocks: mana/rage/energy ticks) |
-| `0x1D0` SMSG_LOG_XPGAIN | `0x0050C720` | guid victim (0 for quest/explore XP), u32 total xp, u8 type (0 kill, 1 non-kill); **only for type 0**: u32 base xp, f32 group bonus rate; then u8 recruit-a-friend bonus |
-| `0x1F8` SMSG_EXPLORATION_EXPERIENCE | `0x006E2E90` case 0x1F8 | u32 AreaTable id, u32 xp (message 0x14D "Discovered %s", plus 0x14E with the xp when > 0) |
-| `0x1FC` SMSG_ENVIRONMENTAL_DAMAGE_LOG | `0x00756800` case 0x1FC | guid victim, u8 type (0 exhausted/fatigue, 1 drowning, 2 fall, 3 lava, 4 slime, 5 fire), u32 damage, u32 absorbed, u32 resisted |
-| `0x151` SMSG_SPELLENERGIZELOG | `0x006D3EF0` -> `0x006D3DF0` | pguid target, pguid caster, u32 spell, u32 power type, u32 amount |
-| `0x166` SMSG_ITEM_PUSH_RESULT | `0x006E2E90` case 0x166 | guid player, u32 received (0 looted, 1 from an NPC), u32 created, u32 show in chat, u8 bag, u32 slot, u32 item entry, u32 suffix factor, u32 random property, u32 count, u32 count in inventory |
-| `0x1D7` SMSG_ENCHANTMENTLOG | `0x00751050` | pguid target, pguid caster, u32 item entry, u32 enchant spell |
-
 ## Threat, AI reactions and emotes (T-0187)
 
 | Opcode | Handler | Layout |
