@@ -299,6 +299,12 @@ int cancelLogin(lua_State* L) {
     return 0;
 }
 
+// QuitGame: the host closes the window.
+int quitGame(lua_State* L) {
+    if (const FrameScript& script = owner(L); script.quitGame) script.quitGame();
+    return 0;
+}
+
 constexpr luaL_Reg kFrameGlobals[] = {{"CreateFrame", createFrame}};
 
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
@@ -370,7 +376,12 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "SetUsesToken", .func = setUsesToken},
     {.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
     {.name = "PlaySound", .func = playSound},
+    {.name = "SetSavedAccountList", .func = accept}, // the Battle.net account list (WoWAccountSelect): none kept
+    {.name = "GetNumAddOns", .func = returnZero},    // no addons are loaded yet
+    {.name = "StopAllSFX", .func = accept},               // StopAllSFX(fade seconds): there is no sound yet
+    {.name = "ReadyForAccountDataTimes", .func = accept}, // asks the realm for the account data times; none kept
     {.name = "CancelLogin", .func = cancelLogin},
+    {.name = "QuitGame", .func = quitGame},
     {.name = "StatusDialogClick", .func = cancelLogin},
 };
 

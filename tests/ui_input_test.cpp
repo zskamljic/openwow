@@ -8,6 +8,7 @@
 #include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/ui/widget.hpp"
+#include "ow/ui/xml.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
@@ -328,4 +329,32 @@ TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::sk
         MESSAGE(error);
     }
     CHECK(glue.vm().errors().empty());
+}
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui: OnUpdate runs once a frame on the visible frames") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="Shown"><Scripts><OnUpdate>SHOWN = (SHOWN or 0) + elapsed</OnUpdate></Scripts></Frame>
+  <Frame name="Parent" hidden="true">
+    <Frames><Frame name="Child"><Scripts><OnUpdate>CHILD = 1</OnUpdate></Scripts></Frame></Frames>
+  </Frame>
+</Ui>)");
+    ui.script->update(0.25f);
+    ui.script->update(0.5f);
+    CHECK(ui.global("SHOWN") == "0.75");
+    CHECK(ui.global("CHILD") == "<nil>"); // shown, but its parent is not
+    CHECK(errors(ui).empty());
+}
+
+// orig: 0x00815400: the first letter decides, then "on"/"enabled".
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui: XML booleans read as the client reads them") {
+    const auto read = [](const char* text) {
+        const std::string value = text;
+        return ui::xmlTrue(&value);
+    };
+    for (const char* yes : {"true", "TRUE", "1", "9", "yes", "Y", "t", "on", "Enabled"}) CHECK_MESSAGE(read(yes), yes);
+    for (const char* no : {"false", "0", "no", "N", "f", "off", "disabled", "", "maybe"}) CHECK_MESSAGE(!read(no), no);
+    CHECK_FALSE(ui::xmlTrue(nullptr));
 }

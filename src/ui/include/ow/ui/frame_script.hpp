@@ -96,6 +96,9 @@ public:
     /// arguments. The frames are the ones registered when the event fires: a handler that registers or
     /// unregisters frames changes the next event, not this one.
     void fireEvent(std::string_view event, std::span<const std::string> args = {});
+    /// Once a frame: OnUpdate(elapsed) on every visible frame that has one, in the order they were made.
+    /// Frames a handler creates get theirs from the next frame on.
+    void update(float elapsed);
     /// Room in fireEvent's snapshot buffer, in frames: it stops growing once warm (tests).
     [[nodiscard]] std::size_t dispatchCapacity() const { return m_dispatch.capacity(); }
     /// RegisterEvent and friends: the frame's own list (Frame::events) and the index fireEvent uses.
@@ -136,6 +139,9 @@ public:
     /// CancelLogin and the status dialog's button (StatusDialogClick) while a login is in flight.
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
     std::function<void()> cancelLogin;
+    /// QuitGame: the host closes the client (the login screen's Quit button and Escape).
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    std::function<void()> quitGame;
 
     /// The size of the image at an interface path (no extension: ".blp"), or nullopt when there is
     /// none. A Texture without a size takes its image's (T-0114); the host reads the file. Unset, no

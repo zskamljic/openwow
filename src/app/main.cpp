@@ -134,9 +134,12 @@ void logFrameTimes(std::vector<float> ms) {
 // One keyboard or mouse event; false when it asks to quit (Escape outside the front end with nothing targeted).
 // While the front end is up it owns the keyboard and mouse: Escape means "one screen back". In the world the HUD
 // takes clicks, Tab and the first Escape.
-bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud) {
+bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue, ow::app::Hud* hud) {
     if (ui != nullptr) {
         return ui->handle(e);
+    }
+    if (glue != nullptr) {
+        return glue->handle(e);
     }
     if (e.type == SDL_EVENT_MOUSE_WHEEL) {
         // Shift+wheel pages the action bar (SHIFT-MOUSEWHEELUP is PREVIOUSACTIONPAGE); otherwise it zooms.
@@ -159,7 +162,8 @@ bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::ap
 
 // Window events; false once the user asked to quit (window closed, or handleInput). `input` false (--no-input,
 // T-0272): the keyboard and mouse are ignored; closing the window still quits.
-bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::Hud* hud, bool input) {
+bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue, ow::app::Hud* hud,
+                bool input) {
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -168,7 +172,7 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::
             running = false;
         } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
-        } else if (input && !handleInput(e, wheel, ui, hud)) {
+        } else if (input && !handleInput(e, wheel, ui, glue, hud)) {
             running = false;
         }
     }
@@ -266,15 +270,13 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
     if (!o.glue) {
         return true;
     }
-    int pixelWidth = o.width;
-    int pixelHeight = o.height;
-    SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
-    auto created = ow::app::GlueScreen::create(gpu.device(), gpu.colorFormat(), fs, pixelWidth, pixelHeight);
+    auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, o.login.value_or({}));
     if (!created) {
         ow::log::error("{}", created.error());
         return false;
     }
     glue = std::move(*created);
+    if (!o.glueType.empty()) glue->type(o.glueType);
     return true;
 }
 
@@ -438,7 +440,8 @@ int main(int argc, char** argv) {
     if (!mountClient(fs, db, o)) {
         return 1;
     }
-    const bool online = o.login && !o.frontEnd(); // before the window: a bad password fails without one
+    // Before the window: a bad password fails without one. --glue logs in from its own screen.
+    const bool online = o.login && !o.frontEnd() && !o.glue;
     std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
     if (online && !session) {
         return 1;
@@ -500,7 +503,7 @@ int main(int argc, char** argv) {
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
-    while (pumpEvents(gpu, wheel, ui.get(), hud.get(), !o.noInput.value_or(false))) {
+    while (pumpEvents(gpu, wheel, ui.get(), glue.get(), hud.get(), !o.noInput.value_or(false))) {
         const auto now = std::chrono::steady_clock::now();
         const ow::app::Frame f = frameClock.next(now);
 
@@ -517,14 +520,16 @@ int main(int argc, char** argv) {
             }
         }
 
-        // --frames N with --ui-step N: start counting once the steps are done (see FrontEnd::settled).
-        const bool settled = ui == nullptr || ui->settled();
+        // --frames N with --ui-step N: start counting once the steps are done (see FrontEnd::settled); with
+        // --glue, once no login is in flight.
+        const bool settled = (ui == nullptr || ui->settled()) && (glue == nullptr || !glue->busy());
         if (settled) ++frames;
         if (o.stats && settled && frames > 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
 
         requestShots(gpu, o, frames, settled);
         std::expected<void, std::string> step;
         if (glue != nullptr) {
+            glue->update(f.dt);
             step = renderGlue(gpu, f.t, *glue);
         } else if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());

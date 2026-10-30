@@ -330,6 +330,17 @@ std::string FrameScript::globalText(std::string_view name) const {
     return out;
 }
 
+void FrameScript::update(float elapsed) {
+    // By index: a handler may create frames, which moves the registry's list.
+    const std::size_t count = m_registry.frames().size();
+    for (std::size_t i = 0; i < count; ++i) {
+        Frame& frame = *m_registry.frames()[i];
+        if (frame.script("OnUpdate") == 0 || !frame.visible()) continue;
+        lua_pushnumber(state(), elapsed);
+        run(frame, "OnUpdate", 1);
+    }
+}
+
 void FrameScript::setFocus(Frame* edit) {
     if (focus == edit) return;
     if (Frame* old = std::exchange(focus, nullptr)) {

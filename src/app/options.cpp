@@ -23,7 +23,7 @@ int usage() {
         "[--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
-        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N] [--glue]\n"
+        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N] [--glue [--glue-type TEXT]]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
@@ -89,8 +89,11 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
     else if (a == "--ui-step") // run N front-end steps without input, then hold (scripted captures)
         o.uiStep = args.asInt32();
     // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
-    else if (a == "--glue") // the GlueXML login screen (T-0218), shown only
+    else if (a == "--glue") // the GlueXML login screen (T-0218), with input (T-0243)
         o.glue = true;
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
+    else if (a == "--glue-type") // typed into --glue once it shows: text, {TAB}, {ENTER}, ...
+        o.glueType = args.text();
     else if (a == "-v")
         log::setLevel(log::Level::Debug);
     else
@@ -302,7 +305,8 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     if (!o.maxFpsBk) {
         o.maxFpsBk = o.renderer.vsync ? FrameLimiter::kMaxFpsBk : 0;
     }
-    if (o.login && o.login->user.empty()) return std::unexpected("--login needs USER:PASSWORD");
+    // --glue logs in from its own login screen: --server, --realm and --char say where, no --login needed.
+    if (o.login && o.login->user.empty() && !o.glue) return std::unexpected("--login needs USER:PASSWORD");
     return o;
 }
 

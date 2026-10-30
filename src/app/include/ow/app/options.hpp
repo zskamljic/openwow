@@ -64,8 +64,11 @@ struct Options {
     // the frame, for scripted captures. 0 (the default) drives it from the keyboard and mouse, and
     // --map/--login/--bootstrap skip the front end altogether.
     int uiStep = 0;
-    // --glue: the login screen drawn from GlueXML (T-0218) instead of the interim front end; it only shows.
+    // --glue: the login screen drawn from GlueXML (T-0218) instead of the interim front end, which takes the
+    // mouse and keyboard and logs in (T-0243; --server, --realm and --char apply, --login is not needed).
     bool glue = false;
+    // --glue-type TEXT: typed into --glue's login screen once it shows; key names in braces ({TAB}, {ENTER}).
+    std::string glueType;
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;
     std::optional<world::CharacterAppearance> character; // --character: preview a character
