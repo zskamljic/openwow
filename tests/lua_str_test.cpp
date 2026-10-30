@@ -11,41 +11,40 @@ namespace {
 
 // Reuses the Lua fixture shape from lua_test.cpp; kept local so the two files can diverge.
 struct StrFixture {
-    lua_State* L = nullptr;
+    lua_State* m_l;
 
-    StrFixture() {
-        L = luaL_newstate();
-        REQUIRE(L != nullptr);
-        luaL_openlibs(L);
-        ow_open_str_lib(L);
+    StrFixture() : m_l(luaL_newstate()) {
+        REQUIRE(m_l != nullptr);
+        luaL_openlibs(m_l);
+        ow_open_str_lib(m_l);
     }
-    ~StrFixture() { lua_close(L); }
+    ~StrFixture() { lua_close(m_l); }
     StrFixture(const StrFixture&) = delete;
     StrFixture& operator=(const StrFixture&) = delete;
 
     // Runs `code` and returns its string result.
     std::string str(const char* code) {
-        if (luaL_dostring(L, code) != 0) {
-            const char* msg = lua_tostring(L, -1);
+        if (luaL_dostring(m_l, code) != 0) {
+            const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
             return {};
         }
-        REQUIRE(lua_gettop(L) == 1);
-        const char* s = lua_tostring(L, -1);
+        REQUIRE(lua_gettop(m_l) == 1);
+        const char* s = lua_tostring(m_l, -1);
         std::string out = s ? s : "<not a string>";
-        lua_pop(L, 1);
+        lua_pop(m_l, 1);
         return out;
     }
 
     // Runs `code` for effect and returns the error message it produced, or "" on success.
     std::string error(const char* code) {
-        if (luaL_dostring(L, code) == 0) {
-            lua_pop(L, 1);
+        if (luaL_dostring(m_l, code) == 0) {
+            lua_pop(m_l, 1);
             return {};
         }
-        const char* msg = lua_tostring(L, -1);
+        const char* msg = lua_tostring(m_l, -1);
         std::string out = msg ? msg : "<unknown>";
-        lua_pop(L, 1);
+        lua_pop(m_l, 1);
         return out;
     }
 };
@@ -194,12 +193,12 @@ TEST_CASE("strjoin: an empty separator concatenates") {
 
 TEST_CASE("strjoin: raises concatenation errors from its values") {
     StrFixture fx;
-    const std::string nil_mid = fx.error("return strjoin(',', 'a', nil, 'b')");
-    CHECK(nil_mid.find("attempt to concatenate a nil value") != std::string::npos);
-    const std::string boolean_mid = fx.error("return strjoin(',', 'a', true, 'b')");
-    CHECK(boolean_mid.find("attempt to concatenate a boolean value") != std::string::npos);
-    const std::string table_mid = fx.error("return strjoin(',', 'a', {}, 'b')");
-    CHECK(table_mid.find("attempt to concatenate a table value") != std::string::npos);
+    const std::string nilMid = fx.error("return strjoin(',', 'a', nil, 'b')");
+    CHECK(nilMid.find("attempt to concatenate a nil value") != std::string::npos);
+    const std::string booleanMid = fx.error("return strjoin(',', 'a', true, 'b')");
+    CHECK(booleanMid.find("attempt to concatenate a boolean value") != std::string::npos);
+    const std::string tableMid = fx.error("return strjoin(',', 'a', {}, 'b')");
+    CHECK(tableMid.find("attempt to concatenate a table value") != std::string::npos);
     // A trailing nil fails too: a separator is inserted before it.
     CHECK(fx.error("return strjoin(',', 'a', nil)").find("attempt to concatenate") != std::string::npos);
     // Even with an empty separator, because that path concatenates everything.

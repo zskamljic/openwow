@@ -157,26 +157,27 @@ TEST_CASE("targeting: clicking a unit's box and projecting names") {
     ow::world::Camera camera;
     camera.position = {0.0, 0.0, 0.0};
     camera.yaw = 0.0f; // looking north (+x)
-    constexpr float w = 1280, h = 720;
+    constexpr float kW = 1280;
+    constexpr float kH = 720;
 
     // The frame's centre looks straight ahead; a point ahead lands there.
-    const Ray centre = screenRay(camera, w / 2, h / 2, w, h);
+    const Ray centre = screenRay(camera, kW / 2, kH / 2, kW, kH);
     CHECK(centre.direction.x == doctest::Approx(1.0));
     CHECK(centre.direction.y == doctest::Approx(0.0).epsilon(1e-5));
-    const auto onScreen = projectToScreen(camera, {10.0, 0.0, 0.0}, w, h);
+    const auto onScreen = projectToScreen(camera, {10.0, 0.0, 0.0}, kW, kH);
     REQUIRE(onScreen);
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 167.
-    CHECK(onScreen->x == doctest::Approx(w / 2));
+    CHECK(onScreen->x == doctest::Approx(kW / 2));
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 167.
-    CHECK(onScreen->y == doctest::Approx(h / 2));
+    CHECK(onScreen->y == doctest::Approx(kH / 2));
     // West (+y) is on the left, up is up (y grows downwards on screen).
-    CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 2.0, 0.0}, w, h)).x < w / 2);
-    CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 0.0, 2.0}, w, h)).y < h / 2);
-    CHECK_FALSE(projectToScreen(camera, {-10.0, 0.0, 0.0}, w, h));
+    CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 2.0, 0.0}, kW, kH)).x < kW / 2);
+    CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 0.0, 2.0}, kW, kH)).y < kH / 2);
+    CHECK_FALSE(projectToScreen(camera, {-10.0, 0.0, 0.0}, kW, kH));
     // A ray through a projected point goes back through it.
-    const auto p = projectToScreen(camera, {20.0, -3.0, 1.5}, w, h);
+    const auto p = projectToScreen(camera, {20.0, -3.0, 1.5}, kW, kH);
     const auto point = ow::test::requireValue(p);
-    const Ray back = screenRay(camera, point.x, point.y, w, h);
+    const Ray back = screenRay(camera, point.x, point.y, kW, kH);
     const glm::dvec3 hit = back.origin + back.direction * (20.0 - back.origin.x) / back.direction.x;
     CHECK(hit.y == doctest::Approx(-3.0).epsilon(1e-3));
     CHECK(hit.z == doctest::Approx(1.5).epsilon(1e-3));
@@ -191,7 +192,7 @@ TEST_CASE("targeting: clicking a unit's box and projecting names") {
     const auto d = rayBoxDistance(centre, box);
     REQUIRE(d);
     CHECK(ow::test::requireValue(d) == doctest::Approx(9.5 - centre.origin.x).epsilon(1e-4));
-    CHECK_FALSE(rayBoxDistance(screenRay(camera, 0, 0, w, h), box));
+    CHECK_FALSE(rayBoxDistance(screenRay(camera, 0, 0, kW, kH), box));
     CHECK_FALSE(rayBoxDistance(Ray{{20.0, 0.0, 0.0}, {1.0, 0.0, 0.0}}, box)); // behind the ray
     const glm::dvec3 top = boundsTop(box);
     CHECK(top.x == doctest::Approx(10.0));

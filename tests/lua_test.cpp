@@ -14,43 +14,42 @@ namespace {
 // A stock Lua state with `bit` registered the way the client does. The vendored Lua itself is
 // untouched, so these doubles as a regression guard on the vendoring.
 struct LuaFixture {
-    lua_State* L = nullptr;
+    lua_State* m_l;
 
-    LuaFixture() {
-        L = luaL_newstate();
-        REQUIRE(L != nullptr);
-        luaL_openlibs(L);
-        ow_open_bit_lib(L);
+    LuaFixture() : m_l(luaL_newstate()) {
+        REQUIRE(m_l != nullptr);
+        luaL_openlibs(m_l);
+        ow_open_bit_lib(m_l);
     }
-    ~LuaFixture() { lua_close(L); }
+    ~LuaFixture() { lua_close(m_l); }
 
     LuaFixture(const LuaFixture&) = delete;
     LuaFixture& operator=(const LuaFixture&) = delete;
 
     // Evaluates `code`, which must leave exactly one number on the stack.
     double eval(const char* code) {
-        if (luaL_dostring(L, code) != 0) {
-            const char* msg = lua_tostring(L, -1);
+        if (luaL_dostring(m_l, code) != 0) {
+            const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
             return 0.0;
         }
-        REQUIRE(lua_gettop(L) == 1);
-        const lua_Number r = lua_tonumber(L, -1);
-        lua_pop(L, 1);
+        REQUIRE(lua_gettop(m_l) == 1);
+        const lua_Number r = lua_tonumber(m_l, -1);
+        lua_pop(m_l, 1);
         return static_cast<double>(r);
     }
 
     // Evaluates `code` and returns it as a string, for the variadic and table-returning cases.
     std::string evalString(const char* code) {
-        if (luaL_dostring(L, code) != 0) {
-            const char* msg = lua_tostring(L, -1);
+        if (luaL_dostring(m_l, code) != 0) {
+            const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
             return {};
         }
-        REQUIRE(lua_gettop(L) == 1);
-        const char* s = lua_tostring(L, -1);
+        REQUIRE(lua_gettop(m_l) == 1);
+        const char* s = lua_tostring(m_l, -1);
         std::string out = s ? s : "<not a string>";
-        lua_pop(L, 1);
+        lua_pop(m_l, 1);
         return out;
     }
 };

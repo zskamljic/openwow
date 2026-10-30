@@ -34,12 +34,12 @@ TEST_CASE("utf8: one to four byte code points") {
 }
 
 TEST_CASE("utf8: malformed sequences are one U+FFFD each and the walk stays in step") {
-    constexpr char32_t bad = kReplacementCharacter;
-    CHECK(decodeAll("\xC3") == std::vector<char32_t>{bad});                   // truncated
-    CHECK(decodeAll("\xA9x") == std::vector<char32_t>{bad, U'x'});            // stray continuation
-    CHECK(decodeAll("a\x80\x80z") == std::vector<char32_t>{U'a', bad, U'z'}); // strays after ASCII: one
-    CHECK(decodeAll("\xC0\xAF") == std::vector<char32_t>{bad});               // overlong '/'
-    CHECK(decodeAll("\xED\xA0\x80") == std::vector<char32_t>{bad});           // a surrogate
-    CHECK(decodeAll("\xF4\x90\x80\x80") == std::vector<char32_t>{bad});       // past U+10FFFF
-    CHECK(decodeAll("\xE2\x80") == std::vector<char32_t>{bad});               // two of three bytes
+    constexpr char32_t kBad = kReplacementCharacter;
+    CHECK(decodeAll("\xC3") == std::vector<char32_t>{kBad});                   // truncated
+    CHECK(decodeAll("\xA9x") == std::vector<char32_t>{kBad, U'x'});            // stray continuation
+    CHECK(decodeAll("a\x80\x80z") == std::vector<char32_t>{U'a', kBad, U'z'}); // strays after ASCII: one
+    CHECK(decodeAll("\xC0\xAF") == std::vector<char32_t>{kBad});               // overlong '/'
+    CHECK(decodeAll("\xED\xA0\x80") == std::vector<char32_t>{kBad});           // a surrogate
+    CHECK(decodeAll("\xF4\x90\x80\x80") == std::vector<char32_t>{kBad});       // past U+10FFFF
+    CHECK(decodeAll("\xE2\x80") == std::vector<char32_t>{kBad});               // two of three bytes
 }

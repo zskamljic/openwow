@@ -176,8 +176,8 @@ TEST_CASE("args: HH:MM clocks, range-checked") {
     CHECK_FALSE(b.asClock().has_value());
     CHECK(b.error() == std::string("time out of range (expected 00:00-23:59)"));
 
-    Argv short_({"prog", "--time", "7"});
-    core::ArgParser c(static_cast<int>(short_.owned.size()), short_);
+    const Argv shortOption({"prog", "--time", "7"});
+    core::ArgParser c(static_cast<int>(shortOption.owned.size()), shortOption);
     CHECK(c.next());
     CHECK_FALSE(c.asClock().has_value());
 }

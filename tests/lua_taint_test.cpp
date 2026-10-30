@@ -22,15 +22,14 @@ namespace {
 // FrameScript_Execute puts around every script: a chunk starts secure and the context that was
 // there before it comes back afterwards. Values a chunk left tainted stay tainted either way.
 struct TaintFixture {
-    lua_State* L = nullptr;
+    lua_State* m_l;
 
-    TaintFixture() {
-        L = luaL_newstate();
-        REQUIRE(L != nullptr);
-        luaL_openlibs(L);
-        ow_open_taint_lib(L);
+    TaintFixture() : m_l(luaL_newstate()) {
+        REQUIRE(m_l != nullptr);
+        luaL_openlibs(m_l);
+        ow_open_taint_lib(m_l);
     }
-    ~TaintFixture() { lua_close(L); }
+    ~TaintFixture() { lua_close(m_l); }
     TaintFixture(const TaintFixture&) = delete;
     TaintFixture& operator=(const TaintFixture&) = delete;
 
@@ -38,35 +37,35 @@ struct TaintFixture {
     // that left the wrong number of results, comes back as a readable marker so one bad
     // expectation cannot leave the stack dirty for the next one.
     std::string str(const char* code) {
-        const ow_TaintScope scope = ow_taint_begin(L);
-        int status = luaL_dostring(L, code);
+        const ow_TaintScope scope = ow_taint_begin(m_l);
+        const int status = luaL_dostring(m_l, code);
         std::string out;
         if (status != 0) {
-            const char* msg = lua_tostring(L, -1);
+            const char* msg = lua_tostring(m_l, -1);
             out = std::string("<error: ") + (msg ? msg : "?") + ">";
-        } else if (lua_gettop(L) != 1) {
-            out = "<" + std::to_string(lua_gettop(L)) + " results>";
+        } else if (lua_gettop(m_l) != 1) {
+            out = "<" + std::to_string(lua_gettop(m_l)) + " results>";
         } else {
-            const char* s = lua_tostring(L, -1);
+            const char* s = lua_tostring(m_l, -1);
             out = s ? s : "<not a string>";
         }
-        lua_settop(L, 0);
-        ow_taint_end(L, scope);
+        lua_settop(m_l, 0);
+        ow_taint_end(m_l, scope);
         return out;
     }
 
     // One execution of `code`, which is expected to raise; returns the message, or a marker.
     std::string error(const char* code) {
-        const ow_TaintScope scope = ow_taint_begin(L);
+        const ow_TaintScope scope = ow_taint_begin(m_l);
         std::string out;
-        if (luaL_dostring(L, code) == 0)
+        if (luaL_dostring(m_l, code) == 0) {
             out = "<no error>";
-        else {
-            const char* msg = lua_tostring(L, -1);
+        } else {
+            const char* msg = lua_tostring(m_l, -1);
             out = msg ? msg : "<unknown>";
         }
-        lua_settop(L, 0);
-        ow_taint_end(L, scope);
+        lua_settop(m_l, 0);
+        ow_taint_end(m_l, scope);
         return out;
     }
 };
@@ -133,7 +132,7 @@ TEST_CASE("lua taint: taint survives the execution, in the values") {
 
 TEST_CASE("lua taint: the C surface and the execution bracket") {
     TaintFixture fx;
-    lua_State* L = fx.L;
+    lua_State* L = fx.m_l;
     // Outside a script there is no taint.
     CHECK(ow_taint_get(L) == OW_TAINT_SECURE);
 
@@ -157,18 +156,18 @@ TEST_CASE("lua taint: the C surface and the execution bracket") {
 TEST_CASE("lua taint: every state has its own context and its own source names (T-0090)") {
     TaintFixture a, b;
     // A source interned in one state is unknown to the other; ids are per state.
-    const int source = ow_taint_intern(a.L, "only in A");
-    CHECK(std::string(ow_taint_name(a.L, source)) == "only in A");
-    CHECK(ow_taint_name(b.L, source) == nullptr);
+    const int source = ow_taint_intern(a.m_l, "only in A");
+    CHECK(std::string(ow_taint_name(a.m_l, source)) == "only in A");
+    CHECK(ow_taint_name(b.m_l, source) == nullptr);
 
     // A script of B run in the middle of a tainted script of A sees B's (secure) context, and A's
     // taint is still there when control comes back.
-    const ow_TaintScope inA = ow_taint_begin(a.L);
-    ow_taint_set(a.L, source);
+    const ow_TaintScope inA = ow_taint_begin(a.m_l);
+    ow_taint_set(a.m_l, source);
     CHECK(b.str("return tostring(issecure())") == "1");
-    CHECK(ow_taint_get(a.L) == source);
-    CHECK(ow_taint_get(b.L) == OW_TAINT_SECURE);
-    ow_taint_end(a.L, inA);
+    CHECK(ow_taint_get(a.m_l) == source);
+    CHECK(ow_taint_get(b.m_l) == OW_TAINT_SECURE);
+    ow_taint_end(a.m_l, inA);
 
     // A value B stored while tainted is tainted in B only.
     CHECK(b.str("forceinsecure() OWValue = 1 return 'x'") == "x");
@@ -183,17 +182,17 @@ TEST_CASE("lua taint: source names are the state's own copies, without a fixed l
     {
         std::string temporary = "addon:";
         temporary += "Temporary";
-        id = ow_taint_intern(fx.L, temporary.c_str());
+        id = ow_taint_intern(fx.m_l, temporary.c_str());
         temporary.assign(temporary.size(), '#'); // the caller's buffer changes and then goes away
     }
-    CHECK(std::string(ow_taint_name(fx.L, id)) == "addon:Temporary");
+    CHECK(std::string(ow_taint_name(fx.m_l, id)) == "addon:Temporary");
 
     // More sources than the old fixed table had room for (64), each with its own id and name.
     for (int i = 0; i < 200; ++i) {
         const std::string name = "addon:" + std::to_string(i);
-        const int source = ow_taint_intern(fx.L, name.c_str());
+        const int source = ow_taint_intern(fx.m_l, name.c_str());
         REQUIRE(source > 1);
-        CHECK(std::string(ow_taint_name(fx.L, source)) == name);
+        CHECK(std::string(ow_taint_name(fx.m_l, source)) == name);
     }
 }
 

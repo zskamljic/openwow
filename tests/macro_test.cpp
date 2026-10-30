@@ -83,9 +83,9 @@ TEST_CASE("account data: SMSG_UPDATE_ACCOUNT_DATA inflates the file") {
 
 TEST_CASE("macros: a macro slot is the top nibble 4, and the macro id the low 28 bits") {
     // What the original stored for a character macro placed on a button (2026-10-21): type 0x41, action 1.
-    constexpr std::uint32_t slot = 0x41000001;
-    CHECK(isMacroAction(slot));
-    CHECK(macroId(slot) == 16777217); // the MACRO line's id in the file
+    constexpr std::uint32_t kSlot = 0x41000001;
+    CHECK(isMacroAction(kSlot));
+    CHECK(macroId(kSlot) == 16777217); // the MACRO line's id in the file
     CHECK(isMacroAction(0x40000005));
     CHECK_FALSE(isMacroAction(0x00000085)); // a spell
     CHECK_FALSE(isMacroAction(0x80001234)); // an item

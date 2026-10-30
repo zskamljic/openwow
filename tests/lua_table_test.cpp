@@ -12,39 +12,38 @@ namespace {
 
 // Lua + the client's table extras. Mirrors the fixture in lua_str_test.cpp.
 struct TableFixture {
-    lua_State* L = nullptr;
+    lua_State* m_l;
 
-    TableFixture() {
-        L = luaL_newstate();
-        REQUIRE(L != nullptr);
-        luaL_openlibs(L);
-        ow_open_table_lib(L);
+    TableFixture() : m_l(luaL_newstate()) {
+        REQUIRE(m_l != nullptr);
+        luaL_openlibs(m_l);
+        ow_open_table_lib(m_l);
     }
-    ~TableFixture() { lua_close(L); }
+    ~TableFixture() { lua_close(m_l); }
     TableFixture(const TableFixture&) = delete;
     TableFixture& operator=(const TableFixture&) = delete;
 
     std::string str(const char* code) {
-        if (luaL_dostring(L, code) != 0) {
-            const char* msg = lua_tostring(L, -1);
+        if (luaL_dostring(m_l, code) != 0) {
+            const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
             return {};
         }
-        REQUIRE(lua_gettop(L) == 1);
-        const char* s = lua_tostring(L, -1);
+        REQUIRE(lua_gettop(m_l) == 1);
+        const char* s = lua_tostring(m_l, -1);
         std::string out = s ? s : "<not a string>";
-        lua_pop(L, 1);
+        lua_pop(m_l, 1);
         return out;
     }
 
     std::string error(const char* code) {
-        if (luaL_dostring(L, code) == 0) {
-            lua_pop(L, 1);
+        if (luaL_dostring(m_l, code) == 0) {
+            lua_pop(m_l, 1);
             return {};
         }
-        const char* msg = lua_tostring(L, -1);
+        const char* msg = lua_tostring(m_l, -1);
         std::string out = msg ? msg : "<unknown>";
-        lua_pop(L, 1);
+        lua_pop(m_l, 1);
         return out;
     }
 };
