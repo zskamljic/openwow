@@ -120,6 +120,7 @@ template <class T> [[nodiscard]] std::optional<T> parseNumber(std::string_view s
 // For std::unordered_map<std::string, T, CaseInsensitiveHash, CaseInsensitiveEqual>. FNV-1a over the
 // lower-cased bytes, so a lookup does not build a lower-cased copy first.
 struct CaseInsensitiveHash {
+    // NOLINTNEXTLINE(readability-identifier-naming) std::unordered_map requires this customization point name.
     using is_transparent = void;
     [[nodiscard]] std::size_t operator()(std::string_view s) const noexcept {
         std::uint64_t h = 0xcbf29ce484222325ull;
@@ -129,6 +130,7 @@ struct CaseInsensitiveHash {
 };
 
 struct CaseInsensitiveEqual {
+    // NOLINTNEXTLINE(readability-identifier-naming) std::unordered_map requires this customization point name.
     using is_transparent = void;
     [[nodiscard]] bool operator()(std::string_view a, std::string_view b) const noexcept { return iequals(a, b); }
 };
