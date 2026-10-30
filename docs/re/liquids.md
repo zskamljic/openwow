@@ -87,19 +87,35 @@ and int 1 the animation period (1250); an earlier version of this file called in
   constants (`ow::world::liquidRampRow`, `ramp()` in liquid.frag) with linear filtering, clamped at the edges
   (the sampler state of the procedural textures was not checked).
 
+### Magma and slime (`Liquid::CMaterialMagma`)
+
+Vtable 0xA595A4, constructor 0x8A4190 (loads `vsLiquidMagma` / `psLiquidMagma`), render 0x8A6090 (T-0121).
+
+    vertex: primary = vertex colour (no lighting), texcoord0 = textureMatrix * uv
+    pixel:  rgb = primary.rgb * tex0.rgb,  a = 1  (linear fog)
+
+- tex0 is LiquidType texture 0's animation frame with a **fixed period of 1250 ms** (0x4E2 in the render; magma's
+  int 1 is 0).
+- The texture matrix (0x8A34B0) is identity plus a translation: `t = (now % p) / p` with `p = round(1000 / f)` ms
+  for f = LiquidType float 0 (u) and float 1 (v), 0 when f is 0. So for magma those two floats are **scroll speeds
+  in repeats per second**, not scale and rotation. ADT Magma/Slime/Green Lava: float 0 = 0.025 (u, 40 s); WMO
+  Magma/Slime, CoA Black and Chamber Magma: float 1 = 0.1 (v, 10 s). Its 3×3 part is scaled by 0xB23F64, which
+  0x7997D0 sets to 1.0 (through 0x8A1770) and nothing else changes.
+- The vertex colour is white for ADT magma and the MLIQ material colour for interior WMO magma (below).
+
+openwow: `liquid.frag`'s ramp-None branch, `ow::world::liquidScroll`.
+
 **Animation frame** (0x8A1D60): `round(frames * (timeMs % period) / period - 0.5)`.
 **UVs:** ADT water `position * 0.06` per yard (0xA40410, one repeat per 4 cells), magma/slime `s16 * 3 / 256`
-(0xA40414), then the texture matrix.
+(0xA40414; the MH2O uv words are signed), then the texture matrix.
 
 Compared with the original at Crystal Lake (-9400, -180, 07:18) and in the Stormwind canals (-8740, 740, 08:20),
 `.re-cache/screenshots/compare-crystal-lake-water.png` / `compare-stormwind-canal.png` (top = original): opacity,
 ripple flecks and the deep/shallow look match; ours is slightly bluer, like the rest of the scene (T-0042).
 
 **Still open:**
-- `CMaterialMagma` (magma/slime): openwow draws the texture lit and opaque.
-- The MCLQ path (0x7C5690), interior water type 17 with the group's light, (portal clipping of 0x80 WMO cells: done, T-0221)
-  (T-0051).
-- Point lights in the vertex program; the specular colour's source (+0x6C).
+- The MCLQ path (0x7C5690); see Loading.
+- Point lights in the vertex program; the specular colour's source (+0x6C); the procedural textures' sampler state.
 
 ## WMO liquids (MLIQ)
 
@@ -125,18 +141,39 @@ docs/formats/wmo.md#mliq.
   as a fan.
 
 **Render setup** (0x793D20, per frame for visible groups): an unknown type falls back to 1 ("WMO: Liquid type [%d]
-not found, defaulting to water!"). In a group that is neither exterior (0x8) nor 0x40, water types become
-17 ("WMO Water - Interior") unless LiquidType flag 0x200 is set; interior liquids take their colour from the
-group's light instead of the zone's.
+not found, defaulting to water!"). A liquid is **interior** when its group is neither exterior (0x8) nor 0x40 (or
+a flag 0x2 of the scene's group entry is set, not traced) and its LiquidType lacks flag 0x200 (WMO Ocean has it).
+Then (T-0121):
+- the water ids 1..20 with `(id - 1) & 3 == 0` become 17 ("WMO Water - Interior"); magma and slime keep theirs;
+- the geometry factory's vertex colour (+0x14, setter 0x7D43E0) is `MOMT[MLIQ material].+0x1C`, the material's
+  second (diffuse) colour, found through 0x7A6D70 (group +0x130 = MLIQ material, map object +0x160 = MOMT at a
+  0x40 stride). Exterior liquid gets 0xFFFFFFFF;
+- the factory's ramp u (+0x20, setter 0x7D4370) is 1.0, so proceduralWmoWaterTex is read in its **white** half;
+  exterior liquid reads u = 0, the river-far half;
+- `CClientEnvironment_Liquid_Create`'s argument is this interior flag (env +8). Its light (0x7D4F40) is the world
+  light outdoors, and indoors a fixed directional light 0xD31990: direction (0, 0, -1), diffuse white, no ambient,
+  no specular. On a flat surface that makes primary exactly the vertex colour. The vertex program's primary alpha
+  is the vertex colour's alpha, so interior opacity = material alpha × ramp alpha.
+
+Ironforge's lava is WMO Magma (19) in interior groups with material colours 0xFF959595 and 0xFF7F7F7F (drawn at
+58% and 50%), its canal water becomes 17 with 0xFF1D4767, and Undercity's slime is WMO Slime (20) at 0xFF959595.
+
+Compared with the original (`.re-cache/screenshots/compare-ironforge-lava.png`, `-ironforge-interior-water.png`,
+`-undercity-slime.png`, top = original): the Great Forge pit lava is the same dark red with black crust (it was
+bright before the material colour), the Undercity slime (1765, 300, -58, facing south) samples 41,86,10 against our
+38,79,9, and the Mystic Ward fountain water has the same blue tint relative to its scene (our interior is about
+twice as bright overall). The bright yellow pool under the Great Forge lavafall is not a liquid in either client
+(WMO geometry; ours draws it orange).
 
 **openwow:** `formats::wmoLiquidType` is 0x82E0 + 0x7310 + 0x8D80. `LiquidRenderer::addWmoLiquid` builds one
 mesh per placed group with the WMO's transform. Approximations:
 - 0x80 cells are cut by the portal planes as the client does (T-0221, docs/formats/wmo.md#portals).
 - WMO water uses the WMO ramp like the client (above): `data[0]` through depth table 1. In the Stormwind canals it
   is 86 on every wet vertex, so v = 0.34 and the alpha is about 0.67.
-- Interior water keeps type 13 and the zone's river colours (no switch to 17, no group light).
+- Interior liquid follows the rules above (`ow::world::wmoLiquidLook`); the scene-group flag 0x2 is not used.
 - Water UVs are 0.12 per yard, half the client's 0.24 base, which looked too fine; the texture matrix is the same
-  as for ADT water (rotation and scale from LiquidType), so this difference is still unexplained.
+  as for ADT water (rotation and scale from LiquidType), and the vertex writer's own matrix is identity (0x7D43F0 builds
+  it), so this difference is still unexplained.
 
 Compared with the original in the Stormwind canals (-8740, 740, eye at 109.7, facing south, 08:20;
 `.re-cache/screenshots/compare-stormwind-canal.png`): the canal outlines, docks and opacity match, and so do the

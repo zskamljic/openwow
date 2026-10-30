@@ -62,6 +62,7 @@ address	name	status	type	notes
 0x00A594A8	Liquid_CMclqVertices_vftable	named	void*[]	MCLQ vertex accessors (8-byte vertices; depth = byte 0)
 0x00A594B8	Liquid_CMh2oVertices_vftable	named	void*[]	MH2O vertex accessors: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0
 0x00A59544	Liquid_CMaterialWater_vftable	named	void*[]	CMaterialWater vtable (ctor 0x008A3F70)
+0x00A595A4	Liquid_CMaterialMagma_vftable	named	void*[]	CMaterialMagma vtable: +0 dtor 0x8A48A0, +8 render 0x8A6090 (T-0121)
 0x00AA33DC	kJumpZSpeed	understood	float	-7.955547: jump start speed; downward is positive (CMovement_Jump)
 0x00AA33E0	kSwimJumpZSpeed	understood	float	-9.096748: jump speed while the Swimming flag is set (CMovement_Jump)
 0x00AB6488	typeid_DYNAMICELEMENTVERT	named	struct TypeDescriptor	RTTI type descriptor .?AUDYNAMICELEMENTVERT@@
@@ -613,6 +614,7 @@ address	name	status	type	notes
 0x00B1D754	typeid_SESoundInternal	named	class TypeDescriptor	RTTI type descriptor .?AVSESoundInternal@@
 0x00B1D774	typeid_SOUND_INTERNAL_LOOKUP	named	struct TypeDescriptor	RTTI type descriptor .?AUSOUND_INTERNAL_LOOKUP@@
 0x00B1D9A4	typeid_std_bad_exception	named	class TypeDescriptor	RTTI type descriptor .?AVbad_exception@std@@; vtable 0x00a50878 with 2 virtual functions
+0x00B23F64	g_liquidMagmaUvScale	named	float	scales the magma texture matrix's 3x3 part; 1.0, set by 0x8A1770 (T-0121)
 0x00B23F78	typeid_Liquid_CMaterialSettings	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialSettings@Liquid@@
 0x00B23FA0	typeid_Liquid_CInstance	named	class TypeDescriptor	RTTI type descriptor .?AVCInstance@Liquid@@
 0x00B24008	typeid_Liquid_CMaterialProcWater	named	class TypeDescriptor	RTTI type descriptor .?AVCMaterialProcWater@Liquid@@
@@ -699,6 +701,7 @@ address	name	status	type	notes
 0x00CE049D	g_terrainSpecular	named	uint8_t	terrain specular enabled (_s.blp textures, specular shader variants); written by 0x007BD8A0 (T-0103)
 0x00D250A0	g_terrainVsConstants	named	float[37][4]	terrain vertex-shader constants uploaded each frame (0x25 registers): c0..c3 view, c4..c7 projection, c12 fog (z*x+y)^z, c24 light dir (view space), c25 ambient, c26 diffuse, c27 specular+exponent (T-0103)
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
+0x00D31990	g_liquidInteriorLight	named	CGxLight	interior liquid's light, built once by 0x7D4F40: directional (0,0,-1), diffuse (1,1,1) (T-0121)
 0x00D38B00	g_dayNight	named	DayNight	DayNight state (returned by 0x007ECEF0): +0x04 time of day 0..1, +0x19C world light direction (direction the light travels, unnormalised) (T-0103)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position
 0x00D38E28	g_sunPosition	understood	float[3]	xyz; written by Sky_UpdateSunMoonPosition as g_sunAnchor + normalised direction. Mirrored to g_sunDirection at 0x00D38EB4

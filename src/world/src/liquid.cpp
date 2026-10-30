@@ -26,7 +26,7 @@ constexpr float kAdtFlowUvScale = 3.0f / 256.0f;
 // CMaterialMagma's render (0x8A6090) picks its frame with a fixed period; LiquidType int 1 is 0 for magma.
 constexpr std::uint32_t kMagmaPeriodMs = 1250;
 constexpr std::uint32_t kWhite = 0xFFFFFFFF;
-constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0121): the client base is 0.24 (0x7A7B00), before its texture matrix
+constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0279): the client base is 0.24 (0x7A7B00), before its texture matrix
 
 struct PushConstants {
     glm::vec4 offset;  // xyz: mesh origin - camera, w: depth scale (LiquidType float 2)
