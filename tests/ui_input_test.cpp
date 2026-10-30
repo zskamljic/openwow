@@ -126,7 +126,7 @@ TEST_CASE("ui input: a button clicks on the release over it, for the clicks it r
   </CheckButton>
 </Ui>)");
     ui::InputRouter input(*ui.script, kScreen);
-    ui::Frame& b = frame(ui, "B");
+    ui::Frame const& b = frame(ui, "B");
     CHECK(b.mouseEnabled); // buttons take the mouse without enableMouse
 
     input.mouseMove(10, 10);
@@ -213,9 +213,9 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     CHECK(shown->font.justifyH == "LEFT");
     const auto rect = ui::layoutRect(*shown, kScreen);
     REQUIRE(rect.has_value());
-    CHECK(rect->left == doctest::Approx(12));
-    CHECK(rect->bottom == doctest::Approx(5));
-    CHECK(rect->right == doctest::Approx(95));
+    CHECK(rect.value().left == doctest::Approx(12));
+    CHECK(rect.value().bottom == doctest::Approx(5));
+    CHECK(rect.value().right == doctest::Approx(95));
     // The cursor shows while it has the focus, then blinks.
     const ui::Region* cursor = name.part("EditCursor");
     REQUIRE(cursor != nullptr);
@@ -295,10 +295,11 @@ TEST_CASE("ui input: DefaultServerLogin hands the account and password to the ho
 
 // The shipped login screen: the account box has the focus when the screen shows, Tab goes to the password,
 // and both Enter and the Login button log in with what was typed.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
-    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    REQUIRE(fs.mountClient(ow::test::clientDir().value()) > 0);
     auto created = ui::Interface::create(fs, {.screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200.0f});
     REQUIRE(created.has_value());
     ui::Interface& glue = **created;
@@ -328,8 +329,8 @@ TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::sk
     REQUIRE(login != nullptr);
     const auto rect = ui::layoutRect(*login, screen);
     REQUIRE(rect.has_value());
-    const float x = (rect->left + rect->right) / 2;
-    const float y = (rect->bottom + rect->top) / 2;
+    const float x = (rect.value().left + rect.value().right) / 2;
+    const float y = (rect.value().bottom + rect.value().top) / 2;
     CHECK(input.frameAt(x, y) == login);
     clickAt(input, x, y);
     REQUIRE(logins.size() == 2);
@@ -339,6 +340,7 @@ TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::sk
     }
     CHECK(glue.vm().errors().empty());
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui: OnUpdate runs once a frame on the visible frames") {
@@ -363,7 +365,11 @@ TEST_CASE("ui: XML booleans read as the client reads them") {
         const std::string value = text;
         return ui::xmlTrue(&value);
     };
-    for (const char* yes : {"true", "TRUE", "1", "9", "yes", "Y", "t", "on", "Enabled"}) CHECK_MESSAGE(read(yes), yes);
-    for (const char* no : {"false", "0", "no", "N", "f", "off", "disabled", "", "maybe"}) CHECK_MESSAGE(!read(no), no);
+    for (const char* yes : {"true", "TRUE", "1", "9", "yes", "Y", "t", "on", "Enabled"}) {
+        CHECK_MESSAGE(read(yes), yes);
+    }
+    for (const char* no : {"false", "0", "no", "N", "f", "off", "disabled", "", "maybe"}) {
+        CHECK_MESSAGE(!read(no), no);
+    }
     CHECK_FALSE(ui::xmlTrue(nullptr));
 }

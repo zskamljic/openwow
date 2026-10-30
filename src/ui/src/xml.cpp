@@ -82,7 +82,9 @@ const XmlNode* XmlNode::child(std::string_view childName) const {
 bool XmlNode::is(std::string_view elementName) const { return core::iequals(name, elementName); }
 
 bool xmlTrue(const std::string* value) {
-    if (value == nullptr || value->empty()) return false;
+    if (value == nullptr || value->empty()) {
+        return false;
+    }
     switch (value->front()) {
     case '1':
     case '2':

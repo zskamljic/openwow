@@ -1248,16 +1248,23 @@ int registerForClicks(lua_State* L) {
     Frame& frame = frameSelf(L);
     frame.clickUp = 0;
     frame.clickDown = 0;
-    constexpr std::string_view kButtons[] = {"LeftButton", "RightButton", "MiddleButton", "Button4", "Button5"};
+    constexpr std::array<std::string_view, 5> kButtons{"LeftButton", "RightButton", "MiddleButton", "Button4",
+                                                       "Button5"};
     for (int i = 2; i <= lua_gettop(L); ++i) {
         const std::string_view name = luaL_checkstring(L, i);
         const bool up = name.ends_with("Up");
-        if (!up && !name.ends_with("Down")) continue;
+        if (!up && !name.ends_with("Down")) {
+            continue;
+        }
         const std::string_view which = name.substr(0, name.size() - (up ? 2 : 4));
         std::uint8_t bits = 0;
-        if (core::iequals(which, "Any")) bits = 0x1F;
-        for (std::size_t b = 0; b < std::size(kButtons); ++b) {
-            if (core::iequals(which, kButtons[b])) bits = static_cast<std::uint8_t>(1U << b);
+        if (core::iequals(which, "Any")) {
+            bits = 0x1F;
+        }
+        for (std::size_t b = 0; b < kButtons.size(); ++b) {
+            if (core::iequals(which, kButtons[b])) {
+                bits = static_cast<std::uint8_t>(1U << b);
+            }
         }
         (up ? frame.clickUp : frame.clickDown) |= bits;
     }
@@ -1336,7 +1343,9 @@ int setFocus(lua_State* L) {
 int clearFocus(lua_State* L) {
     Frame& frame = frameSelf(L);
     FrameScript& script = owner(L);
-    if (script.focus == &frame) script.setFocus(nullptr);
+    if (script.focus == &frame) {
+        script.setFocus(nullptr);
+    }
     return 0;
 }
 int hasFocus(lua_State* L) {
@@ -1362,7 +1371,9 @@ int getEditText(lua_State* L) {
 int getNumLetters(lua_State* L) {
     const std::string& text = frameSelf(L).text;
     std::size_t letters = 0;
-    for (std::size_t at = 0; at < text.size(); at += core::utf8Length(text, at)) ++letters;
+    for (std::size_t at = 0; at < text.size(); at += core::utf8Length(text, at)) {
+        ++letters;
+    }
     lua_pushnumber(L, static_cast<double>(letters));
     return 1;
 }

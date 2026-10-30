@@ -273,7 +273,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     loadInput(frame, node);
     loadLayout(frame, node, log);
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
-    if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = m_script.globalText(*text);
+    if (const auto* text = nonEmpty(node.attribute("text"))) {
+        frame.text = m_script.globalText(*text);
+    }
     for (const auto& element : node.children) {
         if (element.is("Layers")) {
             loadLayers(frame, element, log);
@@ -335,7 +337,9 @@ void FrameXmlLoader::createBuiltInRegions(Frame& frame) {
         texture.layer = layer;
         texture.solidColor = glm::vec4{1.0f};
         texture.shown = false;
-        if (layer == DrawLayer::Overlay) frame.parts.emplace_back("EditCursor", &texture);
+        if (layer == DrawLayer::Overlay) {
+            frame.parts.emplace_back("EditCursor", &texture);
+        }
     }
 }
 
@@ -343,7 +347,9 @@ void FrameXmlLoader::createBuiltInRegions(Frame& frame) {
 // CSimpleEditBox's font string), and shows what the box holds.
 void FrameXmlLoader::finishEditBox(Frame& frame) {
     Region* text = frame.part("FontString");
-    if (frame.type() != "EditBox" || text == nullptr) return;
+    if (frame.type() != "EditBox" || text == nullptr) {
+        return;
+    }
     const auto& [left, right, top, bottom] = frame.edit.textInsets;
     text->layout.clearPoints();
     text->layout.point(FramePoint::TopLeft) =
@@ -357,13 +363,27 @@ void FrameXmlLoader::finishEditBox(Frame& frame) {
 // What a frame takes from the mouse and the keyboard, and an edit box's own attributes (orig:
 // CSimpleFrame_LoadXML 0x004932C0, CSimpleEditBox's LoadXML).
 void FrameXmlLoader::loadInput(Frame& frame, const XmlNode& node) {
-    if (const auto* mouse = nonEmpty(node.attribute("enableMouse"))) frame.mouseEnabled = xmlTrue(mouse);
-    if (const auto* keyboard = nonEmpty(node.attribute("enableKeyboard"))) frame.keyboardEnabled = xmlTrue(keyboard);
-    if (frame.type() != "EditBox") return;
-    if (const auto* letters = nonEmpty(node.attribute("letters"))) frame.edit.maxLetters = parseId(*letters);
-    if (const auto* password = nonEmpty(node.attribute("password"))) frame.edit.password = xmlTrue(password);
-    if (const auto* numeric = nonEmpty(node.attribute("numeric"))) frame.edit.numeric = xmlTrue(numeric);
-    if (const auto* autoFocus = nonEmpty(node.attribute("autoFocus"))) frame.edit.autoFocus = xmlTrue(autoFocus);
+    if (const auto* mouse = nonEmpty(node.attribute("enableMouse"))) {
+        frame.mouseEnabled = xmlTrue(mouse);
+    }
+    if (const auto* keyboard = nonEmpty(node.attribute("enableKeyboard"))) {
+        frame.keyboardEnabled = xmlTrue(keyboard);
+    }
+    if (frame.type() != "EditBox") {
+        return;
+    }
+    if (const auto* letters = nonEmpty(node.attribute("letters"))) {
+        frame.edit.maxLetters = parseId(*letters);
+    }
+    if (const auto* password = nonEmpty(node.attribute("password"))) {
+        frame.edit.password = xmlTrue(password);
+    }
+    if (const auto* numeric = nonEmpty(node.attribute("numeric"))) {
+        frame.edit.numeric = xmlTrue(numeric);
+    }
+    if (const auto* autoFocus = nonEmpty(node.attribute("autoFocus"))) {
+        frame.edit.autoFocus = xmlTrue(autoFocus);
+    }
     if (const XmlNode* insets = node.child("TextInsets")) {
         const XmlNode* abs = insets->child("AbsInset");
         const XmlNode& from = abs != nullptr ? *abs : *insets;

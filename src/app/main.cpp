@@ -277,7 +277,9 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
         return false;
     }
     glue = std::move(*created);
-    if (!o.glueType.empty()) glue->type(o.glueType);
+    if (!o.glueType.empty()) {
+        glue->type(o.glueType);
+    }
     return true;
 }
 

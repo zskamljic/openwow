@@ -28,30 +28,38 @@ std::string keyName(SDL_Keycode key) {
         const char* name;
     };
     static constexpr std::array kNamed{
-        Named{SDLK_RETURN, "ENTER"},
-        Named{SDLK_KP_ENTER, "ENTER"},
-        Named{SDLK_ESCAPE, "ESCAPE"},
-        Named{SDLK_TAB, "TAB"},
-        Named{SDLK_BACKSPACE, "BACKSPACE"},
-        Named{SDLK_DELETE, "DELETE"},
-        Named{SDLK_INSERT, "INSERT"},
-        Named{SDLK_LEFT, "LEFT"},
-        Named{SDLK_RIGHT, "RIGHT"},
-        Named{SDLK_UP, "UP"},
-        Named{SDLK_DOWN, "DOWN"},
-        Named{SDLK_HOME, "HOME"},
-        Named{SDLK_END, "END"},
-        Named{SDLK_PAGEUP, "PAGEUP"},
-        Named{SDLK_PAGEDOWN, "PAGEDOWN"},
-        Named{SDLK_SPACE, "SPACE"},
-        Named{SDLK_PRINTSCREEN, "PRINTSCREEN"},
+        Named{.key = SDLK_RETURN, .name = "ENTER"},
+        Named{.key = SDLK_KP_ENTER, .name = "ENTER"},
+        Named{.key = SDLK_ESCAPE, .name = "ESCAPE"},
+        Named{.key = SDLK_TAB, .name = "TAB"},
+        Named{.key = SDLK_BACKSPACE, .name = "BACKSPACE"},
+        Named{.key = SDLK_DELETE, .name = "DELETE"},
+        Named{.key = SDLK_INSERT, .name = "INSERT"},
+        Named{.key = SDLK_LEFT, .name = "LEFT"},
+        Named{.key = SDLK_RIGHT, .name = "RIGHT"},
+        Named{.key = SDLK_UP, .name = "UP"},
+        Named{.key = SDLK_DOWN, .name = "DOWN"},
+        Named{.key = SDLK_HOME, .name = "HOME"},
+        Named{.key = SDLK_END, .name = "END"},
+        Named{.key = SDLK_PAGEUP, .name = "PAGEUP"},
+        Named{.key = SDLK_PAGEDOWN, .name = "PAGEDOWN"},
+        Named{.key = SDLK_SPACE, .name = "SPACE"},
+        Named{.key = SDLK_PRINTSCREEN, .name = "PRINTSCREEN"},
     };
     for (const Named& named : kNamed) {
-        if (named.key == key) return named.name;
+        if (named.key == key) {
+            return named.name;
+        }
     }
-    if (key >= SDLK_A && key <= SDLK_Z) return std::string(1, static_cast<char>('A' + (key - SDLK_A)));
-    if (key >= SDLK_0 && key <= SDLK_9) return std::string(1, static_cast<char>('0' + (key - SDLK_0)));
-    if (key >= SDLK_F1 && key <= SDLK_F12) return std::format("F{}", key - SDLK_F1 + 1);
+    if (key >= SDLK_A && key <= SDLK_Z) {
+        return {1, static_cast<char>('A' + (key - SDLK_A))};
+    }
+    if (key >= SDLK_0 && key <= SDLK_9) {
+        return {1, static_cast<char>('0' + (key - SDLK_0))};
+    }
+    if (key >= SDLK_F1 && key <= SDLK_F12) {
+        return std::format("F{}", key - SDLK_F1 + 1);
+    }
     return {};
 }
 
@@ -103,7 +111,9 @@ std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(SDL_W
         self->login(std::move(account), std::move(password));
     };
     script.cancelLogin = [self] {
-        if (self->m_work.valid()) log::info("glue: login cancelled");
+        if (self->m_work.valid()) {
+            log::info("glue: login cancelled");
+        }
         self->m_work = {}; // the step finishes on its own thread and drops what it built
     };
     script.quitGame = [self] { self->m_quit = true; };
@@ -149,16 +159,24 @@ bool GlueScreen::handle(const SDL_Event& event) {
         break;
     }
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (const auto button = mouseButton(event.button.button)) m_input.mouseDown(*button);
+        if (const auto button = mouseButton(event.button.button)) {
+            m_input.mouseDown(*button);
+        }
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (const auto button = mouseButton(event.button.button)) m_input.mouseUp(*button, event.button.clicks == 2);
+        if (const auto button = mouseButton(event.button.button)) {
+            m_input.mouseUp(*button, event.button.clicks == 2);
+        }
         break;
     case SDL_EVENT_KEY_DOWN:
-        if (const std::string key = keyName(event.key.key); !key.empty()) m_input.keyDown(key);
+        if (const std::string key = keyName(event.key.key); !key.empty()) {
+            m_input.keyDown(key);
+        }
         break;
     case SDL_EVENT_KEY_UP:
-        if (const std::string key = keyName(event.key.key); !key.empty()) m_input.keyUp(key);
+        if (const std::string key = keyName(event.key.key); !key.empty()) {
+            m_input.keyUp(key);
+        }
         break;
     case SDL_EVENT_TEXT_INPUT: m_input.text(event.text.text); break;
     default: break;
@@ -171,7 +189,9 @@ void GlueScreen::type(std::string_view keys) {
         const std::size_t open = keys.find('{');
         if (open != 0) {
             m_input.text(keys.substr(0, open));
-            if (open == std::string_view::npos) break;
+            if (open == std::string_view::npos) {
+                break;
+            }
             keys.remove_prefix(open);
         }
         const std::size_t close = keys.find('}');
@@ -205,16 +225,22 @@ void GlueScreen::draw(const gx::FrameContext& frame) {
 
 void GlueScreen::statusDialog(std::string_view event, std::string_view arg1, std::string_view arg2) {
     std::vector<std::string> args;
-    if (!arg1.empty()) args.emplace_back(arg1);
-    if (!arg2.empty()) args.emplace_back(arg2);
+    if (!arg1.empty()) {
+        args.emplace_back(arg1);
+    }
+    if (!arg2.empty()) {
+        args.emplace_back(arg2);
+    }
     m_ui->script().fireEvent(event, args);
 }
 
 // orig: 0x004D8A30: ignored while a login is in flight; an empty name or password is the OKAY dialog with
 // LOGIN_ENTER_NAME or LOGIN_ENTER_PASSWORD; else the CANCEL dialog and the login starts.
 void GlueScreen::login(std::string account, std::string password) {
-    if (m_work.valid()) return;
-    ui::FrameScript& script = m_ui->script();
+    if (m_work.valid()) {
+        return;
+    }
+    ui::FrameScript const& script = m_ui->script();
     if (account.empty() || password.empty()) {
         statusDialog("OPEN_STATUS_DIALOG", "OKAY",
                      script.globalText(account.empty() ? "LOGIN_ENTER_NAME" : "LOGIN_ENTER_PASSWORD"));
@@ -241,7 +267,7 @@ void GlueScreen::startStep(std::move_only_function<void(StepResult&)> work) {
     m_work = promise.get_future();
     // Detached, not joined: cancelling (or closing) must not wait for a connect that can take the whole
     // timeout. Whatever the step throws becomes its error.
-    std::thread([work = std::move(work), promise = std::move(promise)]() mutable {
+    std::thread([work = std::move(work), promise = std::move(promise)] mutable {
         StepResult result;
         try {
             work(result);
@@ -255,7 +281,9 @@ void GlueScreen::startStep(std::move_only_function<void(StepResult&)> work) {
 // The login's steps: the logon server (account and realm list), then the realm (its character list), then
 // the character screen.
 void GlueScreen::collectStep() {
-    if (!m_work.valid() || m_work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    if (!m_work.valid() || m_work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return;
+    }
     StepResult result = m_work.get();
     ui::FrameScript& script = m_ui->script();
     if (!result.error.empty()) {

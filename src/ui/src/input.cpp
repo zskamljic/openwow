@@ -9,6 +9,7 @@
 #include "ow_lua.h"
 
 #include <algorithm>
+#include <array>
 #include <tuple>
 #include <utility>
 
@@ -16,7 +17,8 @@ namespace ow::ui {
 
 namespace {
 
-constexpr std::string_view kMouseButtonNames[] = {"LeftButton", "RightButton", "MiddleButton", "Button4", "Button5"};
+constexpr std::array<std::string_view, 5> kMouseButtonNames{"LeftButton", "RightButton", "MiddleButton", "Button4",
+                                                            "Button5"};
 
 bool isButton(const Frame& frame) { return frame.type() == "Button" || frame.type() == "CheckButton"; }
 bool isEditBox(const Frame& frame) { return frame.type() == "EditBox"; }
@@ -24,28 +26,34 @@ bool isEditBox(const Frame& frame) { return frame.type() == "EditBox"; }
 // The nearest toplevel frame from `frame` up, or null.
 Frame* toplevelOf(Frame& frame) {
     for (Frame* f = &frame; f != nullptr; f = f->parent()) {
-        if (f->toplevel) return f;
+        if (f->toplevel) {
+            return f;
+        }
     }
     return nullptr;
 }
 
 bool isWithin(const Frame& frame, const Frame& ancestor) {
     for (const Frame* f = &frame; f != nullptr; f = f->parent()) {
-        if (f == &ancestor) return true;
+        if (f == &ancestor) {
+            return true;
+        }
     }
     return false;
 }
 
 // A toplevel frame clicked comes over the other shown frames of its strata (orig: CSimpleFrame::Raise
 // through CSimpleTop's mouse down): its level goes one above the highest of theirs, its children with it.
-void raise(FrameRegistry& registry, Frame& frame) {
+void raise(FrameRegistry const& registry, Frame& frame) {
     int highest = -1;
     for (const auto& other : registry.frames()) {
         if (other->strata == frame.strata && !isWithin(*other, frame) && other->visible()) {
             highest = std::max(highest, other->level);
         }
     }
-    if (frame.level <= highest) frame.setLevel(highest + 1);
+    if (frame.level <= highest) {
+        frame.setLevel(highest + 1);
+    }
 }
 
 } // namespace
@@ -59,13 +67,17 @@ Frame* InputRouter::frameAt(float x, float y) const {
     const auto frames = m_script->registry().frames();
     for (std::size_t i = 0; i < frames.size(); ++i) {
         Frame& frame = *frames[i];
-        if (!frame.mouseEnabled || !frame.visible()) continue;
+        if (!frame.mouseEnabled || !frame.visible()) {
+            continue;
+        }
         if (best != nullptr &&
             std::tie(frame.strata, frame.level, i) < std::tie(best->strata, best->level, bestIndex)) {
             continue;
         }
         const auto rect = layout.screenRect(frame);
-        if (!rect) continue;
+        if (!rect) {
+            continue;
+        }
         // The insets shrink the rectangle the mouse counts in, in the frame's own scale.
         const float scale = effectiveScale(frame);
         const auto& [left, right, top, bottom] = frame.hitRectInsets;
@@ -80,18 +92,24 @@ Frame* InputRouter::frameAt(float x, float y) const {
 }
 
 void InputRouter::setHovered(Frame* frame, bool motion) {
-    if (frame == m_hovered) return;
+    if (frame == m_hovered) {
+        return;
+    }
     lua_State* L = m_script->state();
     if (Frame* old = std::exchange(m_hovered, frame)) {
         old->hovered = false;
-        if (isButton(*old)) m_script->applyButtonFont(*old);
+        if (isButton(*old)) {
+            m_script->applyButtonFont(*old);
+        }
         lua_pushboolean(L, motion ? 1 : 0);
         m_script->run(*old, "OnLeave", 1);
     }
     // The handler above may have moved the mouse's frame on (a frame shown or hidden): only the latest counts.
     if (frame != nullptr && m_hovered == frame) {
         frame->hovered = true;
-        if (isButton(*frame)) m_script->applyButtonFont(*frame);
+        if (isButton(*frame)) {
+            m_script->applyButtonFont(*frame);
+        }
         lua_pushboolean(L, motion ? 1 : 0);
         m_script->run(*frame, "OnEnter", 1);
     }
@@ -106,8 +124,12 @@ void InputRouter::mouseMove(float x, float y) {
 void InputRouter::mouseDown(MouseButton button) {
     Frame* frame = m_hovered;
     m_pressed = frame;
-    if (frame == nullptr) return;
-    if (Frame* top = toplevelOf(*frame)) raise(m_script->registry(), *top);
+    if (frame == nullptr) {
+        return;
+    }
+    if (Frame* top = toplevelOf(*frame)) {
+        raise(m_script->registry(), *top);
+    }
     lua_State* L = m_script->state();
     const std::string_view name = mouseButtonName(button);
     lua_pushlstring(L, name.data(), name.size());
@@ -117,18 +139,24 @@ void InputRouter::mouseDown(MouseButton button) {
     } else if (isButton(*frame) && frame->enabled) {
         frame->pushed = true;
         m_script->updateButtonLook(*frame);
-        if ((frame->clickDown & (1U << std::to_underlying(button))) != 0) click(*frame, button, true, false);
+        if ((frame->clickDown & (1U << std::to_underlying(button))) != 0) {
+            click(*frame, button, true, false);
+        }
     }
 }
 
 void InputRouter::mouseUp(MouseButton button, bool doubleClick) {
     Frame* frame = std::exchange(m_pressed, nullptr);
-    if (frame == nullptr) return;
+    if (frame == nullptr) {
+        return;
+    }
     lua_State* L = m_script->state();
     const std::string_view name = mouseButtonName(button);
     lua_pushlstring(L, name.data(), name.size());
     m_script->run(*frame, "OnMouseUp", 1);
-    if (!isButton(*frame) || !frame->pushed) return;
+    if (!isButton(*frame) || !frame->pushed) {
+        return;
+    }
     frame->pushed = false;
     m_script->updateButtonLook(*frame);
     // A release away from the button is no click (the client clicks only the frame still under the mouse).
@@ -159,14 +187,18 @@ void InputRouter::click(Frame& button, MouseButton mouse, bool down, bool double
 }
 
 bool InputRouter::keyDown(std::string_view key) {
-    if (Frame* edit = m_script->focus) return editKey(*edit, key);
+    if (Frame* edit = m_script->focus) {
+        return editKey(*edit, key);
+    }
     // Without an edit box's focus the key goes to the top shown frame that takes the keyboard.
     Frame* best = nullptr;
     std::size_t bestIndex = 0;
     const auto frames = m_script->registry().frames();
     for (std::size_t i = 0; i < frames.size(); ++i) {
         Frame& frame = *frames[i];
-        if (!frame.keyboardEnabled || !frame.visible()) continue;
+        if (!frame.keyboardEnabled || !frame.visible()) {
+            continue;
+        }
         if (best == nullptr ||
             std::tie(best->strata, best->level, bestIndex) < std::tie(frame.strata, frame.level, i)) {
             best = &frame;
@@ -174,16 +206,22 @@ bool InputRouter::keyDown(std::string_view key) {
         }
     }
     m_keyDown = best;
-    if (best == nullptr) return false;
+    if (best == nullptr) {
+        return false;
+    }
     lua_pushlstring(m_script->state(), key.data(), key.size());
     m_script->run(*best, "OnKeyDown", 1);
     return true;
 }
 
 bool InputRouter::keyUp(std::string_view key) {
-    if (m_script->focus != nullptr) return true;
+    if (m_script->focus != nullptr) {
+        return true;
+    }
     Frame* frame = std::exchange(m_keyDown, nullptr);
-    if (frame == nullptr) return false;
+    if (frame == nullptr) {
+        return false;
+    }
     lua_pushlstring(m_script->state(), key.data(), key.size());
     m_script->run(*frame, "OnKeyUp", 1);
     return true;
@@ -197,9 +235,10 @@ bool InputRouter::editKey(Frame& edit, std::string_view key) {
     cursor = std::min(cursor, value.size());
     // The cursor moves and deletes whole UTF-8 characters.
     const auto previous = [&](std::size_t at) {
-        do {
+        --at;
+        while (at > 0 && core::isUtf8Continuation(value[at])) {
             --at;
-        } while (at > 0 && core::isUtf8Continuation(value[at]));
+        }
         return at;
     };
     const auto next = [&](std::size_t at) { return at + core::utf8Length(value, at); };
@@ -224,9 +263,13 @@ bool InputRouter::editKey(Frame& edit, std::string_view key) {
             m_script->editTextChanged(edit, true);
         }
     } else if (core::iequals(key, "LEFT")) {
-        if (cursor > 0) cursor = previous(cursor);
+        if (cursor > 0) {
+            cursor = previous(cursor);
+        }
     } else if (core::iequals(key, "RIGHT")) {
-        if (cursor < value.size()) cursor = next(cursor);
+        if (cursor < value.size()) {
+            cursor = next(cursor);
+        }
     } else if (core::iequals(key, "HOME")) {
         cursor = 0;
     } else if (core::iequals(key, "END")) {
@@ -239,7 +282,9 @@ bool InputRouter::editKey(Frame& edit, std::string_view key) {
 
 bool InputRouter::text(std::string_view typed) {
     Frame* edit = m_script->focus;
-    if (edit == nullptr || typed.empty()) return false;
+    if (edit == nullptr || typed.empty()) {
+        return false;
+    }
     m_script->insertEditText(*edit, typed, true);
     lua_pushlstring(m_script->state(), typed.data(), typed.size());
     m_script->run(*edit, "OnChar", 1);
@@ -247,7 +292,9 @@ bool InputRouter::text(std::string_view typed) {
 }
 
 void InputRouter::update(float elapsed) {
-    if (m_x >= 0.0f) setHovered(frameAt(m_x, m_y), false);
+    if (m_x >= 0.0f) {
+        setHovered(frameAt(m_x, m_y), false);
+    }
     if (Frame* edit = m_script->focus) {
         edit->edit.blink += elapsed;
         m_script->updateEditLook(*edit);

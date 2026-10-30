@@ -325,7 +325,9 @@ std::string FrameScript::globalText(std::string_view name) const {
     lua_State* L = state();
     std::string out(name);
     lua_getfield(L, LUA_GLOBALSINDEX, out.c_str());
-    if (lua_type(L, -1) == LUA_TSTRING) out = lua_tostring(L, -1);
+    if (lua_type(L, -1) == LUA_TSTRING) {
+        out = lua_tostring(L, -1);
+    }
     lua_pop(L, 1);
     return out;
 }
@@ -335,20 +337,26 @@ void FrameScript::update(float elapsed) {
     const std::size_t count = m_registry.frames().size();
     for (std::size_t i = 0; i < count; ++i) {
         Frame& frame = *m_registry.frames()[i];
-        if (frame.script("OnUpdate") == 0 || !frame.visible()) continue;
+        if (frame.script("OnUpdate") == 0 || !frame.visible()) {
+            continue;
+        }
         lua_pushnumber(state(), elapsed);
         run(frame, "OnUpdate", 1);
     }
 }
 
 void FrameScript::setFocus(Frame* edit) {
-    if (focus == edit) return;
+    if (focus == edit) {
+        return;
+    }
     if (Frame* old = std::exchange(focus, nullptr)) {
         updateEditLook(*old);
         run(*old, "OnEditFocusLost");
     }
     // OnEditFocusLost may have given the focus to another box already: that one keeps it.
-    if (edit == nullptr || focus != nullptr) return;
+    if (edit == nullptr || focus != nullptr) {
+        return;
+    }
     focus = edit;
     edit->edit.blink = 0.0f;
     updateEditLook(*edit);
@@ -366,7 +374,9 @@ void FrameScript::showEditText(Frame& edit) const {
     if (Region* shown = edit.part("FontString")) {
         if (edit.edit.password) {
             std::size_t letters = 0;
-            for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) ++letters;
+            for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) {
+                ++letters;
+            }
             shown->text.assign(letters, '*');
         } else {
             shown->text = edit.text;
@@ -379,7 +389,9 @@ void FrameScript::showEditText(Frame& edit) const {
 // orig: CSimpleEditBox's insert, which keeps to letters= (characters) and SetMaxBytes; numeric= takes digits only.
 void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userInput) {
     std::size_t letters = 0;
-    for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) ++letters;
+    for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) {
+        ++letters;
+    }
     std::size_t& cursor = edit.edit.cursor;
     cursor = std::min(cursor, edit.text.size());
     const std::size_t before = edit.text.size();
@@ -387,14 +399,22 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
         const std::size_t length = core::utf8Length(text, at);
         const std::string_view letter = text.substr(at, length);
         at += length;
-        if (edit.edit.numeric && (letter.size() != 1 || letter[0] < '0' || letter[0] > '9')) continue;
-        if (edit.edit.maxLetters > 0 && std::cmp_greater_equal(letters, edit.edit.maxLetters)) break;
-        if (edit.edit.maxBytes > 0 && std::cmp_greater(edit.text.size() + letter.size(), edit.edit.maxBytes)) break;
+        if (edit.edit.numeric && (letter.size() != 1 || letter[0] < '0' || letter[0] > '9')) {
+            continue;
+        }
+        if (edit.edit.maxLetters > 0 && std::cmp_greater_equal(letters, edit.edit.maxLetters)) {
+            break;
+        }
+        if (edit.edit.maxBytes > 0 && std::cmp_greater(edit.text.size() + letter.size(), edit.edit.maxBytes)) {
+            break;
+        }
         edit.text.insert(cursor, letter);
         cursor += letter.size();
         ++letters;
     }
-    if (edit.text.size() != before) editTextChanged(edit, userInput);
+    if (edit.text.size() != before) {
+        editTextChanged(edit, userInput);
+    }
 }
 
 // The cursor is the edit box's OVERLAY texture (the fifth region it makes, T-0218), one unit wide and the
@@ -402,15 +422,21 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
 void FrameScript::updateEditLook(Frame& edit) const {
     Region* cursor = edit.part("EditCursor");
     Region* shown = edit.part("FontString");
-    if (cursor == nullptr || shown == nullptr) return;
+    if (cursor == nullptr || shown == nullptr) {
+        return;
+    }
     constexpr float kBlinkSeconds = 0.5f;
     const bool on = static_cast<int>(edit.edit.blink / kBlinkSeconds) % 2 == 0;
     cursor->shown = focus == &edit && on;
-    if (!cursor->shown) return;
+    if (!cursor->shown) {
+        return;
+    }
     std::size_t before = std::min(edit.edit.cursor, edit.text.size());
     if (edit.edit.password) {
         std::size_t letters = 0;
-        for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text, at)) ++letters;
+        for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text, at)) {
+            ++letters;
+        }
         before = letters; // the shown text is one '*' a character
     }
     const auto size = textSize && before > 0 ? textSize(shown->font, std::string_view(shown->text).substr(0, before), 0)

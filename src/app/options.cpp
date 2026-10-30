@@ -306,7 +306,9 @@ std::expected<Options, std::string> parseOptions(int argc, char** argv) {
         o.maxFpsBk = o.renderer.vsync ? FrameLimiter::kMaxFpsBk : 0;
     }
     // --glue logs in from its own login screen: --server, --realm and --char say where, no --login needed.
-    if (o.login && o.login->user.empty() && !o.glue) return std::unexpected("--login needs USER:PASSWORD");
+    if (o.login && o.login->user.empty() && !o.glue) {
+        return std::unexpected("--login needs USER:PASSWORD");
+    }
     return o;
 }
 

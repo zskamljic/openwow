@@ -23,7 +23,7 @@
 #include <string_view>
 
 struct SDL_Window;
-union SDL_Event;
+union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
 
 namespace ow::vfs {
 class FileSystem;

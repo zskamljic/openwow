@@ -164,7 +164,9 @@ int setSavedAccountName(lua_State* L) {
         return lua::raise(L, "Usage: SetSavedAccountName(\"accountName\")");
     }
     core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr || !cvars->set("accountName", lua_tostring(L, 1))) log::warn("ui: MISSINGCVAR accountName");
+    if (cvars == nullptr || !cvars->set("accountName", lua_tostring(L, 1))) {
+        log::warn("ui: MISSINGCVAR accountName");
+    }
     return 0;
 }
 
@@ -286,23 +288,28 @@ int getVideoCaps(lua_State* L) {
 // (orig: 0x004D8A30) and reports through the status dialog events.
 int defaultServerLogin(lua_State* L) {
     if (lua_isstring(L, 1) == 0 || lua_isstring(L, 2) == 0) {
-        return luaL_error(L, "Usage: DefaultServerLogin(\"accountName\", \"password\")");
+        return lua::raise(L, R"(Usage: DefaultServerLogin("accountName", "password"))");
     }
     std::string account = lua_tostring(L, 1);
     std::string password = lua_tostring(L, 2);
-    if (const FrameScript& script = owner(L); script.serverLogin)
+    if (const FrameScript& script = owner(L); script.serverLogin) {
         script.serverLogin(std::move(account), std::move(password));
+    }
     return 0;
 }
 // CancelLogin, and StatusDialogClick (orig: 0x004DC500, the status dialog's button): stop a login in flight.
 int cancelLogin(lua_State* L) {
-    if (const FrameScript& script = owner(L); script.cancelLogin) script.cancelLogin();
+    if (const FrameScript& script = owner(L); script.cancelLogin) {
+        script.cancelLogin();
+    }
     return 0;
 }
 
 // QuitGame: the host closes the window.
 int quitGame(lua_State* L) {
-    if (const FrameScript& script = owner(L); script.quitGame) script.quitGame();
+    if (const FrameScript& script = owner(L); script.quitGame) {
+        script.quitGame();
+    }
     return 0;
 }
 
