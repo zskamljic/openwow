@@ -81,16 +81,16 @@ struct CombatEvent {
     std::uint32_t school = 0;  // spells: the school mask (1 physical, 4 fire, 16 frost, ...)
     bool periodic = false;     // an aura's tick (SMSG_PERIODICAURALOG)
     bool heal = false;         // ... that healed
-    // A power gain (SMSG_SPELLENERGIZELOG): the text is drawn like a heal, in the power's colour.
+    // A power gain (SMSG_SPELLENERGIZELOG): `damage` is the amount gained, drawn as "+N" like a heal.
     bool energize = false;
-    std::uint8_t powerType = 0;     // an energize's net::power value
+    std::uint8_t powerType = 0; // an energize's net::power value
     // Environmental damage (SMSG_ENVIRONMENTAL_DAMAGE_LOG): no attacker, the victim takes `damage`
     // from `environmentType` (a net::environment_damage value: falling, drowning, lava, ...).
     bool environment = false;
     std::uint8_t environmentType = 0;
 };
 
-// Experience since the last takeXpEvents(): a smsg_LOG_XPGAIN (a kill or a quest turn-in) or a
+// Experience since the last takeXpEvents(): an SMSG_LOG_XPGAIN (a kill or a quest turn-in) or a
 // discovered area (SMSG_EXPLORATION_EXPERIENCE). The client shows the gain and its "Discovered %s"
 // line; we keep both kinds in one list so the app sees them in arrival order.
 struct XpEvent {

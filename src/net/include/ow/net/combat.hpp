@@ -142,7 +142,8 @@ struct EnergizeLog {
 };
 [[nodiscard]] std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::uint8_t> payload);
 
-// CMSG_ATTACKSWING: the target's guid and nothing else. The client checks range, facing and// CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0), and the guid is a **full u64,
+// CMSG_ATTACKSWING: the target's guid and nothing else. The client checks range, facing and
+// CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0), and the guid is a **full u64,
 // not packed** - orig: Player_C.cpp:0x2e10, FUN_006E2610, which does PutUInt32(0x141) followed by
 // CDataStore::PutUInt64(target). (AzerothCore reads it with `recvData >> guid` on an ObjectGuid,
 // which is the unpacked form too; a packed guid here makes the server throw a ByteBufferException.)

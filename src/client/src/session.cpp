@@ -686,6 +686,8 @@ void Session::onExplorationExperience(const net::WorldPacket& p, std::uint32_t t
 void Session::onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t t) {
     auto damage = net::parseEnvironmentalDamageLog(p.payload);
     if (!damage) return parseError(p, "environmental damage", damage.error());
+    // orig: 0x00756800 drops the log of a unit it does not have.
+    if (m_objects.find(damage->victim) == nullptr) return;
     CombatEvent e;
     e.target = damage->victim; // the environment is nobody: no attacker
     e.damage = damage->damage;
@@ -698,11 +700,13 @@ void Session::onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t t) 
 void Session::onEnergizeLog(const net::WorldPacket& p, std::uint32_t t) {
     auto gain = net::parseEnergizeLog(p.payload);
     if (!gain) return parseError(p, "energize log", gain.error());
-    CombatEvent e{gain->caster, gain->target, gain->amount, 0, false, t};
-    e.spellId = gain->spellId;
-    e.energize = true;
-    e.powerType = gain->powerType;
-    m_combatEvents.push_back(e);
+    m_combatEvents.push_back({.attacker = gain->caster,
+                              .target = gain->target,
+                              .damage = gain->amount,
+                              .at = t,
+                              .spellId = gain->spellId,
+                              .energize = true,
+                              .powerType = gain->powerType});
 }
 
 void Session::onItemPushResult(const net::WorldPacket& p, std::uint32_t) {
