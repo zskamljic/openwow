@@ -200,6 +200,9 @@ public:
     const net::ItemStats* itemStats(std::uint32_t entry);
     // The same without asking: what is cached already, else null.
     [[nodiscard]] const net::ItemStats* cachedItemStats(std::uint32_t entry) const;
+    const net::GameObjectStats* gameObjectStats(std::uint32_t entry, std::uint64_t guid);
+    const net::GuildInfo* guildInfo(std::uint32_t guildId);
+    const net::PetName* petName(std::uint32_t petNumber, std::uint64_t guid);
     // Tells the server what we target (CMSG_SET_SELECTION); 0 clears it.
     void setSelection(std::uint64_t guid);
     // The status the server gave an NPC for its quests (SMSG_QUESTGIVER_STATUS and _MULTIPLE): 0 while we
@@ -366,6 +369,9 @@ private:
     void onNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onItemQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onGameObjectQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onGuildQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onPetNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t now);
     void onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t now);
     void setQuestGiverStatus(const net::QuestGiverStatus& giver);
@@ -430,6 +436,9 @@ private:
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;
     std::unordered_map<std::uint32_t, std::optional<net::CreatureName>> m_creatureNames;
+    std::unordered_map<std::uint32_t, std::optional<net::GameObjectStats>> m_gameObjectStats;
+    std::unordered_map<std::uint32_t, std::optional<net::GuildInfo>> m_guildInfos;
+    std::unordered_map<std::uint32_t, std::optional<net::PetName>> m_petNames;
     std::unordered_map<std::uint32_t, std::optional<net::ItemStats>> m_items; // by entry; nullopt: asked
     // Quest givers we were told about: npc guid -> the server's status byte, kept until the npc goes.
     std::unordered_map<std::uint64_t, std::uint8_t> m_questGiverStatus;

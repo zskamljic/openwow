@@ -291,6 +291,9 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_NAME_QUERY_RESPONSE, &Session::onNameQueryResponse);
         t.emplace(SMSG_CREATURE_QUERY_RESPONSE, &Session::onCreatureQueryResponse);
         t.emplace(SMSG_ITEM_QUERY_SINGLE_RESPONSE, &Session::onItemQueryResponse);
+        t.emplace(SMSG_GAMEOBJECT_QUERY_RESPONSE, &Session::onGameObjectQueryResponse);
+        t.emplace(SMSG_GUILD_QUERY_RESPONSE, &Session::onGuildQueryResponse);
+        t.emplace(SMSG_PET_NAME_QUERY_RESPONSE, &Session::onPetNameQueryResponse);
         t.emplace(SMSG_QUESTGIVER_STATUS, &Session::onQuestGiverStatus);
         t.emplace(SMSG_QUESTGIVER_STATUS_MULTIPLE, &Session::onQuestGiverStatusMultiple);
         t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
@@ -457,6 +460,27 @@ const net::ItemStats* Session::cachedItemStats(std::uint32_t entry) const {
     return it != m_items.end() && it->second && it->second->found ? &*it->second : nullptr;
 }
 
+const net::GameObjectStats* Session::gameObjectStats(std::uint32_t entry, std::uint64_t guid) {
+    if (entry == 0) return nullptr;
+    const auto [it, inserted] = m_gameObjectStats.try_emplace(entry);
+    if (inserted) send(opcode::CMSG_GAMEOBJECT_QUERY, net::buildGameObjectQuery(entry, guid));
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+const net::GuildInfo* Session::guildInfo(std::uint32_t guildId) {
+    if (guildId == 0) return nullptr;
+    const auto [it, inserted] = m_guildInfos.try_emplace(guildId);
+    if (inserted) send(opcode::CMSG_GUILD_QUERY, net::buildGuildQuery(guildId));
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+const net::PetName* Session::petName(std::uint32_t petNumber, std::uint64_t guid) {
+    if (petNumber == 0) return nullptr;
+    const auto [it, inserted] = m_petNames.try_emplace(petNumber);
+    if (inserted) send(opcode::CMSG_PET_NAME_QUERY, net::buildPetNameQuery(petNumber, guid));
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
 void Session::setSelection(std::uint64_t guid) { send(opcode::CMSG_SET_SELECTION, net::buildSetSelection(guid)); }
 
 void Session::onNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
@@ -479,6 +503,24 @@ void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     m_items[item->entry] = std::move(*item);
+}
+
+void Session::onGameObjectQueryResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto stats = net::parseGameObjectQueryResponse(p.payload);
+    if (!stats) return parseError(p, "gameobject query", stats.error());
+    m_gameObjectStats[stats->entry] = std::move(*stats);
+}
+
+void Session::onGuildQueryResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto info = net::parseGuildQueryResponse(p.payload);
+    if (!info) return parseError(p, "guild query", info.error());
+    m_guildInfos[info->id] = std::move(*info);
+}
+
+void Session::onPetNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto name = net::parsePetNameQueryResponse(p.payload);
+    if (!name) return parseError(p, "pet name query", name.error());
+    m_petNames[name->number] = std::move(*name);
 }
 
 // The original stores the status on the object (0x00744400, +0x90), so a guid it cannot find, or an object

@@ -52,24 +52,9 @@ here.
 | `0x13C` SMSG_AI_REACTION | `0x00716B10` | guid unit, u32 reaction (2 = hostile: the creature noticed us, the client plays its aggro sound) |
 | `0x103` SMSG_EMOTE | `0x006CFE70` | u32 Emotes.dbc id, guid unit (the unit plays the emote's animation once, or holds a state emote) |
 
-## Query responses (T-0188, T-0189)
-
-The client sends the query (CMSG_*_QUERY with the entry and, for gameobjects/creatures, the guid) and keeps the
-answers in its WDB caches. All four are read by the same cache reader (`0x0067BEE0`/`0x0067CBD0`): **u32 entry
-first; the high bit set (`entry | 0x80000000`) means "no such entry" and nothing follows.** Then the record:
-
-**`0x05F` SMSG_GAMEOBJECT_QUERY_RESPONSE** - record `GameObjectStats::Read` @ `0x0098D750`:
-u32 type, u32 displayId, 4 x cstring name, cstring icon, cstring cast bar caption, cstring unused,
-24 x u32 data (meaning by type), f32 size, 6 x u32 quest items.
+## Query responses (T-0189)
 
 **`0x058` SMSG_ITEM_QUERY_SINGLE_RESPONSE**: done in T-0189, see docs/protocol/items.md.
-
-**`0x055` SMSG_GUILD_QUERY_RESPONSE** - `0x006359E0` -> `0x0075B3E0`: u32 guild id, cstring name (<= 0x60), 10 x
-cstring rank name (<= 0x40 each), u32 emblem style, u32 emblem colour, u32 border style, u32 border colour, u32
-background colour, u32 rank count.
-
-**`0x053` SMSG_PET_NAME_QUERY_RESPONSE** - `0x006352C0`: u32 pet number, cstring name (<= 0x50), u32 name timestamp,
-u8 declined; **if declined**: 5 x cstring declined names (<= 0x60 each).
 
 ## Movement state from the server (T-0190)
 

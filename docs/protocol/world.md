@@ -86,6 +86,20 @@ turns our create block into a placement). See the re-login quirk in docs/re/serv
   u32 type, u32 family, u32 rank, u32 killCredit[2], u32 displayId[4], f32 healthMod, f32 powerMod,
   u8 racialLeader, u32 questItems[6], u32 movementId}` (handler `0x00635190` → reader `0x0098D4C0`).
   AzerothCore leaves out the six quest items (docs/re/server-quirks.md); openwow reads up to `rank`.
+- `CMSG_GAMEOBJECT_QUERY {u32 entry, u64 guid}` → `SMSG_GAMEOBJECT_QUERY_RESPONSE {u32 entry (bit 31 = unknown,
+  nothing follows), u32 type, u32 displayId, cstring name[4], cstring icon, cstring castBarCaption, cstring unused,
+  u32 data[24], f32 size, u32 questItems[6]}` (handler `0x006351B0` → reader `GameObjectStats::Read`
+  at `0x0098D750`).
+- `CMSG_GUILD_QUERY {u32 guildId}` → `SMSG_GUILD_QUERY_RESPONSE {u32 guildId (bit 31 = unknown, nothing follows),
+  cstring name (<= 0x60), cstring ranks[10] (<= 0x40 each), u32 emblemStyle, emblemColour, borderStyle,
+  borderColour, backgroundColour, rankCount (<= 10)}` (handler `0x006359E0` → reader `0x0075B3E0`).
+- `CMSG_PET_NAME_QUERY {u32 petNumber, u64 guid}` → `SMSG_PET_NAME_QUERY_RESPONSE {u32 petNumber (bit 31 = unknown,
+  nothing follows), cstring name (<= 0x50), u32 nameTimestamp, u8 declined, [5 × cstring declinedName (<= 0x60)]}`
+  (handler `0x006352C0`). AzerothCore's missing-pet response uses an empty name and zero timestamp instead of the
+  client's high-bit marker; the parser treats that empty name as absent. The server handler reads a 12-byte query.
+- `CMSG_GUILD_QUERY` and `CMSG_PET_NAME_QUERY` are each sent once per id/number; `CMSG_GAMEOBJECT_QUERY` includes
+  the guid but the response cache is keyed by entry. Gameobject traffic was observed in captures; guild and pet
+  query traffic was not present in the checked captures.
 - `CMSG_SET_SELECTION {u64 guid}` (0x13D): our target, 0 when cleared. The server reflects it in our own
   `UNIT_FIELD_TARGET`. See docs/re/targeting.md.
 

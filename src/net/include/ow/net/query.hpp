@@ -93,6 +93,41 @@ struct ItemStats {
 std::vector<std::uint8_t> buildItemQuery(std::uint32_t entry);
 std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std::uint8_t> payload);
 
+struct GameObjectStats {
+    std::uint32_t entry = 0;
+    bool found = false;
+    std::uint32_t type = 0, displayId = 0;
+    std::array<std::string, 4> names{};
+    std::string icon, castBarCaption, unknown;
+    std::array<std::uint32_t, 24> data{};
+    float size = 0.0f;
+    std::array<std::uint32_t, 6> questItems{};
+};
+std::vector<std::uint8_t> buildGameObjectQuery(std::uint32_t entry, std::uint64_t guid);
+std::expected<GameObjectStats, std::string> parseGameObjectQueryResponse(std::span<const std::uint8_t> payload);
+
+struct GuildInfo {
+    std::uint32_t id = 0;
+    bool found = false;
+    std::string name;
+    std::array<std::string, 10> ranks{};
+    std::uint32_t emblemStyle = 0, emblemColour = 0, borderStyle = 0, borderColour = 0, backgroundColour = 0,
+                  rankCount = 0;
+};
+std::vector<std::uint8_t> buildGuildQuery(std::uint32_t guildId);
+std::expected<GuildInfo, std::string> parseGuildQueryResponse(std::span<const std::uint8_t> payload);
+
+struct PetName {
+    std::uint32_t number = 0;
+    bool found = false;
+    std::string name;
+    std::uint32_t timestamp = 0;
+    bool hasDeclinedNames = false;
+    std::array<std::string, 5> declinedNames{};
+};
+std::vector<std::uint8_t> buildPetNameQuery(std::uint32_t petNumber, std::uint64_t guid);
+std::expected<PetName, std::string> parsePetNameQueryResponse(std::span<const std::uint8_t> payload);
+
 // CMSG_SET_SELECTION: the guid we target, 0 when the target is cleared (orig: 0x00524BF0 / 0x005241B0).
 std::vector<std::uint8_t> buildSetSelection(std::uint64_t guid);
 
