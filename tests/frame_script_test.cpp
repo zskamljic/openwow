@@ -160,13 +160,18 @@ TEST_CASE("frame script: replacing a backdrop destroys its old regions and inval
     F:SetBackdrop({bgFile = "background", edgeFile = "edge"})
     local ok, err = pcall(function() old[1]:GetTexture() end)
     DELETED = tostring(err)
+    local other = F:CreateTexture()
+    other:SetPoint("TOPLEFT", F:GetRegions(), "BOTTOMRIGHT")
+    other:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT")
     for i = 1, 100 do F:SetBackdrop({bgFile = "background", edgeFile = "edge"}) end
     COUNT = F:GetNumRegions()
+    POINTS = other:GetNumPoints()
 </Script></Ui>)");
     INFO(errors(ui));
-    CHECK(ui.global("DELETED").contains("Attempt to access a deleted object"));
-    CHECK(ui.global("COUNT") == "9");
-    CHECK(ui.registry.regions().size() == 9);
+    CHECK(ui.global("DELETED").contains("Attempt to find 'this' in non-framescript object"));
+    CHECK(ui.global("COUNT") == "10");
+    CHECK(ui.registry.regions().size() == 10);
+    CHECK(ui.global("POINTS") == "1"); // the anchor on a replaced piece went with it, the other stays
     CHECK(ui.vm.errors().empty());
 }
 

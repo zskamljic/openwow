@@ -28,7 +28,7 @@ ScriptObject& self(lua_State* L) {
     }
     ScriptObject* object = FrameScript::toObject(L, 1);
     if (object == nullptr) {
-        lua::raise(L, "Attempt to access a deleted object");
+        lua::raise(L, "Attempt to find 'this' in non-framescript object"); // also a destroyed region's table
     }
     return *object;
 }

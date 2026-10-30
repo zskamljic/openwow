@@ -81,6 +81,17 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
 }
 
 void FrameRegistry::destroyRegion(Region& region) {
+    // An anchor relative to the region would dangle: it goes, as if never set. Whether the client keeps such a
+    // point (relative to its parent, or the screen) is not checked against it.
+    const auto unanchor = [&](ScriptObject& object) {
+        for (auto& point : object.layout.points) {
+            if (point && point->relativeTo == &region) {
+                point.reset();
+            }
+        }
+    };
+    std::ranges::for_each(m_frames, [&](const auto& frame) { unanchor(*frame); });
+    std::ranges::for_each(m_regions, [&](const auto& other) { unanchor(*other); });
     region.parent()->removeRegion(region);
     std::erase_if(region.parent()->parts, [&](const auto& part) { return part.second == &region; });
     std::erase_if(m_regions, [&](const auto& owned) { return owned.get() == &region; });
