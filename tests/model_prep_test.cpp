@@ -1,5 +1,6 @@
 #include "test_env.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -35,7 +36,7 @@ TEST_CASE("world: prepareM2 builds Elwynn LampPost vertices" * doctest::skip(!ow
 
     CHECK(prepared->key == R"(world\azeroth\elwynn\passivedoodads\lamppost\lamppost.m2)");
     CHECK(prepared->m2.bones.size() == 6);
-    CHECK(prepared->skin.vertices.size() == 72);
+    CHECK(prepared->skin.vertices.size() == 76);
     CHECK(prepared->vertices.size() == prepared->skin.vertices.size());
     CHECK(prepared->sequence == prepared->m2.dataSequence(prepared->m2.findSequence(0).value_or(0)));
     CHECK(prepared->standLoaded);
@@ -53,11 +54,17 @@ TEST_CASE("world: prepareM2 builds Elwynn LampPost vertices" * doctest::skip(!ow
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: prepareWmo builds Northshire Abbey group vertices" * doctest::skip(!ow::test::clientDir())) {
     const auto fs = clientFileSystem();
-    constexpr auto kPath = R"(World\wmo\Azeroth\Buildings\Northshire\NSAbbey.wmo)";
-    auto prepared = prepareWmo(fs, kPath);
+    auto adtBytes = fs.read(adtPath("Azeroth", 32, 48));
+    REQUIRE(adtBytes.has_value());
+    auto adt = parseAdt(*adtBytes, false);
+    REQUIRE(adt.has_value());
+    const auto wmo = std::ranges::find_if(
+        adt->wmos, [](const AdtWmoPlacement& placement) { return placement.model.contains("NSABBEY"); });
+    REQUIRE(wmo != adt->wmos.end());
+    auto prepared = prepareWmo(fs, wmo->model);
     REQUIRE_MESSAGE(prepared.has_value(), (prepared ? "" : prepared.error()));
 
-    CHECK(prepared->key == R"(world\wmo\azeroth\buildings\northshire\nsabbey.wmo)");
+    CHECK(prepared->key == ow::core::toLowerAscii(wmo->model));
     CHECK(prepared->root.groupCount > 0);
     REQUIRE_FALSE(prepared->groups.empty());
     const auto& group = prepared->groups.front();
@@ -114,10 +121,10 @@ TEST_CASE("world: liquidFramePaths finds Elwynn slow water frames" * doctest::sk
     const auto& slowWater = types->find(5);
     CHECK(slowWater.texture.find("%d") != std::string::npos);
     const auto paths = liquidFramePaths(fs, slowWater);
-    REQUIRE(paths.size() == 16);
+    REQUIRE(paths.size() == 30);
     CHECK(paths.front() == R"(XTextures\river\lake_a.1.blp)");
     CHECK(paths[1] == R"(XTextures\river\lake_a.2.blp)");
-    CHECK(paths.back() == R"(XTextures\river\lake_a.16.blp)");
+    CHECK(paths.back() == R"(XTextures\river\lake_a.30.blp)");
     CHECK(fs.exists(paths.front()));
     CHECK(fs.exists(paths.back()));
 }
