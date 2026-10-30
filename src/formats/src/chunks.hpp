@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace ow::formats {
-inline namespace chunks_detail {
+inline namespace chunksDetail {
 
 // IFF-style chunk: u32 magic (stored byte-reversed, e.g. "REVM" for MVER), u32 size, data.
 inline constexpr std::uint32_t fourcc(const char (&s)[5]) {
@@ -64,5 +64,5 @@ inline std::string stringAt(std::span<const std::uint8_t> block, std::size_t off
     return std::string(rest.substr(0, rest.find('\0')));
 }
 
-} // namespace chunks_detail
+} // namespace chunksDetail
 } // namespace ow::formats

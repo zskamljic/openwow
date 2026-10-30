@@ -39,9 +39,11 @@ struct TileCoord {
 
     // The tile containing a world position.
     [[nodiscard]] static constexpr TileCoord at(float worldX, float worldY) noexcept {
-        constexpr float half = static_cast<float>(kTilesPerRow) / 2.0f;
-        return {static_cast<int>(std::floor(half - worldY / kTileSize)),
-                static_cast<int>(std::floor(half - worldX / kTileSize))};
+        constexpr float kHalf = static_cast<float>(kTilesPerRow) / 2.0f;
+        return TileCoord{
+            .tx = static_cast<int>(std::floor(kHalf - worldY / kTileSize)),
+            .ty = static_cast<int>(std::floor(kHalf - worldX / kTileSize)),
+        };
     }
 
     // World position of the tile's **high** corner (largest x and y), which is chunk 0's position;
@@ -51,8 +53,8 @@ struct TileCoord {
     // The tile spans x in [(32-ty-1)*T, (32-ty)*T] and y in [(32-tx-1)*T, (32-tx)*T], so this is the
     // upper bound, not the lower one - `at(origin - epsilon)` is the tile that owns it.
     [[nodiscard]] constexpr std::pair<float, float> origin() const noexcept {
-        constexpr float half = static_cast<float>(kTilesPerRow) / 2.0f;
-        return {(half - static_cast<float>(ty)) * kTileSize, (half - static_cast<float>(tx)) * kTileSize};
+        constexpr float kHalf = static_cast<float>(kTilesPerRow) / 2.0f;
+        return {(kHalf - static_cast<float>(ty)) * kTileSize, (kHalf - static_cast<float>(tx)) * kTileSize};
     }
 
     // Inside the 64x64 map grid.
@@ -63,10 +65,12 @@ struct TileCoord {
     // Distance from a world position to the nearest point of the tile (0 inside it). In double, like
     // the world positions it is used with: float puts points near a tile edge in the wrong tile.
     [[nodiscard]] double distanceTo(double worldX, double worldY) const noexcept {
-        constexpr double half = kTilesPerRow / 2.0, size = 1600.0 / 3.0;
-        const double maxX = (half - ty) * size, maxY = (half - tx) * size; // the high corner, as origin()
-        const double dx = std::max({maxX - size - worldX, 0.0, worldX - maxX});
-        const double dy = std::max({maxY - size - worldY, 0.0, worldY - maxY});
+        constexpr double kHalf = kTilesPerRow / 2.0;
+        constexpr double kSize = 1600.0 / 3.0;
+        const double maxX = (kHalf - ty) * kSize;
+        const double maxY = (kHalf - tx) * kSize; // the high corner, as origin()
+        const double dx = std::max({maxX - kSize - worldX, 0.0, worldX - maxX});
+        const double dy = std::max({maxY - kSize - worldY, 0.0, worldY - maxY});
         return std::hypot(dx, dy);
     }
 
@@ -99,8 +103,10 @@ struct TileCoord::Chunk {
 };
 
 inline TileCoord::Chunk TileCoord::chunkAt(double worldX, double worldY) noexcept {
-    constexpr double half = kTilesPerRow / 2.0, size = 1600.0 / 3.0;
-    const double fx = half - worldX / size, fy = half - worldY / size; // tile units; ty from x, tx from y
+    constexpr double kHalf = kTilesPerRow / 2.0;
+    constexpr double kSize = 1600.0 / 3.0;
+    const double fx = kHalf - worldX / kSize;
+    const double fy = kHalf - worldY / kSize; // tile units; ty from x, tx from y
     Chunk c;
     c.tile = {static_cast<int>(std::floor(fy)), static_cast<int>(std::floor(fx))};
     c.chunkY = std::clamp(static_cast<int>((fx - c.tile.ty) * 16.0), 0, 15);
