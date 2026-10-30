@@ -280,10 +280,11 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
     return true;
 }
 
-// Draws the frame for --glue: the GlueXML screen only.
-std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, float t, ow::app::GlueScreen& glue) {
+// The frame for --glue: the GlueXML screen's update (its input, OnUpdate, the login), then it alone drawn.
+std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, const ow::app::Frame& f, ow::app::GlueScreen& glue) {
+    glue.update(f.dt);
     try {
-        return gpu.renderFrame(t, [&glue](const ow::gx::FrameContext& frame) { glue.draw(frame); });
+        return gpu.renderFrame(f.t, [&glue](const ow::gx::FrameContext& frame) { glue.draw(frame); });
     } catch (const vk::SystemError& vkErr) {
         return std::unexpected(std::format("vulkan: {}", vkErr.what()));
     }
@@ -440,8 +441,7 @@ int main(int argc, char** argv) {
     if (!mountClient(fs, db, o)) {
         return 1;
     }
-    // Before the window: a bad password fails without one. --glue logs in from its own screen.
-    const bool online = o.login && !o.frontEnd() && !o.glue;
+    const bool online = o.login && !o.frontEnd() && !o.glue; // before the window: a bad password fails without one
     std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
     if (online && !session) {
         return 1;
@@ -520,8 +520,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        // --frames N with --ui-step N: start counting once the steps are done (see FrontEnd::settled); with
-        // --glue, once no login is in flight.
+        // --frames N with --ui-step N (or --glue): count once the steps (the login) are done (FrontEnd::settled).
         const bool settled = (ui == nullptr || ui->settled()) && (glue == nullptr || !glue->busy());
         if (settled) ++frames;
         if (o.stats && settled && frames > 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
@@ -529,8 +528,7 @@ int main(int argc, char** argv) {
         requestShots(gpu, o, frames, settled);
         std::expected<void, std::string> step;
         if (glue != nullptr) {
-            glue->update(f.dt);
-            step = renderGlue(gpu, f.t, *glue);
+            step = renderGlue(gpu, f, *glue);
         } else if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
