@@ -48,7 +48,9 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
    column count, rows are sorted by address; a whole-file `sort` moved the header to the end and every
    `ghidra.sh import` failed for a day, T-0112), and **`client-dir-skip`** (a test that reads the client
    data through `test::clientDir()` must declare its TEST_CASE with `* doctest::skip(!ow::test::clientDir())`
-   - an `if (!dir) return;` inside the case reports a pass with zero assertions, T-0222). Violations that
+   - an `if (!dir) return;` inside the case reports a pass with zero assertions, T-0222), and
+   **`undrained-queue`** (a `std::vector<T> takeX()` in a module's public header that nothing in `src/` outside
+   the module calls: its queue grows for the whole session; tests do not count, T-0280). Violations that
    existed when a rule was added are listed in
    `tools/lint-baseline.tsv`, which **may only shrink**: a file can't gain violations, and fixing some
    requires lowering the baseline in the same commit (`tools/lint.py --update-baseline`). A deliberate
