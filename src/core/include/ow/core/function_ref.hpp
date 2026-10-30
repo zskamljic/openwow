@@ -17,11 +17,12 @@ template <class Signature> class FunctionRef;
 template <class R, class... Args> class FunctionRef<R(Args...)> {
 public:
     template <class F>
-        requires(!std::is_same_v<std::remove_cvref_t<F>, FunctionRef> && !std::is_function_v<std::remove_reference_t<F>> &&
-                 std::is_invocable_r_v<R, F&, Args...>)
+        requires(!std::is_same_v<std::remove_cvref_t<F>, FunctionRef> &&
+                 !std::is_function_v<std::remove_reference_t<F>> && std::is_invocable_r_v<R, F&, Args...>)
     // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions) converts like std::function does
     FunctionRef(F&& f) noexcept
-        : m_object(const_cast<void*>(static_cast<const void*>(std::addressof(f)))), // NOLINT(*-const-cast) restored in m_call
+        // NOLINTNEXTLINE(*-const-cast) m_call casts back to F's own constness
+        : m_object(const_cast<void*>(static_cast<const void*>(std::addressof(f)))),
           m_call([](void* object, Args... args) -> R {
               return std::invoke(*static_cast<std::add_pointer_t<std::remove_reference_t<F>>>(object),
                                  std::forward<Args>(args)...);

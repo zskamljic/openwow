@@ -16,7 +16,12 @@ int addOne(int x) { return x + 1; }
 
 TEST_CASE("FunctionRef calls the callable it refers to, with its state") {
     int calls = 0;
-    CHECK(twice([&](int x) { ++calls; return x * 3; }, 2) == 18);
+    CHECK(twice(
+              [&](int x) {
+                  ++calls;
+                  return x * 3;
+              },
+              2) == 18);
     CHECK(calls == 2);
     CHECK(twice([](int x) { return addOne(x); }, 5) == 7);
     const auto constant = [](int) { return 4; };

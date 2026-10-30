@@ -55,7 +55,7 @@ private:
         float pixelsPerUnit = 0.0f;
         float wrapWidth = 0.0f;
         TextLayout layout;
-        const Font* glyphs = nullptr;  // null: nothing to draw
+        const Font* glyphs = nullptr;   // null: nothing to draw
         const Font* outlined = nullptr; // the outline's font, or null
         std::uint64_t drawn = 0;        // the last draw() that showed it
 
@@ -75,7 +75,7 @@ private:
     FontMeasure::FileReader m_reader;
     ImageSource m_images;
     std::map<std::tuple<std::string, int, int>, Font> m_rasterised; // by lower-case file, pixel size, outline
-    std::unordered_map<const Region*, LaidText> m_texts;           // the font strings drawn lately
+    std::unordered_map<const Region*, LaidText> m_texts;            // the font strings drawn lately
     std::uint64_t m_drawCount = 0;
 };
 

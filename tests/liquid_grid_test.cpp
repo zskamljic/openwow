@@ -199,7 +199,8 @@ TEST_CASE("liquid grid: a box over a tile border gets the triangles of the tiles
     grid.addTile(32, 32, adtWith(flatLiquid(5.0f, 5.0f, 8), 0.0f, 0.0f));
     grid.addTile(31, 31, adtWith(flatLiquid(5.0f, 5.0f, 8), 8.0f * u, 8.0f * u));
     // And one far away, which the box does not reach.
-    grid.addTile(20, 20, adtWith(flatLiquid(5.0f, 5.0f, 8), 12.0f * ow::formats::kTileSize, 12.0f * ow::formats::kTileSize));
+    grid.addTile(20, 20,
+                 adtWith(flatLiquid(5.0f, 5.0f, 8), 12.0f * ow::formats::kTileSize, 12.0f * ow::formats::kTileSize));
     std::vector<CollisionTriangle> out;
     grid.triangles(glm::dvec3(0.0), {-u, -u, 0.0f}, {u, u, 10.0f}, out);
     bool below = false;
