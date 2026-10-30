@@ -7,8 +7,8 @@
 // Per ADT tile or placed WMO group: one mesh with positions relative to its origin and one draw
 // per liquid type. Water follows the client's psLiquidWater: the animated ripple texture (its alpha is
 // the opacity) plus a procedural depth ramp built from the zone light's river/ocean close/far colours and
-// LightParams' shallow/deep alpha (see liquidRampRow). Magma and slime are their texture only.
-// Textures are LiquidType's animated "%d" sequence.
+// LightParams' shallow/deep alpha (see liquidRampRow). Magma and slime are psLiquidMagma: their scrolling
+// texture times the vertex colour, unlit and opaque. Textures are LiquidType's animated "%d" sequence.
 
 #include "ow/formats/adt.hpp"
 #include "ow/formats/wmo.hpp"
@@ -47,15 +47,21 @@ struct LiquidTypes {
     enum class Kind : std::uint8_t { Water = 0, Ocean = 1, Magma = 2, Slime = 3 };
     // The procedural texture named by texture 1 (built by 0x8A2E20); None for magma and slime.
     enum class Ramp : std::uint8_t { None = 0, River = 1, Ocean = 2, Wmo = 3 };
+    // LiquidType flag 0x200: lit like outdoor liquid even in an interior WMO group (0x793D20).
+    static constexpr std::uint32_t kFlagExteriorLit = 0x200;
     struct Type {
+        std::uint32_t flags = 0;
         Kind kind = Kind::Water;
         Ramp ramp = Ramp::River;
         std::string texture;           // printf pattern, e.g. XTextures\river\lake_a.%d.blp
-        float textureScale = 1.0f;     // float 0
-        float textureRotation = 0.0f;  // float 1 (degrees)
+        float textureScale = 1.0f;     // float 0 (water)
+        float textureRotation = 0.0f;  // float 1 (degrees; water)
+        glm::vec2 scroll{0.0f};        // floats 0 and 1 for magma/slime: texture repeats per second in u and v
         float depthScale = 1.0f;       // float 2: the ramp's texture matrix scales v by it
         std::uint32_t depthTable = 0;  // int 0: liquidDepthCoord's table
-        std::uint32_t periodMs = 1250; // int 1: one pass through the animation frames
+        std::uint32_t periodMs = 1250; // int 1: one pass through the animation frames (magma: always 1250)
+
+        bool magma() const { return kind == Kind::Magma || kind == Kind::Slime; }
     };
     std::unordered_map<std::uint32_t, Type> types;
 
@@ -79,6 +85,24 @@ float liquidDepthCoord(std::uint32_t table, std::uint8_t depth);
 // orig: proceduralRiverDepthTex / proceduralOceanDepthTex fill @ 0x8A2BF0 (docs/re/liquids.md)
 glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, bool ocean);
 
+// How far magma's texture has scrolled at `timeMs` along one axis (0..1) for `perSecond` repeats per second:
+// (t mod p) / p with p = round(1000 / perSecond) ms, and 0 without a speed.
+// orig: the magma texture matrix's translation @ 0x8A34B0
+float liquidScroll(float perSecond, std::uint64_t timeMs);
+
+// A WMO group liquid as the client draws it: in a group that is neither exterior (0x8) nor 0x40, liquid without
+// LiquidType flag 0x200 is interior: water ids become 17 ("WMO Water - Interior"), it takes its MLIQ material's
+// diffuse colour as vertex colour and is lit by a white light straight down (primary = that colour, no
+// specular), and the WMO ramp is read at its white half (u = 1). Otherwise the vertex colour is white.
+// orig: CMapObj_UpdateGroupLiquids @ 0x793D20, CClientEnvironment_Liquid light @ 0x7D4F40 (docs/re/liquids.md)
+struct WmoLiquidLook {
+    std::uint32_t type = 0;
+    bool interior = false;
+    std::uint32_t color = 0xFFFFFFFF; // BGRA vertex colour
+};
+WmoLiquidLook wmoLiquidLook(const LiquidTypes& types, std::uint32_t type, std::uint32_t groupFlags,
+                            std::uint32_t materialColor);
+
 // Pure helpers of the liquid renderer, which the tests call without a GPU (T-0175).
 namespace detail {
 
@@ -101,11 +125,13 @@ public:
     // resolved LiquidType id (formats::wmoLiquidType).
     // `owner` identifies the WMO placement (its uniqueId) for removeOwner(); `group` its group's slot, for draw()'s
     // filter. `clips`: the 0x80 cells the portals cut (liquidCellClips), drawn as the part that is left.
+    // `groupFlags` (MOGP) and `materialColor` (MOMT[liquid.material].color2) choose wmoLiquidLook.
     struct WmoLiquidPlace {
         glm::dvec3 position{0.0};
         glm::mat3 rotation{1.0f};
         std::uint32_t owner = 0, group = 0;
         std::span<const LiquidCellClip> clips;
+        std::uint32_t groupFlags = 0x8, materialColor = 0xFFFFFFFF;
     };
     void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const WmoLiquidPlace& at,
                       gx::Uploader& uploader);

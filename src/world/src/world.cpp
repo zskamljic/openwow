@@ -626,6 +626,8 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
                                         .owner = l.uniqueId,
                                         .group = l.group,
                                         .clips = l.clips,
+                                        .groupFlags = l.groupFlags,
+                                        .materialColor = l.materialColor,
                                     },
                                     uploader);
     }

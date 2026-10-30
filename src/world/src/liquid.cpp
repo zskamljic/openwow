@@ -20,13 +20,20 @@ namespace {
 constexpr std::uint32_t kMaxFrames = 64;
 // One repeat per 4 cells (0x00A40410 in 0x7CE390), before LiquidType's texture matrix.
 constexpr float kAdtUvPerYard = 0.06f;
+// Magma/slime vertices carry s16 flow coordinates: ADT ones scaled by 3/256 (0x00A40414 in 0x7CE390), WMO ones
+// by 1/256 (formats::WmoLiquid::uv).
+constexpr float kAdtFlowUvScale = 3.0f / 256.0f;
+// CMaterialMagma's render (0x8A6090) picks its frame with a fixed period; LiquidType int 1 is 0 for magma.
+constexpr std::uint32_t kMagmaPeriodMs = 1250;
+constexpr std::uint32_t kWhite = 0xFFFFFFFF;
 constexpr float kWmoUvPerYard = 0.12f; // TODO(T-0121): the client base is 0.24 (0x7A7B00), before its texture matrix
 
 struct PushConstants {
     glm::vec4 offset;  // xyz: mesh origin - camera, w: depth scale (LiquidType float 2)
-    glm::ivec4 params; // x: texture slot, y: LiquidTypes::Ramp, z: depth table
+    glm::ivec4 params; // x: texture slot, y: LiquidTypes::Ramp, z: depth table, w: interior (wmoLiquidLook)
     glm::vec4 close;   // rgb: close colour, a: shallow alpha
     glm::vec4 far;     // rgb: far colour, a: deep alpha
+    glm::vec4 scroll;  // xy: magma's texture translation (liquidScroll)
 };
 static_assert(sizeof(PushConstants) <= 128);
 
@@ -50,6 +57,7 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
     LiquidTypes out;
     for (auto row : store->get()) {
         Type t;
+        t.flags = row.getUInt32(T::kFlags);
         t.kind = static_cast<Kind>(std::min<std::uint32_t>(row.getUInt32(T::kKind), 3));
         t.texture = std::string(row.getString(T::kTexture0));
         // Magma and slime have no procedural texture; "Basic Procedural Water" (100) names a file
@@ -62,6 +70,11 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
         t.depthScale = row.getFloat(T::kFloat0 + 8);
         t.depthTable = row.getUInt32(T::kInt0);
         t.periodMs = row.getUInt32(T::kInt0 + 4);
+        if (t.magma()) {
+            // CMaterialMagma reads floats 0 and 1 as scroll speeds (0x8A6090), not as a scale and rotation.
+            t.scroll = {t.textureScale, t.textureRotation};
+            t.periodMs = kMagmaPeriodMs;
+        }
         out.types.emplace(row.getUInt32(T::kId), std::move(t));
     }
     return out;
@@ -85,10 +98,29 @@ glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, b
     return c;
 }
 
+float liquidScroll(float perSecond, std::uint64_t timeMs) {
+    if (perSecond <= 0.0f) return 0.0f;
+    const auto period = static_cast<std::uint64_t>(std::max(1.0f, std::round(1000.0f / perSecond)));
+    return static_cast<float>(timeMs % period) / static_cast<float>(period);
+}
+
+WmoLiquidLook wmoLiquidLook(const LiquidTypes& types, std::uint32_t type, std::uint32_t groupFlags,
+                            std::uint32_t materialColor) {
+    constexpr std::uint32_t kExteriorGroups = 0x48; // MOGP 0x8 exterior, 0x40 (exterior lit)
+    constexpr std::uint32_t kInteriorWater = 17;    // "WMO Water - Interior"
+    if ((groupFlags & kExteriorGroups) != 0 || (types.find(type).flags & LiquidTypes::kFlagExteriorLit) != 0) {
+        return {.type = type, .interior = false, .color = kWhite};
+    }
+    // The basic water ids 1, 5, 9, 13 and 17 ((id - 1) & 3 == 0 below 21) become interior water.
+    const bool water = type != 0 && type < 21 && ((type - 1) & 3) == 0;
+    return {.type = water ? kInteriorWater : type, .interior = true, .color = materialColor};
+}
+
 struct LiquidRenderer::Vertex {
     float pos[3]; // relative to the mesh origin
     float uv[2];
-    float depth; // MH2O depth byte / MLIQ data byte 0 (0..255)
+    float depth;         // MH2O depth byte / MLIQ data byte 0 (0..255)
+    std::uint32_t color; // BGRA: white, or an interior WMO liquid's material colour
 };
 
 namespace detail {
@@ -109,6 +141,7 @@ struct LiquidRenderer::Mesh {
     struct Draw {
         std::uint32_t type = 0;
         std::uint32_t firstIndex = 0, indexCount = 0;
+        bool interior = false; // wmoLiquidLook
     };
     glm::dvec3 origin{0.0};
     bool wmo = false;        // a WMO group's liquid: removeWmo(), and drawn indoors too
@@ -137,6 +170,7 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
         vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
         vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
         vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32Sfloat, offsetof(Vertex, depth)},
+        vk::VertexInputAttributeDescription{3, 0, vk::Format::eB8G8R8A8Unorm, offsetof(Vertex, color)},
     };
     m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kLiquidVert,
                                                           .fragmentShader = kLiquidFrag,
@@ -215,14 +249,16 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                     v.pos[0] = static_cast<float>(wx - mesh->origin.x);
                     v.pos[1] = static_cast<float>(wy - mesh->origin.y);
                     v.pos[2] = h;
-                    // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per
-                    // tile). One repeat per kCellsPerRepeat cells matches the original's ripple size by eye.
-                    glm::vec2 uv = i < l->uvs.size() // magma/slime carry their own flow coordinates
-                                       ? glm::vec2(l->uvs[i][0], l->uvs[i][1]) / 256.0f
-                                       : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
+                    // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per tile).
+                    // Magma/slime carry their own s16 flow coordinates.
+                    glm::vec2 uv = i < l->uvs.size() ? glm::vec2(static_cast<std::int16_t>(l->uvs[i][0]),
+                                                                 static_cast<std::int16_t>(l->uvs[i][1])) *
+                                                           kAdtFlowUvScale
+                                                     : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
                     v.uv[0] = uv.x;
                     v.uv[1] = uv.y;
                     v.depth = i < l->depths.size() ? static_cast<float>(l->depths[i]) : 0.0f;
+                    v.color = kWhite; // orig: 0x7CE390
                     vertices.push_back(v);
                 }
             }
@@ -296,12 +332,14 @@ std::span<const glm::vec4> cutsOf(std::span<const LiquidCellClip> clips, std::ui
 
 // orig: CMapObjGroup liquid geometry @ 0x7A7CC0 (vertices), 0x7A7920 (whole cells) and 0x7A7F60 (the 0x80 cells
 // cut by portals, as fans); docs/re/liquids.md#wmo-liquids-mliq.
-void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t typeId, const WmoLiquidPlace& at,
+void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t groupType, const WmoLiquidPlace& at,
                                   gx::Uploader& uploader) {
     if (liquid.tiles.empty()) return;
+    const auto look = wmoLiquidLook(m_types, groupType, at.groupFlags, at.materialColor);
+    const auto typeId = look.type;
     animation(typeId, uploader);
     const auto& type = m_types.find(typeId);
-    const bool flowUvs = type.kind == LiquidTypes::Kind::Magma || type.kind == LiquidTypes::Kind::Slime;
+    const bool flowUvs = type.magma();
     auto mesh = std::make_unique<Mesh>();
     mesh->origin = at.position;
     mesh->group = at.group;
@@ -320,7 +358,7 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
     };
     const auto vertex = [&](const CellCorner& c) {
         const glm::vec3 p = at.rotation * c.model;
-        return Vertex{.pos = {p.x, p.y, p.z}, .uv = {c.uv.x, c.uv.y}, .depth = c.depth};
+        return Vertex{.pos = {p.x, p.y, p.z}, .uv = {c.uv.x, c.uv.y}, .depth = c.depth, .color = look.color};
     };
     // A cell the portals cut (0x007A7F60): what is left of its quad, as a fan of its own vertices.
     const auto addCut = [&](std::uint32_t x, std::uint32_t y, std::span<const glm::vec4> planes,
@@ -364,15 +402,17 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
     }
     if (indices.empty()) return;
     const auto& first = vertices[indices.front()].pos;
-    log::debug("liquid: WMO liquid type {}, {} cells ({} cut by portals), first at ({:.0f}, {:.0f}, {:.1f})", typeId,
-               cells, cut, at.position.x + first[0], at.position.y + first[1], at.position.z + first[2]);
-    mesh->draws.push_back({typeId, 0, static_cast<std::uint32_t>(indices.size())});
+    log::debug("liquid: WMO liquid type {}{}, colour {:08x}, {} cells ({} cut by portals), first at ({:.0f}, {:.0f}, "
+               "{:.1f})",
+               typeId, look.interior ? " (interior)" : "", look.color, cells, cut, at.position.x + first[0],
+               at.position.y + first[1], at.position.z + first[2]);
+    mesh->draws.push_back({typeId, 0, static_cast<std::uint32_t>(indices.size()), look.interior});
     if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
 }
 
 bool LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices,
                              std::span<const std::uint32_t> indices, gx::Uploader& uploader) {
-    static_assert(sizeof(Vertex) == 24);
+    static_assert(sizeof(Vertex) == 28);
     if (indices.empty()) return true;
     auto buffers = gx::createMesh(m_device, uploader, vertices, indices);
     if (!buffers) {
@@ -414,7 +454,9 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
             const bool ocean = type.ramp == LiquidTypes::Ramp::Ocean;
             pc.offset.w = type.depthScale;
             pc.params = glm::ivec4(static_cast<int>(anim.frames[frameIndex]), static_cast<int>(type.ramp),
-                                   static_cast<int>(type.depthTable), 0);
+                                   static_cast<int>(type.depthTable), d.interior ? 1 : 0);
+            // orig: CMaterialMagma's texture matrix @ 0x8A34B0
+            pc.scroll = glm::vec4(liquidScroll(type.scroll.x, timeMs), liquidScroll(type.scroll.y, timeMs), 0.0f, 0.0f);
             pc.close = glm::vec4(light.color(ocean ? LightColor::OceanClose : LightColor::RiverClose),
                                  light.waterAlpha[ocean ? 2 : 0]);
             pc.far = glm::vec4(light.color(ocean ? LightColor::OceanFar : LightColor::RiverFar),

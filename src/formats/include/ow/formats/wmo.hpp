@@ -44,6 +44,7 @@ struct WmoMaterial {
     std::uint32_t blendMode = 0; // 0 opaque, 1 alpha key, 2 alpha blend, 3+ additive/mod variants
     std::string texture1, texture2;
     std::uint32_t color1 = 0; // BGRA emissive/sidn colour
+    std::uint32_t color2 = 0; // BGRA diffuse colour (+0x1C); interior liquid takes it as its vertex colour (0x7A6D70)
 };
 
 struct WmoGroupInfo {

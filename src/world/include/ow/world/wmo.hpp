@@ -43,6 +43,8 @@ struct PlacedWmoLiquid {
     std::uint32_t uniqueId;                // the WMO placement's
     std::uint32_t group;                   // its group's slot (WmoRenderer::groupVisible)
     std::span<const LiquidCellClip> clips; // its 0x80 cells cut by portal planes (owned by the model)
+    std::uint32_t groupFlags;              // MOGP flags
+    std::uint32_t materialColor;           // its MLIQ material's MOMT color2 (BGRA)
 };
 
 class WmoRenderer {

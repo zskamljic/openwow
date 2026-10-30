@@ -172,6 +172,7 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             m.texture1 = stringAt(motx, core::readAt<std::uint32_t>(c.data, o + 12));
             m.color1 = core::readAt<std::uint32_t>(c.data, o + 16);
             m.texture2 = stringAt(motx, core::readAt<std::uint32_t>(c.data, o + 24));
+            m.color2 = core::readAt<std::uint32_t>(c.data, o + 28);
             root.materials.push_back(std::move(m));
         }
     }

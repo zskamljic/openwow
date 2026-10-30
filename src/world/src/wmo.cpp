@@ -60,6 +60,8 @@ struct WmoRenderer::Model {
         std::uint32_t type;
         std::uint32_t group;               // the slot of the group it belongs to
         std::vector<LiquidCellClip> clips; // its 0x80 cells and the portal planes that cut them
+        std::uint32_t groupFlags;          // MOGP flags (interior liquid, wmoLiquidLook)
+        std::uint32_t materialColor;       // MOMT[liquid.material].color2, white when out of range
     };
     std::vector<Liquid> liquids;
     std::vector<TextureRef> textures; // the materials'
@@ -116,6 +118,11 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepa
             .type = formats::wmoLiquidType(root.flags, group),
             .group = static_cast<std::uint32_t>(model.groups.size()),
             .clips = {},
+            .groupFlags = group.flags,
+            // orig: 0x7A6D70 (the client warns "has no materialId" when it is out of range, 0x7D43F0)
+            .materialColor = group.liquid->material < root.materials.size()
+                                 ? root.materials[group.liquid->material].color2
+                                 : 0xFFFFFFFF,
         });
     }
     Model::Group g;
@@ -257,6 +264,8 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
                 .uniqueId = p.uniqueId,
                 .group = l.group,
                 .clips = l.clips,
+                .groupFlags = l.groupFlags,
+                .materialColor = l.materialColor,
             });
         }
         const auto& c = m->collision;
