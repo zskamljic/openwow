@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <utility>
 
 namespace ow::formats {
@@ -207,8 +208,67 @@ std::optional<std::array<std::uint8_t, 64 * 64>> readShadow(const std::optional<
     return sh;
 }
 
-// One MCNK: a 0x80-byte header, then sub-chunks addressed by offsets from the MCNK header start.
-std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> bytes, const Chunk& c, bool bigAlpha) {
+// MCLQ, the pre-WotLK liquid of one MCNK (`data` after its 8-byte header, `flags` the MCNK flags): one 0x324-byte
+// layer per flag 0x4 (water), 0x8 (ocean), 0x10 (magma), 0x20 (slime), in that order, each covering the whole 8x8
+// cells: f32 min and max height, 9x9 vertices of 8 bytes (water: u8 depth at +0; magma/slime: u16 s, t at +0;
+// f32 height at +4), then 8x8 cell bytes. A cell has liquid when its low nibble is not 0xF and its kind
+// (nibble & 3) is the layer's.
+// orig: CMapChunk_CreateLiquids @ 0x7C5690 (layer type = bit + 1), CMclqVertices @ 0xA594A8, cell test @ 0x7CE180
+std::vector<AdtLiquid> parseMclq(std::span<const std::uint8_t> data, std::uint32_t flags, std::uint32_t chunkIndex,
+                                 std::uint32_t mapId) {
+    constexpr std::uint32_t kOutland = 530;
+    constexpr std::uint16_t kGreenLava = 15;
+    constexpr std::size_t kLayerSize = 0x324;
+    constexpr std::size_t kVerticesAt = 8, kCellsAt = 0x290;
+    std::vector<AdtLiquid> out;
+    std::size_t at = 0;
+    for (std::uint16_t kind = 0; kind < 4; ++kind) {
+        if ((flags & (0x4u << kind)) == 0) {
+            continue;
+        }
+        if (at + kLayerSize > data.size()) {
+            break; // truncated: keep the layers that fit
+        }
+        const auto layer = data.subspan(at, kLayerSize);
+        at += kLayerSize;
+        AdtLiquid l;
+        l.chunk = chunkIndex;
+        l.type = static_cast<std::uint16_t>(kind + 1); // 1 Water, 2 Ocean, 3 Magma, 4 Slime
+        if (mapId == kOutland && kind == 2) {
+            l.type = kGreenLava; // orig: the map id 0x212 test in 0x7C5690
+        }
+        // LiquidMaterial's vertex format: water and ocean keep a depth byte, magma and slime flow coordinates.
+        l.vertexFormat = kind < 2 ? 0 : 1;
+        l.minHeight = core::readAt<float>(layer, 0);
+        l.maxHeight = core::readAt<float>(layer, 4);
+        l.cells = 0;
+        for (std::uint32_t i = 0; i < 64; ++i) {
+            const std::uint8_t nibble = layer[kCellsAt + i] & 0x0F;
+            if (nibble != 0x0F && ((nibble ^ kind) & 3) == 0) {
+                l.cells |= std::uint64_t{1} << i;
+            }
+        }
+        for (std::size_t i = 0; i < 81; ++i) {
+            const std::size_t v = kVerticesAt + i * 8;
+            l.heights.push_back(core::readAt<float>(layer, v + 4));
+            if (l.vertexFormat == 0) {
+                l.depths.push_back(layer[v]);
+            } else {
+                l.uvs.push_back({core::readAt<std::uint16_t>(layer, v), core::readAt<std::uint16_t>(layer, v + 2)});
+            }
+        }
+        if (l.cells != 0) {
+            out.push_back(std::move(l));
+        }
+    }
+    return out;
+}
+
+// One MCNK: a 0x80-byte header, then sub-chunks addressed by offsets from the MCNK header start. Its MCLQ layers,
+// if any, are appended to `mclq`.
+std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> bytes, const Chunk& c, bool bigAlpha,
+                                               std::uint32_t chunkIndex, std::uint32_t mapId,
+                                               std::vector<AdtLiquid>& mclq) {
     const auto d = c.data;
     if (d.size() < 0x80) return std::unexpected("truncated MCNK header");
     const auto whole = bytes.subspan(c.offset, 8 + d.size());
@@ -260,6 +320,14 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
     if (auto mcal = chunkAt(whole, ofsAlpha); ofsAlpha && mcal && mcal->magic == fourcc("MCAL")) mcalData = mcal->data;
     readAlphaMaps(chunk, mcalData, bigAlpha);
     if (chunk.flags & 0x1) chunk.shadow = readShadow(chunkAt(whole, ofsShadow));
+    // MCLQ's own size field is not reliable in old files, so it is read through the header's offset and size.
+    const auto ofsLiquid = core::readAt<std::uint32_t>(d, 0x60);
+    const auto sizeLiquid = core::readAt<std::uint32_t>(d, 0x64);
+    if ((chunk.flags & 0x3C) != 0 && ofsLiquid != 0 && sizeLiquid > 8 && ofsLiquid < whole.size()) {
+        const auto data =
+            whole.subspan(ofsLiquid + 8).first(std::min<std::size_t>(sizeLiquid - 8, whole.size() - ofsLiquid - 8));
+        std::ranges::move(parseMclq(data, chunk.flags, chunkIndex, mapId), std::back_inserter(mclq));
+    }
     return chunk;
 }
 
@@ -316,9 +384,10 @@ std::expected<std::vector<AdtDoodadPlacement>, std::string> readDoodadPlacements
 
 } // namespace
 
-std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha) {
+std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha, std::uint32_t mapId) {
     AdtFile adt;
     std::span<const std::uint8_t> mwmo, mwid, modf, mmdx, mmid, mddf, mh2o;
+    std::vector<AdtLiquid> mclq;
     for (const auto& c : topLevelChunks(bytes)) {
         if (c.magic == fourcc("MMDX"))
             mmdx = c.data;
@@ -337,7 +406,7 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         else if (c.magic == fourcc("MTEX"))
             adt.textures = splitStrings(c.data);
         else if (c.magic == fourcc("MCNK")) {
-            auto chunk = parseMcnk(bytes, c, bigAlpha);
+            auto chunk = parseMcnk(bytes, c, bigAlpha, static_cast<std::uint32_t>(adt.chunks.size()), mapId, mclq);
             if (!chunk) return std::unexpected(chunk.error());
             adt.chunks.push_back(std::move(*chunk));
         }
@@ -349,6 +418,8 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
         if (!liquids) return std::unexpected(liquids.error());
         adt.liquids = std::move(*liquids);
     }
+    // The client builds both kinds per chunk (0x7C5690); 3.3.5a tiles carry one or the other.
+    std::ranges::move(mclq, std::back_inserter(adt.liquids));
     auto wmos = readWmoPlacements(modf, mwid, mwmo);
     if (!wmos) return std::unexpected(wmos.error());
     adt.wmos = std::move(*wmos);

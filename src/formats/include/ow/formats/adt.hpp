@@ -205,11 +205,13 @@ struct AdtFile {
     std::vector<AdtWmoPlacement> wmos;       // MODF
     std::vector<AdtDoodadPlacement> doodads; // MDDF
     std::vector<AdtChunk> chunks;            // 256, ordered by MCIN (row-major by indexY, indexX)
-    std::vector<AdtLiquid> liquids;          // MH2O
+    std::vector<AdtLiquid> liquids;          // MH2O, then MCLQ (the pre-WotLK layers old instance maps still use)
 };
 
 std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes);
-std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha);
+// `mapId` (Map.dbc) only matters for MCLQ: Outland's (530) magma layers are Green Lava (15).
+std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha,
+                                             std::uint32_t mapId = 0);
 
 // MPQ path of a map's WDT / ADT tile.
 std::string wdtPath(std::string_view mapDirectory);

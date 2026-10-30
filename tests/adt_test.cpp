@@ -603,3 +603,24 @@ TEST_CASE("adt: TileCoord::distanceTo and chunkAt agree with the tile's span") {
     CHECK(TileCoord{63, 0}.inMap());
     CHECK_FALSE(TileCoord{64, 0}.inMap());
 }
+
+TEST_CASE("adt: MCLQ liquid in Ahn'Qiraj tile 28_48 (no MH2O)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto bytes = fs.read(adtPath("AhnQiraj", 28, 48));
+    REQUIRE(bytes.has_value());
+    auto adt = parseAdt(*bytes, false);
+    REQUIRE_MESSAGE(adt.has_value(), (adt ? "" : adt.error()));
+    // 50 chunks carry an MCLQ block; every layer it yields covers the whole chunk with 9x9 vertices.
+    REQUIRE_FALSE(adt->liquids.empty());
+    CHECK(adt->liquids.size() <= 50);
+    for (const auto& l : adt->liquids) {
+        CHECK(l.chunk < 256u);
+        CHECK(l.type >= 1);
+        CHECK(l.type <= 4);
+        CHECK(l.heights.size() == 81u);
+        CHECK(l.cells != 0u);
+        CHECK(l.minHeight <= l.maxHeight);
+        CHECK(l.depths.size() + l.uvs.size() == 81u);
+    }
+}

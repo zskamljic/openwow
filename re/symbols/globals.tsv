@@ -59,7 +59,7 @@ address	name	status	type	notes
 0x00A58CC8	vtable_std_logic_error	named	void*[]	vftable for .?AVlogic_error@std@@, COL 0x00aaf11c; 8 virtual functions
 0x00A58CD4	vtable_std_length_error	named	void*[]	vftable for .?AVlength_error@std@@, COL 0x00aaf168; derives std::length_error[2]; 5 virtual functions
 0x00A58CE0	vtable_std_out_of_range	named	void*[]	vftable for .?AVout_of_range@std@@, COL 0x00aaf1b8; derives std::out_of_range[2]; 2 virtual functions
-0x00A594A8	Liquid_CMclqVertices_vftable	named	void*[]	MCLQ vertex accessors (8-byte vertices; depth = byte 0)
+0x00A594A8	Liquid_CMclqVertices_vftable	named	void*[]	MCLQ vertex accessors: +4 height 0x8A3200, +8 depth 0x8A3220, +0xC uv 0x8A3250 (T-0121)
 0x00A594B8	Liquid_CMh2oVertices_vftable	named	void*[]	MH2O vertex accessors: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0
 0x00A59544	Liquid_CMaterialWater_vftable	named	void*[]	CMaterialWater vtable (ctor 0x008A3F70)
 0x00A595A4	Liquid_CMaterialMagma_vftable	named	void*[]	CMaterialMagma vtable: +0 dtor 0x8A48A0, +8 render 0x8A6090 (T-0121)

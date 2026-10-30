@@ -7,10 +7,20 @@ type resolution) and `src/world/src/liquid.cpp` (`LiquidRenderer`, with the shad
 ## Loading (`CMapChunk` liquid setup, 0x7C5690)
 
 There are two sources, both handled per map chunk:
-- **MCLQ**, the pre-WotLK format. MCNK flags 0x4/0x8/0x10/0x20 mark river, ocean, magma and
-  slime layers. Each layer takes 0x324 bytes: min and max height, then 9×9 vertices of 8 bytes
-  and 8×8 tile flags. The client still reads it. No Azeroth tile we checked (30..33 × 48..50)
-  uses it, so we skip it for now.
+- **MCLQ**, the pre-WotLK format (T-0121). MCNK flags 0x4/0x8/0x10/0x20 each add one 0x324-byte layer, in that
+  order, of LiquidType 1/2/3/4 (Water, Ocean, Magma, Slime); on map 530 (Outland, global 0x00ADFBC4 == 0x212) the
+  magma layer is 15 (Green Lava). The data is found through MCNK +0x60/+0x64 (offset and size of the sub-chunk,
+  whose own size field is not used). Each layer: f32 min and max height, 9×9 vertices of 8 bytes, 8×8 cell bytes
+  at +0x290, then 0x54 bytes of flow data (unused here). It always spans the whole chunk (x, y 0..8).
+  - Vertices (`CMclqVertices`, vtable 0xA594A8: height 0x8A3200, depth 0x8A3220, uv 0x8A3250): height = f32 at +4 (formats 0 and 1), depth =
+    u8 at +0 (format 0), uv = u16 s, t at +0 (format 1); the format is the LiquidType's LiquidMaterial's.
+  - A cell has this layer's liquid when its low nibble is not 0xF and `(nibble ^ (type - 1)) & 3 == 0` (0x7CE180);
+    bit 6 is "fishable", bit 7 a flag the client returns too.
+  - **Who uses it:** a scan of all 5744 ADTs (MCNK flags & 0x3C or MCLQ size > 8): **all of Outland**
+    (Expansion01, 386 tiles, no MH2O there) and many instances (Sunwell, Shadowfang, Deadmines, Caverns of Time,
+    Hillsbrad Past, Zul'Gurub, Karazhan, Ahn'Qiraj, battlegrounds PVPZone01..05, Utgarde "Valgarde70", Drak'Tharon
+    …). openwow drew no liquid in any of them before T-0121.
+  - Both kinds are built per chunk (MCLQ first, then MH2O); a 3.3.5a tile carries one or the other.
 - **MH2O**, a top-level ADT chunk (also pointed to by MHDR +0x28).
   - It starts with 256 headers of `{u32 ofsInstances, u32 layerCount, u32 ofsAttributes}`, in
     the same order as the MCNKs. All offsets are relative to the chunk's data.
@@ -114,7 +124,6 @@ Compared with the original at Crystal Lake (-9400, -180, 07:18) and in the Storm
 ripple flecks and the deep/shallow look match; ours is slightly bluer, like the rest of the scene (T-0042).
 
 **Still open:**
-- The MCLQ path (0x7C5690); see Loading.
 - Point lights in the vertex program; the specular colour's source (+0x6C); the procedural textures' sampler state.
 
 ## WMO liquids (MLIQ)

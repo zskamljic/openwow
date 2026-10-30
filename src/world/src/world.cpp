@@ -143,6 +143,7 @@ struct World::Streamer {
         bool specular = true;                   // terrain loads "<name>_s.blp" (World::setSpecular)
         const ResidentKeys* resident = nullptr; // what is loaded already: not prepared again
         const LiquidTypes* liquids = nullptr;   // for the water frames' names; null without LiquidType.dbc
+        std::uint32_t mapId = 0;                // Map.dbc id (MCLQ magma is Green Lava in Outland)
     };
 
     Streamer(const vfs::FileSystem& fs, Config config)
@@ -172,7 +173,7 @@ struct World::Streamer {
         auto bytes = fs.read(path);
         if (!bytes)
             r.adt = std::unexpected(std::format("{} not found", path));
-        else if (auto adt = formats::parseAdt(*bytes, config.bigAlpha))
+        else if (auto adt = formats::parseAdt(*bytes, config.bigAlpha, config.mapId))
             r.adt = std::move(*adt);
         else
             r.adt = std::unexpected(std::format("{}: {}", path, adt.error()));
@@ -395,8 +396,8 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     m_mapDirectory = mapDirectory;
     m_wdt = std::make_unique<formats::WdtFile>(std::move(*wdt));
     if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
-    Streamer::Config config{m_mapDirectory, m_wdt->bigAlpha(), m_specular, &m_resident,
-                            m_liquids ? &m_liquids->types() : nullptr};
+    Streamer::Config config{
+        m_mapDirectory, m_wdt->bigAlpha(), m_specular, &m_resident, m_liquids ? &m_liquids->types() : nullptr, m_mapId};
     m_streamer = std::make_unique<Streamer>(m_fs, config);
 
     // Everything in range now, so the first frame (and every screenshot) is complete.
