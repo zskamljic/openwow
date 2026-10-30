@@ -27,6 +27,7 @@
 #include "ow/net/quest.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/world_session.hpp"
+#include "ow/net/world_state.hpp"
 #include "ow/object/object_manager.hpp"
 
 #include <array>
@@ -276,6 +277,19 @@ public:
     // (SMSG_ENCHANTMENTLOG) since the last call, oldest first, cleared by it.
     std::vector<net::ItemPushResult> takeItemPushes();
     std::vector<net::EnchantmentLog> takeEnchantmentLogs();
+    [[nodiscard]] const std::flat_map<std::uint32_t, std::uint32_t>& worldStates() const { return m_worldStates; }
+    [[nodiscard]] const std::optional<net::Weather>& weather() const { return m_weather; }
+    [[nodiscard]] const std::optional<net::LoginTimeSpeed>& gameTime() const { return m_gameTime; }
+    [[nodiscard]] const std::optional<std::uint32_t>& worldStateUiTimerTime() const { return m_worldStateUiTimerTime; }
+    [[nodiscard]] const std::optional<net::QueryTimeResponse>& queryTimeResponse() const { return m_queryTimeResponse; }
+    [[nodiscard]] const std::optional<net::PlayedTime>& playedTime() const { return m_playedTime; }
+    [[nodiscard]] const std::optional<net::InstanceDifficulty>& instanceDifficulty() const {
+        return m_instanceDifficulty;
+    }
+    [[nodiscard]] const std::optional<net::DungeonDifficulty>& dungeonDifficulty() const { return m_dungeonDifficulty; }
+    [[nodiscard]] std::uint32_t phaseMask() const { return m_phaseMask; }
+    // lint: allow(undrained-queue) expose object sounds for the app's future audio path
+    [[nodiscard]] std::vector<net::ObjectSound> takeObjectSounds();
     // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
     // `targets` (CMSG_CAST_SPELL); it answers with SMSG_SPELL_START/GO, or SMSG_CAST_FAILED, which
     // spells() and spellEvents() report. As with melee, the checks (known, range, cooldown,
@@ -358,6 +372,17 @@ private:
     void onMonsterMove(const net::WorldPacket& p, std::uint32_t now);
     void onDestroyObject(const net::WorldPacket& p, std::uint32_t now);
     void onTimeSync(const net::WorldPacket& p, std::uint32_t now);
+    void onInitWorldStates(const net::WorldPacket& p, std::uint32_t now);
+    void onUpdateWorldState(const net::WorldPacket& p, std::uint32_t now);
+    void onWorldStateUiTimerUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onWeather(const net::WorldPacket& p, std::uint32_t now);
+    void onLoginTimeSpeed(const net::WorldPacket& p, std::uint32_t now);
+    void onQueryTimeResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onPlayedTime(const net::WorldPacket& p, std::uint32_t now);
+    void onInstanceDifficulty(const net::WorldPacket& p, std::uint32_t now);
+    void onDungeonDifficulty(const net::WorldPacket& p, std::uint32_t now);
+    void onPhaseShift(const net::WorldPacket& p, std::uint32_t now);
+    void onObjectSound(const net::WorldPacket& p, std::uint32_t now);
     void onTeleport(const net::WorldPacket& p, std::uint32_t now);
     void onLogoutResponse(const net::WorldPacket& p, std::uint32_t now);
     void onLogoutComplete(const net::WorldPacket& p, std::uint32_t now);
@@ -452,6 +477,16 @@ private:
     std::vector<XpEvent> m_xpEvents;
     std::vector<net::ItemPushResult> m_itemPushes;
     std::vector<net::EnchantmentLog> m_enchantments;
+    std::flat_map<std::uint32_t, std::uint32_t> m_worldStates;
+    std::optional<net::Weather> m_weather;
+    std::optional<net::LoginTimeSpeed> m_gameTime;
+    std::optional<std::uint32_t> m_worldStateUiTimerTime;
+    std::optional<net::QueryTimeResponse> m_queryTimeResponse;
+    std::optional<net::PlayedTime> m_playedTime;
+    std::optional<net::InstanceDifficulty> m_instanceDifficulty;
+    std::optional<net::DungeonDifficulty> m_dungeonDifficulty;
+    std::uint32_t m_phaseMask = 0;
+    std::vector<net::ObjectSound> m_objectSounds;
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;

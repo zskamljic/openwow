@@ -268,6 +268,17 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_MONSTER_MOVE_TRANSPORT, &Session::onMonsterMove);
         t.emplace(SMSG_DESTROY_OBJECT, &Session::onDestroyObject);
         t.emplace(SMSG_TIME_SYNC_REQ, &Session::onTimeSync);
+        t.emplace(SMSG_INIT_WORLD_STATES, &Session::onInitWorldStates);
+        t.emplace(SMSG_UPDATE_WORLD_STATE, &Session::onUpdateWorldState);
+        t.emplace(SMSG_WORLD_STATE_UI_TIMER_UPDATE, &Session::onWorldStateUiTimerUpdate);
+        t.emplace(SMSG_WEATHER, &Session::onWeather);
+        t.emplace(SMSG_LOGIN_SETTIMESPEED, &Session::onLoginTimeSpeed);
+        t.emplace(SMSG_QUERY_TIME_RESPONSE, &Session::onQueryTimeResponse);
+        t.emplace(SMSG_PLAYED_TIME, &Session::onPlayedTime);
+        t.emplace(SMSG_INSTANCE_DIFFICULTY, &Session::onInstanceDifficulty);
+        t.emplace(MSG_SET_DUNGEON_DIFFICULTY, &Session::onDungeonDifficulty);
+        t.emplace(SMSG_SET_PHASE_SHIFT, &Session::onPhaseShift);
+        t.emplace(SMSG_PLAY_OBJECT_SOUND, &Session::onObjectSound);
         t.emplace(MSG_MOVE_TELEPORT_ACK, &Session::onTeleport);
         t.emplace(SMSG_LOGOUT_RESPONSE, &Session::onLogoutResponse);
         t.emplace(SMSG_LOGOUT_COMPLETE, &Session::onLogoutComplete);
@@ -579,6 +590,108 @@ void Session::onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_
 std::uint8_t Session::questGiverStatus(std::uint64_t npc) const {
     const auto it = m_questGiverStatus.find(npc);
     return it == m_questGiverStatus.end() ? 0 : it->second;
+}
+
+void Session::onInitWorldStates(const net::WorldPacket& p, std::uint32_t) {
+    auto states = net::parseInitWorldStates(p.payload);
+    if (!states) {
+        parseError(p, "init world states", states.error());
+        return;
+    }
+    m_worldStates.clear();
+    for (const auto& state : states->states) {
+        m_worldStates.insert_or_assign(state.id, state.value);
+    }
+}
+
+void Session::onUpdateWorldState(const net::WorldPacket& p, std::uint32_t) {
+    auto state = net::parseUpdateWorldState(p.payload);
+    if (!state) {
+        parseError(p, "update world state", state.error());
+        return;
+    }
+    m_worldStates.insert_or_assign(state->id, state->value);
+}
+
+void Session::onWorldStateUiTimerUpdate(const net::WorldPacket& p, std::uint32_t) {
+    auto time = net::parseWorldStateUiTimerUpdate(p.payload);
+    if (!time) {
+        parseError(p, "world state UI timer update", time.error());
+        return;
+    }
+    m_worldStateUiTimerTime = *time;
+}
+
+void Session::onWeather(const net::WorldPacket& p, std::uint32_t) {
+    auto weather = net::parseWeather(p.payload);
+    if (!weather) {
+        parseError(p, "weather", weather.error());
+        return;
+    }
+    m_weather = *weather;
+}
+
+void Session::onLoginTimeSpeed(const net::WorldPacket& p, std::uint32_t) {
+    auto time = net::parseLoginTimeSpeed(p.payload);
+    if (!time) {
+        parseError(p, "login time speed", time.error());
+        return;
+    }
+    m_gameTime = *time;
+}
+
+void Session::onQueryTimeResponse(const net::WorldPacket& p, std::uint32_t) {
+    auto time = net::parseQueryTimeResponse(p.payload);
+    if (!time) {
+        parseError(p, "query time response", time.error());
+        return;
+    }
+    m_queryTimeResponse = *time;
+}
+
+void Session::onPlayedTime(const net::WorldPacket& p, std::uint32_t) {
+    auto time = net::parsePlayedTime(p.payload);
+    if (!time) {
+        parseError(p, "played time", time.error());
+        return;
+    }
+    m_playedTime = *time;
+}
+
+void Session::onInstanceDifficulty(const net::WorldPacket& p, std::uint32_t) {
+    auto difficulty = net::parseInstanceDifficulty(p.payload);
+    if (!difficulty) {
+        parseError(p, "instance difficulty", difficulty.error());
+        return;
+    }
+    m_instanceDifficulty = *difficulty;
+}
+
+void Session::onDungeonDifficulty(const net::WorldPacket& p, std::uint32_t) {
+    auto difficulty = net::parseDungeonDifficulty(p.payload);
+    if (!difficulty) {
+        parseError(p, "dungeon difficulty", difficulty.error());
+        return;
+    }
+    m_dungeonDifficulty = *difficulty;
+}
+
+void Session::onPhaseShift(const net::WorldPacket& p, std::uint32_t) {
+    auto phaseMask = net::parsePhaseShift(p.payload);
+    if (!phaseMask) {
+        parseError(p, "phase shift", phaseMask.error());
+        return;
+    }
+    m_phaseMask = *phaseMask;
+}
+
+void Session::onObjectSound(const net::WorldPacket& p, std::uint32_t) {
+    auto sound = net::parseObjectSound(p.payload);
+    if (!sound) {
+        parseError(p, "object sound", sound.error());
+        return;
+    }
+    m_objectSounds.push_back(*sound);
 }
 
 void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {
@@ -1174,6 +1287,8 @@ std::vector<XpEvent> Session::takeXpEvents() { return std::exchange(m_xpEvents, 
 std::vector<net::ItemPushResult> Session::takeItemPushes() { return std::exchange(m_itemPushes, {}); }
 
 std::vector<net::EnchantmentLog> Session::takeEnchantmentLogs() { return std::exchange(m_enchantments, {}); }
+
+std::vector<net::ObjectSound> Session::takeObjectSounds() { return std::exchange(m_objectSounds, {}); }
 
 bool Session::logout(std::chrono::milliseconds wait) {
     if (m_disconnected) return false;

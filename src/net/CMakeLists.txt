@@ -21,6 +21,7 @@ add_library(ow_net STATIC
     src/query.cpp
     src/quest.cpp
     src/update_object.cpp
+    src/world_state.cpp
     src/world_session.cpp)
 add_library(ow::net ALIAS ow_net)
 target_include_directories(ow_net PUBLIC include)

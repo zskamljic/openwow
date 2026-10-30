@@ -1,5 +1,6 @@
 address	name	status	signature	reimpl	notes
 0x00401200	PatchTable_CompareDesc	understood	int __cdecl(const char* a, const char* b)		qsort comparator for the patch table: returns -FUN_0076E780(a,b,0x7fffffff), i.e. NEGATIVE of a case-insensitive string compare, so FUN_00405AB0's table ends up in REVERSE string order. '.',0x2E < '-',0x2D so patch.MPQ sorts above patch-N.MPQ. docs/re/vfs.md
+0x00401390	Time_HandlePlayedTime	reimpl		ow::net::parsePlayedTime / ow::client::Session::onPlayedTime	SMSG_PLAYED_TIME (0x1CD): total seconds, level seconds and the show-in-chat byte. docs/protocol/world-state.md
 0x00403B70	World_LoadPending	guess	void __cdecl(int, int)		called only by the LOGIN_VERIFY_WORLD handler after it set the pending world (0x00B2F048 map, 0x00B2FA1C/20/24 position); starts loading it. Not decompiled in depth
 0x00403D10	NetClient_HandleNewWorld	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onNewWorld	SMSG_NEW_WORLD (0x03E) handler (opcode table); writes the pending-world globals like 0x00403DE0
 0x00403DE0	NetClient_HandleLoginVerifyWorld	reimpl	int __cdecl(void)	ow::client::Session::enterWorld	SMSG_LOGIN_VERIFY_WORLD (0x236): u32 map, Vec3, float facing. Only if map != ClntObjMgr_GetMapId(): stores pending world (0x00B2F048 map, 0x00B2FA1C x, 0x00B2FA20 y, 0x00B2FA24 z, 0x00B2F044 facing), validates the map id ('Bad SMSG_NEW_WORLD zoneID'), loads it (0x00403B70). Same map: ignored - the player is placed by its create block. docs/protocol/world.md
@@ -663,6 +664,7 @@ address	name	status	signature	reimpl	notes
 0x0050EBA0	ClientServices_HandleChatMessageOpcode	reimpl	void __cdecl(void* packet)	ow::client::Session::onChatMessage	the 0x096 handler: calls FUN_0050BE70(packet, 0).
 0x0050EBC0	ClientServices_HandleGmChatMessage	reimpl	void __cdecl(void* packet)	ow::client::Session::onGmChatMessage	the 0x3B3 handler: calls FUN_0050BE70(packet, 1) - the only difference from 0x096.
 0x0050ED00	Script_ComplainChat	named	void __cdecl(void* L)		Lua registration entry "ComplainChat"; table 0x00ac7a58
+0x0050F420	WorldState_ReadUiTimerTime	reimpl		ow::net::parseWorldStateUiTimerUpdate / ow::client::Session::onWorldStateUiTimerUpdate	Called by the 0x00526530 SMSG_WORLD_STATE_UI_TIMER_UPDATE case; reads a u32 Unix timestamp. docs/protocol/world-state.md
 0x0050F830	Script_FrameXML_Debug	named	void __cdecl(void* L)		Lua registration entry "FrameXML_Debug"; table 0x00ac80b0
 0x0050F890	Script_GetBuildInfo	named	void __cdecl(void* L)		Lua registration entry "GetBuildInfo"; table 0x00ac80b0
 0x0050F8F0	Script_SetLayoutMode	named	void __cdecl(void* L)		Lua registration entry "SetLayoutMode"; table 0x00ac80b0
@@ -962,6 +964,7 @@ address	name	status	signature	reimpl	notes
 0x005261A0	Script_SetRaidDifficulty	named	void __cdecl(void* L)		Lua registration entry "SetRaidDifficulty"; table 0x00ac80b0
 0x005262D0	Script_AcceptAreaSpiritHeal	named	void __cdecl(void* L)		Lua registration entry "AcceptAreaSpiritHeal"; table 0x00ac80b0
 0x005262E0	Script_TargetTotem	named	void __cdecl(void* L)		Lua registration entry "TargetTotem"; table 0x00ac80b0
+0x00526530	WorldState_HandleServerPackets	reimpl		ow::client::Session::handlers (T-0184)	Switch-dispatch cases for INIT/UPDATE_WORLD_STATES, WEATHER, world-state timer, difficulty, phase and object sound; the reimplementation routes the handled opcodes into per-packet Session handlers. docs/protocol/world-state.md
 0x00527360	GameUI_OnWorldClick	named	int __cdecl(int* worldHit)	ow::app::Hud (targeting clicks)	Left button: Spell_C_TargetLocation first; else clears the target
 0x00527F00	Script_InteractUnit	named	void __cdecl(void* L)		Lua registration entry "InteractUnit"; table 0x00ac80b0
 0x00528920	Script_LoadAddOn	named	void __cdecl(void* L)		Lua registration entry "LoadAddOn"; table 0x00ac80b0
@@ -2210,6 +2213,7 @@ address	name	status	signature	reimpl	notes
 0x005E0340	Script_GetQuestLogQuestText	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogQuestText"; table 0x00ad1020
 0x005E0590	Script_QuestPOIGetIconInfo	named	void __cdecl(void* L)		Lua registration entry "QuestPOIGetIconInfo"; table 0x00ad1020
 0x005E06D0	Script_GetQuestLogCompletionText	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogCompletionText"; table 0x00ad1020
+0x005E08A0	Time_HandleQueryResponse	reimpl		ow::net::parseQueryTimeResponse / ow::client::Session::onQueryTimeResponse	SMSG_QUERY_TIME_RESPONSE (0x1CF): Unix server time and seconds until the daily reset. docs/protocol/world-state.md
 0x005E3D60	Script_GetAbandonQuestItems	named	void __cdecl(void* L)		Lua registration entry "GetAbandonQuestItems"; table 0x00ad1020
 0x005E4060	Script_AbandonQuest	named	void __cdecl(void* L)		Lua registration entry "AbandonQuest"; table 0x00ad1020
 0x005E4070	Script_IsUnitOnQuest	named	void __cdecl(void* L)		Lua registration entry "IsUnitOnQuest"; table 0x00ad1020
@@ -2965,6 +2969,7 @@ address	name	status	signature	reimpl	notes
 0x007DC910	Script_VoiceIsDisabledByClient	named	void __cdecl(void* L)		Lua registration entry "VoiceIsDisabledByClient"; table 0x00af29c0
 0x007DEEF0	Script_GetVoiceSessionMemberInfoBySessionID	named	void __cdecl(void* L)		Lua registration entry "GetVoiceSessionMemberInfoBySessionID"; table 0x00af29c0
 0x007DF0B0	Script_UnitIsTalking	named	void __cdecl(void* L)		Lua registration entry "UnitIsTalking"; table 0x00af29c0
+0x007E28E0	Time_HandleLoginTimeSpeed	reimpl		ow::net::parseLoginTimeSpeed / ow::client::Session::onLoginTimeSpeed	Reads the packed server date, game-time speed and holiday offset. The packed-date field masks follow AzerothCore ByteBuffer::AppendPackedTime; decode details: docs/protocol/world-state.md.
 0x007E6150	CVar_RegisterUnitNames	understood	void __cdecl(void)		UnitNameOwn/NPC 0, UnitNamePlayerGuild/PVPTitle/EnemyPlayerName/EnemyPetName/FriendlyPlayerName/FriendlyPetName 1, guardian/totem/noncombat 0 (defaults 0x009E14A0 '0', 0x009E1464 '1'); bit flags 1..0x2000 into one mask
 0x007ED3B0	LightBand_Interpolate	understood	float __thiscall(float key)		binary search over a sorted key/value table: clamps the key to [0,1] then walks keys at ptr+0x0C/+0x10/... counting intervals. This is the LightIntBand/LightFloatBand keyframe evaluator (16 keys, 16 values per band). docs/re/lighting.md. Calling convention is custom: EDI = table of {time, value} float pairs, ESI = count, key on the stack; wraps circularly between the last and first key (T-0103)
 0x007EEA90	DayNight_UpdateLightDirection	verified	void __cdecl(void)	ow::world::lightDirection	world light direction: phi = band(t) over keys {0:2.2165682, .25:1.9198623, .5:2.2165682, .75:1.9198623}, theta = 3.926991; cubic cos 1-(6-4f)f^2 of a/pi (0x00A1E8D4) with modf 0x005FE800; writes (cos th sin ph, sin th sin ph, cos ph) to 0x00D38C9C. Verified against live memory (OWPEEK) to 6 dp, tests/lighting_test.cpp (T-0103)

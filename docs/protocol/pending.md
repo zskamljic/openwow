@@ -12,22 +12,6 @@ Conventions: `u8/u32/u64/f32` little-endian, `pguid` a packed guid (`net::readPa
 When a task implements a section, move it into the area's own page (combat.md, movement.md, ...) and delete it
 here.
 
-## World state, weather and time (T-0184)
-
-| Opcode | Handler | Layout |
-|---|---|---|
-| `0x2C2` SMSG_INIT_WORLD_STATES | `0x00526530` case 0x2C2 | u32 map, u32 zone, u32 area, u16 count, loop count: (u32 stateId, u32 value) |
-| `0x2C3` SMSG_UPDATE_WORLD_STATE | `0x00526530` case 0x2C3 | u32 stateId, u32 value |
-| `0x4F7` SMSG_WORLD_STATE_UI_TIMER_UPDATE | `0x00526530` case 0x4F7 -> `0x0050F420` | u32 server time (unix seconds); the read is in the callee, AzerothCore sends `uint32(GameTime)`. The client asks with CMSG_WORLD_STATE_UI_TIMER_UPDATE (no payload) |
-| `0x2F4` SMSG_WEATHER | `0x00526530` case 0x2F4 | u32 weatherState, f32 intensity, u8 abrupt (the client logs "Weather changed to %d, intensity %f") |
-| `0x042` SMSG_LOGIN_SETTIMESPEED | `0x007E28E0` | u32 packed game time (the bit-packed date AzerothCore's `secsToTimeBitFields` makes), f32 speed (minutes per second: 0.01666667), u32 holiday offset; the handler logs "Malformed message" when the size is off |
-| `0x1CF` SMSG_QUERY_TIME_RESPONSE | `0x005E08A0` | u32 server time (unix seconds), u32 seconds until the daily quest reset |
-| `0x1CD` SMSG_PLAYED_TIME | `0x00401390` | u32 total played (s), u32 played this level (s), u8 show in chat |
-| `0x33B` SMSG_INSTANCE_DIFFICULTY | `0x00526530` case 0x33B | u32 difficulty, u32 dynamic (stored to 0x00BD1980 / 0x00BD0894) |
-| `0x329` MSG_SET_DUNGEON_DIFFICULTY | `0x00526530` case 0x329 | u32 difficulty, u32 unknown (1), u32 in a group |
-| `0x47C` SMSG_SET_PHASE_SHIFT | `0x00526530` case 0x47C | u32 phase mask |
-| `0x278` SMSG_PLAY_OBJECT_SOUND | `0x00526530` case 0x278 | u32 SoundEntries id, guid source |
-
 ## Login-time player state (T-0185)
 
 | Opcode | Handler | Layout |

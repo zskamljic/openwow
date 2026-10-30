@@ -7,6 +7,7 @@
                                 cmake --preset debug && cmake --build --preset debug
     tools/tidy.py --report  whole-tree per-check counts, for the periodic review and follow-up
                             tasks (read-only, exit 0)
+    OPENWOW_TIDY_WORKERS=N caps concurrent clang-tidy jobs (default: 8)
 
 A changed header also tidies the TUs that include it (clang-tidy reports the header through them),
 capped at MAX_DEPENDENT_TUS. Excluded: third_party/_deps, tools/lint.py's GENERATED outputs and
@@ -28,6 +29,7 @@ import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +44,7 @@ EXCLUDE_FILES = {  # GENERATED: tool output that clang-tidy misreads; vma.cpp is
     "src/gx/src/vma.cpp",
 }
 MAX_DEPENDENT_TUS = 24
-WORKERS = 8
+WORKERS = max(1, min(8, int(os.environ.get("OPENWOW_TIDY_WORKERS", "8"))))
 FINDING = re.compile(r"(?m)^(?P<file>[^:\n]+):(?P<line>\d+):(?P<col>\d+): (?:error|warning): (?P<text>.*) \[(?P<check>[^,\]]+)[^\]]*\]$")
 HUNK = re.compile(r"(?m)^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -116,7 +118,7 @@ def changed_files() -> dict[str, str | None]:
 def changed_hunks(rev: str | None, rel: str) -> list[tuple[int, int]]:
     """(first_line, count) ranges of the diff for rel; a whole untracked file is one range."""
     if rev is None:
-        return [(1, 1 << 30)]
+        return [(1, len((ROOT / rel).read_text(errors="ignore").splitlines()))]
     paths = [RENAMED[rel], rel] if rel in RENAMED else [rel]
     diff = git("diff", "-U0", "-M", rev, "--", *paths)
     return [(int(m.group(1)), max(int(m.group(2) or "1"), 1)) for m in HUNK.finditer(diff)]
@@ -134,10 +136,16 @@ def dependents(header_rel: str, tus: list[str]) -> list[str]:
     return hits
 
 
-def tidy_one(tu: str) -> str:
+def tidy_one(tu: str, header_filter: str = "", line_filter: str = "") -> str:
+    cmd = ["clang-tidy", "-p", "build/debug", "--quiet"]
+    if header_filter:
+        cmd.append(f"--header-filter={header_filter}")
+    if line_filter:
+        cmd.append(f"--line-filter={line_filter}")
+    cmd.append(tu)
     try:
         proc = subprocess.run(
-            ["clang-tidy", "-p", "build/debug", "--quiet", tu],
+            cmd,
             cwd=ROOT, capture_output=True, text=True, timeout=600, env=os.environ.copy(),
         )
     except subprocess.TimeoutExpired:
@@ -225,8 +233,15 @@ def main() -> int:
     findings: list[tuple[str, int, str, str]] = []
     process_errors = 0
     if run:
+        header_filter = "|".join(re.escape(str((ROOT / h).resolve())) for h in headers)
+        line_filter = json.dumps([
+            {"name": str((ROOT / rel).resolve()),
+             "lines": [[first, first + count - 1] for first, count in file_ranges]}
+            for rel, file_ranges in ranges.items()
+        ])
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-            for text in pool.map(tidy_one, sorted(run)):
+            tidy = partial(tidy_one, header_filter=header_filter, line_filter=line_filter)
+            for text in pool.map(tidy, sorted(run)):
                 if text.startswith("__process_error__"):
                     process_errors += 1
                     continue
