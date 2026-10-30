@@ -26,14 +26,16 @@ inline constexpr std::uint32_t kAlwaysDraw = 0x10000;
 inline constexpr std::uint32_t kOceanLiquid = 0x80000;
 inline constexpr std::uint32_t kPortalOutsideBit = 0x100;
 inline constexpr std::uint32_t kPortalOutsideGroupBit = 0x40000;
-inline constexpr std::uint32_t kCameraSkipBitA = 0x80;
+// The group takes no part in collision, for units or the camera: World_QueryCollision's group
+// loop (0x007AEF00) passes over it.
+inline constexpr std::uint32_t kNoCollision = 0x80;
 inline constexpr std::uint32_t kCameraSkipBitB = 0x400000;
 
 inline constexpr std::uint32_t kOutside = kExterior | kExteriorLit;
 inline constexpr std::uint32_t kNoPortalEntry = kExterior | kAlwaysDraw;
 inline constexpr std::uint32_t kOutsidePortalTarget =
     kPortalOutsideGroupBit | kAlwaysDraw | kPortalOutsideBit | kExteriorLit | kExterior;
-inline constexpr std::uint32_t kCameraRayExcluded = kCameraSkipBitB | kAlwaysDraw | kCameraSkipBitA;
+inline constexpr std::uint32_t kCameraRayExcluded = kCameraSkipBitB | kAlwaysDraw | kNoCollision;
 } // namespace wmoGroupFlag
 
 struct WmoMaterial {
@@ -162,12 +164,12 @@ struct WmoGroup {
     std::vector<std::uint8_t> faceFlags;   // MOPY: per triangle, 0x04 detail, 0x08 collision, 0x20 render
     std::vector<std::uint16_t> doodadRefs; // MODR (flag 0x800): the root's MODD doodads this group shows
 
-    // Whether units collide with triangle `face`: collision faces and rendered faces that are not
-    // detail (the usual reading of the MOPY flags; the client's own filter is not RE'd yet).
-    bool collides(std::size_t face) const {
-        if (face >= faceFlags.size()) return true;
-        const auto f = faceFlags[face];
-        return (f & 0x08) != 0 || ((f & 0x20) != 0 && (f & 0x04) == 0);
+    // Whether units collide with triangle `face`: all but the detail faces (MOPY 0x04), whatever their
+    // other flags. orig: CMovement_CollisionQueryFlags' 0x100111 (0x102111 for other units) makes
+    // CMapObj_IntersectFaceMask (0x007AE140) return 0x84, and the BSP walk's face test (0x007C9B10)
+    // skips a face that has any of those bits; 0x80 is the walk's own visited bit.
+    [[nodiscard]] bool collides(std::size_t face) const {
+        return face >= faceFlags.size() || (faceFlags[face] & 0x04) == 0;
     }
 
     // Whether the camera's probes hit triangle `face`: all but those flagged 0x02 (orig: the face mask 0x82 from

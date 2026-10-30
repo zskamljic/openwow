@@ -284,6 +284,9 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
     }
     const glm::vec3 shift(at.position - origin);
     for (const auto& c : wmo.groups) {
+        if ((c.flags & formats::wmoGroupFlag::kNoCollision) != 0) {
+            continue; // orig: 0x007AEF00 skips the group for movement and the camera alike
+        }
         const auto& b = c.bounds;
         if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) continue;
         c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {

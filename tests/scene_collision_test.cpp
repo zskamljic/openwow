@@ -285,3 +285,31 @@ TEST_CASE("scene collision: the camera hits a WMO's render and detail faces, not
     CHECK(movement.size() == 2); // the two 0x08 faces
     CHECK(camera.size() == 2);   // the detail face and the plain one; the 0x02 face is skipped
 }
+
+TEST_CASE("scene collision: units collide with every WMO face but the detail ones; a 0x80 group is skipped (T-0082)") {
+    // No flags, render-only, detail collision (0x04 | 0x08) and 0x40: the client's mask for movement is 0x84
+    // (0x007AE140 for 0x100111), so only the detail face is passed over.
+    ow::formats::WmoGroup g;
+    g.bounds = {-10.0f, -10.0f, -10.0f, 10.0f, 10.0f, 10.0f};
+    g.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    g.indices = {0, 1, 2, 0, 2, 1, 0, 1, 2, 0, 2, 1};
+    g.faceFlags = {0x00, 0x20, 0x0C, 0x40};
+    CHECK(g.collides(0));
+    CHECK(g.collides(1));
+    CHECK_FALSE(g.collides(2));
+    CHECK(g.collides(3));
+
+    auto skipped = g;
+    skipped.flags = ow::formats::wmoGroupFlag::kNoCollision;
+    WmoCollision w;
+    w.groupSlot = {0, 1};
+    w.addGroup(0, g);
+    w.addGroup(1, skipped);
+    const Placement at;
+    std::vector<CollisionTriangle> movement;
+    collisionTriangles(w, at, {0.0, 0.0, 0.0}, glm::vec3(-5.0f), glm::vec3(5.0f), movement);
+    std::vector<CollisionTriangle> camera;
+    collisionTriangles(w, at, {0.0, 0.0, 0.0}, glm::vec3(-5.0f), glm::vec3(5.0f), camera, CollisionUse::Camera);
+    CHECK(movement.size() == 3); // the first group's three non-detail faces
+    CHECK(camera.size() == 4);   // ... and its detail face too; nothing from the 0x80 group
+}
