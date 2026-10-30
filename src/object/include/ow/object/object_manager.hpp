@@ -56,6 +56,9 @@ public:
     void setSpeed(float net::MoveSpeeds::* field, float value) { m_speeds.*field = value; }
 
     void applyValues(const net::ValuesUpdate& values);
+    // A single field, for a packet that carries one (SMSG_POWER_UPDATE). Keeps valuesVersion
+    // monotonic only for a real change, the way applyValues bumps it for every block it takes.
+    void setField(std::uint16_t index, std::uint32_t value);
     // `now` is our clock in milliseconds; movement is extrapolated from the time it arrived.
     void applyMovement(const net::MovementBlock& block, std::uint32_t now);
     // A MSG_MOVE_* packet carries a bare MovementInfo with no enclosing movement block.

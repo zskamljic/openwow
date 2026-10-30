@@ -109,8 +109,40 @@ struct AttackerStateUpdate {
 [[nodiscard]] std::expected<AttackerStateUpdate, std::string>
 parseAttackerStateUpdate(std::span<const std::uint8_t> payload);
 
-// CMSG_ATTACKSWING: the target's guid and nothing else. The client checks range, facing and
-// CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0), and the guid is a **full u64,
+// SMSG_ENVIRONMENTAL_DAMAGE_LOG: full u64 victim, u8 type, u32 damage, u32 **absorbed**, u32
+// resisted. orig: FUN_00756800's 0x1FC case, which reads the victim as a full u64 (like
+// SMSG_ATTACKSTART, unlike the packed attack stop) and shows the type's own message. The order is
+// the client's: a 21-byte live payload has its damage right after the type (2026-10-13). AzerothCore
+// writes amount, **resisted, absorbed**, i.e. the last two swapped (docs/re/server-quirks.md).
+namespace environment_damage {
+inline constexpr std::uint8_t kExhausted = 0; // fatigue: out of breath in deep water
+inline constexpr std::uint8_t kDrowning = 1;
+inline constexpr std::uint8_t kFall = 2;
+inline constexpr std::uint8_t kLava = 3;
+inline constexpr std::uint8_t kSlime = 4;
+inline constexpr std::uint8_t kFire = 5;
+} // namespace environment_damage
+
+struct EnvironmentalDamage {
+    std::uint64_t victim = 0;
+    std::uint8_t type = 0; // an environment_damage value
+    std::uint32_t damage = 0, absorbed = 0, resisted = 0;
+};
+[[nodiscard]] std::expected<EnvironmentalDamage, std::string>
+parseEnvironmentalDamageLog(std::span<const std::uint8_t> payload);
+
+// SMSG_SPELLENERGIZELOG: packed guid target, packed guid caster, u32 spell, u32 power type, u32
+// amount. orig: 0x006D3EF0 -> 0x006D3DF0; the client shows the gain as floating text over the
+// target (the druid's Innervate, a potion, ...).
+struct EnergizeLog {
+    std::uint64_t target = 0, caster = 0;
+    std::uint32_t spellId = 0;
+    std::uint8_t powerType = 0;
+    std::uint32_t amount = 0;
+};
+[[nodiscard]] std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::uint8_t> payload);
+
+// CMSG_ATTACKSWING: the target's guid and nothing else. The client checks range, facing and// CanAttack itself first (CGUnit_C::MeleeAttack, FUN_0072BDB0), and the guid is a **full u64,
 // not packed** - orig: Player_C.cpp:0x2e10, FUN_006E2610, which does PutUInt32(0x141) followed by
 // CDataStore::PutUInt64(target). (AzerothCore reads it with `recvData >> guid` on an ObjectGuid,
 // which is the unpacked form too; a packed guid here makes the server throw a ByteBufferException.)

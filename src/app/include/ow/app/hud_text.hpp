@@ -29,8 +29,9 @@ struct CombatText {
     std::string text;
     glm::vec4 color{1.0f};
 };
-// One swing or spell: the miss word, "+N" for a heal, else the number - a crit yellow, damage we
-// took red, a spell's damage yellow and a swing's white, as CombatText.lua colours them.
+// One swing or spell: the miss word, "+N" for a heal or a power gain, else the number - a crit
+// yellow, damage we took red, a spell's damage yellow and a swing's white, as CombatText.lua
+// colours them.
 [[nodiscard]] CombatText combatText(const client::CombatEvent& event, std::uint64_t self);
 // What a refused swing says over us (FUN_006CEE70 puts it in the chat frame).
 [[nodiscard]] CombatText swingErrorText(net::SwingError error);

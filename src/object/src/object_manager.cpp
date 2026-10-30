@@ -37,6 +37,17 @@ void Object::applyValues(const net::ValuesUpdate& values) {
     }
 }
 
+void Object::setField(std::uint16_t index, std::uint32_t value) {
+    if (index >= m_fields.size()) {
+        log::warn("object {:#x}: field {:#x} beyond {} fields of type {}", m_guid, index, m_fields.size(),
+                  std::to_underlying(m_type));
+        return;
+    }
+    if (m_fields[index] == value) return;
+    m_fields[index] = value;
+    ++m_valuesVersion;
+}
+
 void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
     if (block.rotation) m_rotation = net::unpackRotation(*block.rotation);
     if (block.movement) {

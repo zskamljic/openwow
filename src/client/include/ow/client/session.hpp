@@ -20,6 +20,7 @@
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
+#include "ow/net/logs.hpp"
 #include "ow/net/mirror_timer.hpp"
 #include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
@@ -80,6 +81,28 @@ struct CombatEvent {
     std::uint32_t school = 0;  // spells: the school mask (1 physical, 4 fire, 16 frost, ...)
     bool periodic = false;     // an aura's tick (SMSG_PERIODICAURALOG)
     bool heal = false;         // ... that healed
+    // A power gain (SMSG_SPELLENERGIZELOG): the text is drawn like a heal, in the power's colour.
+    bool energize = false;
+    std::uint8_t powerType = 0;     // an energize's net::power value
+    // Environmental damage (SMSG_ENVIRONMENTAL_DAMAGE_LOG): no attacker, the victim takes `damage`
+    // from `environmentType` (a net::environment_damage value: falling, drowning, lava, ...).
+    bool environment = false;
+    std::uint8_t environmentType = 0;
+};
+
+// Experience since the last takeXpEvents(): a smsg_LOG_XPGAIN (a kill or a quest turn-in) or a
+// discovered area (SMSG_EXPLORATION_EXPERIENCE). The client shows the gain and its "Discovered %s"
+// line; we keep both kinds in one list so the app sees them in arrival order.
+struct XpEvent {
+    std::uint64_t victim = 0; // LOG_XPGAIN only: 0 for quest and exploration xp
+    std::uint32_t amount = 0; // the total xp, or the exploration's xp
+    std::uint32_t base = 0;   // LOG_XPGAIN type 0 only: the xp before the group bonus
+    float groupRate = 1.0f;   // ... and the group bonus rate that was applied
+    std::uint32_t area = 0;   // EXPLORATION_EXPERIENCE only: the AreaTable id
+    std::uint8_t type = 0;    // LOG_XPGAIN: 0 a kill, 1 quest/other
+    bool recruitAFriend = false;
+    bool exploration = false;
+    std::uint32_t at = 0; // the client clock
 };
 
 // What every unit is attacking, from SMSG_ATTACKSTART/STOP. The unit swings on its own clock, so
@@ -241,8 +264,15 @@ public:
     // The swing errors (out of range, wrong facing, ...) since the last call, oldest first, and
     // cleared by it: the client shows one message per refused swing (FUN_006CEE70).
     std::vector<net::SwingError> takeSwingErrors();
-    // The swings reported since the last call, oldest first, cleared by it (the damage text).
+    // The swings reported since the last call, oldest first, cleared by it (the damage text). A
+    // spell's damage and heal, an aura tick, a power gain and environmental damage arrive here too.
     std::vector<CombatEvent> takeCombatEvents();
+    // The experience gains and discovered areas since the last call, oldest first, cleared by it.
+    std::vector<XpEvent> takeXpEvents();
+    // Items the server pushed into our bags (SMSG_ITEM_PUSH_RESULT) and enchantments it applied
+    // (SMSG_ENCHANTMENTLOG) since the last call, oldest first, cleared by it.
+    std::vector<net::ItemPushResult> takeItemPushes();
+    std::vector<net::EnchantmentLog> takeEnchantmentLogs();
     // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
     // `targets` (CMSG_CAST_SPELL); it answers with SMSG_SPELL_START/GO, or SMSG_CAST_FAILED, which
     // spells() and spellEvents() report. As with melee, the checks (known, range, cooldown,
@@ -344,6 +374,13 @@ private:
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
     void onCancelCombat(const net::WorldPacket& p, std::uint32_t now);
+    void onPowerUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onLogXpGain(const net::WorldPacket& p, std::uint32_t now);
+    void onExplorationExperience(const net::WorldPacket& p, std::uint32_t now);
+    void onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t now);
+    void onEnergizeLog(const net::WorldPacket& p, std::uint32_t now);
+    void onItemPushResult(const net::WorldPacket& p, std::uint32_t now);
+    void onEnchantmentLog(const net::WorldPacket& p, std::uint32_t now);
     // A spell packet SpellState takes as it is: `Parse` reads the payload, `Apply` (a SpellState member,
     // with or without the clock) takes the result.
     template <auto Parse, auto Apply> void onSpellPacket(const net::WorldPacket& p, std::uint32_t now);
@@ -401,6 +438,11 @@ private:
     AttackTargets m_attacks;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
+    // Experience (LOG_XPGAIN and discoveries), items the server pushed and enchantments: the app
+    // drains them each frame.
+    std::vector<XpEvent> m_xpEvents;
+    std::vector<net::ItemPushResult> m_itemPushes;
+    std::vector<net::EnchantmentLog> m_enchantments;
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;

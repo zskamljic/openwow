@@ -84,6 +84,35 @@ std::expected<AttackerStateUpdate, std::string> parseAttackerStateUpdate(std::sp
     return out;
 }
 
+std::expected<EnvironmentalDamage, std::string>
+parseEnvironmentalDamageLog(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    EnvironmentalDamage out;
+    out.victim = r.getOr<std::uint64_t>(0); // full u64, not packed (orig: 0x1FC case)
+    out.type = r.getOr<std::uint8_t>(0);
+    out.damage = r.getOr<std::uint32_t>(0);
+    out.absorbed = r.getOr<std::uint32_t>(0);
+    out.resisted = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) return std::unexpected("truncated environmental damage log");
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after environmental damage log");
+    return out;
+}
+
+std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    EnergizeLog out;
+    out.target = readPackedGuid(r);
+    out.caster = readPackedGuid(r);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    const auto powerType = r.getOr<std::uint32_t>(0); // a u32 on the wire; a real type is a byte
+    out.amount = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) return std::unexpected("truncated energize log");
+    if (powerType > 0xFF) return std::unexpected("energize power type out of range");
+    out.powerType = static_cast<std::uint8_t>(powerType);
+    if (r.remaining() != 0) return std::unexpected("trailing bytes after energize log");
+    return out;
+}
+
 std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target) {
     core::ByteWriter w;
     w.put(target); // the full guid, not a packed one (orig: FUN_006E2610)

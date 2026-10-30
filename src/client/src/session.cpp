@@ -300,6 +300,16 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
                               SMSG_ATTACKSWING_CANT_ATTACK})
             t.emplace(op, &Session::onSwingError);
         t.emplace(SMSG_CANCEL_COMBAT, &Session::onCancelCombat);
+        t.emplace(SMSG_POWER_UPDATE, &Session::onPowerUpdate);
+        // The small logs around the character: experience, a discovered area, an item pushed into
+        // our bags, an enchantment.
+        t.emplace(SMSG_LOG_XPGAIN, &Session::onLogXpGain);
+        t.emplace(SMSG_EXPLORATION_EXPERIENCE, &Session::onExplorationExperience);
+        t.emplace(SMSG_ITEM_PUSH_RESULT, &Session::onItemPushResult);
+        t.emplace(SMSG_ENCHANTMENTLOG, &Session::onEnchantmentLog);
+        // The two that feed the damage text next to the swings.
+        t.emplace(SMSG_ENVIRONMENTAL_DAMAGE_LOG, &Session::onEnvironmentalDamage);
+        t.emplace(SMSG_SPELLENERGIZELOG, &Session::onEnergizeLog);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
         t.emplace(SMSG_START_MIRROR_TIMER, &Session::onStartMirrorTimer);
         t.emplace(SMSG_PAUSE_MIRROR_TIMER, &Session::onPauseMirrorTimer);
@@ -632,6 +642,79 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
 void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
     log::debug("session: the server cancelled our combat");
     stopAttack();
+}
+
+void Session::onPowerUpdate(const net::WorldPacket& p, std::uint32_t) {
+    auto update = net::parsePowerUpdate(p.payload);
+    if (!update) return parseError(p, "power update", update.error());
+    if (update->powerType > net::power::kMaxType) {
+        log::debug("session: power update for type {} dropped", update->powerType);
+        return;
+    }
+    auto* o = m_objects.find(update->unit);
+    if (o == nullptr) return; // a unit we do not have, as the client's ObjectManager_FindByGuid
+    // orig: CGUnit_C::SetPower @ 0x00722C50 clamps the value to the unit's maximum for the type.
+    const auto max = o->u32(net::uf::UNIT_FIELD_MAXPOWER1 + update->powerType);
+    o->setField(net::uf::UNIT_FIELD_POWER1 + update->powerType, std::min(update->value, max));
+}
+
+void Session::onLogXpGain(const net::WorldPacket& p, std::uint32_t t) {
+    auto gain = net::parseLogXpGain(p.payload);
+    if (!gain) return parseError(p, "xp gain", gain.error());
+    XpEvent e;
+    e.victim = gain->victim;
+    e.amount = gain->total;
+    e.base = gain->base;
+    e.groupRate = gain->groupRate;
+    e.type = gain->type;
+    e.recruitAFriend = gain->recruitAFriend != 0;
+    e.at = t;
+    m_xpEvents.push_back(e);
+}
+
+void Session::onExplorationExperience(const net::WorldPacket& p, std::uint32_t t) {
+    auto discovery = net::parseExplorationExperience(p.payload);
+    if (!discovery) return parseError(p, "exploration experience", discovery.error());
+    XpEvent e;
+    e.amount = discovery->xp;
+    e.area = discovery->area;
+    e.exploration = true;
+    e.at = t;
+    m_xpEvents.push_back(e);
+}
+
+void Session::onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t t) {
+    auto damage = net::parseEnvironmentalDamageLog(p.payload);
+    if (!damage) return parseError(p, "environmental damage", damage.error());
+    CombatEvent e;
+    e.target = damage->victim; // the environment is nobody: no attacker
+    e.damage = damage->damage;
+    e.environment = true;
+    e.environmentType = damage->type;
+    e.at = t;
+    m_combatEvents.push_back(e);
+}
+
+void Session::onEnergizeLog(const net::WorldPacket& p, std::uint32_t t) {
+    auto gain = net::parseEnergizeLog(p.payload);
+    if (!gain) return parseError(p, "energize log", gain.error());
+    CombatEvent e{gain->caster, gain->target, gain->amount, 0, false, t};
+    e.spellId = gain->spellId;
+    e.energize = true;
+    e.powerType = gain->powerType;
+    m_combatEvents.push_back(e);
+}
+
+void Session::onItemPushResult(const net::WorldPacket& p, std::uint32_t) {
+    auto push = net::parseItemPushResult(p.payload);
+    if (!push) return parseError(p, "item push result", push.error());
+    m_itemPushes.push_back(*push);
+}
+
+void Session::onEnchantmentLog(const net::WorldPacket& p, std::uint32_t) {
+    auto log = net::parseEnchantmentLog(p.payload);
+    if (!log) return parseError(p, "enchantment log", log.error());
+    m_enchantments.push_back(*log);
 }
 
 template <auto Parse, auto Apply> void Session::onSpellPacket(const net::WorldPacket& p, std::uint32_t now) {
@@ -985,6 +1068,12 @@ void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
 std::vector<net::SwingError> Session::takeSwingErrors() { return std::exchange(m_swingErrors, {}); }
 
 std::vector<CombatEvent> Session::takeCombatEvents() { return std::exchange(m_combatEvents, {}); }
+
+std::vector<XpEvent> Session::takeXpEvents() { return std::exchange(m_xpEvents, {}); }
+
+std::vector<net::ItemPushResult> Session::takeItemPushes() { return std::exchange(m_itemPushes, {}); }
+
+std::vector<net::EnchantmentLog> Session::takeEnchantmentLogs() { return std::exchange(m_enchantments, {}); }
 
 bool Session::logout(std::chrono::milliseconds wait) {
     if (m_disconnected) return false;

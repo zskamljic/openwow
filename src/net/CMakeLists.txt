@@ -11,6 +11,7 @@ add_library(ow_net STATIC
     src/spell.cpp
     src/crypto.cpp
     src/death.cpp
+    src/logs.cpp
     src/mirror_timer.cpp
     src/srp6.cpp
     src/stand_state.cpp
