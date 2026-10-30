@@ -78,6 +78,7 @@ add_executable(ow_tests
     textures_test.cpp
     ui_draw_test.cpp
     ui_font_test.cpp
+    ui_input_test.cpp
     ui_test.cpp
     ui_layout_test.cpp
     unit_animator_test.cpp

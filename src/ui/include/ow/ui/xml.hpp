@@ -36,7 +36,8 @@ struct XmlError {
 /// Parse a whole document; returns its root element.
 [[nodiscard]] std::expected<XmlNode, XmlError> parseXml(std::string_view text);
 
-/// Attribute booleans: the client accepts "true" (any case) and nothing else.
+/// Attribute booleans as the client reads them (orig: 0x00815400): a first letter 1-9, T or Y is true, 0, F
+/// or N false; otherwise "on" and "enabled" are true (any case), anything else false. password="1" is true.
 [[nodiscard]] bool xmlTrue(const std::string* value);
 
 } // namespace ow::ui

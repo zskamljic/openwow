@@ -49,6 +49,7 @@ private:
     void loadChildren(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadAttributes(ScriptObject& object, const XmlNode& node);
     static void loadStacking(Frame& frame, const XmlNode& node, LoadLog& log);
+    static void loadInput(Frame& frame, const XmlNode& node);
     static void loadTextureLook(Region& region, const XmlNode& node, LoadLog& log);
     void loadBackdrop(Frame& frame, const XmlNode& node, LoadLog& log);
     /// <Size>, <Anchors> and setAllPoints (orig: CLayoutFrame::LoadXML @ 0x0048B2D0).
@@ -60,14 +61,13 @@ private:
     Region& loadRegion(Frame& frame, const XmlNode& node, std::string_view type, LoadLog& log,
                        DrawLayer layer = DrawLayer::Artwork, Region* existing = nullptr);
     void createBuiltInRegions(Frame& frame);
+    void finishEditBox(Frame& frame);
     /// A <Font> object's or a FontString's font: `inherits` (font objects), font= with its
     /// <FontHeight>, outline=, monochrome=, spacing=, justifyH/V= and <Shadow> (orig: 0x00497070).
     void loadFont(FontSpec& spec, const XmlNode& node, std::string_view name, LoadLog& log);
     void loadTopLevelFont(const XmlNode& element, LoadLog& log);
     void loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& log);
     void loadFrameAttributes(Frame& frame, const XmlNode& attributes);
-    /// A text attribute names a global string when one exists ("LOGIN" -> _G.LOGIN).
-    std::string globalText(const std::string& text);
 
     FileReader m_reader;
     FrameRegistry& m_registry;

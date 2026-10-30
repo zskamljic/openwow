@@ -8,6 +8,7 @@
 #include "lua_helpers.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/core/utf8.hpp"
 
 #include <algorithm>
 #include <array>
@@ -946,6 +947,15 @@ int getFrameLevel(lua_State* L) {
     lua_pushnumber(L, frameSelf(L).level);
     return 1;
 }
+// EnableMouse / IsMouseEnabled, EnableKeyboard / IsKeyboardEnabled: the frame's flag (no argument: off).
+template <bool Frame::* Flag> int setFrameFlag(lua_State* L) {
+    frameSelf(L).*Flag = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+template <bool Frame::* Flag> int getFrameFlag(lua_State* L) {
+    lua_pushboolean(L, frameSelf(L).*Flag ? 1 : 0);
+    return 1;
+}
 int setToplevel(lua_State* L) {
     frameSelf(L).toplevel = lua_toboolean(L, 2) != 0;
     return 0;
@@ -1087,15 +1097,15 @@ constexpr luaL_Reg kFrameMethods[] = {
     {.name = "GetEffectiveScale", .func = getEffectiveScale},
     {.name = "GetFrameLevel", .func = getFrameLevel},
     {.name = "GetFrameStrata", .func = getFrameStrata},
-    {.name = "IsMouseEnabled", .func = returnFalse},
-    {.name = "IsKeyboardEnabled", .func = returnFalse},
+    {.name = "IsMouseEnabled", .func = getFrameFlag<&Frame::mouseEnabled>},
+    {.name = "IsKeyboardEnabled", .func = getFrameFlag<&Frame::keyboardEnabled>},
     {.name = "IsUserPlaced", .func = returnFalse},
-    // Input, stacking and backdrop: accepted until there is input routing and drawing (T-0114).
+    // Stacking, input and backdrop; moving and sizing are accepted and do nothing yet.
     {.name = "SetFrameLevel", .func = setFrameLevel},
     {.name = "SetFrameStrata", .func = setFrameStrata},
     {.name = "SetScale", .func = setScale},
-    {.name = "EnableMouse", .func = accept},
-    {.name = "EnableKeyboard", .func = accept},
+    {.name = "EnableMouse", .func = setFrameFlag<&Frame::mouseEnabled>},
+    {.name = "EnableKeyboard", .func = setFrameFlag<&Frame::keyboardEnabled>},
     {.name = "EnableMouseWheel", .func = accept},
     {.name = "SetBackdrop", .func = setBackdrop},
     {.name = "SetBackdropColor", .func = setBackdropColor<false>},
@@ -1232,6 +1242,27 @@ int getButtonState(lua_State* L) {
     lua_pushstring(L, frame.enabled ? state : "DISABLED");
     return 1;
 }
+// RegisterForClicks("LeftButtonUp", "RightButtonDown", "AnyUp", ...): which presses and releases click the
+// button; none registered, none do (orig: CSimpleButton::RegisterForClicks).
+int registerForClicks(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.clickUp = 0;
+    frame.clickDown = 0;
+    constexpr std::string_view kButtons[] = {"LeftButton", "RightButton", "MiddleButton", "Button4", "Button5"};
+    for (int i = 2; i <= lua_gettop(L); ++i) {
+        const std::string_view name = luaL_checkstring(L, i);
+        const bool up = name.ends_with("Up");
+        if (!up && !name.ends_with("Down")) continue;
+        const std::string_view which = name.substr(0, name.size() - (up ? 2 : 4));
+        std::uint8_t bits = 0;
+        if (core::iequals(which, "Any")) bits = 0x1F;
+        for (std::size_t b = 0; b < std::size(kButtons); ++b) {
+            if (core::iequals(which, kButtons[b])) bits = static_cast<std::uint8_t>(1U << b);
+        }
+        (up ? frame.clickUp : frame.clickDown) |= bits;
+    }
+    return 0;
+}
 template <bool Locked> int lockHighlight(lua_State* L) {
     frameSelf(L).highlightLocked = Locked;
     return 0;
@@ -1274,7 +1305,7 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "GetTextWidth", .func = getButtonTextWidth},
     {.name = "GetTextHeight", .func = getButtonTextHeight},
     {.name = "GetButtonState", .func = getButtonState},
-    {.name = "RegisterForClicks", .func = accept},
+    {.name = "RegisterForClicks", .func = registerForClicks},
     {.name = "SetNormalTexture", .func = accept},
     {.name = "SetPushedTexture", .func = accept},
     {.name = "SetHighlightTexture", .func = accept},
@@ -1299,23 +1330,13 @@ constexpr luaL_Reg kCheckButtonMethods[] = {
 // --- edit boxes --------------------------------------------------------------------------------
 
 int setFocus(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    FrameScript& script = owner(L);
-    if (script.focus == &frame) return 0;
-    if (Frame* old = script.focus) {
-        script.focus = nullptr;
-        script.run(*old, "OnEditFocusLost");
-    }
-    script.focus = &frame;
-    script.run(frame, "OnEditFocusGained");
+    owner(L).setFocus(&frameSelf(L));
     return 0;
 }
 int clearFocus(lua_State* L) {
     Frame& frame = frameSelf(L);
     FrameScript& script = owner(L);
-    if (script.focus != &frame) return 0;
-    script.focus = nullptr;
-    script.run(frame, "OnEditFocusLost");
+    if (script.focus == &frame) script.setFocus(nullptr);
     return 0;
 }
 int hasFocus(lua_State* L) {
@@ -1323,12 +1344,13 @@ int hasFocus(lua_State* L) {
     lua_pushboolean(L, owner(L).focus == &frame);
     return 1;
 }
-// SetText on an edit box: OnTextChanged with userInput false, as the client fires it.
+// SetText on an edit box: the cursor goes to the end, then OnTextChanged with userInput false, as the
+// client fires it.
 int setEditText(lua_State* L) {
     Frame& frame = frameSelf(L);
     frame.text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
-    lua_pushboolean(L, 0);
-    owner(L).run(frame, "OnTextChanged", 1);
+    frame.edit.cursor = frame.text.size();
+    owner(L).editTextChanged(frame, false);
     return 0;
 }
 int getEditText(lua_State* L) {
@@ -1336,8 +1358,12 @@ int getEditText(lua_State* L) {
     lua_pushlstring(L, text.data(), text.size()); // "" rather than nil, like the client
     return 1;
 }
+// Characters, not bytes.
 int getNumLetters(lua_State* L) {
-    lua_pushnumber(L, static_cast<double>(frameSelf(L).text.size()));
+    const std::string& text = frameSelf(L).text;
+    std::size_t letters = 0;
+    for (std::size_t at = 0; at < text.size(); at += core::utf8Length(text, at)) ++letters;
+    lua_pushnumber(L, static_cast<double>(letters));
     return 1;
 }
 int getNumber(lua_State* L) {
@@ -1345,23 +1371,84 @@ int getNumber(lua_State* L) {
     return 1;
 }
 int insertText(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    frame.text += luaL_checkstring(L, 2);
+    owner(L).insertEditText(frameSelf(L), luaL_checkstring(L, 2), false);
     return 0;
+}
+template <int Frame::EditBox::* Limit> int setEditLimit(lua_State* L) {
+    frameSelf(L).edit.*Limit = std::max(0, static_cast<int>(luaL_checknumber(L, 2)));
+    return 0;
+}
+template <int Frame::EditBox::* Limit> int getEditLimit(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).edit.*Limit);
+    return 1;
+}
+template <bool Frame::EditBox::* Flag> int setEditFlag(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.edit.*Flag = lua_toboolean(L, 2) != 0;
+    owner(L).showEditText(frame); // a password box shows its text again as '*'
+    return 0;
+}
+template <bool Frame::EditBox::* Flag> int getEditFlag(lua_State* L) {
+    lua_pushboolean(L, frameSelf(L).edit.*Flag ? 1 : 0);
+    return 1;
+}
+// SetCursorPosition(n): n bytes in, kept inside the text; GetCursorPosition answers it.
+int setCursorPosition(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    const auto at = static_cast<std::size_t>(std::max(0.0, luaL_checknumber(L, 2)));
+    frame.edit.cursor = std::min(at, frame.text.size());
+    owner(L).updateEditLook(frame);
+    return 0;
+}
+int getCursorPosition(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(frameSelf(L).edit.cursor));
+    return 1;
+}
+int setTextInsets(lua_State* L) {
+    auto& insets = frameSelf(L).edit.textInsets;
+    for (std::size_t i = 0; i < insets.size(); ++i) {
+        insets[i] = static_cast<float>(luaL_optnumber(L, static_cast<int>(i) + 2, 0.0));
+    }
+    return 0;
+}
+int getTextInsets(lua_State* L) {
+    for (const float inset : frameSelf(L).edit.textInsets) {
+        lua_pushnumber(L, inset);
+    }
+    return 4;
 }
 
 constexpr luaL_Reg kEditBoxMethods[] = {
-    {.name = "SetText", .func = setEditText},         {.name = "GetText", .func = getEditText},
-    {.name = "Insert", .func = insertText},           {.name = "SetFocus", .func = setFocus},
-    {.name = "ClearFocus", .func = clearFocus},       {.name = "HasFocus", .func = hasFocus},
-    {.name = "GetNumLetters", .func = getNumLetters}, {.name = "GetNumber", .func = getNumber},
-    {.name = "SetMaxLetters", .func = accept},        {.name = "SetMaxBytes", .func = accept},
-    {.name = "SetNumeric", .func = accept},           {.name = "SetPassword", .func = accept},
-    {.name = "SetAutoFocus", .func = accept},         {.name = "HighlightText", .func = accept},
-    {.name = "SetCursorPosition", .func = accept},    {.name = "SetTextInsets", .func = accept},
-    {.name = "SetHistoryLines", .func = accept},      {.name = "AddHistoryLine", .func = accept},
-    {.name = "SetTextColor", .func = accept},         {.name = "SetFontObject", .func = accept},
-    {.name = "SetMultiLine", .func = accept},         {.name = "SetBlinkSpeed", .func = accept},
+    {.name = "SetText", .func = setEditText},
+    {.name = "GetText", .func = getEditText},
+    {.name = "Insert", .func = insertText},
+    {.name = "SetFocus", .func = setFocus},
+    {.name = "ClearFocus", .func = clearFocus},
+    {.name = "HasFocus", .func = hasFocus},
+    {.name = "GetNumLetters", .func = getNumLetters},
+    {.name = "GetNumber", .func = getNumber},
+    {.name = "SetMaxLetters", .func = setEditLimit<&Frame::EditBox::maxLetters>},
+    {.name = "GetMaxLetters", .func = getEditLimit<&Frame::EditBox::maxLetters>},
+    {.name = "SetMaxBytes", .func = setEditLimit<&Frame::EditBox::maxBytes>},
+    {.name = "GetMaxBytes", .func = getEditLimit<&Frame::EditBox::maxBytes>},
+    {.name = "SetNumeric", .func = setEditFlag<&Frame::EditBox::numeric>},
+    {.name = "IsNumeric", .func = getEditFlag<&Frame::EditBox::numeric>},
+    {.name = "SetPassword", .func = setEditFlag<&Frame::EditBox::password>},
+    {.name = "IsPassword", .func = getEditFlag<&Frame::EditBox::password>},
+    {.name = "SetAutoFocus", .func = setEditFlag<&Frame::EditBox::autoFocus>},
+    {.name = "IsAutoFocus", .func = getEditFlag<&Frame::EditBox::autoFocus>},
+    {.name = "SetCursorPosition", .func = setCursorPosition},
+    {.name = "GetCursorPosition", .func = getCursorPosition},
+    {.name = "SetTextInsets", .func = setTextInsets},
+    {.name = "GetTextInsets", .func = getTextInsets},
+    // The selection is not drawn yet, nor are history lines kept.
+    {.name = "HighlightText", .func = accept},
+    {.name = "SetHistoryLines", .func = accept},
+    {.name = "AddHistoryLine", .func = accept},
+    {.name = "SetTextColor", .func = accept},
+    {.name = "SetFontObject", .func = accept},
+    {.name = "SetMultiLine", .func = accept},
+    {.name = "SetBlinkSpeed", .func = accept},
 };
 
 // --- sliders and status bars -------------------------------------------------------------------

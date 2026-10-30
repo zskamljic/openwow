@@ -158,6 +158,24 @@ int getSavedAccountName(lua_State* L) {
     return 1;
 }
 
+// SetSavedAccountName("name"): the accountName CVar, which GetSavedAccountName reads back.
+int setSavedAccountName(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: SetSavedAccountName(\"accountName\")");
+    }
+    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    if (cvars == nullptr || !cvars->set("accountName", lua_tostring(L, 1))) log::warn("ui: MISSINGCVAR accountName");
+    return 0;
+}
+
+// SetUsesToken(0 | 1): whether the account logs in with an authenticator token; openwow has none to send.
+int setUsesToken(lua_State* L) {
+    if (lua_isnoneornil(L, 1)) {
+        return lua::raise(L, "Usage: SetUsesToken( 0 | 1 )");
+    }
+    return 0;
+}
+
 // --- the video mode the client would offer ---------------------------------------------------------
 
 // GetScreenResolutions (orig: 0x0054F430) and GetCurrentResolution (orig: 0x0054F4A0): "WxH"
@@ -223,6 +241,14 @@ int playGlueMusic(lua_State* L) {
     return 0;
 }
 
+// PlaySound("sound"): a SoundEntries name; there is no sound yet (T-0127).
+int playSound(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: PlaySound(\"sound\")");
+    }
+    return 0;
+}
+
 // PlayGlueAmbience("sound name"[, fade in time]); there is no glue sound yet.
 int playGlueAmbience(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
@@ -254,6 +280,23 @@ int getVideoCaps(lua_State* L) {
         lua_pushnumber(L, cap);
     }
     return 7;
+}
+
+// DefaultServerLogin(account, password) (orig: Script_DefaultServerLogin 0x004DC260): the host logs in
+// (orig: 0x004D8A30) and reports through the status dialog events.
+int defaultServerLogin(lua_State* L) {
+    if (lua_isstring(L, 1) == 0 || lua_isstring(L, 2) == 0) {
+        return luaL_error(L, "Usage: DefaultServerLogin(\"accountName\", \"password\")");
+    }
+    std::string account = lua_tostring(L, 1);
+    std::string password = lua_tostring(L, 2);
+    if (const FrameScript& script = owner(L); script.serverLogin) script.serverLogin(std::move(account), std::move(password));
+    return 0;
+}
+// CancelLogin, and StatusDialogClick (orig: 0x004DC500, the status dialog's button): stop a login in flight.
+int cancelLogin(lua_State* L) {
+    if (const FrameScript& script = owner(L); script.cancelLogin) script.cancelLogin();
+    return 0;
 }
 
 constexpr luaL_Reg kFrameGlobals[] = {{"CreateFrame", createFrame}};
@@ -322,6 +365,13 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "ContestAccepted", .func = returnNil},
     {.name = "IsScanDLLFinished", .func = returnOne}, // the original's answer: no scan DLL to wait for
     {.name = "GetServerName", .func = getServerName},
+    {.name = "DefaultServerLogin", .func = defaultServerLogin},
+    {.name = "SetSavedAccountName", .func = setSavedAccountName},
+    {.name = "SetUsesToken", .func = setUsesToken},
+    {.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
+    {.name = "PlaySound", .func = playSound},
+    {.name = "CancelLogin", .func = cancelLogin},
+    {.name = "StatusDialogClick", .func = cancelLogin},
 };
 
 } // namespace

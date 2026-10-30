@@ -107,8 +107,35 @@ public:
     /// clears it again before it dies, so CreateFrame works while a loader lives. Null until then.
     FrameFactory* frameFactory = nullptr;
 
-    /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer.
+    /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer. Change it with
+    /// setFocus.
     Frame* focus = nullptr;
+    /// SetFocus (`edit`) or ClearFocus (null): OnEditFocusLost on the edit box that had it, then
+    /// OnEditFocusGained on the new one; both show or hide their cursor.
+    void setFocus(Frame* edit);
+    /// An edit box's text changed (typed, SetText, Insert): its FontString shows it (a password as one '*'
+    /// a character), the cursor stays in it, then OnTextChanged(userInput).
+    void editTextChanged(Frame& edit, bool userInput);
+    /// The first half of editTextChanged, without the handler: the box shows its text (the loader, at the end).
+    void showEditText(Frame& edit) const;
+    /// Inserts `text` at the edit box's cursor, as far as its letters, bytes and numeric= allow, and moves
+    /// the cursor past it; editTextChanged when anything went in.
+    void insertEditText(Frame& edit, std::string_view text, bool userInput);
+    /// Places an edit box's cursor after the text before it and shows it while the box has the focus and
+    /// the blink is on (half a second each way).
+    void updateEditLook(Frame& edit) const;
+
+    /// The global string `name` names when there is one ("LOGIN" -> _G.LOGIN, how a text attribute is read),
+    /// else `name` itself.
+    [[nodiscard]] std::string globalText(std::string_view name) const;
+
+    /// DefaultServerLogin(account, password): the host logs in (the glue screens' login button). Unset,
+    /// nothing happens.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    std::function<void(std::string account, std::string password)> serverLogin;
+    /// CancelLogin and the status dialog's button (StatusDialogClick) while a login is in flight.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    std::function<void()> cancelLogin;
 
     /// The size of the image at an interface path (no extension: ".blp"), or nullopt when there is
     /// none. A Texture without a size takes its image's (T-0114); the host reads the file. Unset, no

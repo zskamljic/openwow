@@ -249,7 +249,11 @@ Frame* FrameXmlLoader::createFrame(const XmlNode& node, Frame* parent, LoadLog& 
         m_registry.createFrame(type, rawName != nullptr ? resolveParentName(*rawName, parent) : std::string{}, parent);
     m_script.bind(frame); // the global name exists before the frame loads (orig: 0x00819880)
     createBuiltInRegions(frame);
+    // Buttons, edit boxes and sliders take the mouse from the start (orig: their constructors).
+    const std::string_view made = frame.type();
+    frame.mouseEnabled = made == "Button" || made == "CheckButton" || made == "EditBox" || made == "Slider";
     loadXml(frame, node, log);
+    finishEditBox(frame);
     loadChildren(frame, node, log);
     m_script.run(frame, "OnLoad"); // after the children's (orig: CSimpleFrame_PostLoadXML 0x00490410)
     return &frame;
@@ -266,9 +270,10 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     });
     loadAttributes(frame, node);
     loadStacking(frame, node, log);
+    loadInput(frame, node);
     loadLayout(frame, node, log);
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
-    if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = globalText(*text);
+    if (const auto* text = nonEmpty(node.attribute("text"))) frame.text = m_script.globalText(*text);
     for (const auto& element : node.children) {
         if (element.is("Layers")) {
             loadLayers(frame, element, log);
@@ -330,6 +335,43 @@ void FrameXmlLoader::createBuiltInRegions(Frame& frame) {
         texture.layer = layer;
         texture.solidColor = glm::vec4{1.0f};
         texture.shown = false;
+        if (layer == DrawLayer::Overlay) frame.parts.emplace_back("EditCursor", &texture);
+    }
+}
+
+// An edit box once its XML is in: its text sits in the box less its text insets, from the left (orig:
+// CSimpleEditBox's font string), and shows what the box holds.
+void FrameXmlLoader::finishEditBox(Frame& frame) {
+    Region* text = frame.part("FontString");
+    if (frame.type() != "EditBox" || text == nullptr) return;
+    const auto& [left, right, top, bottom] = frame.edit.textInsets;
+    text->layout.clearPoints();
+    text->layout.point(FramePoint::TopLeft) = Anchor{.relativeTo = &frame, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top};
+    text->layout.point(FramePoint::BottomRight) =
+        Anchor{.relativeTo = &frame, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
+    text->font.justifyH = "LEFT";
+    m_script.showEditText(frame);
+}
+
+// What a frame takes from the mouse and the keyboard, and an edit box's own attributes (orig:
+// CSimpleFrame_LoadXML 0x004932C0, CSimpleEditBox's LoadXML).
+void FrameXmlLoader::loadInput(Frame& frame, const XmlNode& node) {
+    if (const auto* mouse = nonEmpty(node.attribute("enableMouse"))) frame.mouseEnabled = xmlTrue(mouse);
+    if (const auto* keyboard = nonEmpty(node.attribute("enableKeyboard"))) frame.keyboardEnabled = xmlTrue(keyboard);
+    if (frame.type() != "EditBox") return;
+    if (const auto* letters = nonEmpty(node.attribute("letters"))) frame.edit.maxLetters = parseId(*letters);
+    if (const auto* password = nonEmpty(node.attribute("password"))) frame.edit.password = xmlTrue(password);
+    if (const auto* numeric = nonEmpty(node.attribute("numeric"))) frame.edit.numeric = xmlTrue(numeric);
+    if (const auto* autoFocus = nonEmpty(node.attribute("autoFocus"))) frame.edit.autoFocus = xmlTrue(autoFocus);
+    if (const XmlNode* insets = node.child("TextInsets")) {
+        const XmlNode* abs = insets->child("AbsInset");
+        const XmlNode& from = abs != nullptr ? *abs : *insets;
+        frame.edit.textInsets = {
+            attributeNumber(from, "left"),
+            attributeNumber(from, "right"),
+            attributeNumber(from, "top"),
+            attributeNumber(from, "bottom"),
+        };
     }
 }
 
@@ -545,14 +587,6 @@ void FrameXmlLoader::loadAnchor(ScriptObject& object, const XmlNode& anchor, Loa
     object.layout.point(*point) = Anchor{.relativeTo = relative, .relativePoint = *relativePoint, .x = xy.x, .y = xy.y};
 }
 
-std::string FrameXmlLoader::globalText(const std::string& text) {
-    lua_State* L = m_script.state();
-    lua_getfield(L, LUA_GLOBALSINDEX, text.c_str());
-    std::string out = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : text;
-    lua_pop(L, 1);
-    return out;
-}
-
 void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log) {
     for (const auto& layer : layers.children) {
         if (!layer.is("Layer")) continue;
@@ -590,7 +624,7 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
         loadAttributes(region, n);
         loadLayout(region, n, log);
         if (const auto* text = nonEmpty(n.attribute("text"))) {
-            region.text = globalText(*text);
+            region.text = m_script.globalText(*text);
         }
         if (const auto* file = nonEmpty(n.attribute("file"))) {
             m_script.setTexture(region, *file);

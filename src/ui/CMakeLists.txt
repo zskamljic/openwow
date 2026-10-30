@@ -10,6 +10,7 @@ add_library(ow_ui STATIC
     src/frame_xml.cpp
     src/glue_api.cpp
     src/glue_renderer.cpp
+    src/input.cpp
     src/interface.cpp
     src/load_log.cpp
     src/script_vm.cpp

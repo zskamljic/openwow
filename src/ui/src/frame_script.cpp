@@ -5,6 +5,7 @@
 #include "ow/ui/frame_script.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/core/utf8.hpp"
 
 #include "ow_lua.h"
 
@@ -15,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ow::ui {
@@ -304,14 +306,110 @@ void FrameScript::applyButtonFont(Frame& button) const {
     if (!button.text.empty()) {
         text->text = button.text; // a text= on the button is its ButtonText's
     }
-    // Disabled, its text takes the DisabledFont when it has one (SecurityMatrixKeypadButtonOK, T-0218).
-    const std::string& fontName =
-        !button.enabled && !button.disabledFont.empty() ? button.disabledFont : button.normalFont;
-    if (const FontObject* font = fontName.empty() ? nullptr : m_registry.findFont(fontName)) {
+    // Disabled, its text takes the DisabledFont when it has one (SecurityMatrixKeypadButtonOK, T-0218);
+    // under the mouse, its HighlightFont.
+    const std::string* fontName = &button.normalFont;
+    if (!button.enabled && !button.disabledFont.empty()) {
+        fontName = &button.disabledFont;
+    } else if (button.enabled && button.hovered && !button.highlightFont.empty()) {
+        fontName = &button.highlightFont;
+    }
+    if (const FontObject* font = fontName->empty() ? nullptr : m_registry.findFont(*fontName)) {
         text->font = font->spec;
         text->fontObject = font->name();
     }
     updateTextSize(*text);
+}
+
+std::string FrameScript::globalText(std::string_view name) const {
+    lua_State* L = state();
+    std::string out(name);
+    lua_getfield(L, LUA_GLOBALSINDEX, out.c_str());
+    if (lua_type(L, -1) == LUA_TSTRING) out = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    return out;
+}
+
+void FrameScript::setFocus(Frame* edit) {
+    if (focus == edit) return;
+    if (Frame* old = std::exchange(focus, nullptr)) {
+        updateEditLook(*old);
+        run(*old, "OnEditFocusLost");
+    }
+    // OnEditFocusLost may have given the focus to another box already: that one keeps it.
+    if (edit == nullptr || focus != nullptr) return;
+    focus = edit;
+    edit->edit.blink = 0.0f;
+    updateEditLook(*edit);
+    run(*edit, "OnEditFocusGained");
+}
+
+void FrameScript::editTextChanged(Frame& edit, bool userInput) {
+    showEditText(edit);
+    lua_pushboolean(state(), userInput ? 1 : 0);
+    run(edit, "OnTextChanged", 1);
+}
+
+void FrameScript::showEditText(Frame& edit) const {
+    edit.edit.cursor = std::min(edit.edit.cursor, edit.text.size());
+    if (Region* shown = edit.part("FontString")) {
+        if (edit.edit.password) {
+            std::size_t letters = 0;
+            for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) ++letters;
+            shown->text.assign(letters, '*');
+        } else {
+            shown->text = edit.text;
+        }
+        updateTextSize(*shown);
+    }
+    updateEditLook(edit);
+}
+
+// orig: CSimpleEditBox's insert, which keeps to letters= (characters) and SetMaxBytes; numeric= takes digits only.
+void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userInput) {
+    std::size_t letters = 0;
+    for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) ++letters;
+    std::size_t& cursor = edit.edit.cursor;
+    cursor = std::min(cursor, edit.text.size());
+    const std::size_t before = edit.text.size();
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t length = core::utf8Length(text, at);
+        const std::string_view letter = text.substr(at, length);
+        at += length;
+        if (edit.edit.numeric && (letter.size() != 1 || letter[0] < '0' || letter[0] > '9')) continue;
+        if (edit.edit.maxLetters > 0 && std::cmp_greater_equal(letters, edit.edit.maxLetters)) break;
+        if (edit.edit.maxBytes > 0 && std::cmp_greater(edit.text.size() + letter.size(), edit.edit.maxBytes)) break;
+        edit.text.insert(cursor, letter);
+        cursor += letter.size();
+        ++letters;
+    }
+    if (edit.text.size() != before) editTextChanged(edit, userInput);
+}
+
+// The cursor is the edit box's OVERLAY texture (the fifth region it makes, T-0218), one unit wide and the
+// font's height, at the end of the text before the cursor.
+void FrameScript::updateEditLook(Frame& edit) const {
+    Region* cursor = edit.part("EditCursor");
+    Region* shown = edit.part("FontString");
+    if (cursor == nullptr || shown == nullptr) return;
+    constexpr float kBlinkSeconds = 0.5f;
+    const bool on = static_cast<int>(edit.edit.blink / kBlinkSeconds) % 2 == 0;
+    cursor->shown = focus == &edit && on;
+    if (!cursor->shown) return;
+    std::size_t before = std::min(edit.edit.cursor, edit.text.size());
+    if (edit.edit.password) {
+        std::size_t letters = 0;
+        for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text, at)) ++letters;
+        before = letters; // the shown text is one '*' a character
+    }
+    const auto size = textSize && before > 0 ? textSize(shown->font, std::string_view(shown->text).substr(0, before), 0)
+                                             : std::nullopt;
+    Anchor& at = cursor->layout.point(FramePoint::Left).emplace();
+    at.relativeTo = shown;
+    at.relativePoint = FramePoint::Left;
+    at.x = size ? size->first : 0.0f;
+    cursor->layout.width = 1.0f;
+    cursor->layout.height = std::max(shown->font.height, 1.0f);
 }
 
 ScriptObject* FrameScript::toObject(lua_State* L, int index) {

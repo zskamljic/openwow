@@ -1,0 +1,331 @@
+/// @file ui_input_test.cpp
+/// The mouse and the keyboard into the frames (T-0243): the frame under the mouse, clicks, edit boxes and
+/// keyboard frames (docs/re/ui.md "Input"), then the real login screen typed into and submitted.
+#include "test_env.hpp"
+#include "ui_fixture.hpp"
+
+#include "ow/core/bytes.hpp"
+#include "ow/ui/input.hpp"
+#include "ow/ui/interface.hpp"
+#include "ow/ui/widget.hpp"
+#include "ow/vfs/filesystem.hpp"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+using ow::test::UiFixture;
+namespace ui = ow::ui;
+
+namespace {
+
+constexpr ui::Screen kScreen{.width = 1024.0f, .height = 768.0f};
+
+std::string loadXml(UiFixture& ui, std::string xml) {
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = std::move(xml);
+    return ui.load("T.toc", 0);
+}
+
+std::string errors(const UiFixture& ui) {
+    std::string out;
+    for (const auto& e : ui.vm.errors()) {
+        out += e + "\n";
+    }
+    return out;
+}
+
+ui::Frame& frame(const UiFixture& ui, const char* name) {
+    ui::Frame* found = ui.registry.findFrame(name);
+    REQUIRE(found != nullptr);
+    return *found;
+}
+
+// A click at (x, y): over, press, release.
+void clickAt(ui::InputRouter& input, float x, float y, ui::MouseButton button = ui::MouseButton::Left) {
+    input.mouseMove(x, y);
+    input.mouseDown(button);
+    input.mouseUp(button);
+}
+
+// Every frame below is anchored at the screen's bottom left, so its rectangle is its offset and size.
+constexpr const char* kBox = R"(<Anchors><Anchor point="BOTTOMLEFT" relativeTo="UIParent"><Offset x="%X" y="%Y"/></Anchor></Anchors>)";
+
+std::string box(float x, float y) {
+    std::string out = kBox;
+    out.replace(out.find("%X"), 2, std::to_string(x));
+    out.replace(out.find("%Y"), 2, std::to_string(y));
+    return out;
+}
+
+} // namespace
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: the frame under the mouse is the top mouse frame, inside its hit rect insets") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <Frame name="Low" enableMouse="true"><Size x="100" y="100"/>)" + box(0, 0) + R"(
+    <Scripts>
+      <OnEnter>LOG = (LOG or "") .. "+low" .. tostring(motion) .. ","</OnEnter>
+      <OnLeave>LOG = (LOG or "") .. "-low" .. tostring(motion) .. ","</OnLeave>
+    </Scripts>
+  </Frame>
+  <Frame name="High" enableMouse="true" frameStrata="HIGH"><Size x="50" y="50"/>)" + box(40, 40) + R"(
+    <HitRectInsets><AbsInset left="10" right="0" top="0" bottom="0"/></HitRectInsets>
+    <Scripts>
+      <OnEnter>LOG = (LOG or "") .. "+high,"</OnEnter>
+      <OnLeave>LOG = (LOG or "") .. "-high,"</OnLeave>
+    </Scripts>
+  </Frame>
+  <Frame name="Deaf"><Size x="1000" y="1000"/>)" + box(0, 0) + R"(</Frame>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    CHECK(input.frameAt(10, 10) == &frame(ui, "Low"));
+    CHECK(input.frameAt(60, 60) == &frame(ui, "High"));
+    CHECK(input.frameAt(45, 60) == &frame(ui, "Low")); // inside High's rectangle, outside its insets
+    CHECK(input.frameAt(500, 500) == nullptr);         // Deaf does not take the mouse
+    input.mouseMove(10, 10);
+    input.mouseMove(60, 60);
+    input.mouseMove(500, 500);
+    CHECK(ui.global("LOG") == "+lowtrue,-lowtrue,+high,-high,");
+    CHECK(input.hovered() == nullptr);
+
+    // A frame hidden under a still mouse is left when the input next updates, not by motion.
+    input.mouseMove(10, 10);
+    frame(ui, "Low").shown = false;
+    input.update(0.0f);
+    CHECK(ui.global("LOG") == "+lowtrue,-lowtrue,+high,-high,+lowtrue,-lowfalse,");
+    CHECK(errors(ui).empty());
+}
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: a button clicks on the release over it, for the clicks it registered") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <Button name="B"><Size x="100" y="20"/>)" + box(0, 0) + R"(
+    <Scripts>
+      <OnMouseDown>LOG = (LOG or "") .. "down " .. button .. " " .. self:GetButtonState() .. ","</OnMouseDown>
+      <PreClick>LOG = (LOG or "") .. "pre,"</PreClick>
+      <OnClick>LOG = (LOG or "") .. "click " .. button .. " " .. tostring(down) .. ","</OnClick>
+      <PostClick>LOG = (LOG or "") .. "post,"</PostClick>
+    </Scripts>
+  </Button>
+  <CheckButton name="C"><Size x="20" y="20"/>)" + box(200, 0) + R"(
+    <Scripts><OnClick>CHECKED = tostring(self:GetChecked())</OnClick></Scripts>
+  </CheckButton>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& b = frame(ui, "B");
+    CHECK(b.mouseEnabled); // buttons take the mouse without enableMouse
+
+    input.mouseMove(10, 10);
+    input.mouseDown(ui::MouseButton::Left);
+    CHECK(b.pushed);
+    input.mouseUp(ui::MouseButton::Left);
+    CHECK_FALSE(b.pushed);
+    CHECK(ui.global("LOG") == "down LeftButton NORMAL,pre,click LeftButton false,post,");
+
+    // Released away from it: no click.
+    ui.vm.run("LOG = ''", "t");
+    input.mouseDown(ui::MouseButton::Left);
+    input.mouseMove(500, 500);
+    input.mouseUp(ui::MouseButton::Left);
+    CHECK(ui.global("LOG") == "down LeftButton NORMAL,");
+    // The right button is not registered by default; AnyUp registers it.
+    ui.vm.run("LOG = ''", "t");
+    clickAt(input, 10, 10, ui::MouseButton::Right);
+    CHECK(ui.global("LOG") == "down RightButton NORMAL,");
+    ui.vm.run("LOG = '' B:RegisterForClicks('AnyUp')", "t");
+    clickAt(input, 10, 10, ui::MouseButton::Right);
+    CHECK(ui.global("LOG") == "down RightButton NORMAL,pre,click RightButton false,post,");
+    // Disabled: pressed but never clicked.
+    ui.vm.run("LOG = '' B:Disable()", "t");
+    clickAt(input, 10, 10);
+    CHECK(ui.global("LOG") == "down LeftButton DISABLED,");
+
+    // A check button flips before its OnClick runs.
+    clickAt(input, 210, 10);
+    CHECK(ui.global("CHECKED") == "1");
+    clickAt(input, 210, 10);
+    CHECK(ui.global("CHECKED") == "nil");
+    CHECK(errors(ui).empty());
+}
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="Name" letters="5"><Size x="100" y="20"/>)" + box(0, 0) + R"(
+    <Scripts>
+      <OnEditFocusGained>LOG = (LOG or "") .. "gained,"</OnEditFocusGained>
+      <OnEditFocusLost>LOG = (LOG or "") .. "lost,"</OnEditFocusLost>
+      <OnTextChanged>CHANGED = self:GetText() .. ":" .. tostring(userInput)</OnTextChanged>
+      <OnTabPressed>Pass:SetFocus()</OnTabPressed>
+      <OnEnterPressed>LOG = (LOG or "") .. "enter,"</OnEnterPressed>
+    </Scripts>
+    <FontString/>
+    <TextInsets><AbsInset left="12" right="5" top="0" bottom="5"/></TextInsets>
+  </EditBox>
+  <EditBox name="Pass" password="1"><Size x="100" y="20"/>)" + box(0, 100) + R"(
+    <Scripts><OnEditFocusGained>LOG = (LOG or "") .. "pass,"</OnEditFocusGained></Scripts>
+  </EditBox>
+  <EditBox name="Digits" numeric="true"><Size x="100" y="20"/>)" + box(0, 200) + R"(</EditBox>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& name = frame(ui, "Name");
+    clickAt(input, 50, 10);
+    CHECK(ui.script->focus == &name);
+    CHECK(input.text("héllo!!"));          // five letters at most: "!!" do not fit
+    CHECK(name.text == "héllo");
+    CHECK(ui.global("CHANGED") == "héllo:true");
+    input.keyDown("BACKSPACE");
+    input.keyDown("LEFT");
+    input.keyDown("LEFT");
+    input.text("X"); // two characters back from the end: "hé|ll"
+    CHECK(name.text == "héXll");
+    input.keyDown("HOME");
+    input.keyDown("DELETE");
+    CHECK(name.text == "éXll");
+    CHECK(ui.global("CHANGED") == "éXll:true");
+    input.keyDown("BACKSPACE"); // nothing before the cursor
+    input.keyDown("DELETE");    // a whole two-byte character
+    CHECK(name.text == "Xll");
+
+    // Its FontString shows the text, inside the insets, from the left.
+    const ui::Region* shown = name.part("FontString");
+    REQUIRE(shown != nullptr);
+    CHECK(shown->text == "Xll");
+    CHECK(shown->font.justifyH == "LEFT");
+    const auto rect = ui::layoutRect(*shown, kScreen);
+    REQUIRE(rect.has_value());
+    CHECK(rect->left == doctest::Approx(12));
+    CHECK(rect->bottom == doctest::Approx(5));
+    CHECK(rect->right == doctest::Approx(95));
+    // The cursor shows while it has the focus, then blinks.
+    const ui::Region* cursor = name.part("EditCursor");
+    REQUIRE(cursor != nullptr);
+    CHECK(cursor->shown);
+    input.update(0.6f);
+    CHECK_FALSE(cursor->shown);
+
+    // Tab and Enter run their handlers; the password box shows a star a character.
+    input.keyDown("ENTER");
+    input.keyDown("TAB");
+    ui::Frame& pass = frame(ui, "Pass");
+    CHECK(ui.script->focus == &pass);
+    CHECK_FALSE(cursor->shown);
+    input.text("pä55");
+    CHECK(pass.text == "pä55");
+    CHECK(pass.part("FontString")->text == "****");
+    CHECK(ui.global("LOG") == "gained,enter,lost,pass,");
+
+    // SetText from Lua: OnTextChanged with userInput false, the cursor at the end.
+    ui.vm.run("Name:SetText('ab')", "t");
+    CHECK(ui.global("CHANGED") == "ab:false");
+    CHECK(name.edit.cursor == 2);
+
+    // numeric= takes digits only.
+    clickAt(input, 50, 210);
+    input.text("a1b2");
+    CHECK(frame(ui, "Digits").text == "12");
+    CHECK(errors(ui).empty());
+}
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: without an edit box's focus, keys go to the top keyboard frame") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="Back" enableKeyboard="true">
+    <Scripts><OnKeyDown>LOG = (LOG or "") .. "back " .. key .. ","</OnKeyDown></Scripts>
+  </Frame>
+  <Frame name="Front" enableKeyboard="true" frameStrata="DIALOG">
+    <Scripts>
+      <OnKeyDown>LOG = (LOG or "") .. "front " .. key .. ","</OnKeyDown>
+      <OnKeyUp>LOG = (LOG or "") .. "up " .. key .. ","</OnKeyUp>
+    </Scripts>
+  </Frame>
+  <EditBox name="E"/>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    CHECK(input.keyDown("ESCAPE"));
+    CHECK(input.keyUp("ESCAPE"));
+    ui.vm.run("Front:Hide()", "t");
+    input.keyDown("ENTER");
+    ui.vm.run("Back:EnableKeyboard(false)", "t");
+    CHECK_FALSE(input.keyDown("ENTER"));
+    CHECK(ui.global("LOG") == "front ESCAPE,up ESCAPE,back ENTER,");
+    // An edit box with the focus keeps every key.
+    ui.vm.run("Back:EnableKeyboard(true) E:SetFocus()", "t");
+    CHECK(input.keyDown("A"));
+    CHECK(ui.global("LOG") == "front ESCAPE,up ESCAPE,back ENTER,");
+    CHECK(errors(ui).empty());
+}
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: DefaultServerLogin hands the account and password to the host") {
+    UiFixture ui;
+    ui.script->registerGlueApi();
+    std::vector<std::pair<std::string, std::string>> logins;
+    ui.script->serverLogin = [&](std::string account, std::string password) {
+        logins.emplace_back(std::move(account), std::move(password));
+    };
+    ui.vm.run("DefaultServerLogin('owtest', 'secret')", "t");
+    REQUIRE(logins.size() == 1);
+    CHECK(logins[0] == std::pair<std::string, std::string>{"owtest", "secret"});
+    ui.vm.run("DefaultServerLogin('owtest')", "t");
+    REQUIRE(ui.vm.errors().size() == 1);
+    CHECK(ui.vm.errors()[0].find("Usage: DefaultServerLogin(\"accountName\", \"password\")") != std::string::npos);
+    CHECK(logins.size() == 1);
+}
+
+// The shipped login screen: the account box has the focus when the screen shows, Tab goes to the password,
+// and both Enter and the Login button log in with what was typed.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    auto created = ui::Interface::create(fs, {.screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200.0f});
+    REQUIRE(created.has_value());
+    ui::Interface& glue = **created;
+    ui::LoadLog log;
+    REQUIRE(glue.load("Interface\\GlueXML\\GlueXML.toc", log));
+    std::vector<std::pair<std::string, std::string>> logins;
+    glue.script().serverLogin = [&](std::string account, std::string password) {
+        logins.emplace_back(std::move(account), std::move(password));
+    };
+    glue.startGlue("login");
+    const ui::Screen screen = glue.screen();
+    ui::InputRouter input(glue.script(), screen);
+
+    const ui::Frame* account = glue.registry().findFrame("AccountLoginAccountEdit");
+    REQUIRE(account != nullptr);
+    CHECK(glue.script().focus == account);
+    input.text("owtest");
+    input.keyDown("TAB");
+    input.text("secret");
+    input.keyDown("ENTER");
+    REQUIRE(logins.size() == 1);
+    CHECK(logins[0] == std::pair<std::string, std::string>{"owtest", "secret"});
+    // AccountLogin_Login empties the password box; type it again and press the Login button.
+    CHECK(glue.registry().findFrame("AccountLoginPasswordEdit")->text.empty());
+    input.text("again");
+    const ui::Frame* login = glue.registry().findFrame("AccountLoginLoginButton");
+    REQUIRE(login != nullptr);
+    const auto rect = ui::layoutRect(*login, screen);
+    REQUIRE(rect.has_value());
+    const float x = (rect->left + rect->right) / 2;
+    const float y = (rect->bottom + rect->top) / 2;
+    CHECK(input.frameAt(x, y) == login);
+    clickAt(input, x, y);
+    REQUIRE(logins.size() == 2);
+    CHECK(logins[1] == std::pair<std::string, std::string>{"owtest", "again"});
+    for (const auto& error : glue.vm().errors()) {
+        MESSAGE(error);
+    }
+    CHECK(glue.vm().errors().empty());
+}
