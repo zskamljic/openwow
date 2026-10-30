@@ -25,13 +25,15 @@ ow::vfs::FileSystem clientFileSystem() {
 
 } // namespace
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: prepareM2 builds Elwynn LampPost vertices" * doctest::skip(!ow::test::clientDir())) {
-    auto fs = clientFileSystem();
-    constexpr auto path = "World\\Azeroth\\Elwynn\\PassiveDoodads\\LampPost\\LampPost.m2";
-    auto prepared = prepareM2(fs, path);
+    const auto fs = clientFileSystem();
+    constexpr auto kPath = R"(World\Azeroth\Elwynn\PassiveDoodads\LampPost\LampPost.m2)";
+    auto prepared = prepareM2(fs, kPath);
     REQUIRE_MESSAGE(prepared.has_value(), (prepared ? "" : prepared.error()));
 
-    CHECK(prepared->key == "world\\azeroth\\elwynn\\passivedoodads\\lamppost\\lamppost.m2");
+    CHECK(prepared->key == R"(world\azeroth\elwynn\passivedoodads\lamppost\lamppost.m2)");
     CHECK(prepared->m2.bones.size() == 6);
     CHECK(prepared->skin.vertices.size() == 72);
     CHECK(prepared->vertices.size() == prepared->skin.vertices.size());
@@ -48,13 +50,14 @@ TEST_CASE("world: prepareM2 builds Elwynn LampPost vertices" * doctest::skip(!ow
     CHECK(first.uv[1] == doctest::Approx(source.uv0[1]));
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: prepareWmo builds Northshire Abbey group vertices" * doctest::skip(!ow::test::clientDir())) {
-    auto fs = clientFileSystem();
-    constexpr auto path = "World\\wmo\\Azeroth\\Buildings\\Northshire\\NSAbbey.wmo";
-    auto prepared = prepareWmo(fs, path);
+    const auto fs = clientFileSystem();
+    constexpr auto kPath = R"(World\wmo\Azeroth\Buildings\Northshire\NSAbbey.wmo)";
+    auto prepared = prepareWmo(fs, kPath);
     REQUIRE_MESSAGE(prepared.has_value(), (prepared ? "" : prepared.error()));
 
-    CHECK(prepared->key == "world\\wmo\\azeroth\\buildings\\northshire\\nsabbey.wmo");
+    CHECK(prepared->key == R"(world\wmo\azeroth\buildings\northshire\nsabbey.wmo)");
     CHECK(prepared->root.groupCount > 0);
     REQUIRE_FALSE(prepared->groups.empty());
     const auto& group = prepared->groups.front();
@@ -63,17 +66,20 @@ TEST_CASE("world: prepareWmo builds Northshire Abbey group vertices" * doctest::
     CHECK(group.vertices.size() > 100);
     CHECK(group.vertices.size() == group.group.normals.size());
     CHECK(group.vertices.size() == group.group.uvs.size());
-    for (std::size_t axis = 0; axis < 3; ++axis)
+    for (std::size_t axis = 0; axis < 3; ++axis) {
         CHECK(group.vertices.front().pos[axis] == doctest::Approx(group.group.positions.front()[axis]));
-    for (std::size_t axis = 0; axis < 3; ++axis)
+    }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
         CHECK(group.vertices.front().normal[axis] == doctest::Approx(group.group.normals.front()[axis]));
+    }
     CHECK(group.vertices.front().uv[0] == doctest::Approx(group.group.uvs.front()[0]));
     CHECK(group.vertices.front().uv[1] == doctest::Approx(group.group.uvs.front()[1]));
     CHECK(group.vertices.front().color == group.group.colors.front());
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: buildTerrainMesh builds Elwynn tile geometry" * doctest::skip(!ow::test::clientDir())) {
-    auto fs = clientFileSystem();
+    const auto fs = clientFileSystem();
     auto bytes = fs.read(adtPath("Azeroth", 32, 48));
     REQUIRE(bytes.has_value());
     auto adt = parseAdt(*bytes, false);
@@ -98,8 +104,9 @@ TEST_CASE("world: buildTerrainMesh builds Elwynn tile geometry" * doctest::skip(
     CHECK(std::ranges::any_of(mesh.vertices, [](const TerrainVertex& v) { return std::isfinite(v.pos[2]); }));
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: liquidFramePaths finds Elwynn slow water frames" * doctest::skip(!ow::test::clientDir())) {
-    auto fs = clientFileSystem();
+    const auto fs = clientFileSystem();
     const ow::db::Database db(fs);
     auto types = LiquidTypes::load(db);
     REQUIRE_MESSAGE(types.has_value(), (types ? "" : types.error()));
@@ -108,9 +115,10 @@ TEST_CASE("world: liquidFramePaths finds Elwynn slow water frames" * doctest::sk
     CHECK(slowWater.texture.find("%d") != std::string::npos);
     const auto paths = liquidFramePaths(fs, slowWater);
     REQUIRE(paths.size() == 16);
-    CHECK(paths.front() == "XTextures\\river\\lake_a.1.blp");
-    CHECK(paths[1] == "XTextures\\river\\lake_a.2.blp");
-    CHECK(paths.back() == "XTextures\\river\\lake_a.16.blp");
+    CHECK(paths.front() == R"(XTextures\river\lake_a.1.blp)");
+    CHECK(paths[1] == R"(XTextures\river\lake_a.2.blp)");
+    CHECK(paths.back() == R"(XTextures\river\lake_a.16.blp)");
     CHECK(fs.exists(paths.front()));
     CHECK(fs.exists(paths.back()));
 }
+// NOLINTEND(readability-function-cognitive-complexity)
