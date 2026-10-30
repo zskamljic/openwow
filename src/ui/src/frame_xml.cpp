@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <memory>
 #include <system_error>
 #include <utility>
 
@@ -394,7 +395,7 @@ Dimension readDimension(const XmlNode& node, LoadLog& log) {
         }
         char* end = nullptr;
         const float result = std::strtof(text->c_str(), &end);
-        if (end != text->c_str() + text->size()) {
+        if (end != std::to_address(text->end())) {
             log.warning(std::format("{} element: {}=\"{}\" is not a number", n.name, key, *text));
         }
         return result;
