@@ -85,7 +85,7 @@ struct CombatEvent {
     bool energize = false;
     std::uint8_t powerType = 0; // an energize's net::power value
     // Environmental damage (SMSG_ENVIRONMENTAL_DAMAGE_LOG): no attacker, the victim takes `damage`
-    // from `environmentType` (a net::environment_damage value: falling, drowning, lava, ...).
+    // from `environmentType` (a net::environmentDamage value: falling, drowning, lava, ...).
     bool environment = false;
     std::uint8_t environmentType = 0;
 };

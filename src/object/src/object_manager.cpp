@@ -43,7 +43,9 @@ void Object::setField(std::uint16_t index, std::uint32_t value) {
                   std::to_underlying(m_type));
         return;
     }
-    if (m_fields[index] == value) return;
+    if (m_fields[index] == value) {
+        return;
+    }
     m_fields[index] = value;
     ++m_valuesVersion;
 }

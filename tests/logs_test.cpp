@@ -99,13 +99,13 @@ TEST_CASE("net: SMSG_ENVIRONMENTAL_DAMAGE_LOG - a full guid, the type, damage, a
     const auto f = ow::net::parseEnvironmentalDamageLog(fall);
     REQUIRE(f);
     CHECK(f->victim == 0x3EA);
-    CHECK(f->type == ow::net::environment_damage::kFall);
+    CHECK(f->type == ow::net::environmentDamage::kFall);
     CHECK(f->damage == 55);
 
     // The client's order (0x00755270 makes the 4th field an absorb, the 5th a resist), not
     // AzerothCore's (docs/re/server-quirks.md).
     ow::core::ByteWriter w;
-    w.put(std::uint64_t{0x9D}).put(ow::net::environment_damage::kLava);
+    w.put(std::uint64_t{0x9D}).put(ow::net::environmentDamage::kLava);
     w.put(std::uint32_t{300}).put(std::uint32_t{20}).put(std::uint32_t{10});
     const auto l = ow::net::parseEnvironmentalDamageLog(std::move(w).data());
     REQUIRE(l);
@@ -118,8 +118,9 @@ TEST_CASE("net: SMSG_ENVIRONMENTAL_DAMAGE_LOG - a full guid, the type, damage, a
 
 TEST_CASE("net: SMSG_SPELLENERGIZELOG - packed target and caster, spell, power, amount") {
     // captures/2026-10-11-113542.owpk at 130.776s: player 0x3EC gains 90 rage from spell 34846.
-    const std::vector<std::uint8_t> rage{0x03, 0xec, 0x03, 0x03, 0xec, 0x03, 0x1e, 0x88, 0x00,
-                                         0x00, 0x01, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x00, 0x00};
+    const std::vector<std::uint8_t> rage{
+        0x03, 0xec, 0x03, 0x03, 0xec, 0x03, 0x1e, 0x88, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x00, 0x00,
+    };
     const auto e = ow::net::parseEnergizeLog(rage);
     REQUIRE(e);
     CHECK(e->target == 0x3EC);
@@ -175,10 +176,12 @@ TEST_CASE("net: SMSG_ENCHANTMENTLOG - packed target and caster, item, enchantmen
 }
 
 TEST_CASE("session: SMSG_POWER_UPDATE sets the unit's power field, clamped to its maximum") {
-    SessionFixture f({{uf::UNIT_FIELD_HEALTH, 100},
-                      {uf::UNIT_FIELD_MAXHEALTH, 100},
-                      {uf::UNIT_FIELD_POWER1 + ow::net::power::kRage, 50},
-                      {uf::UNIT_FIELD_MAXPOWER1 + ow::net::power::kRage, 100}});
+    SessionFixture f({
+        {uf::UNIT_FIELD_HEALTH, 100},
+        {uf::UNIT_FIELD_MAXHEALTH, 100},
+        {uf::UNIT_FIELD_POWER1 + ow::net::power::kRage, 50},
+        {uf::UNIT_FIELD_MAXPOWER1 + ow::net::power::kRage, 100},
+    });
     const auto rage = [&] {
         return f.session().objects().find(SessionFixture::kSelf)->u32(uf::UNIT_FIELD_POWER1 + ow::net::power::kRage);
     };
@@ -225,12 +228,12 @@ TEST_CASE("session: environment damage and a power gain become combat events") {
     SessionFixture f;
     (void)f.session().takeCombatEvents();
     ow::core::ByteWriter fall;
-    fall.put(SessionFixture::kSelf).put(ow::net::environment_damage::kFall);
+    fall.put(SessionFixture::kSelf).put(ow::net::environmentDamage::kFall);
     fall.put(std::uint32_t{55}).put(std::uint32_t{0}).put(std::uint32_t{0});
     f.deliver(opcode::SMSG_ENVIRONMENTAL_DAMAGE_LOG, std::move(fall).data());
     // A unit we do not have: the client drops it (0x00756800).
     ow::core::ByteWriter stranger;
-    stranger.put(std::uint64_t{0x9D}).put(ow::net::environment_damage::kFire);
+    stranger.put(std::uint64_t{0x9D}).put(ow::net::environmentDamage::kFire);
     stranger.put(std::uint32_t{10}).put(std::uint32_t{0}).put(std::uint32_t{0});
     f.deliver(opcode::SMSG_ENVIRONMENTAL_DAMAGE_LOG, std::move(stranger).data());
 
@@ -243,7 +246,7 @@ TEST_CASE("session: environment damage and a power gain become combat events") {
     const auto events = f.session().takeCombatEvents();
     REQUIRE(events.size() == 2);
     CHECK(events[0].environment);
-    CHECK(events[0].environmentType == ow::net::environment_damage::kFall);
+    CHECK(events[0].environmentType == ow::net::environmentDamage::kFall);
     CHECK(events[0].attacker == 0);
     CHECK(events[0].target == SessionFixture::kSelf);
     CHECK(events[0].damage == 55);

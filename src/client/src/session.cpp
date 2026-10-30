@@ -646,21 +646,29 @@ void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
 
 void Session::onPowerUpdate(const net::WorldPacket& p, std::uint32_t) {
     auto update = net::parsePowerUpdate(p.payload);
-    if (!update) return parseError(p, "power update", update.error());
+    if (!update) {
+        parseError(p, "power update", update.error());
+        return;
+    }
     if (update->powerType > net::power::kMaxType) {
         log::debug("session: power update for type {} dropped", update->powerType);
         return;
     }
     auto* o = m_objects.find(update->unit);
-    if (o == nullptr) return; // a unit we do not have, as the client's ObjectManager_FindByGuid
+    if (o == nullptr) { // a unit we do not have, as the client's ObjectManager_FindByGuid
+        return;
+    }
     // orig: CGUnit_C::SetPower @ 0x00722C50 clamps the value to the unit's maximum for the type.
     const auto max = o->u32(net::uf::UNIT_FIELD_MAXPOWER1 + update->powerType);
     o->setField(net::uf::UNIT_FIELD_POWER1 + update->powerType, std::min(update->value, max));
 }
 
-void Session::onLogXpGain(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onLogXpGain(const net::WorldPacket& p, std::uint32_t now) {
     auto gain = net::parseLogXpGain(p.payload);
-    if (!gain) return parseError(p, "xp gain", gain.error());
+    if (!gain) {
+        parseError(p, "xp gain", gain.error());
+        return;
+    }
     XpEvent e;
     e.victim = gain->victim;
     e.amount = gain->total;
@@ -668,56 +676,75 @@ void Session::onLogXpGain(const net::WorldPacket& p, std::uint32_t t) {
     e.groupRate = gain->groupRate;
     e.type = gain->type;
     e.recruitAFriend = gain->recruitAFriend != 0;
-    e.at = t;
+    e.at = now;
     m_xpEvents.push_back(e);
 }
 
-void Session::onExplorationExperience(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onExplorationExperience(const net::WorldPacket& p, std::uint32_t now) {
     auto discovery = net::parseExplorationExperience(p.payload);
-    if (!discovery) return parseError(p, "exploration experience", discovery.error());
+    if (!discovery) {
+        parseError(p, "exploration experience", discovery.error());
+        return;
+    }
     XpEvent e;
     e.amount = discovery->xp;
     e.area = discovery->area;
     e.exploration = true;
-    e.at = t;
+    e.at = now;
     m_xpEvents.push_back(e);
 }
 
-void Session::onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t now) {
     auto damage = net::parseEnvironmentalDamageLog(p.payload);
-    if (!damage) return parseError(p, "environmental damage", damage.error());
+    if (!damage) {
+        parseError(p, "environmental damage", damage.error());
+        return;
+    }
     // orig: 0x00756800 drops the log of a unit it does not have.
-    if (m_objects.find(damage->victim) == nullptr) return;
+    if (m_objects.find(damage->victim) == nullptr) {
+        return;
+    }
     CombatEvent e;
     e.target = damage->victim; // the environment is nobody: no attacker
     e.damage = damage->damage;
     e.environment = true;
     e.environmentType = damage->type;
-    e.at = t;
+    e.at = now;
     m_combatEvents.push_back(e);
 }
 
-void Session::onEnergizeLog(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onEnergizeLog(const net::WorldPacket& p, std::uint32_t now) {
     auto gain = net::parseEnergizeLog(p.payload);
-    if (!gain) return parseError(p, "energize log", gain.error());
-    m_combatEvents.push_back({.attacker = gain->caster,
-                              .target = gain->target,
-                              .damage = gain->amount,
-                              .at = t,
-                              .spellId = gain->spellId,
-                              .energize = true,
-                              .powerType = gain->powerType});
+    if (!gain) {
+        parseError(p, "energize log", gain.error());
+        return;
+    }
+    m_combatEvents.push_back({
+        .attacker = gain->caster,
+        .target = gain->target,
+        .damage = gain->amount,
+        .at = now,
+        .spellId = gain->spellId,
+        .energize = true,
+        .powerType = gain->powerType,
+    });
 }
 
 void Session::onItemPushResult(const net::WorldPacket& p, std::uint32_t) {
     auto push = net::parseItemPushResult(p.payload);
-    if (!push) return parseError(p, "item push result", push.error());
+    if (!push) {
+        parseError(p, "item push result", push.error());
+        return;
+    }
     m_itemPushes.push_back(*push);
 }
 
 void Session::onEnchantmentLog(const net::WorldPacket& p, std::uint32_t) {
     auto log = net::parseEnchantmentLog(p.payload);
-    if (!log) return parseError(p, "enchantment log", log.error());
+    if (!log) {
+        parseError(p, "enchantment log", log.error());
+        return;
+    }
     m_enchantments.push_back(*log);
 }
 

@@ -114,18 +114,18 @@ parseAttackerStateUpdate(std::span<const std::uint8_t> payload);
 // SMSG_ATTACKSTART, unlike the packed attack stop) and shows the type's own message. The order is
 // the client's: a 21-byte live payload has its damage right after the type (2026-10-13). AzerothCore
 // writes amount, **resisted, absorbed**, i.e. the last two swapped (docs/re/server-quirks.md).
-namespace environment_damage {
+namespace environmentDamage {
 inline constexpr std::uint8_t kExhausted = 0; // fatigue: out of breath in deep water
 inline constexpr std::uint8_t kDrowning = 1;
 inline constexpr std::uint8_t kFall = 2;
 inline constexpr std::uint8_t kLava = 3;
 inline constexpr std::uint8_t kSlime = 4;
 inline constexpr std::uint8_t kFire = 5;
-} // namespace environment_damage
+} // namespace environmentDamage
 
 struct EnvironmentalDamage {
     std::uint64_t victim = 0;
-    std::uint8_t type = 0; // an environment_damage value
+    std::uint8_t type = 0; // an environmentDamage value
     std::uint32_t damage = 0, absorbed = 0, resisted = 0;
 };
 [[nodiscard]] std::expected<EnvironmentalDamage, std::string>

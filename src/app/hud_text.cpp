@@ -47,7 +47,9 @@ std::string_view missWord(std::uint32_t victimState) {
 CombatText combatText(const client::CombatEvent& event, std::uint64_t self) {
     if (const auto word = missWord(event.victimState); !word.empty() && event.damage == 0)
         return {event.target, std::string(word), kMissWord};
-    if (event.heal || event.energize) return {event.target, std::format("+{}", event.damage), kHeal};
+    if (event.heal || event.energize) {
+        return {.guid = event.target, .text = std::format("+{}", event.damage), .color = kHeal};
+    }
     const bool taken = event.target == self;
     const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : event.spellId ? kSpellDamage : kDamage;
     return {event.target, std::format("{}", event.damage), color};

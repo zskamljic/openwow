@@ -38,7 +38,7 @@ TEST_CASE("hud: combat text words, numbers and colours") {
     ow::client::CombatEvent heal{.attacker = kSelf, .target = kSelf, .damage = 30, .heal = true};
     CHECK(combatText(heal, kSelf).text == "+30");
     // A power gain is a "+N" in the heal's colour too.
-    ow::client::CombatEvent rage{.attacker = kSelf, .target = kSelf, .damage = 90, .energize = true};
+    const ow::client::CombatEvent rage{.attacker = kSelf, .target = kSelf, .damage = 90, .energize = true};
     CHECK(combatText(rage, kSelf).text == "+90");
     CHECK(combatText(rage, kSelf).color == combatText(heal, kSelf).color);
 
