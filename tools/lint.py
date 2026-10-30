@@ -273,6 +273,9 @@ STRUCTURAL_WHY = (
     ("optional-deref", "an optional read off the wire is dereferenced without being checked (see T-0132)"),
     ("symbol-tsv", "re/symbols/*.tsv: the header is the first line (ImportSymbols.java reads the columns "
                    "from it), every row has its columns and rows are sorted by address (see T-0112)"),
+    ("undrained-queue", "a take*() that drains an event queue has no caller outside its own module, so the queue "
+                        "grows for the whole session: drain it where the events are used, or stop collecting "
+                        "them (see T-0280)"),
     ("client-dir-skip", "a test that reads the client data must skip itself when it is missing: declare the "
                         "TEST_CASE with * doctest::skip(!ow::test::clientDir()) (see T-0222)"),
 )
@@ -548,6 +551,33 @@ def report(findings: list[Finding]) -> int:
     return 0
 
 
+# `std::vector<T> takeX();` in a module's public header: a queue another module is meant to drain each frame.
+TAKE_DECL = re.compile(r"^\s*(?:\[\[nodiscard\]\]\s*)?std::vector<.*>\s+(take\w+)\s*\(\s*\)\s*;")
+
+
+def undrained_queue_findings(files: list[Path]) -> list[Finding]:
+    # T-0186 added three queues to Session (xp, item pushes, enchantments) that nothing drained: each grew for
+    # the whole session. The tests call them, so only a caller in src/ outside the declaring module counts.
+    texts = {p.relative_to(ROOT).as_posix(): p.read_text(errors="replace") for p in files}
+    out: list[Finding] = []
+    for rel, text in texts.items():
+        if not (rel.startswith("src/") and "/include/" in rel):
+            continue
+        module = "/".join(rel.split("/")[:2]) + "/"
+        lines = text.splitlines()
+        for no, line in enumerate(lines, 1):
+            m = TAKE_DECL.match(line)
+            if not m:
+                continue
+            allow = ALLOW.search(line) or (no > 1 and ALLOW.search(lines[no - 2]))
+            if allow and "undrained-queue" in allow.group(1):
+                continue
+            call = re.compile(rf"(\.|->)\s*{m.group(1)}\s*\(")
+            if not any(o.startswith("src/") and not o.startswith(module) and call.search(t) for o, t in texts.items()):
+                out.append(Finding("undrained-queue", rel, no, line.strip()))
+    return out
+
+
 def symbol_tsv_findings() -> list[Finding]:
     # A plain `sort` of the whole file moves the header to the end, and then every `ghidra.sh import`
     # fails with "no address/name column" while the rows themselves look fine (3c3550e, found in T-0112).
@@ -579,7 +609,8 @@ def main() -> int:
     ap.add_argument("--allow-increase", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
-    findings = [f for p in source_files() for f in scan(p)] + symbol_tsv_findings()
+    files = source_files()
+    findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
     if a.report:
         return report(findings)
     if a.update_baseline:

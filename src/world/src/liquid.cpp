@@ -108,9 +108,9 @@ float liquidScroll(float perSecond, std::uint64_t timeMs) {
 
 WmoLiquidLook wmoLiquidLook(const LiquidTypes& types, std::uint32_t type, std::uint32_t groupFlags,
                             std::uint32_t materialColor) {
-    constexpr std::uint32_t kExteriorGroups = 0x48; // MOGP 0x8 exterior, 0x40 (exterior lit)
-    constexpr std::uint32_t kInteriorWater = 17;    // "WMO Water - Interior"
-    if ((groupFlags & kExteriorGroups) != 0 || (types.find(type).flags & LiquidTypes::kFlagExteriorLit) != 0) {
+    constexpr std::uint32_t kInteriorWater = 17; // "WMO Water - Interior"
+    if ((groupFlags & formats::wmoGroupFlag::kOutside) != 0 ||
+        (types.find(type).flags & LiquidTypes::kFlagExteriorLit) != 0) {
         return {.type = type, .interior = false, .color = kWhite};
     }
     // The basic water ids 1, 5, 9, 13 and 17 ((id - 1) & 3 == 0 below 21) become interior water.

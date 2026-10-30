@@ -131,7 +131,7 @@ public:
         glm::mat3 rotation{1.0f};
         std::uint32_t owner = 0, group = 0;
         std::span<const LiquidCellClip> clips;
-        std::uint32_t groupFlags = 0x8, materialColor = 0xFFFFFFFF;
+        std::uint32_t groupFlags = formats::wmoGroupFlag::kExterior, materialColor = 0xFFFFFFFF;
     };
     void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const WmoLiquidPlace& at,
                       gx::Uploader& uploader);
