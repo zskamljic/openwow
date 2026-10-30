@@ -10,6 +10,7 @@
 
 namespace ow::net::opcode {
 
+// NOLINTBEGIN(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_CHAR_CREATE = 0x036;
 inline constexpr std::uint32_t CMSG_CHAR_ENUM = 0x037;
 inline constexpr std::uint32_t SMSG_CHAR_CREATE = 0x03A;
@@ -23,21 +24,13 @@ inline constexpr std::uint32_t SMSG_LOGOUT_RESPONSE = 0x04C;
 inline constexpr std::uint32_t SMSG_LOGOUT_COMPLETE = 0x04D;
 inline constexpr std::uint32_t CMSG_NAME_QUERY = 0x050;
 inline constexpr std::uint32_t SMSG_NAME_QUERY_RESPONSE = 0x051;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_PET_NAME_QUERY = 0x052;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_PET_NAME_QUERY_RESPONSE = 0x053;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_GUILD_QUERY = 0x054;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_GUILD_QUERY_RESPONSE = 0x055;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_ITEM_QUERY_SINGLE = 0x056;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_ITEM_QUERY_SINGLE_RESPONSE = 0x058;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_GAMEOBJECT_QUERY = 0x05E;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_GAMEOBJECT_QUERY_RESPONSE = 0x05F;
 inline constexpr std::uint32_t CMSG_CREATURE_QUERY = 0x060;
 inline constexpr std::uint32_t SMSG_CREATURE_QUERY_RESPONSE = 0x061;
@@ -50,7 +43,6 @@ inline constexpr std::uint32_t CMSG_CHANNEL_LIST = 0x09A;
 inline constexpr std::uint32_t SMSG_CHANNEL_LIST = 0x09B;
 inline constexpr std::uint32_t SMSG_UPDATE_OBJECT = 0x0A9;
 inline constexpr std::uint32_t SMSG_DESTROY_OBJECT = 0x0AA;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_USE_ITEM = 0x0AB;
 inline constexpr std::uint32_t MSG_MOVE_START_FORWARD = 0x0B5;
 inline constexpr std::uint32_t MSG_MOVE_START_BACKWARD = 0x0B6;
@@ -100,7 +92,6 @@ inline constexpr std::uint32_t MSG_MOVE_KNOCK_BACK = 0x0F1;
 inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
 // u32 stand state (CGPlayer_C_RequestStandState 0x006DCB40)
 inline constexpr std::uint32_t CMSG_STANDSTATECHANGE = 0x101;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_SET_ACTION_BUTTON = 0x128;
 inline constexpr std::uint32_t SMSG_ACTION_BUTTONS = 0x129; // 144 action bar slots (FUN_006D8750)
 inline constexpr std::uint32_t SMSG_INITIAL_SPELLS = 0x12A; // known spells + cooldowns at login (FUN_006DF050)
@@ -123,23 +114,17 @@ inline constexpr std::uint32_t SMSG_ATTACKSWING_CANT_ATTACK = 0x147;
 inline constexpr std::uint32_t SMSG_ATTACKSWING_DEADTARGET = 0x148;
 inline constexpr std::uint32_t SMSG_ATTACKERSTATEUPDATE = 0x14A;
 inline constexpr std::uint32_t SMSG_CANCEL_COMBAT = 0x14E;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_SPELLENERGIZELOG = 0x151;   // a power gain (FUN_006D3EF0)
 inline constexpr std::uint32_t CMSG_REPOP_REQUEST = 0x15A;      // "release spirit": one byte
 inline constexpr std::uint32_t SMSG_RESURRECT_REQUEST = 0x15B;  // a healer wants us back
 inline constexpr std::uint32_t CMSG_RESURRECT_RESPONSE = 0x15C; // our answer: u64 guid + u8
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_ITEM_PUSH_RESULT = 0x166; // an item into our bags (FUN_006E2E90)
 inline constexpr std::uint32_t CMSG_PET_ACTION = 0x175;
 inline constexpr std::uint32_t SMSG_PET_SPELLS = 0x179;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_QUESTGIVER_STATUS_QUERY = 0x182; // guid npc
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_QUESTGIVER_STATUS = 0x183; // guid npc, u8 status ("!"/"?" over its head)
 inline constexpr std::uint32_t SMSG_NOTIFICATION = 0x1CB;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_LOG_XPGAIN = 0x1D0; // FUN_0050C720
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_ENCHANTMENTLOG = 0x1D7;     // FUN_00751050
 inline constexpr std::uint32_t SMSG_START_MIRROR_TIMER = 0x1D9; // breath/fatigue/feign death bars
 inline constexpr std::uint32_t SMSG_PAUSE_MIRROR_TIMER = 0x1DA;
@@ -151,9 +136,7 @@ inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;
 inline constexpr std::uint32_t CMSG_AUTH_SESSION = 0x1ED;
 inline constexpr std::uint32_t SMSG_AUTH_RESPONSE = 0x1EE;
 inline constexpr std::uint32_t SMSG_COMPRESSED_UPDATE_OBJECT = 0x1F6;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_EXPLORATION_EXPERIENCE = 0x1F8;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_ENVIRONMENTAL_DAMAGE_LOG = 0x1FC; // FUN_00756800 case
 inline constexpr std::uint32_t SMSG_ACCOUNT_DATA_TIMES = 0x209;
 inline constexpr std::uint32_t CMSG_REQUEST_ACCOUNT_DATA = 0x20A;
@@ -194,19 +177,12 @@ inline constexpr std::uint32_t CMSG_TIME_SYNC_RESP = 0x391;
 inline constexpr std::uint32_t MSG_MOVE_START_DESCEND = 0x3A7;
 inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_FLY = 0x3AD;
 inline constexpr std::uint32_t SMSG_GM_MESSAGECHAT = 0x3B3;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY = 0x417; // no payload
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_QUESTGIVER_STATUS_MULTIPLE = 0x418; // u32 count, (guid, u8) each
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t CMSG_ALTER_APPEARANCE = 0x426; // reclaim the corpse (T-0075, not yet)
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_POWER_UPDATE = 0x480; // mana/rage/energy tick (FUN_007236C0)
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_CONVERT_RUNE = 0x486;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_RESYNC_RUNES = 0x487;
-// NOLINTNEXTLINE(readability-identifier-naming) Blizzard's opcode names
 inline constexpr std::uint32_t SMSG_ADD_RUNE_POWER = 0x488;
 inline constexpr std::uint32_t SMSG_PRE_RESURRECT = 0x494;
 inline constexpr std::uint32_t SMSG_AURA_UPDATE_ALL = 0x495;
@@ -255,6 +231,7 @@ inline constexpr std::array kMoveOpcodes{
     MSG_MOVE_UPDATE_CAN_FLY,
     MSG_MOVE_GRAVITY_CHNG,
 };
+// NOLINTEND(readability-identifier-naming)
 
 [[nodiscard]] constexpr bool isMoveOpcode(std::uint32_t op) noexcept { return std::ranges::contains(kMoveOpcodes, op); }
 

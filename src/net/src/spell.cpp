@@ -3,11 +3,13 @@
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/net/movement.hpp" // writePackedGuid
+#include "packet_end.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <format>
 #include <string_view>
+#include <utility>
 
 namespace ow::net {
 
@@ -232,9 +234,8 @@ void readCastHeader(core::ByteReader& r, SpellCast& out) {
 
 std::expected<SpellCast, std::string> finish(const core::ByteReader& r, SpellCast&& out, std::string_view what,
                                              bool allowTrailing) {
-    if (!r.ok()) return std::unexpected(std::format("truncated {}", what));
-    if (!allowTrailing && r.remaining() != 0) return std::unexpected(std::format("trailing bytes after {}", what));
-    return std::move(out);
+    if (allowTrailing && r.ok()) return std::move(out);
+    return finishPacket(r, std::move(out), what);
 }
 
 } // namespace
@@ -377,9 +378,7 @@ std::expected<SpellFailure, std::string> parseSpellFailure(std::span<const std::
     out.castCount = r.getOr<std::uint8_t>(0);
     out.spellId = r.getOr<std::uint32_t>(0);
     out.reason = r.getOr<std::uint8_t>(0);
-    if (!r.ok()) return std::unexpected("truncated spell failure");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after spell failure");
-    return out;
+    return finishPacket(r, std::move(out), "spell failure");
 }
 
 std::expected<SpellCooldown, std::string> parseSpellCooldown(std::span<const std::uint8_t> payload) {
@@ -403,9 +402,7 @@ std::expected<CooldownEvent, std::string> parseCooldownEvent(std::span<const std
     CooldownEvent out;
     out.spellId = r.getOr<std::uint32_t>(0);
     out.guid = r.getOr<std::uint64_t>(0);
-    if (!r.ok()) return std::unexpected("truncated cooldown event");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after cooldown event");
-    return out;
+    return finishPacket(r, std::move(out), "cooldown event");
 }
 
 std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std::uint8_t> payload) {
@@ -438,9 +435,7 @@ std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std
         c.flag = (category & 0x80000000) != 0;
         out.cooldowns.push_back(c);
     }
-    if (!r.ok()) return std::unexpected("truncated initial spells");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after initial spells");
-    return out;
+    return finishPacket(r, std::move(out), "initial spells");
 }
 
 std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std::uint8_t> payload) {
@@ -449,9 +444,7 @@ std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std
     out.state = r.getOr<std::uint8_t>(0);
     if (out.state == 0 || out.state == 1)
         for (auto& slot : out.slots) slot = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated action buttons");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after action buttons");
-    return out;
+    return finishPacket(r, std::move(out), "action buttons");
 }
 
 std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::uint8_t> payload) {
@@ -475,9 +468,7 @@ std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::ui
         if (out.hitInfo & 0x04) r.skip(8);
         if (out.hitInfo & 0x20) r.skip(24);
     }
-    if (!r.ok()) return std::unexpected("truncated spell damage log");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after spell damage log");
-    return out;
+    return finishPacket(r, std::move(out), "spell damage log");
 }
 
 std::expected<PeriodicLog, std::string> parsePeriodicLog(std::span<const std::uint8_t> payload) {

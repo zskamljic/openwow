@@ -1,6 +1,7 @@
 #include "ow/net/movement.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "packet_end.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,9 +19,7 @@ std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> p
     // zeroed fields. remaining() catches the opposite: bytes the layout does not account for,
     // which is what a wrong layout looks like. The client checks neither, because it seeks to
     // the end instead, so both of these are ours to be stricter about.
-    if (!r.ok()) return std::unexpected("truncated movement");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after movement");
-    return out;
+    return finishPacket(r, std::move(out), "movement");
 }
 
 namespace {
@@ -86,9 +85,7 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
             m.path.push_back(destination);
         }
     }
-    if (!r.ok()) return std::unexpected("truncated monster move");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after monster move");
-    return m;
+    return finishPacket(r, std::move(m), "monster move");
 }
 
 PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs) {
@@ -150,9 +147,7 @@ std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std
     DestroyObject d;
     d.guid = r.getOr<std::uint64_t>(0);
     d.died = r.getOr<std::uint8_t>(0) != 0;
-    if (!r.ok()) return std::unexpected("truncated destroy object");
-    if (r.remaining() != 0) return std::unexpected("trailing bytes after destroy object");
-    return d;
+    return finishPacket(r, std::move(d), "destroy object");
 }
 
 // ---------------------------------------------------------------- builders

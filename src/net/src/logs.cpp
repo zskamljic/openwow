@@ -3,6 +3,9 @@
 #include "ow/core/bytes.hpp"
 #include "ow/net/movement.hpp"      // writePackedGuid
 #include "ow/net/update_object.hpp" // readPackedGuid
+#include "packet_end.hpp"
+
+#include <utility>
 
 namespace ow::net {
 
@@ -12,13 +15,7 @@ std::expected<PowerUpdate, std::string> parsePowerUpdate(std::span<const std::ui
     out.unit = readPackedGuid(r);
     out.powerType = r.getOr<std::uint8_t>(0);
     out.value = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated power update");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after power update");
-    }
-    return out;
+    return finishPacket(r, std::move(out), "power update");
 }
 
 std::expected<XpGain, std::string> parseLogXpGain(std::span<const std::uint8_t> payload) {
@@ -34,13 +31,7 @@ std::expected<XpGain, std::string> parseLogXpGain(std::span<const std::uint8_t> 
         out.groupRate = r.getOr<float>(1.0f);
     }
     out.recruitAFriend = r.getOr<std::uint8_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated xp gain");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after xp gain");
-    }
-    return out;
+    return finishPacket(r, std::move(out), "xp gain");
 }
 
 std::expected<ExplorationExperience, std::string> parseExplorationExperience(std::span<const std::uint8_t> payload) {
@@ -48,13 +39,7 @@ std::expected<ExplorationExperience, std::string> parseExplorationExperience(std
     ExplorationExperience out;
     out.area = r.getOr<std::uint32_t>(0);
     out.xp = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated exploration experience");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after exploration experience");
-    }
-    return out;
+    return finishPacket(r, std::move(out), "exploration experience");
 }
 
 std::expected<ItemPushResult, std::string> parseItemPushResult(std::span<const std::uint8_t> payload) {
@@ -71,13 +56,7 @@ std::expected<ItemPushResult, std::string> parseItemPushResult(std::span<const s
     out.randomProperty = r.getOr<std::uint32_t>(0);
     out.count = r.getOr<std::uint32_t>(0);
     out.countInInventory = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated item push result");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after item push result");
-    }
-    return out;
+    return finishPacket(r, std::move(out), "item push result");
 }
 
 std::expected<EnchantmentLog, std::string> parseEnchantmentLog(std::span<const std::uint8_t> payload) {
@@ -87,13 +66,7 @@ std::expected<EnchantmentLog, std::string> parseEnchantmentLog(std::span<const s
     out.caster = readPackedGuid(r);
     out.itemEntry = r.getOr<std::uint32_t>(0);
     out.enchantSpell = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated enchantment log");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after enchantment log");
-    }
-    return out;
+    return finishPacket(r, std::move(out), "enchantment log");
 }
 
 } // namespace ow::net
