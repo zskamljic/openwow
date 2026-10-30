@@ -18,7 +18,7 @@ namespace ow::world {
 // The groups (slots into WmoCollision::groups) a ray straight down from the eye says the camera is in, in one
 // placed WMO: the group whose geometry it hits first within `maxDrop` yards (the terrain below), or - when it
 // crosses a portal before that - the group on the eye's side of the portal and, unless that is exterior, the one
-// beyond. `exterior`: the first group is exterior (0x8), so the camera counts as outside.
+// beyond. `exterior`: the first group has formats::wmoGroupFlag::kExterior, so the camera counts as outside.
 // orig: 0x00795D40 (the 1760-yard ray from the camera) -> 0x007D59B0 per placement, 0x007AF280 for the portals.
 struct WmoCameraGroups {
     std::array<int, 2> slots{-1, -1};

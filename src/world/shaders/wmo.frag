@@ -22,17 +22,16 @@ void main() {
     vec4 tex = texture(textures[pc.params.x], vUv);
     int blendMode = pc.params.y;
     int materialFlags = pc.params.z;
-    int groupFlags = pc.params.w;
+    bool bakedLighting = pc.params.w != 0;
     if (blendMode == 1 && tex.a < 0.878) discard; // alpha key: reference 224/255
 
     vec3 color = tex.rgb;
     if ((materialFlags & 0x1) == 0) { // lit
-        // Baked lighting only where the group has vertex colours (MOGP 0x4) and is neither
-        // exterior (0x8) nor exterior-lit (0x40); the client tests the same 0x48 mask to pick
-        // interior lighting (orig 0x793D20). Groups like Stormwind's (interior | exterior-lit, no
+        // Baked lighting only where the group has vertex colours and is neither exterior nor
+        // exterior-lit; the client tests the same mask to pick interior lighting (orig 0x793D20).
+        // Groups like Stormwind's (interior | exterior-lit, no
         // MOCV) use the zone light; Stormwind's exterior canal group 283 has an all-black MOCV.
-        bool baked = (groupFlags & 0x4) != 0 && (groupFlags & 0x48) == 0;
-        color *= baked ? vColor.rgb * 2.0 : sceneLight(normalize(vNormal));
+        color *= bakedLighting ? vColor.rgb * 2.0 : sceneLight(normalize(vNormal));
     }
     outColor = vec4(applyFog(color, vDistance), blendMode >= 2 ? tex.a : 1.0);
 }

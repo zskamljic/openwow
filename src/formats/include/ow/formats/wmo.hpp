@@ -13,6 +13,29 @@
 
 namespace ow::formats {
 
+// MOGI group flags. The composite masks are the client's tests in the portal/camera
+// walks (docs/formats/wmo.md#portals): 0x007D59B0 skips 0x410080, and 0x007AC060
+// stops at 0x10008 while 0x007A8F20 notes 0x50148 as a way out.
+namespace wmoGroupFlag {
+inline constexpr std::uint32_t kHasVertexColors = 0x4;
+inline constexpr std::uint32_t kExterior = 0x8;
+inline constexpr std::uint32_t kExteriorLit = 0x40;
+inline constexpr std::uint32_t kLiquid = 0x1000;
+inline constexpr std::uint32_t kInterior = 0x2000;
+inline constexpr std::uint32_t kAlwaysDraw = 0x10000;
+inline constexpr std::uint32_t kOceanLiquid = 0x80000;
+inline constexpr std::uint32_t kPortalOutsideBit = 0x100;
+inline constexpr std::uint32_t kPortalOutsideGroupBit = 0x40000;
+inline constexpr std::uint32_t kCameraSkipBitA = 0x80;
+inline constexpr std::uint32_t kCameraSkipBitB = 0x400000;
+
+inline constexpr std::uint32_t kOutside = kExterior | kExteriorLit;
+inline constexpr std::uint32_t kNoPortalEntry = kExterior | kAlwaysDraw;
+inline constexpr std::uint32_t kOutsidePortalTarget =
+    kPortalOutsideGroupBit | kAlwaysDraw | kPortalOutsideBit | kExteriorLit | kExterior;
+inline constexpr std::uint32_t kCameraRayExcluded = kCameraSkipBitB | kAlwaysDraw | kCameraSkipBitA;
+} // namespace wmoGroupFlag
+
 struct WmoMaterial {
     std::uint32_t flags = 0; // 0x1 unlit, 0x4 two-sided, 0x10 sidn (night glow), 0x40 clamp S, 0x80 clamp T …
     std::uint32_t shader = 0;
@@ -161,8 +184,8 @@ struct WmoGroup {
     template <typename F>
     void forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F&& f) const;
 
-    bool exterior() const { return (flags & 0x8) != 0; }
-    bool interior() const { return (flags & 0x2000) != 0; }
+    [[nodiscard]] bool exterior() const { return (flags & wmoGroupFlag::kExterior) != 0; }
+    [[nodiscard]] bool interior() const { return (flags & wmoGroupFlag::kInterior) != 0; }
 };
 
 template <typename F>

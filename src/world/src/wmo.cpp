@@ -27,7 +27,7 @@ using Vertex = WmoVertex;
 
 struct PushConstants {
     glm::mat4 model;   // camera-relative model matrix
-    glm::ivec4 params; // x: texture slot, y: blend mode, z: material flags, w: group flags
+    glm::ivec4 params; // x: texture slot, y: blend mode, z: material flags, w: derived baked-lighting flag
 };
 static_assert(sizeof(PushConstants) <= 128);
 
@@ -272,9 +272,6 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
 
 namespace {
 
-constexpr std::uint32_t kExteriorGroup = 0x8;
-constexpr std::uint32_t kAlwaysDrawGroup = 0x10000; // shown whenever its box is in view, never walked into
-
 // Whether a placed group's box (as a sphere) is in the camera's frustum.
 bool groupInView(const Camera& camera, const Placement& at, const formats::WmoGroup& g) {
     const glm::vec3 lo(g.bounds[0], g.bounds[1], g.bounds[2]);
@@ -289,7 +286,7 @@ bool groupInView(const Camera& camera, const Placement& at, const formats::WmoGr
 // (0x00795D40: the nearest hit over every placement; an exterior group there means outside). Inside, the walk starts
 // at the camera's groups with the whole screen (0x007AD1F0) and the other placements show only when a way out is in
 // view; outside (and for those), each exterior group in view starts a walk inwards (0x00799F80 -> 0x007B3A10).
-// Groups flagged 0x10000 show whenever their box is in view. docs/formats/wmo.md#portals.
+// Groups flagged always_draw show whenever their box is in view. docs/formats/wmo.md#portals.
 WmoRenderer::CameraLocation WmoRenderer::cull(const Camera& camera, const glm::mat4& viewProj, float maxDrop) {
     locateCamera(camera.position, maxDrop);
     const PortalCamera eye{.eye = camera.position, .viewProj = viewProj};
@@ -345,7 +342,8 @@ bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera
         walkPortals(wmo, in.placement, eye, slot, NdcRect(), true, seen);
     }
     for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
-        if ((wmo.groups[s].flags & kAlwaysDrawGroup) != 0 && groupInView(camera, in.placement, wmo.groups[s])) {
+        if ((wmo.groups[s].flags & formats::wmoGroupFlag::kAlwaysDraw) != 0 &&
+            groupInView(camera, in.placement, wmo.groups[s])) {
             seen.visible[s] = true;
         }
     }
@@ -360,10 +358,10 @@ void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Cam
     seen.visible.assign(wmo.groups.size(), false);
     for (std::size_t s = 0; outdoor && s < wmo.groups.size(); ++s) {
         const auto& g = wmo.groups[s];
-        if ((g.flags & (kExteriorGroup | kAlwaysDrawGroup)) == 0 || !groupInView(camera, inst.placement, g)) {
+        if ((g.flags & formats::wmoGroupFlag::kNoPortalEntry) == 0 || !groupInView(camera, inst.placement, g)) {
             continue;
         }
-        if ((g.flags & kAlwaysDrawGroup) != 0) {
+        if ((g.flags & formats::wmoGroupFlag::kAlwaysDraw) != 0) {
             seen.visible[s] = true;
         } else {
             walkPortals(wmo, inst.placement, eye, static_cast<int>(s), NdcRect(), false, seen);
@@ -458,8 +456,10 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
                     cmd.bindIndexBuffer(g.indices.handle(), 0, vk::IndexType::eUint16);
                     bound = true;
                 }
+                const bool bakedLighting = (g.flags & formats::wmoGroupFlag::kHasVertexColors) != 0 &&
+                                           (g.flags & formats::wmoGroupFlag::kOutside) == 0;
                 pc.params = glm::ivec4(b.texture, static_cast<int>(b.blendMode), static_cast<int>(b.materialFlags),
-                                       static_cast<int>(g.flags));
+                                       bakedLighting ? 1 : 0);
                 cmd.pushConstants<PushConstants>(
                     *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
                 cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);

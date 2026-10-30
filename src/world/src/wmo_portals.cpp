@@ -9,13 +9,6 @@
 namespace ow::world {
 namespace {
 
-constexpr std::uint32_t kExterior = 0x8;
-constexpr std::uint32_t kAlwaysDraw = 0x10000; // drawn when its box is in view, never walked into
-// Groups the camera's ray ignores (0x007D59B0 tests the MOGI flags against 0x410080).
-constexpr std::uint32_t kNotForCamera = 0x410080;
-// Targets a walk from inside stops at or notes (0x007AC060's 0x50148 and 0x10008).
-constexpr std::uint32_t kOutsideish = 0x50148;
-constexpr std::uint32_t kNoEntry = kExterior | kAlwaysDraw;
 constexpr int kMaxDepth = 10;        // 0x00ADFE40
 constexpr float kOnPlane = 0.01f;    // 0x00A104B4 / 0x009F1968: the eye in the portal
 constexpr float kEpsilon = 1e-4f;    // kParticleMinScale (0x009E8CD0): the w floor and the hit tie
@@ -48,10 +41,11 @@ struct Walk {
 
 // Whether the walk goes on into `other` through a portal it can see (0x007AC060's mode test); notes a way out.
 bool entersGroup(const Walk& walk, const formats::WmoGroup& other) {
-    if (walk.fromInside && (other.flags & kOutsideish) != 0) {
+    if (walk.fromInside && (other.flags & formats::wmoGroupFlag::kOutsidePortalTarget) != 0) {
         walk.out->exteriorSeen = true; // 0x007A8F20 notes the way out for the outdoor scene
     }
-    return (other.flags & kNoEntry) == 0; // from inside it stops at those, from outside it only goes in
+    return (other.flags & formats::wmoGroupFlag::kNoPortalEntry) ==
+           0; // from inside it stops at those, from outside it only goes in
 }
 
 // The part of `rect` portal `ref` shows from the walk's eye: nothing when it faces away, is out of view or what is
@@ -84,7 +78,7 @@ std::optional<NdcRect> throughPortal(const Walk& walk, const formats::WmoPortalR
 void visit(const Walk& walk, int slot, std::size_t from, const NdcRect& rect, int depth) {
     const auto& wmo = *walk.wmo;
     const auto& group = wmo.groups[static_cast<std::size_t>(slot)];
-    if (depth > kMaxDepth || (group.flags & kAlwaysDraw) != 0) {
+    if (depth > kMaxDepth || (group.flags & formats::wmoGroupFlag::kAlwaysDraw) != 0) {
         return;
     }
     walk.out->visible[static_cast<std::size_t>(slot)] = true;
@@ -110,7 +104,8 @@ std::optional<WmoCameraGroups> meshHit(const WmoCollision& wmo, const glm::vec3&
     for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
         const auto& g = wmo.groups[s];
         const auto& b = g.bounds;
-        if ((g.flags & kNotForCamera) != 0 || q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] || q.z < b[2]) {
+        if ((g.flags & formats::wmoGroupFlag::kCameraRayExcluded) != 0 || q.x < b[0] || q.y < b[1] || q.x > b[3] ||
+            q.y > b[4] || q.z < b[2]) {
             continue;
         }
         const auto floor = g.floorBelow({q.x, q.y, q.z});
@@ -119,7 +114,7 @@ std::optional<WmoCameraGroups> meshHit(const WmoCollision& wmo, const glm::vec3&
             out = WmoCameraGroups{
                 .slots = {static_cast<int>(s), -1},
                 .drop = limit,
-                .exterior = (g.flags & kExterior) != 0,
+                .exterior = (g.flags & formats::wmoGroupFlag::kExterior) != 0,
             };
         }
     }
@@ -217,12 +212,12 @@ std::optional<WmoCameraGroups> cameraGroups(const WmoCollision& wmo, const Place
     const float limit = out ? out->drop : maxDrop;
     if (const auto portal = portalHit(wmo, q, maxDrop); portal && portal->drop - limit < kEpsilon) {
         const auto& first = wmo.groups[static_cast<std::size_t>(portal->first)];
-        const bool secondExterior =
-            portal->second < 0 || (wmo.groups[static_cast<std::size_t>(portal->second)].flags & kExterior) != 0;
+        const bool secondExterior = portal->second < 0 || (wmo.groups[static_cast<std::size_t>(portal->second)].flags &
+                                                           formats::wmoGroupFlag::kExterior) != 0;
         out = WmoCameraGroups{
             .slots = {portal->first, secondExterior ? -1 : portal->second},
             .drop = portal->drop,
-            .exterior = (first.flags & kExterior) != 0,
+            .exterior = (first.flags & formats::wmoGroupFlag::kExterior) != 0,
         };
     }
     return out;

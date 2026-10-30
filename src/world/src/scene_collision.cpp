@@ -200,9 +200,8 @@ glm::vec3 bgra(std::uint32_t c) {
 
 std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point,
                                    int cameraSlot) {
-    constexpr std::uint32_t kExteriorFlags = 0x48; // exterior | 0x40: the groups that count as outside
-    constexpr float kDepthScale = 0.04f;           // 0x00A32E2C: full strength 25 yards from the way out
-    if (wmo.fogs.size() <= 1) {                    // the client skips a WMO with fog 0 alone
+    constexpr float kDepthScale = 0.04f; // 0x00A32E2C: full strength 25 yards from the way out
+    if (wmo.fogs.size() <= 1) {          // the client skips a WMO with fog 0 alone
         return std::nullopt;
     }
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
@@ -214,7 +213,7 @@ std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at,
     const auto* group = cameraSlot >= 0 && static_cast<std::size_t>(cameraSlot) < wmo.groups.size()
                             ? &wmo.groups[static_cast<std::size_t>(cameraSlot)]
                             : groupAt(wmo, q, drop);
-    if (group == nullptr || (group->flags & kExteriorFlags) != 0) {
+    if (group == nullptr || (group->flags & formats::wmoGroupFlag::kOutside) != 0) {
         return std::nullopt;
     }
 
@@ -246,7 +245,7 @@ std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at,
         out.startScalar = std::lerp(out.startScalar, f.fog.startScalar, w);
     }
     float nearest = std::numeric_limits<float>::max();
-    nearestWayOut(wmo, *group, nullptr, q, kExteriorFlags, 0, nearest);
+    nearestWayOut(wmo, *group, nullptr, q, formats::wmoGroupFlag::kOutside, 0, nearest);
     if (nearest != std::numeric_limits<float>::max()) {
         out.weight = std::clamp(nearest * kDepthScale, 0.0f, 1.0f);
     }

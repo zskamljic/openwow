@@ -9,7 +9,7 @@ layout(location = 3) in vec4 inColor; // MOCV (BGRA in memory, RGBA here)
 
 layout(push_constant) uniform Push {
     mat4 model;   // camera-relative
-    ivec4 params; // texture slot, blend mode, material flags, group flags
+    ivec4 params; // texture slot, blend mode, material flags, derived baked-lighting flag
 } pc;
 
 layout(location = 0) out vec3 vNormal;
