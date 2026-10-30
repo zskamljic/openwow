@@ -434,8 +434,8 @@ original had shown once.
 0x00A43F38, BACKGROUND 1 .. TOOLTIP 8; "Frame %s: Unknown frame strata: %s") sets the frame's and every
 child's (0x00491020). `frameLevel=` (below 1: "Frame %s: Unknown frame level: %s") / SetFrameLevel (negative:
 "%s:SetFrameLevel(): Passed negative frame level: %d") moves the frame and, by the same amount, its children in
-the same strata; a rise is at most 128 (0x004910A0). `toplevel=`, `clampedToScreen=` and `<HitRectInsets>` are
-kept for input (T-0243).
+the same strata; a rise is at most 128 (0x004910A0). `toplevel=` and `<HitRectInsets>` are used by
+input (below); `clampedToScreen=` is kept for moving frames.
 
 **Regions.** `<Layer level=>` (default ARTWORK; BACKGROUND, BORDER, ARTWORK, OVERLAY, HIGHLIGHT) gives a
 region its layer (region +0xCC, 0x00487ED0). A texture (0x00485F40) has texture coordinates (`<TexCoords>`
@@ -479,7 +479,7 @@ FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings 
 and draws the DrawList every frame with Draw2d: textures through IconCache, tiled ones through a repeating
 sampler, ADD through an additive pipeline. A font string is laid out again only when its text, font or wrap
 width changes (GlueRenderer keeps the layout per region), so a steady frame allocates nothing (T-0247). Not yet: the Model frames' scenes (the login background, T-0242),
-input (T-0243), SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
+SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
 The capture compared (T-0218):
 
 ```sh
@@ -505,13 +505,67 @@ a tiled background runs 0..width/tileSize, 0..height/tileSize; the left and righ
 (height - 2 edge)/edge - 1/16 down; the top and bottom edges are turned on their side, the same along the
 width. SetBackdropColor and SetBackdropBorderColor set the pieces' vertex colours (and so their alpha).
 
+## Input (T-0243)
+
+`ow::ui::InputRouter` (input.hpp) takes the host's mouse and keys in UI units and the client's key names; `openwow
+--glue` feeds it from SDL (glue_screen.cpp), `--glue-type 'owtest{TAB}owtest{ENTER}'` types into it for scripted
+runs. What it does, and where it comes from:
+
+- **The mouse's frame**: the top shown frame that takes the mouse, by strata, level and then the latest made (the
+  reverse of the draw order), inside its rectangle less its `<HitRectInsets>` (scaled by its effective scale). When
+  it changes: OnLeave(motion) on the old one, OnEnter(motion) on the new; `motion` is false when a frame appeared or
+  left under a still mouse (re-checked once a frame). Its HIGHLIGHT layer draws, and a button shows its
+  `<HighlightFont>`. Buttons, check buttons, edit boxes and sliders take the mouse from the start; other frames with
+  `enableMouse=`/EnableMouse.
+- **Presses**: OnMouseDown(button) on the mouse's frame ("LeftButton", "RightButton", "MiddleButton", "Button4",
+  "Button5"); a toplevel frame (or one inside one) comes one level above the other shown frames of its strata; an
+  edit box takes the focus; an enabled button goes PUSHED. The release goes to the pressed frame (OnMouseUp), the
+  button goes NORMAL and clicks when the mouse is still over it and RegisterForClicks has that release
+  ("LeftButtonUp" by default, "AnyUp", "RightButtonDown", ...). A click: a check button flips first, so OnClick reads
+  the new state; then PreClick, OnClick, PostClick(button, down); the second click of a double click runs
+  OnDoubleClick instead when the button has one.
+- **Keys**: with an edit box's focus the box takes every key: ENTER, ESCAPE, TAB and SPACE run OnEnterPressed,
+  OnEscapePressed, OnTabPressed, OnSpacePressed; BACKSPACE, DELETE, LEFT, RIGHT, HOME, END edit and move by whole
+  UTF-8 characters. Typed text goes in at the cursor within letters= (characters), SetMaxBytes and numeric= (digits),
+  then OnTextChanged(true) and OnChar(text). Without one, OnKeyDown(key) goes to the top shown frame with
+  `enableKeyboard=` (AccountLogin answers ESCAPE and ENTER), OnKeyUp to the same frame. Key names are the client's
+  (its table at 0x00ACDF30: SPACE, ESCAPE, ENTER, BACKSPACE, DELETE, PRINTSCREEN, ...; letters and digits by
+  themselves).
+- **Edit boxes** (orig: CSimpleEditBox LoadXML 0x00967290: letters, countInvisibleLetters, blinkSpeed, autoFocus,
+  multiLine, numeric, password, ignoreArrows, historyLines, then `<FontString bytes=>`, HighlightColor,
+  TextInsets): the text sits in the box less its `<TextInsets>`, from the left; a password shows one `*` a
+  character; the cursor is the box's OVERLAY texture, one unit wide, after the text before it, blinking half a
+  second each way while it has the focus. SetText puts the cursor at the end and runs OnTextChanged(false).
+  Not yet: the selection (HighlightText), history lines, multi-line boxes, autoFocus on show.
+- **XML booleans** are the client's (0x00815400): a first letter 1-9, T or Y is true, 0, F or N false, else "on"
+  and "enabled" are true. GlueXML writes `password="1"`.
+- **OnUpdate(elapsed)** runs once a frame on every visible frame that has one (`FrameScript::update`); the login
+  screen's fade to the character screen (GlueFrameFadeUpdate) needs it.
+
+**The login** (`DefaultServerLogin`, Script_DefaultServerLogin 0x004DC260: two strings or `Usage:
+DefaultServerLogin("accountName", "password")`). The client's login start (0x004D8A30) does nothing while a login
+is in flight; an empty name or password opens the OKAY status dialog with LOGIN_ENTER_NAME or LOGIN_ENTER_PASSWORD;
+otherwise it copies the name (`||` becomes `|`), opens the CANCEL status dialog (`OPEN_STATUS_DIALOG`, glue event
+3) and starts the logon, wiping the password. openwow's host (GlueScreen) then says LOGIN_STATE_CONNECTING, logs on
+(`client::Logon`) on a background thread, says CHAR_LIST_RETRIEVING while it connects to the realm (`--realm`, else
+the first), and on success fires CLOSE_STATUS_DIALOG and SET_GLUE_SCREEN charselect; a failure opens the OKAY
+dialog with our error text (not yet the client's LOGIN_* strings). CancelLogin and StatusDialogClick (0x004DC500)
+drop the step in flight.
+
+```sh
+openwow --client "$OPENWOW_CLIENT_DIR" --glue --glue-type 'owtest{TAB}owtest{ENTER}' --size 1280x800 --frames 120 --screenshot out.ppm
+# glue: logged in as OWTEST; 1 realm(s), connecting to 'Paradise'
+# glue: at the character screen: 6 character(s)
+```
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
 the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
-- **Input** (T-0243) and the Model frames' scenes (T-0242): `openwow --glue` draws the login screen from
-  GlueXML (above), but nothing reacts yet, so the interim front end is still the default.
+- The Model frames' scenes (T-0242) and the character screen's API (its list, models, entering the world):
+  `openwow --glue` logs in from GlueXML (Input, above) but the character screen lists nothing, so the interim
+  front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so

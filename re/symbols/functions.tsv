@@ -368,6 +368,7 @@ address	name	status	signature	reimpl	notes
 0x004D7230	ClntObjMgr_ReadOutOfRangeBlock	named	void __cdecl(void*)		OUT_OF_RANGE_OBJECTS block reader (updateType 4). docs/protocol/update-object.md
 0x004D73A0	NetClient_HandleUpdateObject	understood	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_UPDATE_OBJECT (0x0A9) handler; registered via NetClient::SetMessageHandler. Reads u32 blockCount then calls ClntObjMgr_ReadUpdateBlocks. docs/protocol/update-object.md
 0x004D74D0	NetClient_HandleCompressedUpdateObject	named	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_COMPRESSED_UPDATE_OBJECT (0x1F6) handler. docs/protocol/update-object.md
+0x004D8A30	Glue_DefaultServerLogin	understood	void __cdecl(char* account, char* password)	ow::app::GlueScreen::login	Ignored while a login is in flight (0x00b6aa38); empty name/password: glue event 3 OPEN_STATUS_DIALOG OKAY LOGIN_ENTER_NAME/LOGIN_ENTER_PASSWORD; copies the name ("||" -> "|"), OPEN_STATUS_DIALOG CANCEL, starts the logon (0x006b2a90), wipes the password
 0x004DB9F0	FrameXML_RegisterGlueFrameTypes	reimpl	int __cdecl()	ow::ui::kGlueFrameTypes	registers ModelFFX with FrameXML_RegisterFrameType. docs/re/ui.md
 0x004DBC70	Glue_InitEventNames	named	void __cdecl()		fills the glue event name table 0x00B6AFF8: SET_GLUE_SCREEN 0, START_GLUE_MUSIC 1, ... FRAMES_LOADED 22, ...
 0x004DBE10	Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00
@@ -391,14 +392,14 @@ address	name	status	signature	reimpl	notes
 0x004DC230	Script_AcceptTerminationWithoutNotice	named	void __cdecl(void* L)		Lua registration entry "AcceptTerminationWithoutNotice"; table 0x00ac3e00
 0x004DC240	Script_AcceptScanning	named	void __cdecl(void* L)		Lua registration entry "AcceptScanning"; table 0x00ac3e00
 0x004DC250	Script_AcceptContest	named	void __cdecl(void* L)		Lua registration entry "AcceptContest"; table 0x00ac3e00
-0x004DC260	Script_DefaultServerLogin	named	void __cdecl(void* L)		Lua registration entry "DefaultServerLogin"; table 0x00ac3e00
+0x004DC260	Script_DefaultServerLogin	reimpl	void __cdecl(void* L)	ow::ui glue_api.cpp defaultServerLogin	Lua "DefaultServerLogin" (table 0x00ac3e00): two strings or "Usage: DefaultServerLogin(\"accountName\", \"password\")", then 0x004D8A30
 0x004DC2D0	Script_PINEntered	named	void __cdecl(void* L)		Lua registration entry "PINEntered"; table 0x00ac3e00
 0x004DC3A0	Script_MatrixEntered	named	void __cdecl(void* L)		Lua registration entry "MatrixEntered"; table 0x00ac3e00
 0x004DC420	Script_MatrixRevert	named	void __cdecl(void* L)		Lua registration entry "MatrixRevert"; table 0x00ac3e00
 0x004DC430	Script_MatrixCommit	named	void __cdecl(void* L)		Lua registration entry "MatrixCommit"; table 0x00ac3e00
 0x004DC440	Script_GetMatrixCoordinates	named	void __cdecl(void* L)		Lua registration entry "GetMatrixCoordinates"; table 0x00ac3e00
 0x004DC4D0	Script_TokenEntered	named	void __cdecl(void* L)		Lua registration entry "TokenEntered"; table 0x00ac3e00
-0x004DC500	Script_StatusDialogClick	named	void __cdecl(void* L)		Lua registration entry "StatusDialogClick"; table 0x00ac3e00
+0x004DC500	Script_StatusDialogClick	named	void __cdecl(void* L)	ow::ui glue_api.cpp cancelLogin	Lua registration entry "StatusDialogClick"; table 0x00ac3e00 (0x00ac3f18); openwow drops the login in flight
 0x004DC510	Script_EnterWorld	named	void __cdecl(void* L)		Lua registration entry "EnterWorld"; table 0x00ac3e00
 0x004DC520	Script_Screenshot	named	void __cdecl(void* L)		Lua registration entry "Screenshot"; table 0x00ac3e00
 0x004DC540	Script_PatchDownloadCancel	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadCancel"; table 0x00ac3e00
@@ -3039,6 +3040,8 @@ address	name	status	signature	reimpl	notes
 0x00814E40	FrameXML_ParseFrameStrata	understood	int __cdecl(const char* name, int* out)	ow::ui (parseFrameStrata)	table 0x00A43F38 {id, name}: BACKGROUND 1 .. TOOLTIP 8, case-insensitive
 0x00814F60	FrameXML_ParseDrawLayer	understood	int __cdecl(const char* name, int* out)	ow::ui (parseDrawLayer)	table 0x00A43FC0: BACKGROUND 0, BORDER 1, ARTWORK 2, OVERLAY 3, HIGHLIGHT 4
 0x00814FF0	FrameXML_ParseBlendMode	understood	int __cdecl(const char* name, int* out)	ow::ui (parseBlendMode)	table 0x00A43FE8: DISABLE, BLEND, ALPHAKEY, ADD, MOD
+0x00815400	StringToBOOL	understood	int __cdecl(const char* s /*ESI*/, int defaultValue)	ow::ui::xmlTrue	First letter 1-9/T/t/Y/y true, 0/F/f/N/n false; else "off"/"disabled" false, "on"/"enabled" true, else the default
+0x008154E0	XML_StringToBool	named	int __cdecl(const char* s)	ow::ui::xmlTrue	Calls 0x00815400 with default 0
 0x00815740	XML_ReadDimension	understood	bool __cdecl(XMLNode* node, float* x, float* y, CStatus* status)	ow::ui::FrameXmlLoader (readDimension)	x=/y= or an AbsDimension/RelDimension child; without a child "found" only with y=
 0x00815F40	CSimpleTexture_CreateFromXML	named	CSimpleTexture* __cdecl(XMLNode* node, CSimpleFrame* frame, CStatus* status)	ow::ui::FrameXmlLoader::loadRegion	Creates, loads, then CSimpleTexture_PostLoadXML
 0x00815FA0	CSimpleFontString_CreateFromXML	named	CSimpleFontString* __cdecl(XMLNode* node, CSimpleFrame* frame, CStatus* status)	ow::ui::FrameXmlLoader::loadRegion	Creates, loads, then CSimpleFontString_PostLoadXML
@@ -3244,6 +3247,7 @@ address	name	status	signature	reimpl	notes
 0x00961420	Script_GetFogFar	named	void __cdecl(void* L)		Lua registration entry "GetFogFar"; table 0x00b2cb10
 0x00961470	Script_ClearFog	named	void __cdecl(void* L)		Lua registration entry "ClearFog"; table 0x00b2cb10
 0x009614B0	Script_SetGlow	named	void __cdecl(void* L)		Lua registration entry "SetGlow"; table 0x00b2cb10
+0x00967290	CSimpleEditBox_LoadXML	understood	void __thiscall(CSimpleEditBox* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadInput	After CSimpleFrame_LoadXML: font=, letters, countInvisibleLetters, blinkSpeed, autoFocus, multiLine, numeric, password, ignoreArrows, historyLines (flags at +0x280: 1 autoFocus, 4 numeric, 8 password, 0x10 ignoreArrows, 0x20 countInvisibleLetters; letters +0x2a8); children FontString (bytes=), HighlightColor, TextInsets
 0x0096B920	CSimpleScrollFrame_LoadXML	reimpl	void __thiscall(CSimpleScrollFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	CSimpleFrame_LoadXML, then creates the first child of <ScrollChild> (before any <Frames> child) or warns "Frame %s: Scroll frame created without scroll child". docs/re/ui.md
 0x0096FED0	CSimpleButton_LoadXML	named	void __thiscall(CSimpleButton* this, XMLNode* node, CStatus* status)		NormalTexture/PushedTexture/DisabledTexture/HighlightTexture via CSimpleTexture_CreateFromXML, ButtonText via the font string one
 0x00970660	Script_StartMovie	named	void __cdecl(void* L)		Lua registration entry "StartMovie"; table 0x00b2cd30
