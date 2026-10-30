@@ -15,7 +15,7 @@ std::expected<PowerUpdate, std::string> parsePowerUpdate(std::span<const std::ui
     out.unit = readPackedGuid(r);
     out.powerType = r.getOr<std::uint8_t>(0);
     out.value = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "power update");
+    return finishPacket(r, out, "power update");
 }
 
 std::expected<XpGain, std::string> parseLogXpGain(std::span<const std::uint8_t> payload) {
@@ -31,7 +31,7 @@ std::expected<XpGain, std::string> parseLogXpGain(std::span<const std::uint8_t> 
         out.groupRate = r.getOr<float>(1.0f);
     }
     out.recruitAFriend = r.getOr<std::uint8_t>(0);
-    return finishPacket(r, std::move(out), "xp gain");
+    return finishPacket(r, out, "xp gain");
 }
 
 std::expected<ExplorationExperience, std::string> parseExplorationExperience(std::span<const std::uint8_t> payload) {
@@ -39,7 +39,7 @@ std::expected<ExplorationExperience, std::string> parseExplorationExperience(std
     ExplorationExperience out;
     out.area = r.getOr<std::uint32_t>(0);
     out.xp = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "exploration experience");
+    return finishPacket(r, out, "exploration experience");
 }
 
 std::expected<ItemPushResult, std::string> parseItemPushResult(std::span<const std::uint8_t> payload) {
@@ -56,7 +56,7 @@ std::expected<ItemPushResult, std::string> parseItemPushResult(std::span<const s
     out.randomProperty = r.getOr<std::uint32_t>(0);
     out.count = r.getOr<std::uint32_t>(0);
     out.countInInventory = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "item push result");
+    return finishPacket(r, out, "item push result");
 }
 
 std::expected<EnchantmentLog, std::string> parseEnchantmentLog(std::span<const std::uint8_t> payload) {
@@ -66,7 +66,7 @@ std::expected<EnchantmentLog, std::string> parseEnchantmentLog(std::span<const s
     out.caster = readPackedGuid(r);
     out.itemEntry = r.getOr<std::uint32_t>(0);
     out.enchantSpell = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "enchantment log");
+    return finishPacket(r, out, "enchantment log");
 }
 
 } // namespace ow::net

@@ -19,7 +19,7 @@ std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> p
     // zeroed fields. remaining() catches the opposite: bytes the layout does not account for,
     // which is what a wrong layout looks like. The client checks neither, because it seeks to
     // the end instead, so both of these are ours to be stricter about.
-    return finishPacket(r, std::move(out), "movement");
+    return finishPacket(r, out, "movement");
 }
 
 namespace {
@@ -147,7 +147,7 @@ std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std
     DestroyObject d;
     d.guid = r.getOr<std::uint64_t>(0);
     d.died = r.getOr<std::uint8_t>(0) != 0;
-    return finishPacket(r, std::move(d), "destroy object");
+    return finishPacket(r, d, "destroy object");
 }
 
 // ---------------------------------------------------------------- builders

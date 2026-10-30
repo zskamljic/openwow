@@ -17,7 +17,7 @@ std::expected<AttackStart, std::string> parseAttackStart(std::span<const std::ui
     AttackStart out;
     out.attacker = r.getOr<std::uint64_t>(0); // full u64, not packed (orig: FUN_0047B400)
     out.target = r.getOr<std::uint64_t>(0);
-    return finishPacket(r, std::move(out), "attack start");
+    return finishPacket(r, out, "attack start");
 }
 
 std::expected<AttackStop, std::string> parseAttackStop(std::span<const std::uint8_t> payload) {
@@ -26,7 +26,7 @@ std::expected<AttackStop, std::string> parseAttackStop(std::span<const std::uint
     out.attacker = readPackedGuid(r); // packed here, unlike the attack start (orig: 0x144)
     out.target = readPackedGuid(r);
     out.nowDead = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "attack stop");
+    return finishPacket(r, out, "attack stop");
 }
 
 std::optional<SwingError> swingError(std::uint32_t op) {
@@ -77,7 +77,7 @@ std::expected<AttackerStateUpdate, std::string> parseAttackerStateUpdate(std::sp
         for (int i = 0; i < 12; ++i) (void)r.getOr<float>(0.0f);
         (void)r.getOr<std::uint32_t>(0);
     }
-    return finishPacket(r, std::move(out), "attacker state update");
+    return finishPacket(r, out, "attacker state update");
 }
 
 std::expected<EnvironmentalDamage, std::string> parseEnvironmentalDamageLog(std::span<const std::uint8_t> payload) {
@@ -88,7 +88,7 @@ std::expected<EnvironmentalDamage, std::string> parseEnvironmentalDamageLog(std:
     out.damage = r.getOr<std::uint32_t>(0);
     out.absorbed = r.getOr<std::uint32_t>(0);
     out.resisted = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "environmental damage log");
+    return finishPacket(r, out, "environmental damage log");
 }
 
 std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::uint8_t> payload) {
@@ -106,7 +106,7 @@ std::expected<EnergizeLog, std::string> parseEnergizeLog(std::span<const std::ui
         return std::unexpected("energize power type out of range");
     }
     out.powerType = static_cast<std::uint8_t>(powerType);
-    return finishPacket(r, std::move(out), "energize log");
+    return finishPacket(r, out, "energize log");
 }
 
 std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target) {

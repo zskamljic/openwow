@@ -234,7 +234,9 @@ void readCastHeader(core::ByteReader& r, SpellCast& out) {
 
 std::expected<SpellCast, std::string> finish(const core::ByteReader& r, SpellCast&& out, std::string_view what,
                                              bool allowTrailing) {
-    if (allowTrailing && r.ok()) return std::move(out);
+    if (allowTrailing && r.ok()) {
+        return std::move(out);
+    }
     return finishPacket(r, std::move(out), what);
 }
 
@@ -378,7 +380,7 @@ std::expected<SpellFailure, std::string> parseSpellFailure(std::span<const std::
     out.castCount = r.getOr<std::uint8_t>(0);
     out.spellId = r.getOr<std::uint32_t>(0);
     out.reason = r.getOr<std::uint8_t>(0);
-    return finishPacket(r, std::move(out), "spell failure");
+    return finishPacket(r, out, "spell failure");
 }
 
 std::expected<SpellCooldown, std::string> parseSpellCooldown(std::span<const std::uint8_t> payload) {
@@ -402,7 +404,7 @@ std::expected<CooldownEvent, std::string> parseCooldownEvent(std::span<const std
     CooldownEvent out;
     out.spellId = r.getOr<std::uint32_t>(0);
     out.guid = r.getOr<std::uint64_t>(0);
-    return finishPacket(r, std::move(out), "cooldown event");
+    return finishPacket(r, out, "cooldown event");
 }
 
 std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std::uint8_t> payload) {
@@ -444,7 +446,7 @@ std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std
     out.state = r.getOr<std::uint8_t>(0);
     if (out.state == 0 || out.state == 1)
         for (auto& slot : out.slots) slot = r.getOr<std::uint32_t>(0);
-    return finishPacket(r, std::move(out), "action buttons");
+    return finishPacket(r, out, "action buttons");
 }
 
 std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::uint8_t> payload) {
@@ -468,7 +470,7 @@ std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::ui
         if (out.hitInfo & 0x04) r.skip(8);
         if (out.hitInfo & 0x20) r.skip(24);
     }
-    return finishPacket(r, std::move(out), "spell damage log");
+    return finishPacket(r, out, "spell damage log");
 }
 
 std::expected<PeriodicLog, std::string> parsePeriodicLog(std::span<const std::uint8_t> payload) {
