@@ -84,8 +84,7 @@ std::expected<AttackerStateUpdate, std::string> parseAttackerStateUpdate(std::sp
     return out;
 }
 
-std::expected<EnvironmentalDamage, std::string>
-parseEnvironmentalDamageLog(std::span<const std::uint8_t> payload) {
+std::expected<EnvironmentalDamage, std::string> parseEnvironmentalDamageLog(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     EnvironmentalDamage out;
     out.victim = r.getOr<std::uint64_t>(0); // full u64, not packed (orig: 0x1FC case)

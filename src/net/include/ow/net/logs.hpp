@@ -87,8 +87,7 @@ struct ItemPushResult {
     std::uint8_t bag = 0;
     std::uint32_t slot = 0, itemEntry = 0, suffixFactor = 0, randomProperty = 0, count = 0, countInInventory = 0;
 };
-[[nodiscard]] std::expected<ItemPushResult, std::string>
-parseItemPushResult(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<ItemPushResult, std::string> parseItemPushResult(std::span<const std::uint8_t> payload);
 
 // SMSG_ENCHANTMENTLOG: packed guid target, packed guid caster, u32 item entry, u32 enchant spell.
 // orig: 0x00751050.
@@ -96,7 +95,6 @@ struct EnchantmentLog {
     std::uint64_t target = 0, caster = 0;
     std::uint32_t itemEntry = 0, enchantSpell = 0;
 };
-[[nodiscard]] std::expected<EnchantmentLog, std::string>
-parseEnchantmentLog(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<EnchantmentLog, std::string> parseEnchantmentLog(std::span<const std::uint8_t> payload);
 
 } // namespace ow::net

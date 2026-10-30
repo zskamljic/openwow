@@ -1,8 +1,8 @@
 #include "ow/net/logs.hpp"
 
 #include "ow/core/bytes.hpp"
-#include "ow/net/movement.hpp"       // writePackedGuid
-#include "ow/net/update_object.hpp"  // readPackedGuid
+#include "ow/net/movement.hpp"      // writePackedGuid
+#include "ow/net/update_object.hpp" // readPackedGuid
 
 namespace ow::net {
 
@@ -35,8 +35,7 @@ std::expected<XpGain, std::string> parseLogXpGain(std::span<const std::uint8_t> 
     return out;
 }
 
-std::expected<ExplorationExperience, std::string>
-parseExplorationExperience(std::span<const std::uint8_t> payload) {
+std::expected<ExplorationExperience, std::string> parseExplorationExperience(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     ExplorationExperience out;
     out.area = r.getOr<std::uint32_t>(0);
