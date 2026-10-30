@@ -384,11 +384,20 @@ struct Dimension {
 
 // A dimension element (<Size>, <Offset>, <Anchor>): x= and y= on the element, or on its
 // <AbsDimension> child (orig: 0x00815740). An absent value reads as 0. Without a child the element
-// is "found" only when it has a y=, as in the client; an unknown child is a warning.
+// is "found" only when it has a y=, as in the client; an unknown child is a warning. A value with
+// trailing junk ("10abc") keeps its leading number, as the client's atof does, with a warning.
 Dimension readDimension(const XmlNode& node, LoadLog& log) {
-    const auto value = [](const XmlNode& n, std::string_view key) {
+    const auto value = [&log](const XmlNode& n, std::string_view key) {
         const std::string* text = n.attribute(key);
-        return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : 0.0f;
+        if (text == nullptr || text->empty()) {
+            return 0.0f;
+        }
+        char* end = nullptr;
+        const float result = std::strtof(text->c_str(), &end);
+        if (end != text->c_str() + text->size()) {
+            log.warning(std::format("{} element: {}=\"{}\" is not a number", n.name, key, *text));
+        }
+        return result;
     };
     if (node.children.empty()) {
         return {.x = value(node, "x"), .y = value(node, "y"), .found = node.attribute("y") != nullptr};

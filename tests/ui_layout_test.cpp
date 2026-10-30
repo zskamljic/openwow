@@ -113,7 +113,7 @@ TEST_CASE("ui layout: <Size>, <Anchors> and setAllPoints from XML, with the clie
     </Frames>
   </Frame>
 </Ui>)";
-    const std::string log = ui.load("UI\\T.toc", 0);
+    const std::string log = ui.load("UI\\T.toc");
     CHECK(log.find("SETALLPOINTS set to true in frame with anchors (ignored)") != std::string::npos);
     CHECK(log.find("Invalid anchor point in frame: MIDDLE") != std::string::npos);
     CHECK(log.find("Couldn't find relative frame: Nowhere") != std::string::npos);
@@ -154,6 +154,11 @@ TEST_CASE("ui layout: SetPoint, GetPoint, the size getters and their errors from
       local p, rel, rp, x, y = PA:GetPoint(1)
       result = p .. " " .. rel:GetName() .. " " .. rp .. " " .. x .. " " .. y .. " " .. PA:GetNumPoints())") ==
           "TOPLEFT P TOPLEFT 10 -10 2");
+    // As in the original (tools/orig-lua.sh): n is truncated, n < 1 is the first point, past the last is nothing.
+    CHECK(lua(ui, "result = PA:GetPoint(0) .. PA:GetPoint(-1) .. PA:GetPoint(1.7) .. PA:GetPoint(2)") ==
+          "TOPLEFTTOPLEFTTOPLEFTBOTTOMRIGHT");
+    CHECK(lua(ui, "result = select('#', PA:GetPoint(3)) .. select('#', PA:GetPoint(2^40)) .. select('#', "
+                  "PB:GetPoint(1))") == "000");
     // No size: GetWidth is the rectangle's.
     CHECK(lua(ui, "result = PA:GetLeft() .. ' ' .. PA:GetTop() .. ' ' .. PA:GetWidth() .. ' ' .. PA:GetHeight()") ==
           "10 190 140 90");
@@ -170,6 +175,15 @@ TEST_CASE("ui layout: SetPoint, GetPoint, the size getters and their errors from
               .ends_with("PA:SetPoint(): Couldn't find region named 'Missing'"));
     CHECK(lua(ui, "local ok, e = pcall(PA.SetScale, PA, 0) result = e").ends_with("PA:SetScale(): Scale must be > 0"));
     CHECK(lua(ui, "PA:SetScale(2) result = PA:GetScale() .. ' ' .. PA:GetEffectiveScale()") == "2 2");
+}
+
+TEST_CASE("ui layout: a dimension with trailing junk keeps its number and warns") {
+    UiFixture ui;
+    ui.files["UI\\T.toc"] = "T.xml\n";
+    ui.files["UI\\T.xml"] = R"(<Ui><Frame name="J"><Size x="10abc" y="20"/></Frame></Ui>)";
+    const std::string log = ui.load("UI\\T.toc");
+    CHECK(log.contains(R"(Size element: x="10abc" is not a number)"));
+    CHECK(lua(ui, "result = J:GetWidth() .. ' ' .. J:GetHeight()") == "10 20");
 }
 
 TEST_CASE("ui layout: a texture takes its image's size until it is given one") {

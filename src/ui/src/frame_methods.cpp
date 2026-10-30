@@ -307,9 +307,15 @@ int getNumPoints(lua_State* L) {
     return 1;
 }
 // GetPoint(n): the n-th set point in the client's slot order: point, relativeTo, relativePoint, x, y.
+// As in the original, n is truncated, any n below 1 is the first point and one past the last returns
+// nothing (checked with tools/orig-lua.sh: GetPoint(0), (-1) and (1.7) give the first, (2^40) nothing).
 int getPoint(lua_State* L) {
     const ScriptObject& object = self(L);
-    int n = static_cast<int>(luaL_optnumber(L, 2, 1));
+    const double wanted = luaL_optnumber(L, 2, 1);
+    if (wanted > static_cast<double>(kFramePointCount)) { // and keeps the cast below defined
+        return 0;
+    }
+    int n = wanted >= 1.0 ? static_cast<int>(wanted) : 1; // NaN too
     for (std::size_t slot = 0; slot < kFramePointCount; ++slot) {
         const auto& anchor = object.layout.points[slot];
         if (!anchor.has_value() || --n > 0) {
@@ -1426,15 +1432,35 @@ constexpr luaL_Reg kScrollFrameMethods[] = {
     {.name = "UpdateScrollChildRect", .func = accept},
 };
 constexpr luaL_Reg kModelMethods[] = {
-    {"SetModel", accept},        {"ClearModel", accept},    {"SetCamera", accept},   {"SetSequence", accept},
-    {"SetSequenceTime", accept}, {"SetPosition", accept},   {"SetFacing", accept},   {"GetFacing", returnZero},
-    {"SetLight", accept},        {"SetFogColor", accept},   {"SetFogNear", accept},  {"SetFogFar", accept},
-    {"ClearFog", accept},        {"SetModelScale", accept}, {"AdvanceTime", accept}, {"SetGlow", accept},
+    {.name = "SetModel", .func = accept},
+    {.name = "ClearModel", .func = accept},
+    {.name = "SetCamera", .func = accept},
+    {.name = "SetSequence", .func = accept},
+    {.name = "SetSequenceTime", .func = accept},
+    {.name = "SetPosition", .func = accept},
+    {.name = "SetFacing", .func = accept},
+    {.name = "GetFacing", .func = returnZero},
+    {.name = "SetLight", .func = accept},
+    {.name = "SetFogColor", .func = accept},
+    {.name = "SetFogNear", .func = accept},
+    {.name = "SetFogFar", .func = accept},
+    {.name = "ClearFog", .func = accept},
+    {.name = "SetModelScale", .func = accept},
+    {.name = "AdvanceTime", .func = accept},
+    {.name = "SetGlow", .func = accept},
 };
 constexpr luaL_Reg kMessageFrameMethods[] = {
-    {"AddMessage", accept},     {"Clear", accept},         {"SetFading", accept},     {"SetMaxLines", accept},
-    {"SetTimeVisible", accept}, {"ScrollUp", accept},      {"ScrollDown", accept},    {"ScrollToTop", accept},
-    {"ScrollToBottom", accept}, {"SetInsertMode", accept}, {"SetFontObject", accept},
+    {.name = "AddMessage", .func = accept},
+    {.name = "Clear", .func = accept},
+    {.name = "SetFading", .func = accept},
+    {.name = "SetMaxLines", .func = accept},
+    {.name = "SetTimeVisible", .func = accept},
+    {.name = "ScrollUp", .func = accept},
+    {.name = "ScrollDown", .func = accept},
+    {.name = "ScrollToTop", .func = accept},
+    {.name = "ScrollToBottom", .func = accept},
+    {.name = "SetInsertMode", .func = accept},
+    {.name = "SetFontObject", .func = accept},
 };
 
 // The method tables a type gets, from the most general to its own (later ones win a name).
