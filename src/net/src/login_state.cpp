@@ -23,8 +23,8 @@ std::expected<InitializeFactions, std::string> parseInitializeFactions(std::span
         return std::unexpected("truncated initialize factions");
     }
     if (*count != kFactionCount) {
-        return std::unexpected(std::format("initialize factions: {} standings, the client's table holds {}", *count,
-                                           kFactionCount));
+        return std::unexpected(
+            std::format("initialize factions: {} standings, the client's table holds {}", *count, kFactionCount));
     }
     if (r.remaining() / 5 < kFactionCount) {
         return std::unexpected("truncated initialize factions");
@@ -37,8 +37,7 @@ std::expected<InitializeFactions, std::string> parseInitializeFactions(std::span
     return finishPacket(r, out, "initialize factions");
 }
 
-std::expected<std::vector<ForcedReaction>, std::string>
-parseSetForcedReactions(std::span<const std::uint8_t> payload) {
+std::expected<std::vector<ForcedReaction>, std::string> parseSetForcedReactions(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto count = r.get<std::uint32_t>();
     if (!count) {
@@ -70,8 +69,8 @@ std::expected<BindPoint, std::string> parseBindPointUpdate(std::span<const std::
 std::expected<TutorialFlags, std::string> parseTutorialFlags(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     if (payload.size() != kTutorialFlagBytes) {
-        return std::unexpected(std::format("tutorial flags: {} bytes, the client's are {}", payload.size(),
-                                           kTutorialFlagBytes));
+        return std::unexpected(
+            std::format("tutorial flags: {} bytes, the client's are {}", payload.size(), kTutorialFlagBytes));
     }
     TutorialFlags out{};
     for (auto& word : out) {
@@ -98,8 +97,8 @@ std::expected<std::vector<std::string>, std::string> parseMotd(std::span<const s
         }
         // The client reads each line into a 100-byte buffer, so it never takes more than that.
         if (line->size() >= kMotdLineLimit) {
-            return std::unexpected(std::format("motd: a line is {} bytes, the client's buffer holds {}", line->size(),
-                                               kMotdLineLimit));
+            return std::unexpected(
+                std::format("motd: a line is {} bytes, the client's buffer holds {}", line->size(), kMotdLineLimit));
         }
         out.push_back(*line);
     }

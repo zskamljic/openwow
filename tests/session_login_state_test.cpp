@@ -99,9 +99,9 @@ TEST_CASE("session: login-time player state is kept") {
 TEST_CASE("session: a malformed login-state packet is a parse error, not state") {
     SessionFixture f;
     auto& session = f.session();
-    f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x02, 0x00});                  // truncated
-    f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::vector<std::uint8_t>(31));  // not the client's 32
-    f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {});                          // truncated
+    f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x02, 0x00});                 // truncated
+    f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::vector<std::uint8_t>(31)); // not the client's 32
+    f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {});                         // truncated
     CHECK(session.stats().parseErrors == 3);
     CHECK(session.proficiencies().empty());
     CHECK_FALSE(session.takeCinematic().has_value());

@@ -54,10 +54,10 @@ TEST_CASE("targeting: faction template reaction (orig 0x00715440)") {
     const std::vector<ow::net::ForcedReaction> forced{{.faction = 2, .reaction = 4}, {.faction = 31, .reaction = 1}};
     factions.setForcedReactions(forced);
     CHECK(factions.forcedReactionCount() == 2);
-    CHECK(factions.reactionFromPlayer(1, 2) == kReactionFriendly);  // forced, not the template's 1
-    CHECK(factions.reactionFromPlayer(1, 16) == kReactionHostile);  // no entry for faction 14
-    CHECK(factions.reactionFromPlayer(1, 1) == kReactionFriendly);  // our own faction: the template test
-    CHECK(factions.reaction(1, 2) == kReactionHostile);             // the general test ignores it
+    CHECK(factions.reactionFromPlayer(1, 2) == kReactionFriendly); // forced, not the template's 1
+    CHECK(factions.reactionFromPlayer(1, 16) == kReactionHostile); // no entry for faction 14
+    CHECK(factions.reactionFromPlayer(1, 1) == kReactionFriendly); // our own faction: the template test
+    CHECK(factions.reaction(1, 2) == kReactionHostile);            // the general test ignores it
     // The whole table is replaced by the next packet; an empty one clears it.
     factions.setForcedReactions({});
     CHECK(factions.forcedReactionCount() == 0);

@@ -18,7 +18,7 @@ namespace ow::net {
 // SMSG_SET_PROFICIENCY: one item class's subclass mask, kept per class in the client
 // (orig: 0x006CDEB0, the array at 0x00C9D4F0 indexed by the class byte).
 struct Proficiency {
-    std::uint8_t itemClass = 0;    // 2 weapon, 4 armour (ItemClass.dbc)
+    std::uint8_t itemClass = 0;     // 2 weapon, 4 armour (ItemClass.dbc)
     std::uint32_t subclassMask = 0; // bit N is subclass N of that class
 };
 [[nodiscard]] std::expected<Proficiency, std::string> parseSetProficiency(std::span<const std::uint8_t> payload);
@@ -29,7 +29,7 @@ struct Proficiency {
 inline constexpr std::size_t kFactionCount = 128;
 
 struct FactionStanding {
-    std::uint8_t flags = 0;   // 0x1 visible, 0x2 at war (the client's faction flags)
+    std::uint8_t flags = 0;    // 0x1 visible, 0x2 at war (the client's faction flags)
     std::int32_t standing = 0; // reputation points; negative is hated
 };
 
@@ -44,7 +44,8 @@ parseInitializeFactions(std::span<const std::uint8_t> payload);
 // not by faction template.
 struct ForcedReaction {
     std::uint32_t faction = 0;
-    std::uint32_t reaction = 0; // the client's reaction level: 1 hostile, 2 unfriendly, 3 neutral, 4 friendly, 5+ honoured
+    std::uint32_t reaction =
+        0; // the client's reaction level: 1 hostile, 2 unfriendly, 3 neutral, 4 friendly, 5+ honoured
     bool operator==(const ForcedReaction&) const = default;
 };
 [[nodiscard]] std::expected<std::vector<ForcedReaction>, std::string>

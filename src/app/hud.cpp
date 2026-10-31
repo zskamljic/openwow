@@ -316,8 +316,7 @@ bool Hud::canAttack(const object::Object& o, const client::Session& session) con
     // Not friendly (or better): CGUnit_C::IsFriendlyTo is UnitReaction(other) >= 4, so a neutral
     // unit is still attackable, exactly as in the client (orig: 0x00514050).
     if (m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
-                                     o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >=
-        kReactionFriendly)
+                                      o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >= kReactionFriendly)
         return false;
     // Another player (or a pet) only when it is flagged for PvP.
     if ((o.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagPlayerControlled) && !(o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kPvpFlag))
@@ -772,7 +771,7 @@ int Hud::reactionOf(const object::Object& o, const client::Session& session) con
     const auto* self = session.objects().find(session.playerGuid());
     if (!self || o.guid() == self->guid()) return kReactionFriendly;
     return m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
-                                        o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+                                         o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
 
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) const {
