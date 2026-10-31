@@ -75,7 +75,9 @@ int Factions::reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t oth
 
 void Factions::setForcedReactions(std::span<const net::ForcedReaction> reactions) {
     m_forced.clear();
-    for (const auto& r : reactions) m_forced[r.faction] = r.reaction;
+    for (const auto& r : reactions) {
+        m_forced[r.faction] = r.reaction;
+    }
 }
 
 // --- Tab ---------------------------------------------------------------------------------------

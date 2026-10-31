@@ -18,6 +18,7 @@
 using ow::test::SessionFixture;
 namespace opcode = ow::net::opcode;
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) exercise all login handlers in one Session
 TEST_CASE("session: login-time player state is kept") {
     SessionFixture f;
     auto& session = f.session();
@@ -56,14 +57,18 @@ TEST_CASE("session: login-time player state is kept") {
     f.deliver(opcode::SMSG_BINDPOINTUPDATE, std::move(bind).data());
     const auto bindPoint = session.bindPoint();
     REQUIRE(bindPoint.has_value());
-    CHECK(bindPoint->x == doctest::Approx(-8945.0f));
-    CHECK(bindPoint->map == 0);
-    CHECK(bindPoint->area == 12);
+    if (bindPoint) {
+        CHECK(bindPoint->x == doctest::Approx(-8945.0f));
+        CHECK(bindPoint->map == 0);
+        CHECK(bindPoint->area == 12);
+    }
 
     // SMSG_TUTORIAL_FLAGS: 32 bytes of bits.
     ow::core::ByteWriter tutorials;
     tutorials.put(std::uint32_t{0x00000006}).put(std::uint32_t{0x00000200});
-    for (int i = 0; i < 6; ++i) tutorials.put(std::uint32_t{0});
+    for (int i = 0; i < 6; ++i) {
+        tutorials.put(std::uint32_t{0});
+    }
     f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::move(tutorials).data());
     CHECK(session.tutorialFlags()[0] == 6);
     CHECK(session.tutorialFlags()[1] == 0x200);
@@ -85,14 +90,18 @@ TEST_CASE("session: login-time player state is kept") {
     f.deliver(opcode::SMSG_FEATURE_SYSTEM_STATUS, {0x01, 0x02});
     const auto features = session.featureSystemStatus();
     REQUIRE(features.has_value());
-    CHECK(features->complaintSystem == 1);
-    CHECK(features->voiceChat == 2);
+    if (features) {
+        CHECK(features->complaintSystem == 1);
+        CHECK(features->voiceChat == 2);
+    }
 
     // SMSG_TRIGGER_CINEMATIC: a pending id the app takes once.
     f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {0x51, 0x00, 0x00, 0x00});
     const auto cinematic = session.takeCinematic();
     REQUIRE(cinematic.has_value());
-    CHECK(*cinematic == 81);
+    if (cinematic) {
+        CHECK(*cinematic == 81);
+    }
     CHECK_FALSE(session.takeCinematic().has_value());
 }
 

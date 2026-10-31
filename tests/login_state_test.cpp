@@ -120,6 +120,7 @@ TEST_CASE("login state: SMSG_SET_PROFICIENCY is an item class and its subclass m
     CHECK(longPacket.error() == "trailing bytes after set proficiency");
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) parser cases and captured-packet assertions
 TEST_CASE("login state: SMSG_INITIALIZE_FACTIONS is 128 standings") {
     const auto factions = ow::net::parseInitializeFactions(spanOf(kInitializeFactions));
     REQUIRE(factions.has_value());
@@ -147,7 +148,9 @@ TEST_CASE("login state: SMSG_INITIALIZE_FACTIONS is 128 standings") {
     // A count that is not the client's 128 is refused (the client would run past its table).
     ow::core::ByteWriter wrongCount;
     wrongCount.put(std::uint32_t{127});
-    for (std::size_t i = 0; i < 127; ++i) wrongCount.put(std::uint8_t{0}).put(std::int32_t{0});
+    for (std::size_t i = 0; i < 127; ++i) {
+        wrongCount.put(std::uint8_t{0}).put(std::int32_t{0});
+    }
     const auto refused = ow::net::parseInitializeFactions(std::move(wrongCount).data());
     REQUIRE_FALSE(refused.has_value());
     CHECK(refused.error() == "initialize factions: 127 standings, the client's table holds 128");

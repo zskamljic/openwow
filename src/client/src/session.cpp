@@ -759,7 +759,7 @@ void Session::onTutorialFlags(const net::WorldPacket& p, std::uint32_t) {
     m_tutorialFlags = *flags;
 }
 
-void Session::onMotd(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onMotd(const net::WorldPacket& p, std::uint32_t now) {
     auto lines = net::parseMotd(p.payload);
     if (!lines) {
         parseError(p, "motd", lines.error());
@@ -769,7 +769,14 @@ void Session::onMotd(const net::WorldPacket& p, std::uint32_t t) {
     // The original shows the MOTD in its own frame (0x00551660); we also put the lines into the chat
     // log as the server's own lines, which is where the app shows them.
     for (const auto& line : m_motd) {
-        m_chatLines.push_back({0, net::ChatType::System, {}, line, t, false});
+        m_chatLines.push_back({
+            .sender = 0,
+            .type = net::ChatType::System,
+            .senderName = {},
+            .text = line,
+            .at = now,
+            .notification = false,
+        });
         log::info("session: motd: {}", line);
     }
 }
