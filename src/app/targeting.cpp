@@ -61,6 +61,23 @@ int Factions::reaction(std::uint32_t viewer, std::uint32_t other) const {
     return factionReaction(a->second, b->second);
 }
 
+// orig: 0x007251C0's player branch (and 0x0071F770 with the other unit as the viewer): a forced
+// reaction for the other's faction wins, then the template test.
+int Factions::reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t other) const {
+    const auto o = m_templates.find(other);
+    if (o != m_templates.end()) {
+        if (const auto forced = m_forced.find(o->second.faction); forced != m_forced.end()) {
+            return static_cast<int>(forced->second);
+        }
+    }
+    return reaction(playerTemplate, other);
+}
+
+void Factions::setForcedReactions(std::span<const net::ForcedReaction> reactions) {
+    m_forced.clear();
+    for (const auto& r : reactions) m_forced[r.faction] = r.reaction;
+}
+
 // --- Tab ---------------------------------------------------------------------------------------
 
 // orig: 0x004F5130. atan2 with the client's own handling of a (nearly) zero x or y: straight

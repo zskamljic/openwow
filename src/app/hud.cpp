@@ -315,7 +315,8 @@ bool Hud::canAttack(const object::Object& o, const client::Session& session) con
     if (o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kSanctuary) return false;
     // Not friendly (or better): CGUnit_C::IsFriendlyTo is UnitReaction(other) >= 4, so a neutral
     // unit is still attackable, exactly as in the client (orig: 0x00514050).
-    if (m_factions.reaction(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >=
+    if (m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
+                                     o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >=
         kReactionFriendly)
         return false;
     // Another player (or a pet) only when it is flagged for PvP.
@@ -391,7 +392,7 @@ void Hud::tab(client::Session& session, bool reverse) {
         if (const auto* o = session.objects().find(*next))
             log::debug("hud: tab -> {:#x} (template {} vs our {}, reaction {})", *next,
                        o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), selfTemplate,
-                       m_factions.reaction(selfTemplate, o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE)));
+                       m_factions.reactionFromPlayer(selfTemplate, o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE)));
         setTarget(session, *next);
     }
 }
@@ -650,6 +651,12 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
                  const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
     if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) m_attacking = 0;
+    // A forced reaction (SMSG_SET_FORCED_REACTIONS) wins over the template test from the player's
+    // side. The server sends the whole table, so hand it over when it changed (it arrives at login).
+    if (session.forcedReactions() != m_forcedReactions) {
+        m_factions.setForcedReactions(session.forcedReactions());
+        m_forcedReactions = session.forcedReactions();
+    }
     updateLife(session);
     if (m_sendChatPressed) {
         m_sendChatPressed = false;
@@ -764,7 +771,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
 int Hud::reactionOf(const object::Object& o, const client::Session& session) const {
     const auto* self = session.objects().find(session.playerGuid());
     if (!self || o.guid() == self->guid()) return kReactionFriendly;
-    return m_factions.reaction(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+    return m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
+                                        o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
 
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) const {

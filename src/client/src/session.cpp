@@ -257,6 +257,18 @@ bool Session::update() {
     return !m_disconnected;
 }
 
+void Session::addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    using namespace opcode;
+    handlers.emplace(SMSG_SET_PROFICIENCY, &Session::onSetProficiency);
+    handlers.emplace(SMSG_INITIALIZE_FACTIONS, &Session::onInitializeFactions);
+    handlers.emplace(SMSG_SET_FORCED_REACTIONS, &Session::onSetForcedReactions);
+    handlers.emplace(SMSG_BINDPOINTUPDATE, &Session::onBindPointUpdate);
+    handlers.emplace(SMSG_TUTORIAL_FLAGS, &Session::onTutorialFlags);
+    handlers.emplace(SMSG_MOTD, &Session::onMotd);
+    handlers.emplace(SMSG_FEATURE_SYSTEM_STATUS, &Session::onFeatureSystemStatus);
+    handlers.emplace(SMSG_TRIGGER_CINEMATIC, &Session::onTriggerCinematic);
+}
+
 const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
     static const auto table = [] {
         using namespace opcode;
@@ -278,6 +290,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_INSTANCE_DIFFICULTY, &Session::onInstanceDifficulty);
         t.emplace(MSG_SET_DUNGEON_DIFFICULTY, &Session::onDungeonDifficulty);
         t.emplace(SMSG_SET_PHASE_SHIFT, &Session::onPhaseShift);
+        addLoginStateHandlers(t);
         t.emplace(SMSG_PLAY_OBJECT_SOUND, &Session::onObjectSound);
         t.emplace(MSG_MOVE_TELEPORT_ACK, &Session::onTeleport);
         t.emplace(SMSG_LOGOUT_RESPONSE, &Session::onLogoutResponse);
@@ -694,6 +707,90 @@ void Session::onPhaseShift(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     m_phaseMask = *phaseMask;
+}
+
+void Session::onSetProficiency(const net::WorldPacket& p, std::uint32_t) {
+    auto proficiency = net::parseSetProficiency(p.payload);
+    if (!proficiency) {
+        parseError(p, "set proficiency", proficiency.error());
+        return;
+    }
+    m_proficiencies[proficiency->itemClass] = proficiency->subclassMask;
+    log::debug("session: proficiency in item class {} is {:#x}", proficiency->itemClass, proficiency->subclassMask);
+}
+
+void Session::onInitializeFactions(const net::WorldPacket& p, std::uint32_t) {
+    auto factions = net::parseInitializeFactions(p.payload);
+    if (!factions) {
+        parseError(p, "initialize factions", factions.error());
+        return;
+    }
+    m_factionStandings = factions->standings;
+}
+
+void Session::onSetForcedReactions(const net::WorldPacket& p, std::uint32_t) {
+    auto reactions = net::parseSetForcedReactions(p.payload);
+    if (!reactions) {
+        parseError(p, "set forced reactions", reactions.error());
+        return;
+    }
+    // The client replaces the whole table (0x005D15D0 sets its count and rewrites every pair): an
+    // empty packet removes every forced reaction.
+    m_forcedReactions = std::move(*reactions);
+}
+
+void Session::onBindPointUpdate(const net::WorldPacket& p, std::uint32_t) {
+    auto bind = net::parseBindPointUpdate(p.payload);
+    if (!bind) {
+        parseError(p, "bind point update", bind.error());
+        return;
+    }
+    m_bindPoint = *bind;
+    log::debug("session: hearthstone is at map {} area {} ({}, {}, {})", bind->map, bind->area, bind->x, bind->y,
+               bind->z);
+}
+
+void Session::onTutorialFlags(const net::WorldPacket& p, std::uint32_t) {
+    auto flags = net::parseTutorialFlags(p.payload);
+    if (!flags) {
+        parseError(p, "tutorial flags", flags.error());
+        return;
+    }
+    m_tutorialFlags = *flags;
+}
+
+void Session::onMotd(const net::WorldPacket& p, std::uint32_t t) {
+    auto lines = net::parseMotd(p.payload);
+    if (!lines) {
+        parseError(p, "motd", lines.error());
+        return;
+    }
+    m_motd = std::move(*lines);
+    // The original shows the MOTD in its own frame (0x00551660); we also put the lines into the chat
+    // log as the server's own lines, which is where the app shows them.
+    for (const auto& line : m_motd) {
+        m_chatLines.push_back({0, net::ChatType::System, {}, line, t, false});
+        log::info("session: motd: {}", line);
+    }
+}
+
+void Session::onFeatureSystemStatus(const net::WorldPacket& p, std::uint32_t) {
+    auto status = net::parseFeatureSystemStatus(p.payload);
+    if (!status) {
+        parseError(p, "feature system status", status.error());
+        return;
+    }
+    m_featureSystemStatus = *status;
+}
+
+void Session::onTriggerCinematic(const net::WorldPacket& p, std::uint32_t) {
+    auto id = net::parseTriggerCinematic(p.payload);
+    if (!id) {
+        parseError(p, "trigger cinematic", id.error());
+        return;
+    }
+    m_cinematic = *id;
+    log::info("session: the server wants cinematic {} played", *id);
 }
 
 void Session::onObjectSound(const net::WorldPacket& p, std::uint32_t) {
@@ -1428,6 +1525,12 @@ std::vector<net::ItemPushResult> Session::takeItemPushes() { return std::exchang
 std::vector<net::EnchantmentLog> Session::takeEnchantmentLogs() { return std::exchange(m_enchantments, {}); }
 
 std::vector<net::ObjectSound> Session::takeObjectSounds() { return std::exchange(m_objectSounds, {}); }
+
+std::optional<std::uint32_t> Session::takeCinematic() {
+    std::optional<std::uint32_t> id;
+    id.swap(m_cinematic);
+    return id;
+}
 
 bool Session::logout(std::chrono::milliseconds wait) {
     if (m_disconnected) return false;

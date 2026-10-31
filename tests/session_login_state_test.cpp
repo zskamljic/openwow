@@ -1,0 +1,108 @@
+/// @file session_login_state_test.cpp
+/// The login-time player state packets in Session (T-0185): each handler keeps what the packet said,
+/// the MOTD also lands in the chat log, and the cinematic is taken once.
+#include "session_fixture.hpp"
+
+#include "ow/core/bytes.hpp"
+#include "ow/net/chat.hpp"
+#include "ow/net/login_state.hpp"
+#include "ow/net/opcodes.hpp"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+using ow::test::SessionFixture;
+namespace opcode = ow::net::opcode;
+
+TEST_CASE("session: login-time player state is kept") {
+    SessionFixture f;
+    auto& session = f.session();
+
+    // SMSG_SET_PROFICIENCY, twice: the masks are kept per item class.
+    f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x02, 0x00, 0x80, 0x00, 0x00});
+    f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x04, 0x02, 0x00, 0x00, 0x00});
+    REQUIRE(session.proficiencies().size() == 2);
+    CHECK(session.proficiencies().at(2) == 0x8000);
+    CHECK(session.proficiencies().at(4) == 2);
+
+    // SMSG_INITIALIZE_FACTIONS: 128 standings, one of them with a reputation.
+    ow::core::ByteWriter factions;
+    factions.put(std::uint32_t{ow::net::kFactionCount});
+    for (std::size_t i = 0; i < ow::net::kFactionCount; ++i) {
+        factions.put(static_cast<std::uint8_t>(i == 72 ? 0x02 : 0)).put(std::int32_t{i == 72 ? 900 : 0});
+    }
+    f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(factions).data());
+    CHECK(session.factionStandings()[72].flags == 0x02);
+    CHECK(session.factionStandings()[72].standing == 900);
+    CHECK(session.factionStandings()[0].standing == 0);
+
+    // SMSG_SET_FORCED_REACTIONS: a script making faction 14 friendly; a later packet replaces it.
+    ow::core::ByteWriter forced;
+    forced.put(std::uint32_t{1}).put(std::uint32_t{14}).put(std::uint32_t{4});
+    f.deliver(opcode::SMSG_SET_FORCED_REACTIONS, std::move(forced).data());
+    REQUIRE(session.forcedReactions().size() == 1);
+    CHECK(session.forcedReactions()[0].faction == 14);
+    CHECK(session.forcedReactions()[0].reaction == 4);
+    f.deliver(opcode::SMSG_SET_FORCED_REACTIONS, {0x00, 0x00, 0x00, 0x00});
+    CHECK(session.forcedReactions().empty());
+
+    // SMSG_BINDPOINTUPDATE.
+    ow::core::ByteWriter bind;
+    bind.put(-8945.0f).put(-132.5f).put(83.5f).put(std::uint32_t{0}).put(std::uint32_t{12});
+    f.deliver(opcode::SMSG_BINDPOINTUPDATE, std::move(bind).data());
+    const auto bindPoint = session.bindPoint();
+    REQUIRE(bindPoint.has_value());
+    CHECK(bindPoint->x == doctest::Approx(-8945.0f));
+    CHECK(bindPoint->map == 0);
+    CHECK(bindPoint->area == 12);
+
+    // SMSG_TUTORIAL_FLAGS: 32 bytes of bits.
+    ow::core::ByteWriter tutorials;
+    tutorials.put(std::uint32_t{0x00000006}).put(std::uint32_t{0x00000200});
+    for (int i = 0; i < 6; ++i) tutorials.put(std::uint32_t{0});
+    f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::move(tutorials).data());
+    CHECK(session.tutorialFlags()[0] == 6);
+    CHECK(session.tutorialFlags()[1] == 0x200);
+    CHECK(session.tutorialFlags()[7] == 0);
+
+    // SMSG_MOTD: kept, and queued in the chat log as the server's own lines.
+    ow::core::ByteWriter motd;
+    motd.put(std::uint32_t{2}).cstring("Welcome.").cstring("Have fun.");
+    f.deliver(opcode::SMSG_MOTD, std::move(motd).data());
+    REQUIRE(session.motd().size() == 2);
+    CHECK(session.motd()[0] == "Welcome.");
+    const auto lines = session.takeChatLines();
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[0].type == ow::net::ChatType::System);
+    CHECK(lines[0].text == "Welcome.");
+    CHECK(lines[1].text == "Have fun.");
+
+    // SMSG_FEATURE_SYSTEM_STATUS.
+    f.deliver(opcode::SMSG_FEATURE_SYSTEM_STATUS, {0x01, 0x02});
+    const auto features = session.featureSystemStatus();
+    REQUIRE(features.has_value());
+    CHECK(features->complaintSystem == 1);
+    CHECK(features->voiceChat == 2);
+
+    // SMSG_TRIGGER_CINEMATIC: a pending id the app takes once.
+    f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {0x51, 0x00, 0x00, 0x00});
+    const auto cinematic = session.takeCinematic();
+    REQUIRE(cinematic.has_value());
+    CHECK(*cinematic == 81);
+    CHECK_FALSE(session.takeCinematic().has_value());
+}
+
+TEST_CASE("session: a malformed login-state packet is a parse error, not state") {
+    SessionFixture f;
+    auto& session = f.session();
+    f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x02, 0x00});                  // truncated
+    f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::vector<std::uint8_t>(31));  // not the client's 32
+    f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {});                          // truncated
+    CHECK(session.stats().parseErrors == 3);
+    CHECK(session.proficiencies().empty());
+    CHECK_FALSE(session.takeCinematic().has_value());
+}

@@ -20,6 +20,7 @@
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
+#include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
 #include "ow/net/mirror_timer.hpp"
 #include "ow/net/pet.hpp"
@@ -297,6 +298,24 @@ public:
     }
     [[nodiscard]] const std::optional<net::DungeonDifficulty>& dungeonDifficulty() const { return m_dungeonDifficulty; }
     [[nodiscard]] std::uint32_t phaseMask() const { return m_phaseMask; }
+    // Login-time player state (docs/protocol/login-state.md): the subclass masks per item class, the
+    // 128 faction standings (index = Faction.dbc's reputationListID), the forced reactions a script
+    // set, our hearthstone's bind point, the 256 tutorial bits, the message of the day (which also
+    // went into the chat log as the server's lines, as the client shows it) and the feature flags.
+    [[nodiscard]] const std::flat_map<std::uint8_t, std::uint32_t>& proficiencies() const { return m_proficiencies; }
+    [[nodiscard]] const std::array<net::FactionStanding, net::kFactionCount>& factionStandings() const {
+        return m_factionStandings;
+    }
+    [[nodiscard]] const std::vector<net::ForcedReaction>& forcedReactions() const { return m_forcedReactions; }
+    [[nodiscard]] const std::optional<net::BindPoint>& bindPoint() const { return m_bindPoint; }
+    [[nodiscard]] const net::TutorialFlags& tutorialFlags() const { return m_tutorialFlags; }
+    [[nodiscard]] const std::vector<std::string>& motd() const { return m_motd; }
+    [[nodiscard]] const std::optional<net::FeatureSystemStatus>& featureSystemStatus() const {
+        return m_featureSystemStatus;
+    }
+    // The cinematic the server asked us to play, cleared by the call: the client plays it at once, or
+    // keeps it (0x00C9EAAC) until the world is up.
+    std::optional<std::uint32_t> takeCinematic();
     // lint: allow(undrained-queue) expose object sounds for the app's future audio path
     [[nodiscard]] std::vector<net::ObjectSound> takeObjectSounds();
     // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
@@ -384,6 +403,7 @@ private:
     // NetClient::SetMessageHandler table). `now` is the client clock when handling started.
     using Handler = void (Session::*)(const net::WorldPacket& packet, std::uint32_t now);
     static const std::flat_map<std::uint32_t, Handler>& handlers();
+    static void addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void handle(const net::WorldPacket& packet);
     void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
@@ -401,6 +421,14 @@ private:
     void onInstanceDifficulty(const net::WorldPacket& p, std::uint32_t now);
     void onDungeonDifficulty(const net::WorldPacket& p, std::uint32_t now);
     void onPhaseShift(const net::WorldPacket& p, std::uint32_t now);
+    void onSetProficiency(const net::WorldPacket& p, std::uint32_t now);
+    void onInitializeFactions(const net::WorldPacket& p, std::uint32_t now);
+    void onSetForcedReactions(const net::WorldPacket& p, std::uint32_t now);
+    void onBindPointUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onTutorialFlags(const net::WorldPacket& p, std::uint32_t now);
+    void onMotd(const net::WorldPacket& p, std::uint32_t now);
+    void onFeatureSystemStatus(const net::WorldPacket& p, std::uint32_t now);
+    void onTriggerCinematic(const net::WorldPacket& p, std::uint32_t now);
     void onObjectSound(const net::WorldPacket& p, std::uint32_t now);
     void onTeleport(const net::WorldPacket& p, std::uint32_t now);
     void onLogoutResponse(const net::WorldPacket& p, std::uint32_t now);
@@ -517,6 +545,15 @@ private:
     std::optional<net::InstanceDifficulty> m_instanceDifficulty;
     std::optional<net::DungeonDifficulty> m_dungeonDifficulty;
     std::uint32_t m_phaseMask = 0;
+    // Login-time player state, kept as the server's last word on it.
+    std::flat_map<std::uint8_t, std::uint32_t> m_proficiencies; // item class -> subclass mask
+    std::array<net::FactionStanding, net::kFactionCount> m_factionStandings{};
+    std::vector<net::ForcedReaction> m_forcedReactions;
+    std::optional<net::BindPoint> m_bindPoint;
+    net::TutorialFlags m_tutorialFlags{};
+    std::vector<std::string> m_motd;
+    std::optional<net::FeatureSystemStatus> m_featureSystemStatus;
+    std::optional<std::uint32_t> m_cinematic;
     std::vector<net::ObjectSound> m_objectSounds;
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).

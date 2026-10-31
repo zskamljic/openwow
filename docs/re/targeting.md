@@ -64,8 +64,8 @@ field), so `+0xD4` is `UNIT_FIELD_FLAGS` (0x3B), `+0xC4` `UNIT_FIELD_FACTIONTEMP
 `CGUnit_C::UnitReaction(this, other)` `0x007251C0` returns 0..7 (Lua's `UnitReaction` adds one): self is 4;
 player-controlled pairs go through duel/group/FFA rules; everything else is
 `CGUnit_C_ReactionByTemplate(this template, other)` `0x0071F770`, which for the active player first consults
-forced reactions (`SMSG_SET_FORCED_REACTIONS`, `0x005D06A0`) and reputation standings, and otherwise the
-template test `FactionTemplate_Reaction(a, b)` `0x00715440`:
+forced reactions (`SMSG_SET_FORCED_REACTIONS`, `0x005D15D0`, looked up by `0x005D06A0`) and reputation
+standings, and otherwise the template test `FactionTemplate_Reaction(a, b)` `0x00715440`:
 
 1. `a.enemyGroup & b.factionGroup`, or `b.faction` in `a.enemies[4]` → **1** (hostile);
 2. `a.friendGroup & b.factionGroup`, `b.faction` in `a.friends[4]`, `b.friendGroup & a.factionGroup`, or
@@ -76,8 +76,13 @@ An unknown template is neutral (3). The record offsets are in `db::schema::Facti
 
 **Direction matters.** The caller is the viewer: CanAttack asks the *player's* reaction to the target. A
 kobold (template 25: group 8 "monsters", no enemies) is neutral to everyone by its own side, but hostile from a
-human player's side (template 1, enemy groups 4|8) — and red in the client. openwow always asks
-`reaction(player template, unit template)`. Reputation and forced reactions are not applied yet.
+human player's side (template 1, enemy groups 4|8) — and red in the client. openwow asks
+`reaction(player template, unit template)` for template rules. For the active player's reaction it first looks
+up the target template's Faction.dbc id and applies the server's forced reaction for that id, matching the
+client's table at `0x00C23494`. `0x005D06A0` scans that table; `0x0071F770` and the player branch of
+`0x007251C0` use it when a reaction involves the local player. This path feeds HUD nameplate colours and the
+attackability check. Reputation standings, duel/group/FFA reaction rules, and the other unit-to-unit paths
+remain unimplemented. The packet layouts and state are in [login-state.md](../protocol/login-state.md).
 
 ## Unit names
 

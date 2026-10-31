@@ -12,19 +12,6 @@ Conventions: `u8/u32/u64/f32` little-endian, `pguid` a packed guid (`net::readPa
 When a task implements a section, move it into the area's own page (combat.md, movement.md, ...) and delete it
 here.
 
-## Login-time player state (T-0185)
-
-| Opcode | Handler | Layout |
-|---|---|---|
-| `0x127` SMSG_SET_PROFICIENCY | `0x006CDEB0` | u8 item class (2 weapon, 4 armour), u32 subclass mask |
-| `0x122` SMSG_INITIALIZE_FACTIONS | `0x005D2E30` | u32 count (128), loop count: (u8 flags, u32 standing) - index = Faction.dbc reputationListID |
-| `0x2A5` SMSG_SET_FORCED_REACTIONS | `0x005D15D0` | u32 count, loop count: (u32 faction, u32 reaction) into the table at 0x00C23494; ow::app::Factions has a forced-reaction hook (CGUnit_C_ReactionByTemplate's 0x005D06A0) |
-| `0x155` SMSG_BINDPOINTUPDATE | `0x006E2E90` case 0x155 -> `0x006CEEC0` | f32 x, f32 y, f32 z, u32 map, u32 area (the hearthstone) |
-| `0x0FD` SMSG_TUTORIAL_FLAGS | `0x00530920` | 32 bytes (8 x u32 bit masks), read in one piece (GetDataInSitu 0x20) |
-| `0x33D` SMSG_MOTD | `0x00551660` | u32 line count, loop count: cstring (the client copies at most 100 bytes of each) |
-| `0x3C9` SMSG_FEATURE_SYSTEM_STATUS | `0x006E2E90` case 0x3C9 | u8 complaint system, u8 voice chat (stored to 0x00BCEFFC / 0x00BCF004) |
-| `0x0FA` SMSG_TRIGGER_CINEMATIC | `0x006E2E90` case 0xFA | u32 CinematicSequences id (played at once, or kept in 0x00C9EAAC until the world is up) |
-
 ## Query responses (T-0189)
 
 **`0x058` SMSG_ITEM_QUERY_SINGLE_RESPONSE**: done in T-0189, see docs/protocol/items.md.

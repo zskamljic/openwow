@@ -1011,6 +1011,7 @@ address	name	status	signature	reimpl	notes
 0x00530820	Script_ClearTutorials	named	void __cdecl(void* L)		Lua registration entry "ClearTutorials"; table 0x00acc868
 0x00530830	Script_ResetTutorials	named	void __cdecl(void* L)		Lua registration entry "ResetTutorials"; table 0x00acc868
 0x005308D0	Script_TriggerTutorial	named	void __cdecl(void* L)		Lua registration entry "TriggerTutorial"; table 0x00acc868
+0x00530920	NetClient_HandleTutorialFlags	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseTutorialFlags + ow::client::Session::onTutorialFlags	SMSG_TUTORIAL_FLAGS (0x0FD): copies the client's 32-byte tutorial bit array. docs/protocol/login-state.md
 0x00530EC0	Script_BNConnected	named	void __cdecl(void* L)		Lua registration entry "BNConnected"; table 0x00accae8
 0x00530F20	Script_IsBNLogin	named	void __cdecl(void* L)		Lua registration entry "IsBNLogin"; table 0x00accae8
 0x005343F0	Script_BNGetInfo	named	void __cdecl(void* L)		Lua registration entry "BNGetInfo"; table 0x00accae8
@@ -1225,6 +1226,7 @@ address	name	status	signature	reimpl	notes
 0x005504E0	Script_AccountMsg_GetIndexNextUnreadMsg	named	void __cdecl(void* L)		Lua registration entry "AccountMsg_GetIndexNextUnreadMsg"; table 0x00acd418
 0x005505B0	Script_AccountMsg_SetMsgRead	named	void __cdecl(void* L)		Lua registration entry "AccountMsg_SetMsgRead"; table 0x00acd418
 0x00550910	Script_AccountMsg_LoadHeaders	named	void __cdecl(void* L)		Lua registration entry "AccountMsg_LoadHeaders"; table 0x00acd418
+0x00551660	NetClient_HandleMotd	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseMotd + ow::client::Session::onMotd	SMSG_MOTD (0x33D): u32 line count, then zero-terminated lines read through the client's 100-byte buffer. docs/protocol/login-state.md
 0x00551720	Script_KBSetup_BeginLoading	named	void __cdecl(void* L)		Lua registration entry "KBSetup_BeginLoading"; table 0x00acd488
 0x00551760	Script_KBSetup_IsLoaded	named	void __cdecl(void* L)		Lua registration entry "KBSetup_IsLoaded"; table 0x00acd488
 0x00551790	Script_KBSetup_GetLanguageCount	named	void __cdecl(void* L)		Lua registration entry "KBSetup_GetLanguageCount"; table 0x00acd488
@@ -2079,6 +2081,7 @@ address	name	status	signature	reimpl	notes
 0x005CFDB0	Script_AcceptDuel	named	void __cdecl(void* L)		Lua registration entry "AcceptDuel"; table 0x00ad0ac4
 0x005CFDC0	Script_CancelDuel	named	void __cdecl(void* L)		Lua registration entry "CancelDuel"; table 0x00ad0ac4
 0x005CFF20	Script_GetNumFactions	named	void __cdecl(void* L)		Lua registration entry "GetNumFactions"; table 0x00ad0ae8
+0x005D06A0	CGUnit_C_GetForcedReaction	reimpl	int __cdecl(uint32 factionId)	ow::app::Factions::reactionFromPlayer	Scans the forced-reaction table at 0x00C23494 by Faction.dbc id; called by the reaction paths when the local player is involved. docs/re/targeting.md
 0x005D0740	Script_IsFactionInactive	named	void __cdecl(void* L)		Lua registration entry "IsFactionInactive"; table 0x00ad0ae8
 0x005D07B0	Script_SetSelectedFaction	named	void __cdecl(void* L)		Lua registration entry "SetSelectedFaction"; table 0x00ad0ae8
 0x005D0820	Script_GetSelectedFaction	named	void __cdecl(void* L)		Lua registration entry "GetSelectedFaction"; table 0x00ad0ae8
@@ -2087,12 +2090,14 @@ address	name	status	signature	reimpl	notes
 0x005D1240	Script_GetWatchedFactionInfo	named	void __cdecl(void* L)		Lua registration entry "GetWatchedFactionInfo"; table 0x00ad0ae8
 0x005D1390	Script_FactionToggleAtWar	named	void __cdecl(void* L)		Lua registration entry "FactionToggleAtWar"; table 0x00ad0ae8
 0x005D1420	Script_SetWatchedFactionIndex	named	void __cdecl(void* L)		Lua registration entry "SetWatchedFactionIndex"; table 0x00ad0ae8
+0x005D15D0	NetClient_HandleSetForcedReactions	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseSetForcedReactions + ow::client::Session::onSetForcedReactions	SMSG_SET_FORCED_REACTIONS (0x2A5): u32 count then count × (u32 faction id, u32 reaction); replaces the table at 0x00C23494. docs/protocol/login-state.md
 0x005D1E50	Script_SetFactionInactive	named	void __cdecl(void* L)		Lua registration entry "SetFactionInactive"; table 0x00ad0ae8
 0x005D1EE0	Script_SetFactionActive	named	void __cdecl(void* L)		Lua registration entry "SetFactionActive"; table 0x00ad0ae8
 0x005D1F70	Script_CollapseFactionHeader	named	void __cdecl(void* L)		Lua registration entry "CollapseFactionHeader"; table 0x00ad0ae8
 0x005D1FC0	Script_CollapseAllFactionHeaders	named	void __cdecl(void* L)		Lua registration entry "CollapseAllFactionHeaders"; table 0x00ad0ae8
 0x005D1FE0	Script_ExpandAllFactionHeaders	named	void __cdecl(void* L)		Lua registration entry "ExpandAllFactionHeaders"; table 0x00ad0ae8
 0x005D2000	Script_ExpandFactionHeader	named	void __cdecl(void* L)		Lua registration entry "ExpandFactionHeader"; table 0x00ad0ae8
+0x005D2E30	NetClient_HandleInitializeFactions	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseInitializeFactions + ow::client::Session::onInitializeFactions	SMSG_INITIALIZE_FACTIONS (0x122): exactly 128 × (u8 flags, i32 standing) at 0x00C22B7C. docs/protocol/login-state.md
 0x005D3160	Script_IsPetAttackActive	named	void __cdecl(void* L)		Lua registration entry "IsPetAttackActive"; table 0x00ad0c30
 0x005D3180	Script_GetPetTimeRemaining	named	void __cdecl(void* L)		Lua registration entry "GetPetTimeRemaining"; table 0x00ad0c30
 0x005D3720	Script_PetHasActionBar	named	void __cdecl(void* L)		Lua registration entry "PetHasActionBar"; table 0x00ad0c30
@@ -2701,7 +2706,9 @@ address	name	status	signature	reimpl	notes
 0x006CB5F0	Sha1_Init	understood	void __fastcall(Sha1* self, void* edx)		SHA-1 initial state: 0x67452301 0xEFCDAB89 0x98BADCFE 0x10325476 0xC3D2E1F0, bit counters at +0x14/+0x18 zeroed, 64-byte buffer at +0x1C. Struct is 0x5C bytes.
 0x006CB630	Sha1_Update	reimpl	void __thiscall(Sha1* self, const void* data, uint32_t size)	ow::net::sha1	buffers into +0x1C, running Sha1_TransformBlock for each full 64-byte block and carrying the partial.
 0x006CB6F0	Sha1_Final	reimpl	void __fastcall(void* out20, void* edx, Sha1* ctx)	ow::net::sha1	appends 0x80, pads to 56 mod 64 with DAT_00A318D8 (0x00), appends the 64-bit big-endian bit count, then writes 20 bytes big-endian. Produces the CMSG_AUTH_SESSION digest.
+0x006CDEB0	NetClient_HandleSetProficiency	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseSetProficiency + ow::client::Session::onSetProficiency	SMSG_SET_PROFICIENCY (0x127): u8 item class and u32 subclass mask, stored in the array at 0x00C9D4F0. docs/protocol/login-state.md
 0x006CEE70	Combat_ShowSwingError	reimpl	void __cdecl(int message)	ow::client::Session::onSwingError	Shows the message for a refused swing (1 = out of range, 2 = wrong facing); the four SMSG_ATTACKSWING_* opcodes that carry no payload. docs/protocol/combat.md
+0x006CEEC0	NetClient_HandleBindPointUpdate	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseBindPointUpdate + ow::client::Session::onBindPointUpdate	SMSG_BINDPOINTUPDATE (0x155): f32 x/y/z, u32 map, u32 area. docs/protocol/login-state.md
 0x006CFE70	NetClient_HandleEmote	reimpl	int __fastcall(CDataStore* msg)	ow::net::parseEmote / ow::client::Session::onEmote	SMSG_EMOTE (0x103): u32 Emotes.dbc id, full u64 unit. docs/protocol/combat.md
 0x006D11C0	NetClient_HandleQuestGiverStatus	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseQuestGiverStatus + ow::client::Session::onQuestGiverStatus	SMSG_QUESTGIVER_STATUS (0x183), a branch of NetClient_HandleQuestGiver (0x006D7F10): GetGuid64, GetUInt8 status, ObjectManager_FindByGuid, vtable +0x4C (is a quest giver: 0x007192C0 units, 0x0070F7B0 game objects), then CGObject_C_SetQuestGiverStatus (0x00744400). An unknown guid or a non-giver is dropped. docs/protocol/quests.md
 0x006D1230	NetClient_HandleQuestGiverStatusMultiple	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseQuestGiverStatusMultiple + ow::client::Session::onQuestGiverStatusMultiple	SMSG_QUESTGIVER_STATUS_MULTIPLE (0x418), a branch of NetClient_HandleQuestGiver (0x006D7F10): GetUInt32 count, loop count x (GetGuid64, GetUInt8 status), each stored like 0x183; unknown guids are dropped. docs/protocol/quests.md
@@ -2754,7 +2761,7 @@ address	name	status	signature	reimpl	notes
 0x0071B770	Unit_GetBasePower	understood	int __thiscall(void* unit, int powerType)	ow::app::powerCost	base a ManaCostPercentage is of: mana BASE_MANA, health(-2) BASE_HEALTH, rage/runic 1000, focus/energy 100, runes 1. docs/re/spell-rules.md
 0x0071E1F0	CGUnit_C_StandStateAnimation	reimpl	bool __thiscall(CGUnit_C* self, uint32 priorityMask, int* animationOut)	ow::world::standAnimation	the stand-state case of the animation chooser 0x00724500, active only while +0xA38 has 0x40 (set by 0x0073F060): switch on GetStandState (vtable +0x138) with the previous state at +0x9F8 -> AnimationData ids 96..104/114..116; table in docs/re/stand-state.md
 0x0071F060	Unit_WriteMovementForSpell	guess	void __cdecl(CGUnit_C* mover, uint opcode, CDataStore* msg, bool write)		u8 1 then the mover's movement block under opcode (0xB7 from Spell_C_SendCastSpell's trajectory form), else u8 0 (T-0260)
-0x0071F770	CGUnit_C_ReactionByTemplate	reimpl	int __cdecl(uint32 factionTemplate, CGUnit_C* other)	ow::app::Factions::reaction	unknown template -> 3; for the active player: forced reactions (0x005D06A0), reputation standing (0x00718B30/0x005D0600); else 0x00715440
+0x0071F770	CGUnit_C_ReactionByTemplate	reimpl	int __cdecl(uint32 factionTemplate, CGUnit_C* other)	ow::app::Factions::reaction + reactionFromPlayer	unknown template -> 3; when the active player is involved, checks forced reaction by the other unit's Faction.dbc id (0x005D06A0), then reputation (0x00718B30/0x005D0600); otherwise uses 0x00715440. docs/re/targeting.md
 0x00721F90	Unit_IsClickToMoving	guess	bool __fastcall(CGUnit_C* unit)		the active player with the click-to-move action 0x00CA11F4 not 0xD (none) (T-0237)
 0x00722C50	CGUnit_C_SetPower	reimpl	void __thiscall(CGUnit_C* this, int type, int value)	ow::client::Session::onPowerUpdate	clamps value to the max-power field (descriptor+0x6C+type*4 = UNIT_FIELD_MAXPOWER1+type; type -2 = health, +0x68), stores into this+0xFB4+type*4 only on change, fires an event (0x0060BF10, type+0x13) when it reaches max. docs/protocol/logs.md
 0x007236C0	NetClient_HandlePowerUpdate	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onPowerUpdate	'.\\Unit_C.cpp': SMSG_POWER_UPDATE (0x480): pguid unit, u8 type, u32 value; unknown unit ignored, else CGUnit_C_SetPower. docs/protocol/logs.md

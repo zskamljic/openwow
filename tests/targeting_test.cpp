@@ -44,8 +44,24 @@ TEST_CASE("targeting: faction template reaction (orig 0x00715440)") {
     Factions factions;
     factions.add(1, human);
     factions.add(2, orc);
+    factions.add(16, monster);
     CHECK(factions.reaction(1, 2) == kReactionHostile);
     CHECK(factions.reaction(1, 999) == kReactionNeutral); // unknown templates are neutral
+
+    // A forced reaction (SMSG_SET_FORCED_REACTIONS) wins over the template test from our side, as in
+    // the client (0x007251C0's player branch, then 0x005D06A0): the table is keyed by Faction id, so
+    // the orc's faction 2 is forced friendly and the critter's faction 31 forced hostile.
+    const std::vector<ow::net::ForcedReaction> forced{{.faction = 2, .reaction = 4}, {.faction = 31, .reaction = 1}};
+    factions.setForcedReactions(forced);
+    CHECK(factions.forcedReactionCount() == 2);
+    CHECK(factions.reactionFromPlayer(1, 2) == kReactionFriendly);  // forced, not the template's 1
+    CHECK(factions.reactionFromPlayer(1, 16) == kReactionHostile);  // no entry for faction 14
+    CHECK(factions.reactionFromPlayer(1, 1) == kReactionFriendly);  // our own faction: the template test
+    CHECK(factions.reaction(1, 2) == kReactionHostile);             // the general test ignores it
+    // The whole table is replaced by the next packet; an empty one clears it.
+    factions.setForcedReactions({});
+    CHECK(factions.forcedReactionCount() == 0);
+    CHECK(factions.reactionFromPlayer(1, 2) == kReactionHostile);
 }
 
 TEST_CASE("targeting: FactionTemplate.dbc reactions" * doctest::skip(!ow::test::clientDir())) {

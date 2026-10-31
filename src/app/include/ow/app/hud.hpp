@@ -15,8 +15,9 @@
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/targeting.hpp"
 #include "ow/gx/renderer.hpp"
-#include "ow/net/chat.hpp"  // net::ChatType
-#include "ow/net/death.hpp" // net::ResurrectRequest
+#include "ow/net/chat.hpp"        // net::ChatType
+#include "ow/net/death.hpp"       // net::ResurrectRequest
+#include "ow/net/login_state.hpp" // net::ForcedReaction
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/text_field.hpp"
 #include "ow/world/camera.hpp"
@@ -184,6 +185,7 @@ private:
     bool m_targetNearest = false;                        // pressSlot: something to cast at
     ui::Font m_body;
     Factions m_factions;
+    std::vector<net::ForcedReaction> m_forcedReactions; // what m_factions was last given
     TabTargeting m_tab;
 
     std::uint64_t m_target = 0, m_mouseOver = 0;

@@ -33,6 +33,7 @@ add_executable(ow_tests
     session_chat_test.cpp
     session_test.cpp
     session_world_state_test.cpp
+    session_login_state_test.cpp
     stand_state_test.cpp
     stand_state_rules_test.cpp
     spell_rules_test.cpp
@@ -43,6 +44,7 @@ add_executable(ow_tests
     death_test.cpp
     mirror_timer_test.cpp
     logs_test.cpp
+    login_state_test.cpp
     detail_test.cpp
     draw2d_test.cpp
     equipment_test.cpp

@@ -5,6 +5,7 @@
 // unit and drawing its name. The rules and constants are the client's (docs/re/targeting.md);
 // what is approximated is said where it is.
 
+#include "ow/net/login_state.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/world.hpp"
 
@@ -13,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <flat_map>
 #include <functional>
 #include <optional>
 #include <span>
@@ -50,12 +52,24 @@ public:
     // The client asks from the viewer's side: CanAttack (0x00729740) is the player's reaction to
     // the target, so a monster template that names no enemies is still hostile to a player whose
     // template counts monsters among its enemy groups. An unknown template is neutral, as in the
-    // client (orig: 0x0071F770). Reputation (at war, the player's standings, forced reactions) and
-    // the PvP rules of CGUnit_C's reaction (0x007251C0) are not applied.
+    // client (orig: 0x0071F770). Reputation (at war, the player's standings) and the PvP rules of
+    // CGUnit_C's reaction (0x007251C0) are not applied; forced reactions are, through
+    // reactionFromPlayer.
     [[nodiscard]] int reaction(std::uint32_t viewer, std::uint32_t other) const;
+    // How we, a player with template `playerTemplate`, react to a unit with `other`. The client's own
+    // path (0x007251C0, its player branch; also 0x0071F770 when the other unit asks about us) takes a
+    // forced reaction for `other`'s **Faction id** first - the table SMSG_SET_FORCED_REACTIONS fills,
+    // scanned by 0x005D06A0 - and only then falls back to the template test. That is the reaction the
+    // nameplates and CanAttack want.
+    [[nodiscard]] int reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t other) const;
+    // The forced reactions, by Faction id (SMSG_SET_FORCED_REACTIONS): the server sends the whole
+    // table, so this replaces it. An empty list clears it.
+    void setForcedReactions(std::span<const net::ForcedReaction> reactions);
+    [[nodiscard]] std::size_t forcedReactionCount() const { return m_forced.size(); }
 
 private:
     std::unordered_map<std::uint32_t, FactionTemplateInfo> m_templates;
+    std::flat_map<std::uint32_t, std::uint32_t> m_forced; // Faction id -> reaction level
 };
 
 // --- Tab ---------------------------------------------------------------------------------------
