@@ -54,15 +54,6 @@ SMSG_QUESTGIVER_STATUS_MULTIPLE, handlers `0x006D7F10` -> `0x006D11C0` / `0x006D
 (`0x185` gossip list, `0x188` details, `0x18B` request items, `0x18D` offer reward, `0x18F` invalid,
 `0x191` complete, `0x192` failed) are the same dispatcher and still open.
 
-## Death extras (T-0192)
-
-| Opcode | Handler | Layout |
-|---|---|---|
-| `0x378` SMSG_DEATH_RELEASE_LOC | `0x006E2E90` case 0x378 | u32 map, f32 x, f32 y, f32 z (the graveyard the ghost goes to; the client stores -1 when not on a map) |
-| `0x269` SMSG_CORPSE_RECLAIM_DELAY | `0x00526530` case 0x269 | u32 delay (ms) before the corpse can be reclaimed |
-| `0x216` MSG_CORPSE_QUERY | `0x00526530` case 0x216 | u8 found; **if found**: u32 map, f32 x, f32 y, f32 z, u32 corpse map, u32 unused. Also sent by the client (no payload) to ask where the corpse is |
-| `0x494` SMSG_PRE_RESURRECT | `0x00716D80` | pguid player (about to be resurrected: the client hides the ghost) |
-
 ## Seen, not laid out yet
 
 Login bookkeeping the prototype does not need, or packets whose layout depends on more RE: SMSG_TALENTS_INFO

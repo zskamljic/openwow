@@ -331,6 +331,10 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_ENVIRONMENTAL_DAMAGE_LOG, &Session::onEnvironmentalDamage);
         t.emplace(SMSG_SPELLENERGIZELOG, &Session::onEnergizeLog);
         t.emplace(SMSG_RESURRECT_REQUEST, &Session::onResurrectRequest);
+        t.emplace(SMSG_DEATH_RELEASE_LOC, &Session::onDeathReleaseLocation);
+        t.emplace(SMSG_CORPSE_RECLAIM_DELAY, &Session::onCorpseReclaimDelay);
+        t.emplace(MSG_CORPSE_QUERY, &Session::onCorpseQuery);
+        t.emplace(SMSG_PRE_RESURRECT, &Session::onPreResurrect);
         t.emplace(SMSG_START_MIRROR_TIMER, &Session::onStartMirrorTimer);
         t.emplace(SMSG_PAUSE_MIRROR_TIMER, &Session::onPauseMirrorTimer);
         t.emplace(SMSG_STOP_MIRROR_TIMER, &Session::onStopMirrorTimer);
@@ -1321,6 +1325,44 @@ void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
     log::debug("session: {} ({:#x}) wants to resurrect us{}",
                request->resurrectorName.empty() ? "someone" : request->resurrectorName, request->resurrector,
                request->resurrectionSickness ? " (sickness)" : "");
+}
+
+void Session::queryCorpse() { send(opcode::MSG_CORPSE_QUERY, net::buildCorpseQuery()); }
+
+void Session::onDeathReleaseLocation(const net::WorldPacket& p, std::uint32_t) {
+    auto location = net::parseDeathReleaseLocation(p.payload);
+    if (!location) {
+        parseError(p, "death release location", location.error());
+        return;
+    }
+    m_deathReleaseLocation = *location;
+}
+
+void Session::onCorpseReclaimDelay(const net::WorldPacket& p, std::uint32_t now) {
+    auto delay = net::parseCorpseReclaimDelay(p.payload);
+    if (!delay) {
+        parseError(p, "corpse reclaim delay", delay.error());
+        return;
+    }
+    m_corpseReclaimDelay = std::pair{*delay, now};
+}
+
+void Session::onCorpseQuery(const net::WorldPacket& p, std::uint32_t) {
+    auto corpse = net::parseCorpseQueryResponse(p.payload);
+    if (!corpse) {
+        parseError(p, "corpse query", corpse.error());
+        return;
+    }
+    m_corpseQuery = *corpse;
+}
+
+void Session::onPreResurrect(const net::WorldPacket& p, std::uint32_t) {
+    auto guid = net::parsePreResurrect(p.payload);
+    if (!guid) {
+        parseError(p, "pre-resurrect", guid.error());
+        return;
+    }
+    m_preResurrectGuid = *guid;
 }
 
 // orig: NetClient_HandleMirrorTimer @ 0x00519A50. The client keeps only types 0..2 and ignores the

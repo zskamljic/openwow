@@ -36,9 +36,22 @@ The sequence the server runs (AzerothCore, `MiscHandler.cpp:57`):
 | `0x15A` `CMSG_REPOP_REQUEST` | C>S | one byte, the client's "confirm" flag |
 | `0x15B` `SMSG_RESURRECT_REQUEST` | S>C | **u64** healer guid, u32 name length, the name (terminator included), u8 resurrection sickness, optionally u32 delay |
 | `0x15C` `CMSG_RESURRECT_RESPONSE` | C>S | **u64** healer guid, u8 status (1 accept, 0 decline) |
-| `0x378` `SMSG_DEATH_RELEASE_LOC` | S>C | not read (the client's handler ignores the packet) |
+| `0x378` `SMSG_DEATH_RELEASE_LOC` | S>C | u32 map, f32 x/y/z (graveyard location; the client stores -1 when not on a map) |
+| `0x269` `SMSG_CORPSE_RECLAIM_DELAY` | S>C | u32 delay in ms before reclaiming the corpse |
+| `0x216` `MSG_CORPSE_QUERY` | both | client request has no payload; server reply is u8 found, then if found u32 map, f32 x/y/z, u32 corpse map and u32 unused |
 | `0x426` `CMSG_ALTER_APPEARANCE` | C>S | reclaim the corpse - **not sent yet**, see below |
-| `0x494` `SMSG_PRE_RESURRECT` | S>C | not read |
+| `0x494` `SMSG_PRE_RESURRECT` | S>C | packed player guid; the client hides the ghost while resurrection starts |
+
+### Death extras
+
+`SMSG_DEATH_RELEASE_LOC` is dispatched by the opcode switch at `0x006E2E90` (case `0x378`), which reads
+map then three floats. `Session::deathReleaseLocation()` retains that graveyard location.
+`SMSG_CORPSE_RECLAIM_DELAY` (`0x00526530`, case `0x269`) is a u32 duration;
+`Session::corpseReclaimDelay()` returns the duration and client clock when it arrived, so callers can
+calculate the remaining wait. `MSG_CORPSE_QUERY` (case `0x216`) is sent empty by `Session::queryCorpse()`;
+the response stores the found flag and, when present, map, position, corpse map and unused word in
+`Session::corpseQuery()`. `SMSG_PRE_RESURRECT` (`0x00716D80`) reads a packed guid and stores it in
+`Session::preResurrectGuid()`.
 
 ### `CMSG_REPOP_REQUEST`
 

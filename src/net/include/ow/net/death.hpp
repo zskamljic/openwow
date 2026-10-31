@@ -33,6 +33,26 @@ struct ResurrectRequest {
 };
 [[nodiscard]] std::expected<ResurrectRequest, std::string> parseResurrectRequest(std::span<const std::uint8_t> payload);
 
+struct DeathReleaseLocation {
+    std::uint32_t map = 0;
+    float x = 0, y = 0, z = 0;
+};
+[[nodiscard]] std::expected<DeathReleaseLocation, std::string>
+parseDeathReleaseLocation(std::span<const std::uint8_t> payload);
+
+[[nodiscard]] std::expected<std::uint32_t, std::string> parseCorpseReclaimDelay(std::span<const std::uint8_t> payload);
+
+struct CorpseQueryResponse {
+    bool found = false;
+    std::uint32_t map = 0;
+    float x = 0, y = 0, z = 0;
+    std::uint32_t corpseMap = 0, unused = 0;
+};
+[[nodiscard]] std::expected<CorpseQueryResponse, std::string>
+parseCorpseQueryResponse(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<std::uint64_t, std::string> parsePreResurrect(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::vector<std::uint8_t> buildCorpseQuery();
+
 // CMSG_RESURRECT_RESPONSE: the healer's guid as a **full u64** and one status byte (1 accept,
 // 0 decline). Orig: FUN_006D1D30 - PutUInt32(0x15C), PutUInt64(guid), PutUInt8(status), from the
 // guid it kept in DAT_00C9EAB8/DAT_00C9EABC when the request arrived. AzerothCore reads the same

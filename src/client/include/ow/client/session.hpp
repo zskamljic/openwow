@@ -262,6 +262,15 @@ public:
     void answerResurrect(std::uint64_t resurrector, bool accept);
     // Our own corpse, once the server has created it (CORPSE_FIELD_OWNER == our guid), 0 before.
     std::uint64_t corpseGuid() const { return m_corpseGuid; }
+    [[nodiscard]] const std::optional<net::DeathReleaseLocation>& deathReleaseLocation() const {
+        return m_deathReleaseLocation;
+    }
+    [[nodiscard]] const std::optional<std::pair<std::uint32_t, std::uint32_t>>& corpseReclaimDelay() const {
+        return m_corpseReclaimDelay;
+    }
+    [[nodiscard]] const std::optional<net::CorpseQueryResponse>& corpseQuery() const { return m_corpseQuery; }
+    [[nodiscard]] const std::optional<std::uint64_t>& preResurrectGuid() const { return m_preResurrectGuid; }
+    void queryCorpse();
     // What the server last told us we are attacking (0 when not).
     std::uint64_t attackTarget() const { return attackTargetOf(playerGuid()); }
     bool attacking() const { return attackTarget() != 0; }
@@ -433,6 +442,10 @@ private:
     void onSpellDamage(const net::WorldPacket& p, std::uint32_t now);
     void onPeriodicLog(const net::WorldPacket& p, std::uint32_t now);
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);
+    void onDeathReleaseLocation(const net::WorldPacket& p, std::uint32_t now);
+    void onCorpseReclaimDelay(const net::WorldPacket& p, std::uint32_t now);
+    void onCorpseQuery(const net::WorldPacket& p, std::uint32_t now);
+    void onPreResurrect(const net::WorldPacket& p, std::uint32_t now);
     void onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPetSpells(const net::WorldPacket& p, std::uint32_t now);
@@ -517,6 +530,10 @@ private:
     bool m_wasDead = false, m_wasGhost = false, m_loggedLife = false;
     std::vector<LifeEvent> m_lifeEvents;
     std::optional<net::ResurrectRequest> m_resurrectRequest;
+    std::optional<net::DeathReleaseLocation> m_deathReleaseLocation;
+    std::optional<std::pair<std::uint32_t, std::uint32_t>> m_corpseReclaimDelay; // delay ms, received at client clock
+    std::optional<net::CorpseQueryResponse> m_corpseQuery;
+    std::optional<std::uint64_t> m_preResurrectGuid;
     std::uint64_t m_corpseGuid = 0;
     MirrorTimers m_mirrorTimers;
     std::optional<net::PetSpells> m_pet;

@@ -618,6 +618,57 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
     CHECK(s.corpseGuid() == 0xF120000000000011ull); // the new corpse, not the old one
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) packet setup and assertions
+TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state") {
+    SessionFixture f;
+    auto& s = f.session();
+
+    ow::core::ByteWriter location;
+    location.put(std::uint32_t{530}).put(1.0f).put(2.0f).put(3.0f);
+    f.deliver(opcode::SMSG_DEATH_RELEASE_LOC, std::move(location).data());
+    const auto releaseLocation = s.deathReleaseLocation();
+    REQUIRE(releaseLocation.has_value());
+    if (releaseLocation) {
+        CHECK(releaseLocation->map == 530);
+        CHECK(releaseLocation->z == doctest::Approx(3.0f));
+    }
+
+    ow::core::ByteWriter delay;
+    delay.put(std::uint32_t{5000});
+    f.deliver(opcode::SMSG_CORPSE_RECLAIM_DELAY, std::move(delay).data());
+    const auto reclaimDelay = s.corpseReclaimDelay();
+    REQUIRE(reclaimDelay.has_value());
+    if (reclaimDelay) {
+        CHECK(reclaimDelay->first == 5000);
+        CHECK(reclaimDelay->second == s.now());
+    }
+
+    ow::core::ByteWriter query;
+    query.put(std::uint8_t{1}).put(std::uint32_t{0}).put(4.0f).put(5.0f).put(6.0f);
+    query.put(std::uint32_t{0}).put(std::uint32_t{0});
+    f.deliver(opcode::MSG_CORPSE_QUERY, std::move(query).data());
+    const auto corpseQuery = s.corpseQuery();
+    REQUIRE(corpseQuery.has_value());
+    if (corpseQuery) {
+        CHECK(corpseQuery->found);
+        CHECK(corpseQuery->x == doctest::Approx(4.0f));
+    }
+
+    ow::core::ByteWriter preResurrect;
+    ow::net::writePackedGuid(preResurrect, SessionFixture::kSelf);
+    f.deliver(opcode::SMSG_PRE_RESURRECT, std::move(preResurrect).data());
+    const auto preResurrectGuid = s.preResurrectGuid();
+    REQUIRE(preResurrectGuid.has_value());
+    if (preResurrectGuid) {
+        CHECK(*preResurrectGuid == SessionFixture::kSelf);
+    }
+
+    s.queryCorpse();
+    const auto sent = f.sent(opcode::MSG_CORPSE_QUERY);
+    REQUIRE(sent.size() == 1);
+    CHECK(sent[0].empty());
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: mirror timers start, pause, resume, stop; types beyond 3 are ignored") {
     SessionFixture f;
