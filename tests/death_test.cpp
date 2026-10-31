@@ -97,21 +97,24 @@ TEST_CASE("net: CMSG_RESURRECT_RESPONSE is the healer's full guid and a status b
 TEST_CASE("net: death extras parse locations, delays, corpse queries and packed resurrection guids") {
     // Captured from build 12340 in captures/2026-10-11-185601.owpk: reclaim delay at 390.349 s,
     // release location and pre-resurrect at 797.742 s, corpse query at 798.744 s.
-    const std::vector<std::uint8_t> capturedReleaseLocation = {0x00, 0x00, 0x00, 0x00, 0xF6, 0x72, 0x15, 0xC6,
-                                                               0x73, 0x78, 0x17, 0xC4, 0x7B, 0xC3, 0x69, 0x42};
+    const std::vector<std::uint8_t> capturedReleaseLocation = {
+        0x00, 0x00, 0x00, 0x00, 0xF6, 0x72, 0x15, 0xC6, 0x73, 0x78, 0x17, 0xC4, 0x7B, 0xC3, 0x69, 0x42,
+    };
     const auto capturedLocation = parseDeathReleaseLocation(capturedReleaseLocation);
     REQUIRE(capturedLocation);
     CHECK(capturedLocation->map == 0);
-    const std::vector<std::uint8_t> capturedNoMapLocation = {0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0,
-                                                             0,    0,    0,    0,    0, 0, 0, 0};
+    const std::vector<std::uint8_t> capturedNoMapLocation = {
+        0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    };
     const auto noMapLocation = parseDeathReleaseLocation(capturedNoMapLocation);
     REQUIRE(noMapLocation);
     CHECK(noMapLocation->map == 0xFFFFFFFF);
     const std::vector<std::uint8_t> capturedDelay = {0x30, 0x75, 0x00, 0x00};
     CHECK(parseCorpseReclaimDelay(capturedDelay).value() == 30000);
-    const std::vector<std::uint8_t> capturedCorpseQuery = {0x01, 0x00, 0x00, 0x00, 0x00, 0xF6, 0x72, 0x15, 0xC6,
-                                                           0x73, 0x78, 0x17, 0xC4, 0x7B, 0xC3, 0x69, 0x42, 0x00,
-                                                           0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    const std::vector<std::uint8_t> capturedCorpseQuery = {
+        0x01, 0x00, 0x00, 0x00, 0x00, 0xF6, 0x72, 0x15, 0xC6, 0x73, 0x78, 0x17,
+        0xC4, 0x7B, 0xC3, 0x69, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
     REQUIRE(parseCorpseQueryResponse(capturedCorpseQuery));
     const std::vector<std::uint8_t> capturedPreResurrect = {0x03, 0xEA, 0x03};
     CHECK(parsePreResurrect(capturedPreResurrect).value() == 0x3EA);
