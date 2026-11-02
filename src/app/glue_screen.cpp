@@ -10,8 +10,8 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <thread>
 #include <utility>
@@ -78,11 +78,9 @@ std::optional<ui::MouseButton> mouseButton(std::uint8_t button) {
 
 } // namespace
 
-std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(SDL_Window* window, const gx::Device& device,
-                                                                           vk::Format colorFormat,
-                                                                           const vfs::FileSystem& fs,
-                                                                           const db::Database& db,
-                                                                           client::LoginOptions server) {
+std::expected<std::unique_ptr<GlueScreen>, std::string>
+GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
+                   const db::Database& db, client::LoginOptions server) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);

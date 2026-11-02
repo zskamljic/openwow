@@ -49,9 +49,10 @@ GlueModelScene::GlueModelScene(const vfs::FileSystem& fs, std::unique_ptr<world:
 // The World waits for the GPU before it frees its resources.
 GlueModelScene::~GlueModelScene() = default;
 
-std::expected<std::unique_ptr<GlueModelScene>, std::string>
-GlueModelScene::create(const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-                       const db::Database& db) {
+std::expected<std::unique_ptr<GlueModelScene>, std::string> GlueModelScene::create(const gx::Device& device,
+                                                                                   vk::Format colorFormat,
+                                                                                   const vfs::FileSystem& fs,
+                                                                                   const db::Database& db) {
     auto world = world::World::create(device, fs, db, colorFormat, gx::Renderer::kDepthFormat);
     if (!world) {
         return std::unexpected(world.error());
@@ -127,13 +128,14 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
     if (model.camera < 0 || static_cast<std::size_t>(model.camera) >= m_m2->cameras.size()) {
         return;
     }
-    const world::Camera camera = world::m2CameraView(m_m2->cameras[static_cast<std::size_t>(model.camera)], t, m_m2->globalLoops, aspect);
+    const world::Camera camera =
+        world::m2CameraView(m_m2->cameras[static_cast<std::size_t>(model.camera)], t, m_m2->globalLoops, aspect);
     m_world->setSceneLight(sceneLight(*m_m2, t, model));
 
     const auto& cmd = frame.cmd;
     cmd.setViewport(0, vk::Viewport{static_cast<float>(area.offset.x), static_cast<float>(area.offset.y),
-                                    static_cast<float>(area.extent.width), static_cast<float>(area.extent.height),
-                                    0.0f, 1.0f});
+                                    static_cast<float>(area.extent.width), static_cast<float>(area.extent.height), 0.0f,
+                                    1.0f});
     cmd.setScissor(0, area);
     cmd.clearAttachments(vk::ClearAttachment{.aspectMask = vk::ImageAspectFlagBits::eDepth,
                                              .clearValue = vk::ClearValue{.depthStencil = {1.0f, 0}}},

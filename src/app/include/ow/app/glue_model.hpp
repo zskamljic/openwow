@@ -56,14 +56,14 @@ private:
 
     const vfs::FileSystem* m_fs; // never null
     std::unique_ptr<world::World> m_world;
-    const ui::Frame* m_frame = nullptr;  // the frame shown, as of the last update
-    std::string m_file;                  // the model loaded (or that failed), as the frame named it
+    const ui::Frame* m_frame = nullptr;   // the frame shown, as of the last update
+    std::string m_file;                   // the model loaded (or that failed), as the frame named it
     std::optional<formats::M2Model> m_m2; // its cameras' tracks
     std::uint32_t m_unit = 0;
-    int m_sequence = -1;      // the animation id playing
-    std::size_t m_data = 0;   // its data sequence
-    double m_timeMs = 0.0;    // into it
-    double m_globalMs = 0.0;  // the global sequences' clock
+    int m_sequence = -1;     // the animation id playing
+    std::size_t m_data = 0;  // its data sequence
+    double m_timeMs = 0.0;   // into it
+    double m_globalMs = 0.0; // the global sequences' clock
 };
 
 } // namespace ow::app

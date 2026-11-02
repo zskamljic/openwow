@@ -366,8 +366,8 @@ void FrameXmlLoader::finishEditBox(Frame& frame) {
 void FrameXmlLoader::loadModel(Frame& frame, const XmlNode& node, LoadLog& log) {
     auto& model = frame.model;
     if (const auto* file = nonEmpty(node.attribute("file")); file != nullptr && !m_script.setModel(frame, *file)) {
-        log.warning(std::format("Frame {}: Bad model file: {}", frame.name().empty() ? "<unnamed>" : frame.name(),
-                                *file));
+        log.warning(
+            std::format("Frame {}: Bad model file: {}", frame.name().empty() ? "<unnamed>" : frame.name(), *file));
     }
     if (const auto* scale = nonEmpty(node.attribute("scale"))) {
         if (const float value = std::strtof(scale->c_str(), nullptr); value > 0.0f) {
@@ -377,7 +377,8 @@ void FrameXmlLoader::loadModel(Frame& frame, const XmlNode& node, LoadLog& log) 
                                     frame.name().empty() ? "<unnamed>" : frame.name(), *scale));
         }
     }
-    if (nonEmpty(node.attribute("fogNear")) != nullptr) model.fogNear = std::max(attributeNumber(node, "fogNear"), 0.0f);
+    if (nonEmpty(node.attribute("fogNear")) != nullptr)
+        model.fogNear = std::max(attributeNumber(node, "fogNear"), 0.0f);
     if (nonEmpty(node.attribute("fogFar")) != nullptr) model.fogFar = std::max(attributeNumber(node, "fogFar"), 0.0f);
     if (nonEmpty(node.attribute("glow")) != nullptr) model.glow = attributeNumber(node, "glow");
     if (const XmlNode* fog = node.child("FogColor")) {

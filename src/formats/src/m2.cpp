@@ -59,7 +59,8 @@ public:
     // `spline`: the keys are M2SplineKey (value, in-tangent, out-tangent) whatever the interpolation, as
     // the cameras' are; other tracks have tangents only when they interpolate with them.
     template <typename T, typename Decode>
-    void operator()(std::size_t header, M2Track<T>& track, std::size_t elementSize, Decode decode, bool spline = false) {
+    void operator()(std::size_t header, M2Track<T>& track, std::size_t elementSize, Decode decode,
+                    bool spline = false) {
         if (initial()) {
             track.interpolation = core::readAt<std::uint16_t>(m_m2, header);
             track.globalSequence = core::readAt<std::int16_t>(m_m2, header + 2);

@@ -1596,9 +1596,8 @@ int setCamera(lua_State* L) {
     auto& model = frameSelf(L).model;
     const auto index = static_cast<long long>(std::round(modelNumber(L, "SetCamera(index)")));
     const bool known = !model.file.empty();
-    model.camera = index >= 0 && (!known || static_cast<std::size_t>(index) < model.cameraCount)
-                       ? static_cast<int>(index)
-                       : -1;
+    model.camera =
+        index >= 0 && (!known || static_cast<std::size_t>(index) < model.cameraCount) ? static_cast<int>(index) : -1;
     return 0;
 }
 // SetSequence(sequence) (orig: 0x009607E0): an animation id up to 506.
@@ -1656,16 +1655,26 @@ int setGlow(lua_State* L) {
 }
 
 constexpr luaL_Reg kModelMethods[] = {
-    {.name = "SetModel", .func = setModel},          {.name = "GetModel", .func = getModel},
-    {.name = "ClearModel", .func = clearModel},      {.name = "SetCamera", .func = setCamera},
-    {.name = "SetSequence", .func = setSequence},    {.name = "SetSequenceTime", .func = accept},
-    {.name = "SetPosition", .func = accept},         {.name = "SetFacing", .func = accept},
-    {.name = "GetFacing", .func = returnZero},       {.name = "SetLight", .func = accept},
-    {.name = "SetFogColor", .func = setFogColor},    {.name = "GetFogColor", .func = getFogColor},
-    {.name = "SetFogNear", .func = setFogNear},      {.name = "GetFogNear", .func = getFogNear},
-    {.name = "SetFogFar", .func = setFogFar},        {.name = "GetFogFar", .func = getFogFar},
-    {.name = "ClearFog", .func = clearFog},          {.name = "SetModelScale", .func = setModelScale},
-    {.name = "GetModelScale", .func = getModelScale}, {.name = "AdvanceTime", .func = accept},
+    {.name = "SetModel", .func = setModel},
+    {.name = "GetModel", .func = getModel},
+    {.name = "ClearModel", .func = clearModel},
+    {.name = "SetCamera", .func = setCamera},
+    {.name = "SetSequence", .func = setSequence},
+    {.name = "SetSequenceTime", .func = accept},
+    {.name = "SetPosition", .func = accept},
+    {.name = "SetFacing", .func = accept},
+    {.name = "GetFacing", .func = returnZero},
+    {.name = "SetLight", .func = accept},
+    {.name = "SetFogColor", .func = setFogColor},
+    {.name = "GetFogColor", .func = getFogColor},
+    {.name = "SetFogNear", .func = setFogNear},
+    {.name = "GetFogNear", .func = getFogNear},
+    {.name = "SetFogFar", .func = setFogFar},
+    {.name = "GetFogFar", .func = getFogFar},
+    {.name = "ClearFog", .func = clearFog},
+    {.name = "SetModelScale", .func = setModelScale},
+    {.name = "GetModelScale", .func = getModelScale},
+    {.name = "AdvanceTime", .func = accept},
     {.name = "SetGlow", .func = setGlow},
 };
 constexpr luaL_Reg kMessageFrameMethods[] = {
