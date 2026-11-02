@@ -554,6 +554,7 @@ def report(findings: list[Finding]) -> int:
 
 
 # `std::vector<T> takeX();` in a module's public header: a queue another module is meant to drain each frame.
+TASK_ID = re.compile(r"\bT-\d{4}\b")
 TAKE_DECL = re.compile(r"^\s*(?:\[\[nodiscard\]\]\s*)?std::vector<.*>\s+(take\w+)\s*\(\s*\)\s*;")
 
 
@@ -571,8 +572,14 @@ def undrained_queue_findings(files: list[Path]) -> list[Finding]:
             m = TAKE_DECL.match(line)
             if not m:
                 continue
-            allow = ALLOW.search(line) or (no > 1 and ALLOW.search(lines[no - 2]))
+            allow_line = line if ALLOW.search(line) else (lines[no - 2] if no > 1 else "")
+            allow = ALLOW.search(allow_line)
             if allow and "undrained-queue" in allow.group(1):
+                # T-0187 waved three queues through "for a later consumer" (T-0300): an exemption names the
+                # task that adds the consumer, so the growth has an owner.
+                if not TASK_ID.search(allow_line):
+                    out.append(Finding("undrained-queue", rel, no, "allow(undrained-queue) must name the task "
+                                       "that drains it (T-NNNN): " + line.strip()))
                 continue
             call = re.compile(rf"(\.|->)\s*{m.group(1)}\s*\(")
             if not any(o.startswith("src/") and not o.startswith(module) and call.search(t) for o, t in texts.items()):

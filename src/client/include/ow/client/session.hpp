@@ -322,7 +322,7 @@ public:
     // The cinematic the server asked us to play, cleared by the call: the client plays it at once, or
     // keeps it (0x00C9EAAC) until the world is up.
     std::optional<std::uint32_t> takeCinematic();
-    // lint: allow(undrained-queue) expose object sounds for the app's future audio path
+    // lint: allow(undrained-queue) T-0301 drains it (or stops collecting) until there is sound
     [[nodiscard]] std::vector<net::ObjectSound> takeObjectSounds();
     // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
     // `targets` (CMSG_CAST_SPELL); it answers with SMSG_SPELL_START/GO, or SMSG_CAST_FAILED, which
@@ -379,9 +379,9 @@ public:
         std::flat_map<std::uint64_t, std::uint32_t> victims;
     };
     [[nodiscard]] const std::flat_map<std::uint64_t, ThreatList>& threatLists() const { return m_threatLists; }
-    // lint: allow(undrained-queue) queued for a later presenter consumer
+    // lint: allow(undrained-queue) T-0301 drains it (chat lines, unit animation)
     [[nodiscard]] std::vector<net::AiReaction> takeAiReactions();
-    // lint: allow(undrained-queue) queued for a later presenter consumer
+    // lint: allow(undrained-queue) T-0301 drains it (chat lines, unit animation)
     [[nodiscard]] std::vector<net::Emote> takeEmotes();
 
     object::ObjectManager& objects() { return m_objects; }
