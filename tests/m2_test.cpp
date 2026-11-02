@@ -277,6 +277,49 @@ TEST_CASE("m2: the ribbon of the rocket missile" * doctest::skip(!ow::test::clie
     CHECK(r.alpha.sequences[0].values[0] == doctest::Approx(0.5f).epsilon(0.001)); // fixed16 0x4000
 }
 
+// The login screen's background: its camera and light, decoded by hand from the file's bytes (python
+// struct over the 0x110 and 0x108 records). The camera's keys are spline triples although it interpolates
+// linearly; read with the value-only stride, every second key would be a tangent.
+TEST_CASE("m2: the login background's camera and light" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto bytes = fs.read("Interface\\Glues\\Models\\UI_MainMenu_Northrend\\UI_MainMenu_Northrend.m2");
+    REQUIRE(bytes.has_value());
+    const auto m = parseM2(*bytes);
+    REQUIRE(m.has_value());
+    REQUIRE(m->cameras.size() == 1);
+    const auto& c = m->cameras[0];
+    CHECK(c.type == -1);
+    CHECK(c.fov == doctest::Approx(2.0943952f)); // 120 degrees, diagonal
+    CHECK(c.farClip == doctest::Approx(2777.7778f));
+    CHECK(c.nearClip == doctest::Approx(0.2222222f));
+    CHECK(c.positionBase[0] == doctest::Approx(11.117126f));
+    CHECK(c.targetBase[0] == doctest::Approx(-10.284618f));
+    CHECK(c.targetBase[2] == doctest::Approx(2.441488f));
+    CHECK(c.position.interpolation == 1);
+    REQUIRE(c.position.sequences.size() == 1);
+    const auto& keys = c.position.sequences[0];
+    REQUIRE(keys.times.size() == 93);
+    REQUIRE(keys.values.size() == 93);
+    CHECK(keys.times[1] == 6133);
+    CHECK(keys.times.back() == 66667);
+    CHECK(keys.values[2][2] == doctest::Approx(-0.0025912f)); // a shake in z
+    CHECK(keys.values[3][2] == doctest::Approx(0.0010262f));
+    REQUIRE(c.roll.sequences.size() == 1);
+    REQUIRE(c.roll.sequences[0].values.size() == 2);
+    CHECK(c.roll.sequences[0].values[1] == doctest::Approx(6.2831855f));
+
+    REQUIRE(m->lights.size() == 1);
+    const auto& l = m->lights[0];
+    CHECK(l.type == 0);
+    CHECK(l.bone == 230);
+    REQUIRE_FALSE(l.ambientColor.empty());
+    CHECK(l.ambientColor.sequences[0].values[0][2] == doctest::Approx(0.9294118f));
+    CHECK(l.ambientIntensity.sequences[0].values[0] == doctest::Approx(1.3f));
+    CHECK(l.diffuseIntensity.sequences[0].values[0] == 0.0f);
+    CHECK(l.attenuationEnd.sequences[0].values[0] == doctest::Approx(277.77777f));
+}
+
 // Every ribbon the spell models ship: the fields must be in range, which they are not when an
 // offset slips (the static floats would read neighbouring arrays' counts and offsets).
 TEST_CASE("m2: every spell model's ribbons are in range" * doctest::skip(!ow::test::clientDir())) {

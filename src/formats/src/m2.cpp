@@ -38,7 +38,7 @@ float decompress(std::int16_t v) { return static_cast<float>(v < 0 ? v + 32768 :
 
 constexpr std::uint32_t kSequenceInM2 = 0x20;
 // Record sizes; 0x1DC is confirmed by the client's loader (IMUL 0x1DC at 0x008309EE).
-constexpr std::size_t kParticleSize = 0x1DC, kRibbonSize = 0xB0;
+constexpr std::size_t kParticleSize = 0x1DC, kRibbonSize = 0xB0, kLightSize = 0x9C, kCameraSize = 0x64;
 constexpr std::uint32_t kSequenceAlias = 0x40;
 
 // Reads M2Track headers from the .m2 and their per-sequence keys from the .m2 or an .anim file.
@@ -56,8 +56,10 @@ public:
     bool initial() const { return !m_only; }
     std::size_t errors() const { return m_errors; }
 
+    // `spline`: the keys are M2SplineKey (value, in-tangent, out-tangent) whatever the interpolation, as
+    // the cameras' are; other tracks have tangents only when they interpolate with them.
     template <typename T, typename Decode>
-    void operator()(std::size_t header, M2Track<T>& track, std::size_t elementSize, Decode decode) {
+    void operator()(std::size_t header, M2Track<T>& track, std::size_t elementSize, Decode decode, bool spline = false) {
         if (initial()) {
             track.interpolation = core::readAt<std::uint16_t>(m_m2, header);
             track.globalSequence = core::readAt<std::int16_t>(m_m2, header + 2);
@@ -71,7 +73,7 @@ public:
         const std::size_t count = std::min(times.count, values.count);
         if (initial()) track.sequences.resize(count);
         // Spline keys store value, in-tangent, out-tangent; only the value is kept.
-        const std::size_t stride = elementSize * (track.interpolation >= 2 ? 3 : 1);
+        const std::size_t stride = elementSize * (spline || track.interpolation >= 2 ? 3 : 1);
         const std::size_t first = m_only.value_or(0);
         const std::size_t last = m_only ? *m_only + 1 : count;
         for (std::size_t s = first; s < std::min(last, count); ++s) {
@@ -97,9 +99,11 @@ public:
     // The track reader takes a callable, so this cannot be core::readVec3At<M2Vec3> directly.
     static M2Vec3 readVec3At(std::span<const std::uint8_t> d, std::size_t o) { return core::readVec3At<M2Vec3>(d, o); }
 
-    void vec3(std::size_t header, M2Track<M2Vec3>& t) { (*this)(header, t, 12, readVec3At); }
-    void real(std::size_t header, M2Track<float>& t) {
-        (*this)(header, t, 4, [](auto d, std::size_t o) { return core::readAt<float>(d, o); });
+    void vec3(std::size_t header, M2Track<M2Vec3>& t, bool spline = false) {
+        (*this)(header, t, 12, readVec3At, spline);
+    }
+    void real(std::size_t header, M2Track<float>& t, bool spline = false) {
+        (*this)(header, t, 4, [](auto d, std::size_t o) { return core::readAt<float>(d, o); }, spline);
     }
     template <typename T> void integer(std::size_t header, M2Track<T>& t) {
         (*this)(header, t, sizeof(T), [](auto d, std::size_t o) { return core::readAt<T>(d, o); });
@@ -205,6 +209,42 @@ void readRibbonStatic(M2Ribbon& r, std::span<const std::uint8_t> d, std::size_t 
     r.priorityPlane = core::readAt<std::int16_t>(d, o + 0xAC);
 }
 
+// Lights (0x9C bytes) and cameras (0x64): their static fields on the initial walk, their tracks always.
+void readLightsAndCameras(M2Model& m, std::span<const std::uint8_t> d, TrackReader& tracks, Array lights,
+                          Array cameras) {
+    for (std::size_t i = 0; i < lights.count; ++i) {
+        const std::size_t o = lights.offset + i * kLightSize;
+        auto& l = m.lights[i];
+        if (tracks.initial()) {
+            l.type = core::readAt<std::uint16_t>(d, o);
+            l.bone = core::readAt<std::int16_t>(d, o + 0x02);
+            l.position = core::readVec3At<M2Vec3>(d, o + 0x04);
+        }
+        tracks.vec3(o + 0x10, l.ambientColor);
+        tracks.real(o + 0x24, l.ambientIntensity);
+        tracks.vec3(o + 0x38, l.diffuseColor);
+        tracks.real(o + 0x4C, l.diffuseIntensity);
+        tracks.real(o + 0x60, l.attenuationStart);
+        tracks.real(o + 0x74, l.attenuationEnd);
+        tracks.integer(o + 0x88, l.visible);
+    }
+    for (std::size_t i = 0; i < cameras.count; ++i) {
+        const std::size_t o = cameras.offset + i * kCameraSize;
+        auto& c = m.cameras[i];
+        if (tracks.initial()) {
+            c.type = core::readAt<std::int32_t>(d, o);
+            c.fov = core::readAt<float>(d, o + 0x04);
+            c.farClip = core::readAt<float>(d, o + 0x08);
+            c.nearClip = core::readAt<float>(d, o + 0x0C);
+            c.positionBase = core::readVec3At<M2Vec3>(d, o + 0x24);
+            c.targetBase = core::readVec3At<M2Vec3>(d, o + 0x44);
+        }
+        tracks.vec3(o + 0x10, c.position, true);
+        tracks.vec3(o + 0x30, c.target, true);
+        tracks.real(o + 0x50, c.roll, true);
+    }
+}
+
 // Ribbons and particle emitters: their static fields on the initial walk, their tracks always.
 void readEmitters(M2Model& m, std::span<const std::uint8_t> d, TrackReader& tracks, Array ribbons, Array particles) {
     for (std::size_t i = 0; i < ribbons.count; ++i) {
@@ -244,20 +284,26 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
     const auto colors = arrayAt(d, 0x48);
     const auto transparency = arrayAt(d, 0x58);
     const auto transforms = arrayAt(d, 0x60);
+    const auto lights = arrayAt(d, 0x108);
+    const auto cameras = arrayAt(d, 0x110);
     const auto ribbons = arrayAt(d, 0x120);
     const auto particles = arrayAt(d, 0x128);
     if (!fits(d, bones, 88) || !fits(d, colors, 40) || !fits(d, transparency, 20) || !fits(d, transforms, 60) ||
-        !fits(d, ribbons, kRibbonSize) || !fits(d, particles, kParticleSize))
+        !fits(d, lights, kLightSize) || !fits(d, cameras, kCameraSize) || !fits(d, ribbons, kRibbonSize) ||
+        !fits(d, particles, kParticleSize))
         return std::unexpected("M2 animation block out of range");
     if (tracks.initial()) {
         m.bones.resize(bones.count);
         m.colors.resize(colors.count);
         m.transparency.resize(transparency.count);
         m.textureTransforms.resize(transforms.count);
+        m.lights.resize(lights.count);
+        m.cameras.resize(cameras.count);
         m.ribbons.resize(ribbons.count);
         m.particleEmitters.resize(particles.count);
     } else if (m.bones.size() != bones.count || m.colors.size() != colors.count ||
                m.transparency.size() != transparency.count || m.textureTransforms.size() != transforms.count ||
+               m.lights.size() != lights.count || m.cameras.size() != cameras.count ||
                m.ribbons.size() != ribbons.count || m.particleEmitters.size() != particles.count) {
         return std::unexpected("M2 does not match the parsed model");
     }
@@ -298,6 +344,7 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         });
         tracks.vec3(o + 40, t.scale);
     }
+    readLightsAndCameras(m, d, tracks, lights, cameras);
     readEmitters(m, d, tracks, ribbons, particles);
     if (tracks.errors() > 0) return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
     return {};

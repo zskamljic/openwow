@@ -109,6 +109,32 @@ template <typename T> struct M2LifeCurve {
 
 using M2Vec2 = std::array<float, 2>;
 
+// A light (header 0x108, 0x9C bytes each; orig: CM2Light). Type 0 directional, 1 point.
+struct M2Light {
+    std::uint16_t type = 0;
+    std::int16_t bone = -1;
+    M2Vec3 position{}; // in the bone's space
+    M2Track<M2Vec3> ambientColor;
+    M2Track<float> ambientIntensity;
+    M2Track<M2Vec3> diffuseColor;
+    M2Track<float> diffuseIntensity;
+    M2Track<float> attenuationStart, attenuationEnd;
+    M2Track<std::uint8_t> visible;
+};
+
+// A camera (header 0x110, 0x64 bytes each; orig: CM2Camera): the glue screens look through it (Model:SetCamera).
+// Its position and target are the base plus their track; the tracks' tangents are dropped.
+struct M2Camera {
+    std::int32_t type = -1; // 0 portrait, 1 character info, -1 other (the glue backgrounds)
+    float fov = 0;          // radians, diagonal (Matrix_PerspectiveDiagonal 0x006BFE00)
+    float farClip = 0, nearClip = 0;
+    M2Track<M2Vec3> position;
+    M2Vec3 positionBase{};
+    M2Track<M2Vec3> target;
+    M2Vec3 targetBase{};
+    M2Track<float> roll; // radians
+};
+
 // Particle emitter (header 0x128, 476 bytes each; orig: CParticleEmitter2, docs/formats/m2.md).
 struct M2ParticleEmitter {
     std::int32_t id = -1;
@@ -198,6 +224,8 @@ struct M2Model {
     std::vector<std::uint16_t> collisionIndices;
     std::vector<M2Attachment> attachments;
     std::vector<std::int16_t> attachmentLookup;      // 0xF8: attachment id -> index, -1 if absent
+    std::vector<M2Light> lights;                     // 0x108
+    std::vector<M2Camera> cameras;                   // 0x110
     std::vector<M2Ribbon> ribbons;                   // 0x120
     std::vector<M2ParticleEmitter> particleEmitters; // 0x128
     // The attachment with this id, or null.
