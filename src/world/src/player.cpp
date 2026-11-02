@@ -819,13 +819,31 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
     glm::vec2 heading = step / length;
     glm::vec3 dir(heading, 0.0f);
     float remaining = length;
+    // The frame's rise budget (orig: CMovement_GroundStep 0x007620F0, length / radius [+0xC8]): every sub-move's
+    // rise is taken from it (a drop gives some back), and one that would overrun it is cut to what is left and
+    // ends the step. It is what keeps a unit off a ledge too short to climb in one frame: the 0.26-yard plinth by
+    // the abbey door, which the original slides past (T-0238; a "face-on landing" rule stood in for it before).
+    float riseLeft = length / m_shape.radius;
+    const auto advance = [&](float distance) {
+        const float rise = dir.z * distance;
+        if (rise > riseLeft) {
+            p += dir * (distance * riseLeft / rise);
+            riseLeft = 0.0f;
+            return false;
+        }
+        riseLeft -= rise; // a drop gives budget back, as the client's does
+        p += dir * distance;
+        return true;
+    };
     for (int i = 0; i < kMaxContacts && remaining >= kMinMove; ++i) {
         const auto hit = sweep(m_convex, p, dir, remaining, m_triangles);
         if (!hit) {
-            p += dir * remaining;
+            advance(remaining);
             break;
         }
-        p += dir * hit->distance;
+        if (!advance(hit->distance)) {
+            break;
+        }
         const auto motion = contactMotion(p, m_triangles[hit->triangle], dir, remaining - hit->distance, z0 + p.z);
         if (!motion.has_value() || glm::length(*motion) < kMinMove) {
             startFalling();
@@ -906,10 +924,9 @@ std::optional<SweepHit> PlayerController::climbProbe(glm::vec3& q, const glm::ve
 // orig: CMovement_StepUp @ 0x00761B00 - whether the wall met at `p` can be climbed: up by the step
 // height left, forward by max(radius, step height * kStepProbe) (into a steep face if probing into it
 // meets the same plane, else along the move), along a walkable slope met there, then down onto what is
-// below. Nothing below, walkable ground met face-on, or a steep landing that slides us onward starts (or
-// continues) a climb (m_stepping, from the height it began at); the climb itself is moveOnGround's. The
-// unit does not move here. Face-on (the sweep's contact normal walkable too) is ours: without it we climbed
-// the 0.26-yard plinth by the abbey door that the original slides past (docs/re/collision.md, T-0216).
+// below. Nothing below, a walkable triangle (Collide_TriangleIsSteep 0x0075B690 reads the triangle's normal
+// only), or a steep landing that slides us onward starts (or continues) a climb (m_stepping, from the height it
+// began at); the climb itself is moveOnGround's, within its rise budget. The unit does not move here.
 void PlayerController::stepUpProbe(const glm::vec3& p, const glm::vec2& moveDir, const glm::vec3& n) {
     const double z = m_position.z + p.z;
     const float probe = std::max(m_shape.radius + kCollisionSkin, m_shape.stepHeight * kStepProbe);
@@ -947,7 +964,7 @@ void PlayerController::stepUpProbe(const glm::vec3& p, const glm::vec2& moveDir,
     m_stepping = false;
 }
 
-// The step-up's landing, `rise` below `q`: nothing there, walkable ground met face-on, or a steep slope
+// The step-up's landing, `rise` below `q`: nothing there, a walkable triangle, or a steep slope
 // whose fall carries the unit on along the move (the client simulates that fall, FUN_007619C0; here: its
 // downhill direction within 10 degrees of the move, 0x00A37F88).
 bool PlayerController::landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const {
@@ -958,7 +975,7 @@ bool PlayerController::landingStartsClimb(const glm::vec3& q, float rise, const 
     }
     const auto& t = m_triangles[land->triangle];
     if (walkable(t)) {
-        return land->normal.z >= kWalkableNormalZ;
+        return true;
     }
     const glm::vec2 down(t.normal);
     return glm::length(down) > kAngleEpsilon && glm::dot(glm::normalize(down), forward) > kOnward;

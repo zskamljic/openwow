@@ -119,11 +119,20 @@ triangle and the contact planes.
 openwow does all of this (`PlayerController::moveOnGround`, `stepUpProbe`, `walkableContact`,
 `climbOffset`), with three differences:
 - the steep landing's simulated fall is approximated: its downhill direction must be within 10° of the move;
-- a landing counts only **face-on**: the sweep's contact normal must be walkable too, not just the triangle.
-  Without that, ours climbed the plinth beside the abbey door (0.26 yards deep before the wall), where the
-  original slides past;
+- the step-up's landing is the client's: nothing below, a walkable **triangle** (`Collide_TriangleIsSteep`
+  0x0075B690 reads only the triangle's normal), or a steep landing that carries on;
 - a climb that got nowhere horizontally in a frame ends in a fall. The original falls there too (the rock
   at y = -119, below), through its step-height cap, which our probes do not reach the same way.
+
+**The frame's rise budget (T-0238).** `CMovement_GroundStep` starts each frame's contact loop with a budget
+of `length / radius` (`[+0xC8]`) and takes every sub-move's `dz` from it (a drop gives some back). A sub-move
+that would rise more is cut to what is left and ends the step. At running speed and 60 fps that is about 0.38
+yards a frame: the same 50-degree walkable limit, but a ledge a unit meets cannot be climbed in one frame. It
+is what keeps the client off the 0.26-yard plinth by the abbey door (it slides past). T-0216 had stood in a
+"face-on landing" rule for it; with the budget and the client's landing test, the doorway run ends on the
+original's position, and every point of the T-0216 route is where it was at 60 fps (at 200 fps the rock at
+y = -118.6 moves 0.78 yards and the drop at y = -21.6 0.5 yards, within T-0216's 0.85). Without the budget
+and without the face-on rule, ours climbs the plinth and sticks there.
 
 **Differences from the client (deliberate or not yet RE'd):**
 - **Not loaded yet:** where the terrain tile isn't loaded, the player keeps its height. The client falls

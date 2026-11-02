@@ -324,6 +324,33 @@ TEST_CASE("player: steps up to the step height, not higher") {
     }
 }
 
+// The frame's rise budget (T-0238; CMovement_GroundStep 0x007620F0): a frame's climb rises at most its move's
+// length / radius, so a step is climbed over several frames. Without it a frame could rise the whole step height
+// (0.997 yards here), and the abbey door's 0.26-yard plinth was climbed where the original slides past
+// (docs/re/collision.md).
+TEST_CASE("player: a frame's climb rises at most its move's length over the radius (T-0238)") {
+    for (const double height : {0.3, 0.5, 0.9}) {
+        CAPTURE(height);
+        TestWorld steps;
+        steps.floor(0.0);
+        steps.block({2, -50, 0}, {50, 50, height});
+        PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+        const auto collide = steps.collide();
+        constexpr float kDt = 1.0f / 60.0f;
+        const double budget = PlayerController::kRunSpeed * kDt / UnitShape{}.radius;
+        double highest = 0.0;
+        double last = 0.0;
+        for (int i = 0; i < 90; ++i) {
+            pc.update(kDt, forward(), collide);
+            highest = std::max(highest, pc.position().z - last);
+            last = pc.position().z;
+        }
+        CHECK(highest <= budget + 1e-4);
+        CHECK(pc.position().z == doctest::Approx(height).epsilon(0.01)); // still climbed
+        CHECK(pc.position().x > 4.0);
+    }
+}
+
 TEST_CASE("player: slopes up to 50 degrees are walkable") {
     TestWorld gentle;
     gentle.ramp(2.0, 0.0, 10.0, 30.0);
