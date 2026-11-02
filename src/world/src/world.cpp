@@ -692,7 +692,9 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     m_textures->collect();
     Camera camera = viewCamera;
     LightState light;
-    if (m_lights) {
+    if (m_sceneLight) {
+        light = *m_sceneLight;
+    } else if (m_lights) {
         light = m_lights->evaluate(m_mapId, camera.position, timeOfDay);
     } else { // fallback: neutral daylight
         light.colors.fill(glm::vec3(0.6f));

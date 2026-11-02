@@ -11,6 +11,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/lighting.hpp"
 #include "ow/world/liquid_grid.hpp"
 #include "ow/world/model_prep.hpp"
 #include "ow/world/scene_collision.hpp"
@@ -39,7 +40,6 @@ namespace ow::world {
 class TerrainRenderer;
 struct TerrainMesh;
 struct DetailChunk;
-class LightSystem;
 class SkyRenderer;
 class WmoRenderer;
 class M2Renderer;
@@ -134,6 +134,9 @@ public:
     // False leaves the sky undrawn, so the frame's clear colour shows behind the scene (the front
     // end's character preview has no map around it).
     void setSkyVisible(bool visible) { m_skyVisible = visible; }
+    // A light of the scene's own in place of the map's (the glue screens' model frames light their
+    // models with the model's lights and the frame's fog); nullopt goes back to the map's.
+    void setSceneLight(std::optional<LightState> light) { m_sceneLight = std::move(light); }
 
     // Characters and creatures. characters() is null when the character DBCs are missing.
     const CharacterLibrary* characters() const { return m_characters.get(); }
@@ -232,6 +235,7 @@ private:
     bool m_outdoor = true;            // last frame's indoor culling state (for logging)
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
+    std::optional<LightState> m_sceneLight; // setSceneLight
 
     // Streaming state.
     std::string m_mapDirectory;

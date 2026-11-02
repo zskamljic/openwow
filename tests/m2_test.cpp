@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <set>
 
 using namespace ow::formats;
@@ -430,4 +431,32 @@ TEST_CASE("m2: resident keys keep a failed key apart and for good") {
     CHECK(keys.failed("broken.m2"));
     keys.remove("a.m2");
     CHECK_FALSE(keys.contains("a.m2"));
+}
+
+// The view through an M2 camera (T-0242): eye = base + track, looking at the target; the diagonal field of
+// view becomes a vertical one for the frame's aspect. Numbers of the login background's camera.
+TEST_CASE("m2: the view through a model's camera") {
+    M2Camera c;
+    c.fov = 2.0943952f;
+    c.nearClip = 0.2222222f;
+    c.farClip = 2777.7778f;
+    c.positionBase = {11.117126f, -0.035033f, 2.441488f};
+    c.targetBase = {-10.284618f, -0.035033f, 2.441488f};
+    c.position.interpolation = 1;
+    c.position.sequences.push_back({.times = {0, 1000}, .values = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f}}});
+    const auto at = [&](std::uint32_t ms) {
+        return ow::world::m2CameraView(c, ow::world::AnimTime{.sequence = 0, .time = ms}, {}, 1.6f);
+    };
+    const auto still = at(0);
+    CHECK(still.position.x == doctest::Approx(11.117126));
+    CHECK(std::abs(std::remainder(still.yaw - std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>)) <
+          1e-5f); // looking down -x
+    CHECK(still.pitch == doctest::Approx(0.0f));
+    CHECK(still.fovY == doctest::Approx(2.0943952f / std::sqrt(1.0f + (1.6f * 1.6f)))); // 63.6 degrees
+    CHECK(still.nearPlane == doctest::Approx(0.2222222f));
+    CHECK(still.farPlane == doctest::Approx(2777.7778f));
+    // Half way up its track the eye has risen 1 yard and looks down at the target.
+    const auto risen = at(500);
+    CHECK(risen.position.z == doctest::Approx(3.441488));
+    CHECK(risen.pitch == doctest::Approx(-std::atan(1.0f / 21.401744f)).epsilon(1e-4));
 }

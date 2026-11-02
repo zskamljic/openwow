@@ -4,9 +4,10 @@
 // login screen this way instead of the interim front end (screens.hpp). The window's mouse and keys go
 // to the frames (ow::ui::InputRouter, T-0243); the Login button (DefaultServerLogin) logs in to the
 // server on a background thread, reports through the status dialog as the client does, connects to the
-// realm and shows the character screen. The background model (the Model frame AccountLogin) is not
-// drawn (T-0242), and the character screen lists nothing yet.
+// realm and shows the character screen. A shown Model frame's scene (the login background, AccountLogin)
+// draws under the 2D layer (glue_model.hpp); the character screen lists nothing yet.
 
+#include "ow/app/glue_model.hpp"
 #include "ow/app/icons.hpp"
 #include "ow/client/logon.hpp"
 #include "ow/client/session.hpp"
@@ -25,6 +26,9 @@
 struct SDL_Window;
 union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
 
+namespace ow::db {
+class Database;
+}
 namespace ow::vfs {
 class FileSystem;
 }
@@ -39,12 +43,11 @@ class GlueScreen {
 public:
     // The UI laid out for `window`'s size in pixels (768 UI units high, as the client's), logging in to
     // `server`'s host and port (its realm and character pick the realm and, later, the character).
-    // `window`, `device` and `fs` are non-owning observers and must outlive the screen; the window gets
-    // SDL text input while it lives.
-    static std::expected<std::unique_ptr<GlueScreen>, std::string> create(SDL_Window* window, const gx::Device& device,
-                                                                          vk::Format colorFormat,
-                                                                          const vfs::FileSystem& fs,
-                                                                          client::LoginOptions server);
+    // `window`, `device`, `fs` and `db` are non-owning observers and must outlive the screen; the window gets
+    // SDL text input while it lives. Without a 3D scene (its World fails) the model frames stay empty.
+    static std::expected<std::unique_ptr<GlueScreen>, std::string>
+    create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
+           const db::Database& db, client::LoginOptions server);
     GlueScreen(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
                std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui, client::LoginOptions server);
     ~GlueScreen();
@@ -78,6 +81,8 @@ private:
     void startStep(std::move_only_function<void(StepResult&)> work);
     void collectStep();
     void statusDialog(std::string_view event, std::string_view arg1, std::string_view arg2 = {});
+    // The first shown Model frame with a model, or null: the one the scene shows.
+    [[nodiscard]] const ui::Frame* modelFrame() const;
 
     SDL_Window* m_window;       // never null
     const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
@@ -87,6 +92,8 @@ private:
     ui::GlueRenderer m_renderer;
     ui::Screen m_screen; // the UI's size, which the input router reads
     ui::InputRouter m_input;
+    std::unique_ptr<GlueModelScene> m_scene; // null when it could not be made
+    const ui::Frame* m_modelFrame = nullptr; // what the scene shows, as of the last update
     client::LoginOptions m_server;
     std::future<StepResult> m_work;
     std::shared_ptr<const client::Logon> m_logon;

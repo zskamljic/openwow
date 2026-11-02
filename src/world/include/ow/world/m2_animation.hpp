@@ -5,6 +5,7 @@
 // docs/formats/m2.md "Animation".
 
 #include "ow/formats/m2.hpp"
+#include "ow/world/camera.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -52,5 +53,12 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
 // Texture coordinate transform (applied to (u, v, 0, 1)).
 glm::mat4 textureMatrix(const formats::M2TextureTransform& transform, const AnimTime& t,
                         std::span<const std::uint32_t> globalLoops);
+
+// The view through an M2 camera at time `t` (Model:SetCamera on the glue screens; orig: 0x004BECF0): the eye
+// at its position base plus track, looking at its target base plus track, in model space. `fov` is diagonal,
+// so the vertical one is fov / sqrt(1 + aspect^2) for the frame's `aspect` (Matrix_PerspectiveDiagonal
+// 0x006BFE00). The roll track is not applied: our camera has none, and the glue backgrounds roll 0 or 2 pi.
+Camera m2CameraView(const formats::M2Camera& camera, const AnimTime& t, std::span<const std::uint32_t> globalLoops,
+                    float aspect);
 
 } // namespace ow::world

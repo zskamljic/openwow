@@ -8,7 +8,9 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <chrono>
 #include <format>
 #include <thread>
@@ -79,6 +81,7 @@ std::optional<ui::MouseButton> mouseButton(std::uint8_t button) {
 std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(SDL_Window* window, const gx::Device& device,
                                                                            vk::Format colorFormat,
                                                                            const vfs::FileSystem& fs,
+                                                                           const db::Database& db,
                                                                            client::LoginOptions server) {
     int pixelWidth = 0;
     int pixelHeight = 0;
@@ -125,6 +128,11 @@ std::expected<std::unique_ptr<GlueScreen>, std::string> GlueScreen::create(SDL_W
     gx::Uploader uploader(device);
     if (auto built = screen->m_draw->build(uploader); !built) {
         return std::unexpected(built.error());
+    }
+    if (auto scene = GlueModelScene::create(device, colorFormat, fs, db)) {
+        screen->m_scene = std::move(*scene);
+    } else {
+        log::warn("glue: no 3D scene for the model frames: {}", scene.error());
     }
     SDL_StartTextInput(window);
     log::info("glue: {} frames, {} to draw", screen->m_ui->registry().frames().size(),
@@ -210,14 +218,46 @@ void GlueScreen::update(float elapsed) {
     collectStep();
     m_ui->script().update(elapsed);
     m_input.update(elapsed);
+    m_modelFrame = modelFrame();
+    if (m_scene) {
+        m_scene->update(m_modelFrame, elapsed);
+    }
     const auto errors = m_ui->vm().errors();
     for (; m_errorsLogged < errors.size(); ++m_errorsLogged) {
         log::warn("glue: lua: {}", errors[m_errorsLogged]);
     }
 }
 
+const ui::Frame* GlueScreen::modelFrame() const {
+    for (const auto& frame : m_ui->registry().frames()) {
+        if (!frame->model.file.empty() && frame->visible()) {
+            return frame.get();
+        }
+    }
+    return nullptr;
+}
+
 void GlueScreen::draw(const gx::FrameContext& frame) {
     const ui::DrawList& list = m_ui->layout(m_input.hovered());
+    // The model frame's rectangle in pixels (y down), clamped to the screen as the client clamps its viewport.
+    if (m_scene && m_modelFrame != nullptr) {
+        if (const auto rect = ui::layoutRect(*m_modelFrame, m_ui->screen())) {
+            const float scale = m_ui->pixelsPerUnit();
+            const float height = m_ui->screen().height;
+            const auto pixel = [](float v, std::uint32_t limit) {
+                return static_cast<std::int32_t>(std::clamp(std::round(v), 0.0f, static_cast<float>(limit)));
+            };
+            const std::int32_t left = pixel(rect->left * scale, frame.extent.width);
+            const std::int32_t right = pixel(rect->right * scale, frame.extent.width);
+            const std::int32_t top = pixel((height - rect->top) * scale, frame.extent.height);
+            const std::int32_t bottom = pixel((height - rect->bottom) * scale, frame.extent.height);
+            if (right > left && bottom > top) {
+                m_scene->draw(frame, vk::Rect2D{{left, top},
+                                                {static_cast<std::uint32_t>(right - left),
+                                                 static_cast<std::uint32_t>(bottom - top)}});
+            }
+        }
+    }
     m_draw->begin(frame);
     m_renderer.draw(list, m_ui->screen(), m_ui->pixelsPerUnit());
     m_draw->end();

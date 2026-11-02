@@ -3,6 +3,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace ow::world {
 namespace {
@@ -147,6 +148,25 @@ glm::mat4 textureMatrix(const formats::M2TextureTransform& transform, const Anim
     m = m * glm::mat4_cast(rotation);
     m = glm::scale(m, scale);
     return glm::translate(m, glm::vec3(-0.5f, -0.5f, 0.0f));
+}
+
+Camera m2CameraView(const formats::M2Camera& camera, const AnimTime& t, std::span<const std::uint32_t> globalLoops,
+                    float aspect) {
+    const auto vec = [](const formats::M2Vec3& v) { return glm::vec3(v[0], v[1], v[2]); };
+    const glm::vec3 eye = vec(camera.positionBase) + sampleTrack(camera.position, t, globalLoops, glm::vec3(0.0f));
+    const glm::vec3 target = vec(camera.targetBase) + sampleTrack(camera.target, t, globalLoops, glm::vec3(0.0f));
+    Camera view;
+    view.position = glm::dvec3(eye);
+    const glm::vec3 to = target - eye;
+    if (glm::length(to) > 1e-6f) {
+        const glm::vec3 dir = glm::normalize(to);
+        view.yaw = std::atan2(dir.y, dir.x);
+        view.pitch = std::asin(std::clamp(dir.z, -1.0f, 1.0f));
+    }
+    view.fovY = camera.fov / std::sqrt(1.0f + (aspect * aspect));
+    view.nearPlane = camera.nearClip;
+    view.farPlane = camera.farClip;
+    return view;
 }
 
 } // namespace ow::world

@@ -268,11 +268,11 @@ void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_
 // --glue: the login screen from GlueXML (glue_screen.hpp) for the window's size, into `glue`; false (logged)
 // when it cannot be made. Without --glue, nothing.
 bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
-               const ow::app::Options& o, std::unique_ptr<ow::app::GlueScreen>& glue) {
+               const ow::db::Database& db, const ow::app::Options& o, std::unique_ptr<ow::app::GlueScreen>& glue) {
     if (!o.glue) {
         return true;
     }
-    auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, o.login.value_or({}));
+    auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, o.login.value_or({}));
     if (!created) {
         ow::log::error("{}", created.error());
         return false;
@@ -485,7 +485,7 @@ int main(int argc, char** argv) {
     }
 
     std::unique_ptr<ow::app::GlueScreen> glue; // --glue, in place of the front end above
-    if (!startGlue(window.get(), gpu, fs, o, glue)) {
+    if (!startGlue(window.get(), gpu, fs, db, o, glue)) {
         return 1;
     }
 
