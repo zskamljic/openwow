@@ -145,15 +145,24 @@ TEST_CASE("login state: SMSG_INITIALIZE_FACTIONS is 128 standings") {
     CHECK(builtFactions->standings[7].flags == 0x02);
     CHECK(builtFactions->standings[7].standing == -42000);
 
-    // A count that is not the client's 128 is refused (the client would run past its table).
-    ow::core::ByteWriter wrongCount;
-    wrongCount.put(std::uint32_t{127});
-    for (std::size_t i = 0; i < 127; ++i) {
-        wrongCount.put(std::uint8_t{0}).put(std::int32_t{0});
+    // A shorter table is taken: the client overwrites only that many records (0x005D2E30).
+    ow::core::ByteWriter shorter;
+    shorter.put(std::uint32_t{2}).put(std::uint8_t{0x02}).put(std::int32_t{5}).put(std::uint8_t{0}).put(std::int32_t{-1});
+    const auto partial = ow::net::parseInitializeFactions(std::move(shorter).data());
+    REQUIRE(partial.has_value());
+    REQUIRE(partial->standings.size() == 2);
+    CHECK(partial->standings[0].standing == 5);
+    CHECK(partial->standings[1].standing == -1);
+
+    // More than 128 is refused: the client would write past its table.
+    ow::core::ByteWriter tooMany;
+    tooMany.put(std::uint32_t{ow::net::kFactionCount + 1});
+    for (std::size_t i = 0; i <= ow::net::kFactionCount; ++i) {
+        tooMany.put(std::uint8_t{0}).put(std::int32_t{0});
     }
-    const auto refused = ow::net::parseInitializeFactions(std::move(wrongCount).data());
+    const auto refused = ow::net::parseInitializeFactions(std::move(tooMany).data());
     REQUIRE_FALSE(refused.has_value());
-    CHECK(refused.error() == "initialize factions: 127 standings, the client's table holds 128");
+    CHECK(refused.error() == "initialize factions: 129 standings, the client's table holds 128");
 
     ow::core::ByteWriter truncated;
     truncated.put(std::uint32_t{ow::net::kFactionCount}).put(std::uint8_t{0}).put(std::int32_t{0});
@@ -218,10 +227,19 @@ TEST_CASE("login state: SMSG_TUTORIAL_FLAGS is the client's 32 bytes") {
     CHECK((*flags)[1] == 0x00000200);
     CHECK((*flags)[7] == 0);
 
-    // The client reads the whole remaining payload, so any other size is a malformed packet to us.
-    const auto shortPacket = ow::net::parseTutorialFlags(spanOf(kTutorialFlags).first(31));
-    REQUIRE_FALSE(shortPacket.has_value());
-    CHECK(shortPacket.error() == "tutorial flags: 31 bytes, the client's are 32");
+    // The client takes a payload of any size as its bit array: a shorter one leaves the later bits 0,
+    // a longer one's extra bytes are past the 256 tutorials.
+    const auto shortPacket = ow::net::parseTutorialFlags(spanOf(kTutorialFlags).first(5));
+    REQUIRE(shortPacket.has_value());
+    CHECK((*shortPacket)[0] == 0x00000006);
+    CHECK((*shortPacket)[1] == 0x00000000); // byte 5 (0x02) was cut off
+    std::array<std::uint8_t, 33> longer{};
+    longer[0] = 0x01;
+    longer[32] = 0xFF;
+    const auto longPacket = ow::net::parseTutorialFlags(longer);
+    REQUIRE(longPacket.has_value());
+    CHECK((*longPacket)[0] == 0x00000001);
+    CHECK((*longPacket)[7] == 0);
 }
 
 TEST_CASE("login state: SMSG_MOTD is its lines") {
@@ -237,17 +255,31 @@ TEST_CASE("login state: SMSG_MOTD is its lines") {
     REQUIRE(none.has_value());
     CHECK(none->empty());
 
+    // A line that does not fit the client's 100-byte buffer empties it and every later line; the lines
+    // before it stay (0x0047B480 moves the read past the end).
     ow::core::ByteWriter longLine;
-    longLine.put(std::uint32_t{1}).cstring(std::string(ow::net::kMotdLineLimit, 'x'));
-    const auto refused = ow::net::parseMotd(std::move(longLine).data());
-    REQUIRE_FALSE(refused.has_value());
-    CHECK(refused.error() == "motd: a line is 100 bytes, the client's buffer holds 100");
+    longLine.put(std::uint32_t{3})
+        .cstring(std::string(ow::net::kMotdLineLimit - 1, 'a'))
+        .cstring(std::string(ow::net::kMotdLineLimit, 'x'))
+        .cstring("after");
+    const auto cut = ow::net::parseMotd(std::move(longLine).data());
+    REQUIRE(cut.has_value());
+    REQUIRE(cut->size() == 1);
+    CHECK((*cut)[0].size() == ow::net::kMotdLineLimit - 1);
 
+    // A count larger than the packet: the client reads empty lines past the end.
     ow::core::ByteWriter tooMany;
     tooMany.put(std::uint32_t{3}).cstring("one");
     const auto shortPacket = ow::net::parseMotd(std::move(tooMany).data());
-    REQUIRE_FALSE(shortPacket.has_value());
-    CHECK(shortPacket.error() == "truncated motd");
+    REQUIRE(shortPacket.has_value());
+    REQUIRE(shortPacket->size() == 1);
+    CHECK((*shortPacket)[0] == "one");
+
+    ow::core::ByteWriter noCount;
+    noCount.put(std::uint8_t{0});
+    const auto noLines = ow::net::parseMotd(std::move(noCount).data());
+    REQUIRE_FALSE(noLines.has_value());
+    CHECK(noLines.error() == "truncated motd");
 }
 
 TEST_CASE("login state: SMSG_FEATURE_SYSTEM_STATUS and SMSG_TRIGGER_CINEMATIC") {

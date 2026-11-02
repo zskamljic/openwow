@@ -40,6 +40,12 @@ TEST_CASE("session: login-time player state is kept") {
     CHECK(session.factionStandings()[72].flags == 0x02);
     CHECK(session.factionStandings()[72].standing == 900);
     CHECK(session.factionStandings()[0].standing == 0);
+    // A shorter table overwrites only its own records (0x005D2E30).
+    ow::core::ByteWriter firstTwo;
+    firstTwo.put(std::uint32_t{2}).put(std::uint8_t{0}).put(std::int32_t{10}).put(std::uint8_t{0}).put(std::int32_t{20});
+    f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(firstTwo).data());
+    CHECK(session.factionStandings()[1].standing == 20);
+    CHECK(session.factionStandings()[72].standing == 900);
 
     // SMSG_SET_FORCED_REACTIONS: a script making faction 14 friendly; a later packet replaces it.
     ow::core::ByteWriter forced;
@@ -109,9 +115,15 @@ TEST_CASE("session: a malformed login-state packet is a parse error, not state")
     SessionFixture f;
     auto& session = f.session();
     f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x02, 0x00});                 // truncated
-    f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::vector<std::uint8_t>(31)); // not the client's 32
+    ow::core::ByteWriter factions; // more standings than the client's table holds
+    factions.put(std::uint32_t{ow::net::kFactionCount + 1});
+    for (std::size_t i = 0; i <= ow::net::kFactionCount; ++i) {
+        factions.put(std::uint8_t{0}).put(std::int32_t{1});
+    }
+    f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(factions).data());
     f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {});                         // truncated
     CHECK(session.stats().parseErrors == 3);
     CHECK(session.proficiencies().empty());
+    CHECK(session.factionStandings()[0].standing == 0);
     CHECK_FALSE(session.takeCinematic().has_value());
 }

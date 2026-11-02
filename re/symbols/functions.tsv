@@ -1011,7 +1011,7 @@ address	name	status	signature	reimpl	notes
 0x00530820	Script_ClearTutorials	named	void __cdecl(void* L)		Lua registration entry "ClearTutorials"; table 0x00acc868
 0x00530830	Script_ResetTutorials	named	void __cdecl(void* L)		Lua registration entry "ResetTutorials"; table 0x00acc868
 0x005308D0	Script_TriggerTutorial	named	void __cdecl(void* L)		Lua registration entry "TriggerTutorial"; table 0x00acc868
-0x00530920	NetClient_HandleTutorialFlags	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseTutorialFlags + ow::client::Session::onTutorialFlags	SMSG_TUTORIAL_FLAGS (0x0FD): copies the client's 32-byte tutorial bit array. docs/protocol/login-state.md
+0x00530920	NetClient_HandleTutorialFlags	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseTutorialFlags + ow::client::Session::onTutorialFlags	SMSG_TUTORIAL_FLAGS (0x0FD): takes the whole payload, of any size, as the tutorial bit array (0x00BD1AE0 bit count). docs/protocol/login-state.md
 0x00530EC0	Script_BNConnected	named	void __cdecl(void* L)		Lua registration entry "BNConnected"; table 0x00accae8
 0x00530F20	Script_IsBNLogin	named	void __cdecl(void* L)		Lua registration entry "IsBNLogin"; table 0x00accae8
 0x005343F0	Script_BNGetInfo	named	void __cdecl(void* L)		Lua registration entry "BNGetInfo"; table 0x00accae8
@@ -1226,7 +1226,7 @@ address	name	status	signature	reimpl	notes
 0x005504E0	Script_AccountMsg_GetIndexNextUnreadMsg	named	void __cdecl(void* L)		Lua registration entry "AccountMsg_GetIndexNextUnreadMsg"; table 0x00acd418
 0x005505B0	Script_AccountMsg_SetMsgRead	named	void __cdecl(void* L)		Lua registration entry "AccountMsg_SetMsgRead"; table 0x00acd418
 0x00550910	Script_AccountMsg_LoadHeaders	named	void __cdecl(void* L)		Lua registration entry "AccountMsg_LoadHeaders"; table 0x00acd418
-0x00551660	NetClient_HandleMotd	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseMotd + ow::client::Session::onMotd	SMSG_MOTD (0x33D): u32 line count, then zero-terminated lines read through the client's 100-byte buffer. docs/protocol/login-state.md
+0x00551660	NetClient_HandleMotd	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseMotd + ow::client::Session::onMotd	SMSG_MOTD (0x33D): u32 line count, then zero-terminated lines read through a 100-byte buffer (0x0047B480), joined with newlines; fires event 0x1EC. A line that does not fit and all later ones read empty. docs/protocol/login-state.md
 0x00551720	Script_KBSetup_BeginLoading	named	void __cdecl(void* L)		Lua registration entry "KBSetup_BeginLoading"; table 0x00acd488
 0x00551760	Script_KBSetup_IsLoaded	named	void __cdecl(void* L)		Lua registration entry "KBSetup_IsLoaded"; table 0x00acd488
 0x00551790	Script_KBSetup_GetLanguageCount	named	void __cdecl(void* L)		Lua registration entry "KBSetup_GetLanguageCount"; table 0x00acd488
@@ -2097,7 +2097,7 @@ address	name	status	signature	reimpl	notes
 0x005D1FC0	Script_CollapseAllFactionHeaders	named	void __cdecl(void* L)		Lua registration entry "CollapseAllFactionHeaders"; table 0x00ad0ae8
 0x005D1FE0	Script_ExpandAllFactionHeaders	named	void __cdecl(void* L)		Lua registration entry "ExpandAllFactionHeaders"; table 0x00ad0ae8
 0x005D2000	Script_ExpandFactionHeader	named	void __cdecl(void* L)		Lua registration entry "ExpandFactionHeader"; table 0x00ad0ae8
-0x005D2E30	NetClient_HandleInitializeFactions	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseInitializeFactions + ow::client::Session::onInitializeFactions	SMSG_INITIALIZE_FACTIONS (0x122): exactly 128 × (u8 flags, i32 standing) at 0x00C22B7C. docs/protocol/login-state.md
+0x005D2E30	NetClient_HandleInitializeFactions	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseInitializeFactions + ow::client::Session::onInitializeFactions	SMSG_INITIALIZE_FACTIONS (0x122): u32 count, then count × (u8 flags, i32 standing) into the 16-byte records at 0x00C22B7C; the count is not bounded (128 records). Then 0x005D2BC0 and event 0x16A. docs/protocol/login-state.md
 0x005D3160	Script_IsPetAttackActive	named	void __cdecl(void* L)		Lua registration entry "IsPetAttackActive"; table 0x00ad0c30
 0x005D3180	Script_GetPetTimeRemaining	named	void __cdecl(void* L)		Lua registration entry "GetPetTimeRemaining"; table 0x00ad0c30
 0x005D3720	Script_PetHasActionBar	named	void __cdecl(void* L)		Lua registration entry "PetHasActionBar"; table 0x00ad0c30

@@ -3,6 +3,7 @@
 #include "ow/core/bytes.hpp"
 #include "packet_end.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace ow::net {
@@ -22,19 +23,20 @@ std::expected<InitializeFactions, std::string> parseInitializeFactions(std::span
     if (!count) {
         return std::unexpected("truncated initialize factions");
     }
-    if (*count != kFactionCount) {
+    if (*count > kFactionCount) {
         return std::unexpected(
             std::format("initialize factions: {} standings, the client's table holds {}", *count, kFactionCount));
     }
-    if (r.remaining() / 5 < kFactionCount) {
+    if (r.remaining() / 5 < *count) {
         return std::unexpected("truncated initialize factions");
     }
     InitializeFactions out;
+    out.standings.resize(*count);
     for (auto& standing : out.standings) {
         standing.flags = r.getOr<std::uint8_t>(0);
         standing.standing = r.getOr<std::int32_t>(0);
     }
-    return finishPacket(r, out, "initialize factions");
+    return finishPacket(r, std::move(out), "initialize factions");
 }
 
 std::expected<std::vector<ForcedReaction>, std::string> parseSetForcedReactions(std::span<const std::uint8_t> payload) {
@@ -67,16 +69,12 @@ std::expected<BindPoint, std::string> parseBindPointUpdate(std::span<const std::
 }
 
 std::expected<TutorialFlags, std::string> parseTutorialFlags(std::span<const std::uint8_t> payload) {
-    core::ByteReader r(payload);
-    if (payload.size() != kTutorialFlagBytes) {
-        return std::unexpected(
-            std::format("tutorial flags: {} bytes, the client's are {}", payload.size(), kTutorialFlagBytes));
-    }
     TutorialFlags out{};
-    for (auto& word : out) {
-        word = r.getOr<std::uint32_t>(0);
+    const auto kept = payload.first(std::min(payload.size(), kTutorialFlagBytes));
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        out[i / 4] |= std::uint32_t{kept[i]} << (8 * (i % 4));
     }
-    return finishPacket(r, out, "tutorial flags");
+    return out;
 }
 
 std::expected<std::vector<std::string>, std::string> parseMotd(std::span<const std::uint8_t> payload) {
@@ -85,20 +83,13 @@ std::expected<std::vector<std::string>, std::string> parseMotd(std::span<const s
     if (!count) {
         return std::unexpected("truncated motd");
     }
-    if (*count > r.remaining()) { // a line is at least its terminator
-        return std::unexpected("truncated motd");
-    }
     std::vector<std::string> out;
-    out.reserve(*count);
+    out.reserve(std::min<std::size_t>(*count, r.remaining())); // a line is at least its terminator
     for (std::uint32_t i = 0; i < *count; ++i) {
         const auto line = r.cstring();
-        if (!line) {
-            return std::unexpected("truncated motd");
-        }
-        // The client reads each line into a 100-byte buffer, so it never takes more than that.
-        if (line->size() >= kMotdLineLimit) {
-            return std::unexpected(
-                std::format("motd: a line is {} bytes, the client's buffer holds {}", line->size(), kMotdLineLimit));
+        // The client's 100-byte buffer: a line that does not fit, and every later one, reads empty.
+        if (!line || line->size() >= kMotdLineLimit) {
+            return out;
         }
         out.push_back(*line);
     }
@@ -117,13 +108,7 @@ std::expected<FeatureSystemStatus, std::string> parseFeatureSystemStatus(std::sp
 std::expected<std::uint32_t, std::string> parseTriggerCinematic(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto id = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated trigger cinematic");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after trigger cinematic");
-    }
-    return id;
+    return finishPacket(r, id, "trigger cinematic");
 }
 
 } // namespace ow::net

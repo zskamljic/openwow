@@ -725,7 +725,8 @@ void Session::onInitializeFactions(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "initialize factions", factions.error());
         return;
     }
-    m_factionStandings = factions->standings;
+    // The client overwrites the records the packet has and keeps the rest (0x005D2E30).
+    std::ranges::copy(factions->standings, m_factionStandings.begin());
 }
 
 void Session::onSetForcedReactions(const net::WorldPacket& p, std::uint32_t) {

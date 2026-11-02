@@ -23,9 +23,10 @@ struct Proficiency {
 };
 [[nodiscard]] std::expected<Proficiency, std::string> parseSetProficiency(std::span<const std::uint8_t> payload);
 
-// SMSG_INITIALIZE_FACTIONS: the whole standing table, indexed by Faction.dbc's reputationListID
-// (orig: 0x005D2E30, 128 records at 0x00C22B7C). The count is what the server sends; the client
-// writes past its own array when it is larger, so we insist on exactly kFactionCount.
+// SMSG_INITIALIZE_FACTIONS: the standing table, indexed by Faction.dbc's reputationListID
+// (orig: 0x005D2E30, 128 records at 0x00C22B7C). The client overwrites the first `count` records and
+// keeps the rest; it does not bound the count and writes past its table when it is larger than 128,
+// which we refuse instead.
 inline constexpr std::size_t kFactionCount = 128;
 
 struct FactionStanding {
@@ -34,7 +35,7 @@ struct FactionStanding {
 };
 
 struct InitializeFactions {
-    std::array<FactionStanding, kFactionCount> standings{};
+    std::vector<FactionStanding> standings; // the first standings.size() records, at most kFactionCount
 };
 [[nodiscard]] std::expected<InitializeFactions, std::string>
 parseInitializeFactions(std::span<const std::uint8_t> payload);
@@ -59,14 +60,17 @@ struct BindPoint {
 };
 [[nodiscard]] std::expected<BindPoint, std::string> parseBindPointUpdate(std::span<const std::uint8_t> payload);
 
-// SMSG_TUTORIAL_FLAGS: 32 bytes, 256 tutorial bits (orig: 0x00530920 reads the whole remaining
-// payload and keeps it as a bit array; we take the client's 32 bytes exactly).
+// SMSG_TUTORIAL_FLAGS: 32 bytes, 256 tutorial bits (orig: 0x00530920 takes the whole payload, of any
+// size, as its bit array). We keep the first 32 bytes; bits a shorter packet leaves out are 0, which
+// is what the client's shorter array answers for them.
 inline constexpr std::size_t kTutorialFlagBytes = 32;
 using TutorialFlags = std::array<std::uint32_t, kTutorialFlagBytes / 4>;
 [[nodiscard]] std::expected<TutorialFlags, std::string> parseTutorialFlags(std::span<const std::uint8_t> payload);
 
 // SMSG_MOTD: the lines of the message of the day (orig: 0x00551660 reads a count, then one line at a
-// time through a 100-byte buffer).
+// time through a 100-byte buffer). A line that does not fit (99 characters and its terminator), or a
+// packet that ends early, puts the client's read past the end (0x0047B480): that line and all later
+// ones come out empty, and the packet is still taken. We keep the lines before it and drop the empties.
 inline constexpr std::size_t kMotdLineLimit = 100;
 [[nodiscard]] std::expected<std::vector<std::string>, std::string> parseMotd(std::span<const std::uint8_t> payload);
 
