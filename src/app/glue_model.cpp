@@ -158,7 +158,12 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
         },
         vk::ClearRect{.rect = area, .baseArrayLayer = 0, .layerCount = 1});
     const gx::FrameContext scene{
-        .cmd = frame.cmd, .extent = area.extent, .frameSlot = frame.frameSlot, .time = frame.time, .glow = frame.glow};
+        .cmd = frame.cmd,
+        .extent = area.extent,
+        .frameSlot = frame.frameSlot,
+        .time = frame.time,
+        .glow = frame.glow,
+    };
     m_world->draw(scene, camera);
     cmd.setViewport(0, vk::Viewport{
                            .x = 0.0f,

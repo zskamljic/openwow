@@ -252,8 +252,11 @@ void GlueScreen::draw(const gx::FrameContext& frame) {
             if (right > left && bottom > top) {
                 m_scene->draw(frame, vk::Rect2D{
                                          .offset = vk::Offset2D{.x = left, .y = top},
-                                         .extent = vk::Extent2D{.width = static_cast<std::uint32_t>(right - left),
-                                                                .height = static_cast<std::uint32_t>(bottom - top)},
+                                         .extent =
+                                             vk::Extent2D{
+                                                 .width = static_cast<std::uint32_t>(right - left),
+                                                 .height = static_cast<std::uint32_t>(bottom - top),
+                                             },
                                      });
             }
         }
