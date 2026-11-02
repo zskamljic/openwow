@@ -275,6 +275,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     if (isObjectType(frame.type(), "Model")) {
         loadModel(frame, node, log);
     }
+    if (frame.type() == "SimpleHTML") {
+        loadHtml(frame, node, log);
+    }
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) {
         frame.text = m_script.globalText(*text);
@@ -361,6 +364,45 @@ void FrameXmlLoader::finishEditBox(Frame& frame) {
         Anchor{.relativeTo = &frame, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
     text->font.justifyH = "LEFT";
     m_script.showEditText(frame);
+}
+
+// A SimpleHTML frame's own XML (orig: CSimpleHTML's LoadXML 0x0096DA40), after the frame's, in its order: font=
+// (one font object for every style), <FontString> and <FontStringHeader1..3> (each style's font), file= (read,
+// then set as its text) and hyperlinkFormat= - which comes after the file, so the file's links take the default.
+void FrameXmlLoader::loadHtml(Frame& frame, const XmlNode& node, LoadLog& log) {
+    auto& html = frame.html;
+    if (const auto* font = nonEmpty(node.attribute("font"))) {
+        if (const FontObject* object = m_registry.findFont(*font)) {
+            html.fonts.fill(object->spec);
+            html.fontObjects.fill(*font);
+        } else {
+            log.warning(std::format("{} {}: Couldn't find font object named {}", frame.type(),
+                                    frame.name().empty() ? "<unnamed>" : frame.name(), *font));
+        }
+    }
+    constexpr std::array<std::string_view, 4> kStyles{"FontString", "FontStringHeader1", "FontStringHeader2",
+                                                      "FontStringHeader3"};
+    for (const XmlNode& element : node.children) {
+        for (std::size_t style = 0; style < kStyles.size(); ++style) {
+            if (!element.is(kStyles[style])) {
+                continue;
+            }
+            forEachInherited(element, [&](std::string_view name) {
+                if (m_registry.findFont(name) != nullptr) {
+                    html.fontObjects[style] = name;
+                }
+            });
+            loadFont(html.fonts[style], element, frame.name(), log);
+        }
+    }
+    if (const auto* file = nonEmpty(node.attribute("file"))) {
+        if (const auto text = m_reader(*file)) {
+            m_script.setHtml(frame, *text);
+        }
+    }
+    if (const auto* format = node.attribute("hyperlinkFormat")) {
+        html.hyperlinkFormat = *format;
+    }
 }
 
 // A Model frame's own attributes (orig: CSimpleModel's LoadXML 0x0095F800): its model, scale, fog distances

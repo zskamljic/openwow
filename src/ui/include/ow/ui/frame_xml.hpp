@@ -51,6 +51,7 @@ private:
     static void loadStacking(Frame& frame, const XmlNode& node, LoadLog& log);
     static void loadInput(Frame& frame, const XmlNode& node);
     void loadModel(Frame& frame, const XmlNode& node, LoadLog& log);
+    void loadHtml(Frame& frame, const XmlNode& node, LoadLog& log);
     static void loadTextureLook(Region& region, const XmlNode& node, LoadLog& log);
     void loadBackdrop(Frame& frame, const XmlNode& node, LoadLog& log);
     /// <Size>, <Anchors> and setAllPoints (orig: CLayoutFrame::LoadXML @ 0x0048B2D0).

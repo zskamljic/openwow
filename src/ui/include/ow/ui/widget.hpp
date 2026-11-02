@@ -225,6 +225,16 @@ public:
         std::array<float, 4> textInsets{}; ///< <TextInsets>, SetTextInsets: left, right, top, bottom
         float blink = 0.0f;                ///< seconds into the cursor's blink
     } edit;
+    /// A SimpleHTML frame's own state (orig: CSimpleHTML, constructor 0x0096C820). Its text becomes one FontString
+    /// per block (FrameScript::setHtml).
+    struct Html {
+        /// The styles' fonts: P (and plain text), H1, H2, H3. <FontString>, <FontStringHeader1..3> and font= set
+        /// them; a style without a font file takes P's.
+        std::array<FontSpec, 4> fonts{};
+        std::array<std::string, 4> fontObjects{}; ///< the font object each style's font came from, or empty
+        std::string hyperlinkFormat = "|H%s|h%s|h"; ///< hyperlinkFormat=, SetHyperlinkFormat: <A href> -> text
+        std::vector<Region*> content;               ///< the regions the text made, in order (the registry owns them)
+    } html;
     /// A Model frame's scene (orig: CSimpleModel; its XML 0x0095F800, its Lua 0x00960530..0x009614B0). The
     /// host draws the model through its camera in the frame's rectangle (the glue screens' backgrounds).
     struct ModelScene {

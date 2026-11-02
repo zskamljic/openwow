@@ -151,6 +151,10 @@ public:
     /// SetTexture: the region's path and the image size that comes with it.
     void setTexture(Region& region, std::string path) const;
 
+    /// SimpleHTML's SetText (orig: 0x0096D890): the old content goes and the text becomes FontStrings, one per
+    /// block of <HTML><BODY> (P, H1..H3, BR; IMG a texture), or one for text that is not such a document.
+    void setHtml(Frame& frame, std::string_view text) const;
+
     /// What a model file holds that the UI asks about: its M2 header box and its number of cameras.
     struct ModelInfo {
         std::array<float, 6> box{};

@@ -55,6 +55,7 @@ void XMLCALL onStart(void* user, const XML_Char* name, const XML_Char** attrs) {
     }
     // Children are appended to the open parent; `open` points into the vector, so only the
     // innermost element (the one being appended to) may be referenced after a push_back.
+    node.textOffset = static_cast<std::uint32_t>(b.open.back()->text.size());
     auto& siblings = b.open.back()->children;
     siblings.push_back(std::move(node));
     b.open.push_back(&siblings.back());

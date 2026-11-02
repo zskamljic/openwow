@@ -1,5 +1,6 @@
 #include "ow/vfs/filesystem.hpp"
 #include "ow/core/bytes.hpp"
+#include "ow/core/file.hpp"
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -179,8 +180,47 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
             if (mount(path)) ++mounted;
         }
     }
+    m_looseRoots = {clientDir / "Data" / std::string(locale), clientDir / "Data"};
     log::info("vfs: mounted {} archives from {}", mounted, clientDir.string());
     return mounted;
+}
+
+std::optional<std::vector<std::uint8_t>> FileSystem::readLoose(std::string_view path) const {
+    // Each part of the path against the directory's entries, ignoring case; ".." and absolute paths stay out.
+    const auto find = [](const std::filesystem::path& root, std::string_view rel) -> std::optional<std::filesystem::path> {
+        std::filesystem::path at = root;
+        for (const auto part : std::views::split(rel, '\\')) {
+            const std::string want = core::toLowerAscii(std::string_view(part.begin(), part.end()));
+            if (want.empty() || want == "." || want == "..") {
+                return std::nullopt;
+            }
+            std::error_code ec;
+            std::optional<std::filesystem::path> next;
+            for (const auto& entry : std::filesystem::directory_iterator(at, ec)) {
+                if (core::toLowerAscii(entry.path().filename().string()) == want) {
+                    next = entry.path();
+                    break;
+                }
+            }
+            if (!next) {
+                return std::nullopt;
+            }
+            at = *next;
+        }
+        return at;
+    };
+    const std::string rel = normalize(path);
+    for (const auto& root : m_looseRoots) {
+        const auto file = find(root, rel);
+        if (!file || !std::filesystem::is_regular_file(*file)) {
+            continue;
+        }
+        auto bytes = core::readFile(*file);
+        if (bytes) {
+            return std::move(*bytes);
+        }
+    }
+    return std::nullopt;
 }
 
 const FileSystem::Index& FileSystem::index() const {

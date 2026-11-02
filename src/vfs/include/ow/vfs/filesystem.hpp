@@ -43,6 +43,10 @@ public:
     std::size_t mountClient(const std::filesystem::path& clientDir, std::string_view locale = "enUS");
 
     [[nodiscard]] bool exists(std::string_view path) const;
+    // A loose file of the mounted client: `path` under Data/<locale>/, then Data/, each part of it matched
+    // case-insensitively (the client runs on Windows). The client keeps files there that no archive has
+    // (Data/enUS/tos.html, eula.html, Credits*.html: SimpleHTML's file=). nullopt before mountClient.
+    [[nodiscard]] std::optional<std::vector<std::uint8_t>> readLoose(std::string_view path) const;
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, ReadError> read(std::string_view path) const;
 
     // Reads (and decompresses) `path` now, typically on a loader thread, and keeps the bytes until
@@ -82,6 +86,7 @@ private:
     std::vector<std::unique_ptr<Archive>> m_archives; // index 0 = lowest priority
     std::unique_ptr<Index> m_index;                   // built lazily; reset by mount()
     std::unique_ptr<Prefetch> m_prefetch;
+    std::vector<std::filesystem::path> m_looseRoots; // mountClient: Data/<locale>, Data
 };
 
 // The archive names, relative to Data/, in mount order (lowest priority first)

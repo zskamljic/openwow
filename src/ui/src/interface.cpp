@@ -22,12 +22,18 @@ std::span<const std::string_view> frameTypes(bool game) {
 } // namespace
 
 Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOptions options, ScriptVm vm)
+    // The archives, then the client's loose files (SimpleHTML's tos.html and the like live in Data/<locale>/).
+    // The client's SFile looks at its disk index before the archives (0x00424780); only the order differs.
     : m_fs(&fs), m_reader([&fs](std::string_view path) -> std::optional<std::string> {
-          auto data = fs.read(path);
-          if (!data) {
+          std::vector<std::uint8_t> bytes;
+          if (auto data = fs.read(path)) {
+              bytes = std::move(*data);
+          } else if (auto loose = fs.readLoose(path)) {
+              bytes = std::move(*loose);
+          } else {
               return std::nullopt;
           }
-          const auto chars = core::asChars(std::span<const std::uint8_t>(*data));
+          const auto chars = core::asChars(std::span<const std::uint8_t>(bytes));
           return std::string(chars.begin(), chars.end());
       }),
       m_registry(frameTypes(options.game)), m_vm(std::move(vm)), m_fonts(m_reader),

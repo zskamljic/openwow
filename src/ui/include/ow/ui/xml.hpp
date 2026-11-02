@@ -20,6 +20,9 @@ struct XmlNode {
     std::string text; ///< character data directly inside this element, concatenated
     std::vector<XmlNode> children;
     std::uint32_t line = 0;
+    /// Where in its parent's `text` this element began (the client's XMLNode +0x30): SimpleHTML splices <BR/>
+    /// and <A> back into the text there.
+    std::uint32_t textOffset = 0;
 
     /// The attribute's value, or nullptr when absent (case-insensitive name).
     [[nodiscard]] const std::string* attribute(std::string_view key) const;

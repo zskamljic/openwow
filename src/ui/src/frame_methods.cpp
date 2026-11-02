@@ -1096,7 +1096,51 @@ int createRegion(lua_State* L, std::string_view type) {
 int createTexture(lua_State* L) { return createRegion(L, "Texture"); }
 int createFontString(lua_State* L) { return createRegion(L, "FontString"); }
 
+// GetBoundsRect(): left, bottom, width and height of what the frame covers - its rectangle, its shown regions' and
+// its shown children's, recursively. The client asks a virtual (0x0049E700 -> vfunc +0x64) that was not followed
+// further; GlueDialog sizes itself to an HTML text this way (its blocks hang below the frame's own rectangle).
+void addBounds(const Frame& frame, const Screen& screen, std::optional<UiRect>& bounds) {
+    const auto add = [&](const ScriptObject& object) {
+        const auto rect = layoutRect(object, screen);
+        if (!rect) {
+            return;
+        }
+        if (!bounds) {
+            bounds = *rect;
+            return;
+        }
+        bounds->left = std::min(bounds->left, rect->left);
+        bounds->right = std::max(bounds->right, rect->right);
+        bounds->bottom = std::min(bounds->bottom, rect->bottom);
+        bounds->top = std::max(bounds->top, rect->top);
+    };
+    add(frame);
+    for (const Region* region : frame.regions()) {
+        if (region->shown) {
+            add(*region);
+        }
+    }
+    for (const Frame* child : frame.children()) {
+        if (child->shown) {
+            addBounds(*child, screen, bounds);
+        }
+    }
+}
+int getBoundsRect(lua_State* L) {
+    std::optional<UiRect> bounds;
+    addBounds(frameSelf(L), screenOf(L), bounds);
+    if (!bounds) {
+        return 0;
+    }
+    lua_pushnumber(L, bounds->left);
+    lua_pushnumber(L, bounds->bottom);
+    lua_pushnumber(L, bounds->right - bounds->left);
+    lua_pushnumber(L, bounds->top - bounds->bottom);
+    return 4;
+}
+
 constexpr luaL_Reg kFrameMethods[] = {
+    {.name = "GetBoundsRect", .func = getBoundsRect},
     {.name = "RegisterEvent", .func = registerEvent},
     {.name = "UnregisterEvent", .func = unregisterEvent},
     {.name = "UnregisterAllEvents", .func = unregisterAllEvents},
@@ -1677,6 +1721,30 @@ constexpr luaL_Reg kModelMethods[] = {
     {.name = "AdvanceTime", .func = accept},
     {.name = "SetGlow", .func = setGlow},
 };
+// SimpleHTML (orig: its table, 0x00974A10..0x009751E0). SetText takes anything (orig: 0x009750D0, no usage
+// check; nil is no text).
+int setHtmlText(lua_State* L) {
+    const char* text = lua_tostring(L, 2);
+    owner(L).setHtml(frameSelf(L), text != nullptr ? text : "");
+    return 0;
+}
+int setHyperlinkFormat(lua_State* L) {
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, R"(Usage: {}:SetHyperlinkFormat("format"))", displayName(self(L)));
+    }
+    frameSelf(L).html.hyperlinkFormat = lua_tostring(L, 2);
+    return 0;
+}
+int getHyperlinkFormat(lua_State* L) {
+    lua_pushstring(L, frameSelf(L).html.hyperlinkFormat.c_str());
+    return 1;
+}
+constexpr luaL_Reg kHtmlMethods[] = {
+    {.name = "SetText", .func = setHtmlText},
+    {.name = "SetHyperlinkFormat", .func = setHyperlinkFormat},
+    {.name = "GetHyperlinkFormat", .func = getHyperlinkFormat},
+};
+
 constexpr luaL_Reg kMessageFrameMethods[] = {
     {.name = "AddMessage", .func = accept},     {.name = "Clear", .func = accept},
     {.name = "SetFading", .func = accept},      {.name = "SetMaxLines", .func = accept},
@@ -1711,7 +1779,7 @@ void FrameScript::installMethods() {
         {"ScrollFrame", {object, frame, kScrollFrameMethods}},
         {"MessageFrame", {object, frame, message}},
         {"ScrollingMessageFrame", {object, frame, message}},
-        {"SimpleHTML", {object, frame}},
+        {"SimpleHTML", {object, frame, kHtmlMethods}},
         {"ColorSelect", {object, frame}},
         {"MovieFrame", {object, frame}},
         {"Model", {object, frame, model}},
