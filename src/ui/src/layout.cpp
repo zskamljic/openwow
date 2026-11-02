@@ -25,8 +25,9 @@ constexpr std::array kBottomPoints{BottomLeft, Bottom, BottomRight};
 constexpr std::array kCenterYPoints{Left, Center, Right};
 
 // Anchors that loop back on themselves leave the object unresolved, as the client's per-edge
-// in-progress flags do; this bounds the walk instead.
-constexpr int kMaxDepth = 64;
+// in-progress flags do (Layout::activePass catches those). This only bounds the recursion: a SimpleHTML
+// frame hangs each block from the one before, so its credits are a chain of 1267 (T-0244; 64 cut it at 61).
+constexpr int kMaxDepth = 4096;
 
 enum class Axis : std::uint8_t { X, Y };
 

@@ -138,6 +138,7 @@ address	name	status	signature	reimpl	notes
 0x004910A0	CSimpleFrame_SetFrameLevel	understood	void __thiscall(CSimpleFrame* this, int level, int children)	ow::ui (Frame::setLevel)	frame +0xD4; below 0 is 0, a rise is capped at 128; with `children`, those in the same strata move by the same delta
 0x004911B0	CSimpleFrame_SetParent	understood	void __thiscall(CSimpleFrame* this, CSimpleFrame* parent)	ow::ui (FrameRegistry::createFrame, Frame::reparent)	no parent: strata MEDIUM (3), level 0; else the parent's strata, its level + 1, and the effective alpha
 0x004932C0	CSimpleFrame_LoadXML	reimpl	void __thiscall(CSimpleFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	applies each `inherits` template via vtable+4 ("Couldn't find inherited node: %s", "Recursively inherited node: %s"), then the node's attributes (hidden, toplevel, ...). docs/re/ui.md
+0x00493E00	CSimpleFontString_PixelSpacing	understood	float __cdecl(float spacing)	ow::ui (SimpleHTML Builder::wholePixels)	a spacing rounded up to whole pixels of the viewport and back (0x00493B90): measured 2 -> 2.56, 4 -> 4.48 at 1200 px for 768 units (T-0244)
 0x004943C0	OsEvent_HandleInput_Unk	guess	bool __cdecl(int* event, int arg)		one of the input-event handlers (0x00494490, 0x004945A0, 0x00494730, 0x004947A0, 0x00494890, 0x00495470 too); each stores event time (event[3]) into g_lastInputEventTime 0x00B499A4
 0x00497070	CSimpleFont_LoadXML	reimpl	void __thiscall(CSimpleFont* this, float scale, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadFont	inherits ("Couldn't find inherited font: %s"), font + FontHeight ("Font %s: Missing font height in %s element"), outline NORMAL/THICK, monochrome, spacing, justifyV/H, nonspacewrap, indented, Color, Shadow (Color, Offset)
 0x0049CAD0	Script_IsProtected	named	void __cdecl(void* L)		Lua registration entry "IsProtected"; table 0x00ac1480
@@ -167,7 +168,7 @@ address	name	status	signature	reimpl	notes
 0x0049E350	Script_CreateAnimationGroup	named	void __cdecl(void* L)		Lua registration entry "CreateAnimationGroup"; table 0x00ac1480
 0x0049E5B0	Script_GetTitleRegion	named	void __cdecl(void* L)		Lua registration entry "GetTitleRegion"; table 0x00ac1550
 0x0049E630	Script_CreateTitleRegion	named	void __cdecl(void* L)		Lua registration entry "CreateTitleRegion"; table 0x00ac1550
-0x0049E700	Script_GetBoundsRect	named	void __cdecl(void* L)		Lua registration entry "GetBoundsRect"; table 0x00ac1550
+0x0049E700	Script_GetBoundsRect	reimpl	void __cdecl(void* L)	ow::ui (getBoundsRect)	Lua registration entry "GetBoundsRect"; table 0x00ac1550 vfunc +0x64 not followed; ours: the union of the frame's, its shown regions' and shown children's rectangles (T-0244).
 0x0049E830	Script_GetFrameStrata	named	void __cdecl(void* L)		Lua registration entry "GetFrameStrata"; table 0x00ac1550
 0x0049E880	Script_SetFrameStrata	reimpl	void __cdecl(void* L)	ow::ui (setFrameStrata)	Lua registration entry "SetFrameStrata"; table 0x00ac1550
 0x0049E980	Script_GetFrameLevel	named	void __cdecl(void* L)		Lua registration entry "GetFrameLevel"; table 0x00ac1550
@@ -375,6 +376,7 @@ address	name	status	signature	reimpl	notes
 0x004D7230	ClntObjMgr_ReadOutOfRangeBlock	named	void __cdecl(void*)		OUT_OF_RANGE_OBJECTS block reader (updateType 4). docs/protocol/update-object.md
 0x004D73A0	NetClient_HandleUpdateObject	understood	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_UPDATE_OBJECT (0x0A9) handler; registered via NetClient::SetMessageHandler. Reads u32 blockCount then calls ClntObjMgr_ReadUpdateBlocks. docs/protocol/update-object.md
 0x004D74D0	NetClient_HandleCompressedUpdateObject	named	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_COMPRESSED_UPDATE_OBJECT (0x1F6) handler. docs/protocol/update-object.md
+0x004D80C0	Glue_ShowLoginStatus	understood	void __cdecl()		login state 5 + result 0..0x28: GlueString from table 0x00AB9548 (LOGIN_*); 0x13 parental control (AUTH_PARENTAL_CONTROL_URL); text starting "<HTML>" -> OKAY_HTML (CONNECTION_HELP_HTML for 0xB), else OKAY (CONNECTION_HELP for 0xB); other states CANCEL with table 0x00AB95F0 (LOGIN_STATE_*) except 10..13, 16, 17. For T-0290 (T-0244)
 0x004D8A30	Glue_DefaultServerLogin	understood	void __cdecl(char* account, char* password)	ow::app::GlueScreen::login	Ignored while a login is in flight (0x00b6aa38); empty name/password: glue event 3 OPEN_STATUS_DIALOG OKAY LOGIN_ENTER_NAME/LOGIN_ENTER_PASSWORD; copies the name ("||" -> "|"), OPEN_STATUS_DIALOG CANCEL, starts the logon (0x006b2a90), wipes the password
 0x004DB9F0	FrameXML_RegisterGlueFrameTypes	reimpl	int __cdecl()	ow::ui::kGlueFrameTypes	registers ModelFFX with FrameXML_RegisterFrameType. docs/re/ui.md
 0x004DBC70	Glue_InitEventNames	named	void __cdecl()		fills the glue event name table 0x00B6AFF8: SET_GLUE_SCREEN 0, START_GLUE_MUSIC 1, ... FRAMES_LOADED 22, ...
@@ -3283,6 +3285,14 @@ address	name	status	signature	reimpl	notes
 0x009614B0	Script_SetGlow	named	void __cdecl(void* L)		Lua registration entry "SetGlow"; table 0x00b2cb10
 0x00967290	CSimpleEditBox_LoadXML	understood	void __thiscall(CSimpleEditBox* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadInput	After CSimpleFrame_LoadXML: font=, letters, countInvisibleLetters, blinkSpeed, autoFocus, multiLine, numeric, password, ignoreArrows, historyLines (flags at +0x280: 1 autoFocus, 4 numeric, 8 password, 0x10 ignoreArrows, 0x20 countInvisibleLetters; letters +0x2a8); children FontString (bytes=), HighlightColor, TextInsets
 0x0096B920	CSimpleScrollFrame_LoadXML	reimpl	void __thiscall(CSimpleScrollFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	CSimpleFrame_LoadXML, then creates the first child of <ScrollChild> (before any <Frames> child) or warns "Frame %s: Scroll frame created without scroll child". docs/re/ui.md
+0x0096C820	CSimpleHTML_ctor	understood	CSimpleHTML* __thiscall(CSimpleHTML* this, CSimpleFrame* parent)	ow::ui::Frame::Html	four style fonts at +0x2D0 (P, H1, H2, H3), hyperlinkFormat +0x2E0 = "|H%s|h%s|h" (T-0244)
+0x0096C9E0	CSimpleHTML_AddImage	understood	void __fastcall(CSimpleHTML* this, XMLNode* img)	ow::ui (SimpleHTML Builder::image)	<IMG align= width= height= src=>: a texture anchored TOPLEFT/TOP/TOPRIGHT to the last text block's bottom (or the frame's top); align left/right floats (the flow does not move), else the next block goes below it (T-0244)
+0x0096CC90	CSimpleHTML_AddText	understood	void __thiscall(CSimpleHTML* this, const char* text, int style, uint justify)	ow::ui (SimpleHTML Builder::text)	a FontString: TOPLEFT to the frame's TOPLEFT (first) or the last block's BOTTOMLEFT at +0x2CC; width = the frame's explicit width; font = the style's (+0x2D0[style], P's when it has none); justifyH = justify; then +0x2C8 = it, +0x2CC = -0x00493E00(its spacing) (T-0244)
+0x0096D090	CSimpleHTML_ClearContent	understood	void __fastcall(CSimpleHTML* this)	ow::ui::FrameScript::setHtml	destroys the content regions; +0x2C8/+0x2CC = 0 (T-0244)
+0x0096D170	CSimpleHTML_AddBlock	understood	void __thiscall(CSimpleHTML* this, XMLNode* node, int style, CStatus*)	ow::ui (SimpleHTML blockText)	align= (0x00815080, default LEFT); the body with children spliced at their text offset (+0x30): BR -> "|n", A href= -> sprintf(hyperlinkFormat, href, text); white-space runs -> one space, none at the start, after |n or at the end (T-0244)
+0x0096D740	CSimpleHTML_AddBody	understood	void __thiscall(CSimpleHTML* this, XMLNode* body, CStatus*)	ow::ui::FrameScript::setHtml	H1/H2/H3/P -> 0x0096D170 (style 1/2/3/0); BR -> plain block "\n"; IMG -> 0x0096C9E0; else "Frame %s: Unknown element type: %s" (T-0244)
+0x0096D890	CSimpleHTML_SetText	understood	bool __thiscall(CSimpleHTML* this, const char* text, CStatus* status)	ow::ui::FrameScript::setHtml	clears (0x0096D090), parses the text as XML (0x00814D90): root HTML, first BODY -> 0x0096D740; otherwise the whole text as one plain block (0x0096CC90, style 0, LEFT) (T-0244)
+0x0096DA40	CSimpleHTML_LoadXML	understood	void __thiscall(CLayoutFrame* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadHtml	after CSimpleFrame_LoadXML: font= (all four styles; "%s %s: Couldn't find font object named %s"), <FontString>/<FontStringHeader1..3>, file= (0x00424E80, then 0x0096D890), hyperlinkFormat= (after the file) (T-0244)
 0x0096FED0	CSimpleButton_LoadXML	named	void __thiscall(CSimpleButton* this, XMLNode* node, CStatus* status)		NormalTexture/PushedTexture/DisabledTexture/HighlightTexture via CSimpleTexture_CreateFromXML, ButtonText via the font string one
 0x00970660	Script_StartMovie	named	void __cdecl(void* L)		Lua registration entry "StartMovie"; table 0x00b2cd30
 0x00970730	Script_StopMovie	named	void __cdecl(void* L)		Lua registration entry "StopMovie"; table 0x00b2cd30
@@ -3427,9 +3437,9 @@ address	name	status	signature	reimpl	notes
 0x00974FB0	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d150
 0x00975010	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d150
 0x00975070	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d150
-0x009750D0	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00b2d150
-0x00975120	Script_SetHyperlinkFormat	named	void __cdecl(void* L)		Lua registration entry "SetHyperlinkFormat"; table 0x00b2d150
-0x009751A0	Script_GetHyperlinkFormat	named	void __cdecl(void* L)		Lua registration entry "GetHyperlinkFormat"; table 0x00b2d150
+0x009750D0	Script_SetText	reimpl	void __cdecl(void* L)	ow::ui (setHtmlText)	Lua registration entry "SetText"; table 0x00b2d150 SimpleHTML's: no usage check, nil is no text; 0x0096D890 (T-0244).
+0x00975120	Script_SetHyperlinkFormat	reimpl	void __cdecl(void* L)	ow::ui (setHyperlinkFormat)	Lua registration entry "SetHyperlinkFormat"; table 0x00b2d150 (T-0244)
+0x009751A0	Script_GetHyperlinkFormat	reimpl	void __cdecl(void* L)	ow::ui (getHyperlinkFormat)	Lua registration entry "GetHyperlinkFormat"; table 0x00b2d150 (T-0244)
 0x009751E0	Script_SetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "SetHyperlinksEnabled"; table 0x00b2d150
 0x00975240	Script_GetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "GetHyperlinksEnabled"; table 0x00b2d150
 0x00975310	Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d210

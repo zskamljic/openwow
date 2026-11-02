@@ -543,6 +543,43 @@ colours do not yet (the sky too bright, the snow slope at the bottom right overd
 renderer keeps transparent batches in file order and draws one texture per batch, where the client sorts them
 and combines two (T-0298, T-0299).
 
+## SimpleHTML (T-0244)
+
+A SimpleHTML frame (CSimpleHTML) shows a small HTML document as one FontString per block. GlueXML uses it for
+the TOS, EULA, termination, scan, contest and survey screens (`file="tos.html"` and so on), the credits
+(`CreditsText:SetText(GetCreditsText(...))`), the server alert and the HTML dialogs (GlueDialogHTML).
+
+- XML (0x0096DA40, after the frame's): `font=` (one font object for all four styles), `<FontString>` (P and plain
+  text), `<FontStringHeader1..3>`, `file=` (read and set as the text), `hyperlinkFormat=` (default `|H%s|h%s|h`,
+  constructor 0x0096C820). The hyperlink format is read **after** the file, so a file's links use the default.
+- The files are **loose**: `Data/enUS/tos.html`, `eula.html`, `Credits.html`, `Credits_BC.html`, `Credits_LK.html`,
+  `connection-help.html` (UTF-8 with a byte order mark, lowercase tags, single-quoted attributes). CreditsFrame
+  names `credits.html`; the client runs on Windows, so case does not matter. SFile_OpenFile (0x00424B50 ->
+  0x00424780) checks a scanned disk index before the archives; that index was not followed further. Ours:
+  `vfs::FileSystem::readLoose` (Data/<locale>, then Data, case-insensitive), after the archives.
+- SetText (0x0096D890; Lua 0x009750D0 takes anything, nil is no text): the old content goes; the text is parsed as
+  XML; root `HTML` with a `BODY` child -> its children: `H1`/`H2`/`H3`/`P` a block in that style, `BR` a block
+  holding "\n", `IMG` a texture; anything else is logged "Unknown element type". Not such a document: the whole
+  text is one P block, as it is.
+- A block (0x0096D170): `align=` LEFT/CENTER/RIGHT (any case, default LEFT) is its justifyH; its text is the
+  element's own text with `<BR/>` spliced in as `|n` and `<A href=x>t</A>` as `format(hyperlinkFormat, x, t)` at
+  the places they stood (XMLNode +0x30: `XmlNode::textOffset`); every run of white space becomes one space, none
+  at the start, after a `|n` or at the end.
+- Layout (0x0096CC90): the first block's TOPLEFT on the frame's TOPLEFT, every later one's on the last text
+  block's BOTTOMLEFT, lowered by that block's font spacing **rounded up to whole pixels** (0x00493E00; spacing 2
+  -> 2.56 and 4 -> 4.48 at 1200 pixels); each as wide as the frame's own width. A style without a font takes P's.
+  `IMG` (0x0096C9E0): `width`/`height`/`src`, TOP(LEFT/RIGHT) by `align`; with `align` left/right it floats,
+  otherwise the next block goes below it.
+- Checked against the original (1920x1200, the login screen): all 1510 SimpleHTML regions agree in type, layer,
+  shown, alpha, text and colour, and every block of TOSText (99), EULAText (82) and CreditsText (1267) in its
+  offset, width, height and justification, except four that wrap one line differently: the client breaks inside a
+  word after `.` and `/` when the word does not fit (T-0303). The credits are a chain of 1267 anchors, which our
+  layout's recursion bound (64) cut at 61; it is 4096 now.
+- GetBoundsRect (0x0049E700) asks a virtual not followed; ours is the union of the frame's, its shown regions'
+  and shown children's rectangles (GlueDialog sizes itself to an HTML text with it).
+- Not yet: OnHyperlinkClick/Enter/Leave (hit-testing `|H` links), SetHyperlinksEnabled, the per-style font
+  methods (SetFont("h1", ...)).
+
 ## Input (T-0243)
 
 `ow::ui::InputRouter` (input.hpp) takes the host's mouse and keys in UI units and the client's key names; `openwow
@@ -601,6 +638,7 @@ openwow --client "$OPENWOW_CLIENT_DIR" --glue --glue-type 'owtest{TAB}owtest{ENT
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
 the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
+- SimpleHTML's hyperlinks and per-style font methods (above).
 - The Model frames' lights, position and facing (SetLight, Add*Light, SetPosition, SetFacing: the character
   screens'), their alpha, and their place among the strata (the scene goes under the whole 2D layer); the
   M2 renderer's transparent batch order and two-texture batches, which the login background needs to look

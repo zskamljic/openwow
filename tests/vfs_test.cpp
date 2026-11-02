@@ -117,3 +117,18 @@ TEST_CASE("vfs: prefetched bytes are handed to the next read") {
     CHECK_FALSE(fs.read("big0").has_value());
     CHECK(fs.read("big4").has_value());
 }
+
+// The client's loose files (T-0244): SimpleHTML's file="tos.html" is Data/enUS/tos.html, and CreditsFrame's
+// "credits.html" is Credits.html there - the client runs on Windows, where case does not matter.
+TEST_CASE("vfs: loose files under Data/<locale>" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    CHECK_FALSE(fs.readLoose("tos.html").has_value()); // nothing before mountClient
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto tos = fs.readLoose("tos.html");
+    REQUIRE(tos.has_value());
+    REQUIRE(tos->size() > 3);
+    CHECK((*tos)[0] == 0xEF); // a UTF-8 byte order mark, then <html>
+    CHECK(fs.readLoose("CREDITS.HTML").has_value());
+    CHECK_FALSE(fs.readLoose("..\\Wow.exe").has_value());
+    CHECK_FALSE(fs.readLoose("nothing.html").has_value());
+}

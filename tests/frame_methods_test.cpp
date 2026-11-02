@@ -392,3 +392,63 @@ TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's 
     CHECK(frame->model.sequence == 505);
 }
 // NOLINTEND(readability-function-cognitive-complexity)
+
+// SimpleHTML (T-0244): the text becomes one FontString per block, hung down the frame, as the client builds it
+// (0x0096D890 and its helpers; checked against the original's TOS, EULA and credits in docs/re/ui.md).
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
+    UiFixture ui;
+    ui.script->environment.pixelHeight = 1200;
+    ui.script->environment.screenHeight = 768.0f;
+    ui.files["doc.html"] = "\xEF\xBB\xBF<html>\n<body>\n<p align = 'right'>Top</p>\n<br/>\n"
+                           "<h2 align='Center'>Title\n  of   it </h2>\n"
+                           "<p>one<br/> two <a href=\"x:1\">link</a> end</p>\n<img src=\"Pic\" width=\"10\" height=\"20\"/>\n"
+                           "<p>after</p></body></html>";
+    loadXml(ui, R"(<Ui>
+  <Font name="Body" font="Fonts\FRIZQT__.TTF" spacing="2"><FontHeight><AbsValue val="12"/></FontHeight></Font>
+  <Font name="Head" font="Fonts\MORPHEUS.TTF"><FontHeight><AbsValue val="16"/></FontHeight></Font>
+  <SimpleHTML name="Doc" file="doc.html" hyperlinkFormat="[%s|%s]">
+    <Size><AbsDimension x="300" y="100"/></Size>
+    <Anchors><Anchor point="TOPLEFT"/></Anchors>
+    <FontString inherits="Body"/>
+    <FontStringHeader2 inherits="Head"/>
+  </SimpleHTML>
+  <SimpleHTML name="Plain"><Size><AbsDimension x="100" y="10"/></Size></SimpleHTML>
+</Ui>)");
+    INFO(ui.log.text());
+    const auto* doc = ui.registry.findFrame("Doc");
+    REQUIRE(doc != nullptr);
+    const auto& blocks = doc->html.content;
+    REQUIRE(blocks.size() == 6);
+    CHECK(blocks[0]->text == "Top");
+    CHECK(blocks[0]->font.justifyH == "RIGHT");
+    CHECK(blocks[1]->text == "\n"); // a <br/> between blocks is a block of its own
+    CHECK(blocks[2]->text == "Title of it"); // white space collapsed, none at the ends
+    CHECK(blocks[2]->font.justifyH == "CENTER");
+    CHECK(blocks[2]->fontObject == "Head");
+    // <br/> in a block is |n; the file's links take the default format: hyperlinkFormat= comes after file=.
+    CHECK(blocks[3]->text == "one|ntwo |Hx:1|hlink|h end");
+    CHECK(blocks[3]->fontObject == "Body");
+    CHECK(blocks[4]->type() == "Texture");
+    CHECK(blocks[4]->layout.height == 20.0f);
+    CHECK(blocks[5]->text == "after");
+    // Each block hangs from the last text block's bottom left, lowered by its spacing rounded up to whole pixels
+    // (2 units = 3.125 px -> 4 px = 2.56); an image that is not floated lowers the next one by its height.
+    const auto& anchor = blocks[5]->layout.point(ow::ui::FramePoint::TopLeft);
+    REQUIRE(anchor.has_value());
+    CHECK(anchor->relativeTo == blocks[3]);
+    CHECK(anchor->relativePoint == ow::ui::FramePoint::BottomLeft);
+    CHECK(anchor->y == doctest::Approx(-2.56f - 20.0f));
+    CHECK(blocks[5]->layout.width == 300.0f);
+    CHECK(doc->html.hyperlinkFormat == "[%s|%s]");
+
+    const auto* plain = ui.registry.findFrame("Plain");
+    REQUIRE(plain != nullptr);
+    ui.script->setHtml(*ui.registry.findFrame("Plain"), "not <b>html");
+    REQUIRE(plain->html.content.size() == 1);
+    CHECK(plain->html.content[0]->text == "not <b>html"); // not a document: as it is
+    ui.script->setHtml(*ui.registry.findFrame("Plain"), "<html><body><p>a</p></body></html>");
+    REQUIRE(plain->html.content.size() == 1); // the old content is gone
+    CHECK(plain->html.content[0]->text == "a");
+}
+// NOLINTEND(readability-function-cognitive-complexity)
