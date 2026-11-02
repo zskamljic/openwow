@@ -246,6 +246,19 @@ void FrameScript::setTexture(Region& region, std::string path) const {
     region.texture = std::move(path);
 }
 
+bool FrameScript::setModel(Frame& frame, std::string path) const {
+    auto& model = frame.model;
+    const auto info = modelInfo && !path.empty() ? modelInfo(path) : std::nullopt;
+    model.file = info ? std::move(path) : std::string{};
+    model.box = info ? info->box : std::array<float, 6>{};
+    model.cameraCount = info ? info->cameras : 0;
+    // SetCamera with an index the model has no camera for leaves none (orig: 0x0095F9F0).
+    if (model.camera >= 0 && static_cast<std::size_t>(model.camera) >= model.cameraCount && info) {
+        model.camera = -1;
+    }
+    return info.has_value();
+}
+
 // A FontString is as big as its text, and never smaller than 1 x 1: an empty one answers 1 for both
 // even with points on three sides (checked in the original, T-0114; orig: 0x00483F30, 0x00484080).
 // With a width of its own the text wraps to it.

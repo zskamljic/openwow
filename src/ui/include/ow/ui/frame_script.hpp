@@ -151,6 +151,19 @@ public:
     /// SetTexture: the region's path and the image size that comes with it.
     void setTexture(Region& region, std::string path) const;
 
+    /// What a model file holds that the UI asks about: its M2 header box and its number of cameras.
+    struct ModelInfo {
+        std::array<float, 6> box{};
+        std::size_t cameras = 0;
+    };
+    /// Loads a model file's header, or nullopt when it is no model (SetModel's "Invalid model file", the
+    /// XML's "Bad model file"); the host reads the file. Unset, every model is invalid.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    std::function<std::optional<ModelInfo>(std::string_view path)> modelInfo;
+    /// SetModel / file=: the frame's model and its box; false (the model cleared) when the file is no model.
+    /// A camera asked for before the model was there is chosen now (orig: 0x00960190).
+    bool setModel(Frame& frame, std::string path) const;
+
     /// The size of `text` in `font`, in UI units, wrapped to `wrapWidth` when that is above 0
     /// (FontMeasure::measure for this screen), or nullopt when the font cannot be measured. A
     /// FontString without a size takes its text's (T-0217); the host provides the fonts. Unset, text

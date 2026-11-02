@@ -3,6 +3,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/formats/blp.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <array>
@@ -49,6 +50,18 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
             return std::nullopt;
         }
         return std::pair{static_cast<float>(blp->width()), static_cast<float>(blp->height())};
+    };
+    // A model's header box and cameras (Model:SetModel); the client takes .mdx/.mdl names for .m2 too.
+    m_script->modelInfo = [this](std::string_view path) -> std::optional<FrameScript::ModelInfo> {
+        const auto data = m_fs->read(formats::m2Path(path));
+        if (!data) {
+            return std::nullopt;
+        }
+        const auto m2 = formats::parseM2(*data);
+        if (!m2) {
+            return std::nullopt;
+        }
+        return FrameScript::ModelInfo{.box = m2->bounds, .cameras = m2->cameras.size()};
     };
     auto& environment = m_script->environment;
     environment.screenWidth = options.screenWidth;

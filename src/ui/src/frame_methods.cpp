@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <string>
@@ -255,9 +256,27 @@ int setHeight(lua_State* L) {
 }
 // The size SetWidth/SetHeight (or <Size>) asked for, else a Texture's image's; only when that is 0,
 // the rectangle's, which may then be 0 too. orig: Script_GetWidth @ 0x0049D3B0.
+// A Model frame without a size of its own answers its model's box (orig: CSimpleModel's layout overrides
+// 0x0095FAA0/0x0095FAF0, x and y extent of the M2 header box), which Script_GetWidth then converts as if it
+// were a normalised size: times 0.75 * aspect * 1024 / (aspect / sqrt(1 + aspect^2)) = 768 * sqrt(1 + aspect^2)
+// (0x0047BF90 sets the factors). The login background's 219.04 yards answer 317399 at 16:10.
+float modelExtent(const ScriptObject& object, const Screen& screen, std::size_t axis) {
+    const auto* frame = dynamic_cast<const Frame*>(&object);
+    if (frame == nullptr || frame->model.file.empty() || screen.height <= 0.0f) {
+        return 0.0f;
+    }
+    const float aspect = screen.width / screen.height;
+    constexpr float kNormalisedHeight = 768.0f;
+    return (frame->model.box[axis + 3] - frame->model.box[axis]) * kNormalisedHeight *
+           std::sqrt(1.0f + (aspect * aspect));
+}
+
 int getWidth(lua_State* L) {
     const ScriptObject& object = self(L);
     float width = object.layout.sizedWidth();
+    if (width == 0.0f) {
+        width = modelExtent(object, screenOf(L), 0);
+    }
     if (width == 0.0f) {
         if (const auto rect = layoutRect(object, screenOf(L))) {
             width = rect->right - rect->left;
@@ -269,6 +288,9 @@ int getWidth(lua_State* L) {
 int getHeight(lua_State* L) {
     const ScriptObject& object = self(L);
     float height = object.layout.sizedHeight();
+    if (height == 0.0f) {
+        height = modelExtent(object, screenOf(L), 1);
+    }
     if (height == 0.0f) {
         if (const auto rect = layoutRect(object, screenOf(L))) {
             height = rect->top - rect->bottom;
@@ -1534,15 +1556,117 @@ constexpr luaL_Reg kScrollFrameMethods[] = {
     {.name = "GetHorizontalScrollRange", .func = returnZero},
     {.name = "UpdateScrollChildRect", .func = accept},
 };
+// Model frames (orig: CSimpleModel's methods, table 0x00B2CB10). The host draws the scene from Frame::model.
+
+// SetModel("file") (orig: 0x00960530): a file that is no model is the client's error, and the frame has none.
+int setModel(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, R"(Usage: {}:SetModel("file"))", displayName(frame));
+    }
+    std::string path = lua_tostring(L, 2);
+    if (!owner(L).setModel(frame, path)) {
+        return lua::raise(L, "Invalid model file: {}", path);
+    }
+    return 0;
+}
+// GetModel() (orig: 0x009605D0) answers the model's path; without one it pushes nothing yet returns one
+// value, which is whatever tops the stack (the frame itself when called with no arguments).
+int getModel(lua_State* L) {
+    const Frame& frame = frameSelf(L);
+    if (!frame.model.file.empty()) {
+        lua_pushstring(L, frame.model.file.c_str());
+    }
+    return 1;
+}
+int clearModel(lua_State* L) {
+    owner(L).setModel(frameSelf(L), {});
+    return 0;
+}
+// A number argument at 2 or the client's "Usage: <name>:<method>(<arguments>)" (the model methods' pattern).
+double modelNumber(lua_State* L, std::string_view usage) {
+    if (lua_isnumber(L, 2) == 0) {
+        lua::raise(L, "Usage: {}:{}", displayName(self(L)), usage);
+    }
+    return lua_tonumber(L, 2);
+}
+// SetCamera(index) (orig: 0x00960970 -> 0x0095F9F0): a camera the model lacks leaves none; asked before
+// the model is there, it waits for it (setModel).
+int setCamera(lua_State* L) {
+    auto& model = frameSelf(L).model;
+    const auto index = static_cast<long long>(std::round(modelNumber(L, "SetCamera(index)")));
+    const bool known = !model.file.empty();
+    model.camera = index >= 0 && (!known || static_cast<std::size_t>(index) < model.cameraCount)
+                       ? static_cast<int>(index)
+                       : -1;
+    return 0;
+}
+// SetSequence(sequence) (orig: 0x009607E0): an animation id up to 506.
+int setSequence(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    constexpr long long kLastSequence = 0x1FA;
+    const auto id = static_cast<long long>(std::round(modelNumber(L, "SetSequence(sequence)")));
+    if (id < 0 || id >= kLastSequence) {
+        return lua::raise(L, "Error: {}:SetSequence(sequence) exceeds valid range of 0 - {}", displayName(frame),
+                          kLastSequence);
+    }
+    frame.model.sequence = static_cast<int>(id);
+    return 0;
+}
+int setModelScale(lua_State* L) {
+    frameSelf(L).model.scale = static_cast<float>(modelNumber(L, "SetScale(scale)"));
+    return 0;
+}
+int getModelScale(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).model.scale);
+    return 1;
+}
+// SetFogColor(r, g, b[, a]) turns the fog on (orig: 0x009611A0); ClearFog turns it off and keeps the rest.
+int setFogColor(lua_State* L) {
+    auto& model = frameSelf(L).model;
+    model.fogColor = colorArguments(L, 2);
+    model.fog = true;
+    return 0;
+}
+int getFogColor(lua_State* L) { return pushColor(L, frameSelf(L).model.fogColor); }
+int clearFog(lua_State* L) {
+    frameSelf(L).model.fog = false;
+    return 0;
+}
+// SetFogNear/SetFogFar take any number from Lua (the XML's are at least 0; orig: 0x009612D0, 0x009613A0).
+int setFogNear(lua_State* L) {
+    frameSelf(L).model.fogNear = static_cast<float>(modelNumber(L, "SetFogNear(value)"));
+    return 0;
+}
+int getFogNear(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).model.fogNear);
+    return 1;
+}
+int setFogFar(lua_State* L) {
+    frameSelf(L).model.fogFar = static_cast<float>(modelNumber(L, "SetFogFar(value)"));
+    return 0;
+}
+int getFogFar(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).model.fogFar);
+    return 1;
+}
+int setGlow(lua_State* L) {
+    frameSelf(L).model.glow = static_cast<float>(modelNumber(L, "SetGlow(value)"));
+    return 0;
+}
+
 constexpr luaL_Reg kModelMethods[] = {
-    {.name = "SetModel", .func = accept},        {.name = "ClearModel", .func = accept},
-    {.name = "SetCamera", .func = accept},       {.name = "SetSequence", .func = accept},
-    {.name = "SetSequenceTime", .func = accept}, {.name = "SetPosition", .func = accept},
-    {.name = "SetFacing", .func = accept},       {.name = "GetFacing", .func = returnZero},
-    {.name = "SetLight", .func = accept},        {.name = "SetFogColor", .func = accept},
-    {.name = "SetFogNear", .func = accept},      {.name = "SetFogFar", .func = accept},
-    {.name = "ClearFog", .func = accept},        {.name = "SetModelScale", .func = accept},
-    {.name = "AdvanceTime", .func = accept},     {.name = "SetGlow", .func = accept},
+    {.name = "SetModel", .func = setModel},          {.name = "GetModel", .func = getModel},
+    {.name = "ClearModel", .func = clearModel},      {.name = "SetCamera", .func = setCamera},
+    {.name = "SetSequence", .func = setSequence},    {.name = "SetSequenceTime", .func = accept},
+    {.name = "SetPosition", .func = accept},         {.name = "SetFacing", .func = accept},
+    {.name = "GetFacing", .func = returnZero},       {.name = "SetLight", .func = accept},
+    {.name = "SetFogColor", .func = setFogColor},    {.name = "GetFogColor", .func = getFogColor},
+    {.name = "SetFogNear", .func = setFogNear},      {.name = "GetFogNear", .func = getFogNear},
+    {.name = "SetFogFar", .func = setFogFar},        {.name = "GetFogFar", .func = getFogFar},
+    {.name = "ClearFog", .func = clearFog},          {.name = "SetModelScale", .func = setModelScale},
+    {.name = "GetModelScale", .func = getModelScale}, {.name = "AdvanceTime", .func = accept},
+    {.name = "SetGlow", .func = setGlow},
 };
 constexpr luaL_Reg kMessageFrameMethods[] = {
     {.name = "AddMessage", .func = accept},     {.name = "Clear", .func = accept},

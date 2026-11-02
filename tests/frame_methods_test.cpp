@@ -339,3 +339,50 @@ TEST_CASE("frame methods: debugstack reports the caller's frames") {
     CHECK_FALSE(ui.global("DEEP").contains("in function 'deep'")); // level 2 skips it
     CHECK(ui.vm.errors().empty());
 }
+
+// The login screen's Model frame (T-0242): AccountLogin's XML and OnLoad, with the login background's header
+// box. Without a size of its own a model frame answers its model's box as a normalised size; the original
+// answered 317399 x 316498 at 1920x1200 (16:10, the UI 1228.8 x 768 wide).
+TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's box for its size") {
+    UiFixture ui;
+    ui.script->environment.screenWidth = 1228.8f;
+    ui.script->environment.screenHeight = 768.0f;
+    ui.script->modelInfo = [](std::string_view path) -> std::optional<ow::ui::FrameScript::ModelInfo> {
+        if (path != "Bg.m2") return std::nullopt;
+        return ow::ui::FrameScript::ModelInfo{
+            .box = {-106.89811f, -106.42409f, -90.39821f, 112.13981f, 111.99204f, 128.93030f}, .cameras = 1};
+    };
+    loadXml(ui, R"(<Ui>
+  <ModelFFX name="Login" setAllPoints="true" fogNear="-5" fogFar="1200" glow="0.08">
+    <Scripts><OnLoad>
+      self:SetCamera(0)
+      self:SetSequence(0)
+      V0 = self:GetWidth()
+      self:SetModel("Bg.m2")
+      V1 = string.format("%.0f %.0f", self:GetWidth(), self:GetHeight())
+      V2 = self:GetModel()
+      V3 = string.format("%.2f %.2f %.2f", self:GetFogColor())
+      V4 = self:GetFogNear() .. " " .. self:GetFogFar()
+    </OnLoad></Scripts>
+    <FogColor r="0.25" g="0.06" b="0.015"/>
+  </ModelFFX>
+  <Script>
+    V5 = tostring(pcall(Login.SetModel, Login, "Missing.m2"))
+    V6 = tostring(pcall(Login.SetSequence, Login, 506)) .. tostring(pcall(Login.SetSequence, Login, 505))
+  </Script>
+</Ui>)");
+    const auto* frame = ui.registry.findFrame("Login");
+    REQUIRE(frame != nullptr);
+    CHECK(ui.global("V0") == "1228.8000488281"); // no model yet: its rectangle
+    CHECK(ui.global("V1") == "317399 316498");
+    CHECK(ui.global("V2") == "Bg.m2");
+    CHECK(ui.global("V3") == "0.25 0.06 0.02"); // a byte a channel: 0.015 is 4/255
+    CHECK(ui.global("V4") == "0 1200");         // the XML's fogNear is at least 0
+    CHECK(ui.global("V5") == "false");          // "Invalid model file: Missing.m2", and the model is gone
+    CHECK(ui.global("V6") == "falsetrue");
+    CHECK(frame->model.file.empty());
+    CHECK(frame->model.camera == 0); // asked before the model came, kept: the model has a camera 0
+    CHECK(frame->model.fog);
+    CHECK(frame->model.glow == doctest::Approx(0.08f));
+    CHECK(frame->model.sequence == 505);
+}

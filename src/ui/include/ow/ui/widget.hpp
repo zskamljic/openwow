@@ -225,6 +225,20 @@ public:
         std::array<float, 4> textInsets{}; ///< <TextInsets>, SetTextInsets: left, right, top, bottom
         float blink = 0.0f;                ///< seconds into the cursor's blink
     } edit;
+    /// A Model frame's scene (orig: CSimpleModel; its XML 0x0095F800, its Lua 0x00960530..0x009614B0). The
+    /// host draws the model through its camera in the frame's rectangle (the glue screens' backgrounds).
+    struct ModelScene {
+        std::string file;                  ///< file=, SetModel: the M2 path as given; empty: no model
+        std::array<float, 6> box{};        ///< the model's M2 header box (min xyz, max xyz)
+        std::size_t cameraCount = 0;       ///< the cameras the model has
+        int camera = -1;                   ///< SetCamera: the model's camera to look through; -1 none
+        int sequence = 0;                  ///< SetSequence: an animation id, 0..505
+        float scale = 1.0f;                ///< scale=, SetModelScale
+        bool fog = false;                  ///< <FogColor>, SetFogColor; ClearFog clears it (orig: flag 1 at +0x330)
+        glm::vec4 fogColor{0, 0, 0, 1.0f}; ///< a byte a channel
+        float fogNear = 0.0f, fogFar = 0.0f;
+        float glow = 0.0f; ///< glow=, SetGlow
+    } model;
     // NOLINTEND(*-non-private-member-variables-in-classes)
 
     /// SetFrameStrata: this frame and every child (orig: 0x00491020).

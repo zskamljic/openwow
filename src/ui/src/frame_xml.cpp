@@ -272,6 +272,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     loadStacking(frame, node, log);
     loadInput(frame, node);
     loadLayout(frame, node, log);
+    if (isObjectType(frame.type(), "Model")) loadModel(frame, node, log);
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) {
         frame.text = m_script.globalText(*text);
@@ -358,6 +359,31 @@ void FrameXmlLoader::finishEditBox(Frame& frame) {
         Anchor{.relativeTo = &frame, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
     text->font.justifyH = "LEFT";
     m_script.showEditText(frame);
+}
+
+// A Model frame's own attributes (orig: CSimpleModel's LoadXML 0x0095F800): its model, scale, fog distances
+// (at least 0) and colour (which turns the fog on); a ModelFFX's glow.
+void FrameXmlLoader::loadModel(Frame& frame, const XmlNode& node, LoadLog& log) {
+    auto& model = frame.model;
+    if (const auto* file = nonEmpty(node.attribute("file")); file != nullptr && !m_script.setModel(frame, *file)) {
+        log.warning(std::format("Frame {}: Bad model file: {}", frame.name().empty() ? "<unnamed>" : frame.name(),
+                                *file));
+    }
+    if (const auto* scale = nonEmpty(node.attribute("scale"))) {
+        if (const float value = std::strtof(scale->c_str(), nullptr); value > 0.0f) {
+            model.scale = value;
+        } else {
+            log.warning(std::format("Frame {}: Invalid model scale: {}",
+                                    frame.name().empty() ? "<unnamed>" : frame.name(), *scale));
+        }
+    }
+    if (nonEmpty(node.attribute("fogNear")) != nullptr) model.fogNear = std::max(attributeNumber(node, "fogNear"), 0.0f);
+    if (nonEmpty(node.attribute("fogFar")) != nullptr) model.fogFar = std::max(attributeNumber(node, "fogFar"), 0.0f);
+    if (nonEmpty(node.attribute("glow")) != nullptr) model.glow = attributeNumber(node, "glow");
+    if (const XmlNode* fog = node.child("FogColor")) {
+        model.fogColor = readColor(*fog);
+        model.fog = true;
+    }
 }
 
 // What a frame takes from the mouse and the keyboard, and an edit box's own attributes (orig:
