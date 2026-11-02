@@ -78,6 +78,10 @@ address	name	status	type	notes
 0x00AB9490	typeid_CHARACTER_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AUCHARACTER_INFO@@
 0x00AB94B0	typeid_RealmConnection_REALMCONNECTIONNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUREALMCONNECTIONNODE@RealmConnection@@
 0x00AB9690	typeid_REALM_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AUREALM_INFO@@
+0x00AC0CB0	g_ddcAspect	understood	float	screen aspect (width/height), 4/3 until set (DDC_SetAspect 0x0047BF90) (T-0242)
+0x00AC0CB4	g_ddcWidth	understood	float	aspect / sqrt(1 + aspect^2): the screen's width in normalised units (0.8 at 4:3) (T-0242)
+0x00AC0CB8	g_ddcHeight	understood	float	1 / sqrt(1 + aspect^2) (0.6 at 4:3) (T-0242)
+0x00AC0CBC	g_ddcWidthScale	understood	float	0.75 * aspect (1.0 at 4:3) (T-0242)
 0x00AC0CC0	typeid_CStatus_STATUSENTRY	named	struct TypeDescriptor	RTTI type descriptor .?AUSTATUSENTRY@CStatus@@
 0x00AC0CF8	typeid_?AV?$TSExplicitList@UPrefetchNode@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UPrefetchNode@@$0?CCCCCCCD@@@ (not demangled)
 0x00AC0D34	typeid_?AV?$TSExplicitList@UUncachableNode@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUncachableNode@@$0?CCCCCCCD@@@ (not demangled)

@@ -141,7 +141,7 @@ character (appearance and equipment from SMSG_CHAR_ENUM, the same `CharacterLibr
 list moved to a column on the right, the model stands in the space to its left. One click selects (and shows)
 a character, a double click / Enter / the button enters the world, dragging elsewhere turns the model. The
 original instead stands the character in the race's glue background model (`Interface\Glues\Models\UI_<race>`)
-through a GlueXML model frame; that belongs to the real glue screens (T-0114).
+through a GlueXML model frame ("Model frames" below).
 
 `--ui-step N` drives it unattended (0 = interactive, 1 = login + realm list, 2 = + character list,
 3 = + enter the world); `--login`/`--realm`/`--char` also prefill the fields (`--char` preselects the character). `--frames` only starts
@@ -365,8 +365,8 @@ script waits for the snippet's end marker since T-0218, before which long output
 (T-0217; `--pixels 1200 --event SET_GLUE_SCREEN login`), 2020 do; with the login screen's glue API
 (T-0239; `--event FRAMES_LOADED '' --event SET_GLUE_SCREEN login`, no Lua errors left), 2045. Of the rest:
 - 189 objects are created at run time;
-- 4 are Model frames: their rectangles agree, but the original's GetWidth/GetHeight answer ~317399 x 316498
-  (CSimpleModel seems to override the layout's size, T-0242);
+- 4 are Model frames: their rectangles agree, and their GetWidth/GetHeight answer their model's box (see
+  "Model frames" below; ours agree since T-0242);
 - 3 depend on the machine: AccountLoginRealmName (the original's install has a realmName), the master
   volume's "21%" (set from Sound_MasterVolume, which our CVars lack) and DropDownList1, last filled with the
   original machine's four sound output drivers.
@@ -478,8 +478,8 @@ quads a frame (`owtool ui load ... --lua show.lua --draw-list`), the audio optio
 FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings ask for (unhinted, Latin-1)
 and draws the DrawList every frame with Draw2d: textures through IconCache, tiled ones through a repeating
 sampler, ADD through an additive pipeline. A font string is laid out again only when its text, font or wrap
-width changes (GlueRenderer keeps the layout per region), so a steady frame allocates nothing (T-0247). Not yet: the Model frames' scenes (the login background, T-0242),
-SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
+width changes (GlueRenderer keeps the layout per region), so a steady frame allocates nothing (T-0247). The Model frames'
+scenes draw under it ("Model frames" below). Not yet: SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
 The capture compared (T-0218):
 
 ```sh
@@ -504,6 +504,44 @@ once. The background and the edges are recut when a shown frame is sized (a neve
 a tiled background runs 0..width/tileSize, 0..height/tileSize; the left and right edges run 1/16 ..
 (height - 2 edge)/edge - 1/16 down; the top and bottom edges are turned on their side, the same along the
 width. SetBackdropColor and SetBackdropBorderColor set the pieces' vertex colours (and so their alpha).
+
+## Model frames (T-0242)
+
+A Model frame (Model, ModelFFX, PlayerModel, ...; the client's CSimpleModel) shows an M2 scene in its
+rectangle. The login screen's background is one: `AccountLogin` (ModelFFX, `setAllPoints`, `fogNear="0"
+fogFar="1200" glow="0.08"`, `<FogColor r="0.25" g="0.06" b="0.015"/>`). **SetCurrentScreen loads no model**
+(0x004DC000 -> 0x004D82C0 only enters or leaves the character screens' state): `AccountLogin_OnLoad` does
+`SetCamera(0)`, `SetSequence(0)`, then `SetModel("Interface\Glues\Models\UI_MainMenu_Northrend\UI_MainMenu_Northrend.m2")`
+(`UI_MainMenu` for a streaming trial).
+
+- XML (CSimpleModel_LoadXML 0x0095F800, after the frame's): `file=` ("Frame %s: Bad model file: %s"), `scale=`
+  (> 0, else "Invalid model scale"), `fogNear=`/`fogFar=` (at least 0), `<FogColor>` (turns the fog on);
+  ModelFFX adds `glow=`.
+- Lua (table 0x00B2CB10): SetModel ("Invalid model file: %s" when it does not load), GetModel (the path; with
+  none it pushes nothing yet returns one value), SetCamera(index) (rounded; asked before the model loads it
+  waits for it, 0x00960190; an index past the model's cameras leaves none, 0x0095F9F0), SetSequence (0..505,
+  "Error: %s:SetSequence(sequence) exceeds valid range of 0 - 506"), SetFogColor (turns the fog on), ClearFog
+  (off, colour kept), SetFogNear/Far (any number from Lua), SetGlow, SetModelScale ("Usage: %s:SetScale(scale)").
+- **GetWidth/GetHeight**: CSimpleModel's layout vtable (0x00A9F1B8) overrides +0x28/+0x2C (0x0095FAA0/0x0095FAF0):
+  the explicit size if there is one, else with a model loaded the x / y extent of its M2 header box (0xA0).
+  Script_GetWidth then converts that like any normalised size, `* 0x00AC0CBC * 1024 / 0x00AC0CB4`, which
+  DDC_SetAspect (0x0047BF90) makes `768 * sqrt(1 + aspect^2)`, and does not divide by the scale. The login
+  background's box is 219.038 x 218.416 yards, times 1449.07 at 16:10 = **317399 x 316498**, the original's
+  answers. Ours: `modelExtent` in frame_methods.cpp.
+- Drawing (CSimpleModel_Render 0x0095FC30): viewport = the frame's rectangle clamped to the screen, depth
+  cleared there, then the camera (CM2Camera_SetupView 0x004BECF0): `Matrix_PerspectiveDiagonal(fov, width /
+  height, near, far)` with the M2 camera's diagonal fov, and a look-at from its position to its target with
+  its roll; without a camera 0x004BEE60's default view. Then the scene. The login camera: fov 2.0944 (120
+  degrees diagonal, 63.6 vertical at 16:10), near 0.222, far 2777.8, eye (11.12, -0.04, 2.44) + a track (still
+  but for a shake at 21.9..24.5 s of the 66.7 s loop), target (-10.28, -0.04, 2.44); one ambient-only light
+  (0.72, 0.83, 0.93) x 1.3.
+
+Ours: `ui::Frame::model` holds the scene's state; `app::GlueModelScene` (glue_model.hpp) draws the first shown
+Model frame with a model through a map-less `world::World` (`m2CameraView`, `World::setSceneLight` with the
+model's lights and the frame's fog), under the 2D layer. Its framing matches the original's capture; the
+colours do not yet (the sky too bright, the snow slope at the bottom right overdrawn by the sky): the M2
+renderer keeps transparent batches in file order and draws one texture per batch, where the client sorts them
+and combines two (T-0298, T-0299).
 
 ## Input (T-0243)
 
@@ -563,7 +601,10 @@ openwow --client "$OPENWOW_CLIENT_DIR" --glue --glue-type 'owtest{TAB}owtest{ENT
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
 the client's order (children before parent), and the glue API the shipped GlueXML calls. Still missing:
 
-- The Model frames' scenes (T-0242) and the character screen's API (its list, models, entering the world):
+- The Model frames' lights, position and facing (SetLight, Add*Light, SetPosition, SetFacing: the character
+  screens'), their alpha, and their place among the strata (the scene goes under the whole 2D layer); the
+  M2 renderer's transparent batch order and two-texture batches, which the login background needs to look
+  like the original's (T-0298, T-0299). The character screen's API (its list, models, entering the world):
   `openwow --glue` logs in from GlueXML (Input, above) but the character screen lists nothing, so the interim
   front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
