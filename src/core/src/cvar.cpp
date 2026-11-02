@@ -105,7 +105,7 @@ const CVar* CVarRegistry::find(std::string_view name) const {
 
 bool CVarRegistry::set(std::string_view name, std::string_view value) {
     CVar* var = find(name);
-    if (!var) return false;
+    if (var == nullptr) return false;
     // A refusal leaves the old value and does not mark the config dirty.
     if (!var->acceptChange(value)) return false;
     var->setRaw(value);
@@ -123,25 +123,25 @@ bool CVarRegistry::setString(std::string_view name, std::string_view value) { re
 
 std::expected<bool, std::string> CVarRegistry::getBool(std::string_view name) const {
     const CVar* var = find(name);
-    if (!var) return std::unexpected("unknown cvar: " + std::string(name));
+    if (var == nullptr) return std::unexpected("unknown cvar: " + std::string(name));
     return var->getBool();
 }
 
 std::expected<std::int32_t, std::string> CVarRegistry::getInt(std::string_view name) const {
     const CVar* var = find(name);
-    if (!var) return std::unexpected("unknown cvar: " + std::string(name));
+    if (var == nullptr) return std::unexpected("unknown cvar: " + std::string(name));
     return var->getInt();
 }
 
 std::expected<float, std::string> CVarRegistry::getFloat(std::string_view name) const {
     const CVar* var = find(name);
-    if (!var) return std::unexpected("unknown cvar: " + std::string(name));
+    if (var == nullptr) return std::unexpected("unknown cvar: " + std::string(name));
     return var->getFloat();
 }
 
 std::expected<std::string, std::string> CVarRegistry::getString(std::string_view name) const {
     const CVar* var = find(name);
-    if (!var) return std::unexpected("unknown cvar: " + std::string(name));
+    if (var == nullptr) return std::unexpected("unknown cvar: " + std::string(name));
     return std::string(var->value());
 }
 

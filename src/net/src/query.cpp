@@ -46,7 +46,7 @@ std::expected<CreatureName, std::string> parseCreatureQueryResponse(std::span<co
     if (!entry) return std::unexpected("creature query response: truncated");
     CreatureName out;
     out.entry = *entry & 0x7FFFFFFFu;
-    if (*entry & 0x80000000u) return out;
+    if ((*entry & 0x80000000u) != 0) return out;
     auto name = r.cstring();
     for (int i = 0; i < 3; ++i) r.cstring(); // name2..name4, empty in 3.3.5a
     const auto subName = r.cstring();

@@ -29,7 +29,7 @@ struct Fd {
 
 bool readAll(int fd, void* data, std::size_t n) {
     auto* p = static_cast<std::uint8_t*>(data);
-    while (n) {
+    while (n != 0) {
         const auto r = ::recv(fd, p, n, 0);
         if (r <= 0) return false;
         p += r;
@@ -55,7 +55,7 @@ void serverSend(int fd, Rc4* crypt, std::uint16_t opcode, std::span<const std::u
     header.push_back(static_cast<std::uint8_t>(size));
     header.push_back(static_cast<std::uint8_t>(opcode));
     header.push_back(static_cast<std::uint8_t>(opcode >> 8));
-    if (crypt) crypt->apply(header);
+    if (crypt != nullptr) crypt->apply(header);
     writeAll(fd, header);
     writeAll(fd, body);
 }
@@ -68,7 +68,7 @@ struct ClientPacket {
 std::optional<ClientPacket> serverRecv(int fd, Rc4* crypt) {
     std::array<std::uint8_t, 6> h{};
     if (!readAll(fd, h.data(), h.size())) return std::nullopt;
-    if (crypt) crypt->apply(h);
+    if (crypt != nullptr) crypt->apply(h);
     const std::size_t size = (static_cast<std::size_t>(h[0]) << 8) | h[1];
     ClientPacket p;
     std::memcpy(&p.opcode, h.data() + 2, 4);

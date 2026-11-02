@@ -75,7 +75,7 @@ int getObjectType(lua_State* L) {
 }
 int isObjectType(lua_State* L) {
     const ScriptObject& object = self(L);
-    lua_pushboolean(L, ui::isObjectType(object.type(), luaL_checkstring(L, 2)));
+    lua_pushboolean(L, static_cast<int>(ui::isObjectType(object.type(), luaL_checkstring(L, 2))));
     return 1;
 }
 int getParent(lua_State* L) {
@@ -122,14 +122,14 @@ int hide(lua_State* L) {
     return 0;
 }
 int isShown(lua_State* L) {
-    lua_pushboolean(L, self(L).shown);
+    lua_pushboolean(L, static_cast<int>(self(L).shown));
     return 1;
 }
 int isVisible(lua_State* L) {
     ScriptObject& object = self(L);
     const bool visible = object.isFrame() ? static_cast<Frame&>(object).visible()
                                           : object.shown && (object.parent() == nullptr || object.parent()->visible());
-    lua_pushboolean(L, visible);
+    lua_pushboolean(L, static_cast<int>(visible));
     return 1;
 }
 int setAlpha(lua_State* L) {
@@ -147,7 +147,7 @@ int getAlpha(lua_State* L) {
 
 // The object a parent/anchor argument names: a table, a name, or nil.
 ScriptObject* objectArgument(lua_State* L, int index) {
-    if (lua_isstring(L, index)) {
+    if (lua_isstring(L, index) != 0) {
         lua_getfield(L, LUA_GLOBALSINDEX, lua_tostring(L, index));
         ScriptObject* object = FrameScript::toObject(L, -1);
         lua_pop(L, 1);
@@ -560,7 +560,7 @@ int formatText(lua_State* L, std::string& out) {
     lua_remove(L, -2);
     lua_insert(L, 2);
     lua_call(L, lua_gettop(L) - 2, 1);
-    out = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+    out = (lua_isstring(L, -1) != 0) ? lua_tostring(L, -1) : "";
     return 0;
 }
 int setRegionFormattedText(lua_State* L) {
@@ -818,8 +818,8 @@ int unregisterAllEvents(lua_State* L) {
 int isEventRegistered(lua_State* L) {
     Frame& frame = frameSelf(L);
     const std::string_view event = luaL_checkstring(L, 2);
-    lua_pushboolean(L,
-                    std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); }));
+    lua_pushboolean(L, static_cast<int>(std::ranges::any_of(
+                           frame.events, [&](const std::string& e) { return core::iequals(e, event); })));
     return 1;
 }
 
@@ -848,7 +848,7 @@ int getScript(lua_State* L) {
 }
 int hasScript(lua_State* L) {
     Frame& frame = frameSelf(L);
-    lua_pushboolean(L, FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value());
+    lua_pushboolean(L, static_cast<int>(FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value()));
     return 1;
 }
 // HookScript: the old handler, then the hook, with the same arguments.
@@ -1088,7 +1088,7 @@ int getNumRegions(lua_State* L) {
 int createRegion(lua_State* L, std::string_view type) {
     Frame& frame = frameSelf(L);
     FrameScript& script = owner(L);
-    const std::string name = lua_isstring(L, 2) ? resolveParentName(lua_tostring(L, 2), &frame) : std::string{};
+    const std::string name = (lua_isstring(L, 2) != 0) ? resolveParentName(lua_tostring(L, 2), &frame) : std::string{};
     Region& region = script.registry().createRegion(type, name, frame);
     script.push(region);
     return 1;
@@ -1272,7 +1272,7 @@ int disable(lua_State* L) {
     return 0;
 }
 int isEnabled(lua_State* L) {
-    lua_pushboolean(L, frameSelf(L).enabled);
+    lua_pushboolean(L, static_cast<int>(frameSelf(L).enabled));
     return 1;
 }
 // Click([button[, down]]): PreClick, OnClick, PostClick on an enabled button.
@@ -1284,7 +1284,7 @@ int click(lua_State* L) {
     const bool down = lua_toboolean(L, 3) != 0;
     for (const char* handler : {"PreClick", "OnClick", "PostClick"}) {
         lua_pushstring(L, button);
-        lua_pushboolean(L, down);
+        lua_pushboolean(L, static_cast<int>(down));
         script.run(frame, handler, 2);
     }
     return 0;
@@ -1419,14 +1419,14 @@ int clearFocus(lua_State* L) {
 }
 int hasFocus(lua_State* L) {
     Frame& frame = frameSelf(L);
-    lua_pushboolean(L, owner(L).focus == &frame);
+    lua_pushboolean(L, static_cast<int>(owner(L).focus == &frame));
     return 1;
 }
 // SetText on an edit box: the cursor goes to the end, then OnTextChanged with userInput false, as the
 // client fires it.
 int setEditText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    frame.text = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    frame.text = (lua_isstring(L, 2) != 0) ? lua_tostring(L, 2) : "";
     frame.edit.cursor = frame.text.size();
     owner(L).editTextChanged(frame, false);
     return 0;

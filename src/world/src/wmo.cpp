@@ -156,7 +156,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 
     // The streaming thread prepared the tile's WMOs (TileAssets); anything else is prepared here.
-    auto prepared = m_assets ? TileAssets::take(m_assets->wmos, key) : std::nullopt;
+    auto prepared = (m_assets != nullptr) ? TileAssets::take(m_assets->wmos, key) : std::nullopt;
     if (!prepared) {
         log::debug("wmo: {} prepared on the main thread", key);
         prepared = prepareWmo(m_fs, path);
@@ -171,7 +171,8 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     model->key = key;
     std::vector<int> materialTextures;
     for (const auto& m : root->materials) {
-        const auto mode = static_cast<SamplerMode>(((m.flags & 0x40) ? 1 : 0) | ((m.flags & 0x80) ? 2 : 0));
+        const auto mode =
+            static_cast<SamplerMode>((((m.flags & 0x40) != 0) ? 1 : 0) | (((m.flags & 0x80) != 0) ? 2 : 0));
         model->textures.push_back(m_textures.acquire(m.texture1, uploader, mode));
         materialTextures.push_back(static_cast<int>(model->textures.back().slot()));
     }
@@ -210,7 +211,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         l.clips = liquidCellClips(model->collision, static_cast<int>(l.group), l.liquid, liquidOf);
     }
     slot = std::move(model);
-    if (m_resident) m_resident->add(key);
+    if (m_resident != nullptr) m_resident->add(key);
     return slot.get();
 }
 
@@ -233,7 +234,7 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
     for (const auto& p : placements) {
         if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
         const Model* m = model(p.model, uploader);
-        if (!m) continue;
+        if (m == nullptr) continue;
         Instance inst;
         inst.model = m;
         inst.placement = placementToWorld(p.position, p.rotation);

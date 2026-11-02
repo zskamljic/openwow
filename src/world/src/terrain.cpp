@@ -156,7 +156,7 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
         draw.firstIndex = static_cast<std::uint32_t>(indices.size());
         for (std::uint32_t r = 0; r < 8; ++r) {
             for (std::uint32_t q = 0; q < 8; ++q) {
-                if (c.holes & (1u << ((r / 2) * 4 + (q / 2)))) continue; // 4x4 low-res hole mask
+                if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) continue; // 4x4 low-res hole mask
                 const std::uint32_t tl = base + r * 17 + q, tr = tl + 1, bl = tl + 17, br = bl + 1, mid = tl + 9;
                 for (std::uint32_t idx : {tl, mid, tr, tr, mid, br, br, mid, bl, bl, mid, tl}) indices.push_back(idx);
             }
@@ -182,7 +182,7 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
                                                           gx::Uploader& uploader, TerrainMesh* prepared) {
     if (m_tiles.size() >= kMaxTiles) return std::unexpected(std::format("terrain: more than {} tiles", kMaxTiles));
     // The streaming thread built it (TileAssets); else it is built here.
-    TerrainMesh built = prepared ? std::move(*prepared) : buildTerrainMesh(adt, tx, ty);
+    TerrainMesh built = (prepared != nullptr) ? std::move(*prepared) : buildTerrainMesh(adt, tx, ty);
     auto tile = std::make_unique<Tile>();
     tile->tx = tx;
     tile->ty = ty;

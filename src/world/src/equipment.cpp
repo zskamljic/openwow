@@ -50,7 +50,7 @@ int layerFor(const Dressed& d, ComponentSlot s, BodyRegion region) {
         if (s == ComponentSlot::Chest && item->geosetGroups[2] != 0)
             layer = 4;
         else if (s == ComponentSlot::Legs && item->geosetGroups[2] != 0)
-            layer = (chest && chest->geosetGroups[2] != 0) ? 3 : 4;
+            layer = ((chest != nullptr) && chest->geosetGroups[2] != 0) ? 3 : 4;
         else if (s == ComponentSlot::Feet && item->geosetGroups[0] != 0)
             layer = 3;
     }
@@ -149,7 +149,7 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
     std::vector<Entry> entries;
     for (std::size_t s = 0; s < kLayers.size(); ++s) {
         const auto slot = static_cast<ComponentSlot>(s);
-        if (!d[slot]) continue;
+        if (d[slot] == nullptr) continue;
         for (std::size_t region = 0; region < kItemRegions; ++region) {
             const auto& name = d[slot]->textures[region];
             const int layer = layerFor(d, slot, static_cast<BodyRegion>(region));
@@ -172,7 +172,7 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
 std::string capeTexture(const Dressed& d) {
     // orig: FUN_004F21E0 - "Item\ObjectComponents\Cape\" + the record's model texture.
     const ItemDisplay* cape = d[ComponentSlot::Cape];
-    if (!cape || cape->modelTextures[0].empty()) return {};
+    if ((cape == nullptr) || cape->modelTextures[0].empty()) return {};
     return "Item\\ObjectComponents\\Cape\\" + cape->modelTextures[0] + ".blp";
 }
 
@@ -186,7 +186,7 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
             {attachment, std::format("Item\\ObjectComponents\\{}\\{}", dir, model),
              texture.empty() ? std::string() : std::format("Item\\ObjectComponents\\{}\\{}.blp", dir, texture)});
     };
-    if (const ItemDisplay* head = d[ComponentSlot::Head]; head && !head->models[0].empty()) {
+    if (const ItemDisplay* head = d[ComponentSlot::Head]; (head != nullptr) && !head->models[0].empty()) {
         // "<name without extension>_<race prefix><M|F>.mdx" (FUN_004E7800)
         std::string_view name = head->models[0];
         if (const auto dot = name.rfind('.'); dot != std::string_view::npos) name = name.substr(0, dot);
@@ -197,9 +197,9 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::ShoulderLeft, "Shoulder", shoulder->models[0], shoulder->modelTextures[0]);
         add(AttachmentPoint::ShoulderRight, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
     }
-    if (held.mainHand)
+    if (held.mainHand != nullptr)
         add(AttachmentPoint::HandRight, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
-    if (held.offHand) {
+    if (held.offHand != nullptr) {
         if (held.offHandIsShield)
             add(AttachmentPoint::Shield, "Shield", held.offHand->models[0], held.offHand->modelTextures[0]);
         else

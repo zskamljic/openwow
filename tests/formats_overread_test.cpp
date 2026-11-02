@@ -29,7 +29,7 @@ using namespace ow::formats;
 // 9346 WMO groups added (T-0137) it was clean again on 2026-10-20 (~80 s).
 inline bool fullSweep() {
     const char* e = std::getenv("OW_FULL_SWEEP");
-    return e && *e && std::string_view(e) != "0";
+    return (e != nullptr) && *e != '\0' && std::string_view(e) != "0";
 }
 
 TEST_CASE("formats: parsing real data never reads past a buffer" *

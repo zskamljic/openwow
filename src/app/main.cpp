@@ -188,10 +188,10 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
                                            ow::app::Scene& scene, ow::client::Session* session,
                                            ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
                                            ow::world::Camera& camera, float& wheel, ow::app::Hud* hud) {
-    if (session) {
+    if (session != nullptr) {
         if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) return r;
     }
-    if (scene.player()) {
+    if (scene.player() != nullptr) {
         const bool automate = f.t >= o.autoDelay;
         ow::app::HeldKeys held{
             .forward = o.autorun && automate, .jump = o.autojump && automate, .sink = o.autosink && automate};
@@ -212,9 +212,10 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
         scene.updatePlayer(f.dt, input, camera, aspect);
         wheel = 0.0f;
-        if (session) ow::app::publishPlayer(*session, scene, presenter);
-        if (session && hud) hud->update(*session, scene.player(), *scene.world(), presenter, camera);
-    } else if (scene.world()) {
+        if (session != nullptr) ow::app::publishPlayer(*session, scene, presenter);
+        if ((session != nullptr) && (hud != nullptr))
+            hud->update(*session, scene.player(), *scene.world(), presenter, camera);
+    } else if (scene.world() != nullptr) {
         ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
         scene.updatePreview(camera.position);
@@ -402,7 +403,7 @@ public:
         ow::log::debug("{:.1f} fps{}", static_cast<double>(m_frames) / secs,
                        drawn == m_frames ? "" : std::format(", {:.1f} drawn", static_cast<double>(drawn) / secs));
         m_presented = presented;
-        if (session) ow::app::logOnlineStatus(*session, presenter);
+        if (session != nullptr) ow::app::logOnlineStatus(*session, presenter);
         if (const auto* player = scene.player()) {
             // Water: the surface under us and the state it puts us in (T-0125), so a capture's log says
             // whether we are wading, floating or diving without needing the screenshot.
@@ -416,8 +417,9 @@ public:
                 return "";
             }();
             // The terrain under us too, so a dive can be checked against the lake bed (T-0155).
-            const auto terrain =
-                scene.world() ? scene.world()->terrainHeight(player->position().x, player->position().y) : std::nullopt;
+            const auto terrain = (scene.world() != nullptr)
+                                     ? scene.world()->terrainHeight(player->position().x, player->position().y)
+                                     : std::nullopt;
             ow::log::debug(
                 "player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}{}", player->position().x,
                 player->position().y, player->position().z, glm::degrees(player->orientation()), player->animation(),
@@ -478,7 +480,7 @@ int main(int argc, char** argv) {
     ow::app::Scene scene(gpu, fs, db, o);
     if (!o.mapName.empty() && !loadMap(scene, o)) return 1;
     ow::app::ObjectPresenter presenter(db);
-    if (session && scene.player()) session->resetMover(ow::app::moverState(*scene.player()));
+    if (session && (scene.player() != nullptr)) session->resetMover(ow::app::moverState(*scene.player()));
 
     // The glue front end (screens.hpp): login, realm and character select before the world.
     std::unique_ptr<ow::app::FrontEnd> ui =

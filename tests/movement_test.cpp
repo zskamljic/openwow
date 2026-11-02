@@ -450,11 +450,11 @@ void writeSplineBlock(core::ByteWriter& w, std::uint32_t splineFlags) {
     w.put<std::uint32_t>(0);             // fallTime
     for (std::size_t i = 0; i < MoveSpeeds::kCount; ++i) w.put(0.0f);
     w.put(splineFlags);
-    if (splineFlags & 0x00020000)
+    if ((splineFlags & 0x00020000) != 0)
         w.put(1.25f); // kFinalAngle: faces this angle
-    else if (splineFlags & 0x00010000)
+    else if ((splineFlags & 0x00010000) != 0)
         w.put(std::uint64_t{0xF130'0001'2B00'0351}); // kFinalTarget
-    else if (splineFlags & 0x00008000)
+    else if ((splineFlags & 0x00008000) != 0)
         w.put(4.0f).put(5.0f).put(6.0f); // kFinalPoint
     w.put<std::uint32_t>(300).put<std::uint32_t>(1200).put<std::uint32_t>(7);
     w.put(0.5f).put(2.0f).put(0.25f); // durationMod, durationModNext, verticalAcceleration
@@ -529,15 +529,15 @@ TEST_CASE("move: the spline flag decides which facing it carries") {
         const auto& s =
             *parsed->at(0).movement->spline; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 397.
         CHECK(s.flags == c.flags);
-        if (c.flags & 0x00020000) {
+        if ((c.flags & 0x00020000) != 0) {
             REQUIRE(s.finalAngle.has_value());
             CHECK(ow::test::requireValue(s.finalAngle) == doctest::Approx(c.angle));
         }
-        if (c.flags & 0x00010000) {
+        if ((c.flags & 0x00010000) != 0) {
             REQUIRE(s.finalTarget.has_value());
             CHECK(ow::test::requireValue(s.finalTarget) == c.target);
         }
-        if (c.flags & 0x00008000) {
+        if ((c.flags & 0x00008000) != 0) {
             REQUIRE(s.finalPoint.has_value());
             CHECK(ow::test::requireValue(s.finalPoint).x == doctest::Approx(c.point.x));
         }

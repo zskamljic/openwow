@@ -230,7 +230,7 @@ std::vector<std::uint8_t> charEnumPayload(std::size_t records) {
     ow::core::ByteWriter w;
     w.put(static_cast<std::uint8_t>(records));
     for (std::size_t i = 0; i < records; ++i)
-        w.bytes(std::move(charEnumRecord(0x2A + i, i ? "Owtwo" : "Owshield")).data());
+        w.bytes(std::move(charEnumRecord(0x2A + i, (i != 0) ? "Owtwo" : "Owshield")).data());
     return std::move(w).data();
 }
 

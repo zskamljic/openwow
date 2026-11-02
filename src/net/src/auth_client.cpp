@@ -160,7 +160,7 @@ std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
         realm.characters = r.getOr<std::uint8_t>(0);
         realm.timezone = r.getOr<std::uint8_t>(0);
         realm.id = r.getOr<std::uint8_t>(0);
-        if (realm.flags & kRealmFlagSpecifyBuild) {
+        if ((realm.flags & kRealmFlagSpecifyBuild) != 0) {
             ClientVersion v;
             v.major = r.getOr<std::uint8_t>(0);
             v.minor = r.getOr<std::uint8_t>(0);

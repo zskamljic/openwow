@@ -65,7 +65,7 @@ std::optional<std::uint32_t> spellByName(std::string_view text, std::span<const 
     int bestRank = -1;
     for (const auto id : known) {
         const auto* info = book.find(id);
-        if (!info || info->passive || !core::iequals(info->name, name)) continue;
+        if ((info == nullptr) || info->passive || !core::iequals(info->name, name)) continue;
         const int rank = rankNumber(info->rank);
         if (wantedRank) {
             if (rank == *wantedRank) return id;

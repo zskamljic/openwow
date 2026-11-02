@@ -273,7 +273,8 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
     // The box in model space (WMO placements only rotate): bounds of its rotated corners.
     glm::vec3 mlo(std::numeric_limits<float>::max()), mhi(std::numeric_limits<float>::lowest());
     for (int i = 0; i < 8; ++i) {
-        const glm::vec3 corner((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
+        const glm::vec3 corner(((i & 1) != 0) ? hi.x : lo.x, ((i & 2) != 0) ? hi.y : lo.y,
+                               ((i & 4) != 0) ? hi.z : lo.z);
         const glm::vec3 m = at.toModel(origin + glm::dvec3(corner));
         mlo = glm::min(mlo, m);
         mhi = glm::max(mhi, m);
@@ -424,7 +425,7 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
             };
             for (int r = cell(c.position[0], x1); r <= cell(c.position[0], x0); ++r) {
                 for (int q = cell(c.position[1], y1); q <= cell(c.position[1], y0); ++q) {
-                    if (c.holes & (1u << ((r / 2) * 4 + (q / 2)))) continue;
+                    if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) continue;
                     const auto rf = static_cast<float>(r), qf = static_cast<float>(q);
                     const auto outer = [&](int dr, int dq) {
                         return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),

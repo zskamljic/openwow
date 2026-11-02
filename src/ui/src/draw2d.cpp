@@ -29,7 +29,7 @@ struct FtLibrary {
     FT_Library handle = nullptr;
     FtLibrary() { FT_Init_FreeType(&handle); }
     ~FtLibrary() {
-        if (handle) FT_Done_FreeType(handle);
+        if (handle != nullptr) FT_Done_FreeType(handle);
     }
     FtLibrary(const FtLibrary&) = delete;
     FtLibrary& operator=(const FtLibrary&) = delete;
@@ -39,7 +39,7 @@ struct FtFace {
     FT_Face handle = nullptr;
     FtFace() = default;
     ~FtFace() {
-        if (handle) FT_Done_Face(handle);
+        if (handle != nullptr) FT_Done_Face(handle);
     }
     FtFace(const FtFace&) = delete;
     FtFace& operator=(const FtFace&) = delete;
@@ -134,7 +134,7 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
                                                      FontOptions options) {
     if (ttf.empty()) return std::unexpected("draw2d: the font file is empty");
     FtLibrary library;
-    if (!library.handle) return std::unexpected("draw2d: FT_Init_FreeType failed");
+    if (library.handle == nullptr) return std::unexpected("draw2d: FT_Init_FreeType failed");
     FtFace face;
     if (FT_New_Memory_Face(library.handle, reinterpret_cast<const FT_Byte*>(ttf.data()),
                            static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0)
@@ -409,7 +409,7 @@ void Draw2d::text(const Font& font, float x, float y, std::string_view text, glm
         const auto c = core::decodeUtf8(text, at);
         at += c.length;
         const Font::Glyph* glyph = font.glyph(c.value);
-        if (!glyph) continue;
+        if (glyph == nullptr) continue;
         if (glyph->w > 0.0f) {
             quad(x + glyph->x * scale, baseline + glyph->y * scale, glyph->w * scale, glyph->h * scale, glyph->u,
                  glyph->v, glyph->uw, glyph->vh, packed);

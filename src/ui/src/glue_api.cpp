@@ -48,7 +48,7 @@ int createFrame(lua_State* L) {
 int getBuildInfo(lua_State* L) {
     for (const char* key : {"VERSION", "RELEASE_BUILD"}) {
         lua_getfield(L, LUA_GLOBALSINDEX, key);
-        if (!lua_isstring(L, -1)) {
+        if (lua_isstring(L, -1) == 0) {
             lua_pop(L, 1);
             lua_pushstring(L, key);
         }

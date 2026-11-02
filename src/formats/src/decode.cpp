@@ -40,8 +40,9 @@ std::size_t alphaPlaneSize(const BlpFile& blp, std::size_t pixels) {
 std::uint8_t readAlpha(const std::span<const std::uint8_t>& plane, std::size_t index, std::uint8_t bits) {
     switch (bits) {
     case 0: return 255;
-    case 1: return ((plane[index / 8] >> (index % 8)) & 1) ? 255 : 0;
-    case 4: return static_cast<std::uint8_t>((index % 2 ? plane[index / 2] >> 4 : plane[index / 2] & 0x0F) * 17);
+    case 1: return (((plane[index / 8] >> (index % 8)) & 1) != 0) ? 255 : 0;
+    case 4:
+        return static_cast<std::uint8_t>((((index % 2) != 0) ? plane[index / 2] >> 4 : plane[index / 2] & 0x0F) * 17);
     case 8: return plane[index];
     default: return 255;
     }

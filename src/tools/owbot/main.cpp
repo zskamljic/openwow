@@ -46,7 +46,7 @@ int usage() {
 }
 
 std::string opcodeName(const ow::net::OpcodeNames* names, std::uint32_t op) {
-    if (names) {
+    if (names != nullptr) {
         if (auto it = names->find(op); it != names->end()) return it->second;
     }
     return std::format("0x{:03X}", op);
@@ -164,7 +164,8 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
             // not arrived yet, show the guid instead of a question mark.
             const auto* name = s.playerName(line.sender);
             std::println("{:>8.1f}s {} {}: {}", line.at / 1000.0, ow::net::chatTypeName(line.type),
-                         name ? name->name : std::format("#{:#x}", line.sender), ow::net::stripChatCodes(line.text));
+                         (name != nullptr) ? name->name : std::format("#{:#x}", line.sender),
+                         ow::net::stripChatCodes(line.text));
         }
         if (!spoken) {
             spoken = true;
@@ -190,7 +191,7 @@ int main(int argc, char** argv) {
     if (a.user.empty()) return usage();
 
     const char* home = std::getenv("HOME");
-    auto names = ow::net::loadOpcodeNames(std::string(home ? home : "") +
+    auto names = ow::net::loadOpcodeNames(std::string((home != nullptr) ? home : "") +
                                           "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h");
     const ow::net::OpcodeNames* opNames = names ? &*names : nullptr;
 

@@ -308,7 +308,7 @@ SpellCast castOf(std::uint64_t caster, std::uint32_t spell, std::uint32_t castTi
     c.caster = c.casterItem = caster;
     c.spellId = spell;
     c.castTime = castTime;
-    c.targets.mask = target ? target_flag::Unit : 0;
+    c.targets.mask = (target != 0) ? target_flag::Unit : 0;
     c.targets.unit = target;
     return c;
 }

@@ -42,12 +42,12 @@ struct TaintFixture {
         std::string out;
         if (status != 0) {
             const char* msg = lua_tostring(m_l, -1);
-            out = std::string("<error: ") + (msg ? msg : "?") + ">";
+            out = std::string("<error: ") + ((msg != nullptr) ? msg : "?") + ">";
         } else if (lua_gettop(m_l) != 1) {
             out = "<" + std::to_string(lua_gettop(m_l)) + " results>";
         } else {
             const char* s = lua_tostring(m_l, -1);
-            out = s ? s : "<not a string>";
+            out = (s != nullptr) ? s : "<not a string>";
         }
         lua_settop(m_l, 0);
         ow_taint_end(m_l, scope);
@@ -62,7 +62,7 @@ struct TaintFixture {
             out = "<no error>";
         } else {
             const char* msg = lua_tostring(m_l, -1);
-            out = msg ? msg : "<unknown>";
+            out = (msg != nullptr) ? msg : "<unknown>";
         }
         lua_settop(m_l, 0);
         ow_taint_end(m_l, scope);

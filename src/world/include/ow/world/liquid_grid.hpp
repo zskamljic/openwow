@@ -67,7 +67,7 @@ private:
         std::uint64_t cells = 0;
         std::vector<float> heights;
 
-        [[nodiscard]] bool hasCell(int column, int row) const { return (cells >> (row * 8 + column)) & 1; }
+        [[nodiscard]] bool hasCell(int column, int row) const { return ((cells >> (row * 8 + column)) & 1) != 0; }
     };
     struct WmoGrid {
         std::uint32_t xVerts = 0, yVerts = 0, xTiles = 0, yTiles = 0;

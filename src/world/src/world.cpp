@@ -269,7 +269,7 @@ private:
         }
         for (const auto& p : adt.doodads) m2(p.model);
         // A liquid type's animation frames, the first time it shows (LiquidRenderer::animation).
-        if (config.liquids) {
+        if (config.liquids != nullptr) {
             std::set<std::uint32_t> types;
             for (const auto& l : adt.liquids) types.insert(l.type);
             for (const auto type : types)
@@ -733,7 +733,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.invViewProj = glm::inverse(u.viewProj);
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.lightDirection = glm::vec4(light.lightDirection, 0);
-    if (frame.glow) frame.glow->glow = light.glow;
+    if (frame.glow != nullptr) frame.glow->glow = light.glow;
     u.directColor = glm::vec4(light.color(LightColor::Direct), 0);
     u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);

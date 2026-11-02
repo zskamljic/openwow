@@ -36,7 +36,7 @@ bool isCustomPatchName(std::string_view filename, std::string_view lowerPrefix) 
     if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq"))
         return false;
     const char c = name[lowerPrefix.size()];
-    return std::isalnum(static_cast<unsigned char>(c)) && c != '2' && c != '3' && c != '4';
+    return (std::isalnum(static_cast<unsigned char>(c)) != 0) && c != '2' && c != '3' && c != '4';
 }
 
 // One open MPQ. StormLib handles are not safe for concurrent use, so each

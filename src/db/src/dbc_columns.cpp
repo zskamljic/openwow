@@ -147,7 +147,7 @@ const DbcTableLayout* findTableLayout(std::string_view filename) {
 std::vector<ColumnType> columnTypes(const DbcFile& dbc, std::string_view filename) {
     auto types = inferColumnTypes(dbc);
     const DbcTableLayout* layout = findTableLayout(filename);
-    if (!layout) return types;
+    if (layout == nullptr) return types;
     for (const auto& run : layout->runs) {
         for (std::uint32_t c = run.firstColumn; c < run.firstColumn + run.count; ++c) {
             if (c < types.size()) types[c] = run.type;

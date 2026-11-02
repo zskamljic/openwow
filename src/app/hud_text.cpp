@@ -51,7 +51,7 @@ CombatText combatText(const client::CombatEvent& event, std::uint64_t self) {
         return {.guid = event.target, .text = std::format("+{}", event.damage), .color = kHeal};
     }
     const bool taken = event.target == self;
-    const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : event.spellId ? kSpellDamage : kDamage;
+    const vec4 color = event.crit ? kCrit : taken ? kDamageTaken : (event.spellId != 0) ? kSpellDamage : kDamage;
     return {event.target, std::format("{}", event.damage), color};
 }
 

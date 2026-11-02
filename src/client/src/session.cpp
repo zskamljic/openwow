@@ -183,7 +183,7 @@ std::expected<net::WorldPacket, std::string> Session::receiveUntil(std::uint32_t
             core::ByteReader r(p->payload);
             return std::unexpected(std::format("character login failed (code {:#x})", r.getOr<std::uint8_t>(0)));
         }
-        if (others) others->push_back(std::move(*p));
+        if (others != nullptr) others->push_back(std::move(*p));
     }
     return std::unexpected(std::format("timed out waiting for opcode {:#x}", wanted));
 }
@@ -1224,7 +1224,7 @@ std::uint8_t Session::useItem(std::uint32_t spellId, const net::ItemPlace& item,
 
 void Session::cancelCast() {
     const auto* cast = m_spells.castOf(playerGuid());
-    if (!cast) return;
+    if (cast == nullptr) return;
     send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
 }
 
@@ -1353,12 +1353,13 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
         // Somebody else: the name comes from the same cache as any other sender, so ask for it.
         const auto* who = playerName(notice->guid);
         const auto verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
-        m_chatLines.push_back({0,
-                               net::ChatType::Notification,
-                               {},
-                               (who ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
-                               now,
-                               true});
+        m_chatLines.push_back(
+            {0,
+             net::ChatType::Notification,
+             {},
+             ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
+             now,
+             true});
         log::debug("session: {:#x} {} [{}]", notice->guid, verb, notice->name);
         break;
     }
@@ -1400,7 +1401,7 @@ void Session::onNotification(const net::WorldPacket& p, std::uint32_t now) {
 // when the server has built the corpse and moved us to the graveyard.
 bool Session::dead() const {
     const auto* self = m_objects.find(playerGuid());
-    return self && object::isDead(*self, playerGuid()); // our own Feign Death is not dying
+    return (self != nullptr) && object::isDead(*self, playerGuid()); // our own Feign Death is not dying
 }
 
 // PLAYER_FLAGS_GHOST is 0x10 in the server (Player.h:463). The client reads the same bit out of the
@@ -1409,7 +1410,7 @@ bool Session::dead() const {
 bool Session::ghost() const {
     constexpr std::uint32_t kGhostFlag = 0x10;
     const auto* self = m_objects.find(playerGuid());
-    return self && (self->u32(net::uf::PLAYER_FLAGS) & kGhostFlag) != 0;
+    return (self != nullptr) && (self->u32(net::uf::PLAYER_FLAGS) & kGhostFlag) != 0;
 }
 
 void Session::checkLifeState(std::uint32_t now) {
@@ -1485,7 +1486,7 @@ void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
     m_resurrectRequest = *request;
     log::debug("session: {} ({:#x}) wants to resurrect us{}",
                request->resurrectorName.empty() ? "someone" : request->resurrectorName, request->resurrector,
-               request->resurrectionSickness ? " (sickness)" : "");
+               (request->resurrectionSickness != 0) ? " (sickness)" : "");
 }
 
 void Session::queryCorpse() { send(opcode::MSG_CORPSE_QUERY, net::buildCorpseQuery()); }
@@ -1532,7 +1533,7 @@ void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
     const auto start = net::parseStartMirrorTimer(p.payload);
     if (!start) return parseError(p, "start mirror timer", start.error());
     log::debug("session: mirror timer {} started at {}/{} ms, scale {}{}", start->type, start->value, start->max,
-               start->scale, start->paused ? " (paused)" : "");
+               start->scale, (start->paused != 0) ? " (paused)" : "");
     if (start->type >= m_mirrorTimers.size()) return;
     m_mirrorTimers[start->type] = MirrorTimer{.value = start->value,
                                               .max = start->max,
@@ -1547,7 +1548,7 @@ void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
 void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
     const auto pause = net::parsePauseMirrorTimer(p.payload);
     if (!pause) return parseError(p, "pause mirror timer", pause.error());
-    log::debug("session: mirror timer {} {}", pause->type, pause->paused ? "paused" : "resumed");
+    log::debug("session: mirror timer {} {}", pause->type, (pause->paused != 0) ? "paused" : "resumed");
     if (pause->type >= m_mirrorTimers.size()) {
         return;
     }
@@ -1701,7 +1702,7 @@ void Session::petAction(std::size_t slot, std::uint64_t target) {
 
 std::uint8_t Session::standState() const {
     const auto* self = m_objects.find(playerGuid());
-    return self ? self->byte(net::uf::UNIT_FIELD_BYTES_1, 0) : 0;
+    return (self != nullptr) ? self->byte(net::uf::UNIT_FIELD_BYTES_1, 0) : 0;
 }
 
 // orig: CGPlayer_C_RequestStandState @ 0x006DCB40. Its checks, as far as they are known: our health

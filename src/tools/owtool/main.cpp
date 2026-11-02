@@ -259,8 +259,9 @@ int runPkt(const std::vector<std::string>& args) {
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");
-    std::string opcodesPath = env ? env
-                                  : std::string(std::getenv("HOME") ? std::getenv("HOME") : "") +
+    std::string opcodesPath = (env != nullptr)
+                                  ? env
+                                  : std::string((std::getenv("HOME") != nullptr) ? std::getenv("HOME") : "") +
                                         "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
     for (std::size_t i = 2; i < args.size(); ++i) {
         if (args[i] == "--hex")

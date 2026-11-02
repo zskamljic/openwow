@@ -43,7 +43,7 @@ LookResolver::LookResolver(const db::Database& db)
 
 world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
     world::Equipment equipment;
-    if (!m_items) return equipment;
+    if (m_items == nullptr) return equipment;
     constexpr std::uint16_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
     for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
         const auto entry = o.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + slot * kStride));
@@ -94,7 +94,7 @@ Look LookResolver::of(const object::Object& o) const {
         return look;
     }
     case net::ObjectTypeId::GameObject: {
-        if (!m_gameObjectDisplays) return look;
+        if (m_gameObjectDisplays == nullptr) return look;
         if (o.byte(uf::GAMEOBJECT_BYTES_1, 1) == kGoTypeMoTransport) return look; // moving WMOs: T-0061
         const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
         const auto row = m_gameObjectDisplays->find(display);
@@ -122,8 +122,8 @@ Look LookResolver::of(const object::Object& o) const {
         }
         const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
         if (display == 0) return look;
-        const auto info = m_creatureDisplays ? m_creatureDisplays->find(display) : std::nullopt;
-        const auto model = info && m_creatureModels
+        const auto info = (m_creatureDisplays != nullptr) ? m_creatureDisplays->find(display) : std::nullopt;
+        const auto model = info && (m_creatureModels != nullptr)
                                ? m_creatureModels->find(info->getUInt32(db::schema::CreatureDisplayInfo::kModelId))
                                : std::nullopt;
         if (model && (model->getUInt32(db::schema::CreatureModelData::kFlags) & kModelCharacter) != 0) {
@@ -147,7 +147,7 @@ Look LookResolver::of(const object::Object& o) const {
 // and gender: ChrRaces' clientFileString ("Human", "Scourge", ...) and "Male"/"Female" (the table at
 // 0x00AD6628) in World\Generic\PassiveDoodads\DeathSkeletons\. A race ChrRaces lacks gets nothing.
 std::optional<std::string> LookResolver::bonesModel(std::uint8_t race, std::uint8_t gender) const {
-    const auto row = m_races ? m_races->find(race) : std::nullopt;
+    const auto row = (m_races != nullptr) ? m_races->find(race) : std::nullopt;
     if (!row) return std::nullopt;
     const auto name = row->getString(db::schema::ChrRaces::kClientFileString);
     if (name.empty()) return std::nullopt;

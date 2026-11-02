@@ -128,7 +128,7 @@ public:
         if (m_pos >= m_data.size()) return std::nullopt;
         const auto* begin = m_data.data() + m_pos;
         const auto* end = static_cast<const std::uint8_t*>(std::memchr(begin, 0, m_data.size() - m_pos));
-        if (!end) {
+        if (end == nullptr) {
             m_ok = false;
             return std::nullopt;
         }

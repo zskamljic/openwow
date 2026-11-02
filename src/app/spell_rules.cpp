@@ -89,7 +89,7 @@ std::optional<std::uint8_t> checkTargetAuras(const SpellInfo& spell, const CastT
     if (spell.targetAuraState == 0 && spell.targetAuraStateNot == 0 && spell.targetAuraSpell == 0 &&
         spell.excludeTargetAuraSpell == 0)
         return std::nullopt;
-    if (!target) {
+    if (target == nullptr) {
         if (spell.targetAuraState != 0 || spell.targetAuraSpell != 0) return cr::TargetAuraState;
         return std::nullopt;
     }
@@ -515,7 +515,8 @@ std::uint32_t spellTargetMask(const SpellInfo& spell) {
 
 std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
                                                                    std::uint8_t op) {
-    if (!caster.modifiers || spell.spellFamily == 0 || spell.spellFamily != caster.family) return std::nullopt;
+    if ((caster.modifiers == nullptr) || spell.spellFamily == 0 || spell.spellFamily != caster.family)
+        return std::nullopt;
     if ((spell.attributes[3] & kAttr3NoSpellMods) != 0) return std::nullopt;
     std::int32_t flat = 0, pct = 0;
     for (std::size_t bit = 0; bit < net::kSpellModifierBits; ++bit) {

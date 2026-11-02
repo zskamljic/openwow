@@ -203,7 +203,7 @@ struct AdtLiquid {
     std::vector<std::uint8_t> depths;
     std::vector<std::array<std::uint16_t, 2>> uvs;
 
-    bool hasCell(int column, int row) const { return (cells >> (row * 8 + column)) & 1; }
+    bool hasCell(int column, int row) const { return ((cells >> (row * 8 + column)) & 1) != 0; }
 };
 
 struct AdtFile {

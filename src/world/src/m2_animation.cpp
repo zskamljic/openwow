@@ -102,7 +102,7 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
         glm::vec3 translation = sampleTrack(b.translation, t, loops, glm::vec3(0.0f));
         glm::quat rotation = sampleTrack(b.rotation, t, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
         glm::vec3 scale = sampleTrack(b.scale, t, loops, glm::vec3(1.0f));
-        if (blend && blend->weight > 0.0f) {
+        if ((blend != nullptr) && blend->weight > 0.0f) {
             const float w = blend->weight;
             translation = glm::mix(translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
             rotation =
@@ -113,12 +113,12 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
         glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot + translation);
         const bool parented = b.parent >= 0 && static_cast<std::size_t>(b.parent) < i;
         const glm::mat4 parent = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);
-        if (cameraToModel && (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) != 0) {
+        if ((cameraToModel != nullptr) && (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) != 0) {
             // Billboard: the bone's x axis faces the camera (z kept for cylindrical ones). The parent's
             // rotation is cancelled, so the orientation is in model space; its scale is kept.
             const glm::vec3 pivotModel = glm::vec3(parent * local * glm::vec4(0, 0, 0, 1));
             glm::mat3 basis = *cameraToModel;
-            if (b.flags & kCylindricalBillboardZ) {
+            if ((b.flags & kCylindricalBillboardZ) != 0) {
                 glm::vec3 x = basis[0];
                 x.z = 0.0f;
                 x = glm::length(x) > 1e-5f ? glm::normalize(x) : glm::vec3(1, 0, 0);

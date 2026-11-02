@@ -267,13 +267,13 @@ TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::tes
                 CHECK(std::ranges::count(a, 255) == 4096);
                 continue;
             }
-            if (!(c.layers[l].flags & 0x100)) {
+            if ((c.layers[l].flags & 0x100) == 0) {
                 CHECK(std::ranges::count(a, 0) == 4096);
                 continue;
             }
-            if (!(c.layers[l].flags & 0x200)) { // 4-bit map on this tile (not big alpha)
+            if ((c.layers[l].flags & 0x200) == 0) { // 4-bit map on this tile (not big alpha)
                 CHECK(std::ranges::all_of(a, [](int v) { return v % 17 == 0; }));
-                if (!(c.flags & 0x8000)) CHECK(fixedEdges(a));
+                if ((c.flags & 0x8000) == 0) CHECK(fixedEdges(a));
             }
         }
         // Shadow: present exactly when the chunk has flag 0x1, and 0 or 255 per texel.

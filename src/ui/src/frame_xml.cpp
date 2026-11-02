@@ -869,7 +869,7 @@ void FrameXmlLoader::loadFrameAttributes(Frame& frame, const XmlNode& attributes
         else if (core::iequals(kind, "number"))
             lua_pushnumber(L, std::strtod(value->c_str(), nullptr));
         else if (core::iequals(kind, "boolean"))
-            lua_pushboolean(L, xmlTrue(value));
+            lua_pushboolean(L, static_cast<int>(xmlTrue(value)));
         else
             lua_pushstring(L, value->c_str());
         m_script.vm().call(3, 0);

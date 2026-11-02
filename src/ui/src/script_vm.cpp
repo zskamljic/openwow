@@ -108,7 +108,7 @@ int setglobal(lua_State* L) { // orig: 0x008168D0
 }
 
 int getglobal(lua_State* L) { // orig: 0x00816910; anything but a string or number gives nil
-    if (!lua_isstring(L, 1)) {
+    if (lua_isstring(L, 1) == 0) {
         lua_pushnil(L);
         return 1;
     }

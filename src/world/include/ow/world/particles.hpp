@@ -58,7 +58,7 @@ public:
     static constexpr std::size_t kMaxParticles = 1024;
     static constexpr float kMaxStep = 0.1f; // orig: 0x009E3004, sub-step length in seconds
 
-    explicit ParticleEmitterState(std::uint32_t seed = 1) : m_random(seed ? seed : 1) {}
+    explicit ParticleEmitterState(std::uint32_t seed = 1) : m_random((seed != 0) ? seed : 1) {}
 
     // Advances by `dt` seconds. `emitterToSpace` takes the emitter's local frame (bone x offset) to
     // particle space; it is ignored for model-space emitters. `cameraDistance` thins out distant

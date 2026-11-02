@@ -279,7 +279,7 @@ std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_vie
 
 std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     Options o;
-    o.clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
+    o.clientDir = (std::getenv("OPENWOW_CLIENT_DIR") != nullptr) ? std::getenv("OPENWOW_CLIENT_DIR") : "";
 #ifndef NDEBUG
     o.renderer.device.validation = true;
 #endif

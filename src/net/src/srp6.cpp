@@ -49,7 +49,7 @@ std::expected<SessionKey, std::string> srp6Interleave(const SrpKey& S) {
     // Skip leading zero bytes (in little-endian order), keeping an even count.
     std::size_t p = 0;
     while (p < S.size() && S[p] == 0) ++p;
-    if (p & 1) ++p;
+    if ((p & 1) != 0) ++p;
     p /= 2;
 
     std::array<std::uint8_t, 16> even{}, odd{};
@@ -90,7 +90,7 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
 
     auto bModN = bnNew();
     BN_nnmod(bModN.get(), B.get(), N.get(), ctx.get());
-    if (BN_is_zero(bModN.get())) return std::unexpected("invalid server public key (B mod N == 0)");
+    if (BN_is_zero(bModN.get()) != 0) return std::unexpected("invalid server public key (B mod N == 0)");
 
     auto a = fromLe(privateA);
     auto A = bnNew();

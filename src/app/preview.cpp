@@ -39,13 +39,13 @@ std::expected<std::unique_ptr<CharacterPreview>, std::string> CharacterPreview::
 }
 
 void CharacterPreview::show(const net::CharacterInfo* c) {
-    const std::optional<std::uint64_t> wanted = c ? std::optional(c->guid) : std::nullopt;
+    const std::optional<std::uint64_t> wanted = (c != nullptr) ? std::optional(c->guid) : std::nullopt;
     if (wanted == m_shown) return;
     m_shown = wanted;
     if (m_unit != 0) m_world->removeUnit(m_unit);
     m_unit = 0;
     m_orientation = 0.0f;
-    if (!c) return;
+    if (c == nullptr) return;
     auto look = m_world->characters()->character(appearanceOf(*c), equipmentOf(*c));
     if (!look) {
         log::warn("character preview: {}: {}", c->name, look.error());

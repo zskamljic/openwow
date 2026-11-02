@@ -138,7 +138,7 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
                                                    vec(group->positions[at(2)]));
             if (!t) continue;
             const glm::vec3 n = vec(group->normals[at(0)]) + vec(group->normals[at(1)]) + vec(group->normals[at(2)]);
-            agree += glm::dot(n, t->normal) > 0.0f;
+            agree += static_cast<std::size_t>(glm::dot(n, t->normal) > 0.0f);
             ++total;
         }
     }
@@ -168,7 +168,7 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
             const glm::vec3 n(ow::core::readAt<float>(d, offset + f * 12),
                               ow::core::readAt<float>(d, offset + f * 12 + 4),
                               ow::core::readAt<float>(d, offset + f * 12 + 8));
-            agree += glm::dot(n, t->normal) > 0.0f;
+            agree += static_cast<std::size_t>(glm::dot(n, t->normal) > 0.0f);
             ++total;
         }
     }

@@ -92,7 +92,7 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {
     if (cooldown.guid != m_self) return; // our pet's: no pet bar yet
     for (const auto& s : cooldown.spells) {
-        if (cooldown.flags & 0x1)
+        if ((cooldown.flags & 0x1) != 0)
             m_deferred[s.spellId] = s.cooldown;
         else
             m_cooldowns[s.spellId] = {now, s.cooldown};

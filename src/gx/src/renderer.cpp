@@ -138,7 +138,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     // A minimised window has a 0x0 surface; no swapchain can exist then. Skip frames.
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
-    if (w == 0 || h == 0 || (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED)) {
+    if (w == 0 || h == 0 || ((SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED) != 0)) {
         m_resized = true;
         return {};
     }

@@ -31,7 +31,7 @@ struct TableFixture {
         }
         REQUIRE(lua_gettop(m_l) == 1);
         const char* s = lua_tostring(m_l, -1);
-        std::string out = s ? s : "<not a string>";
+        std::string out = (s != nullptr) ? s : "<not a string>";
         lua_pop(m_l, 1);
         return out;
     }
@@ -42,7 +42,7 @@ struct TableFixture {
             return {};
         }
         const char* msg = lua_tostring(m_l, -1);
-        std::string out = msg ? msg : "<unknown>";
+        std::string out = (msg != nullptr) ? msg : "<unknown>";
         lua_pop(m_l, 1);
         return out;
     }

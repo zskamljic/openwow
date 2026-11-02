@@ -40,7 +40,7 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
     }
 
     std::uint32_t imageCount = std::max(caps.minImageCount + 1, 3u);
-    if (caps.maxImageCount) imageCount = std::min(imageCount, caps.maxImageCount);
+    if (caps.maxImageCount != 0) imageCount = std::min(imageCount, caps.maxImageCount);
 
     m_swapchain = vk::raii::SwapchainKHR(
         device.device(),
@@ -57,7 +57,7 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
             .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
             .presentMode = m_presentMode,
             .clipped = vk::True,
-            .oldSwapchain = previous ? *previous->m_swapchain : vk::SwapchainKHR{},
+            .oldSwapchain = (previous != nullptr) ? *previous->m_swapchain : vk::SwapchainKHR{},
         });
 
     m_images = m_swapchain.getImages();

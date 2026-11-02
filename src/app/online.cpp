@@ -141,7 +141,7 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
                            std::uint32_t now, const client::AttackTargets& attacks) {
     namespace uf = net::uf;
-    if (!world.characters()) return;
+    if (world.characters() == nullptr) return;
     for (auto& [guid, shown] : m_shown) shown.seen = false;
 
     objects.forEach([&](const object::Object& o) {
@@ -223,7 +223,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         if (const auto* player = scene.player()) session.resetMover(moverState(*player));
     }
     // A server spline moving us (Charge, a flight path): our object follows it (Object::estimate), and so do we.
-    if (auto* player = scene.player(); player && session.onServerSpline()) {
+    if (auto* player = scene.player(); (player != nullptr) && session.onServerSpline()) {
         if (const auto* self = session.objects().find(session.playerGuid())) {
             const auto at = self->estimate(session.now());
             player->followServerPath({at.position.x, at.position.y, at.position.z}, at.orientation);
@@ -249,7 +249,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     namespace uf = net::uf;
     auto* player = scene.player();
     auto* world = scene.world();
-    if (!player || !world) return;
+    if ((player == nullptr) || (world == nullptr)) return;
     const auto* self = session.objects().find(session.playerGuid());
     // Death and the ghost the server turns us into afterwards: our own health and PLAYER_FLAGS say
     // so (Session::dead/ghost). Dead we lie still; a ghost walks, in the server's (slower) speeds,
@@ -257,7 +257,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     player->setDead(session.dead());
     player->setStandState(session.standState(), world->unitAnimationFinished(scene.playerUnit()));
     player->setGhost(session.ghost());
-    if (session.ghost() && self) {
+    if (session.ghost() && (self != nullptr)) {
         player->runSpeed = self->speeds().run;
         player->walkSpeed = self->speeds().walk;
         player->backwardSpeed = self->speeds().runBack;
@@ -269,7 +269,8 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // animations are ours (the model has them, and no packet ever carries an animation). The
     // controller closes the distance to whatever we are attacking (it gets that from the HUD).
     const auto [swing1, swing2] = scene.swingAnimations();
-    player->setCombat(session.attacking(), self ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1, swing2);
+    player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1,
+                      swing2);
     session.updateMover(moverState(*player));
     objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks());
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
