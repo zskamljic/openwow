@@ -12,7 +12,7 @@ namespace {
 // orig: the table at 0x009F6A00 - the layer each component slot's texture takes in each body region
 // (ArmUpper .. Foot; the two face regions are never used by items), -1 = none. Higher layers are
 // composited later (FUN_004ED6D0). Head and shoulders have no textures; the cape is its own texture.
-constexpr std::array<std::array<std::int8_t, 8>, 10> kLayers{{
+constexpr std::array<std::array<int, 8>, 10> kLayers{{
     {-1, -1, -1, -1, -1, -1, -1, -1}, // head
     {-1, -1, -1, -1, -1, -1, -1, -1}, // shoulder
     {0, 0, -1, 0, 0, -1, -1, -1},     // shirt

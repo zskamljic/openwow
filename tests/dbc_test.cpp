@@ -528,7 +528,7 @@ TEST_CASE("dbc: column types are inferred from the whole column") {
     REQUIRE(synthetic.has_value());
     CHECK(ow::db::inferColumnTypes(*synthetic) == std::vector{Int, Float, String});
 
-    constexpr std::string_view kBlock{"\0Ab\0Second line\nthird\0", 23};
+    constexpr std::string_view kBlock{"\0Ab\0Second line\nthird\0", 22}; // without the literal's own terminator
     // A flag that is always 1 points at "Ab" by accident; one repeated small value is not evidence.
     CHECK(inferSingle(std::array<std::uint32_t, 3>{0, 1, 1}, kBlock) == Int);
     // Two different string starts are, even when both are small; newlines are allowed in text.

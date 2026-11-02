@@ -129,6 +129,7 @@ struct MirrorTimer {
 };
 using MirrorTimers = std::array<std::optional<MirrorTimer>, net::kMirrorTimerTypes>;
 
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per process; declaration order is teardown order
 class Session {
 public:
     // Blocks until we are in the world (SMSG_LOGIN_VERIFY_WORLD) or something fails: connect(), then

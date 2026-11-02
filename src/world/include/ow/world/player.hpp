@@ -130,6 +130,7 @@ enum class SwimState {
     Under    // swimming, below the surface
 };
 
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per session; members grouped by what they do
 class PlayerController {
 public:
     // The client's speeds: yards/s for the three translations, rad/s for the turn. These are the

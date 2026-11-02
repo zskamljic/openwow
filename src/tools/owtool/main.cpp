@@ -89,7 +89,10 @@ int runMpq(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
             return 1;
         }
         if (cmd == "cat") {
-            std::fwrite(data->data(), 1, data->size(), stdout);
+            if (std::fwrite(data->data(), 1, data->size(), stdout) != data->size()) {
+                ow::log::error("cannot write {} to stdout", args[1]);
+                return 1;
+            }
         } else {
             if (auto written = ow::core::writeFile(args[2], *data); !written) {
                 std::println(stderr, "{}", written.error());
@@ -367,9 +370,10 @@ int dbcHeaders(const ow::vfs::FileSystem& fs) {
             std::println("{:<45} ERROR (read)", path);
             continue;
         }
+        const std::size_t size = data->size(); // the bytes move into the loader
         auto dbc = ow::db::DbcFile::load(std::move(*data));
         if (!dbc) {
-            std::println("{:<45} ERROR ({}) size={}", path, dbcErrorName(dbc.error()), data ? data->size() : 0);
+            std::println("{:<45} ERROR ({}) size={}", path, dbcErrorName(dbc.error()), size);
             continue;
         }
         std::string shortName = path;
@@ -513,7 +517,8 @@ int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
 int main(int argc, char** argv) {
-    std::string clientDir = std::getenv("OPENWOW_CLIENT_DIR") ? std::getenv("OPENWOW_CLIENT_DIR") : "";
+    const char* clientEnv = std::getenv("OPENWOW_CLIENT_DIR");
+    std::string clientDir = clientEnv != nullptr ? clientEnv : "";
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];

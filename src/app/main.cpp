@@ -404,13 +404,15 @@ public:
         if (const auto* player = scene.player()) {
             // Water: the surface under us and the state it puts us in (T-0125), so a capture's log says
             // whether we are wading, floating or diving without needing the screenshot.
-            const char* water = "";
-            switch (player->swimState()) {
-            case ow::world::SwimState::Land: water = ", on land"; break;
-            case ow::world::SwimState::Wade: water = ", wading"; break;
-            case ow::world::SwimState::Surface: water = ", swimming at the surface"; break;
-            case ow::world::SwimState::Under: water = ", swimming under"; break;
-            }
+            const char* water = [&] {
+                switch (player->swimState()) {
+                case ow::world::SwimState::Land: return ", on land";
+                case ow::world::SwimState::Wade: return ", wading";
+                case ow::world::SwimState::Surface: return ", swimming at the surface";
+                case ow::world::SwimState::Under: return ", swimming under";
+                }
+                return "";
+            }();
             // The terrain under us too, so a dive can be checked against the lake bed (T-0155).
             const auto terrain =
                 scene.world() ? scene.world()->terrainHeight(player->position().x, player->position().y) : std::nullopt;

@@ -557,3 +557,26 @@ TEST_CASE("move: a spline claiming more points than the packet has is refused") 
     const auto parsed = parseUpdateObject(payload);
     CHECK_FALSE(parsed.has_value());
 }
+
+// MoveSpeeds by wire position (T-0251): each index is its own field, in wire order, and nothing past the ninth.
+// at()/setAt() used to index from &walk, which clang-analyzer flags as an out-of-bounds access (undefined
+// behaviour, whatever the layout); they go through member pointers now.
+TEST_CASE("movement: MoveSpeeds by wire position") {
+    ow::net::MoveSpeeds s;
+    for (std::size_t i = 0; i < ow::net::MoveSpeeds::kCount; ++i) {
+        s.setAt(i, static_cast<float>(i + 1));
+    }
+    CHECK(s.walk == 1.0f);
+    CHECK(s.run == 2.0f);
+    CHECK(s.runBack == 3.0f);
+    CHECK(s.swim == 4.0f);
+    CHECK(s.swimBack == 5.0f);
+    CHECK(s.flight == 6.0f);
+    CHECK(s.flightBack == 7.0f);
+    CHECK(s.turnRate == 8.0f);
+    CHECK(s.pitchRate == 9.0f);
+    CHECK(s.at(8) == 9.0f);
+    CHECK(s.at(9) == 0.0f);
+    s.setAt(9, 42.0f); // dropped
+    CHECK(s.pitchRate == 9.0f);
+}

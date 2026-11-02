@@ -375,7 +375,7 @@ int setParent(lua_State* L) {
     // orig: Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the frame.
     if (!frame.reparent(newParent))
         return luaL_error(L, "%s:SetParent(): Would create a loop parenting to %s", displayName(frame),
-                          displayName(*newParent));
+                          newParent != nullptr ? displayName(*newParent) : "nil"); // no parent never loops
     return 0;
 }
 

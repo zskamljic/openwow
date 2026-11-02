@@ -263,6 +263,7 @@ std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_vie
         if (sign == std::string_view::npos || sign == 0)
             return std::unexpected(std::format("--keys: '{}' is not T+KEY or T-KEY", w));
         KeyEvent e;
+        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) from_chars takes the end, no terminator needed
         const auto [end, ec] = std::from_chars(w.data(), w.data() + sign, e.time);
         if (ec != std::errc{} || end != w.data() + sign || e.time < 0.0f)
             return std::unexpected(std::format("--keys: bad time in '{}'", w));

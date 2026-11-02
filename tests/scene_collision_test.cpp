@@ -116,10 +116,10 @@ TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and place
     const Placement here;
     const auto at = turned({-8900.0, -150.0, 100.0}, 90.0f);
     int floors = 0;
-    for (float x = -34.0f; x < 55.0f; x += 3.7f) {
-        for (float y = -52.0f; y < 37.0f; y += 3.1f) {
+    for (int i = 0; i < 25; ++i) {     // x from -34 to 54.8 in steps of 3.7
+        for (int j = 0; j < 29; ++j) { // y from -52 to 34.8 in steps of 3.1
             for (const float z : {5.0f, 20.0f, 60.0f}) {
-                const glm::vec3 p(x, y, z);
+                const glm::vec3 p(-34.0f + (3.7f * static_cast<float>(i)), -52.0f + (3.1f * static_cast<float>(j)), z);
                 const auto expected = bruteFloor(*abbey, p);
                 const auto floor = floorBelow(*abbey, here, glm::dvec3(p));
                 REQUIRE(floor.has_value() == expected.has_value());

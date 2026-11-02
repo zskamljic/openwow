@@ -29,17 +29,22 @@ struct MoveSpeeds {
     // Access by wire position, for the one place that must walk the nine floats in order (reading
     // a MovementBlock). Out of range reads as 0 and out of range writes are dropped: a mutable
     // `float& at()` would have to either dangle or clamp to a neighbour, and clamping to the last
-    // field silently corrupts pitchRate.
-    [[nodiscard]] float at(std::size_t index) const noexcept {
-        const float* p = &walk;
-        return index < kCount ? p[index] : 0.0f;
-    }
+    // field silently corrupts pitchRate. Through member pointers: indexing past `walk` would be undefined
+    // behaviour even though the fields sit next to each other (clang-analyzer ArrayBound, T-0251).
+    [[nodiscard]] float at(std::size_t index) const noexcept { return index < kCount ? this->*kFields[index] : 0.0f; }
     void setAt(std::size_t index, float value) noexcept {
         if (index >= kCount) return;
-        (&walk)[index] = value;
+        this->*kFields[index] = value;
     }
 
     static constexpr std::size_t kCount = 9;
+
+private:
+    static constexpr std::array<float MoveSpeeds::*, kCount> kFields{
+        &MoveSpeeds::walk,       &MoveSpeeds::run,      &MoveSpeeds::runBack,
+        &MoveSpeeds::swim,       &MoveSpeeds::swimBack, &MoveSpeeds::flight,
+        &MoveSpeeds::flightBack, &MoveSpeeds::turnRate, &MoveSpeeds::pitchRate,
+    };
 };
 
 // The client's defaults: walk 2.5, run 7.0, runBack 4.5, swim 4.722222, swimBack 2.5, flight 7.0,
