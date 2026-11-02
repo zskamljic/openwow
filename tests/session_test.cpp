@@ -358,8 +358,7 @@ TEST_CASE("session: the server's movement states ride on our mover and are acked
     for (const auto& [op, ackOp, mask] : std::array{
              std::tuple{opcode::SMSG_MOVE_WATER_WALK, opcode::CMSG_MOVE_WATER_WALK_ACK,
                         ow::net::movement_flag::WaterWalking},
-             std::tuple{opcode::SMSG_MOVE_SET_HOVER, opcode::CMSG_MOVE_HOVER_ACK,
-                        ow::net::movement_flag::Hover},
+             std::tuple{opcode::SMSG_MOVE_SET_HOVER, opcode::CMSG_MOVE_HOVER_ACK, ow::net::movement_flag::Hover},
          }) {
         f.transport().clearSent();
         ow::core::ByteWriter w;
@@ -425,20 +424,28 @@ TEST_CASE("session: another unit's spline move states land on that object") {
     f.deliver(opcode::SMSG_SPLINE_MOVE_ROOT, std::move(self).data());
     CHECK(s.moverRooted());
     CHECK(s.moverFlags() == ow::net::movement_flag::Root);
+    // Only the server-imposed part is mirrored: swimming is the app's to report, not a flag that would
+    // then stick to every packet we send.
+    ow::core::ByteWriter swim;
+    ow::net::writePackedGuid(swim, SessionFixture::kSelf);
+    f.deliver(opcode::SMSG_SPLINE_MOVE_START_SWIM, std::move(swim).data());
+    CHECK(s.moverFlags() == ow::net::movement_flag::Root);
 }
 
-TEST_CASE("session: SMSG_DISMOUNT drops the unit's transport and touches nothing else") {
+TEST_CASE("session: SMSG_DISMOUNT changes no movement state and is not answered") {
     SessionFixture f;
     auto& s = f.session();
     f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
     const auto& wolf = *s.objects().find(kWolf);
 
-    // The wolf is not on a transport: nothing changes, and an unknown guid is ignored.
+    // The client's handler touches no movement flags (0x00741A40), and an unknown guid is ignored.
     ow::core::ByteWriter mount;
     ow::net::writePackedGuid(mount, kWolf);
     f.transport().clearSent();
+    const auto before = wolf.movement();
     f.deliver(opcode::SMSG_DISMOUNT, std::move(mount).data());
-    CHECK(wolf.movement().has_value());
+    CHECK(wolf.movement().has_value() == before.has_value());
+    CHECK(s.stats().parseErrors == 0);
     ow::core::ByteWriter ghost;
     ow::net::writePackedGuid(ghost, 0xDEAD);
     f.deliver(opcode::SMSG_DISMOUNT, std::move(ghost).data());

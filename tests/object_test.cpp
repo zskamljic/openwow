@@ -340,48 +340,22 @@ TEST_CASE("manager: applyMove and applyMonsterMove land on objects the manager c
 }
 
 TEST_CASE("object: the server's spline move states set and clear flags on the unit") {
+    namespace mf = ow::net::movement_flag;
+    namespace op = ow::net::opcode;
     Object unit(kUnit, ow::net::ObjectTypeId::Unit);
     // A unit the server never sent a movement block for still has a movement state: the flags land on
     // one built from where it stands (the client's CMovement always exists).
-    unit.applyMovementFlags({.set = ow::net::movement_flag::Root});
+    unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_ROOT);
     REQUIRE(unit.movement().has_value());
-    CHECK(unit.movement()->flags == ow::net::movement_flag::Root);
-
-    unit.applyMovementFlags({.set = ow::net::movement_flag::WaterWalking,
-                             .clear = ow::net::movement_flag::Root});
-    CHECK(unit.movement()->flags == ow::net::movement_flag::WaterWalking);
-    // Clearing a flag the unit does not have changes nothing.
-    unit.applyMovementFlags({.clear = ow::net::movement_flag::Hover});
-    CHECK(unit.movement()->flags == ow::net::movement_flag::WaterWalking);
+    CHECK(unit.movement()->flags == mf::Root);
+    unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_WATER_WALK);
+    unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_UNROOT);
+    CHECK(unit.movement()->flags == mf::WaterWalking);
 
     // A later movement block carries the unit's whole flag set, as the server sends it; the state we
     // applied is not merged into it (a spline state is what the next block then reports).
     unit.applyMovement(heartbeat(0.0f, 1.0f, 2.0f, 3.0f), 1000);
-    CHECK(unit.movement()->flags == ow::net::movement_flag::Forward);
-    unit.applyMovementFlags({.set = ow::net::movement_flag::Hover});
-    CHECK((unit.movement()->flags & ow::net::movement_flag::Hover) != 0);
-    CHECK((unit.movement()->flags & ow::net::movement_flag::Forward) != 0);
-}
-
-TEST_CASE("object: SMSG_DISMOUNT drops the transport the unit stood on") {
-    Object unit(kUnit, ow::net::ObjectTypeId::Unit);
-    ow::net::MovementInfo onBoat = heartbeat();
-    onBoat.flags = ow::net::movement_flag::OnTransport;
-    onBoat.transport = ow::net::TransportInfo{};
-    onBoat.transport->guid = 0x99;
-    unit.applyMovement(onBoat, 1000);
-    REQUIRE(unit.movement()->transport.has_value());
-
-    unit.clearTransport();
-    CHECK_FALSE(unit.movement()->transport.has_value());
-    CHECK((unit.movement()->flags & ow::net::movement_flag::OnTransport) == 0);
-
-    // A unit without any movement state, or without a transport: nothing to do.
-    Object still(kUnit + 1, ow::net::ObjectTypeId::Unit);
-    still.clearTransport();
-    CHECK_FALSE(still.movement().has_value());
-    Object grounded(kUnit + 2, ow::net::ObjectTypeId::Unit);
-    grounded.applyMovement(heartbeat(), 1000);
-    grounded.clearTransport();
-    CHECK(grounded.movement()->flags == ow::net::movement_flag::Forward);
+    CHECK(unit.movement()->flags == mf::Forward);
+    unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_SET_HOVER);
+    CHECK(unit.movement()->flags == (mf::Forward | mf::Hover));
 }

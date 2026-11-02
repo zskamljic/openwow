@@ -82,7 +82,7 @@ void Object::applyMovement(const net::MovementInfo& movement, std::uint32_t now)
     m_spline.reset();
 }
 
-void Object::applyMovementFlags(const net::FlagChange& change) {
+void Object::applySplineMoveState(std::uint32_t opcode) {
     if (!m_movement) {
         // A unit the server never sent a movement block for: the flags are still its movement state,
         // built from where the object stands (as the client's CMovement always exists).
@@ -91,13 +91,7 @@ void Object::applyMovementFlags(const net::FlagChange& change) {
         m.orientation = m_orientation;
         m_movement = m;
     }
-    m_movement->flags = (m_movement->flags & ~change.clear) | change.set;
-}
-
-void Object::clearTransport() {
-    if (!m_movement) return;
-    m_movement->flags &= ~net::movement_flag::OnTransport;
-    m_movement->transport.reset();
+    m_movement->flags = net::splineMoveFlags(opcode, m_movement->flags, m_movement->flags2);
 }
 
 void Object::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {

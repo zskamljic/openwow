@@ -275,35 +275,58 @@ TEST_CASE("move: buildMoveFlagAck reproduces the captured can-fly ack byte for b
     CHECK(cleared[captured.size() - 2] == 0x00);
 }
 
-TEST_CASE("move: SMSG_SPLINE_MOVE_* is the unit's guid and the opcode's flag change") {
+TEST_CASE("move: SMSG_SPLINE_MOVE_* is the unit's guid") {
     // captures/2026-10-11-185601.owpk (358.321 s): SMSG_SPLINE_MOVE_ROOT for a creature.
     const std::vector<std::uint8_t> root = {0xdb, 0xad, 0x07, 0x0d, 0x02, 0x30, 0xf1};
     auto state = parseSplineMove(opcode::SMSG_SPLINE_MOVE_ROOT, root);
     REQUIRE(state.has_value());
     CHECK(state->guid == 0xF130'0002'0D00'07ADull);
-    CHECK(state->change.set == movement_flag::Root);
-    CHECK(state->change.clear == 0);
-
-    const auto unroot = parseSplineMove(opcode::SMSG_SPLINE_MOVE_UNROOT, root);
-    REQUIRE(unroot.has_value());
-    CHECK(unroot->change.clear == movement_flag::Root);
-
-    const auto flying = splineFlagChange(opcode::SMSG_SPLINE_MOVE_SET_FLYING);
-    REQUIRE(flying.has_value());
-    CHECK(flying->set == movement_flag::Flying);
-    CHECK(flying->clear == (movement_flag::Root | movement_flag::Swimming | movement_flag::Falling |
-                            movement_flag::FallingFar | movement_flag::SplineElevation));
-    const auto swim = splineFlagChange(opcode::SMSG_SPLINE_MOVE_START_SWIM);
-    REQUIRE(swim.has_value());
-    CHECK(swim->set == movement_flag::Swimming);
-    CHECK((swim->clear & movement_flag::Flying) != 0);
+    CHECK(state->opcode == opcode::SMSG_SPLINE_MOVE_ROOT);
 
     // A non-spline opcode, and a payload with a byte too many, are both refused.
     CHECK_FALSE(parseSplineMove(opcode::MSG_MOVE_START_FORWARD, root).has_value());
     auto trailing = root;
     trailing.push_back(0);
     CHECK_FALSE(parseSplineMove(opcode::SMSG_SPLINE_MOVE_ROOT, trailing).has_value());
-    for (const auto op : kSplineMoveStateOpcodes) CHECK(splineFlagChange(op).has_value());
+    for (const auto op : kSplineMoveStateOpcodes) CHECK(parseSplineMove(op, root).has_value());
+}
+
+TEST_CASE("move: splineMoveFlags is the client's CMovement setter for each opcode") {
+    using namespace movement_flag;
+    // Root (0x0098C4F0): drops the keys and the pending key changes; a falling unit only gets
+    // PendingRoot, and an already rooted one is left as it is.
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Forward | TurnLeft | PendingStop | Walking, 0) ==
+          (Root | Walking));
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Falling | Forward, 0) == (Falling | Forward | PendingRoot));
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Falling | OnTransport, 0) == (Falling | OnTransport | Root));
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Root | Forward, 0) == (Root | Forward));
+    // Unroot (0x0098C550) clears both.
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_UNROOT, Root | PendingRoot | Walking, 0) == Walking);
+
+    // Set flying (0x00989890): only with CanFly and no pending root; Root stays.
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_SET_FLYING, Swimming, 0) == Swimming);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_SET_FLYING, CanFly | PendingRoot, 0) == (CanFly | PendingRoot));
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_SET_FLYING, CanFly | Root | Swimming | Falling | SplineElevation,
+                          0) == (CanFly | Root | Flying));
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_UNSET_FLYING, CanFly | Flying | Ascending | PitchUp, 0) == CanFly);
+
+    // Stop swimming (0x0098BFF0) keeps the pitch keys when pitching is always allowed (flags2 0x20).
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_STOP_SWIM, Swimming | Ascending | PitchUp, 0) == 0);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_STOP_SWIM, Swimming | PitchUp, AlwaysAllowPitching2) == PitchUp);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_START_SWIM, Flying | SplineElevation, 0) == Swimming);
+
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_SET_HOVER, SplineElevation, 0) == Hover);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_UNSET_HOVER, Hover, 0) == 0);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_WATER_WALK, 0, 0) == WaterWalking);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_LAND_WALK, WaterWalking, 0) == 0);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_FEATHER_FALL, 0, 0) == FallingSlow);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_NORMAL_FALL, FallingSlow, 0) == 0);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE, 0, 0) == Walking);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE, Walking, 0) == 0);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE, 0, 0) == DisableGravity);
+    CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE, DisableGravity, 0) == 0);
+    // Any other opcode leaves the flags alone.
+    CHECK(splineMoveFlags(opcode::MSG_MOVE_START_FORWARD, Forward, 0) == Forward);
 }
 
 TEST_CASE("move: SMSG_DISMOUNT carries only the unit's guid") {

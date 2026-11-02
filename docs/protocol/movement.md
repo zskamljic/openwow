@@ -153,33 +153,35 @@ all 45 clear acks `00 00 00 00`):
 | `SMSG_MOVE_SET_HOVER` 0x0F4 | set Hover (0x40000000), clear SplineElevation | `0x006EEEF0` | `CMSG_MOVE_HOVER_ACK` 0x0F6, same layout |
 | `SMSG_MOVE_UNSET_HOVER` 0x0F5 | clear Hover | `0x006EEEF0` | the same ack, `f32 0.0` |
 
-The setters are the client's `CMovement_SetCanFly` (`0x00989890` sets Flying, `0x0098C240` clears it),
-`CMovement_SetWaterWalk`, `CMovement_SetHover` (`0x00987460` drops SplineElevation when it sets Hover) and
-`CMovement_SetRoot` (`0x0098C4F0` / `0x0098C550`; a rooted mover also drops its move and turn keys, `0x100` walk
-mode comes from `0x0098B0E0`, swim from `0x00989660` / `0x0098BFF0`, gravity from `0x0098B310`).
+The CMovement setters (flags at `+0x44`, flags2 at `+0x48`): flying `0x00989890` / `0x0098C240`, water walk
+`0x009873F0`, hover `0x00987460`, feather fall `0x00987440`, root `0x0098C4F0` / `0x0098C550`, walk mode
+`0x0098B0E0`, swim `0x00989660` / `0x0098BFF0`, gravity `0x0098B310`.
 
 **Everyone else** (`NetClient_HandleSplineMove` `0x00741C30` → `Unit_ApplySplineMoveFlag` `0x00740BA0`) carries
-**only the packed guid**: the client sets or clears the matching MovementInfo flag on that unit.
+**only the packed guid**: the client runs the matching CMovement setter on that unit (`net::splineMoveFlags`).
+Masks below are read from the setters; PendingRoot is 0x00100000 (AzerothCore's `MOVEMENTFLAG_PENDING_ROOT`).
 
 | opcode | effect |
 |---|---|
-| `SMSG_SPLINE_MOVE_ROOT` 0x31A / `UNROOT` 0x304 | set / clear Root |
+| `SMSG_SPLINE_MOVE_ROOT` 0x31A / `UNROOT` 0x304 | already rooted: nothing. Falling and CMovement `+0xBC` == 0 (we read that as "not on a transport", unconfirmed): set PendingRoot only. Else set Root and clear `0x00DFC0FF` (the keys, the pending key changes, PendingRoot, Ascending, Descending) / clear Root and PendingRoot |
 | `SMSG_SPLINE_MOVE_FEATHER_FALL` 0x305 / `NORMAL_FALL` 0x306 | set / clear FallingSlow (0x20000000) |
 | `SMSG_SPLINE_MOVE_SET_HOVER` 0x307 / `UNSET_HOVER` 0x308 | set (+ clear SplineElevation) / clear Hover |
 | `SMSG_SPLINE_MOVE_WATER_WALK` 0x309 / `LAND_WALK` 0x30A | set / clear WaterWalking |
-| `SMSG_SPLINE_MOVE_START_SWIM` 0x30B / `STOP_SWIM` 0x30C | set Swimming (+ clear Flying, SplineElevation) / clear Swimming, Ascending, Descending, the pitch keys |
+| `SMSG_SPLINE_MOVE_START_SWIM` 0x30B / `STOP_SWIM` 0x30C | set Swimming (+ clear Flying, SplineElevation) / clear Swimming, Ascending, Descending, and the pitch keys unless flags2 has AlwaysAllowPitching (0x20) |
 | `SMSG_SPLINE_MOVE_SET_RUN_MODE` 0x30D / `SET_WALK_MODE` 0x30E | clear / set Walking |
-| `SMSG_SPLINE_MOVE_SET_FLYING` 0x422 / `UNSET_FLYING` 0x423 | set Flying (+ clear Root, Swimming, Falling, FallingFar, SplineElevation) / clear Flying, Ascending, Descending, the pitch keys |
+| `SMSG_SPLINE_MOVE_SET_FLYING` 0x422 / `UNSET_FLYING` 0x423 | only with CanFly and no PendingRoot: set Flying (+ clear Swimming, Falling, FallingFar, SplineElevation) / clear Flying, Ascending, Descending, the pitch keys |
 | `SMSG_SPLINE_MOVE_GRAVITY_DISABLE` 0x4D3 / `ENABLE` 0x4D4 | set / clear DisableGravity (0x400) |
 
-`SMSG_DISMOUNT` 0x3AC (`0x00741A40`): `packedGuid`, nothing else. The client drops the vehicle the unit sat in; for
-a plain mount nothing changes (the mount is `UNIT_FIELD_MOUNTDISPLAYID`), and a unit without a vehicle is ignored.
+`SMSG_DISMOUNT` 0x3AC (`0x00741A40`): `packedGuid`, nothing else. The handler does nothing unless the unit's
+`+0x9C0` is set; then it clears that field, updates `+0xA30` and refreshes the unit. `+0x9C0` is not understood
+yet (docs/re/stand-state.md). No movement flags change. AzerothCore sends the packet from `Unit::Dismount`.
 
 **In our client.** Session keeps the four states the server owns on our mover in one mask (`m_moverFlags`) and
 merges it into every MovementInfo it sends (`MoverState::serverFlags`), so an ack and the next `MSG_MOVE_*` agree.
 A new create block after a map change replaces the whole mask (`SMSG_NEW_WORLD` destroys every object, ours too).
-Other units' flags land on `Object::applyMovementFlags`; `SMSG_DISMOUNT` drops the transport
-(`Object::clearTransport`, vehicles are not modelled yet).
+Other units' flags change through `Object::applySplineMoveState`. For our own guid only the server-owned bits
+are mirrored into the mask. `SMSG_DISMOUNT` is parsed and logged; we keep no state for it until `+0x9C0` is
+understood.
 
 ## SMSG_MONSTER_MOVE (0x0DD) and _TRANSPORT (0x2AE)
 

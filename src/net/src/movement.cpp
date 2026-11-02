@@ -150,8 +150,7 @@ std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t op) {
     case opcode::SMSG_MOVE_UNSET_CAN_FLY:
         // orig 0x0098C240 also drops Flying, Ascending, Descending and the pitch keys; our mover never
         // flies (no flight movement yet), so only the two flags it can hold are cleared here.
-        return ForcedFlagChange{
-            .set = 0, .clear = CanFly | Flying, .ackOpcode = opcode::CMSG_MOVE_SET_CAN_FLY_ACK};
+        return ForcedFlagChange{.set = 0, .clear = CanFly | Flying, .ackOpcode = opcode::CMSG_MOVE_SET_CAN_FLY_ACK};
     case opcode::SMSG_MOVE_WATER_WALK:
         return ForcedFlagChange{.set = WaterWalking, .clear = 0, .ackOpcode = opcode::CMSG_MOVE_WATER_WALK_ACK};
     case opcode::SMSG_MOVE_LAND_WALK:
@@ -161,46 +160,53 @@ std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t op) {
         return ForcedFlagChange{.set = Hover, .clear = SplineElevation, .ackOpcode = opcode::CMSG_MOVE_HOVER_ACK};
     case opcode::SMSG_MOVE_UNSET_HOVER:
         return ForcedFlagChange{.set = 0, .clear = Hover, .ackOpcode = opcode::CMSG_MOVE_HOVER_ACK};
-    default:
-        return std::nullopt;
-    }
-}
-
-std::optional<FlagChange> splineFlagChange(std::uint32_t op) {
-    using namespace movement_flag;
-    switch (op) {
-    case opcode::SMSG_SPLINE_MOVE_ROOT: return FlagChange{.set = Root};
-    // orig 0x0098C550 also clears 0x00100000, which is not a MovementInfo flag.
-    case opcode::SMSG_SPLINE_MOVE_UNROOT: return FlagChange{.clear = Root};
-    case opcode::SMSG_SPLINE_MOVE_FEATHER_FALL: return FlagChange{.set = FallingSlow};
-    case opcode::SMSG_SPLINE_MOVE_NORMAL_FALL: return FlagChange{.clear = FallingSlow};
-    case opcode::SMSG_SPLINE_MOVE_SET_HOVER: return FlagChange{.set = Hover, .clear = SplineElevation};
-    case opcode::SMSG_SPLINE_MOVE_UNSET_HOVER: return FlagChange{.clear = Hover};
-    case opcode::SMSG_SPLINE_MOVE_WATER_WALK: return FlagChange{.set = WaterWalking};
-    case opcode::SMSG_SPLINE_MOVE_LAND_WALK: return FlagChange{.clear = WaterWalking};
-    case opcode::SMSG_SPLINE_MOVE_START_SWIM: return FlagChange{.set = Swimming, .clear = Flying | SplineElevation};
-    case opcode::SMSG_SPLINE_MOVE_STOP_SWIM:
-        return FlagChange{.clear = Swimming | Ascending | Descending | PitchUp | PitchDown};
-    case opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE: return FlagChange{.clear = Walking};
-    case opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE: return FlagChange{.set = Walking};
-    // orig 0x00989890: only takes effect on a unit that may fly (CanFly and not 0x00100000).
-    case opcode::SMSG_SPLINE_MOVE_SET_FLYING:
-        return FlagChange{.set = Flying, .clear = Root | Swimming | Falling | FallingFar | SplineElevation};
-    case opcode::SMSG_SPLINE_MOVE_UNSET_FLYING:
-        return FlagChange{.clear = Flying | Ascending | Descending | PitchUp | PitchDown};
-    case opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE: return FlagChange{.set = DisableGravity};
-    case opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE: return FlagChange{.clear = DisableGravity};
     default: return std::nullopt;
     }
 }
 
+// orig: the CMovement setters Unit_ApplySplineMoveFlag (0x00740BA0) calls, one per opcode.
+std::uint32_t splineMoveFlags(std::uint32_t op, std::uint32_t flags, std::uint16_t flags2) {
+    using namespace movement_flag;
+    switch (op) {
+    case opcode::SMSG_SPLINE_MOVE_ROOT: // 0x0098C4F0
+        if (flags & Root) return flags;
+        // A falling unit roots when it lands. The client tests CMovement +0xBC == 0 here, which we take
+        // to be "no transport" (OnTransport); that reading is not confirmed.
+        if ((flags & Falling) && !(flags & OnTransport)) return flags | PendingRoot;
+        // Rooted: no keys, no pending key changes, no swim ascend/descend.
+        return (flags | Root) &
+               ~(MoveMask | TurnMask | PitchUp | PitchDown | PendingStop | PendingStrafeStop | PendingForward |
+                 PendingBackward | PendingStrafeLeft | PendingStrafeRight | PendingRoot | Ascending | Descending);
+    case opcode::SMSG_SPLINE_MOVE_UNROOT: return flags & ~(Root | PendingRoot); // 0x0098C550
+    case opcode::SMSG_SPLINE_MOVE_FEATHER_FALL: return flags | FallingSlow;     // 0x00987440
+    case opcode::SMSG_SPLINE_MOVE_NORMAL_FALL: return flags & ~FallingSlow;
+    case opcode::SMSG_SPLINE_MOVE_SET_HOVER: return (flags & ~SplineElevation) | Hover; // 0x00987460
+    case opcode::SMSG_SPLINE_MOVE_UNSET_HOVER: return flags & ~Hover;
+    case opcode::SMSG_SPLINE_MOVE_WATER_WALK: return flags | WaterWalking; // 0x009873F0
+    case opcode::SMSG_SPLINE_MOVE_LAND_WALK: return flags & ~WaterWalking;
+    case opcode::SMSG_SPLINE_MOVE_START_SWIM: return (flags & ~(Flying | SplineElevation)) | Swimming; // 0x00989660
+    case opcode::SMSG_SPLINE_MOVE_STOP_SWIM: // 0x0098BFF0: the pitch keys stay when pitching is always allowed
+        if (flags2 & AlwaysAllowPitching2) return flags & ~(Swimming | Ascending | Descending);
+        return flags & ~(Swimming | Ascending | Descending | PitchUp | PitchDown);
+    case opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE: return flags & ~Walking; // 0x0098B0E0
+    case opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE: return flags | Walking;
+    case opcode::SMSG_SPLINE_MOVE_SET_FLYING: // 0x00989890: only a unit that may fly, and not about to root
+        if (!(flags & CanFly) || (flags & PendingRoot)) return flags;
+        return (flags & ~(Swimming | Falling | FallingFar | SplineElevation)) | Flying;
+    case opcode::SMSG_SPLINE_MOVE_UNSET_FLYING: // 0x0098C240
+        return flags & ~(Flying | Ascending | Descending | PitchUp | PitchDown);
+    case opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE: return flags | DisableGravity; // 0x0098B310
+    case opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE: return flags & ~DisableGravity;
+    default: return flags;
+    }
+}
+
 std::expected<SplineMoveState, std::string> parseSplineMove(std::uint32_t op, std::span<const std::uint8_t> payload) {
-    const auto change = splineFlagChange(op);
-    if (!change) return std::unexpected("not a spline move state packet");
+    if (std::ranges::find(kSplineMoveStateOpcodes, op) == kSplineMoveStateOpcodes.end()) {
+        return std::unexpected("not a spline move state packet");
+    }
     core::ByteReader r(payload);
-    SplineMoveState out;
-    out.guid = readPackedGuid(r);
-    out.change = *change;
+    const SplineMoveState out{.guid = readPackedGuid(r), .opcode = op};
     return finishPacket(r, out, "spline move state");
 }
 

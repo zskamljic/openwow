@@ -107,14 +107,6 @@ struct ForcedMove {
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
                                                                      std::span<const std::uint8_t> payload);
 
-// A movement state the server imposes on a unit: the MovementInfo flags one packet sets and clears.
-// The masks are the client's own, each from the CMovement setter its handler calls
-// (docs/protocol/movement.md).
-struct FlagChange {
-    std::uint32_t set = 0;
-    std::uint32_t clear = 0;
-};
-
 // The state SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK and
 // SMSG_MOVE_SET/UNSET_HOVER impose on *our* mover, and the ack opcode the server expects for it
 // (orig: Unit_HandleForcedMove 0x007307A0 -> 0x006EF060 / 0x006EED70 / 0x006EEEF0, which queue
@@ -127,36 +119,38 @@ struct ForcedFlagChange {
 [[nodiscard]] std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t opcode);
 
 // The same changes for *any* unit, from the SMSG_SPLINE_MOVE_* set (Unit_ApplySplineMoveFlag
-// 0x00740BA0): no counter and no ack. Empty for any other opcode.
-[[nodiscard]] std::optional<FlagChange> splineFlagChange(std::uint32_t opcode);
+// 0x00740BA0): no counter and no ack. Returns `flags` as the client's CMovement setter for `opcode`
+// leaves them; some depend on the state (a falling unit is only marked to root on landing, only a
+// unit that may fly starts flying). `flags` unchanged for any other opcode.
+[[nodiscard]] std::uint32_t splineMoveFlags(std::uint32_t opcode, std::uint32_t flags, std::uint16_t flags2);
 
 // The opcodes the two above answer for, in opcode order (Session registers a handler for each).
 inline constexpr std::array kForcedFlagOpcodes{
-    opcode::SMSG_MOVE_WATER_WALK, opcode::SMSG_MOVE_LAND_WALK,   opcode::SMSG_MOVE_SET_HOVER,
+    opcode::SMSG_MOVE_WATER_WALK,  opcode::SMSG_MOVE_LAND_WALK,   opcode::SMSG_MOVE_SET_HOVER,
     opcode::SMSG_MOVE_UNSET_HOVER, opcode::SMSG_MOVE_SET_CAN_FLY, opcode::SMSG_MOVE_UNSET_CAN_FLY,
 };
 inline constexpr std::array kSplineMoveStateOpcodes{
-    opcode::SMSG_SPLINE_MOVE_UNROOT,        opcode::SMSG_SPLINE_MOVE_FEATHER_FALL,
-    opcode::SMSG_SPLINE_MOVE_NORMAL_FALL,   opcode::SMSG_SPLINE_MOVE_SET_HOVER,
-    opcode::SMSG_SPLINE_MOVE_UNSET_HOVER,   opcode::SMSG_SPLINE_MOVE_WATER_WALK,
-    opcode::SMSG_SPLINE_MOVE_LAND_WALK,     opcode::SMSG_SPLINE_MOVE_START_SWIM,
-    opcode::SMSG_SPLINE_MOVE_STOP_SWIM,     opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE,
-    opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE, opcode::SMSG_SPLINE_MOVE_ROOT,
-    opcode::SMSG_SPLINE_MOVE_SET_FLYING,    opcode::SMSG_SPLINE_MOVE_UNSET_FLYING,
+    opcode::SMSG_SPLINE_MOVE_UNROOT,          opcode::SMSG_SPLINE_MOVE_FEATHER_FALL,
+    opcode::SMSG_SPLINE_MOVE_NORMAL_FALL,     opcode::SMSG_SPLINE_MOVE_SET_HOVER,
+    opcode::SMSG_SPLINE_MOVE_UNSET_HOVER,     opcode::SMSG_SPLINE_MOVE_WATER_WALK,
+    opcode::SMSG_SPLINE_MOVE_LAND_WALK,       opcode::SMSG_SPLINE_MOVE_START_SWIM,
+    opcode::SMSG_SPLINE_MOVE_STOP_SWIM,       opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE,
+    opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE,   opcode::SMSG_SPLINE_MOVE_ROOT,
+    opcode::SMSG_SPLINE_MOVE_SET_FLYING,      opcode::SMSG_SPLINE_MOVE_UNSET_FLYING,
     opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE, opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE,
 };
 
-// SMSG_SPLINE_MOVE_*: a packed GUID and nothing else. `change` is splineFlagChange(opcode).
+// SMSG_SPLINE_MOVE_*: a packed GUID and nothing else; the opcode says what changes (splineMoveFlags).
 struct SplineMoveState {
     std::uint64_t guid = 0;
-    FlagChange change;
+    std::uint32_t opcode = 0;
 };
 [[nodiscard]] std::expected<SplineMoveState, std::string> parseSplineMove(std::uint32_t opcode,
                                                                           std::span<const std::uint8_t> payload);
 
-// SMSG_DISMOUNT (0x3AC, handler 0x00741A40): the unit's packed GUID and nothing else. The client
-// drops the vehicle it sat in; for a plain mount the packet changes nothing (the mount is
-// UNIT_FIELD_MOUNTDISPLAYID, and the handler only acts on a unit with a vehicle).
+// SMSG_DISMOUNT (0x3AC, handler 0x00741A40): the unit's packed GUID and nothing else. The handler
+// clears unit state at CGUnit_C +0x9C0 (not understood yet) and touches no movement flags; AzerothCore
+// sends it from Unit::Dismount.
 [[nodiscard]] std::expected<std::uint64_t, std::string> parseDismount(std::span<const std::uint8_t> payload);
 
 // SMSG_DESTROY_OBJECT: a full (not packed) u64 GUID and a u8 that is set when the object died

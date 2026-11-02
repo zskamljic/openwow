@@ -76,6 +76,8 @@ inline constexpr std::uint32_t PendingForward = 0x00010000;
 inline constexpr std::uint32_t PendingBackward = 0x00020000;
 inline constexpr std::uint32_t PendingStrafeLeft = 0x00040000;
 inline constexpr std::uint32_t PendingStrafeRight = 0x00080000;
+// Rooted while falling: the root waits for the landing (orig: 0x0098C4F0; AC's MOVEMENTFLAG_PENDING_ROOT).
+inline constexpr std::uint32_t PendingRoot = 0x00100000;
 inline constexpr std::uint32_t MoveMask = Forward | Backward | StrafeLeft | StrafeRight;
 inline constexpr std::uint32_t TurnMask = TurnLeft | TurnRight;
 inline constexpr std::uint32_t Swimming = 0x00200000;
@@ -92,7 +94,7 @@ inline constexpr std::uint32_t WaterWalking = 0x10000000;
 inline constexpr std::uint32_t FallingSlow = 0x20000000;
 // Hovering (SMSG_MOVE_SET_HOVER / SMSG_SPLINE_MOVE_SET_HOVER).
 inline constexpr std::uint32_t Hover = 0x40000000;
-inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020; // flags2
+inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;  // flags2
 inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
 } // namespace movement_flag
 // NOLINTEND(readability-identifier-naming)
