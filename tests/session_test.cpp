@@ -3,6 +3,7 @@
 // shows the pattern; T-0172/T-0173 cover the rest of session.cpp.
 
 #include "session_fixture.hpp"
+#include "test_env.hpp"
 
 #include "ow/core/bytes.hpp"
 #include "ow/net/movement.hpp"
@@ -312,6 +313,7 @@ TEST_CASE("session: MSG_MOVE_TELEPORT_ACK moves us (and echoes the ack); SMSG_NE
     CHECK(s.objects().find(kWolf) == nullptr);
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: the server's movement states ride on our mover and are acked") {
     SessionFixture f;
     auto& s = f.session();
@@ -400,22 +402,24 @@ TEST_CASE("session: the server's movement states ride on our mover and are acked
     CHECK_FALSE(s.moverHover());
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: another unit's spline move states land on that object") {
     SessionFixture f;
     auto& s = f.session();
     f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
     const auto& wolf = *s.objects().find(kWolf);
+    const auto wolfFlags = [&] { return ow::test::requireValue(wolf.movement()).flags; };
 
     ow::core::ByteWriter root;
     ow::net::writePackedGuid(root, kWolf);
     f.deliver(opcode::SMSG_SPLINE_MOVE_ROOT, std::move(root).data());
     REQUIRE(wolf.movement().has_value());
-    CHECK((wolf.movement()->flags & ow::net::movement_flag::Root) != 0);
+    CHECK((wolfFlags() & ow::net::movement_flag::Root) != 0);
 
     ow::core::ByteWriter unroot;
     ow::net::writePackedGuid(unroot, kWolf);
     f.deliver(opcode::SMSG_SPLINE_MOVE_UNROOT, std::move(unroot).data());
-    CHECK((wolf.movement()->flags & ow::net::movement_flag::Root) == 0);
+    CHECK((wolfFlags() & ow::net::movement_flag::Root) == 0);
 
     // Our own guid: the same state is mirrored into the mover, which is what sends our movement.
     CHECK_FALSE(s.moverRooted());

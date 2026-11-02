@@ -169,10 +169,14 @@ std::uint32_t splineMoveFlags(std::uint32_t op, std::uint32_t flags, std::uint16
     using namespace movement_flag;
     switch (op) {
     case opcode::SMSG_SPLINE_MOVE_ROOT: // 0x0098C4F0
-        if (flags & Root) return flags;
+        if ((flags & Root) != 0) {
+            return flags;
+        }
         // A falling unit roots when it lands. The client tests CMovement +0xBC == 0 here, which we take
         // to be "no transport" (OnTransport); that reading is not confirmed.
-        if ((flags & Falling) && !(flags & OnTransport)) return flags | PendingRoot;
+        if ((flags & Falling) != 0 && (flags & OnTransport) == 0) {
+            return flags | PendingRoot;
+        }
         // Rooted: no keys, no pending key changes, no swim ascend/descend.
         return (flags | Root) &
                ~(MoveMask | TurnMask | PitchUp | PitchDown | PendingStop | PendingStrafeStop | PendingForward |
@@ -186,12 +190,16 @@ std::uint32_t splineMoveFlags(std::uint32_t op, std::uint32_t flags, std::uint16
     case opcode::SMSG_SPLINE_MOVE_LAND_WALK: return flags & ~WaterWalking;
     case opcode::SMSG_SPLINE_MOVE_START_SWIM: return (flags & ~(Flying | SplineElevation)) | Swimming; // 0x00989660
     case opcode::SMSG_SPLINE_MOVE_STOP_SWIM: // 0x0098BFF0: the pitch keys stay when pitching is always allowed
-        if (flags2 & AlwaysAllowPitching2) return flags & ~(Swimming | Ascending | Descending);
+        if ((flags2 & AlwaysAllowPitching2) != 0) {
+            return flags & ~(Swimming | Ascending | Descending);
+        }
         return flags & ~(Swimming | Ascending | Descending | PitchUp | PitchDown);
     case opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE: return flags & ~Walking; // 0x0098B0E0
     case opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE: return flags | Walking;
     case opcode::SMSG_SPLINE_MOVE_SET_FLYING: // 0x00989890: only a unit that may fly, and not about to root
-        if (!(flags & CanFly) || (flags & PendingRoot)) return flags;
+        if ((flags & CanFly) == 0 || (flags & PendingRoot) != 0) {
+            return flags;
+        }
         return (flags & ~(Swimming | Falling | FallingFar | SplineElevation)) | Flying;
     case opcode::SMSG_SPLINE_MOVE_UNSET_FLYING: // 0x0098C240
         return flags & ~(Flying | Ascending | Descending | PitchUp | PitchDown);

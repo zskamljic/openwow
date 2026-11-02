@@ -1,3 +1,5 @@
+#include "test_env.hpp"
+
 #include "ow/object/object_manager.hpp"
 
 #include "ow/net/movement.hpp"
@@ -342,20 +344,21 @@ TEST_CASE("manager: applyMove and applyMonsterMove land on objects the manager c
 TEST_CASE("object: the server's spline move states set and clear flags on the unit") {
     namespace mf = ow::net::movement_flag;
     namespace op = ow::net::opcode;
+    const auto flagsOf = [](const Object& o) { return ow::test::requireValue(o.movement()).flags; };
     Object unit(kUnit, ow::net::ObjectTypeId::Unit);
     // A unit the server never sent a movement block for still has a movement state: the flags land on
     // one built from where it stands (the client's CMovement always exists).
     unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_ROOT);
     REQUIRE(unit.movement().has_value());
-    CHECK(unit.movement()->flags == mf::Root);
+    CHECK(flagsOf(unit) == mf::Root);
     unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_WATER_WALK);
     unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_UNROOT);
-    CHECK(unit.movement()->flags == mf::WaterWalking);
+    CHECK(flagsOf(unit) == mf::WaterWalking);
 
     // A later movement block carries the unit's whole flag set, as the server sends it; the state we
     // applied is not merged into it (a spline state is what the next block then reports).
     unit.applyMovement(heartbeat(0.0f, 1.0f, 2.0f, 3.0f), 1000);
-    CHECK(unit.movement()->flags == mf::Forward);
+    CHECK(flagsOf(unit) == mf::Forward);
     unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_SET_HOVER);
-    CHECK(unit.movement()->flags == (mf::Forward | mf::Hover));
+    CHECK(flagsOf(unit) == (mf::Forward | mf::Hover));
 }

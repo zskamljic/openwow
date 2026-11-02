@@ -891,16 +891,22 @@ void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
     send(rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
 }
 
-void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now) {
     // SMSG_MOVE_SET/UNSET_CAN_FLY, WATER_WALK/LAND_WALK, SET/UNSET_HOVER: packed guid, u32 counter,
     // then the ack carries our MovementInfo and a float that says whether the state was applied.
     const auto change = net::forcedFlagChange(p.opcode);
     auto forced = net::parseForcedMove(p.opcode, p.payload);
-    if (!change) return parseError(p, "flag change", "not a movement state packet");
-    if (!forced) return parseError(p, "flag change", forced.error());
+    if (!change) {
+        parseError(p, "flag change", "not a movement state packet");
+        return;
+    }
+    if (!forced) {
+        parseError(p, "flag change", forced.error());
+        return;
+    }
     m_moverFlags = (m_moverFlags & ~change->clear) | change->set;
     log::debug("session: server set movement flags {:#x}, cleared {:#x} on our mover", change->set, change->clear);
-    send(change->ackOpcode, net::buildMoveFlagAck(forced->guid, forced->counter, moverInfo(t), change->set != 0));
+    send(change->ackOpcode, net::buildMoveFlagAck(forced->guid, forced->counter, moverInfo(now), change->set != 0));
 }
 
 void Session::onSplineMoveState(const net::WorldPacket& p, std::uint32_t) {
@@ -908,8 +914,13 @@ void Session::onSplineMoveState(const net::WorldPacket& p, std::uint32_t) {
     // the server-imposed part of its state in m_moverFlags (the object store is not what sends our
     // movement), so that part is mirrored; the rest (swimming, walking, flying) is the app's to report.
     auto state = net::parseSplineMove(p.opcode, p.payload);
-    if (!state) return parseError(p, "spline move state", state.error());
-    if (auto* o = m_objects.find(state->guid)) o->applySplineMoveState(state->opcode);
+    if (!state) {
+        parseError(p, "spline move state", state.error());
+        return;
+    }
+    if (auto* o = m_objects.find(state->guid)) {
+        o->applySplineMoveState(state->opcode);
+    }
     if (state->guid == playerGuid()) {
         const auto flags = net::splineMoveFlags(state->opcode, m_moverFlags, 0);
         m_moverFlags = (m_moverFlags & ~kServerMoverFlags) | (flags & kServerMoverFlags);
@@ -920,7 +931,10 @@ void Session::onDismount(const net::WorldPacket& p, std::uint32_t) {
     // The client's handler (0x00741A40) clears unit state we do not model yet (CGUnit_C +0x9C0); it
     // changes no movement flags, so there is nothing to keep.
     auto guid = net::parseDismount(p.payload);
-    if (!guid) return parseError(p, "dismount", guid.error());
+    if (!guid) {
+        parseError(p, "dismount", guid.error());
+        return;
+    }
     log::debug("session: {:#x} dismounted", *guid);
 }
 

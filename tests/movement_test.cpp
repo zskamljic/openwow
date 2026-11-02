@@ -205,6 +205,7 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     CHECK(s->speed.value() == doctest::Approx(14.0f));
 }
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("move: the forced state packets name one flag change and their own ack") {
     // SMSG_MOVE_SET_CAN_FLY from captures/2026-10-11-185601.owpk (1112.063 s): packed guid,
     // u32 counter, nothing else - the state is the opcode itself.
@@ -215,41 +216,37 @@ TEST_CASE("move: the forced state packets name one flag change and their own ack
     CHECK(forced->counter == 0x1C);
     CHECK_FALSE(forced->speed.has_value());
 
-    const auto set = forcedFlagChange(opcode::SMSG_MOVE_SET_CAN_FLY);
-    REQUIRE(set.has_value());
-    CHECK(set->set == movement_flag::CanFly);
-    CHECK(set->clear == 0);
-    CHECK(set->ackOpcode == opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
+    const auto set = ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_SET_CAN_FLY));
+    CHECK(set.set == movement_flag::CanFly);
+    CHECK(set.clear == 0);
+    CHECK(set.ackOpcode == opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
     // Unsetting can-fly also drops Flying, which the original's setter (0x0098C240) clears.
-    const auto unset = forcedFlagChange(opcode::SMSG_MOVE_UNSET_CAN_FLY);
-    REQUIRE(unset.has_value());
-    CHECK(unset->set == 0);
-    CHECK(unset->clear == (movement_flag::CanFly | movement_flag::Flying));
-    CHECK(unset->ackOpcode == opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
+    const auto unset = ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_UNSET_CAN_FLY));
+    CHECK(unset.set == 0);
+    CHECK(unset.clear == (movement_flag::CanFly | movement_flag::Flying));
+    CHECK(unset.ackOpcode == opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
 
-    const auto walk = forcedFlagChange(opcode::SMSG_MOVE_WATER_WALK);
-    REQUIRE(walk.has_value());
-    CHECK(walk->set == movement_flag::WaterWalking);
-    CHECK(walk->ackOpcode == opcode::CMSG_MOVE_WATER_WALK_ACK);
-    const auto land = forcedFlagChange(opcode::SMSG_MOVE_LAND_WALK);
-    REQUIRE(land.has_value());
-    CHECK(land->clear == movement_flag::WaterWalking);
-    CHECK(land->ackOpcode == opcode::CMSG_MOVE_WATER_WALK_ACK);
+    const auto walk = ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_WATER_WALK));
+    CHECK(walk.set == movement_flag::WaterWalking);
+    CHECK(walk.ackOpcode == opcode::CMSG_MOVE_WATER_WALK_ACK);
+    const auto land = ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_LAND_WALK));
+    CHECK(land.clear == movement_flag::WaterWalking);
+    CHECK(land.ackOpcode == opcode::CMSG_MOVE_WATER_WALK_ACK);
 
     // Setting hover drops a spline elevation the unit carried (orig 0x00987460).
-    const auto hover = forcedFlagChange(opcode::SMSG_MOVE_SET_HOVER);
-    REQUIRE(hover.has_value());
-    CHECK(hover->set == movement_flag::Hover);
-    CHECK(hover->clear == movement_flag::SplineElevation);
-    CHECK(hover->ackOpcode == opcode::CMSG_MOVE_HOVER_ACK);
-    const auto noHover = forcedFlagChange(opcode::SMSG_MOVE_UNSET_HOVER);
-    REQUIRE(noHover.has_value());
-    CHECK(noHover->clear == movement_flag::Hover);
+    const auto hover = ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_SET_HOVER));
+    CHECK(hover.set == movement_flag::Hover);
+    CHECK(hover.clear == movement_flag::SplineElevation);
+    CHECK(hover.ackOpcode == opcode::CMSG_MOVE_HOVER_ACK);
+    const auto noHover = ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_UNSET_HOVER));
+    CHECK(noHover.clear == movement_flag::Hover);
 
     // Anything else is not one of ours.
     CHECK_FALSE(forcedFlagChange(opcode::MSG_MOVE_START_FORWARD).has_value());
     // Every opcode Session registers is answered by the table.
-    for (const auto op : kForcedFlagOpcodes) CHECK(forcedFlagChange(op).has_value());
+    for (const auto op : kForcedFlagOpcodes) {
+        CHECK(forcedFlagChange(op).has_value());
+    }
 }
 
 TEST_CASE("move: buildMoveFlagAck reproduces the captured can-fly ack byte for byte") {
@@ -288,7 +285,9 @@ TEST_CASE("move: SMSG_SPLINE_MOVE_* is the unit's guid") {
     auto trailing = root;
     trailing.push_back(0);
     CHECK_FALSE(parseSplineMove(opcode::SMSG_SPLINE_MOVE_ROOT, trailing).has_value());
-    for (const auto op : kSplineMoveStateOpcodes) CHECK(parseSplineMove(op, root).has_value());
+    for (const auto op : kSplineMoveStateOpcodes) {
+        CHECK(parseSplineMove(op, root).has_value());
+    }
 }
 
 TEST_CASE("move: splineMoveFlags is the client's CMovement setter for each opcode") {
@@ -335,6 +334,7 @@ TEST_CASE("move: SMSG_DISMOUNT carries only the unit's guid") {
     CHECK_FALSE(parseDismount(std::vector<std::uint8_t>{}).has_value());
     CHECK_FALSE(parseDismount(std::vector<std::uint8_t>{0x01, 0xe7, 0x00}).has_value());
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("move: the builders round trip through the parsers") {
     MovementInfo m = simpleMove(7.25f, 8.5f, 9.75f, 0xDEADBEEF);
