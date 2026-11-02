@@ -124,10 +124,9 @@ TEST_CASE("vfs: loose files under Data/<locale>" * doctest::skip(!ow::test::clie
     ow::vfs::FileSystem fs;
     CHECK_FALSE(fs.readLoose("tos.html").has_value()); // nothing before mountClient
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const auto tos = fs.readLoose("tos.html");
-    REQUIRE(tos.has_value());
-    REQUIRE(tos->size() > 3);
-    CHECK((*tos)[0] == 0xEF); // a UTF-8 byte order mark, then <html>
+    const auto tos = ow::test::requireValue(fs.readLoose("tos.html"));
+    REQUIRE(tos.size() > 3);
+    CHECK(tos[0] == 0xEF); // a UTF-8 byte order mark, then <html>
     CHECK(fs.readLoose("CREDITS.HTML").has_value());
     CHECK_FALSE(fs.readLoose("..\\Wow.exe").has_value());
     CHECK_FALSE(fs.readLoose("nothing.html").has_value());

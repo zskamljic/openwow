@@ -4,6 +4,7 @@
 /// the base globals and IsObjectType. docs/re/lua-api.md lists the originals' addresses; where their
 /// semantics are not written down these pin ours.
 
+#include "test_env.hpp"
 #include "ui_fixture.hpp"
 
 #include "ow/core/cvar.hpp"
@@ -435,11 +436,10 @@ TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     CHECK(blocks[5]->text == "after");
     // Each block hangs from the last text block's bottom left, lowered by its spacing rounded up to whole pixels
     // (2 units = 3.125 px -> 4 px = 2.56); an image that is not floated lowers the next one by its height.
-    const auto& anchor = blocks[5]->layout.point(ow::ui::FramePoint::TopLeft);
-    REQUIRE(anchor.has_value());
-    CHECK(anchor->relativeTo == blocks[3]);
-    CHECK(anchor->relativePoint == ow::ui::FramePoint::BottomLeft);
-    CHECK(anchor->y == doctest::Approx(-2.56f - 20.0f));
+    const auto anchor = ow::test::requireValue(blocks[5]->layout.point(ow::ui::FramePoint::TopLeft));
+    CHECK(anchor.relativeTo == blocks[3]);
+    CHECK(anchor.relativePoint == ow::ui::FramePoint::BottomLeft);
+    CHECK(anchor.y == doctest::Approx(-2.56f - 20.0f));
     CHECK(blocks[5]->layout.width == 300.0f);
     CHECK(doc->html.hyperlinkFormat == "[%s|%s]");
 

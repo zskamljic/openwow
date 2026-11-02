@@ -380,8 +380,12 @@ void FrameXmlLoader::loadHtml(Frame& frame, const XmlNode& node, LoadLog& log) {
                                     frame.name().empty() ? "<unnamed>" : frame.name(), *font));
         }
     }
-    constexpr std::array<std::string_view, 4> kStyles{"FontString", "FontStringHeader1", "FontStringHeader2",
-                                                      "FontStringHeader3"};
+    constexpr std::array<std::string_view, 4> kStyles{
+        "FontString",
+        "FontStringHeader1",
+        "FontStringHeader2",
+        "FontStringHeader3",
+    };
     for (const XmlNode& element : node.children) {
         for (std::size_t style = 0; style < kStyles.size(); ++style) {
             if (!element.is(kStyles[style])) {

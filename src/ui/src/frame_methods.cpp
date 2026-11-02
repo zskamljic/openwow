@@ -1099,6 +1099,7 @@ int createFontString(lua_State* L) { return createRegion(L, "FontString"); }
 // GetBoundsRect(): left, bottom, width and height of what the frame covers - its rectangle, its shown regions' and
 // its shown children's, recursively. The client asks a virtual (0x0049E700 -> vfunc +0x64) that was not followed
 // further; GlueDialog sizes itself to an HTML text this way (its blocks hang below the frame's own rectangle).
+// NOLINTNEXTLINE(misc-no-recursion) down the frame tree, which has no cycles (reparent refuses them)
 void addBounds(const Frame& frame, const Screen& screen, std::optional<UiRect>& bounds) {
     const auto add = [&](const ScriptObject& object) {
         const auto rect = layoutRect(object, screen);
@@ -1739,10 +1740,10 @@ int getHyperlinkFormat(lua_State* L) {
     lua_pushstring(L, frameSelf(L).html.hyperlinkFormat.c_str());
     return 1;
 }
-constexpr luaL_Reg kHtmlMethods[] = {
-    {.name = "SetText", .func = setHtmlText},
-    {.name = "SetHyperlinkFormat", .func = setHyperlinkFormat},
-    {.name = "GetHyperlinkFormat", .func = getHyperlinkFormat},
+constexpr std::array kHtmlMethods{
+    luaL_Reg{.name = "SetText", .func = setHtmlText},
+    luaL_Reg{.name = "SetHyperlinkFormat", .func = setHyperlinkFormat},
+    luaL_Reg{.name = "GetHyperlinkFormat", .func = getHyperlinkFormat},
 };
 
 constexpr luaL_Reg kMessageFrameMethods[] = {
@@ -1779,7 +1780,7 @@ void FrameScript::installMethods() {
         {"ScrollFrame", {object, frame, kScrollFrameMethods}},
         {"MessageFrame", {object, frame, message}},
         {"ScrollingMessageFrame", {object, frame, message}},
-        {"SimpleHTML", {object, frame, kHtmlMethods}},
+        {.type = "SimpleHTML", .tables = {object, frame, kHtmlMethods}},
         {"ColorSelect", {object, frame}},
         {"MovieFrame", {object, frame}},
         {"Model", {object, frame, model}},

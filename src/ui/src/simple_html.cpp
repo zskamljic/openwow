@@ -109,11 +109,11 @@ std::string blockText(const XmlNode& node, std::string_view linkFormat) {
 class Builder {
 public:
     Builder(const FrameScript& script, FrameRegistry& registry, Frame& frame)
-        : m_script(script), m_registry(registry), m_frame(frame) {}
+        : m_script(&script), m_registry(&registry), m_frame(&frame) {}
 
     void text(std::string_view text, Style style, std::string_view justify) {
-        auto& html = m_frame.html;
-        Region& region = m_registry.createRegion("FontString", {}, m_frame);
+        auto& html = m_frame->html;
+        Region& region = m_registry->createRegion("FontString", {}, *m_frame);
         auto index = static_cast<std::size_t>(style);
         if (html.fonts[index].file.empty()) {
             index = 0;
@@ -122,9 +122,9 @@ public:
         region.fontObject = html.fontObjects[index];
         region.font.justifyH = std::string(justify);
         hang(region, FramePoint::TopLeft);
-        region.layout.width = m_frame.layout.width;
+        region.layout.width = m_frame->layout.width;
         region.text = std::string(text);
-        m_script.updateTextSize(region);
+        m_script->updateTextSize(region);
         html.content.push_back(&region);
         m_last = &region;
         m_offset = -wholePixels(region.font.spacing);
@@ -136,7 +136,7 @@ public:
         const std::string* align = node.attribute("align");
         const std::string_view justify = alignOf(node, "LEFT");
         const bool floats = align != nullptr && justify != "CENTER";
-        Region& region = m_registry.createRegion("Texture", {}, m_frame);
+        Region& region = m_registry->createRegion("Texture", {}, *m_frame);
         const auto number = [&](std::string_view key) {
             const std::string* v = node.attribute(key);
             return v != nullptr ? std::strtof(v->c_str(), nullptr) : 0.0f;
@@ -151,19 +151,19 @@ public:
         }
         hang(region, point);
         if (const std::string* src = node.attribute("src")) {
-            m_script.setTexture(region, *src);
+            m_script->setTexture(region, *src);
         }
         if (!floats) {
             m_offset -= region.layout.sizedHeight();
         }
-        m_frame.html.content.push_back(&region);
+        m_frame->html.content.push_back(&region);
     }
 
 private:
     // The font's spacing, rounded up to whole pixels of the screen (orig: 0x00493E00 -> 0x00493B90; measured at
     // 1200 pixels for 768 units: spacing 2 -> 4 px = 2.56, 4 -> 7 px = 4.48).
     [[nodiscard]] float wholePixels(float units) const {
-        const auto& env = m_script.environment;
+        const auto& env = m_script->environment;
         const float perUnit = env.screenHeight > 0.0f ? static_cast<float>(env.pixelHeight) / env.screenHeight : 1.0f;
         constexpr float kSlack = 1e-4f; // a spacing that is already whole pixels stays
         return std::ceil((units * perUnit) - kSlack) / perUnit;
@@ -179,15 +179,15 @@ private:
         }
         region.layout.clearPoints();
         if (m_last == nullptr) {
-            region.layout.point(point) = Anchor{.relativeTo = &m_frame, .relativePoint = point, .x = 0.0f, .y = 0.0f};
+            region.layout.point(point) = Anchor{.relativeTo = m_frame, .relativePoint = point, .x = 0.0f, .y = 0.0f};
         } else {
             region.layout.point(point) = Anchor{.relativeTo = m_last, .relativePoint = below, .x = 0.0f, .y = m_offset};
         }
     }
 
-    const FrameScript& m_script;
-    FrameRegistry& m_registry;
-    Frame& m_frame;
+    const FrameScript* m_script; // never null; non-owning, like the rest
+    FrameRegistry* m_registry;
+    Frame* m_frame;
     Region* m_last = nullptr; // the last text block (orig: +0x2C8)
     float m_offset = 0.0f;    // below it (orig: +0x2CC)
 };
