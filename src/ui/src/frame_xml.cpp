@@ -272,7 +272,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     loadStacking(frame, node, log);
     loadInput(frame, node);
     loadLayout(frame, node, log);
-    if (isObjectType(frame.type(), "Model")) loadModel(frame, node, log);
+    if (isObjectType(frame.type(), "Model")) {
+        loadModel(frame, node, log);
+    }
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) {
         frame.text = m_script.globalText(*text);
@@ -377,10 +379,15 @@ void FrameXmlLoader::loadModel(Frame& frame, const XmlNode& node, LoadLog& log) 
                                     frame.name().empty() ? "<unnamed>" : frame.name(), *scale));
         }
     }
-    if (nonEmpty(node.attribute("fogNear")) != nullptr)
+    if (nonEmpty(node.attribute("fogNear")) != nullptr) {
         model.fogNear = std::max(attributeNumber(node, "fogNear"), 0.0f);
-    if (nonEmpty(node.attribute("fogFar")) != nullptr) model.fogFar = std::max(attributeNumber(node, "fogFar"), 0.0f);
-    if (nonEmpty(node.attribute("glow")) != nullptr) model.glow = attributeNumber(node, "glow");
+    }
+    if (nonEmpty(node.attribute("fogFar")) != nullptr) {
+        model.fogFar = std::max(attributeNumber(node, "fogFar"), 0.0f);
+    }
+    if (nonEmpty(node.attribute("glow")) != nullptr) {
+        model.glow = attributeNumber(node, "glow");
+    }
     if (const XmlNode* fog = node.child("FogColor")) {
         model.fogColor = readColor(*fog);
         model.fog = true;

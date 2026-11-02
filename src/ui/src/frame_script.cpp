@@ -253,7 +253,7 @@ bool FrameScript::setModel(Frame& frame, std::string path) const {
     model.box = info ? info->box : std::array<float, 6>{};
     model.cameraCount = info ? info->cameras : 0;
     // SetCamera with an index the model has no camera for leaves none (orig: 0x0095F9F0).
-    if (model.camera >= 0 && static_cast<std::size_t>(model.camera) >= model.cameraCount && info) {
+    if (model.camera >= 0 && std::cmp_greater_equal(model.camera, model.cameraCount) && info) {
         model.camera = -1;
     }
     return info.has_value();

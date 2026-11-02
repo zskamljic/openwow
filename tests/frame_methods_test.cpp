@@ -343,14 +343,19 @@ TEST_CASE("frame methods: debugstack reports the caller's frames") {
 // The login screen's Model frame (T-0242): AccountLogin's XML and OnLoad, with the login background's header
 // box. Without a size of its own a model frame answers its model's box as a normalised size; the original
 // answered 317399 x 316498 at 1920x1200 (16:10, the UI 1228.8 x 768 wide).
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's box for its size") {
     UiFixture ui;
     ui.script->environment.screenWidth = 1228.8f;
     ui.script->environment.screenHeight = 768.0f;
     ui.script->modelInfo = [](std::string_view path) -> std::optional<ow::ui::FrameScript::ModelInfo> {
-        if (path != "Bg.m2") return std::nullopt;
+        if (path != "Bg.m2") {
+            return std::nullopt;
+        }
         return ow::ui::FrameScript::ModelInfo{
-            .box = {-106.89811f, -106.42409f, -90.39821f, 112.13981f, 111.99204f, 128.93030f}, .cameras = 1};
+            .box = {-106.89811f, -106.42409f, -90.39821f, 112.13981f, 111.99204f, 128.93030f},
+            .cameras = 1,
+        };
     };
     loadXml(ui, R"(<Ui>
   <ModelFFX name="Login" setAllPoints="true" fogNear="-5" fogFar="1200" glow="0.08">
@@ -386,3 +391,4 @@ TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's 
     CHECK(frame->model.glow == doctest::Approx(0.08f));
     CHECK(frame->model.sequence == 505);
 }
+// NOLINTEND(readability-function-cognitive-complexity)

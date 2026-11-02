@@ -136,7 +136,7 @@ public:
     void setSkyVisible(bool visible) { m_skyVisible = visible; }
     // A light of the scene's own in place of the map's (the glue screens' model frames light their
     // models with the model's lights and the frame's fog); nullopt goes back to the map's.
-    void setSceneLight(std::optional<LightState> light) { m_sceneLight = std::move(light); }
+    void setSceneLight(std::optional<LightState> light) { m_sceneLight = light; }
 
     // Characters and creatures. characters() is null when the character DBCs are missing.
     const CharacterLibrary* characters() const { return m_characters.get(); }

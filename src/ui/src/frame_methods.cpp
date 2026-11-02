@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <format>
 #include <string>
+#include <utility>
 
 namespace ow::ui {
 
@@ -1596,8 +1597,7 @@ int setCamera(lua_State* L) {
     auto& model = frameSelf(L).model;
     const auto index = static_cast<long long>(std::round(modelNumber(L, "SetCamera(index)")));
     const bool known = !model.file.empty();
-    model.camera =
-        index >= 0 && (!known || static_cast<std::size_t>(index) < model.cameraCount) ? static_cast<int>(index) : -1;
+    model.camera = index >= 0 && (!known || std::cmp_less(index, model.cameraCount)) ? static_cast<int>(index) : -1;
     return 0;
 }
 // SetSequence(sequence) (orig: 0x009607E0): an animation id up to 506.

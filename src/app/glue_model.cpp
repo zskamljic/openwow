@@ -120,9 +120,11 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
         return;
     }
     const auto& model = m_frame->model;
-    const world::AnimTime t{.sequence = m_data,
-                            .time = static_cast<std::uint32_t>(m_timeMs),
-                            .global = static_cast<std::uint64_t>(m_globalMs)};
+    const world::AnimTime t{
+        .sequence = m_data,
+        .time = static_cast<std::uint32_t>(m_timeMs),
+        .global = static_cast<std::uint64_t>(m_globalMs),
+    };
     const float aspect = static_cast<float>(area.extent.width) / static_cast<float>(area.extent.height);
     // Without a camera the client sets up a default view (0x004BEE60) we do not have yet.
     if (model.camera < 0 || static_cast<std::size_t>(model.camera) >= m_m2->cameras.size()) {
@@ -133,18 +135,40 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
     m_world->setSceneLight(sceneLight(*m_m2, t, model));
 
     const auto& cmd = frame.cmd;
-    cmd.setViewport(0, vk::Viewport{static_cast<float>(area.offset.x), static_cast<float>(area.offset.y),
-                                    static_cast<float>(area.extent.width), static_cast<float>(area.extent.height), 0.0f,
-                                    1.0f});
+    cmd.setViewport(0, vk::Viewport{
+                           .x = static_cast<float>(area.offset.x),
+                           .y = static_cast<float>(area.offset.y),
+                           .width = static_cast<float>(area.extent.width),
+                           .height = static_cast<float>(area.extent.height),
+                           .minDepth = 0.0f,
+                           .maxDepth = 1.0f,
+                       });
     cmd.setScissor(0, area);
-    cmd.clearAttachments(vk::ClearAttachment{.aspectMask = vk::ImageAspectFlagBits::eDepth,
-                                             .clearValue = vk::ClearValue{.depthStencil = {1.0f, 0}}},
-                         vk::ClearRect{.rect = area, .baseArrayLayer = 0, .layerCount = 1});
-    const gx::FrameContext scene{frame.cmd, area.extent, frame.frameSlot, frame.time, frame.glow};
+    cmd.clearAttachments(
+        vk::ClearAttachment{
+            .aspectMask = vk::ImageAspectFlagBits::eDepth,
+            .clearValue =
+                vk::ClearValue{
+                    .depthStencil =
+                        vk::ClearDepthStencilValue{
+                            .depth = 1.0f,
+                            .stencil = 0,
+                        },
+                },
+        },
+        vk::ClearRect{.rect = area, .baseArrayLayer = 0, .layerCount = 1});
+    const gx::FrameContext scene{
+        .cmd = frame.cmd, .extent = area.extent, .frameSlot = frame.frameSlot, .time = frame.time, .glow = frame.glow};
     m_world->draw(scene, camera);
-    cmd.setViewport(0, vk::Viewport{0.0f, 0.0f, static_cast<float>(frame.extent.width),
-                                    static_cast<float>(frame.extent.height), 0.0f, 1.0f});
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, frame.extent});
+    cmd.setViewport(0, vk::Viewport{
+                           .x = 0.0f,
+                           .y = 0.0f,
+                           .width = static_cast<float>(frame.extent.width),
+                           .height = static_cast<float>(frame.extent.height),
+                           .minDepth = 0.0f,
+                           .maxDepth = 1.0f,
+                       });
+    cmd.setScissor(0, vk::Rect2D{.offset = vk::Offset2D{.x = 0, .y = 0}, .extent = frame.extent});
 }
 
 } // namespace ow::app

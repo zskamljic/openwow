@@ -291,8 +291,9 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
     const auto particles = arrayAt(d, 0x128);
     if (!fits(d, bones, 88) || !fits(d, colors, 40) || !fits(d, transparency, 20) || !fits(d, transforms, 60) ||
         !fits(d, lights, kLightSize) || !fits(d, cameras, kCameraSize) || !fits(d, ribbons, kRibbonSize) ||
-        !fits(d, particles, kParticleSize))
+        !fits(d, particles, kParticleSize)) {
         return std::unexpected("M2 animation block out of range");
+    }
     if (tracks.initial()) {
         m.bones.resize(bones.count);
         m.colors.resize(colors.count);
