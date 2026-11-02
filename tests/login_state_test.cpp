@@ -147,7 +147,11 @@ TEST_CASE("login state: SMSG_INITIALIZE_FACTIONS is 128 standings") {
 
     // A shorter table is taken: the client overwrites only that many records (0x005D2E30).
     ow::core::ByteWriter shorter;
-    shorter.put(std::uint32_t{2}).put(std::uint8_t{0x02}).put(std::int32_t{5}).put(std::uint8_t{0}).put(std::int32_t{-1});
+    shorter.put(std::uint32_t{2})
+        .put(std::uint8_t{0x02})
+        .put(std::int32_t{5})
+        .put(std::uint8_t{0})
+        .put(std::int32_t{-1});
     const auto partial = ow::net::parseInitializeFactions(std::move(shorter).data());
     REQUIRE(partial.has_value());
     REQUIRE(partial->standings.size() == 2);
