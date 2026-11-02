@@ -786,7 +786,7 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     f.deliver(opcode::SMSG_THREAT_UPDATE, std::move(update).data());
     REQUIRE(s.threatLists().contains(kUnit));
     CHECK(s.threatLists().at(kUnit).victims.at(kVictim) == 15);
-    CHECK(s.threatLists().at(kUnit).highest == kOtherVictim);
+    CHECK(s.threatLists().at(kUnit).highest == 0); // only a highest update names it (0x007417A0)
 
     ow::core::ByteWriter highest;
     ow::net::writePackedGuid(highest, kUnit);
@@ -798,6 +798,24 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     CHECK(s.threatLists().at(kUnit).highest == kVictim);
     CHECK(s.threatLists().at(kUnit).victims.size() == 1);
     CHECK(s.threatLists().at(kUnit).victims.at(kVictim) == 31);
+
+    // A plain update where the other victim overtakes keeps the server's highest.
+    ow::core::ByteWriter overtake;
+    ow::net::writePackedGuid(overtake, kUnit);
+    overtake.put(std::uint32_t{2});
+    ow::net::writePackedGuid(overtake, kVictim);
+    overtake.put(std::uint32_t{31});
+    ow::net::writePackedGuid(overtake, kOtherVictim);
+    overtake.put(std::uint32_t{40});
+    f.deliver(opcode::SMSG_THREAT_UPDATE, std::move(overtake).data());
+    CHECK(s.threatLists().at(kUnit).highest == kVictim);
+
+    // Removing another victim keeps it; removing the highest zeroes it (FUN_00737750), no recount.
+    ow::core::ByteWriter removeOther;
+    ow::net::writePackedGuid(removeOther, kUnit);
+    ow::net::writePackedGuid(removeOther, kOtherVictim);
+    f.deliver(opcode::SMSG_THREAT_REMOVE, std::move(removeOther).data());
+    CHECK(s.threatLists().at(kUnit).highest == kVictim);
 
     ow::core::ByteWriter remove;
     ow::net::writePackedGuid(remove, kUnit);

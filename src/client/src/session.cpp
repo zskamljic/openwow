@@ -816,13 +816,10 @@ void Session::onThreatUpdate(const net::WorldPacket& p, std::uint32_t) {
     for (const auto& entry : update->entries) {
         list.victims.insert_or_assign(entry.victim, entry.threat);
     }
+    // orig: Unit_UpdateThreatList @ 0x007417A0 sets the highest only from SMSG_HIGHEST_THREAT_UPDATE; a plain
+    // update keeps the server's choice even when another victim now has more threat.
     if (hasHighest) {
         list.highest = update->highest;
-    } else if (list.victims.empty()) {
-        list.highest = 0;
-    } else {
-        const auto highest = std::ranges::max_element(list.victims, {}, [](const auto& entry) { return entry.second; });
-        list.highest = highest->first;
     }
 }
 
@@ -856,13 +853,9 @@ void Session::onThreatRemove(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     it->second.victims.erase(removed->victim);
+    // orig: FUN_00737750 zeroes the highest when it is the removed victim; the next highest update names one.
     if (it->second.highest == removed->victim) {
         it->second.highest = 0;
-        if (!it->second.victims.empty()) {
-            const auto highest =
-                std::ranges::max_element(it->second.victims, {}, [](const auto& entry) { return entry.second; });
-            it->second.highest = highest->first;
-        }
     }
 }
 
@@ -1390,11 +1383,11 @@ void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
     if (pause->type >= m_mirrorTimers.size()) {
         return;
     }
-    if (!m_mirrorTimers[pause->type]) {
+    auto& slot = m_mirrorTimers[pause->type];
+    if (!slot) {
         return;
     }
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) onPauseMirrorTimer checks the slot at line 1138.
-    auto& timer = *m_mirrorTimers[pause->type];
+    auto& timer = *slot;
     const bool paused = pause->paused != 0;
     if (paused == timer.paused) return;
     // Rebase on the value now, so it holds there (pausing) or runs on from there (resuming).

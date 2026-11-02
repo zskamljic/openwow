@@ -27,10 +27,10 @@ struct SrpChallenge {
 };
 
 struct SrpProof {
-    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
+    // NOLINTBEGIN(readability-identifier-naming) RFC 5054 notation
     SrpKey A{};
-    // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     Sha1Digest M1{};
+    // NOLINTEND(readability-identifier-naming)
     Sha1Digest expectedM2{};
     // NOLINTNEXTLINE(readability-identifier-naming) RFC 5054 notation
     SessionKey K{};

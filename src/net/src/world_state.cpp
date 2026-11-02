@@ -34,13 +34,7 @@ std::expected<WorldStateValue, std::string> parseUpdateWorldState(std::span<cons
 std::expected<std::uint32_t, std::string> parseWorldStateUiTimerUpdate(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto time = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated world state UI timer update");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after world state UI timer update");
-    }
-    return time;
+    return finishPacket(r, time, "world state UI timer update");
 }
 
 std::expected<Weather, std::string> parseWeather(std::span<const std::uint8_t> payload) {
@@ -116,13 +110,7 @@ std::expected<DungeonDifficulty, std::string> parseDungeonDifficulty(std::span<c
 std::expected<std::uint32_t, std::string> parsePhaseShift(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto mask = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) {
-        return std::unexpected("truncated phase shift");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after phase shift");
-    }
-    return mask;
+    return finishPacket(r, mask, "phase shift");
 }
 
 std::expected<ObjectSound, std::string> parseObjectSound(std::span<const std::uint8_t> payload) {

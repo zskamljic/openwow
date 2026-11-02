@@ -16,12 +16,11 @@ inline constexpr std::size_t kPetActionSlots = 10;
 
 // A pet action slot is an id in the low 24 bits and its kind in bits 24..29 (the top two bits are the
 // autocast state of a spell). orig: the switch on `(slot >> 24) & 0x3F` in 0x005D4210 / GetPetActionInfo.
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+// NOLINTBEGIN(readability-identifier-naming) wire protocol field or flag spelling
 namespace pet_action {
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t Reaction = 6; // id: 0 passive, 1 defensive, 2 aggressive (PET_MODE_*)
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
-inline constexpr std::uint8_t Command = 7; // id: 0 stay (WAIT), 1 follow, 2 attack, 3 dismiss (PET_ACTION_*)
+inline constexpr std::uint8_t Command = 7;  // id: 0 stay (WAIT), 1 follow, 2 attack, 3 dismiss (PET_ACTION_*)
+// NOLINTEND(readability-identifier-naming)
 inline constexpr std::uint8_t kCommandStay = 0, kCommandFollow = 1, kCommandAttack = 2, kCommandDismiss = 3;
 } // namespace pet_action
 [[nodiscard]] constexpr std::uint32_t petActionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }

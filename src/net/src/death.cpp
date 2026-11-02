@@ -2,6 +2,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/net/update_object.hpp"
+#include "packet_end.hpp"
 
 #include <cstring>
 
@@ -32,25 +33,19 @@ std::expected<ResurrectRequest, std::string> parseResurrectRequest(std::span<con
 
 std::expected<DeathReleaseLocation, std::string> parseDeathReleaseLocation(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
-    DeathReleaseLocation out{
+    const DeathReleaseLocation out{
         .map = r.getOr<std::uint32_t>(0),
         .x = r.getOr<float>(0),
         .y = r.getOr<float>(0),
         .z = r.getOr<float>(0),
     };
-    if (!r.ok() || r.remaining() != 0) {
-        return std::unexpected("invalid death release location");
-    }
-    return out;
+    return finishPacket(r, out, "death release location");
 }
 
 std::expected<std::uint32_t, std::string> parseCorpseReclaimDelay(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto delay = r.getOr<std::uint32_t>(0);
-    if (!r.ok() || r.remaining() != 0) {
-        return std::unexpected("invalid corpse reclaim delay");
-    }
-    return delay;
+    return finishPacket(r, delay, "corpse reclaim delay");
 }
 
 std::expected<CorpseQueryResponse, std::string> parseCorpseQueryResponse(std::span<const std::uint8_t> payload) {
@@ -69,19 +64,13 @@ std::expected<CorpseQueryResponse, std::string> parseCorpseQueryResponse(std::sp
         out.corpseMap = r.getOr<std::uint32_t>(0);
         out.unused = r.getOr<std::uint32_t>(0);
     }
-    if (!r.ok() || r.remaining() != 0) {
-        return std::unexpected("invalid corpse query response");
-    }
-    return out;
+    return finishPacket(r, out, "corpse query response");
 }
 
 std::expected<std::uint64_t, std::string> parsePreResurrect(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto guid = readPackedGuid(r);
-    if (!r.ok() || r.remaining() != 0) {
-        return std::unexpected("invalid pre-resurrect player guid");
-    }
-    return guid;
+    return finishPacket(r, guid, "pre-resurrect");
 }
 
 std::vector<std::uint8_t> buildCorpseQuery() { return {}; }

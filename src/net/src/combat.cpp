@@ -140,13 +140,7 @@ std::expected<ThreatRemove, std::string> parseThreatRemove(std::span<const std::
 std::expected<std::uint64_t, std::string> parseThreatClear(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto unit = readPackedGuid(r);
-    if (!r.ok()) {
-        return std::unexpected("truncated threat clear");
-    }
-    if (r.remaining() != 0) {
-        return std::unexpected("trailing bytes after threat clear");
-    }
-    return unit;
+    return finishPacket(r, unit, "threat clear");
 }
 
 std::expected<AiReaction, std::string> parseAiReaction(std::span<const std::uint8_t> payload) {

@@ -206,6 +206,7 @@ step 1's attack stop; we have no on-next-swing or auto-repeat spells yet.
 - Our own death is T-0075: the HUD already says "Dead", but the character keeps playing.
 - Nothing here has been compared against the **original client** running against the same server yet
   (only against AzerothCore, and the layouts read out of the binary).
+
 ## Threat, AI reactions and emotes
 
 The client handlers for these packets were read directly from build 12340. Threat updates share
@@ -222,8 +223,10 @@ carry full GUIDs.
 | `0x13C` | `SMSG_AI_REACTION` | full u64 unit, u32 reaction (2 is hostile) |
 | `0x103` | `SMSG_EMOTE` | u32 Emotes.dbc id, full u64 unit |
 
-`Session::threatLists()` holds each unit's current victims and threat values; a highest-threat update
-also supplies the current highest target. Clear and remove update that state. AI reactions and emotes
+`Session::threatLists()` holds each unit's current victims and threat values. Only
+`SMSG_HIGHEST_THREAT_UPDATE` sets the highest-threat victim (the unit's `+0xFD8` in `0x007417A0`); a plain update
+keeps it even when another victim's threat is now larger, and removing that victim zeroes it (`0x00737750`)
+without picking the next one. Clear and remove update that state. AI reactions and emotes
 are queued for consumers through `takeAiReactions()` and `takeEmotes()`; animation playback is a
 presenter concern. Like the original handlers, Session drops these updates when the referenced unit is
 not in the object manager.

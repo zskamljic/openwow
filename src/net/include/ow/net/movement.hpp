@@ -48,19 +48,15 @@ struct MovePacket {
 // Points: with Flying or Catmullrom set, `count` full Vec3s. Otherwise the destination as a Vec3
 // followed by count-1 packed offsets (FUN_007152B0: x, y signed 11 bits, z signed 10 bits,
 // 0.25 yards each) that are subtracted from the midpoint of start and destination.
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
+// NOLINTBEGIN(readability-identifier-naming) wire protocol field or flag spelling
 namespace spline_flag {
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Parabolic = 0x00000800;
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Flying = 0x00002000;
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Catmullrom = 0x00040000;
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Cyclic = 0x00080000;
-// NOLINTNEXTLINE(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint32_t Animation = 0x00200000;
 } // namespace spline_flag
+// NOLINTEND(readability-identifier-naming)
 
 enum class MonsterMoveType : std::uint8_t { Normal = 0, Stop = 1, FacingSpot = 2, FacingTarget = 3, FacingAngle = 4 };
 
