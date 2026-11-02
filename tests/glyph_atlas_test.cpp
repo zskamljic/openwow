@@ -14,6 +14,7 @@
 #include <span>
 #include <vector>
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("glyph atlas: FRIZQT__.TTF draws accented letters, and both glue sizes fit" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -81,6 +82,7 @@ int outlineMismatches(const ow::ui::GlyphAtlas& atlas, const ow::ui::Font::Glyph
 // each over the others: what drawing the glyph there in black, one after another, leaves (T-0246).
 // NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("glyph atlas: an outline glyph is its glyph drawn around itself" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);

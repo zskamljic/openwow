@@ -166,6 +166,7 @@ TEST_CASE("macros: a body runs line by line, in order, as Hud::runMacro takes it
 }
 // NOLINTEND(readability-function-cognitive-complexity)
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("macros: /cast picks the highest rank known, or the one named" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

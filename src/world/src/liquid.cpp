@@ -37,8 +37,13 @@ struct PushConstants {
 };
 static_assert(sizeof(PushConstants) <= 128);
 
-const LiquidTypes::Type kDefaultWater{
-    .kind = LiquidTypes::Kind::Water, .ramp = LiquidTypes::Ramp::River, .texture = "XTextures\\river\\lake_a.%d.blp"};
+// Made on first use: a namespace-scope object with a std::string could throw before main (T-0251).
+const LiquidTypes::Type& defaultWater() {
+    static const LiquidTypes::Type water{.kind = LiquidTypes::Kind::Water,
+                                         .ramp = LiquidTypes::Ramp::River,
+                                         .texture = "XTextures\\river\\lake_a.%d.blp"};
+    return water;
+}
 
 // LiquidType texture 1 names the procedural depth texture (0x8A2E20 registers these three).
 LiquidTypes::Ramp rampFor(std::string_view name) {
@@ -82,7 +87,7 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
 
 const LiquidTypes::Type& LiquidTypes::find(std::uint32_t id) const {
     auto it = types.find(id);
-    return it != types.end() ? it->second : kDefaultWater;
+    return it != types.end() ? it->second : defaultWater();
 }
 
 float liquidDepthCoord(std::uint32_t table, std::uint8_t depth) {

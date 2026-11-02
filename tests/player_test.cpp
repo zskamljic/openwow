@@ -51,6 +51,7 @@ TEST_CASE("terrain: height interpolation on a chunk") {
     CHECK(ow::test::requireValue(ow::formats::terrainHeight(pos, h, 0, pos[0], pos[1])) == doctest::Approx(10.0f));
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

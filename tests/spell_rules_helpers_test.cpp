@@ -77,6 +77,7 @@ TEST_CASE("unitState: dead follows health, signed") {
     CHECK(ow::app::unitState(o).dead);
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("LookResolver::resolve: Model takes the path as it is" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -98,6 +99,7 @@ TEST_CASE("LookResolver::resolve: Model takes the path as it is" * doctest::skip
     CHECK(resolved->body.empty()); // its textures come with the model
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("LookResolver::resolve: Character and Creature go through the library" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;

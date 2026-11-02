@@ -6,7 +6,9 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
+#include <span>
 #include <utility> // std::to_underlying
 
 using namespace ow;
@@ -126,7 +128,7 @@ TEST_CASE("move: destroy object is a full GUID and a died flag") {
 
 // A real SMSG_MONSTER_MOVE from AzerothCore (captures/2026-10-11-113542.owpk, 15.196 s): a
 // Northshire creature walking a 4-point path, two of them as packed offsets.
-const std::vector<std::uint8_t> kMonsterMove = {
+constexpr std::array<std::uint8_t, 57> kMonsterMove = {
     0xdb, 0x51, 0x03, 0x2b, 0x01, 0x30, 0xf1, 0x00, 0xe7, 0xd9, 0x0b, 0xc6, 0x18, 0x2d, 0x58, 0xc2, 0xa2, 0xb9, 0xb7,
     0x42, 0xf8, 0xb4, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x71, 0x12, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0xa5,
     0x03, 0x0c, 0xc6, 0xa9, 0x64, 0x42, 0xc2, 0x99, 0x82, 0xb7, 0x42, 0xfa, 0x1f, 0xc0, 0xff, 0x07, 0xe8, 0xff, 0xff};
@@ -156,9 +158,7 @@ TEST_CASE("move: monster move is a spline with packed intermediate points") {
     CHECK(end.finished);
     CHECK(end.position.x == doctest::Approx(m->path[3].x));
 
-    auto truncated = kMonsterMove;
-    truncated.pop_back();
-    CHECK_FALSE(parseMonsterMove(truncated).has_value());
+    CHECK_FALSE(parseMonsterMove(std::span(kMonsterMove).first(kMonsterMove.size() - 1)).has_value()); // one byte short
 }
 
 TEST_CASE("move: a stop monster move has nothing after the type") {

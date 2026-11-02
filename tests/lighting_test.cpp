@@ -46,6 +46,7 @@ TEST_CASE("lighting: world light direction matches the original") {
     CHECK(lightDirection(0.25f).z < lightDirection(0.5f).z);                  // lowest at 06:00 and 18:00
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

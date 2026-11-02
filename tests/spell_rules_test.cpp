@@ -290,6 +290,7 @@ TEST_CASE("spell rules: range, with both combat reaches") {
     CHECK(spellRange(s, u, t).max == doctest::Approx(100.0f));
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("spell rules: a mage's first spells, read from the client's data" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

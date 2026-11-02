@@ -113,6 +113,7 @@ glm::vec3 vec(const std::array<float, 3>& a) { return {a[0], a[1], a[2]}; }
 
 // The sweep is one-sided, so the winding has to give outward normals: compare with the normals the
 // files carry (WMO vertex normals, M2 collision face normals).
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * doctest::skip(!ow::test::clientDir())) {
     using namespace ow::formats;
     ow::vfs::FileSystem fs;
