@@ -400,10 +400,11 @@ TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     UiFixture ui;
     ui.script->environment.pixelHeight = 1200;
     ui.script->environment.screenHeight = 768.0f;
-    ui.files["doc.html"] = "\xEF\xBB\xBF<html>\n<body>\n<p align = 'right'>Top</p>\n<br/>\n"
-                           "<h2 align='Center'>Title\n  of   it </h2>\n"
-                           "<p>one<br/> two <a href=\"x:1\">link</a> end</p>\n<img src=\"Pic\" width=\"10\" height=\"20\"/>\n"
-                           "<p>after</p></body></html>";
+    ui.files["doc.html"] =
+        "\xEF\xBB\xBF<html>\n<body>\n<p align = 'right'>Top</p>\n<br/>\n"
+        "<h2 align='Center'>Title\n  of   it </h2>\n"
+        "<p>one<br/> two <a href=\"x:1\">link</a> end</p>\n<img src=\"Pic\" width=\"10\" height=\"20\"/>\n"
+        "<p>after</p></body></html>";
     loadXml(ui, R"(<Ui>
   <Font name="Body" font="Fonts\FRIZQT__.TTF" spacing="2"><FontHeight><AbsValue val="12"/></FontHeight></Font>
   <Font name="Head" font="Fonts\MORPHEUS.TTF"><FontHeight><AbsValue val="16"/></FontHeight></Font>
@@ -422,7 +423,7 @@ TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     REQUIRE(blocks.size() == 6);
     CHECK(blocks[0]->text == "Top");
     CHECK(blocks[0]->font.justifyH == "RIGHT");
-    CHECK(blocks[1]->text == "\n"); // a <br/> between blocks is a block of its own
+    CHECK(blocks[1]->text == "\n");          // a <br/> between blocks is a block of its own
     CHECK(blocks[2]->text == "Title of it"); // white space collapsed, none at the ends
     CHECK(blocks[2]->font.justifyH == "CENTER");
     CHECK(blocks[2]->fontObject == "Head");

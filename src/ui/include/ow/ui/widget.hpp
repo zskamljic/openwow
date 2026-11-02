@@ -231,7 +231,7 @@ public:
         /// The styles' fonts: P (and plain text), H1, H2, H3. <FontString>, <FontStringHeader1..3> and font= set
         /// them; a style without a font file takes P's.
         std::array<FontSpec, 4> fonts{};
-        std::array<std::string, 4> fontObjects{}; ///< the font object each style's font came from, or empty
+        std::array<std::string, 4> fontObjects{};   ///< the font object each style's font came from, or empty
         std::string hyperlinkFormat = "|H%s|h%s|h"; ///< hyperlinkFormat=, SetHyperlinkFormat: <A href> -> text
         std::vector<Region*> content;               ///< the regions the text made, in order (the registry owns them)
     } html;

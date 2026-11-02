@@ -187,7 +187,8 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
 
 std::optional<std::vector<std::uint8_t>> FileSystem::readLoose(std::string_view path) const {
     // Each part of the path against the directory's entries, ignoring case; ".." and absolute paths stay out.
-    const auto find = [](const std::filesystem::path& root, std::string_view rel) -> std::optional<std::filesystem::path> {
+    const auto find = [](const std::filesystem::path& root,
+                         std::string_view rel) -> std::optional<std::filesystem::path> {
         std::filesystem::path at = root;
         for (const auto part : std::views::split(rel, '\\')) {
             const std::string want = core::toLowerAscii(std::string_view(part.begin(), part.end()));
