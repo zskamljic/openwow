@@ -386,7 +386,10 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
                                                           glm::vec2(0, 0)};
             for (std::size_t k = 0; k < 4; ++k)
                 vertices[(std::size_t{m_quadCount} * 4) + k] = {
-                    .position = corners[k], .uv = cellUv(cell, kUv[k]), .color = color};
+                    .position = corners[k],
+                    .uv = cellUv(cell, kUv[k]),
+                    .color = color,
+                };
             ++m_quadCount;
         };
         if ((e.flags & kHead) != 0) {

@@ -441,14 +441,14 @@ private:
     std::uint64_t m_presented = 0;
 };
 
-} // namespace
-
 // Online with a map: our mover starts where the scene put the player.
 void startMover(ow::client::Session* session, ow::app::Scene& scene) {
     if (session != nullptr && scene.player() != nullptr) {
         session->resetMover(ow::app::moverState(*scene.player()));
     }
 }
+
+} // namespace
 
 int main(int argc, char** argv) {
     auto parsed = ow::app::parseOptions(argc, argv);

@@ -94,8 +94,9 @@ void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t
     for (const auto& s : cooldown.spells) {
         if ((cooldown.flags & 0x1) != 0) {
             m_deferred[s.spellId] = s.cooldown;
-        } else
+        } else {
             m_cooldowns[s.spellId] = {now, s.cooldown};
+        }
     }
 }
 

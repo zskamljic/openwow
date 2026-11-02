@@ -647,7 +647,11 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
     shadowed(draw, font, x0 + barW + 8.0f, y0 + kSlotSize * 0.3f, kPages[static_cast<std::size_t>(m_page - 1)], kText);
     for (std::size_t i = 0; i < kSlots; ++i) {
         const ui::Rect r{
-            .x = x0 + (static_cast<float>(i) * (kSlotSize + kSlotGap)), .y = y0, .w = kSlotSize, .h = kSlotSize};
+            .x = x0 + (static_cast<float>(i) * (kSlotSize + kSlotGap)),
+            .y = y0,
+            .w = kSlotSize,
+            .h = kSlotSize,
+        };
         const auto slot = bar[slotOf(i)];
         const SpellInfo* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
@@ -760,7 +764,11 @@ void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
                                                                               "6", "7", "8", "9", "0"};
     for (std::size_t i = 0; i < net::kPetActionSlots; ++i) {
         const ui::Rect r{
-            .x = x + (static_cast<float>(i) * (kPetSlotSize + kSlotGap)), .y = y, .w = kPetSlotSize, .h = kPetSlotSize};
+            .x = x + (static_cast<float>(i) * (kPetSlotSize + kSlotGap)),
+            .y = y,
+            .w = kPetSlotSize,
+            .h = kPetSlotSize,
+        };
         const auto action = pet.actions[i];
         const auto id = net::petActionId(action);
         const auto kind = net::petActionKind(action);
