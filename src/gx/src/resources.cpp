@@ -34,8 +34,9 @@ std::expected<Buffer, std::string> Buffer::create(const Device& device, vk::Devi
     Buffer b;
     b.m_allocation = {allocation, {device.allocator(), raw}};
     b.m_size = size;
-    if (result.pMappedData != nullptr)
+    if (result.pMappedData != nullptr) {
         b.m_mapped = {static_cast<std::byte*>(result.pMappedData), static_cast<std::size_t>(size)};
+    }
     return b;
 }
 
@@ -106,14 +107,18 @@ Buffer* Uploader::stagingFor(std::span<const std::byte> data) {
 void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::DeviceSize offset) {
     begin();
     auto* staging = stagingFor(data);
-    if (staging == nullptr) return;
+    if (staging == nullptr) {
+        return;
+    }
     m_cmd.copyBuffer(staging->handle(), dst.handle(), vk::BufferCopy{0, offset, data.size()});
 }
 
 void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std::span<const Region> regions) {
     begin();
     auto* staging = stagingFor(std::as_bytes(data));
-    if (staging == nullptr) return;
+    if (staging == nullptr) {
+        return;
+    }
     const auto& d = dst.desc();
     const vk::ImageSubresourceRange all{d.aspect, 0, d.mipLevels, 0, d.layers};
 

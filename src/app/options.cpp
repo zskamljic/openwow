@@ -279,7 +279,9 @@ std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_vie
 
 std::expected<Options, std::string> parseOptions(int argc, char** argv) {
     Options o;
-    o.clientDir = (std::getenv("OPENWOW_CLIENT_DIR") != nullptr) ? std::getenv("OPENWOW_CLIENT_DIR") : "";
+    // NOLINTNEXTLINE(concurrency-mt-unsafe) read once at startup, before any thread
+    const char* clientDir = std::getenv("OPENWOW_CLIENT_DIR");
+    o.clientDir = clientDir != nullptr ? clientDir : "";
 #ifndef NDEBUG
     o.renderer.device.validation = true;
 #endif

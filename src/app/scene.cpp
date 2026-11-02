@@ -44,7 +44,9 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
 
     const auto& character = m_options.character;
     const auto& creature = m_options.creatureDisplay;
-    if ((!character && !creature) || (m_world->characters() == nullptr)) return {};
+    if ((!character && !creature) || (m_world->characters() == nullptr)) {
+        return {};
+    }
     auto look = character ? m_world->characters()->character(*character, m_options.equipment)
                           : m_world->characters()->creature(*creature);
     if (!look) return std::unexpected(look.error());

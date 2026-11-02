@@ -47,7 +47,9 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, b
     const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
     SDL_SetWindowRelativeMouseMode(window, dragging);
     in.steer = (buttons & SDL_BUTTON_RMASK) != 0;
-    if (in.steer && ((buttons & SDL_BUTTON_LMASK) != 0)) in.forward = true; // both buttons: run
+    if (in.steer && ((buttons & SDL_BUTTON_LMASK) != 0)) {
+        in.forward = true; // both buttons: run
+    }
     if (dragging) {
         in.lookX = mx;
         in.lookY = my;

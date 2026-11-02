@@ -212,9 +212,12 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
         scene.updatePlayer(f.dt, input, camera, aspect);
         wheel = 0.0f;
-        if (session != nullptr) ow::app::publishPlayer(*session, scene, presenter);
-        if ((session != nullptr) && (hud != nullptr))
+        if (session != nullptr) {
+            ow::app::publishPlayer(*session, scene, presenter);
+        }
+        if ((session != nullptr) && (hud != nullptr)) {
             hud->update(*session, scene.player(), *scene.world(), presenter, camera);
+        }
     } else if (scene.world() != nullptr) {
         ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
@@ -403,7 +406,9 @@ public:
         ow::log::debug("{:.1f} fps{}", static_cast<double>(m_frames) / secs,
                        drawn == m_frames ? "" : std::format(", {:.1f} drawn", static_cast<double>(drawn) / secs));
         m_presented = presented;
-        if (session != nullptr) ow::app::logOnlineStatus(*session, presenter);
+        if (session != nullptr) {
+            ow::app::logOnlineStatus(*session, presenter);
+        }
         if (const auto* player = scene.player()) {
             // Water: the surface under us and the state it puts us in (T-0125), so a capture's log says
             // whether we are wading, floating or diving without needing the screenshot.
@@ -480,7 +485,9 @@ int main(int argc, char** argv) {
     ow::app::Scene scene(gpu, fs, db, o);
     if (!o.mapName.empty() && !loadMap(scene, o)) return 1;
     ow::app::ObjectPresenter presenter(db);
-    if (session && (scene.player() != nullptr)) session->resetMover(ow::app::moverState(*scene.player()));
+    if (session && (scene.player() != nullptr)) {
+        session->resetMover(ow::app::moverState(*scene.player()));
+    }
 
     // The glue front end (screens.hpp): login, realm and character select before the world.
     std::unique_ptr<ow::app::FrontEnd> ui =

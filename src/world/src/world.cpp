@@ -502,7 +502,9 @@ std::optional<double> World::terrainHeight(double x, double y) const { return m_
 std::optional<double> World::groundHeight(const glm::dvec3& position, double stepUp) const {
     const double top = position.z + stepUp;
     std::optional<double> best;
-    if (const auto h = terrainHeight(position.x, position.y); h && *h <= top) best = h;
+    if (const auto h = terrainHeight(position.x, position.y); h && *h <= top) {
+        best = h;
+    }
     for (const auto floor :
          {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})})
         if (floor && (!best || *floor > *best)) best = floor;
@@ -733,7 +735,9 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.invViewProj = glm::inverse(u.viewProj);
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.lightDirection = glm::vec4(light.lightDirection, 0);
-    if (frame.glow != nullptr) frame.glow->glow = light.glow;
+    if (frame.glow != nullptr) {
+        frame.glow->glow = light.glow;
+    }
     u.directColor = glm::vec4(light.color(LightColor::Direct), 0);
     u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);

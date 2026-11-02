@@ -149,7 +149,9 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
     std::vector<Entry> entries;
     for (std::size_t s = 0; s < kLayers.size(); ++s) {
         const auto slot = static_cast<ComponentSlot>(s);
-        if (d[slot] == nullptr) continue;
+        if (d[slot] == nullptr) {
+            continue;
+        }
         for (std::size_t region = 0; region < kItemRegions; ++region) {
             const auto& name = d[slot]->textures[region];
             const int layer = layerFor(d, slot, static_cast<BodyRegion>(region));
@@ -172,7 +174,9 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
 std::string capeTexture(const Dressed& d) {
     // orig: FUN_004F21E0 - "Item\ObjectComponents\Cape\" + the record's model texture.
     const ItemDisplay* cape = d[ComponentSlot::Cape];
-    if ((cape == nullptr) || cape->modelTextures[0].empty()) return {};
+    if ((cape == nullptr) || cape->modelTextures[0].empty()) {
+        return {};
+    }
     return "Item\\ObjectComponents\\Cape\\" + cape->modelTextures[0] + ".blp";
 }
 
@@ -197,8 +201,9 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::ShoulderLeft, "Shoulder", shoulder->models[0], shoulder->modelTextures[0]);
         add(AttachmentPoint::ShoulderRight, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
     }
-    if (held.mainHand != nullptr)
+    if (held.mainHand != nullptr) {
         add(AttachmentPoint::HandRight, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
+    }
     if (held.offHand != nullptr) {
         if (held.offHandIsShield)
             add(AttachmentPoint::Shield, "Shield", held.offHand->models[0], held.offHand->modelTextures[0]);

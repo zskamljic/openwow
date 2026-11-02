@@ -183,7 +183,9 @@ std::expected<net::WorldPacket, std::string> Session::receiveUntil(std::uint32_t
             core::ByteReader r(p->payload);
             return std::unexpected(std::format("character login failed (code {:#x})", r.getOr<std::uint8_t>(0)));
         }
-        if (others != nullptr) others->push_back(std::move(*p));
+        if (others != nullptr) {
+            others->push_back(std::move(*p));
+        }
     }
     return std::unexpected(std::format("timed out waiting for opcode {:#x}", wanted));
 }
@@ -1224,7 +1226,9 @@ std::uint8_t Session::useItem(std::uint32_t spellId, const net::ItemPlace& item,
 
 void Session::cancelCast() {
     const auto* cast = m_spells.castOf(playerGuid());
-    if (cast == nullptr) return;
+    if (cast == nullptr) {
+        return;
+    }
     send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
 }
 
@@ -1353,13 +1357,14 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
         // Somebody else: the name comes from the same cache as any other sender, so ask for it.
         const auto* who = playerName(notice->guid);
         const auto verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
-        m_chatLines.push_back(
-            {0,
-             net::ChatType::Notification,
-             {},
-             ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
-             now,
-             true});
+        m_chatLines.push_back({
+            .sender = 0,
+            .type = net::ChatType::Notification,
+            .senderName = {},
+            .text = ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
+            .at = now,
+            .notification = true,
+        });
         log::debug("session: {:#x} {} [{}]", notice->guid, verb, notice->name);
         break;
     }

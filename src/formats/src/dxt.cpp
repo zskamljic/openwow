@@ -92,6 +92,7 @@ void decodeAlphaIndices(const std::uint8_t* alpha8, std::uint8_t* out16) {
 
 } // namespace
 
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) a 4x4 block's 16 RGBA pixels, sized by the caller
 void decodeBc1Block(const std::uint8_t* colour8, std::uint8_t* out16) {
     const std::uint16_t c0 = read16(colour8);
     const std::uint16_t c1 = read16(colour8 + 2);
@@ -134,6 +135,8 @@ void decodeBc3Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std
         writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[(code >> (i * 2)) & 0x3], alpha[i]);
     }
 }
+
+// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
 void decodeBc4Block(const std::uint8_t* alpha8, std::uint8_t* out16) {
     std::uint8_t alpha[16]{};

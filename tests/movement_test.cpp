@@ -450,12 +450,13 @@ void writeSplineBlock(core::ByteWriter& w, std::uint32_t splineFlags) {
     w.put<std::uint32_t>(0);             // fallTime
     for (std::size_t i = 0; i < MoveSpeeds::kCount; ++i) w.put(0.0f);
     w.put(splineFlags);
-    if ((splineFlags & 0x00020000) != 0)
+    if ((splineFlags & 0x00020000) != 0) {
         w.put(1.25f); // kFinalAngle: faces this angle
-    else if ((splineFlags & 0x00010000) != 0)
+    } else if ((splineFlags & 0x00010000) != 0) {
         w.put(std::uint64_t{0xF130'0001'2B00'0351}); // kFinalTarget
-    else if ((splineFlags & 0x00008000) != 0)
+    } else if ((splineFlags & 0x00008000) != 0) {
         w.put(4.0f).put(5.0f).put(6.0f); // kFinalPoint
+    }
     w.put<std::uint32_t>(300).put<std::uint32_t>(1200).put<std::uint32_t>(7);
     w.put(0.5f).put(2.0f).put(0.25f); // durationMod, durationModNext, verticalAcceleration
     w.put<std::uint32_t>(100);        // effectStartTime
@@ -561,6 +562,7 @@ TEST_CASE("move: a spline claiming more points than the packet has is refused") 
 // MoveSpeeds by wire position (T-0251): each index is its own field, in wire order, and nothing past the ninth.
 // at()/setAt() used to index from &walk, which clang-analyzer flags as an out-of-bounds access (undefined
 // behaviour, whatever the layout); they go through member pointers now.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("movement: MoveSpeeds by wire position") {
     ow::net::MoveSpeeds s;
     for (std::size_t i = 0; i < ow::net::MoveSpeeds::kCount; ++i) {
@@ -580,3 +582,4 @@ TEST_CASE("movement: MoveSpeeds by wire position") {
     s.setAt(9, 42.0f); // dropped
     CHECK(s.pitchRate == 9.0f);
 }
+// NOLINTEND(readability-function-cognitive-complexity)

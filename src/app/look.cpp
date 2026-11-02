@@ -43,7 +43,9 @@ LookResolver::LookResolver(const db::Database& db)
 
 world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
     world::Equipment equipment;
-    if (m_items == nullptr) return equipment;
+    if (m_items == nullptr) {
+        return equipment;
+    }
     constexpr std::uint16_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
     for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
         const auto entry = o.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + slot * kStride));
@@ -94,7 +96,9 @@ Look LookResolver::of(const object::Object& o) const {
         return look;
     }
     case net::ObjectTypeId::GameObject: {
-        if (m_gameObjectDisplays == nullptr) return look;
+        if (m_gameObjectDisplays == nullptr) {
+            return look;
+        }
         if (o.byte(uf::GAMEOBJECT_BYTES_1, 1) == kGoTypeMoTransport) return look; // moving WMOs: T-0061
         const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
         const auto row = m_gameObjectDisplays->find(display);

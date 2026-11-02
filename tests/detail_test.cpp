@@ -27,7 +27,9 @@ TEST_CASE("random: deterministic, signed floats in [-1, 1]") {
     // Every mantissa maps to a value; both signs occur.
     core::LaggedRandom c(table, 7);
     int negative = 0;
-    for (int i = 0; i < 1000; ++i) negative += static_cast<int>(c.nextSigned() < 0.0f);
+    for (int i = 0; i < 1000; ++i) {
+        negative += static_cast<int>(c.nextSigned() < 0.0f);
+    }
     CHECK(negative > 300);
     CHECK(negative < 700);
 }

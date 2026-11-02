@@ -515,8 +515,9 @@ std::uint32_t spellTargetMask(const SpellInfo& spell) {
 
 std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
                                                                    std::uint8_t op) {
-    if ((caster.modifiers == nullptr) || spell.spellFamily == 0 || spell.spellFamily != caster.family)
+    if ((caster.modifiers == nullptr) || spell.spellFamily == 0 || spell.spellFamily != caster.family) {
         return std::nullopt;
+    }
     if ((spell.attributes[3] & kAttr3NoSpellMods) != 0) return std::nullopt;
     std::int32_t flat = 0, pct = 0;
     for (std::size_t bit = 0; bit < net::kSpellModifierBits; ++bit) {

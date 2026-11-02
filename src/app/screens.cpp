@@ -126,7 +126,9 @@ FrontEnd::~FrontEnd() {
     abandonWork(); // never wait for a connect: the step's thread ends on its own
     SDL_StopTextInput(m_window);
     // Frames we submitted may still read the 2D layer's buffer/pipeline/descriptor set.
-    if (m_draw && (m_device != nullptr)) m_draw->release(*m_device);
+    if (m_draw && (m_device != nullptr)) {
+        m_draw->release(*m_device);
+    }
 }
 
 ui::TextField& FrontEnd::focusField() {
@@ -142,8 +144,9 @@ bool FrontEnd::handle(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_MOTION:
         m_mouseX = e.motion.x;
         m_mouseY = e.motion.y;
-        if (m_dragging && m_preview && ((e.motion.state & SDL_BUTTON_LMASK) != 0))
+        if (m_dragging && m_preview && ((e.motion.state & SDL_BUTTON_LMASK) != 0)) {
             m_preview->turn(e.motion.xrel * kTurnPerPixel);
+        }
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         m_autoBlocked = false; // the user is driving again

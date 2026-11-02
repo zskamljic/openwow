@@ -66,6 +66,7 @@ void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
             const auto x1 = std::min(x0 + 1, src.width - 1);
             const float fx = sx - static_cast<float>(x0);
             float c[4];
+            // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) RGBA pixels from Image::pixel()
             for (int k = 0; k < 4; ++k) {
                 const float top = (static_cast<float>(src.pixel(x0, y0)[k]) * (1 - fx)) +
                                   (static_cast<float>(src.pixel(x1, y0)[k]) * fx);
@@ -75,10 +76,11 @@ void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
             }
             auto* d = dst.pixel(r.x + x, r.y + y);
             const float a = c[3] / 255.0f;
-            for (int k = 0; k < 3; ++k)
-                d[k] = static_cast<std::uint8_t>(
-                    std::lround((static_cast<float>(c[k]) * a) + (static_cast<float>(d[k]) * (1 - a))));
+            for (int k = 0; k < 3; ++k) {
+                d[k] = static_cast<std::uint8_t>(std::lround((c[k] * a) + (static_cast<float>(d[k]) * (1 - a))));
+            }
             d[3] = static_cast<std::uint8_t>(std::lround(std::max<float>(d[3], c[3])));
+            // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
         }
     }
 }

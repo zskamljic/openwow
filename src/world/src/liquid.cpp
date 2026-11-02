@@ -39,9 +39,11 @@ static_assert(sizeof(PushConstants) <= 128);
 
 // Made on first use: a namespace-scope object with a std::string could throw before main (T-0251).
 const LiquidTypes::Type& defaultWater() {
-    static const LiquidTypes::Type water{.kind = LiquidTypes::Kind::Water,
-                                         .ramp = LiquidTypes::Ramp::River,
-                                         .texture = "XTextures\\river\\lake_a.%d.blp"};
+    static const LiquidTypes::Type water{
+        .kind = LiquidTypes::Kind::Water,
+        .ramp = LiquidTypes::Ramp::River,
+        .texture = "XTextures\\river\\lake_a.%d.blp",
+    };
     return water;
 }
 

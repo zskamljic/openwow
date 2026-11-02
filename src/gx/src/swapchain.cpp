@@ -40,7 +40,9 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
     }
 
     std::uint32_t imageCount = std::max(caps.minImageCount + 1, 3u);
-    if (caps.maxImageCount != 0) imageCount = std::min(imageCount, caps.maxImageCount);
+    if (caps.maxImageCount != 0) {
+        imageCount = std::min(imageCount, caps.maxImageCount);
+    }
 
     m_swapchain = vk::raii::SwapchainKHR(
         device.device(),

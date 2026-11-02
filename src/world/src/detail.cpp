@@ -114,8 +114,12 @@ void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effect
     // Pass 2: scatter the cell's effect over it.
     for (std::uint32_t i = 0; i < density; ++i) {
         const auto [x, y] = samples[i];
-        if (((chunk.noEffect[y] >> x) & 1) != 0) continue;
-        if ((chunk.holes & (1u << ((x >> 1) + (y >> 1) * 4))) != 0) continue;
+        if (((chunk.noEffect[y] >> x) & 1) != 0) {
+            continue;
+        }
+        if ((chunk.holes & (1u << ((x >> 1) + (y >> 1) * 4))) != 0) {
+            continue;
+        }
         const std::uint32_t layer = (chunk.lowQualityLayer[y] >> (x * 2)) & 3;
         if (layer >= chunk.layerCount) continue;
         const auto effectIt = effects.effects.find(chunk.layerEffects[layer]);
@@ -333,14 +337,15 @@ void DetailDoodadRenderer::removeTile(int tileX, int tileY) {
 
 void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int tileY, gx::Uploader& uploader,
                                    std::vector<DetailChunk>* prepared) {
-    if ((prepared != nullptr) && prepared->size() != adt.chunks.size()) prepared = nullptr;
+    if ((prepared != nullptr) && prepared->size() != adt.chunks.size()) {
+        prepared = nullptr;
+    }
     std::unordered_set<std::uint32_t> seenEffects;
     for (std::size_t i = 0; i < adt.chunks.size(); ++i) {
         Chunk chunk;
         chunk.tileX = tileX;
         chunk.tileY = tileY;
-        chunk.source =
-            (prepared != nullptr) ? std::move((*prepared)[i]) : DetailChunk::from(adt.chunks[i], tileX, tileY);
+        chunk.source = (prepared != nullptr) ? (*prepared)[i] : DetailChunk::from(adt.chunks[i], tileX, tileY);
         chunk.centre = chunk.source.origin - glm::dvec3(formats::kChunkSize * 0.5, formats::kChunkSize * 0.5, 0.0);
         for (std::uint32_t l = 0; l < chunk.source.layerCount; ++l) {
             const auto effectId = chunk.source.layerEffects[l];

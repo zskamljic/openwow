@@ -141,7 +141,9 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
                            std::uint32_t now, const client::AttackTargets& attacks) {
     namespace uf = net::uf;
-    if (world.characters() == nullptr) return;
+    if (world.characters() == nullptr) {
+        return;
+    }
     for (auto& [guid, shown] : m_shown) shown.seen = false;
 
     objects.forEach([&](const object::Object& o) {
@@ -249,7 +251,9 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     namespace uf = net::uf;
     auto* player = scene.player();
     auto* world = scene.world();
-    if ((player == nullptr) || (world == nullptr)) return;
+    if ((player == nullptr) || (world == nullptr)) {
+        return;
+    }
     const auto* self = session.objects().find(session.playerGuid());
     // Death and the ghost the server turns us into afterwards: our own health and PLAYER_FLAGS say
     // so (Session::dead/ghost). Dead we lie still; a ghost walks, in the server's (slower) speeds,

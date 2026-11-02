@@ -36,7 +36,7 @@ std::expected<TcpStream, std::string> TcpStream::connect(const std::string& host
     std::unique_ptr<addrinfo, AddrInfoFree> list(raw);
 
     std::string lastError = "no addresses";
-    for (auto* ai = list.get(); ai != nullptr; ai = ai->ai_next) {
+    for (const auto* ai = list.get(); ai != nullptr; ai = ai->ai_next) {
         TcpStream stream(::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol));
         if (!stream.isOpen()) {
             lastError = errnoText("socket");

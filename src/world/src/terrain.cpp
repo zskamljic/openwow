@@ -156,7 +156,9 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
         draw.firstIndex = static_cast<std::uint32_t>(indices.size());
         for (std::uint32_t r = 0; r < 8; ++r) {
             for (std::uint32_t q = 0; q < 8; ++q) {
-                if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) continue; // 4x4 low-res hole mask
+                if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
+                    continue; // 4x4 low-res hole mask
+                }
                 const std::uint32_t tl = base + r * 17 + q, tr = tl + 1, bl = tl + 17, br = bl + 1, mid = tl + 9;
                 for (std::uint32_t idx : {tl, mid, tr, tr, mid, br, br, mid, bl, bl, mid, tl}) indices.push_back(idx);
             }
@@ -203,7 +205,11 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     if (!alphaImage) return std::unexpected("terrain: alpha image allocation failed: " + alphaImage.error());
     tile->alpha = std::move(*alphaImage);
     std::vector<gx::Uploader::Region> regions;
-    for (std::uint32_t l = 0; l < 256; ++l) regions.push_back({0, l, std::size_t(l) * 64 * 64 * 4, 64UZ * 64 * 4});
+    regions.reserve(256);
+    for (std::uint32_t l = 0; l < 256; ++l) {
+        regions.push_back(
+            {.mip = 0, .layer = l, .offset = static_cast<std::size_t>(l) * 64 * 64 * 4, .size = 64UZ * 64 * 4});
+    }
     uploader.upload(tile->alpha, alpha, regions);
     if (!uploader.ok()) return std::unexpected("terrain: upload failed: " + uploader.error());
 

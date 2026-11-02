@@ -897,8 +897,10 @@ void Hud::drawCombatText(client::Session& session, const world::World& world, co
         const float t = static_cast<float>(now - f.born) / kFloatMs;
         const float rise = t * kFloatRise;
         const auto age = now - f.born;
-        const float alpha =
-            age < kFadeStartMs ? 1.0f : 1.0f - (static_cast<float>(age - kFadeStartMs) / (kFloatMs - kFadeStartMs));
+        const auto ageMs = static_cast<float>(age);
+        const float alpha = ageMs < kFadeStartMs
+                                ? 1.0f
+                                : 1.0f - ((ageMs - kFadeStartMs) / (static_cast<float>(kFloatMs) - kFadeStartMs));
         const float y = at->y - m_body.lineHeight() - rise - f.offset;
         const float w = m_body.width(f.text);
         shadowed(m_body, at->x - w * 0.5f, y, f.text,

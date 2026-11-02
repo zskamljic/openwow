@@ -22,7 +22,9 @@ std::expected<Sha1Digest, std::string> sha1(std::initializer_list<std::span<cons
     Sha1Digest out{};
     unsigned int len = 0;
     if (!ctx) return std::unexpected("SHA1: EVP_MD_CTX_new failed");
-    if (EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr) == 0) return std::unexpected("SHA1: init failed");
+    if (EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr) == 0) {
+        return std::unexpected("SHA1: init failed");
+    }
     for (auto part : parts) EVP_DigestUpdate(ctx.get(), part.data(), part.size());
     EVP_DigestFinal_ex(ctx.get(), out.data(), &len);
     return out;
@@ -32,8 +34,9 @@ std::expected<Sha1Digest, std::string> hmacSha1(std::span<const std::uint8_t> ke
     Sha1Digest out{};
     unsigned int len = 0;
     if (HMAC(EVP_sha1(), key.data(), static_cast<int>(key.size()), data.data(), data.size(), out.data(), &len) ==
-        nullptr)
+        nullptr) {
         return std::unexpected("HMAC-SHA1 failed");
+    }
     return out;
 }
 

@@ -45,7 +45,9 @@ void CharacterPreview::show(const net::CharacterInfo* c) {
     if (m_unit != 0) m_world->removeUnit(m_unit);
     m_unit = 0;
     m_orientation = 0.0f;
-    if (c == nullptr) return;
+    if (c == nullptr) {
+        return;
+    }
     auto look = m_world->characters()->character(appearanceOf(*c), equipmentOf(*c));
     if (!look) {
         log::warn("character preview: {}: {}", c->name, look.error());

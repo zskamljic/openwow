@@ -259,9 +259,10 @@ int runPkt(const std::vector<std::string>& args) {
     if (args.size() < 2 || args[0] != "dump") return usage();
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");
+    const char* home = std::getenv("HOME"); // NOLINT(concurrency-mt-unsafe) a command-line tool, one thread
     std::string opcodesPath = (env != nullptr)
                                   ? env
-                                  : std::string((std::getenv("HOME") != nullptr) ? std::getenv("HOME") : "") +
+                                  : std::string(home != nullptr ? home : "") +
                                         "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
     for (std::size_t i = 2; i < args.size(); ++i) {
         if (args[i] == "--hex")
@@ -518,7 +519,7 @@ int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
 int main(int argc, char** argv) {
-    const char* clientEnv = std::getenv("OPENWOW_CLIENT_DIR");
+    const char* clientEnv = std::getenv("OPENWOW_CLIENT_DIR"); // NOLINT(concurrency-mt-unsafe) before any thread
     std::string clientDir = clientEnv != nullptr ? clientEnv : "";
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {

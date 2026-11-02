@@ -14,7 +14,9 @@ std::expected<AccountDataTimes, std::string> parseAccountDataTimes(std::span<con
     (void)r.getOr<std::uint8_t>(0); // always 1
     out.mask = r.getOr<std::uint32_t>(0);
     for (std::size_t i = 0; i < account_data::kTypes; ++i)
-        if ((out.mask & (1u << i)) != 0) out.times[i] = r.getOr<std::uint32_t>(0);
+        if ((out.mask & (1u << i)) != 0) {
+            out.times[i] = r.getOr<std::uint32_t>(0);
+        }
     if (!r.ok()) return std::unexpected("truncated SMSG_ACCOUNT_DATA_TIMES");
     return out;
 }

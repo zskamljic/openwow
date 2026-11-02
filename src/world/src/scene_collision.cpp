@@ -425,7 +425,9 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
             };
             for (int r = cell(c.position[0], x1); r <= cell(c.position[0], x0); ++r) {
                 for (int q = cell(c.position[1], y1); q <= cell(c.position[1], y0); ++q) {
-                    if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) continue;
+                    if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
+                        continue;
+                    }
                     const auto rf = static_cast<float>(r), qf = static_cast<float>(q);
                     const auto outer = [&](int dr, int dq) {
                         return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),

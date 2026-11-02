@@ -211,7 +211,9 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
         l.clips = liquidCellClips(model->collision, static_cast<int>(l.group), l.liquid, liquidOf);
     }
     slot = std::move(model);
-    if (m_resident != nullptr) m_resident->add(key);
+    if (m_resident != nullptr) {
+        m_resident->add(key);
+    }
     return slot.get();
 }
 
@@ -234,7 +236,9 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
     for (const auto& p : placements) {
         if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
         const Model* m = model(p.model, uploader);
-        if (m == nullptr) continue;
+        if (m == nullptr) {
+            continue;
+        }
         Instance inst;
         inst.model = m;
         inst.placement = placementToWorld(p.position, p.rotation);

@@ -63,7 +63,9 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
         auto t = m_db.tables<schema::Spell, schema::SpellVisual>();
         return t ? std::pair{&std::get<0>(*t), &std::get<1>(*t)} : std::pair{nullptr, nullptr};
     }();
-    if (spells == nullptr) return nullptr;
+    if (spells == nullptr) {
+        return nullptr;
+    }
     const auto spell = spells->find(spellId);
     if (!spell) return nullptr;
     const auto row = visuals->find(spell->getUInt32(schema::Spell::kSpellVisual0));
@@ -214,7 +216,9 @@ void SpellVisuals::endPrecast(std::uint64_t caster, ModelHost& world) {
 void SpellVisuals::impact(std::uint32_t spellId, std::uint64_t target, ModelHost& world, const UnitOf& unitOf,
                           std::uint32_t now) {
     const auto* v = visual(spellId);
-    if (v == nullptr) return;
+    if (v == nullptr) {
+        return;
+    }
     if (const auto* k = kit(v->impactKit)) startKit(*k, target, world, unitOf, now, false);
 }
 
@@ -233,7 +237,9 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
             if (e.castTime == 0) break; // an instant: its go follows in the same breath
             endPrecast(e.caster, world);
             const auto* v = visual(e.spellId);
-            if (v == nullptr) break;
+            if (v == nullptr) {
+                break;
+            }
             warm(*v, world); // the cast and impact models are read while it casts
             if (const auto* k = kit(v->precastKit)) startKit(*k, e.caster, world, unitOf, now, true);
             break;
@@ -241,7 +247,9 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
         case client::SpellEvent::Kind::Go: {
             endPrecast(e.caster, world);
             const auto* v = visual(e.spellId);
-            if (v == nullptr) break;
+            if (v == nullptr) {
+                break;
+            }
             if (const auto* k = kit(v->castKit)) startKit(*k, e.caster, world, unitOf, now, false);
             // Who it went to: the units it hit, or its target when the server lists none.
             std::vector<std::uint64_t> targets = e.hits;
