@@ -264,12 +264,12 @@ ParticleSystem::create(const gx::Device& device, TextureCache& textures, const F
 
 std::expected<void, std::string> ParticleSystem::init(vk::Format colorFormat, vk::Format depthFormat) try {
     for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
-        auto buffer =
-            gx::Buffer::create(m_device, kMaxQuads * 4 * sizeof(Vertex), vk::BufferUsageFlagBits::eVertexBuffer, true);
+        auto buffer = gx::Buffer::create(m_device, std::size_t{kMaxQuads} * 4 * sizeof(Vertex),
+                                         vk::BufferUsageFlagBits::eVertexBuffer, true);
         if (!buffer) return std::unexpected("particles: vertex buffer: " + buffer.error());
         m_vertices.push_back(std::move(*buffer));
     }
-    auto indices = gx::Buffer::create(m_device, kMaxQuads * 6 * sizeof(std::uint32_t),
+    auto indices = gx::Buffer::create(m_device, std::size_t{kMaxQuads} * 6 * sizeof(std::uint32_t),
                                       vk::BufferUsageFlagBits::eIndexBuffer, true);
     if (!indices) return std::unexpected("particles: index buffer: " + indices.error());
     m_indices = std::move(*indices);
@@ -277,7 +277,7 @@ std::expected<void, std::string> ParticleSystem::init(vk::Format colorFormat, vk
     for (std::uint32_t q = 0; q < kMaxQuads; ++q) {
         const std::uint32_t v = q * 4;
         const std::array<std::uint32_t, 6> quad{v, v + 1, v + 2, v, v + 2, v + 3};
-        std::ranges::copy(quad, idx.begin() + q * 6);
+        std::ranges::copy(quad, idx.begin() + (static_cast<std::ptrdiff_t>(q) * 6));
     }
 
     const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eFragment, .size = sizeof(PushConstants)};
@@ -385,7 +385,7 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
             static constexpr std::array<glm::vec2, 4> kUv{glm::vec2(0, 1), glm::vec2(1, 1), glm::vec2(1, 0),
                                                           glm::vec2(0, 0)};
             for (std::size_t k = 0; k < 4; ++k)
-                vertices[m_quadCount * 4 + k] = {corners[k], cellUv(cell, kUv[k]), color};
+                vertices[(std::size_t{m_quadCount} * 4) + k] = {corners[k], cellUv(cell, kUv[k]), color};
             ++m_quadCount;
         };
         if ((e.flags & kHead) != 0) {

@@ -135,7 +135,7 @@ M2LifeCurve<T> readLifeCurve(std::span<const std::uint8_t> d, std::size_t o, std
     if (!fits(d, times, 2) || !fits(d, values, elementSize)) return c;
     const std::size_t n = std::min(times.count, values.count);
     for (std::size_t i = 0; i < n; ++i) {
-        c.times.push_back(core::readAt<std::uint16_t>(d, times.offset + i * 2) / 32767.0f);
+        c.times.push_back(static_cast<float>(core::readAt<std::uint16_t>(d, times.offset + i * 2)) / 32767.0f);
         c.values.push_back(decode(d, values.offset + i * elementSize));
     }
     return c;
@@ -441,7 +441,8 @@ void readCollision(M2Model& m, std::span<const std::uint8_t> d) {
     const auto raw = readArray<std::uint16_t>(d, idx);
     for (std::size_t i = 0; i + 2 < raw.size(); i += 3)
         if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
-            m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + i, raw.begin() + i + 3);
+            m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + static_cast<std::ptrdiff_t>(i),
+                                      raw.begin() + static_cast<std::ptrdiff_t>(i + 3));
 }
 
 // Attachment points (40 bytes: id, bone, unknown, position, animated track) and their lookup.

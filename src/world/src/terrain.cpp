@@ -110,9 +110,9 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
     // --- geometry ---
     auto& vertices = out.vertices;
     auto& indices = out.indices;
-    vertices.reserve(256 * formats::kChunkVertices);
+    vertices.reserve(256UZ * formats::kChunkVertices);
     auto& alpha = out.alpha;
-    alpha.assign(64 * 64 * 4 * 256, 0);
+    alpha.assign(64UZ * 64 * 4 * 256, 0);
     for (std::size_t ci = 0; ci < adt.chunks.size(); ++ci) {
         const auto& c = adt.chunks[ci];
         const auto base = static_cast<std::uint32_t>(vertices.size());
@@ -169,7 +169,7 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
 
         // alpha array layer `ci`: RGB = alpha of layers 1..3, A = shadow
         auto* dst = alpha.data() + ci * 64 * 64 * 4;
-        for (std::size_t t = 0; t < 64 * 64; ++t) {
+        for (std::size_t t = 0; t < 64UZ * 64; ++t) {
             for (std::size_t l = 1; l < c.alpha.size() && l < 4; ++l) dst[t * 4 + (l - 1)] = c.alpha[l][t];
             dst[t * 4 + 3] = c.shadow ? (*c.shadow)[t] : 0;
         }
@@ -203,7 +203,7 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     if (!alphaImage) return std::unexpected("terrain: alpha image allocation failed: " + alphaImage.error());
     tile->alpha = std::move(*alphaImage);
     std::vector<gx::Uploader::Region> regions;
-    for (std::uint32_t l = 0; l < 256; ++l) regions.push_back({0, l, std::size_t(l) * 64 * 64 * 4, 64 * 64 * 4});
+    for (std::uint32_t l = 0; l < 256; ++l) regions.push_back({0, l, std::size_t(l) * 64 * 64 * 4, 64UZ * 64 * 4});
     uploader.upload(tile->alpha, alpha, regions);
     if (!uploader.ok()) return std::unexpected("terrain: upload failed: " + uploader.error());
 

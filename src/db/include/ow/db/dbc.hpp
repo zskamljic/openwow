@@ -116,7 +116,7 @@ public:
 
     /// Read the flags field of a localised string at the given byte offset.
     [[nodiscard]] std::uint32_t getLocStringFlags(std::size_t offset) const noexcept {
-        return getUInt32(offset + 16 * 4);
+        return getUInt32(offset + (16UZ * 4));
     }
 
     /// Raw bytes of this record.

@@ -101,7 +101,8 @@ void decodeBc1Block(const std::uint8_t* colour8, std::uint8_t* out16) {
     const bool threeColours = c0 <= c1;
     for (int i = 0; i < 16; ++i) {
         const std::uint32_t idx = (code >> (i * 2)) & 0x3;
-        writePixel(out16 + i * 4, pal[idx], (threeColours && idx == 3) ? std::uint8_t{0} : std::uint8_t{255});
+        writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[idx],
+                   (threeColours && idx == 3) ? std::uint8_t{0} : std::uint8_t{255});
     }
 }
 
@@ -110,7 +111,7 @@ void decodeBc2Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std
     buildPalette(colour8, pal, /*punchThrough=*/true);
     const std::uint32_t code = colourIndices(colour8);
     for (int i = 0; i < 16; ++i) {
-        writePixel(out16 + i * 4, pal[(code >> (i * 2)) & 0x3], 255);
+        writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[(code >> (i * 2)) & 0x3], 255);
     }
     // Two pixels per byte, low nibble first; a nibble expands to 8 bits by *17.
     for (int row = 0; row < 4; ++row) {
@@ -130,7 +131,7 @@ void decodeBc3Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std
     std::uint8_t alpha[16]{};
     decodeAlphaIndices(alpha8, alpha);
     for (int i = 0; i < 16; ++i) {
-        writePixel(out16 + i * 4, pal[(code >> (i * 2)) & 0x3], alpha[i]);
+        writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[(code >> (i * 2)) & 0x3], alpha[i]);
     }
 }
 

@@ -16,7 +16,7 @@ namespace {
 
 // Decodes one layer's alpha map into 64x64 8-bit values.
 void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool bigAlpha, bool fixAlpha,
-                 std::array<std::uint8_t, 64 * 64>& out) {
+                 std::array<std::uint8_t, 64UZ * 64>& out) {
     out.fill(0);
     if (layer.alphaOffset >= mcal.size()) return;
     const auto src = mcal.subspan(layer.alphaOffset);
@@ -100,8 +100,8 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
         if (c.magic == fourcc("MPHD"))
             wdt.flags = core::readAt<std::uint32_t>(c.data, 0);
         else if (c.magic == fourcc("MAIN")) {
-            if (c.data.size() < 64 * 64 * 8) return std::unexpected("WDT MAIN chunk too small");
-            for (std::size_t i = 0; i < 64 * 64; ++i) wdt.tiles[i] = core::readAt<std::uint32_t>(c.data, i * 8);
+            if (c.data.size() < 64UZ * 64 * 8) return std::unexpected("WDT MAIN chunk too small");
+            for (std::size_t i = 0; i < 64UZ * 64; ++i) wdt.tiles[i] = core::readAt<std::uint32_t>(c.data, i * 8);
             sawMain = true;
         } else if (c.magic == fourcc("MWMO")) {
             auto names = splitStrings(c.data);
@@ -118,7 +118,7 @@ namespace {
 // their data, all addressed from the start of the chunk's data.
 std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std::uint8_t> d) {
     std::vector<AdtLiquid> out;
-    if (d.size() < 256 * 12) return std::unexpected("truncated MH2O header");
+    if (d.size() < 256UZ * 12) return std::unexpected("truncated MH2O header");
     for (std::uint32_t c = 0; c < 256; ++c) {
         const auto ofsInstances = core::readAt<std::uint32_t>(d, c * 12);
         const auto layers = core::readAt<std::uint32_t>(d, c * 12 + 4);
@@ -201,10 +201,10 @@ void readAlphaMaps(AdtChunk& chunk, std::span<const std::uint8_t> mcal, bool big
 }
 
 // MCSH: one bit per texel of the 64x64 shadow map, present when the chunk's flag 0x1 is set.
-std::optional<std::array<std::uint8_t, 64 * 64>> readShadow(const std::optional<Chunk>& mcsh) {
+std::optional<std::array<std::uint8_t, 64UZ * 64>> readShadow(const std::optional<Chunk>& mcsh) {
     if (!mcsh || mcsh->magic != fourcc("MCSH") || mcsh->data.size() < 512) return std::nullopt;
-    std::array<std::uint8_t, 64 * 64> sh{};
-    for (std::size_t i = 0; i < 64 * 64; ++i) sh[i] = (mcsh->data[i / 8] >> (i % 8)) & 1 ? 255 : 0;
+    std::array<std::uint8_t, 64UZ * 64> sh{};
+    for (std::size_t i = 0; i < 64UZ * 64; ++i) sh[i] = (mcsh->data[i / 8] >> (i % 8)) & 1 ? 255 : 0;
     return sh;
 }
 
@@ -332,12 +332,12 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
         readNormals(mcnr->data, chunk);
     }
     if (auto mccv = chunkAt(whole, ofsVertexColor);
-        ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4) {
+        ofsVertexColor && mccv && mccv->magic == fourcc("MCCV") && mccv->data.size() >= kChunkVertices * 4UZ) {
         readVertexColors(mccv->data, chunk);
     }
     if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
         for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {
-            const std::size_t o = l * 16;
+            const std::size_t o = std::size_t{l} * 16;
             chunk.layers.push_back(
                 {core::readAt<std::uint32_t>(mcly->data, o), core::readAt<std::uint32_t>(mcly->data, o + 4),
                  core::readAt<std::uint32_t>(mcly->data, o + 8), core::readAt<std::uint32_t>(mcly->data, o + 12)});

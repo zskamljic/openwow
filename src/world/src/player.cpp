@@ -101,7 +101,7 @@ void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::
     }
     // 2 s is the client's default attack time for a fresh character; keep the value in a sane
     // range so a zero or silly field cannot make us swing every frame or never.
-    m_swingInterval = std::clamp(intervalMs / 1000.0f, 0.5f, 10.0f);
+    m_swingInterval = std::clamp(static_cast<float>(intervalMs) / 1000.0f, 0.5f, 10.0f);
     m_nextSwing = 0.0f; // the first swing comes at once, as in the client
 }
 

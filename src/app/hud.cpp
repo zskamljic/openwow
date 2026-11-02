@@ -408,7 +408,7 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
         const auto at = target.estimate(session.now()).position;
         // World orientation: 0 = north (+x), growing towards +y (west) - the same angle the
         // movement packets carry, so atan2(y, x) is the facing.
-        player->faceToward(std::atan2(at.y - self.y, at.x - self.x));
+        player->faceToward(static_cast<float>(std::atan2(at.y - self.y, at.x - self.x)));
         player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
     }
     m_attacking = target.guid();
@@ -897,7 +897,8 @@ void Hud::drawCombatText(client::Session& session, const world::World& world, co
         const float t = static_cast<float>(now - f.born) / kFloatMs;
         const float rise = t * kFloatRise;
         const auto age = now - f.born;
-        const float alpha = age < kFadeStartMs ? 1.0f : 1.0f - (age - kFadeStartMs) / (kFloatMs - kFadeStartMs);
+        const float alpha =
+            age < kFadeStartMs ? 1.0f : 1.0f - (static_cast<float>(age - kFadeStartMs) / (kFloatMs - kFadeStartMs));
         const float y = at->y - m_body.lineHeight() - rise - f.offset;
         const float w = m_body.width(f.text);
         shadowed(m_body, at->x - w * 0.5f, y, f.text,

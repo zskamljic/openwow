@@ -115,9 +115,9 @@ inline TileCoord::Chunk TileCoord::chunkAt(double worldX, double worldY) noexcep
 }
 
 struct WdtFile {
-    std::uint32_t flags = 0;                    // MPHD flags
-    std::array<std::uint32_t, 64 * 64> tiles{}; // MAIN flags, indexed [ty * 64 + tx]; bit 0 = ADT exists
-    std::string globalWmo;                      // MWMO: set for WMO-only maps (instances)
+    std::uint32_t flags = 0;                      // MPHD flags
+    std::array<std::uint32_t, 64UZ * 64> tiles{}; // MAIN flags, indexed [ty * 64 + tx]; bit 0 = ADT exists
+    std::string globalWmo;                        // MWMO: set for WMO-only maps (instances)
 
     bool hasTile(int tx, int ty) const { return (tiles[static_cast<std::size_t>(ty * 64 + tx)] & 1) != 0; }
     // MPHD flag 0x4: alpha maps are 8-bit (4096 bytes per layer) instead of 4-bit.
@@ -153,8 +153,8 @@ struct AdtChunk {
     std::array<std::array<std::int8_t, 3>, kChunkVertices> normals{};
     std::vector<AdtLayer> layers; // up to 4
     // One 64x64 alpha map per layer (layer 0 is implicitly opaque and gets all 255s).
-    std::vector<std::array<std::uint8_t, 64 * 64>> alpha;
-    std::optional<std::array<std::uint8_t, 64 * 64>> shadow; // 0 or 255 per texel
+    std::vector<std::array<std::uint8_t, 64UZ * 64>> alpha;
+    std::optional<std::array<std::uint8_t, 64UZ * 64>> shadow; // 0 or 255 per texel
     // MCCV: per-vertex BGRA, 0x7F = 1.0 (absent when the chunk has no MCCV).
     std::optional<std::array<std::array<std::uint8_t, 4>, kChunkVertices>> vertexColors;
 

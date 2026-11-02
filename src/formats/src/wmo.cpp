@@ -49,7 +49,8 @@ std::array<float, 2> WmoLiquid::uv(std::size_t i) const {
     std::int16_t u, v;
     std::memcpy(&u, data[i].data(), 2);
     std::memcpy(&v, data[i].data() + 2, 2);
-    return {u / 256.0f, v / 256.0f}; // orig: 0x7A7B00 scales by 1/256 (0x00A3FDC8)
+    return {static_cast<float>(u) / 256.0f,
+            static_cast<float>(v) / 256.0f}; // orig: 0x7A7B00 scales by 1/256 (0x00A3FDC8)
 }
 
 std::uint32_t wmoLiquidType(std::uint16_t rootFlags, const WmoGroup& group) {

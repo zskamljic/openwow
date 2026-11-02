@@ -153,7 +153,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
             auto rec = ints.find(id * kLightColorCount - (kLightColorCount - 1) + static_cast<std::uint32_t>(b));
             if (!rec) continue;
             const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
-            for (std::uint32_t k = 0; k < n; ++k) {
+            for (std::size_t k = 0; k < n; ++k) {
                 p.colors[b].times.push_back(rec->getUInt32(kBandTimesOffset + k * 4));
                 p.colors[b].colors.push_back(unpackColor(rec->getUInt32(kBandValuesOffset + k * 4)));
             }
@@ -162,7 +162,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
             auto rec = floats.find(id * kLightFloatCount - (kLightFloatCount - 1) + static_cast<std::uint32_t>(b));
             if (!rec) continue;
             const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
-            for (std::uint32_t k = 0; k < n; ++k) {
+            for (std::size_t k = 0; k < n; ++k) {
                 p.floats[b].times.push_back(rec->getUInt32(kBandTimesOffset + k * 4));
                 p.floats[b].values.push_back(rec->getFloat(kBandValuesOffset + k * 4));
             }

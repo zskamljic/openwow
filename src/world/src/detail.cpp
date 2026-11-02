@@ -179,7 +179,9 @@ void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effect
                 const auto& vc = *chunk.vertexColors;
                 for (std::size_t ch = 0; ch < 3; ++ch) {
                     const std::size_t src = 2 - ch; // BGRA -> RGB
-                    const float v = (wa * vc[ia][src] + wb * vc[ib][src] + wc * vc[ic][src]) * 2.0f;
+                    const float v = ((wa * static_cast<float>(vc[ia][src])) + (wb * static_cast<float>(vc[ib][src])) +
+                                     (wc * static_cast<float>(vc[ic][src]))) *
+                                    2.0f;
                     placement.color[ch] = static_cast<std::uint8_t>(std::nearbyint(std::min(v, 255.0f) - 0.5f));
                 }
             }

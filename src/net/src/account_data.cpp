@@ -27,7 +27,7 @@ std::vector<std::uint8_t> buildRequestAccountData(std::uint32_t type) {
 
 std::expected<AccountData, std::string> parseUpdateAccountData(std::span<const std::uint8_t> payload) {
     // A file over 64 KiB is not one the client writes (the macro file holds 54 macros of at most 255 characters).
-    constexpr std::size_t kMaxSize = 64 * 1024;
+    constexpr std::size_t kMaxSize = 64UZ * 1024;
     core::ByteReader r(payload);
     AccountData out;
     out.guid = r.getOr<std::uint64_t>(0);

@@ -66,7 +66,7 @@ struct DetailChunk {
     std::array<std::uint32_t, 4> layerEffects{}; // MCLY effectId per layer
     std::uint32_t layerCount = 0;
     std::optional<std::array<std::array<std::uint8_t, 4>, formats::kChunkVertices>> vertexColors; // BGRA
-    std::optional<std::bitset<64 * 64>> shadow; // bit y*64+x set = in shadow
+    std::optional<std::bitset<64UZ * 64>> shadow; // bit y*64+x set = in shadow
 
     static DetailChunk from(const formats::AdtChunk& chunk, int tileX, int tileY);
 };

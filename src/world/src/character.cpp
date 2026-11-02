@@ -52,24 +52,32 @@ std::optional<formats::Image> loadImage(const vfs::FileSystem& fs, const std::st
 void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
     if (src.empty()) return;
     for (std::uint32_t y = 0; y < r.height; ++y) {
-        const float sy = std::max(0.0f, (static_cast<float>(y) + 0.5f) * src.height / r.height - 0.5f);
+        const float sy = std::max(
+            0.0f,
+            ((static_cast<float>(y) + 0.5f) * static_cast<float>(src.height) / static_cast<float>(r.height)) - 0.5f);
         const auto y0 = std::min(static_cast<std::uint32_t>(sy), src.height - 1);
         const auto y1 = std::min(y0 + 1, src.height - 1);
         const float fy = sy - static_cast<float>(y0);
         for (std::uint32_t x = 0; x < r.width; ++x) {
-            const float sx = std::max(0.0f, (static_cast<float>(x) + 0.5f) * src.width / r.width - 0.5f);
+            const float sx = std::max(
+                0.0f,
+                ((static_cast<float>(x) + 0.5f) * static_cast<float>(src.width) / static_cast<float>(r.width)) - 0.5f);
             const auto x0 = std::min(static_cast<std::uint32_t>(sx), src.width - 1);
             const auto x1 = std::min(x0 + 1, src.width - 1);
             const float fx = sx - static_cast<float>(x0);
             float c[4];
             for (int k = 0; k < 4; ++k) {
-                const float top = src.pixel(x0, y0)[k] * (1 - fx) + src.pixel(x1, y0)[k] * fx;
-                const float bottom = src.pixel(x0, y1)[k] * (1 - fx) + src.pixel(x1, y1)[k] * fx;
+                const float top = (static_cast<float>(src.pixel(x0, y0)[k]) * (1 - fx)) +
+                                  (static_cast<float>(src.pixel(x1, y0)[k]) * fx);
+                const float bottom = (static_cast<float>(src.pixel(x0, y1)[k]) * (1 - fx)) +
+                                     (static_cast<float>(src.pixel(x1, y1)[k]) * fx);
                 c[k] = top * (1 - fy) + bottom * fy;
             }
             auto* d = dst.pixel(r.x + x, r.y + y);
             const float a = c[3] / 255.0f;
-            for (int k = 0; k < 3; ++k) d[k] = static_cast<std::uint8_t>(std::lround(c[k] * a + d[k] * (1 - a)));
+            for (int k = 0; k < 3; ++k)
+                d[k] = static_cast<std::uint8_t>(
+                    std::lround((static_cast<float>(c[k]) * a) + (static_cast<float>(d[k]) * (1 - a))));
             d[3] = static_cast<std::uint8_t>(std::lround(std::max<float>(d[3], c[3])));
         }
     }

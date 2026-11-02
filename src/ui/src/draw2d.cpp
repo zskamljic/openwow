@@ -22,7 +22,7 @@ namespace {
 // The per-frame vertex buffers: the glue screens' busiest (the options panels) are ~2100 quads, three
 // a glyph (T-0246), so 4096 is a ceiling with room (extra draws are dropped, not corrupt).
 constexpr std::uint32_t kGlyphPadding = 1;
-constexpr std::size_t kMaxVertices = 4096 * 6;
+constexpr std::size_t kMaxVertices = 4096UZ * 6;
 
 // FreeType handles, wrapped so no path leaks them (docs/STYLE.md: no naked resources).
 struct FtLibrary {

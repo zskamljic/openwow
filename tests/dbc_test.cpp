@@ -37,7 +37,7 @@ std::vector<std::uint8_t> createSyntheticDbc() {
     };
 
     std::vector<std::uint8_t> buf;
-    buf.resize(sizeof(hdr) + hdr.recordCount * hdr.recordSize + hdr.stringBlockSize);
+    buf.resize(sizeof(hdr) + (std::size_t{hdr.recordCount} * hdr.recordSize) + hdr.stringBlockSize);
 
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
 
@@ -682,7 +682,7 @@ TEST_CASE("dbc: the schema's declared layout wins for tables that have one") {
         .recordSize = 276,
         .stringBlockSize = 1,
     };
-    std::vector<std::uint8_t> buf(sizeof(hdr) + 2 * 276 + 1, 0);
+    std::vector<std::uint8_t> buf(sizeof(hdr) + (2UZ * 276) + 1, 0);
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
     const auto file = ow::db::DbcFile::load(std::move(buf));
     REQUIRE(file.has_value());

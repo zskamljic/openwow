@@ -127,7 +127,9 @@ void logFrameTimes(std::vector<float> ms) {
     std::ranges::sort(ms);
     double sum = 0.0;
     for (const float f : ms) sum += f;
-    const auto pct = [&](double p) { return ms[std::min(ms.size() - 1, static_cast<std::size_t>(p * ms.size()))]; };
+    const auto pct = [&](double p) {
+        return ms[std::min(ms.size() - 1, static_cast<std::size_t>(p * static_cast<double>(ms.size())))];
+    };
     ow::log::info("frame time over {} frames: avg {:.2f} ms, p50 {:.2f}, p99 {:.2f}, max {:.2f}", ms.size(),
                   sum / static_cast<double>(ms.size()), pct(0.5), pct(0.99), ms.back());
 }

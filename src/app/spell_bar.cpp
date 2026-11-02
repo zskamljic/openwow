@@ -509,7 +509,7 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         if (player && o) {
             const auto& me = player->position();
             const auto at = o->estimate(now).position;
-            player->faceToward(std::atan2(at.y - me.y, at.x - me.x));
+            player->faceToward(static_cast<float>(std::atan2(at.y - me.y, at.x - me.x)));
         }
     } else if (m_pressed) {
         const auto slot = session.spells().actionBar()[slotOf(*m_pressed)];
@@ -646,7 +646,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
     static constexpr std::array<std::string_view, kActionBarPages> kPages{"1", "2", "3", "4", "5", "6"};
     shadowed(draw, font, x0 + barW + 8.0f, y0 + kSlotSize * 0.3f, kPages[static_cast<std::size_t>(m_page - 1)], kText);
     for (std::size_t i = 0; i < kSlots; ++i) {
-        const ui::Rect r{x0 + i * (kSlotSize + kSlotGap), y0, kSlotSize, kSlotSize};
+        const ui::Rect r{x0 + (static_cast<float>(i) * (kSlotSize + kSlotGap)), y0, kSlotSize, kSlotSize};
         const auto slot = bar[slotOf(i)];
         const SpellInfo* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
@@ -723,7 +723,8 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
     float y = 90.0f;
     for (const auto& e : m_errors) {
         const auto age = now - e.at;
-        const float alpha = age < kErrorMs / 2 ? 1.0f : 1.0f - (age - kErrorMs / 2.0f) / (kErrorMs / 2.0f);
+        const float alpha =
+            age < kErrorMs / 2 ? 1.0f : 1.0f - ((static_cast<float>(age) - (kErrorMs / 2.0f)) / (kErrorMs / 2.0f));
         shadowed(draw, font, (width - font.width(e.text)) * 0.5f, y, e.text,
                  {kError.r, kError.g, kError.b, std::clamp(alpha, 0.0f, 1.0f)});
         y += font.lineHeight() + 2.0f;
@@ -757,7 +758,7 @@ void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
     static constexpr std::array<std::string_view, net::kPetActionSlots> kKeys{"1", "2", "3", "4", "5",
                                                                               "6", "7", "8", "9", "0"};
     for (std::size_t i = 0; i < net::kPetActionSlots; ++i) {
-        const ui::Rect r{x + i * (kPetSlotSize + kSlotGap), y, kPetSlotSize, kPetSlotSize};
+        const ui::Rect r{x + (static_cast<float>(i) * (kPetSlotSize + kSlotGap)), y, kPetSlotSize, kPetSlotSize};
         const auto action = pet.actions[i];
         const auto id = net::petActionId(action);
         const auto kind = net::petActionKind(action);

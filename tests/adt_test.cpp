@@ -107,9 +107,9 @@ std::vector<std::uint8_t> bigAlpha() {
 }
 
 // Fix alpha's shape: column 63 repeats column 62 in every row, and row 63 repeats row 62.
-bool fixedEdges(const std::array<std::uint8_t, 64 * 64>& a) {
+bool fixedEdges(const std::array<std::uint8_t, 64UZ * 64>& a) {
     for (std::size_t i = 0; i < 64; ++i)
-        if (a[i * 64 + 63] != a[i * 64 + 62] || a[63 * 64 + i] != a[62 * 64 + i]) return false;
+        if (a[i * 64 + 63] != a[i * 64 + 62] || a[(63UZ * 64) + i] != a[(62UZ * 64) + i]) return false;
     return true;
 }
 

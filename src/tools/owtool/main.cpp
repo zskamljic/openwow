@@ -433,9 +433,9 @@ void printQuoted(std::string_view text) {
 // One field as text: strings quoted, ints signed (-1 rather than 4294967295).
 void printField(const ow::db::RecordView& rec, std::uint32_t field, ow::db::ColumnType type) {
     switch (type) {
-    case ow::db::ColumnType::String: printQuoted(rec.getString(field * 4)); return;
-    case ow::db::ColumnType::Float: std::print("{}", rec.getFloat(field * 4)); return;
-    case ow::db::ColumnType::Int: std::print("{}", rec.getInt32(field * 4)); return;
+    case ow::db::ColumnType::String: printQuoted(rec.getString(std::size_t{field} * 4)); return;
+    case ow::db::ColumnType::Float: std::print("{}", rec.getFloat(std::size_t{field} * 4)); return;
+    case ow::db::ColumnType::Int: std::print("{}", rec.getInt32(std::size_t{field} * 4)); return;
     }
 }
 

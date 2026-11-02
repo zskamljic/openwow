@@ -41,7 +41,7 @@ std::vector<std::uint8_t> makeBlp(BlpEncoding encoding, BlpPixelFormat format, s
         case BlpEncoding::Bgra:
         case BlpEncoding::BgraDup: size = pixels * 4; break;
         case BlpEncoding::Dxt:
-            size = ((width + 3) / 4) * ((height + 3) / 4) * (format == BlpPixelFormat::Dxt1 ? 8 : 16);
+            size = std::size_t{(width + 3) / 4} * ((height + 3) / 4) * (format == BlpPixelFormat::Dxt1 ? 8 : 16);
             break;
         case BlpEncoding::Jpeg: size = 16; break;
         }
@@ -138,7 +138,8 @@ TEST_CASE("blp: rejects files that are too small or not BLP2") {
 }
 
 TEST_CASE("blp: mip levels halve and clamp at one pixel") {
-    const auto blp = parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 4, std::vector<std::uint8_t>(8 * 8, 0xAB));
+    const auto blp =
+        parseBlp(BlpEncoding::Dxt, BlpPixelFormat::Dxt1, 0, 8, 4, std::vector<std::uint8_t>(8UZ * 8, 0xAB));
     REQUIRE(blp);
     CHECK(blp->levelWidth(0) == 8);
     CHECK(blp->levelWidth(1) == 4);

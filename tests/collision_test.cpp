@@ -157,9 +157,12 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
         // M2 header 0xE8: one face normal per collision triangle.
         const std::span<const std::uint8_t> d(*bytes);
         const auto count = ow::core::readAt<std::uint32_t>(d, 0xE8), offset = ow::core::readAt<std::uint32_t>(d, 0xEC);
-        if (count * 3 != m2->collisionIndices.size() || offset + std::size_t{count} * 12 > d.size()) continue;
+        if (std::size_t{count} * 3 != m2->collisionIndices.size() || offset + std::size_t{count} * 12 > d.size())
+            continue;
         for (std::uint32_t f = 0; f < count; ++f) {
-            const auto p = [&](std::size_t k) { return vec(m2->collisionPositions[m2->collisionIndices[f * 3 + k]]); };
+            const auto p = [&](std::size_t k) {
+                return vec(m2->collisionPositions[m2->collisionIndices[(std::size_t{f} * 3) + k]]);
+            };
             const auto t = CollisionTriangle::make(p(0), p(1), p(2));
             if (!t) continue;
             const glm::vec3 n(ow::core::readAt<float>(d, offset + f * 12),

@@ -187,7 +187,7 @@ std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::s
     core::ByteReader r(payload);
     const auto size = r.getOr<std::uint32_t>(0);
     if (!r.ok()) return std::unexpected("bad compressed update size");
-    return inflateExact(payload.subspan(4), size, 16 * 1024 * 1024);
+    return inflateExact(payload.subspan(4), size, 16UZ * 1024 * 1024);
 }
 
 std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint32_t op,

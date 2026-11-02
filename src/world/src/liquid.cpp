@@ -249,8 +249,8 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                 for (int c = 0; c <= l->width; ++c) {
                     const auto i = static_cast<std::size_t>(r * columns + c);
                     // Cell (column, row) of the chunk: columns run towards -y, rows towards -x.
-                    const double wx = chunk.position[0] - (l->y + r) * formats::kUnitSize;
-                    const double wy = chunk.position[1] - (l->x + c) * formats::kUnitSize;
+                    const double wx = chunk.position[0] - (static_cast<float>(l->y + r) * formats::kUnitSize);
+                    const double wy = chunk.position[1] - (static_cast<float>(l->x + c) * formats::kUnitSize);
                     const float h = i < l->heights.size() ? l->heights[i] : l->minHeight;
                     Vertex v{};
                     v.pos[0] = static_cast<float>(wx - mesh->origin.x);
@@ -458,7 +458,8 @@ void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, c
             // orig: Liquid::CMaterialSettings frame pick @ 0x8A1D60
             const double phase = static_cast<double>(timeMs % anim.periodMs) / anim.periodMs;
             const auto frameIndex = std::min<std::size_t>(
-                static_cast<std::size_t>(std::max(0.0, std::nearbyint(anim.frames.size() * phase - 0.5))),
+                static_cast<std::size_t>(
+                    std::max(0.0, std::nearbyint((static_cast<double>(anim.frames.size()) * phase) - 0.5))),
                 anim.frames.size() - 1);
             // orig: the ramps read DayNight +0x10C..+0x118 (bands 14..17) and +0x140..+0x14C (LightParams
             // alphas); the WMO ramp uses the river's far colour and alphas (0x8A2AC0).

@@ -37,7 +37,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
                               m_options.groundDistance);
     m_world->setSpecular(m_options.specular);
-    m_world->setStreamDistance(m_options.radius * formats::kTileSize);
+    m_world->setStreamDistance(static_cast<float>(m_options.radius) * formats::kTileSize);
     auto loaded = m_world->loadAround(map, position.x, position.y);
     if (!loaded) return std::unexpected(std::format("map {}: {}", map, loaded.error()));
     if (*loaded == 0) log::warn("no terrain tiles around ({}, {})", position.x, position.y);

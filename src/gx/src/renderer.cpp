@@ -281,7 +281,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
             const bool bgr = m_swapchain->format() == vk::Format::eB8G8R8A8Srgb ||
                              m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
-            std::vector<std::uint8_t> row(extent.width * 3);
+            std::vector<std::uint8_t> row(std::size_t{extent.width} * 3);
             bool ok = true;
             for (std::uint32_t y = 0; y < extent.height && ok; ++y) {
                 for (std::uint32_t x = 0; x < extent.width; ++x) {
