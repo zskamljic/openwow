@@ -16,24 +16,6 @@ here.
 
 **`0x058` SMSG_ITEM_QUERY_SINGLE_RESPONSE**: done in T-0189, see docs/protocol/items.md.
 
-## Movement state from the server (T-0190)
-
-**Our own mover**: `0x00732450` NetClient_HandleForcedMove -> `0x007307A0` Unit_HandleForcedMove, the path
-SMSG_FORCE_MOVE_ROOT already takes (Session::onForcedRoot): pguid, u32 movement counter, and an ack the client
-sends back with its MovementInfo. Captured from the original (`owtool pkt dump captures/*.owpk`): SMSG_MOVE_SET_CAN_FLY
-is answered with CMSG_MOVE_SET_CAN_FLY_ACK.
-
-| Opcode | Ack (AzerothCore's handler; confirm in a capture) |
-|---|---|
-| `0x343` SMSG_MOVE_SET_CAN_FLY / `0x344` SMSG_MOVE_UNSET_CAN_FLY | `0x345` CMSG_MOVE_SET_CAN_FLY_ACK (both) |
-| `0x0DE` SMSG_MOVE_WATER_WALK / `0x0DF` SMSG_MOVE_LAND_WALK | `0x2D0` CMSG_MOVE_WATER_WALK_ACK (both) |
-| `0x0F4` SMSG_MOVE_SET_HOVER / `0x0F5` SMSG_MOVE_UNSET_HOVER | `0x0F6` CMSG_MOVE_HOVER_ACK (both) |
-
-**Everyone else** (`0x00741C30` -> `0x00740BA0`): SMSG_SPLINE_MOVE_ROOT/UNROOT (0x31A/0x304), _SET/UNSET_HOVER,
-_WATER_WALK/_LAND_WALK, _START/STOP_SWIM (0x30B/0x30C), _SET_RUN_MODE/_SET_WALK_MODE, _GRAVITY_ENABLE/DISABLE
-(0x4D4/0x4D3), ... carry **only the pguid**: the client sets or clears the matching MovementInfo flag on that unit.
-`0x3AC` SMSG_DISMOUNT (`0x00741A40`): pguid.
-
 ## Quest givers (T-0191)
 
 **Done in T-0191, see docs/protocol/quests.md** (`0x183` SMSG_QUESTGIVER_STATUS and `0x418`

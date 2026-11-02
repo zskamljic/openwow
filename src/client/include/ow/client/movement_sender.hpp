@@ -35,6 +35,9 @@ struct MoverState {
     // keys; key changes against them are sent as pending bits (movementInfo).
     bool motionForward = false, motionBackward = false, motionStrafeLeft = false, motionStrafeRight = false;
     bool fallingFar = false; // MovementFlag 0x2000 (world::MoveState::fallingFar)
+    // Flags the server imposed on our mover (Session::moverFlags): Root, CanFly, WaterWalking, Hover.
+    // Merged into every MovementInfo we send, whatever the app's own state says.
+    std::uint32_t serverFlags = 0;
 };
 
 class MovementSender {

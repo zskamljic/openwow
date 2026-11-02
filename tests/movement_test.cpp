@@ -205,6 +205,114 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     CHECK(s->speed.value() == doctest::Approx(14.0f));
 }
 
+TEST_CASE("move: the forced state packets name one flag change and their own ack") {
+    // SMSG_MOVE_SET_CAN_FLY from captures/2026-10-11-185601.owpk (1112.063 s): packed guid,
+    // u32 counter, nothing else - the state is the opcode itself.
+    const std::vector<std::uint8_t> canFly = {0x03, 0xea, 0x03, 0x1c, 0x00, 0x00, 0x00};
+    auto forced = parseForcedMove(opcode::SMSG_MOVE_SET_CAN_FLY, canFly);
+    REQUIRE(forced.has_value());
+    CHECK(forced->guid == 0x3EA);
+    CHECK(forced->counter == 0x1C);
+    CHECK_FALSE(forced->speed.has_value());
+
+    const auto set = forcedFlagChange(opcode::SMSG_MOVE_SET_CAN_FLY);
+    REQUIRE(set.has_value());
+    CHECK(set->set == movement_flag::CanFly);
+    CHECK(set->clear == 0);
+    CHECK(set->ackOpcode == opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
+    // Unsetting can-fly also drops Flying, which the original's setter (0x0098C240) clears.
+    const auto unset = forcedFlagChange(opcode::SMSG_MOVE_UNSET_CAN_FLY);
+    REQUIRE(unset.has_value());
+    CHECK(unset->set == 0);
+    CHECK(unset->clear == (movement_flag::CanFly | movement_flag::Flying));
+    CHECK(unset->ackOpcode == opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
+
+    const auto walk = forcedFlagChange(opcode::SMSG_MOVE_WATER_WALK);
+    REQUIRE(walk.has_value());
+    CHECK(walk->set == movement_flag::WaterWalking);
+    CHECK(walk->ackOpcode == opcode::CMSG_MOVE_WATER_WALK_ACK);
+    const auto land = forcedFlagChange(opcode::SMSG_MOVE_LAND_WALK);
+    REQUIRE(land.has_value());
+    CHECK(land->clear == movement_flag::WaterWalking);
+    CHECK(land->ackOpcode == opcode::CMSG_MOVE_WATER_WALK_ACK);
+
+    // Setting hover drops a spline elevation the unit carried (orig 0x00987460).
+    const auto hover = forcedFlagChange(opcode::SMSG_MOVE_SET_HOVER);
+    REQUIRE(hover.has_value());
+    CHECK(hover->set == movement_flag::Hover);
+    CHECK(hover->clear == movement_flag::SplineElevation);
+    CHECK(hover->ackOpcode == opcode::CMSG_MOVE_HOVER_ACK);
+    const auto noHover = forcedFlagChange(opcode::SMSG_MOVE_UNSET_HOVER);
+    REQUIRE(noHover.has_value());
+    CHECK(noHover->clear == movement_flag::Hover);
+
+    // Anything else is not one of ours.
+    CHECK_FALSE(forcedFlagChange(opcode::MSG_MOVE_START_FORWARD).has_value());
+    // Every opcode Session registers is answered by the table.
+    for (const auto op : kForcedFlagOpcodes) CHECK(forcedFlagChange(op).has_value());
+}
+
+TEST_CASE("move: buildMoveFlagAck reproduces the captured can-fly ack byte for byte") {
+    // The client's answer to SMSG_MOVE_SET_CAN_FLY (captures/2026-10-11-185601.owpk, 1113.058 s):
+    // packed guid, counter, the full MovementInfo, then a float - 1.0 when the state was applied,
+    // 0.0 when it was cleared (the 45 clear acks in that capture all end 00 00 00 00).
+    const std::vector<std::uint8_t> captured = {
+        0x03, 0xea, 0x03, 0x1c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x5c,
+        0x42, 0xa0, 0x02, 0xf6, 0x72, 0x15, 0xc6, 0x73, 0x78, 0x17, 0xc4, 0x7b, 0xc3, 0x69,
+        0x42, 0xd0, 0x0f, 0x49, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f,
+    };
+    core::ByteReader r(captured);
+    CHECK(readPackedGuid(r) == 0x3EA);
+    CHECK(r.get<std::uint32_t>() == 0x1C);
+    const auto info = readMovementInfo(r);
+    CHECK(info.flags == movement_flag::CanFly);
+    CHECK(buildMoveFlagAck(0x3EA, 0x1C, info, true) == captured);
+
+    // Clearing writes the same layout with 0.0f at the end.
+    const auto cleared = buildMoveFlagAck(0x3EA, 0x1C, info, false);
+    REQUIRE(cleared.size() == captured.size());
+    CHECK(cleared.back() == 0x00);
+    CHECK(cleared[captured.size() - 2] == 0x00);
+}
+
+TEST_CASE("move: SMSG_SPLINE_MOVE_* is the unit's guid and the opcode's flag change") {
+    // captures/2026-10-11-185601.owpk (358.321 s): SMSG_SPLINE_MOVE_ROOT for a creature.
+    const std::vector<std::uint8_t> root = {0xdb, 0xad, 0x07, 0x0d, 0x02, 0x30, 0xf1};
+    auto state = parseSplineMove(opcode::SMSG_SPLINE_MOVE_ROOT, root);
+    REQUIRE(state.has_value());
+    CHECK(state->guid == 0xF130'0002'0D00'07ADull);
+    CHECK(state->change.set == movement_flag::Root);
+    CHECK(state->change.clear == 0);
+
+    const auto unroot = parseSplineMove(opcode::SMSG_SPLINE_MOVE_UNROOT, root);
+    REQUIRE(unroot.has_value());
+    CHECK(unroot->change.clear == movement_flag::Root);
+
+    const auto flying = splineFlagChange(opcode::SMSG_SPLINE_MOVE_SET_FLYING);
+    REQUIRE(flying.has_value());
+    CHECK(flying->set == movement_flag::Flying);
+    CHECK(flying->clear == (movement_flag::Root | movement_flag::Swimming | movement_flag::Falling |
+                            movement_flag::FallingFar | movement_flag::SplineElevation));
+    const auto swim = splineFlagChange(opcode::SMSG_SPLINE_MOVE_START_SWIM);
+    REQUIRE(swim.has_value());
+    CHECK(swim->set == movement_flag::Swimming);
+    CHECK((swim->clear & movement_flag::Flying) != 0);
+
+    // A non-spline opcode, and a payload with a byte too many, are both refused.
+    CHECK_FALSE(parseSplineMove(opcode::MSG_MOVE_START_FORWARD, root).has_value());
+    auto trailing = root;
+    trailing.push_back(0);
+    CHECK_FALSE(parseSplineMove(opcode::SMSG_SPLINE_MOVE_ROOT, trailing).has_value());
+    for (const auto op : kSplineMoveStateOpcodes) CHECK(splineFlagChange(op).has_value());
+}
+
+TEST_CASE("move: SMSG_DISMOUNT carries only the unit's guid") {
+    CHECK(parseDismount(std::vector<std::uint8_t>{0x03, 0x6c, 0x01}) == std::uint64_t{0x16C});
+    CHECK(parseDismount(std::vector<std::uint8_t>{0x01, 0xe7}) == std::uint64_t{0xE7});
+    CHECK_FALSE(parseDismount(std::vector<std::uint8_t>{}).has_value());
+    CHECK_FALSE(parseDismount(std::vector<std::uint8_t>{0x01, 0xe7, 0x00}).has_value());
+}
+
 TEST_CASE("move: the builders round trip through the parsers") {
     MovementInfo m = simpleMove(7.25f, 8.5f, 9.75f, 0xDEADBEEF);
     // Set the flags that make the parser read each optional back. The builder keys off these,

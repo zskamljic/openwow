@@ -311,3 +311,136 @@ TEST_CASE("session: MSG_MOVE_TELEPORT_ACK moves us (and echoes the ack); SMSG_NE
     CHECK(tp.newMap); // the world is not loaded yet: finishWorldPort() follows
     CHECK(s.objects().find(kWolf) == nullptr);
 }
+
+TEST_CASE("session: the server's movement states ride on our mover and are acked") {
+    SessionFixture f;
+    auto& s = f.session();
+    CHECK_FALSE(s.moverCanFly());
+
+    // SMSG_MOVE_SET_CAN_FLY: packed guid, u32 counter, nothing else (captures/2026-10-11-185601.owpk).
+    // We apply it, then ack with our MovementInfo carrying the flag and a trailing 1.0f.
+    ow::core::ByteWriter fly;
+    ow::net::writePackedGuid(fly, SessionFixture::kSelf);
+    fly.put(std::uint32_t{0x1C});
+    f.deliver(opcode::SMSG_MOVE_SET_CAN_FLY, std::move(fly).data());
+    CHECK(s.moverCanFly());
+    CHECK(s.moverFlags() == ow::net::movement_flag::CanFly);
+    auto acks = f.sent(opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
+    REQUIRE(acks.size() == 1);
+    {
+        ow::core::ByteReader a(acks[0]);
+        CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+        CHECK(a.get<std::uint32_t>() == 0x1C);
+        CHECK(ow::net::readMovementInfo(a).flags == ow::net::movement_flag::CanFly);
+        CHECK(a.get<float>() == 1.0f); // the state was applied
+        CHECK(a.remaining() == 0);
+    }
+
+    // Unsetting it clears the flag and answers 0.0f in the same ack opcode.
+    f.transport().clearSent();
+    ow::core::ByteWriter land;
+    ow::net::writePackedGuid(land, SessionFixture::kSelf);
+    land.put(std::uint32_t{0x1D});
+    f.deliver(opcode::SMSG_MOVE_UNSET_CAN_FLY, std::move(land).data());
+    CHECK_FALSE(s.moverCanFly());
+    acks = f.sent(opcode::CMSG_MOVE_SET_CAN_FLY_ACK);
+    REQUIRE(acks.size() == 1);
+    {
+        ow::core::ByteReader a(acks[0]);
+        CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+        CHECK(a.get<std::uint32_t>() == 0x1D);
+        CHECK(ow::net::readMovementInfo(a).flags == 0);
+        CHECK(a.get<float>() == 0.0f);
+        CHECK(a.remaining() == 0);
+    }
+
+    // Water walk and hover keep their own flags and their own ack opcodes.
+    for (const auto& [op, ackOp, mask] : std::array{
+             std::tuple{opcode::SMSG_MOVE_WATER_WALK, opcode::CMSG_MOVE_WATER_WALK_ACK,
+                        ow::net::movement_flag::WaterWalking},
+             std::tuple{opcode::SMSG_MOVE_SET_HOVER, opcode::CMSG_MOVE_HOVER_ACK,
+                        ow::net::movement_flag::Hover},
+         }) {
+        f.transport().clearSent();
+        ow::core::ByteWriter w;
+        ow::net::writePackedGuid(w, SessionFixture::kSelf);
+        w.put(std::uint32_t{3});
+        f.deliver(op, std::move(w).data());
+        CHECK((s.moverFlags() & mask) != 0);
+        const auto ack = f.sent(ackOp);
+        REQUIRE(ack.size() == 1);
+        ow::core::ByteReader r(ack[0]);
+        CHECK(ow::net::readPackedGuid(r) == SessionFixture::kSelf);
+        CHECK(r.get<std::uint32_t>() == 3);
+        CHECK((ow::net::readMovementInfo(r).flags & mask) != 0);
+        CHECK(r.get<float>() == 1.0f);
+        CHECK(r.remaining() == 0);
+    }
+
+    // Our own movement carries what the server imposed: the next MSG_MOVE_* has both flags. The first
+    // updateMover only primes the sender (it has no previous state to compare against).
+    ow::client::MoverState moving;
+    moving.forward = true;
+    s.updateMover({});
+    f.transport().clearSent();
+    s.updateMover(moving);
+    const auto moves = f.sent(opcode::MSG_MOVE_START_FORWARD);
+    REQUIRE(moves.size() == 1);
+    ow::core::ByteReader m(moves[0]);
+    CHECK(ow::net::readPackedGuid(m) == SessionFixture::kSelf);
+    const auto flags = ow::net::readMovementInfo(m).flags;
+    CHECK((flags & ow::net::movement_flag::WaterWalking) != 0);
+    CHECK((flags & ow::net::movement_flag::Hover) != 0);
+    CHECK((flags & ow::net::movement_flag::Forward) != 0);
+
+    // A create block after a map change replaces the whole set, not just the root.
+    f.create(SessionFixture::kSelf, ow::net::ObjectTypeId::Player, {{uf::UNIT_FIELD_HEALTH, 100}},
+             ow::net::update_flag::Self, ow::net::movement_flag::CanFly);
+    CHECK(s.moverCanFly());
+    CHECK_FALSE(s.moverWaterWalk());
+    CHECK_FALSE(s.moverHover());
+}
+
+TEST_CASE("session: another unit's spline move states land on that object") {
+    SessionFixture f;
+    auto& s = f.session();
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    const auto& wolf = *s.objects().find(kWolf);
+
+    ow::core::ByteWriter root;
+    ow::net::writePackedGuid(root, kWolf);
+    f.deliver(opcode::SMSG_SPLINE_MOVE_ROOT, std::move(root).data());
+    REQUIRE(wolf.movement().has_value());
+    CHECK((wolf.movement()->flags & ow::net::movement_flag::Root) != 0);
+
+    ow::core::ByteWriter unroot;
+    ow::net::writePackedGuid(unroot, kWolf);
+    f.deliver(opcode::SMSG_SPLINE_MOVE_UNROOT, std::move(unroot).data());
+    CHECK((wolf.movement()->flags & ow::net::movement_flag::Root) == 0);
+
+    // Our own guid: the same state is mirrored into the mover, which is what sends our movement.
+    CHECK_FALSE(s.moverRooted());
+    ow::core::ByteWriter self;
+    ow::net::writePackedGuid(self, SessionFixture::kSelf);
+    f.deliver(opcode::SMSG_SPLINE_MOVE_ROOT, std::move(self).data());
+    CHECK(s.moverRooted());
+    CHECK(s.moverFlags() == ow::net::movement_flag::Root);
+}
+
+TEST_CASE("session: SMSG_DISMOUNT drops the unit's transport and touches nothing else") {
+    SessionFixture f;
+    auto& s = f.session();
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    const auto& wolf = *s.objects().find(kWolf);
+
+    // The wolf is not on a transport: nothing changes, and an unknown guid is ignored.
+    ow::core::ByteWriter mount;
+    ow::net::writePackedGuid(mount, kWolf);
+    f.transport().clearSent();
+    f.deliver(opcode::SMSG_DISMOUNT, std::move(mount).data());
+    CHECK(wolf.movement().has_value());
+    ow::core::ByteWriter ghost;
+    ow::net::writePackedGuid(ghost, 0xDEAD);
+    f.deliver(opcode::SMSG_DISMOUNT, std::move(ghost).data());
+    CHECK(f.transport().sent().empty()); // the client answers nothing
+}

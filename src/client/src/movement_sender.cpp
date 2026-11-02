@@ -55,6 +55,9 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     // motion itself (AC's Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
     if (s.rising) m.flags |= Ascending;
     if (s.sinking) m.flags |= Descending;
+    m.flags |= s.serverFlags; // what the server imposed: Root, CanFly, WaterWalking, Hover
+    // orig CMovement_SetRoot 0x0098C4F0: a rooted mover carries no direction or turn keys.
+    if (m.flags & Root) m.flags &= ~(MoveMask | TurnMask);
     m.time = time;
     m.position = s.position;
     m.orientation = s.orientation;

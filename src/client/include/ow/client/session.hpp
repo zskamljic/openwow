@@ -190,7 +190,13 @@ public:
     void finishServerSpline(const MoverState& state);
     // Imposed by the server on our mover (SMSG_FORCE_*_SPEED_CHANGE, root/unroot).
     const net::MoveSpeeds& moverSpeeds() const { return m_moverSpeeds; }
-    bool moverRooted() const { return m_rooted; }
+    bool moverRooted() const { return (m_moverFlags & net::movement_flag::Root) != 0; }
+    // The rest of the state the server imposed on our mover: CanFly, WaterWalking and Hover (plus
+    // Root, see moverRooted). A mover that may fly still has to be moved in the air by the app.
+    std::uint32_t moverFlags() const { return m_moverFlags; }
+    bool moverCanFly() const { return (m_moverFlags & net::movement_flag::CanFly) != 0; }
+    bool moverWaterWalk() const { return (m_moverFlags & net::movement_flag::WaterWalking) != 0; }
+    bool moverHover() const { return (m_moverFlags & net::movement_flag::Hover) != 0; }
 
     // Names, as the client's DBCache keeps them: the first call for a guid (players) or an entry
     // (creatures) asks the server (CMSG_NAME_QUERY / CMSG_CREATURE_QUERY), later calls return the
@@ -437,6 +443,9 @@ private:
     void onNewWorld(const net::WorldPacket& p, std::uint32_t now);
     void onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now);
     void onForcedRoot(const net::WorldPacket& p, std::uint32_t now);
+    void onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now);
+    void onSplineMoveState(const net::WorldPacket& p, std::uint32_t now);
+    void onDismount(const net::WorldPacket& p, std::uint32_t now);
     void onUnitSpeed(const net::WorldPacket& p, std::uint32_t now);
     void onNameQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     void onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t now);
@@ -496,6 +505,9 @@ private:
     // Compares our own health and PLAYER_FLAGS with what we last saw and queues a LifeEvent for
     // each change; also notes our corpse when the server creates it. Called from update().
     void checkLifeState(std::uint32_t now);
+    // The MovementInfo our mover sends now: the app's state with m_moverFlags merged in. Every ack
+    // for a server-imposed state change answers with this.
+    [[nodiscard]] net::MovementInfo moverInfo(std::uint32_t time);
 
     std::chrono::milliseconds m_timeout;
     std::unique_ptr<Transport> m_world;
@@ -510,7 +522,11 @@ private:
     MoverState m_moverState;
     std::vector<MovementSender::Packet> m_movePackets; // reused every frame
     net::MoveSpeeds m_moverSpeeds = net::kDefaultMoveSpeeds;
-    bool m_rooted = false;
+    // The MovementInfo flags the server imposed on our mover (Root, CanFly, WaterWalking, Hover):
+    // SMSG_FORCE_MOVE_[UN]ROOT, SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK and
+    // SMSG_MOVE_SET/UNSET_HOVER set and clear them, and our own create block replaces the whole set
+    // after a map change (docs/protocol/movement.md). Merged into every packet our mover sends.
+    std::uint32_t m_moverFlags = 0;
     std::optional<Teleport> m_teleport;
     std::optional<std::uint32_t> m_selfSpline; // the id of the server spline moving us
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;

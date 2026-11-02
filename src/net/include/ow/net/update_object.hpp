@@ -64,6 +64,8 @@ inline constexpr std::uint32_t PitchUp = 0x00000040;
 inline constexpr std::uint32_t PitchDown = 0x00000080;
 inline constexpr std::uint32_t Walking = 0x00000100;
 inline constexpr std::uint32_t OnTransport = 0x00000200;
+// Gravity is off (SMSG_MOVE_GRAVITY_DISABLE, SMSG_SPLINE_MOVE_GRAVITY_DISABLE; orig 0x0098B310).
+inline constexpr std::uint32_t DisableGravity = 0x00000400;
 inline constexpr std::uint32_t Root = 0x00000800;
 inline constexpr std::uint32_t Falling = 0x00001000;
 inline constexpr std::uint32_t FallingFar = 0x00002000;
@@ -79,10 +81,18 @@ inline constexpr std::uint32_t TurnMask = TurnLeft | TurnRight;
 inline constexpr std::uint32_t Swimming = 0x00200000;
 inline constexpr std::uint32_t Ascending = 0x00400000;  // Space while swimming
 inline constexpr std::uint32_t Descending = 0x00800000; // the crouch key while swimming
+// Allowed to fly (SMSG_MOVE_SET_CAN_FLY); Flying is the state the mover is in.
+inline constexpr std::uint32_t CanFly = 0x01000000;
 inline constexpr std::uint32_t Flying = 0x02000000;
 inline constexpr std::uint32_t SplineElevation = 0x04000000;
 inline constexpr std::uint32_t SplineEnabled = 0x08000000;
-inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;  // flags2
+// Walking on water (SMSG_MOVE_WATER_WALK / SMSG_SPLINE_MOVE_WATER_WALK).
+inline constexpr std::uint32_t WaterWalking = 0x10000000;
+// Feather fall (SMSG_SPLINE_MOVE_FEATHER_FALL; orig 0x00987440).
+inline constexpr std::uint32_t FallingSlow = 0x20000000;
+// Hovering (SMSG_MOVE_SET_HOVER / SMSG_SPLINE_MOVE_SET_HOVER).
+inline constexpr std::uint32_t Hover = 0x40000000;
+inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020; // flags2
 inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
 } // namespace movement_flag
 // NOLINTEND(readability-identifier-naming)

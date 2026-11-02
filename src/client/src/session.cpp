@@ -307,6 +307,10 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
         t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
         t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
+        // The rest of the movement states the server imposes on us, and the ones it sets on any unit.
+        for (const auto op : net::kForcedFlagOpcodes) t.emplace(op, &Session::onForcedFlagChange);
+        for (const auto op : net::kSplineMoveStateOpcodes) t.emplace(op, &Session::onSplineMoveState);
+        t.emplace(SMSG_DISMOUNT, &Session::onDismount);
         for (const auto op : {MSG_MOVE_SET_WALK_SPEED, MSG_MOVE_SET_RUN_SPEED, MSG_MOVE_SET_RUN_BACK_SPEED,
                               MSG_MOVE_SET_SWIM_SPEED, MSG_MOVE_SET_SWIM_BACK_SPEED, MSG_MOVE_SET_TURN_RATE,
                               SMSG_SPLINE_SET_WALK_SPEED, SMSG_SPLINE_SET_RUN_SPEED, SMSG_SPLINE_SET_RUN_BACK_SPEED,
@@ -423,13 +427,16 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
         // position is only used there when it names another map (orig: 0x00403DE0). A pending map
         // change wins: the server creates us again once the new map is loaded.
         const auto& m = *b.movement->movement;
-        // The root comes with it: the client keeps "rooted" as the Root flag of its mover's MovementInfo,
-        // which SMSG_FORCE_MOVE_[UN]ROOT set and clear, and builds the mover afresh from this block after a
-        // map change (SMSG_NEW_WORLD destroys every object, ours too). Keeping the old state instead froze a
-        // player that had been rooted (killed) before a teleport and never got an unroot (T-0074).
-        if (const bool rooted = (m.flags & net::movement_flag::Root) != 0; rooted != m_rooted) {
-            log::debug("session: our create block says we are {}", rooted ? "rooted" : "not rooted");
-            m_rooted = rooted;
+        // The movement state comes with it: the client keeps Root, CanFly, WaterWalking and Hover as the
+        // flags of its mover's MovementInfo, which SMSG_FORCE_MOVE_* / SMSG_MOVE_* set and clear, and
+        // builds the mover afresh from this block after a map change (SMSG_NEW_WORLD destroys every
+        // object, ours too). Keeping the old state instead froze a player that had been rooted (killed)
+        // before a teleport and never got an unroot (T-0074).
+        constexpr auto kServerOwned = net::movement_flag::Root | net::movement_flag::CanFly |
+                                      net::movement_flag::WaterWalking | net::movement_flag::Hover;
+        if (const auto flags = m.flags & kServerOwned; flags != m_moverFlags) {
+            log::debug("session: our create block says our movement flags are {:#x}", flags);
+            m_moverFlags = flags;
         }
         if (m.position.x == 0 && m.position.y == 0 && m.position.z == 0)
             log::warn("session: the server put us at the map origin (re-login during a logout countdown? "
@@ -857,22 +864,47 @@ void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t t) {
     // A forced speed change for us: apply it, then acknowledge.
     if (const auto field = speedChange(p.opcode)) m_moverSpeeds.*(*field) = *forced->speed;
     send(speedAckOpcode(p.opcode),
-         net::buildSpeedChangeAck(forced->guid, forced->counter, MovementSender::movementInfo(m_moverState, t),
-                                  *forced->speed));
+         net::buildSpeedChangeAck(forced->guid, forced->counter, moverInfo(t), *forced->speed));
 }
 
 void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!forced) return parseError(p, "root", forced.error());
-    m_rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
-    log::debug("session: server {} our mover", m_rooted ? "rooted" : "unrooted");
-    auto info = MovementSender::movementInfo(m_moverState, t);
-    if (m_rooted) info.flags = (info.flags & ~(net::movement_flag::MoveMask)) | net::movement_flag::Root;
+    const bool rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
+    m_moverFlags = rooted ? (m_moverFlags | net::movement_flag::Root) : (m_moverFlags & ~net::movement_flag::Root);
+    log::debug("session: server {} our mover", rooted ? "rooted" : "unrooted");
     core::ByteWriter w;
     net::writePackedGuid(w, forced->guid);
     w.put(forced->counter);
-    net::writeMovementInfo(w, info);
-    send(m_rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
+    net::writeMovementInfo(w, moverInfo(t));
+    send(rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
+}
+
+void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t t) {
+    // SMSG_MOVE_SET/UNSET_CAN_FLY, WATER_WALK/LAND_WALK, SET/UNSET_HOVER: packed guid, u32 counter,
+    // then the ack carries our MovementInfo and a float that says whether the state was applied.
+    const auto change = net::forcedFlagChange(p.opcode);
+    auto forced = net::parseForcedMove(p.opcode, p.payload);
+    if (!change) return parseError(p, "flag change", "not a movement state packet");
+    if (!forced) return parseError(p, "flag change", forced.error());
+    m_moverFlags = (m_moverFlags & ~change->clear) | change->set;
+    log::debug("session: server set movement flags {:#x}, cleared {:#x} on our mover", change->set, change->clear);
+    send(change->ackOpcode, net::buildMoveFlagAck(forced->guid, forced->counter, moverInfo(t), change->set != 0));
+}
+
+void Session::onSplineMoveState(const net::WorldPacket& p, std::uint32_t) {
+    // SMSG_SPLINE_MOVE_*: only the unit's guid; the flags change on that object. Our own mover keeps
+    // its state in m_moverFlags (the object store is not what sends our movement), so it is mirrored.
+    auto state = net::parseSplineMove(p.opcode, p.payload);
+    if (!state) return parseError(p, "spline move state", state.error());
+    if (auto* o = m_objects.find(state->guid)) o->applyMovementFlags(state->change);
+    if (state->guid == playerGuid()) m_moverFlags = (m_moverFlags & ~state->change.clear) | state->change.set;
+}
+
+void Session::onDismount(const net::WorldPacket& p, std::uint32_t) {
+    auto guid = net::parseDismount(p.payload);
+    if (!guid) return parseError(p, "dismount", guid.error());
+    if (auto* o = m_objects.find(*guid)) o->clearTransport();
 }
 
 void Session::onUnitSpeed(const net::WorldPacket& p, std::uint32_t) {
@@ -1672,9 +1704,11 @@ void Session::updateMover(const MoverState& state) {
         requestStandState(0);
     }
     m_moverState = state;
+    // What the server imposed on our mover rides along in every MovementInfo we send (moverInfo).
+    m_moverState.serverFlags = m_moverFlags;
     if (m_selfSpline) return; // the server moves us: nothing to say until its end (finishServerSpline)
     m_movePackets.clear();
-    m_mover.update(state, now(), m_movePackets);
+    m_mover.update(m_moverState, now(), m_movePackets);
     for (const auto& packet : m_movePackets) {
         send(packet.opcode, net::buildMovePacket(playerGuid(), packet.movement));
         ++m_stats.moveSent;
@@ -1683,17 +1717,24 @@ void Session::updateMover(const MoverState& state) {
 
 void Session::resetMover(const MoverState& state) {
     m_moverState = state;
-    m_mover.reset(state, now());
+    m_moverState.serverFlags = m_moverFlags;
+    m_mover.reset(m_moverState, now());
 }
 
 void Session::finishServerSpline(const MoverState& state) {
     if (!m_selfSpline) return;
-    const auto info = MovementSender::movementInfo(state, now());
+    m_moverState = state;
+    const auto info = moverInfo(now());
     send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, *m_selfSpline));
     send(opcode::MSG_MOVE_STOP, net::buildMovePacket(playerGuid(), info));
     m_stats.moveSent += 2;
     m_selfSpline.reset();
     resetMover(state);
+}
+
+net::MovementInfo Session::moverInfo(std::uint32_t time) {
+    m_moverState.serverFlags = m_moverFlags;
+    return MovementSender::movementInfo(m_moverState, time);
 }
 
 } // namespace ow::client

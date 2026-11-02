@@ -65,6 +65,13 @@ public:
     void applyMovement(const net::MovementInfo& movement, std::uint32_t now);
     // A server spline (SMSG_MONSTER_MOVE): followed from `now` for its duration.
     void applyMonsterMove(const net::MonsterMove& move, std::uint32_t now);
+    // A movement state the server imposed (SMSG_SPLINE_MOVE_*, the unit's share of the SMSG_MOVE_*
+    // state changes): set and clear the MovementInfo flags, as the client mutates its CMovement.
+    void applyMovementFlags(const net::FlagChange& change);
+    // SMSG_DISMOUNT: the unit left the vehicle/seat it was attached to. Vehicles are not modelled
+    // yet, so this drops the transport it stood on; a plain mount is UNIT_FIELD_MOUNTDISPLAYID and
+    // the client's handler does nothing for it.
+    void clearTransport();
 
     struct Estimate {
         net::Vec3 position;

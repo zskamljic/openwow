@@ -142,6 +142,74 @@ std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::sp
     return f;
 }
 
+std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t op) {
+    using namespace movement_flag;
+    switch (op) {
+    case opcode::SMSG_MOVE_SET_CAN_FLY:
+        return ForcedFlagChange{.set = CanFly, .clear = 0, .ackOpcode = opcode::CMSG_MOVE_SET_CAN_FLY_ACK};
+    case opcode::SMSG_MOVE_UNSET_CAN_FLY:
+        // orig 0x0098C240 also drops Flying, Ascending, Descending and the pitch keys; our mover never
+        // flies (no flight movement yet), so only the two flags it can hold are cleared here.
+        return ForcedFlagChange{
+            .set = 0, .clear = CanFly | Flying, .ackOpcode = opcode::CMSG_MOVE_SET_CAN_FLY_ACK};
+    case opcode::SMSG_MOVE_WATER_WALK:
+        return ForcedFlagChange{.set = WaterWalking, .clear = 0, .ackOpcode = opcode::CMSG_MOVE_WATER_WALK_ACK};
+    case opcode::SMSG_MOVE_LAND_WALK:
+        return ForcedFlagChange{.set = 0, .clear = WaterWalking, .ackOpcode = opcode::CMSG_MOVE_WATER_WALK_ACK};
+    case opcode::SMSG_MOVE_SET_HOVER:
+        // orig 0x00987460: setting hover also drops SplineElevation (0x04000000).
+        return ForcedFlagChange{.set = Hover, .clear = SplineElevation, .ackOpcode = opcode::CMSG_MOVE_HOVER_ACK};
+    case opcode::SMSG_MOVE_UNSET_HOVER:
+        return ForcedFlagChange{.set = 0, .clear = Hover, .ackOpcode = opcode::CMSG_MOVE_HOVER_ACK};
+    default:
+        return std::nullopt;
+    }
+}
+
+std::optional<FlagChange> splineFlagChange(std::uint32_t op) {
+    using namespace movement_flag;
+    switch (op) {
+    case opcode::SMSG_SPLINE_MOVE_ROOT: return FlagChange{.set = Root};
+    // orig 0x0098C550 also clears 0x00100000, which is not a MovementInfo flag.
+    case opcode::SMSG_SPLINE_MOVE_UNROOT: return FlagChange{.clear = Root};
+    case opcode::SMSG_SPLINE_MOVE_FEATHER_FALL: return FlagChange{.set = FallingSlow};
+    case opcode::SMSG_SPLINE_MOVE_NORMAL_FALL: return FlagChange{.clear = FallingSlow};
+    case opcode::SMSG_SPLINE_MOVE_SET_HOVER: return FlagChange{.set = Hover, .clear = SplineElevation};
+    case opcode::SMSG_SPLINE_MOVE_UNSET_HOVER: return FlagChange{.clear = Hover};
+    case opcode::SMSG_SPLINE_MOVE_WATER_WALK: return FlagChange{.set = WaterWalking};
+    case opcode::SMSG_SPLINE_MOVE_LAND_WALK: return FlagChange{.clear = WaterWalking};
+    case opcode::SMSG_SPLINE_MOVE_START_SWIM: return FlagChange{.set = Swimming, .clear = Flying | SplineElevation};
+    case opcode::SMSG_SPLINE_MOVE_STOP_SWIM:
+        return FlagChange{.clear = Swimming | Ascending | Descending | PitchUp | PitchDown};
+    case opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE: return FlagChange{.clear = Walking};
+    case opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE: return FlagChange{.set = Walking};
+    // orig 0x00989890: only takes effect on a unit that may fly (CanFly and not 0x00100000).
+    case opcode::SMSG_SPLINE_MOVE_SET_FLYING:
+        return FlagChange{.set = Flying, .clear = Root | Swimming | Falling | FallingFar | SplineElevation};
+    case opcode::SMSG_SPLINE_MOVE_UNSET_FLYING:
+        return FlagChange{.clear = Flying | Ascending | Descending | PitchUp | PitchDown};
+    case opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE: return FlagChange{.set = DisableGravity};
+    case opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE: return FlagChange{.clear = DisableGravity};
+    default: return std::nullopt;
+    }
+}
+
+std::expected<SplineMoveState, std::string> parseSplineMove(std::uint32_t op, std::span<const std::uint8_t> payload) {
+    const auto change = splineFlagChange(op);
+    if (!change) return std::unexpected("not a spline move state packet");
+    core::ByteReader r(payload);
+    SplineMoveState out;
+    out.guid = readPackedGuid(r);
+    out.change = *change;
+    return finishPacket(r, out, "spline move state");
+}
+
+std::expected<std::uint64_t, std::string> parseDismount(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto guid = readPackedGuid(r);
+    return finishPacket(r, guid, "dismount");
+}
+
 std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     DestroyObject d;
@@ -230,6 +298,16 @@ std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t 
     w.put(counter);
     writeMovementInfo(w, movement);
     w.put(speed);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildMoveFlagAck(std::uint64_t guid, std::uint32_t counter, const MovementInfo& movement,
+                                           bool applied) {
+    core::ByteWriter w;
+    writePackedGuid(w, guid);
+    w.put(counter);
+    writeMovementInfo(w, movement);
+    w.put(applied ? 1.0f : 0.0f); // the original writes a float, not a bool
     return std::move(w).data();
 }
 

@@ -135,6 +135,52 @@ A map change is `SMSG_TRANSFER_PENDING` 0x03F, then `SMSG_NEW_WORLD` 0x03E (`u32
 float orientation`); the client loads the map and answers `MSG_MOVE_WORLDPORT_ACK` 0x0DC (empty),
 after which the server sends every object again.
 
+## Movement states the server imposes (T-0190)
+
+**Our own mover** goes through the same dispatcher as root: `NetClient_HandleForcedMove` `0x00732450` →
+`Unit_HandleForcedMove` `0x007307A0`. Each packet is `packedGuid, u32 counter` and nothing else; the state is the
+opcode. The client sets or clears the flag on its mover, then acknowledges with its MovementInfo and a trailing
+`f32` that is **1.0 when the state was applied and 0.0 when it was cleared** (AzerothCore reads it as a `u32`
+`isApplied`; captured from the original in `captures/2026-10-11-185601.owpk`: the two set acks end `00 00 80 3f`,
+all 45 clear acks `00 00 00 00`):
+
+| opcode | effect on our MovementInfo | setter | our answer |
+|---|---|---|---|
+| `SMSG_MOVE_SET_CAN_FLY` 0x343 | set CanFly (0x01000000) | `0x006EF060` | `CMSG_MOVE_SET_CAN_FLY_ACK` 0x345, `packedGuid, u32 counter, MovementInfo, f32 1.0` |
+| `SMSG_MOVE_UNSET_CAN_FLY` 0x344 | clear CanFly, Flying | `0x0098C240` | the same ack, `f32 0.0` |
+| `SMSG_MOVE_WATER_WALK` 0x0DE | set WaterWalking (0x10000000) | `0x006EED70` | `CMSG_MOVE_WATER_WALK_ACK` 0x2D0, same layout |
+| `SMSG_MOVE_LAND_WALK` 0x0DF | clear WaterWalking | `0x006EED70` | the same ack, `f32 0.0` |
+| `SMSG_MOVE_SET_HOVER` 0x0F4 | set Hover (0x40000000), clear SplineElevation | `0x006EEEF0` | `CMSG_MOVE_HOVER_ACK` 0x0F6, same layout |
+| `SMSG_MOVE_UNSET_HOVER` 0x0F5 | clear Hover | `0x006EEEF0` | the same ack, `f32 0.0` |
+
+The setters are the client's `CMovement_SetCanFly` (`0x00989890` sets Flying, `0x0098C240` clears it),
+`CMovement_SetWaterWalk`, `CMovement_SetHover` (`0x00987460` drops SplineElevation when it sets Hover) and
+`CMovement_SetRoot` (`0x0098C4F0` / `0x0098C550`; a rooted mover also drops its move and turn keys, `0x100` walk
+mode comes from `0x0098B0E0`, swim from `0x00989660` / `0x0098BFF0`, gravity from `0x0098B310`).
+
+**Everyone else** (`NetClient_HandleSplineMove` `0x00741C30` → `Unit_ApplySplineMoveFlag` `0x00740BA0`) carries
+**only the packed guid**: the client sets or clears the matching MovementInfo flag on that unit.
+
+| opcode | effect |
+|---|---|
+| `SMSG_SPLINE_MOVE_ROOT` 0x31A / `UNROOT` 0x304 | set / clear Root |
+| `SMSG_SPLINE_MOVE_FEATHER_FALL` 0x305 / `NORMAL_FALL` 0x306 | set / clear FallingSlow (0x20000000) |
+| `SMSG_SPLINE_MOVE_SET_HOVER` 0x307 / `UNSET_HOVER` 0x308 | set (+ clear SplineElevation) / clear Hover |
+| `SMSG_SPLINE_MOVE_WATER_WALK` 0x309 / `LAND_WALK` 0x30A | set / clear WaterWalking |
+| `SMSG_SPLINE_MOVE_START_SWIM` 0x30B / `STOP_SWIM` 0x30C | set Swimming (+ clear Flying, SplineElevation) / clear Swimming, Ascending, Descending, the pitch keys |
+| `SMSG_SPLINE_MOVE_SET_RUN_MODE` 0x30D / `SET_WALK_MODE` 0x30E | clear / set Walking |
+| `SMSG_SPLINE_MOVE_SET_FLYING` 0x422 / `UNSET_FLYING` 0x423 | set Flying (+ clear Root, Swimming, Falling, FallingFar, SplineElevation) / clear Flying, Ascending, Descending, the pitch keys |
+| `SMSG_SPLINE_MOVE_GRAVITY_DISABLE` 0x4D3 / `ENABLE` 0x4D4 | set / clear DisableGravity (0x400) |
+
+`SMSG_DISMOUNT` 0x3AC (`0x00741A40`): `packedGuid`, nothing else. The client drops the vehicle the unit sat in; for
+a plain mount nothing changes (the mount is `UNIT_FIELD_MOUNTDISPLAYID`), and a unit without a vehicle is ignored.
+
+**In our client.** Session keeps the four states the server owns on our mover in one mask (`m_moverFlags`) and
+merges it into every MovementInfo it sends (`MoverState::serverFlags`), so an ack and the next `MSG_MOVE_*` agree.
+A new create block after a map change replaces the whole mask (`SMSG_NEW_WORLD` destroys every object, ours too).
+Other units' flags land on `Object::applyMovementFlags`; `SMSG_DISMOUNT` drops the transport
+(`Object::clearTransport`, vehicles are not modelled yet).
+
 ## SMSG_MONSTER_MOVE (0x0DD) and _TRANSPORT (0x2AE)
 
 A spline, **not** a MovementInfo. `NetClient_HandleMonsterMove` `0x0073F590` reads the guid

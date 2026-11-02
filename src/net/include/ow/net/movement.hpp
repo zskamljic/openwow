@@ -19,6 +19,7 @@
 #include "ow/net/opcodes.hpp"
 #include "ow/net/update_object.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -106,6 +107,58 @@ struct ForcedMove {
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
                                                                      std::span<const std::uint8_t> payload);
 
+// A movement state the server imposes on a unit: the MovementInfo flags one packet sets and clears.
+// The masks are the client's own, each from the CMovement setter its handler calls
+// (docs/protocol/movement.md).
+struct FlagChange {
+    std::uint32_t set = 0;
+    std::uint32_t clear = 0;
+};
+
+// The state SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK and
+// SMSG_MOVE_SET/UNSET_HOVER impose on *our* mover, and the ack opcode the server expects for it
+// (orig: Unit_HandleForcedMove 0x007307A0 -> 0x006EF060 / 0x006EED70 / 0x006EEEF0, which queue
+// the change; the ack goes out once it is applied). Empty for any other opcode.
+struct ForcedFlagChange {
+    std::uint32_t set = 0;
+    std::uint32_t clear = 0;
+    std::uint32_t ackOpcode = 0;
+};
+[[nodiscard]] std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t opcode);
+
+// The same changes for *any* unit, from the SMSG_SPLINE_MOVE_* set (Unit_ApplySplineMoveFlag
+// 0x00740BA0): no counter and no ack. Empty for any other opcode.
+[[nodiscard]] std::optional<FlagChange> splineFlagChange(std::uint32_t opcode);
+
+// The opcodes the two above answer for, in opcode order (Session registers a handler for each).
+inline constexpr std::array kForcedFlagOpcodes{
+    opcode::SMSG_MOVE_WATER_WALK, opcode::SMSG_MOVE_LAND_WALK,   opcode::SMSG_MOVE_SET_HOVER,
+    opcode::SMSG_MOVE_UNSET_HOVER, opcode::SMSG_MOVE_SET_CAN_FLY, opcode::SMSG_MOVE_UNSET_CAN_FLY,
+};
+inline constexpr std::array kSplineMoveStateOpcodes{
+    opcode::SMSG_SPLINE_MOVE_UNROOT,        opcode::SMSG_SPLINE_MOVE_FEATHER_FALL,
+    opcode::SMSG_SPLINE_MOVE_NORMAL_FALL,   opcode::SMSG_SPLINE_MOVE_SET_HOVER,
+    opcode::SMSG_SPLINE_MOVE_UNSET_HOVER,   opcode::SMSG_SPLINE_MOVE_WATER_WALK,
+    opcode::SMSG_SPLINE_MOVE_LAND_WALK,     opcode::SMSG_SPLINE_MOVE_START_SWIM,
+    opcode::SMSG_SPLINE_MOVE_STOP_SWIM,     opcode::SMSG_SPLINE_MOVE_SET_RUN_MODE,
+    opcode::SMSG_SPLINE_MOVE_SET_WALK_MODE, opcode::SMSG_SPLINE_MOVE_ROOT,
+    opcode::SMSG_SPLINE_MOVE_SET_FLYING,    opcode::SMSG_SPLINE_MOVE_UNSET_FLYING,
+    opcode::SMSG_SPLINE_MOVE_GRAVITY_DISABLE, opcode::SMSG_SPLINE_MOVE_GRAVITY_ENABLE,
+};
+
+// SMSG_SPLINE_MOVE_*: a packed GUID and nothing else. `change` is splineFlagChange(opcode).
+struct SplineMoveState {
+    std::uint64_t guid = 0;
+    FlagChange change;
+};
+[[nodiscard]] std::expected<SplineMoveState, std::string> parseSplineMove(std::uint32_t opcode,
+                                                                          std::span<const std::uint8_t> payload);
+
+// SMSG_DISMOUNT (0x3AC, handler 0x00741A40): the unit's packed GUID and nothing else. The client
+// drops the vehicle it sat in; for a plain mount the packet changes nothing (the mount is
+// UNIT_FIELD_MOUNTDISPLAYID, and the handler only acts on a unit with a vehicle).
+[[nodiscard]] std::expected<std::uint64_t, std::string> parseDismount(std::span<const std::uint8_t> payload);
+
 // SMSG_DESTROY_OBJECT: a full (not packed) u64 GUID and a u8 that is set when the object died
 // (orig: handler 0x004D7610 - GetUInt64, GetUInt8; a set flag on a unit plays its death).
 struct DestroyObject {
@@ -128,5 +181,11 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
                                                             const MovementInfo& movement, float speed);
+// CMSG_MOVE_SET_CAN_FLY_ACK (0x345), CMSG_MOVE_WATER_WALK_ACK (0x2D0), CMSG_MOVE_HOVER_ACK
+// (0x0F6): packed guid, u32 counter, MovementInfo, then a float that is 1.0 when the server is
+// setting the flag and 0.0 when it is clearing it (captures/2026-10-11-185601.owpk: the two set
+// acks end 00 00 80 3f, all 45 clear acks 00 00 00 00). AzerothCore reads it as a u32 `isApplied`.
+[[nodiscard]] std::vector<std::uint8_t> buildMoveFlagAck(std::uint64_t guid, std::uint32_t counter,
+                                                         const MovementInfo& movement, bool applied);
 
 } // namespace ow::net
