@@ -274,6 +274,17 @@ void Session::addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handl
     handlers.emplace(SMSG_TRIGGER_CINEMATIC, &Session::onTriggerCinematic);
 }
 
+// The rest of the movement states the server imposes on us, and the ones it sets on any unit.
+void Session::addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    for (const auto op : net::kForcedFlagOpcodes) {
+        handlers.emplace(op, &Session::onForcedFlagChange);
+    }
+    for (const auto op : net::kSplineMoveStateOpcodes) {
+        handlers.emplace(op, &Session::onSplineMoveState);
+    }
+    handlers.emplace(opcode::SMSG_DISMOUNT, &Session::onDismount);
+}
+
 const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
     static const auto table = [] {
         using namespace opcode;
@@ -312,10 +323,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
         t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
         t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
-        // The rest of the movement states the server imposes on us, and the ones it sets on any unit.
-        for (const auto op : net::kForcedFlagOpcodes) t.emplace(op, &Session::onForcedFlagChange);
-        for (const auto op : net::kSplineMoveStateOpcodes) t.emplace(op, &Session::onSplineMoveState);
-        t.emplace(SMSG_DISMOUNT, &Session::onDismount);
+        addMovementStateHandlers(t);
         for (const auto op : {MSG_MOVE_SET_WALK_SPEED, MSG_MOVE_SET_RUN_SPEED, MSG_MOVE_SET_RUN_BACK_SPEED,
                               MSG_MOVE_SET_SWIM_SPEED, MSG_MOVE_SET_SWIM_BACK_SPEED, MSG_MOVE_SET_TURN_RATE,
                               SMSG_SPLINE_SET_WALK_SPEED, SMSG_SPLINE_SET_RUN_SPEED, SMSG_SPLINE_SET_RUN_BACK_SPEED,

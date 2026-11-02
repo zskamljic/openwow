@@ -410,6 +410,7 @@ private:
     using Handler = void (Session::*)(const net::WorldPacket& packet, std::uint32_t now);
     static const std::flat_map<std::uint32_t, Handler>& handlers();
     static void addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void handle(const net::WorldPacket& packet);
     void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
