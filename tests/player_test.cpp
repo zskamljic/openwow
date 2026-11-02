@@ -328,6 +328,7 @@ TEST_CASE("player: steps up to the step height, not higher") {
 // length / radius, so a step is climbed over several frames. Without it a frame could rise the whole step height
 // (0.997 yards here), and the abbey door's 0.26-yard plinth was climbed where the original slides past
 // (docs/re/collision.md).
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("player: a frame's climb rises at most its move's length over the radius (T-0238)") {
     for (const double height : {0.3, 0.5, 0.9}) {
         CAPTURE(height);
@@ -350,6 +351,8 @@ TEST_CASE("player: a frame's climb rises at most its move's length over the radi
         CHECK(pc.position().x > 4.0);
     }
 }
+
+// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("player: slopes up to 50 degrees are walkable") {
     TestWorld gentle;
