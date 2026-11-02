@@ -443,6 +443,13 @@ private:
 
 } // namespace
 
+// Online with a map: our mover starts where the scene put the player.
+void startMover(ow::client::Session* session, ow::app::Scene& scene) {
+    if (session != nullptr && scene.player() != nullptr) {
+        session->resetMover(ow::app::moverState(*scene.player()));
+    }
+}
+
 int main(int argc, char** argv) {
     auto parsed = ow::app::parseOptions(argc, argv);
     if (!parsed) {
@@ -485,9 +492,7 @@ int main(int argc, char** argv) {
     ow::app::Scene scene(gpu, fs, db, o);
     if (!o.mapName.empty() && !loadMap(scene, o)) return 1;
     ow::app::ObjectPresenter presenter(db);
-    if (session && (scene.player() != nullptr)) {
-        session->resetMover(ow::app::moverState(*scene.player()));
-    }
+    startMover(session.get(), scene);
 
     // The glue front end (screens.hpp): login, realm and character select before the world.
     std::unique_ptr<ow::app::FrontEnd> ui =
