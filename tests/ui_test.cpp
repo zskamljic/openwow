@@ -2,6 +2,7 @@
 #include "ui_fixture.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/ui/frame_xml.hpp"
 #include "ow/ui/toc.hpp"
 #include "ow/ui/xml.hpp"
@@ -273,6 +274,15 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         ow::ui::LoadLog log;
         const auto script = ow::ui::FrameScript::create(*vm, registry);
         script->registerGlueApi();
+        // AccountLogin_OnLoad sets the login background's model, which the client loads (T-0242).
+        script->modelInfo = [&](std::string_view path) -> std::optional<ow::ui::FrameScript::ModelInfo> {
+            const auto data = fs.read(ow::formats::m2Path(path));
+            const auto m2 = data ? ow::formats::parseM2(*data) : std::unexpected(std::string("missing"));
+            if (!m2) {
+                return std::nullopt;
+            }
+            return ow::ui::FrameScript::ModelInfo{.box = m2->bounds, .cameras = m2->cameras.size()};
+        };
         ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\GlueXML\\GlueXML.toc", log);
         const auto text = log.text();
         CHECK(count(text, "\n") == 683);
