@@ -65,7 +65,7 @@ constexpr std::array<std::uint8_t, 644> kInitializeFactions{
 // SMSG_SET_FORCED_REACTIONS with an empty table, as the server sent it at login.
 constexpr std::array<std::uint8_t, 4> kForcedReactionsEmpty{0x00, 0x00, 0x00, 0x00};
 
-// SMSG_BINDPOINTUPDATE from a Stormwind character: x -8945.95, y -132.49, z 83.53, map 0, area 12.
+// SMSG_BINDPOINTUPDATE from a Stormwind character: x -8949.95, y -132.49, z 83.53, map 0, area 12.
 constexpr std::array<std::uint8_t, 20> kBindPoint{
     0xcd, 0xd7, 0x0b, 0xc6, 0x35, 0x7e, 0x04, 0xc3, 0xf9, 0x0f,
     0xa7, 0x42, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00,
@@ -198,7 +198,7 @@ TEST_CASE("login state: SMSG_SET_FORCED_REACTIONS is a faction -> reaction table
 TEST_CASE("login state: SMSG_BINDPOINTUPDATE is the hearthstone's place") {
     const auto bind = ow::net::parseBindPointUpdate(spanOf(kBindPoint));
     REQUIRE(bind.has_value());
-    CHECK(bind->x == doctest::Approx(-8945.95f).epsilon(0.0001));
+    CHECK(bind->x == doctest::Approx(-8949.95f).epsilon(0.0001));
     CHECK(bind->y == doctest::Approx(-132.49f).epsilon(0.0001));
     CHECK(bind->z == doctest::Approx(83.53f).epsilon(0.0001));
     CHECK(bind->map == 0);
