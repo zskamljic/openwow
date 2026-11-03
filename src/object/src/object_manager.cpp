@@ -123,7 +123,7 @@ std::uint32_t elapsedSince(std::uint32_t now, std::uint32_t then) {
 
 Object::Estimate Object::estimate(std::uint32_t now) const {
     using namespace net::movement_flag;
-    Estimate e{m_position, m_orientation};
+    Estimate e{.position = m_position, .orientation = m_orientation};
     if (m_spline) {
         const auto at = net::evaluatePath(*m_spline, elapsedSince(now, m_splineStart));
         e.position = at.position;
