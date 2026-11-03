@@ -103,6 +103,19 @@ ItemDisplay itemDisplay(const db::RecordView& row) {
     return item;
 }
 
+// A weapon's ItemDisplayInfo row: only its first model and texture (it hangs on a hand, not on the body).
+std::optional<ItemDisplay> heldDisplay(const db::DbcStore<db::schema::ItemDisplayInfo>& table, std::uint32_t id) {
+    using db::schema::ItemDisplayInfo;
+    const auto row = id != 0 ? table.find(id) : std::nullopt;
+    if (!row) {
+        return std::nullopt;
+    }
+    ItemDisplay item;
+    item.models[0] = std::string(row->getString(ItemDisplayInfo::kModelName0));
+    item.modelTextures[0] = std::string(row->getString(ItemDisplayInfo::kModelTexture0));
+    return item;
+}
+
 } // namespace
 
 GeosetSelection GeosetSelection::naked() {
@@ -237,13 +250,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     constexpr std::array kHands{EquipmentSlot::MainHand, EquipmentSlot::OffHand};
     std::array<std::optional<ItemDisplay>, kHands.size()> held;
     for (std::size_t i = 0; i < kHands.size(); ++i) {
-        const auto id = equipment.displayId(kHands[i]);
-        const auto row = id != 0 ? m_itemDisplay.find(id) : std::nullopt;
-        if (!row) continue;
-        ItemDisplay item;
-        item.models[0] = std::string(row.value().getString(ItemDisplayInfo::kModelName0));
-        item.modelTextures[0] = std::string(row.value().getString(ItemDisplayInfo::kModelTexture0));
-        held[i] = std::move(item);
+        held[i] = heldDisplay(m_itemDisplay, equipment.displayId(kHands[i]));
     }
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access) each held[i] is tested in the same expression.
     const HeldItems hands{
