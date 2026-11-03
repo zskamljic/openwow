@@ -1,6 +1,7 @@
 /// @file glue_screen.cpp
 
 #include "ow/app/glue_screen.hpp"
+#include "ow/app/ui_input.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
@@ -21,60 +22,6 @@ namespace ow::app {
 namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
-
-// The client's name for a key (its key name table, 0x00ACDF30: "ENTER", "ESCAPE", "A", "F1", ...), or empty
-// for a key the frames never see.
-std::string keyName(SDL_Keycode key) {
-    struct Named {
-        SDL_Keycode key;
-        const char* name;
-    };
-    static constexpr std::array kNamed{
-        Named{.key = SDLK_RETURN, .name = "ENTER"},
-        Named{.key = SDLK_KP_ENTER, .name = "ENTER"},
-        Named{.key = SDLK_ESCAPE, .name = "ESCAPE"},
-        Named{.key = SDLK_TAB, .name = "TAB"},
-        Named{.key = SDLK_BACKSPACE, .name = "BACKSPACE"},
-        Named{.key = SDLK_DELETE, .name = "DELETE"},
-        Named{.key = SDLK_INSERT, .name = "INSERT"},
-        Named{.key = SDLK_LEFT, .name = "LEFT"},
-        Named{.key = SDLK_RIGHT, .name = "RIGHT"},
-        Named{.key = SDLK_UP, .name = "UP"},
-        Named{.key = SDLK_DOWN, .name = "DOWN"},
-        Named{.key = SDLK_HOME, .name = "HOME"},
-        Named{.key = SDLK_END, .name = "END"},
-        Named{.key = SDLK_PAGEUP, .name = "PAGEUP"},
-        Named{.key = SDLK_PAGEDOWN, .name = "PAGEDOWN"},
-        Named{.key = SDLK_SPACE, .name = "SPACE"},
-        Named{.key = SDLK_PRINTSCREEN, .name = "PRINTSCREEN"},
-    };
-    for (const Named& named : kNamed) {
-        if (named.key == key) {
-            return named.name;
-        }
-    }
-    if (key >= SDLK_A && key <= SDLK_Z) {
-        return {1, static_cast<char>('A' + (key - SDLK_A))};
-    }
-    if (key >= SDLK_0 && key <= SDLK_9) {
-        return {1, static_cast<char>('0' + (key - SDLK_0))};
-    }
-    if (key >= SDLK_F1 && key <= SDLK_F12) {
-        return std::format("F{}", key - SDLK_F1 + 1);
-    }
-    return {};
-}
-
-std::optional<ui::MouseButton> mouseButton(std::uint8_t button) {
-    switch (button) {
-    case SDL_BUTTON_LEFT: return ui::MouseButton::Left;
-    case SDL_BUTTON_RIGHT: return ui::MouseButton::Right;
-    case SDL_BUTTON_MIDDLE: return ui::MouseButton::Middle;
-    case SDL_BUTTON_X1: return ui::MouseButton::Button4;
-    case SDL_BUTTON_X2: return ui::MouseButton::Button5;
-    default: return std::nullopt;
-    }
-}
 
 } // namespace
 
@@ -152,41 +99,7 @@ GlueScreen::~GlueScreen() {
 }
 
 bool GlueScreen::handle(const SDL_Event& event) {
-    switch (event.type) {
-    case SDL_EVENT_MOUSE_MOTION: {
-        // Window coordinates, y down, into UI units, y up.
-        int width = 0;
-        int height = 0;
-        SDL_GetWindowSize(m_window, &width, &height);
-        if (width > 0 && height > 0) {
-            m_input.mouseMove(event.motion.x / static_cast<float>(width) * m_screen.width,
-                              m_screen.height - (event.motion.y / static_cast<float>(height) * m_screen.height));
-        }
-        break;
-    }
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (const auto button = mouseButton(event.button.button)) {
-            m_input.mouseDown(*button);
-        }
-        break;
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (const auto button = mouseButton(event.button.button)) {
-            m_input.mouseUp(*button, event.button.clicks == 2);
-        }
-        break;
-    case SDL_EVENT_KEY_DOWN:
-        if (const std::string key = keyName(event.key.key); !key.empty()) {
-            m_input.keyDown(key);
-        }
-        break;
-    case SDL_EVENT_KEY_UP:
-        if (const std::string key = keyName(event.key.key); !key.empty()) {
-            m_input.keyUp(key);
-        }
-        break;
-    case SDL_EVENT_TEXT_INPUT: m_input.text(event.text.text); break;
-    default: break;
-    }
+    feedUi(m_input, m_window, m_screen, event);
     return !m_quit;
 }
 

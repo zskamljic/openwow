@@ -648,11 +648,12 @@ names in all; `0x00512280` unregisters them), the event names (`0x0081B5F0(0x00C
 3. `0x00518C80` asks for account data types 0 and 1; `0x006B9050` runs the callback at once when the data is
    not pending, else when it arrives, and the callback (`0x00518BF0`) fires `VARIABLES_LOADED` (424) once both
    are in,
-4. with the player in the world, `0x00528010`: `PLAYER_LOGIN` (253) once per UI, `PLAYER_ENTERING_WORLD` (255),
+4. UIParent's scale (`0x005240E0`, "The UI's scale" below),
+5. with the player in the world, `0x00528010`: `PLAYER_LOGIN` (253) once per UI, `PLAYER_ENTERING_WORLD` (255),
    then about 60 subsystem refreshers that fire their own update events (not read yet).
 
 Events go out through `0x0081B530(id, format, ...)` → `0x0081AC90` (`%s %d %f %u %b`); nothing happens for an
-event no frame registered. `Interface::enterWorld` fires steps 3 and 4 in the synchronous order;
+event no frame registered. `Interface::enterWorld` does steps 3 to 5 in the synchronous order;
 `owtool ui load ... --game --enter-world` runs them after the load.
 
 `ow::ui` registers the functions the load and those three events reach (`game_api.cpp`, the game types' methods
@@ -699,6 +700,43 @@ although `PLAYER_LOGIN` loads it (`CombatLog_LoadUI`); why is open. Ours loads t
 (Blizzard_CombatLog, Blizzard_CombatText, and Blizzard_DebugTools whenever a Lua error reaches
 `_ERRORMESSAGE`).
 
+## The UI's scale (T-0326)
+
+The game UI is not drawn at scale 1: `CGGameUI_UpdateUiScale` (`0x005240E0`, at Initialize and whenever the
+window is resized, CSimpleTop + 0x1240) gives **UIParent** a scale (`0x00513240`: SetScale, never below 0.64,
+then `UPDATE_FLOATING_CHAT_WINDOWS`, event 0x211):
+
+- `useUiScale` on and `uiScale` (narrowed, below) at least 0.64: that.
+- otherwise (`0x0051FB80(width, height)` in pixels, then `DISPLAY_SIZE_CHANGED`, 0x1C1): 1 up to 768 pixels
+  high, else 768 / height; narrowed; **at least 0.9** (`0x00A02A34`) and 0.64.
+- *narrowed*: on a window narrower than 4:3 (`aspect * 3 < 4`) at most `aspect * 3/4`. The aspect
+  (`0x0050F7C0`) is `gxResolution`'s width over height with `widescreen` on, else 4:3.
+
+So with the defaults (useUiScale 0) every window over 853 pixels high gets 0.9. Measured in the original at
+1920x1200: `UIParent:GetScale()` 0.9, `UIParent:GetWidth()` 1365.33, and `GetScreenWidth()`/`GetScreenHeight()`
+answer 1365.33/853.33 - in game they read UIParent (`0x0051AEF0` reads `0x00BD0778`), at the glue screens they
+answer 1228.8/768. `ow::ui::gameUiScale` is the rule, `Interface::enterWorld` applies it (the window's own
+aspect stands for gxResolution); window resizes are not followed yet.
+
+## The world's input (T-0326)
+
+The world is a frame too: `WorldFrame` (WorldFrame.xml, type `WorldFrame`, `CGWorldFrame` 0x004FABD0) sits in
+strata WORLD (0), the lowest, and registers itself for keys, the mouse and the wheel (`CSimpleFrame_EnableEvent`
+0x0048F6A0 with 1, 2, 3). CSimpleTop hands every input event to the frames registered for its kind, **strata by
+strata from the top**, until one takes it: key down `0x004943C0` (a hook at +0x1248 first), key up `0x00494490`,
+mouse motion `0x004945A0` (the frame that takes it is the mouse focus, +0x78, with OnLeave/OnEnter). So the world
+- the camera, movement, clicking units - gets exactly what no frame above it takes. Two details:
+
+- a key's release goes to whoever took its press (`top + 0x80 + key * 4`), never to anyone else;
+- while the world drags the camera the frames get no motion (the capture flag, +0xD0C).
+
+openwow (`ow::app::GameUi`, game_ui.cpp): every SDL event goes to `ui::InputRouter` first; the world (the
+interim HUD's targeting and keys, the player's polled movement keys and mouse) sees an event only when no frame
+took it - no mouse frame under the pointer, no edit box with the focus, no keyboard frame. The keys and buttons a
+frame took stay the frames' until released (`GameUi::holdsKey`, `heldButtons`), and while an edit box has the
+focus every key is the box's. Not yet: key bindings (Bindings.xml; the world's keys are still our fixed WASD),
+OnMouseWheel, and the world's own frame (`WorldFrame` is laid out but has no mouse handling of its own).
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
@@ -711,8 +749,9 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   like the original's (T-0298, T-0299). The character screen's API (its list, models, entering the world):
   `openwow --glue` logs in from GlueXML (Input, above) but the character screen lists nothing, so the interim
   front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
-- The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn; its API
-  answers for an empty world (above). With `--game --enter-world --character ...` three causes of Lua errors are
+- The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
+  T-0326; "The world's input"), but its API answers for an empty world (above): no portrait, health, minimap,
+  action buttons or chat lines yet. With `--game --enter-world --character ...` three causes of Lua errors are
   left: no animation groups (T-0337), the chat windows' default table (T-0329), and no player object behind the
   unit API (GetRestState; T-0327).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).

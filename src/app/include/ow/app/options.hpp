@@ -69,6 +69,9 @@ struct Options {
     bool glue = false;
     // --glue-type TEXT: typed into --glue's login screen once it shows; key names in braces ({TAB}, {ENTER}).
     std::string glueType;
+    // --interim-hud: in the world, draw the interim HUD (hud.hpp) instead of FrameXML (game_ui.hpp, T-0326). Its
+    // targeting, keys and the scripted presses (--tab-after, --cast-every, ...) work under FrameXML too.
+    bool interimHud = false;
     // --fly: yards per second along the view direction (automated streaming tests)
     float flySpeed = 0.0f;
     std::optional<world::CharacterAppearance> character; // --character: preview a character

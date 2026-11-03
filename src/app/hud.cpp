@@ -169,7 +169,9 @@ bool Hud::handle(const SDL_Event& e) {
         // Text goes to the chat box, which opens by itself - as in the client, where typing opens the
         // chat frame if it is closed. SDL gives a zero-terminated string.
         const std::string_view typed{e.text.text};
-        if (typed.empty()) return true;
+        if (typed.empty() || !m_drawn) {
+            return true;
+        }
         if (!m_chatOpen) openChat();
         m_chatInput.insert(typed);
         return true;
@@ -187,7 +189,7 @@ bool Hud::handle(const SDL_Event& e) {
             }
             return true; // no Tab, no target, no attack while typing
         }
-        if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
+        if (m_drawn && (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {
             openChat();
             return true;
         }
@@ -933,6 +935,9 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
                const ObjectPresenter& presenter, const world::Camera& camera) {
     m_width = static_cast<float>(frame.extent.width);
     m_height = static_cast<float>(frame.extent.height);
+    if (!m_drawn) {
+        return;
+    }
     m_draw->begin(frame);
     const auto* target = (m_target != 0u) ? session.objects().find(m_target) : nullptr;
     if (target != nullptr) {

@@ -76,6 +76,9 @@ public:
     // clears the target. False when the event is not the HUD's (Escape with nothing targeted: the
     // app's own meaning).
     bool handle(const SDL_Event& event);
+    // Drawn (--interim-hud) or not: under FrameXML (game_ui.hpp, T-0326) the HUD still targets, attacks and
+    // takes the action keys, but draws nothing and leaves chat to the frames (no interim chat box).
+    void setDrawn(bool drawn) { m_drawn = drawn; }
     // Presses Tab once from the code (--tab-after, for unattended captures).
     void pressTab() { m_tabPressed = true; }
     // Starts attacking `guid` from the code, and keeps attacking it (--attack-after, for
@@ -200,6 +203,7 @@ private:
     std::uint32_t m_hitsOnTarget = 0;
     std::uint32_t m_inReachSince = 0;
     float m_width = 0, m_height = 0; // the last frame's extent: clicks are picked against it
+    bool m_drawn = true;             // setDrawn
 
     // A number or a word floating up from where a unit was hit.
     struct FloatingText {

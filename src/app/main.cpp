@@ -19,6 +19,7 @@
 // All options: options.cpp (usage()).
 
 #include "ow/app/frame_clock.hpp"
+#include "ow/app/game_ui.hpp"
 #include "ow/app/glue_screen.hpp"
 #include "ow/app/hud.hpp"
 #include "ow/app/input.hpp"
@@ -90,6 +91,39 @@ bool loadMap(ow::app::Scene& scene, const ow::app::Options& o) {
     return loaded.has_value();
 }
 
+// What a create() made, or null with its error logged.
+template <class T> std::unique_ptr<T> createLogged(std::expected<std::unique_ptr<T>, std::string> created) {
+    if (!created) {
+        ow::log::error("{}", created.error());
+        return nullptr;
+    }
+    return std::move(*created);
+}
+
+// What is over the world once we play online: FrameXML (game_ui.hpp) and the interim HUD under it, which still
+// targets, attacks and takes the action keys but draws only with --interim-hud (and FrameXML is not loaded then).
+struct WorldUi {
+    std::unique_ptr<ow::app::Hud> hud;
+    std::unique_ptr<ow::app::GameUi> frames; // null with --interim-hud
+    float since = 0.0f;                      // when it came up: the scripted run counts from there
+
+    // False (logged) when either cannot be made.
+    bool start(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
+               const ow::db::Database& db, const ow::app::Options& o, const ow::client::Session& session, float now) {
+        since = now;
+        hud = createLogged(ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db));
+        if (hud == nullptr) {
+            return false;
+        }
+        hud->setDrawn(o.interimHud);
+        if (!o.interimHud) {
+            frames =
+                createLogged(ow::app::GameUi::create(window, gpu.device(), gpu.colorFormat(), fs, session.character()));
+        }
+        return o.interimHud || frames != nullptr;
+    }
+};
+
 // The keys an unattended run presses (ScriptedRun says which are due).
 void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options& o, ow::app::Hud& hud,
                    ow::client::Session& session) {
@@ -136,15 +170,20 @@ void logFrameTimes(std::vector<float> ms) {
 
 // One keyboard or mouse event; false when it asks to quit (Escape outside the front end with nothing targeted).
 // While the front end is up it owns the keyboard and mouse: Escape means "one screen back". In the world the HUD
-// takes clicks, Tab and the first Escape.
+// takes clicks, Tab and the first Escape that FrameXML did not take.
 bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue,
-                 ow::app::Hud* hud) {
+                 const WorldUi& world) {
     if (ui != nullptr) {
         return ui->handle(e);
     }
     if (glue != nullptr) {
         return glue->handle(e);
     }
+    // The frames first; the world (WorldFrame, under all of them) gets what none took (game_ui.cpp).
+    if (world.frames != nullptr && world.frames->handle(e)) {
+        return true;
+    }
+    ow::app::Hud* hud = world.hud.get();
     if (e.type == SDL_EVENT_MOUSE_WHEEL) {
         // Shift+wheel pages the action bar (SHIFT-MOUSEWHEELUP is PREVIOUSACTIONPAGE); otherwise it zooms.
         if (hud != nullptr && (SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && e.wheel.y != 0.0f) {
@@ -167,7 +206,7 @@ bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::ap
 // Window events; false once the user asked to quit (window closed, or handleInput). `input` false (--no-input,
 // T-0272): the keyboard and mouse are ignored; closing the window still quits.
 bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue,
-                ow::app::Hud* hud, bool input) {
+                const WorldUi& world, bool input) {
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -176,7 +215,7 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::
             running = false;
         } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
-        } else if (input && !handleInput(e, wheel, ui, glue, hud)) {
+        } else if (input && !handleInput(e, wheel, ui, glue, world)) {
             running = false;
         }
     }
@@ -187,7 +226,8 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::
 std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
                                            ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
-                                           ow::world::Camera& camera, float& wheel, ow::app::Hud* hud) {
+                                           ow::world::Camera& camera, float& wheel, const WorldUi& ui) {
+    ow::app::Hud* hud = ui.hud.get();
     if (session != nullptr) {
         if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) return r;
     }
@@ -205,7 +245,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         // in the client while the chat frame has the keyboard.
         const auto input = (hud != nullptr && hud->chatOpen())
                                ? ow::world::PlayerInput{}
-                               : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false));
+                               : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false), ui.frames.get());
         int width = 0;
         int height = 0;
         SDL_GetWindowSizeInPixels(window, &width, &height);
@@ -218,6 +258,9 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         if ((session != nullptr) && (hud != nullptr)) {
             hud->update(*session, scene.player(), *scene.world(), presenter, camera);
         }
+        if (ui.frames != nullptr) {
+            ui.frames->update(f.dt);
+        }
     } else if (scene.world() != nullptr) {
         ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
         if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
@@ -229,6 +272,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
 // What the HUD draws over the world: the session's objects as the presenter shows them.
 struct HudView {
     ow::app::Hud* hud = nullptr;
+    ow::app::GameUi* frames = nullptr; // FrameXML, over everything
     ow::client::Session* session = nullptr;
     const ow::app::ObjectPresenter* presenter = nullptr;
 };
@@ -244,6 +288,9 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
             world->draw(frame, camera);
             if (hud.hud && hud.session && hud.presenter)
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
+            if (hud.frames != nullptr) {
+                hud.frames->draw(frame);
+            }
         };
     // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
     // (vk::SystemError from anywhere under here) ends the run with a message instead of
@@ -255,11 +302,12 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
     }
 }
 
-// The online frame: the world with the HUD over it (main passes the pieces `render` takes as a HudView).
+// The online frame: the world with the HUD and FrameXML over it (main passes the pieces `render` takes as a HudView).
 std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::app::Options& o,
-                                             float t, ow::app::Hud* hud, ow::client::Session* session,
+                                             float t, const WorldUi& ui, ow::client::Session* session,
                                              const ow::app::ObjectPresenter& presenter) {
-    return render(gpu, scene, o.camera, t, nullptr, {.hud = hud, .session = session, .presenter = &presenter});
+    return render(gpu, scene, o.camera, t, nullptr,
+                  {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter});
 }
 
 // --screenshot: the last frame of --frames N, or with --shot-every a series to watch something happen (a
@@ -328,15 +376,6 @@ bool mountClient(ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::O
                       "(pass --client or set OPENWOW_CLIENT_DIR)");
     }
     return true;
-}
-
-// What a create() made, or null with its error logged.
-template <class T> std::unique_ptr<T> createLogged(std::expected<std::unique_ptr<T>, std::string> created) {
-    if (!created) {
-        ow::log::error("{}", created.error());
-        return nullptr;
-    }
-    return std::move(*created);
 }
 
 // The front end handed us `session` in the world: its map and character, loaded. False (logged) when that fails.
@@ -514,15 +553,9 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // The HUD (hud.hpp) once we play online: declared after the renderer, like the scene.
-    std::unique_ptr<ow::app::Hud> hud;
-    float hudSince = 0.0f;          // when it came up: the scripted run counts from there
+    WorldUi hud; // the HUD and FrameXML once we play online: declared after the renderer, like the scene
     ow::app::ScriptedRun script(o); // --tab-after, --attack-after, --cast-every, --say, ...
-    const auto startHud = [&](float now) {
-        hud = createLogged(ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db));
-        hudSince = now;
-        return hud != nullptr;
-    };
+    const auto startHud = [&](float now) { return hud.start(window.get(), gpu, fs, db, o, *session, now); };
     if (session && !startHud(0.0f)) return 1;
 
     float wheel = 0.0f;
@@ -532,7 +565,7 @@ int main(int argc, char** argv) {
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
-    while (pumpEvents(gpu, wheel, ui.get(), glue.get(), hud.get(), !o.noInput.value_or(false))) {
+    while (pumpEvents(gpu, wheel, ui.get(), glue.get(), hud, !o.noInput.value_or(false))) {
         const auto now = std::chrono::steady_clock::now();
         const ow::app::Frame f = frameClock.next(now);
 
@@ -561,10 +594,12 @@ int main(int argc, char** argv) {
         } else if (ui != nullptr) {
             step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
-            if (hud && session) pressScripted(script.due(f.t - hudSince), o, *hud, *session);
-            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
+            if (hud.hud && session) {
+                pressScripted(script.due(f.t - hud.since), o, *hud.hud, *session);
+            }
+            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud);
             faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
-            step = step.and_then([&] { return renderWorld(gpu, scene, o, f.t, hud.get(), session.get(), presenter); });
+            step = step.and_then([&] { return renderWorld(gpu, scene, o, f.t, hud, session.get(), presenter); });
         }
         if (!step) {
             ow::log::error("{}", step.error());

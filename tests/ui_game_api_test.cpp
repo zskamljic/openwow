@@ -4,6 +4,7 @@
 #include "ui_fixture.hpp"
 
 #include "ow/core/cvar.hpp"
+#include "ow/ui/interface.hpp"
 
 #include <doctest/doctest.h>
 
@@ -77,4 +78,22 @@ TEST_CASE("game API: no character data answers as the client does without it") {
     CHECK(ui.eval("local a, b = LoadAddOn('Blizzard_Nothing') out = tostring(a) .. b") == "nilMISSING");
     ui.script->environment.character.name = "Owtest";
     CHECK(ui.eval("out = UnitName('player')") == "Owtest");
+}
+
+// orig: 0x005240E0 / 0x0051FB80 (constants 0.64 at 0x009FF0AC, 0.9 at 0x00A02A34, 768 at 0x00A02A38). The
+// original at 1920x1200 with useUiScale 0: UIParent:GetScale() 0.9, GetScreenWidth() 1365.33 (T-0326).
+TEST_CASE("game UI scale: the client's rule for UIParent") {
+    using ow::ui::gameUiScale;
+    constexpr float kWide = 1.6f; // 1920x1200
+    CHECK(gameUiScale(false, 1.0f, kWide, 1200.0f).scale == doctest::Approx(0.9f));
+    CHECK_FALSE(gameUiScale(false, 1.0f, kWide, 1200.0f).fromCVar);
+    CHECK(gameUiScale(false, 1.0f, kWide, 768.0f).scale == doctest::Approx(1.0f));  // up to 768 pixels: 1
+    CHECK(gameUiScale(false, 1.0f, kWide, 800.0f).scale == doctest::Approx(0.96f)); // 768 / 800
+    // Narrower than 4:3: at most aspect * 3/4, still never below 0.9 on the automatic path.
+    CHECK(gameUiScale(false, 1.0f, 1.0f, 700.0f).scale == doctest::Approx(0.9f));
+    // useUiScale: the CVar when it is at least 0.64, else the automatic scale.
+    CHECK(gameUiScale(true, 0.7f, kWide, 1200.0f).scale == doctest::Approx(0.7f));
+    CHECK(gameUiScale(true, 0.7f, kWide, 1200.0f).fromCVar);
+    CHECK(gameUiScale(true, 0.5f, kWide, 1200.0f).scale == doctest::Approx(0.9f));
+    CHECK(gameUiScale(true, 1.0f, 1.2f, 1200.0f).scale == doctest::Approx(0.9f)); // narrowed to 1.2 * 0.75
 }

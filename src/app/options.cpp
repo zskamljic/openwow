@@ -24,6 +24,7 @@ int usage() {
         "[--stats] [--fly "
         "SPEED]\n"
         "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N] [--glue [--glue-type TEXT]]\n"
+        "               [--interim-hud]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
@@ -94,6 +95,9 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
     // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
     else if (a == "--glue-type") // typed into --glue once it shows: text, {TAB}, {ENTER}, ...
         o.glueType = args.text();
+    // NOLINTNEXTLINE(readability-braces-around-statements,readability-inconsistent-ifelse-braces) the chain's style
+    else if (a == "--interim-hud") // the interim HUD drawn in the world instead of FrameXML (T-0326)
+        o.interimHud = true;
     else if (a == "-v")
         log::setLevel(log::Level::Debug);
     else

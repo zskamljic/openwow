@@ -208,8 +208,46 @@ std::string Interface::loadAddOn(std::string_view name) {
 // account data's callback 0x00518BF0 fires VARIABLES_LOADED (at once when the data is cached, which is
 // the order here; later when it waits for the server), and with the player in the world 0x00528010
 // fires PLAYER_LOGIN (once per UI) and PLAYER_ENTERING_WORLD.
+UiScale gameUiScale(bool useUiScale, float uiScale, float aspect, float pixelHeight) {
+    constexpr float kMinimum = 0.64f;    // 0x009FF0AC
+    constexpr float kMinimumAuto = 0.9f; // 0x00A02A34
+    constexpr float kUiHeight = 768.0f;  // 0x00A02A38
+    // A window narrower than 4:3 (aspect * 3 < 4) gets at most aspect * 3/4.
+    const auto narrowed = [aspect](float scale) {
+        return aspect * 3.0f < 4.0f ? std::min(scale, aspect * 0.75f) : scale;
+    };
+    if (useUiScale) {
+        if (const float scale = narrowed(uiScale); scale >= kMinimum) {
+            return {.scale = scale, .fromCVar = true};
+        }
+    }
+    const float scale = narrowed(pixelHeight <= kUiHeight ? 1.0f : kUiHeight / pixelHeight);
+    return {.scale = std::max({scale, kMinimumAuto, kMinimum})};
+}
+
 void Interface::enterWorld() {
     m_script->fireEvent("VARIABLES_LOADED");
+    // orig: 0x005240E0 after the account data (VARIABLES_LOADED) and before PLAYER_LOGIN.
+    if (Frame* parent = m_registry.findFrame("UIParent")) {
+        auto& environment = m_script->environment;
+        const core::CVar* widescreen = m_cvars.find("widescreen");
+        const core::CVar* useUiScale = m_cvars.find("useUiScale");
+        const core::CVar* uiScale = m_cvars.find("uiScale");
+        const float aspect = (widescreen != nullptr && widescreen->getBool())
+                                 ? environment.screenWidth / environment.screenHeight
+                                 : 4.0f / 3.0f;
+        const UiScale scale =
+            gameUiScale(useUiScale != nullptr && useUiScale->getBool(), uiScale != nullptr ? uiScale->getFloat() : 1.0f,
+                        aspect, static_cast<float>(environment.pixelHeight));
+        parent->layout.scale = scale.scale;
+        environment.uiParentScale = scale.scale;
+        // UIParent's SetScale (0x00513240, 0x0051FB80) fires UPDATE_FLOATING_CHAT_WINDOWS (event 0x211); the
+        // automatic path then DISPLAY_SIZE_CHANGED (0x1C1).
+        m_script->fireEvent("UPDATE_FLOATING_CHAT_WINDOWS");
+        if (!scale.fromCVar) {
+            m_script->fireEvent("DISPLAY_SIZE_CHANGED");
+        }
+    }
     m_script->fireEvent("PLAYER_LOGIN");
     m_script->fireEvent("PLAYER_ENTERING_WORLD");
 }

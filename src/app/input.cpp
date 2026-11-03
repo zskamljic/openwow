@@ -1,7 +1,10 @@
 #include "ow/app/input.hpp"
+#include "ow/app/game_ui.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <array>
+#include <span>
 #include <utility>
 
 namespace ow::app {
@@ -26,9 +29,15 @@ bool* HeldKeys::named(std::string_view name) {
     return nullptr;
 }
 
-world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live) {
-    static constexpr std::array<bool, SDL_SCANCODE_COUNT> kNoKeys{};
-    const bool* keys = live ? SDL_GetKeyboardState(nullptr) : kNoKeys.data();
+world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live, const GameUi* frames) {
+    std::array<bool, SDL_SCANCODE_COUNT> keys{};
+    if (live) {
+        int count = 0;
+        const std::span<const bool> state(SDL_GetKeyboardState(&count), static_cast<std::size_t>(count));
+        for (std::size_t key = 0; key < keys.size() && key < state.size(); ++key) {
+            keys[key] = state[key] && (frames == nullptr || !frames->holdsKey(key));
+        }
+    }
     world::PlayerInput in;
     in.forward = keys[SDL_SCANCODE_W] || held.forward;
     in.backward = keys[SDL_SCANCODE_S] || held.backward;
@@ -43,7 +52,8 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, b
               held.sink;
     in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE] || held.walk;
     float mx = 0, my = 0;
-    const auto buttons = live ? SDL_GetRelativeMouseState(&mx, &my) : SDL_MouseButtonFlags{0};
+    const auto buttons = (live ? SDL_GetRelativeMouseState(&mx, &my) : SDL_MouseButtonFlags{0}) &
+                         ~(frames != nullptr ? frames->heldButtons() : SDL_MouseButtonFlags{0});
     const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
     SDL_SetWindowRelativeMouseMode(window, dragging);
     in.steer = (buttons & SDL_BUTTON_RMASK) != 0;

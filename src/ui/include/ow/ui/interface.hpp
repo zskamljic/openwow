@@ -40,6 +40,17 @@ struct InterfaceOptions {
     int debugLevel = 0;               // FrameXML_Debug
 };
 
+// The game UI's scale, which the client gives UIParent (orig: 0x005240E0, at CGGameUI::Initialize and on every
+// window resize). `useUiScale` on: the `uiScale` CVar, narrowed on a window taller than 4:3, used when it is at
+// least 0.64; otherwise (and with it off, 0x0051FB80) 1 up to 768 pixels high, 768 / height above, narrowed
+// alike and never below 0.9. `aspect`: the window's width over its height with the `widescreen` CVar on
+// (gxResolution's, 0x0050F7C0), else 4:3. docs/re/ui.md "The UI's scale".
+struct UiScale {
+    float scale = 1.0f;
+    bool fromCVar = false; // uiScale was used (the client then skips DISPLAY_SIZE_CHANGED)
+};
+[[nodiscard]] UiScale gameUiScale(bool useUiScale, float uiScale, float aspect, float pixelHeight);
+
 class Interface {
     struct Token { // only create() makes one
         explicit Token() = default;
@@ -62,7 +73,8 @@ public:
     // localises its frames then), then SET_GLUE_SCREEN with the first screen ("login").
     void startGlue(std::string_view screen);
 
-    // What the client fires once the game UI is loaded and the player is in the world: VARIABLES_LOADED,
+    // What the client does once the game UI is loaded and the player is in the world: VARIABLES_LOADED,
+    // UIParent's scale (gameUiScale; GetScreenWidth/Height answer in UIParent's units from then on),
     // PLAYER_LOGIN, PLAYER_ENTERING_WORLD (orig: CGGameUI::Initialize 0x0052A980).
     void enterWorld();
     // LoadAddOn: loads Interface\AddOns\<name>\<name>.toc into addOnLog(); "" or why it did not.

@@ -171,6 +171,22 @@ build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --serve
     # estimated position. --autorun/--autojump [--autorun-delay S] and --capture FILE.owpk for automation.
 ```
 
+**The UI in the world** (T-0326) is FrameXML (`ow::app::GameUi`, docs/re/ui.md "The world's input"): the frames
+take the mouse and keys first and the world gets the rest. Its API still answers for an empty world, so the player
+frame has no portrait or health yet. **`--interim-hud`** draws the interim HUD (hud.hpp: unit frames, chat box,
+spell bar, damage text) instead and skips loading FrameXML; use it for captures that need to *see* combat, chat or
+casts. Without it the HUD still targets, attacks and takes the action keys and the scripted presses (`--tab-after`,
+`--cast-every`, `--say`, ...), but draws nothing and has no chat box. To compare with the original at the same size
+(T-0326's check; the original's overlay runs maximised at 1920x1200):
+
+```sh
+openwow --login owtest:owtest --char Owtwo --size 1920x1200 --frames 300 --screenshot ours.ppm
+tools/run-original.sh --hook &                    # then, once its login screen is up:
+tools/orig-lua.sh 'DefaultServerLogin("owtest", "owtest")'
+tools/orig-lua.sh 'CharacterSelect_SelectCharacter(1) CharSelectEnterWorldButton:Click()'   # 1 = Owtwo
+tools/orig-capture.sh orig.png 20
+```
+
 Test accounts: `openwow`/`openwow` (GM 3, characters **Owbot**, a rogue, and **Owshield**, a human warrior with the
 starting sword and shield) and `owtest`/`owtest` (character **Owtwo**, human warrior, made with `owbot --create`). Two accounts let the original client watch `openwow`: log the
 original in as Owbot (see below), put both characters together with `tools/server.sh cmd "tele name <char>

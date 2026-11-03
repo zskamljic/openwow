@@ -1,0 +1,90 @@
+#pragma once
+// The game's UI as FrameXML draws it (T-0326): Interface\FrameXML\FrameXML.toc loaded and run by
+// ow::ui::Interface with the in-game API (docs/re/ui.md "The in-game API"), the login events fired
+// (Interface::enterWorld), then laid out and drawn over the world each frame by ow::ui::GlueRenderer, in the
+// window's size, as GlueScreen does for the glue screens.
+//
+// Input goes the client's way (docs/re/ui.md "The world's input"): every event goes to the frames first
+// (CSimpleTop, top strata down), and the world - WorldFrame, at the bottom - gets only what no frame took.
+// handle() says which; the world's polled keys and buttons are filtered through uiHolds().
+
+#include "ow/app/icons.hpp"
+#include "ow/gx/renderer.hpp"
+#include "ow/ui/draw2d.hpp"
+#include "ow/ui/glue_renderer.hpp"
+#include "ow/ui/input.hpp"
+#include "ow/ui/interface.hpp"
+
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
+
+#include <bitset>
+#include <cstddef>
+#include <expected>
+#include <memory>
+#include <string>
+
+struct SDL_Window;
+union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
+
+namespace ow::net {
+struct CharacterInfo;
+}
+namespace ow::vfs {
+class FileSystem;
+}
+
+namespace ow::app {
+
+class GameUi {
+    struct Token { // only create() makes one
+        explicit Token() = default;
+    };
+
+public:
+    // The UI for `window`'s size in pixels (768 UI units high, as the client's), for `character` (what
+    // "player" answers before its object exists). `window`, `device` and `fs` are non-owning observers and
+    // must outlive the UI.
+    static std::expected<std::unique_ptr<GameUi>, std::string> create(SDL_Window* window, const gx::Device& device,
+                                                                      vk::Format colorFormat, const vfs::FileSystem& fs,
+                                                                      const net::CharacterInfo& character);
+    GameUi(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
+           std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
+    ~GameUi();
+    GameUi(const GameUi&) = delete;
+    GameUi& operator=(const GameUi&) = delete;
+    GameUi(GameUi&&) = delete;
+    GameUi& operator=(GameUi&&) = delete;
+
+    // One SDL event: true when a frame took it, so the world must not see it.
+    bool handle(const SDL_Event& event);
+    // Once a frame, before draw(): OnUpdate, the input's frame, text input while an edit box has the focus.
+    void update(float elapsed);
+    // The 2D layer, after the world was drawn into `frame`.
+    void draw(const gx::FrameContext& frame);
+
+    // Whether the frames hold this key (they took its press and it is not released yet) or have the keyboard
+    // (an edit box's focus); the world reads neither.
+    [[nodiscard]] bool holdsKey(std::size_t key) const; // an SDL_Scancode
+    // The mouse buttons whose press a frame took, until their release (SDL_BUTTON_*MASK).
+    [[nodiscard]] SDL_MouseButtonFlags heldButtons() const { return m_uiButtons; }
+
+    [[nodiscard]] ui::Interface& interface() { return *m_ui; }
+
+private:
+    SDL_Window* m_window;       // never null
+    const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
+    std::unique_ptr<ui::Draw2d> m_draw;
+    IconCache m_images;
+    std::unique_ptr<ui::Interface> m_ui;
+    ui::GlueRenderer m_renderer;
+    ui::Screen m_screen; // the UI's size, which the input router reads
+    ui::InputRouter m_input;
+    std::bitset<SDL_SCANCODE_COUNT> m_uiKeys; // presses the frames took, until released
+    SDL_MouseButtonFlags m_uiButtons = 0;     // likewise for the mouse buttons
+    SDL_MouseButtonFlags m_worldButtons = 0;  // the presses the world got: it has the mouse until released
+    bool m_textInput = false;                 // SDL text input is on (an edit box has the focus)
+    std::size_t m_errorsLogged = 0;           // the VM's Lua errors logged so far
+};
+
+} // namespace ow::app

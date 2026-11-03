@@ -166,11 +166,13 @@ int getExpansionLevel(lua_State* L) {
 }
 // GetScreenWidth/GetScreenHeight (orig: 0x0051AEF0, 0x0051AF50): the screen in UIParent's units.
 int getScreenWidth(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.screenWidth);
+    const auto& environment = owner(L).environment;
+    lua_pushnumber(L, environment.screenWidth / environment.uiParentScale);
     return 1;
 }
 int getScreenHeight(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.screenHeight);
+    const auto& environment = owner(L).environment;
+    lua_pushnumber(L, environment.screenHeight / environment.uiParentScale);
     return 1;
 }
 // PlaySound("sound") (orig: 0x009858B0): a SoundEntries name; there is no sound yet (T-0127).
