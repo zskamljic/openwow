@@ -125,7 +125,7 @@ glm::vec3 lightDirection(float t) {
         {.time = 0.25f, .value = 1.9198623f},
         {.time = 0.5f, .value = 2.2165682f},
         {.time = 0.75f, .value = 1.9198623f},
-    };                                   // 0x00A41C4C/0x00A41C48
+    }; // 0x00A41C4C/0x00A41C48
     constexpr float kTheta = 3.9269910f; // 0x00A41C44
     return -glm::normalize(spherical(sampleDay(kPhi, t), kTheta));
 }
