@@ -676,11 +676,13 @@ address	name	status	type	notes
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
+0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)
 0x00BFA688	g_lootFramePending	understood	int	rows waiting for the item cache; LOOT_OPENED when 0 (T-0331)
 0x00BFA68C	g_lootFrameType	understood	int	the loot type of the open window (3 fishing: IsFishingLoot) (T-0331)
 0x00BFA690	g_lootFrameRows	understood	LootFrameRow[18]	32-byte rows packed to the front: pending(0xFB = changed) +0, itemId +4, displayId +8, count +0xC, suffix +0x10, propId +0x14, table slot +0x18 (byte), slot type +0x1C (T-0331)
 0x00BFA8D0	g_lootFrameMoney	understood	int	the open loot window's money in copper; -1 once taken (LootFrame, T-0330)
 0x00BFA8D8	g_lootFrameGuid	understood	uint64	guid of the object whose loot window is open, 0 when closed (LootFrame_Open 0x005896B0, T-0330)
+0x00C23540	g_bagGuids	understood	uint64[11]	the bag items of containers 1..11 (0x005D6F20) (T-0332)
 0x00C24304	g_runeType	understood	int[8]	the runes' current types (0 blood, 1 unholy, 2 frost, 3 death); +0x20 their base types
 0x00C24344	g_runeReadyTime	understood	int[8]	ms; see Runes_SetReadyTime
 0x00C24364	g_runeRegenStart	named	int[8]	ms

@@ -291,6 +291,20 @@ int getCenter(lua_State* L) {
     lua_pushnumber(L, (rect->bottom + rect->top) * 0.5f);
     return 2;
 }
+// IsMouseOver([top, bottom, left, right]) (orig: Script_IsMouseOver 0x0049E100 -> 0x00488570): the mouse inside the
+// rectangle grown by the offsets (UI units; the client normalises them the same way for every frame).
+int isMouseOver(lua_State* L) {
+    const auto offset = [L](int index) {
+        return lua_isnumber(L, index) != 0 ? static_cast<float>(lua_tonumber(L, index)) : 0.0f;
+    };
+    const auto& env = owner(L).environment;
+    const LayoutPass layout(screenOf(L));
+    const auto rect = layout.screenRect(self(L));
+    const bool over = rect && env.mouseX >= rect->left + offset(4) && env.mouseX <= rect->right + offset(5) &&
+                      env.mouseY >= rect->bottom + offset(3) && env.mouseY <= rect->top + offset(2);
+    lua_pushboolean(L, over ? 1 : 0);
+    return 1;
+}
 int getRect(lua_State* L) { // orig: Script_GetRect @ 0x0049CE50: left, bottom, width, height
     const auto rect = layoutRect(self(L), screenOf(L));
     if (!rect) {
@@ -1215,7 +1229,7 @@ constexpr luaL_Reg kFrameMethods[] = {
     {.name = "GetNumRegions", .func = getNumRegions},
     {.name = "CreateTexture", .func = createTexture},
     {.name = "CreateFontString", .func = createFontString},
-    {.name = "IsMouseOver", .func = returnFalse},
+    {.name = "IsMouseOver", .func = isMouseOver},
     {.name = "GetScale", .func = getScale},
     {.name = "GetEffectiveScale", .func = getEffectiveScale},
     {.name = "GetFrameLevel", .func = getFrameLevel},

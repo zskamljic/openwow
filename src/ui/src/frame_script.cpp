@@ -608,6 +608,30 @@ void FrameScript::fireEvent(std::string_view event, std::span<const std::string>
     m_dispatch.resize(base);
 }
 
+void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> args) {
+    const auto it = m_eventFrames.find(event);
+    if (it == m_eventFrames.end()) {
+        return;
+    }
+    // As the string overload above: a snapshot on the end of m_dispatch.
+    const std::size_t base = m_dispatch.size();
+    m_dispatch.insert(m_dispatch.end(), it->second.begin(), it->second.end());
+    const std::size_t end = m_dispatch.size();
+    lua_State* L = state();
+    for (std::size_t i = base; i < end; ++i) {
+        lua_pushlstring(L, event.data(), event.size());
+        for (const auto& a : args) {
+            if (const auto* text = std::get_if<std::string>(&a)) {
+                lua_pushlstring(L, text->data(), text->size());
+            } else {
+                lua_pushnumber(L, std::get<double>(a));
+            }
+        }
+        run(*m_dispatch[i], "OnEvent", static_cast<int>(args.size()) + 1);
+    }
+    m_dispatch.resize(base);
+}
+
 void FrameScript::registerEvent(Frame& frame, std::string_view event) {
     if (std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); })) return;
     frame.events.emplace_back(event);

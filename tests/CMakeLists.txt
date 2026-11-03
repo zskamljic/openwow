@@ -85,6 +85,7 @@ add_executable(ow_tests
     ui_font_test.cpp
     ui_game_api_test.cpp
     ui_input_test.cpp
+    ui_inventory_test.cpp
     ui_test.cpp
     ui_layout_test.cpp
     ui_loot_test.cpp

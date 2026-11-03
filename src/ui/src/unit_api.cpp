@@ -513,6 +513,43 @@ int getQuestGreenRange(lua_State* L) {
     return 1;
 }
 
+// UnitPVPName("unit") (orig: 0x0060E9A0): the unit's name with its chosen title (0x0072A290, CharTitles' format);
+// nil without the unit. CharTitles' names are not loaded yet: a titled player shows the plain name.
+int unitPVPName(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitPVPName(\"unit\")"));
+    const std::string_view name = unit != nullptr ? worldOf(L)->name(*unit) : std::string_view();
+    if (unit == nullptr) {
+        lua_pushnil(L);
+    } else {
+        lua_pushlstring(L, name.data(), name.size());
+    }
+    return 1;
+}
+
+// IsTitleKnown(id) (orig: 0x0051B410): bit `id` of PLAYER__FIELD_KNOWN_TITLES, 1 or 0 (0 for id 0 or without the
+// player). GetCurrentTitle() (orig: 0x0051B3B0): PLAYER_CHOSEN_TITLE.
+int isTitleKnown(lua_State* L) {
+    if (lua_isnumber(L, 1) == 0) {
+        return lua::raise(L, "Usage: IsTitleKnown(titleMaskID)");
+    }
+    const auto id = static_cast<std::uint32_t>(std::lround(lua_tonumber(L, 1)));
+    const GameWorld* world = worldOf(L);
+    const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    bool known = false;
+    if (self != nullptr && id != 0 && id < 192) {
+        const auto word = self->u32(static_cast<std::uint16_t>(uf::PLAYER__FIELD_KNOWN_TITLES + (id / 32)));
+        known = ((word >> (id % 32)) & 1u) != 0;
+    }
+    lua_pushnumber(L, known ? 1 : 0);
+    return 1;
+}
+int getCurrentTitle(lua_State* L) {
+    const GameWorld* world = worldOf(L);
+    const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    lua_pushnumber(L, self != nullptr ? static_cast<std::int32_t>(self->u32(uf::PLAYER_CHOSEN_TITLE)) : 0);
+    return 1;
+}
+
 constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitExists", .func = unitExists},
     {.name = "UnitGUID", .func = unitGuid},
@@ -545,6 +582,9 @@ constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitIsCorpse", .func = unitIsCorpse},
     {.name = "UnitClassification", .func = unitClassification},
     {.name = "GetQuestGreenRange", .func = getQuestGreenRange},
+    {.name = "UnitPVPName", .func = unitPVPName},
+    {.name = "IsTitleKnown", .func = isTitleKnown},
+    {.name = "GetCurrentTitle", .func = getCurrentTitle},
 });
 
 } // namespace

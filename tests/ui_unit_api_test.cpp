@@ -213,3 +213,15 @@ TEST_CASE("unit events: a watched unit's field changes fire once for each of its
     w.set(kWolf, uf::UNIT_FIELD_MAXHEALTH, 120);
     CHECK(watch.poll(w).empty());
 }
+
+TEST_CASE("unit events: a player's visible items changing is UNIT_INVENTORY_CHANGED, once") {
+    FakeWorld w;
+    ow::ui::UnitEventWatch watch;
+    CHECK(watch.poll(w).empty());
+    w.set(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + 30), 25);   // main hand
+    w.set(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + 32), 2488); // off hand
+    const auto events = watch.poll(w);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].name == "UNIT_INVENTORY_CHANGED");
+    CHECK(events[0].unit == "player");
+}

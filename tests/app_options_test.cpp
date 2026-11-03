@@ -119,7 +119,8 @@ TEST_CASE("options: the one-off scripted actions keep their time and their argum
     const auto pet = o->petAction.value_or(ow::app::Timed<int>{});
     CHECK(pet.after == doctest::Approx(20.0f));
     CHECK(pet.what == 3);
-    const auto click = o->click.value_or(ow::app::Timed<glm::vec2>{});
+    REQUIRE(o->clicks.size() == 1);
+    const auto click = o->clicks.front();
     CHECK(click.after == doctest::Approx(1.5f));
     CHECK(click.what.x == doctest::Approx(0.5f));
     CHECK(click.what.y == doctest::Approx(0.6f));

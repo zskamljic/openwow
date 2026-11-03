@@ -72,6 +72,15 @@ constexpr auto kFieldEvents = [] {
     return t;
 }();
 
+/// A player's 19 visible items (entry and enchantment each), the range UNIT_INVENTORY_CHANGED watches.
+std::array<std::uint32_t, 38> visibleItems(const object::Object& unit) {
+    std::array<std::uint32_t, 38> out{};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        out[i] = unit.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + i));
+    }
+    return out;
+}
+
 /// How many fields the watcher at `id` covers (orig: the size switch in 0x00614190, in bytes / 4): the
 /// GUIDs two, the power-regen arrays seven, everything else one.
 constexpr std::size_t watchedWords(std::size_t id) {
@@ -301,6 +310,20 @@ void UnitEventWatch::compare(const GameWorld& world, const object::Object& unit,
         }
     }
     was.old.assign(watched.begin(), watched.end());
+    // A player's equipment as others see it (orig: the player watcher in 0x00614190 over PLAYER_VISIBLE_ITEM, 0x98
+    // bytes, -> 0x0060C260): UNIT_INVENTORY_CHANGED once for the whole range.
+    if (unit.type() == net::ObjectTypeId::Player) {
+        const auto visible = visibleItems(unit);
+        if (visible != was.visible) {
+            was.visible = visible;
+            if (tokens.empty()) {
+                tokens = unitTokens(world, unit.guid());
+            }
+            for (const auto& token : tokens) {
+                events.push_back({.name = "UNIT_INVENTORY_CHANGED", .unit = token});
+            }
+        }
+    }
 }
 
 std::vector<UnitEventWatch::Event> UnitEventWatch::poll(const GameWorld& world) {
@@ -331,6 +354,8 @@ std::vector<UnitEventWatch::Event> UnitEventWatch::poll(const GameWorld& world) 
             .version = unit->valuesVersion(),
             .named = !world.name(*unit).empty(),
             .old = {watched.begin(), watched.end()},
+            .visible =
+                unit->type() == net::ObjectTypeId::Player ? visibleItems(*unit) : std::array<std::uint32_t, 38>{},
         });
     }
     return events;

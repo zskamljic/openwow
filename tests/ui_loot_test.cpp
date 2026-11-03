@@ -123,11 +123,7 @@ GOLD_AMOUNT = "%d Gold" SILVER_AMOUNT = "%d Silver" COPPER_AMOUNT = "%d Copper"
     }
     std::string sync() {
         for (const auto& e : script->environment.loot.sync(world)) {
-            if (e.arg.empty()) {
-                script->fireEvent(e.name);
-            } else {
-                script->fireEvent(e.name, std::span(&e.arg, 1));
-            }
+            script->fireEvent(e.name, std::span<const ow::ui::EventArg>(e.args));
         }
         std::string seen = global("seen");
         CHECK(vm.run("seen = ''", "reset"));

@@ -96,8 +96,9 @@ struct Options {
     std::optional<Timed<std::uint32_t>> castSpell;
     std::optional<Timed<int>> petAction; // --pet-action-after S N: press pet slot N (1..10) once
     // --click-after S X Y: a left click once, at (X, Y) as fractions of the window (0.5 0.6: below the
-    // middle, on the ground ahead): the targeting cursor without a mouse (T-0201).
-    std::optional<Timed<glm::vec2>> click;
+    // middle, on the ground ahead): the targeting cursor without a mouse (T-0201). Given again, more clicks, each
+    // once at its time (T-0332: open a bag, pick an item up, put it down).
+    std::vector<Timed<glm::vec2>> clicks;
     std::optional<float> cameraPitch;    // --camera-pitch DEG: the player camera's pitch (negative looks down)
     std::optional<float> cameraDistance; // --camera-distance N: how far behind the head it wants to be
     std::optional<float> eyeHeight;      // --eye-height N: the camera's pivot above the feet (for comparisons)

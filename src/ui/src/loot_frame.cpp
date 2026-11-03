@@ -83,7 +83,7 @@ void LootFrame::reset(std::vector<Event>& events) {
     m_pending = 0;
     m_confirming = -1;
     m_openedFired = false;
-    events.push_back({.name = "LOOT_CLOSED", .arg = ""});
+    events.push_back({.name = "LOOT_CLOSED", .args = {}});
 }
 
 bool LootFrame::anythingLeft(const GameWorld& world) const {
@@ -121,7 +121,7 @@ void LootFrame::refill(GameWorld& world, std::size_t index, const net::LootItem&
     r.pending = r.changed = world.item(r.itemId) == nullptr;
     m_pending += r.pending ? 1 : 0;
     if (!r.pending) {
-        events.push_back({.name = "LOOT_SLOT_CHANGED", .arg = std::to_string(eventRow(index))});
+        events.push_back({.name = "LOOT_SLOT_CHANGED", .args = {static_cast<double>(eventRow(index))}});
     }
 }
 
@@ -129,7 +129,7 @@ void LootFrame::follow(GameWorld& world, const GameWorld::Loot& loot, std::vecto
     // The server took the money (SMSG_LOOT_CLEAR_MONEY, orig 0x00589100): the row stays, as -1.
     if (m_money > 0 && loot.money == 0) {
         m_money = -1;
-        events.push_back({.name = "LOOT_SLOT_CLEARED", .arg = "1"});
+        events.push_back({.name = "LOOT_SLOT_CLEARED", .args = {1.0}});
     }
     for (std::size_t i = 0; i < kRows; ++i) {
         Row& r = m_rows[i];
@@ -139,7 +139,7 @@ void LootFrame::follow(GameWorld& world, const GameWorld::Loot& loot, std::vecto
         const auto& now = loot.slots[r.slot];
         if (!now || now->itemId == 0) {
             // SMSG_LOOT_REMOVED (orig: 0x00589920): the row empties where it is.
-            events.push_back({.name = "LOOT_SLOT_CLEARED", .arg = std::to_string(eventRow(i))});
+            events.push_back({.name = "LOOT_SLOT_CLEARED", .args = {static_cast<double>(eventRow(i))}});
             m_pending -= r.pending ? 1 : 0;
             r = Row{};
         } else if (!sameItem(r, *now)) {
@@ -167,7 +167,7 @@ void LootFrame::cacheAnswered(GameWorld& world, std::vector<Event>& events) {
             r.pending = false;
             --m_pending;
             if (std::exchange(r.changed, false)) {
-                events.push_back({.name = "LOOT_SLOT_CHANGED", .arg = std::to_string(eventRow(i))});
+                events.push_back({.name = "LOOT_SLOT_CHANGED", .args = {static_cast<double>(eventRow(i))}});
             }
         }
     }
@@ -176,7 +176,7 @@ void LootFrame::cacheAnswered(GameWorld& world, std::vector<Event>& events) {
         if (world.autoLoot()) {
             takeAll(world, events);
         } else {
-            events.push_back({.name = "LOOT_OPENED", .arg = "0"});
+            events.push_back({.name = "LOOT_OPENED", .args = {0.0}});
         }
     }
 }
@@ -224,7 +224,7 @@ void LootFrame::takeAll(GameWorld& world, std::vector<Event>& events) {
             if (!asked) {
                 asked = true;
                 m_confirming = static_cast<int>(i);
-                events.push_back({.name = "LOOT_BIND_CONFIRM", .arg = std::to_string(eventRow(i))});
+                events.push_back({.name = "LOOT_BIND_CONFIRM", .args = {static_cast<double>(eventRow(i))}});
             }
             continue;
         }
@@ -236,7 +236,7 @@ void LootFrame::takeAll(GameWorld& world, std::vector<Event>& events) {
         reset(events);
         return;
     }
-    events.push_back({.name = "LOOT_OPENED", .arg = "1"});
+    events.push_back({.name = "LOOT_OPENED", .args = {1.0}});
 }
 
 std::vector<LootFrame::Event> LootFrame::take(GameWorld& world, int index) {
@@ -252,7 +252,7 @@ std::vector<LootFrame::Event> LootFrame::take(GameWorld& world, int index) {
         }
         world.lootMoney();
         m_money = -1;
-        events.push_back({.name = "LOOT_SLOT_CLEARED", .arg = "1"});
+        events.push_back({.name = "LOOT_SLOT_CLEARED", .args = {1.0}});
         if (!anythingLeft(world)) {
             world.closeLoot();
             reset(events);
@@ -268,7 +268,7 @@ std::vector<LootFrame::Event> LootFrame::take(GameWorld& world, int index) {
         return events;
     }
     if (r->type == 2) {
-        events.push_back({.name = "OPEN_MASTER_LOOT_LIST", .arg = ""});
+        events.push_back({.name = "OPEN_MASTER_LOOT_LIST", .args = {}});
         return events;
     }
     const auto* item = world.item(r->itemId);
@@ -278,7 +278,7 @@ std::vector<LootFrame::Event> LootFrame::take(GameWorld& world, int index) {
     if (asksToBind(*item, r->type)) {
         const auto i = static_cast<std::size_t>(r - m_rows.data());
         m_confirming = static_cast<int>(i);
-        events.push_back({.name = "LOOT_BIND_CONFIRM", .arg = std::to_string(eventRow(i))});
+        events.push_back({.name = "LOOT_BIND_CONFIRM", .args = {static_cast<double>(eventRow(i))}});
         return events;
     }
     world.lootItem(r->slot);

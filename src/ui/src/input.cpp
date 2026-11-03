@@ -119,6 +119,8 @@ void InputRouter::setHovered(Frame* frame, bool motion) {
 void InputRouter::mouseMove(float x, float y) {
     m_x = x;
     m_y = y;
+    m_script->environment.mouseX = x;
+    m_script->environment.mouseY = y;
     setHovered(frameAt(x, y), true);
 }
 

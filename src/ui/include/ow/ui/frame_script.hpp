@@ -5,6 +5,7 @@
 /// client's way and run with its `this`/`event`/`argN` globals. docs/re/ui.md "Frame scripts".
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/widget.hpp"
@@ -19,6 +20,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 struct lua_State;
@@ -67,6 +69,8 @@ public:
     void registerUnitApi();
     /// The loot functions (GetLootSlotInfo, LootSlot, ...; loot_api.cpp), over environment.loot.
     void registerLootApi();
+    /// The container, inventory and cursor functions (inventory_api.cpp), over the objects and environment.cursor.
+    void registerInventoryApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
@@ -105,6 +109,8 @@ public:
     /// arguments. The frames are the ones registered when the event fires: a handler that registers or
     /// unregisters frames changes the next event, not this one.
     void fireEvent(std::string_view event, std::span<const std::string> args = {});
+    /// The same with typed arguments: the client's events format theirs ("%d" a Lua number, "%s" a string).
+    void fireEvent(std::string_view event, std::span<const EventArg> args);
     /// Once a frame: OnUpdate(elapsed) on every visible frame that has one, in the order they were made.
     /// Frames a handler creates get theirs from the next frame on.
     void update(float elapsed);
@@ -246,6 +252,10 @@ public:
         GameWorld* world = nullptr;
         /// The loot window LootFrame reads (loot_frame.hpp), kept in step with `world` by the host.
         LootFrame loot;
+        /// The item on the cursor (inventory.hpp).
+        Cursor cursor;
+        /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.
+        float mouseX = -1.0f, mouseY = -1.0f;
     } environment;
 
     /// LoadAddOn("name"): loads Interface\AddOns\<name>\<name>.toc and answers "" or why it could not

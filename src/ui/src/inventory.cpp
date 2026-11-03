@@ -1,0 +1,190 @@
+/// @file inventory.cpp
+/// The player's bags and equipment from the objects, and the inventory events (inventory.hpp; docs/re/ui.md "Bags").
+
+#include "ow/ui/inventory.hpp"
+
+#include "ow/net/inventory.hpp"
+#include "ow/net/update_fields.hpp"
+
+#include <algorithm>
+#include <string>
+
+namespace ow::ui {
+
+namespace {
+
+namespace uf = net::uf;
+
+constexpr int kBackpackSize = 16, kBankSize = 28, kKeyringSize = 32; // 0x009F1950, 0x00A1ADD8, 0x00A1ADD0
+
+const object::Object* self(const GameWorld& world) { return world.objects().find(world.player()); }
+
+std::uint64_t slotGuid(const object::Object& player, int slot) {
+    return player.u64(static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + (2 * slot)));
+}
+
+/// The inventory slot holding bag 1..11 (orig: ContainerIDToInventoryID's numbers, 0-based).
+int bagSlot(int bag) { return bag <= 4 ? invslot::kBagsStart + bag - 1 : invslot::kBankBags + bag - 5; }
+
+std::uint64_t containerSlotGuid(const object::Object& bag, int slot) {
+    return bag.u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + (2 * slot)));
+}
+
+} // namespace
+
+std::uint64_t bagItem(const GameWorld& world, int bag) {
+    const auto* player = self(world);
+    // The bank's bags (5..11) only while a bank is open (orig: 0x005D6F20 tests the banker 0x00BEB9A0): none yet.
+    if (player == nullptr || bag < 1 || bag > 4) {
+        return 0;
+    }
+    return slotGuid(*player, bagSlot(bag));
+}
+
+int containerSize(const GameWorld& world, int bag) {
+    if (self(world) == nullptr) {
+        return 0;
+    }
+    switch (bag) {
+    case 0: return kBackpackSize;
+    case -1: return kBankSize;
+    case -2: return kKeyringSize;
+    default: break;
+    }
+    const auto* item = world.objects().find(bagItem(world, bag));
+    return item != nullptr && item->type() == net::ObjectTypeId::Container
+               ? static_cast<int>(item->u32(uf::CONTAINER_FIELD_NUM_SLOTS))
+               : 0;
+}
+
+std::optional<ItemPlace> containerPlace(const GameWorld& world, int bag, int slot) {
+    if (slot < 0 || slot >= containerSize(world, bag)) {
+        return std::nullopt;
+    }
+    switch (bag) {
+    case 0: return ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(invslot::kPackStart + slot)};
+    case -1: return ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(invslot::kBankStart + slot)};
+    case -2: return ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(invslot::kKeyring + slot)};
+    default: break;
+    }
+    if (bag < 1 || bag > 11) {
+        return std::nullopt; // -3, -4 and the rest: no such container here
+    }
+    return ItemPlace{.bag = static_cast<std::uint8_t>(bagSlot(bag)), .slot = static_cast<std::uint8_t>(slot)};
+}
+
+const object::Object* itemAt(const GameWorld& world, ItemPlace place) {
+    const auto* player = self(world);
+    if (player == nullptr) {
+        return nullptr;
+    }
+    if (place.bag == net::kPlayerBag) {
+        return place.slot < invslot::kCount ? world.objects().find(slotGuid(*player, place.slot)) : nullptr;
+    }
+    const auto* bag = world.objects().find(slotGuid(*player, place.bag));
+    if (bag == nullptr || bag->type() != net::ObjectTypeId::Container ||
+        place.slot >= bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS)) {
+        return nullptr;
+    }
+    return world.objects().find(containerSlotGuid(*bag, place.slot));
+}
+
+InventoryWatch::Snapshot InventoryWatch::snapshot(const GameWorld& world, const object::Object& player) {
+    Snapshot now;
+    for (int i = 0; i < invslot::kCount; ++i) {
+        now.slots[static_cast<std::size_t>(i)] = slotGuid(player, i);
+    }
+    for (int b = 1; b <= 11; ++b) {
+        const auto i = static_cast<std::size_t>(b - 1);
+        now.bagItems[i] = bagItem(world, b);
+        const auto* bag = world.objects().find(now.bagItems[i]);
+        if (bag != nullptr && bag->type() == net::ObjectTypeId::Container) {
+            const auto size = std::min<std::uint32_t>(bag->u32(uf::CONTAINER_FIELD_NUM_SLOTS), 36);
+            for (std::uint32_t s = 0; s < size; ++s) {
+                now.bags[i].push_back(containerSlotGuid(*bag, static_cast<int>(s)));
+            }
+        }
+    }
+    // Every item the containers hold, with its count: a stack growing or shrinking is a change of its container.
+    const auto count = [&](std::uint64_t guid) {
+        if (const auto* item = world.objects().find(guid); item != nullptr && guid != 0) {
+            now.counts.emplace_back(guid, item->u32(uf::ITEM_FIELD_STACK_COUNT));
+        }
+    };
+    std::ranges::for_each(now.slots, count);
+    for (const auto& bag : now.bags) {
+        std::ranges::for_each(bag, count);
+    }
+    std::ranges::sort(now.counts);
+    now.money = player.u32(uf::PLAYER_FIELD_COINAGE);
+    return now;
+}
+
+bool InventoryWatch::countChanged(const Snapshot& now, std::uint64_t guid) const {
+    const auto countOf = [guid](const auto& list) {
+        const auto it = std::ranges::lower_bound(list, std::pair{guid, 0U});
+        return it != list.end() && it->first == guid ? std::optional(it->second) : std::nullopt;
+    };
+    return guid != 0 && countOf(now.counts) != countOf(m_last.counts);
+}
+
+void InventoryWatch::slotEvents(const Snapshot& now, std::vector<Event>& events) const {
+    bool own = false; // the backpack's or the keyring's
+    for (int i = 0; i < invslot::kCount; ++i) {
+        const auto s = static_cast<std::size_t>(i);
+        const bool moved = now.slots[s] != m_last.slots[s];
+        if (!moved && !countChanged(now, now.slots[s])) {
+            continue;
+        }
+        const bool pack = i >= invslot::kPackStart && i < invslot::kBankStart;
+        const bool keyring = i >= invslot::kKeyring && i < invslot::kKeyring + kKeyringSize;
+        if (i < invslot::kEquipEnd && moved) {
+            Event e{.name = "PLAYER_EQUIPMENT_CHANGED", .args = {static_cast<double>(i + 1)}};
+            if (now.slots[s] != 0) {
+                e.args.emplace_back(1.0);
+            }
+            events.push_back(std::move(e));
+        } else if (pack || keyring) {
+            own = true;
+        } else if (i >= invslot::kBankStart && i < invslot::kBankBags + 7 && moved) {
+            events.push_back(
+                {.name = "PLAYERBANKSLOTS_CHANGED", .args = {static_cast<double>(i - invslot::kBankStart + 1)}});
+        }
+    }
+    if (own) {
+        for (const double bag : {0.0, -2.0, -4.0}) {
+            events.push_back({.name = "BAG_UPDATE", .args = {bag}});
+        }
+    }
+}
+
+std::vector<InventoryWatch::Event> InventoryWatch::poll(const GameWorld& world) {
+    std::vector<Event> events;
+    const auto* player = self(world);
+    if (player == nullptr) {
+        m_started = false;
+        return events;
+    }
+    Snapshot now = snapshot(world, *player);
+    if (!m_started) {
+        // The first look takes things as they are (the client's watchers start with the objects).
+        m_started = true;
+        m_last = std::move(now);
+        return events;
+    }
+    slotEvents(now, events);
+    for (std::size_t b = 0; b < now.bags.size(); ++b) {
+        const bool changed = now.bagItems[b] != m_last.bagItems[b] || now.bags[b] != m_last.bags[b] ||
+                             std::ranges::any_of(now.bags[b], [&](std::uint64_t g) { return countChanged(now, g); });
+        if (changed) {
+            events.push_back({.name = "BAG_UPDATE", .args = {static_cast<double>(b + 1)}});
+        }
+    }
+    if (now.money != m_last.money) {
+        events.push_back({.name = "PLAYER_MONEY", .args = {}});
+    }
+    m_last = std::move(now);
+    return events;
+}
+
+} // namespace ow::ui

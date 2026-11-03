@@ -454,11 +454,6 @@ int selectQuestLogEntry(lua_State* L) {
     checkInt(L, 1, "Usage: SelectQuestLogEntry(index)");
     return 0;
 }
-// GetContainerNumFreeSlots(index) (orig: 0x005D7590): 0 for a bag that is not there.
-int getContainerNumFreeSlots(lua_State* L) {
-    checkInt(L, 1, "Usage: GetContainerFreeSlots(index)");
-    return returnZero(L);
-}
 // GetInventoryAlertStatus(index) (orig: 0x005E7FA0): 0, nothing is damaged.
 int getInventoryAlertStatus(lua_State* L) {
     checkInt(L, 1, "Usage: GetInventoryAlertStatus(index)");
@@ -1052,7 +1047,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "AddMute", .orig = 0x006B6C30},
     {.name = "AddOrDelIgnore", .orig = 0x006B6BA0},
     {.name = "AddQuestWatch", .orig = 0x005E67C0},
-    {.name = "AutoEquipCursorItem", .orig = 0x0051A680},
     {.name = "BNSetToonBlocked", .orig = 0x00536B60},
     {.name = "CancelSkillUps", .orig = 0x005CD820},
     {.name = "ChannelBan", .orig = 0x004FEA10},
@@ -1081,7 +1075,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "LeaveParty", .orig = 0x0052D990},
     {.name = "OfferPetition", .orig = 0x005CF220},
     {.name = "PetDismiss", .orig = 0x005D5660},
-    {.name = "PickupInventoryItem", .orig = 0x005EA5F0},
     {.name = "PositionWorldMapArrowFrame", .orig = 0x005430A0},
     {.name = "ProcessMapClick", .orig = 0x00546E80},
     {.name = "PromoteToAssistant", .orig = 0x00573EF0},
@@ -1192,7 +1185,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitHasVehicleUI", .func = returnFalse},    // orig: 0x00613740
     {.name = "IsPossessBarVisible", .func = returnFalse}, // orig: 0x005A8820
     {.name = "SetPortraitTexture", .func = setPortraitTexture},
-    {.name = "GetMoney", .func = returnZero},       // orig: 0x0060FBA0
     {.name = "GetCursorMoney", .func = returnZero}, // orig: 0x00515A50
     {.name = "DropCursorMoney", .func = accept},    // orig: 0x00522950, no coins on the cursor
     {.name = "GetXPExhaustion", .func = returnNil}, // orig: 0x0051B960
@@ -1231,7 +1223,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetQuestLogSelection", .func = returnZero}, // orig: 0x005DF0A0, none selected (-1) plus one
     {.name = "GetAbandonQuestName", .func = returnNil},   // orig: 0x005DF0E0
     {.name = "GetQuestLogPushable", .func = accept},      // orig: 0x005DF520, nothing without a selection
-    {.name = "GetContainerNumFreeSlots", .func = getContainerNumFreeSlots},
     {.name = "GetInventoryAlertStatus", .func = getInventoryAlertStatus},
     {.name = "GetNumBankSlots", .func = getNumBankSlots},
     {.name = "GetTabardCreationCost", .func = returnZero}, // orig: 0x00598DD0, before the server says
@@ -1360,7 +1351,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "CanExitVehicle", .func = returnNil},            // orig: 0x005FB9C0
     {.name = "CanGrantLevel", .func = returnNil},             // orig: 0x0051D230
     {.name = "CanSummonFriend", .func = returnNil},           // orig: 0x0051D2B0
-    {.name = "CursorHasItem", .func = returnNil},             // orig: 0x00515100, nothing on the cursor
     {.name = "GetMuteStatus", .func = returnNil},             // orig: 0x004FCDF0
     {.name = "GetVoiceStatus", .func = returnNil},            // orig: 0x007DB8D0
     {.name = "GetReadyCheckStatus", .func = returnNil},       // orig: 0x00574180, no ready check
@@ -1413,11 +1403,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitHasRelicSlot", .func = returnNil},
     {.name = "HasWandEquipped", .func = returnNil},
     {.name = "InRepairMode", .func = returnNil},
-    {.name = "IsInventoryItemLocked", .func = returnNil},
     {.name = "IsModifiedClick", .func = returnNil},
     {.name = "IsQuestWatched", .func = returnNil},
-    {.name = "GetInventoryItemBroken", .func = returnNil},
-    {.name = "GetInventoryItemTexture", .func = returnNil},
     {.name = "CursorCanGoInSlot", .func = returnNil},
     {.name = "GetArmorPenetration", .func = returnZero},
     {.name = "GetBlockChance", .func = returnZero},
@@ -1428,7 +1415,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetSpellBonusHealing", .func = returnZero},
     {.name = "GetShieldBlock", .func = returnZero},
     {.name = "GetSpellPenetration", .func = returnZero},
-    {.name = "GetCurrentTitle", .func = returnZero},
     {.name = "GetSpellCritChanceFromIntellect", .func = returnZero},
     {.name = "GetUnitManaRegenRateFromSpirit", .func = returnZero},
     {.name = "GetQuestLogRequiredMoney", .func = returnZero},
@@ -1448,7 +1434,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumQuestWatches", .func = returnZero},
     {.name = "GetCombatRatingBonus", .func = returnZero},
     {.name = "GetBattlefieldVehicleInfo", .func = accept},
-    {.name = "GetCursorInfo", .func = accept},
     {.name = "GetEquipmentSetInfo", .func = accept},
     {.name = "GetEquipmentSetInfoByName", .func = accept},
     {.name = "GetEquipmentSetItemIDs", .func = accept},
@@ -1457,11 +1442,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetWintergraspWaitTime", .func = accept},
     {.name = "QuestPOIGetIconInfo", .func = accept},
     {.name = "QuestPOIGetQuestIDByVisibleIndex", .func = accept},
-    {.name = "IsTitleKnown", .func = accept},
     {.name = "SetMapByID", .func = accept},
-    {.name = "GetInventoryItemCooldown", .func = accept},
-    {.name = "GetInventoryItemCount", .func = accept},
-    {.name = "GetInventoryItemLink", .func = accept},
     {.name = "GetQuestLogCompletionText", .func = accept},
     {.name = "HasDebugZoneMap", .func = accept},
     {.name = "GetMapContinents", .func = accept},
@@ -1516,6 +1497,7 @@ void FrameScript::registerGameApi() {
     lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGameGlobals);
     registerUnitApi();
     registerLootApi();
+    registerInventoryApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 

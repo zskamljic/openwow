@@ -22,7 +22,7 @@ class LootFrame {
 public:
     struct Event {
         std::string name;
-        std::string arg; ///< arg1 ("" for none)
+        std::vector<EventArg> args; ///< the slot numbers are Lua numbers, as the client's "%d"
     };
     struct Row {
         bool pending = false; ///< the item cache has not answered yet (+0; LOOT_SLOT_CHANGED waits for it too)

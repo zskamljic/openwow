@@ -19,9 +19,13 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace ow::ui {
+
+/// One argument of an event: a string, or a number (orig: FrameScript_SignalEvent's "%d"/"%u" formats).
+using EventArg = std::variant<std::string, double>;
 
 class GameWorld {
 public:
@@ -71,6 +75,13 @@ public:
     virtual bool lootMoney() { return false; }
     virtual bool lootItem(std::uint8_t /*slot*/) { return false; }
     virtual void closeLoot() {}
+
+    // --- items (T-0332): what PickupContainerItem and friends send (Session::swapInvItem, swapItem, autoEquipItem)
+    virtual void swapInvItem(std::uint8_t /*dstSlot*/, std::uint8_t /*srcSlot*/) {}
+    virtual void swapItem(std::uint8_t /*dstBag*/, std::uint8_t /*dstSlot*/, std::uint8_t /*srcBag*/,
+                          std::uint8_t /*srcSlot*/) {}
+    virtual void autoEquipItem(std::uint8_t /*bag*/, std::uint8_t /*slot*/) {}
+    virtual void autoStoreBagItem(std::uint8_t /*srcBag*/, std::uint8_t /*srcSlot*/, std::uint8_t /*dstBag*/) {}
 };
 
 /// What a unit token resolves to (orig: 0x0060ABF0). `valid` is false for text that is no token (nor a
@@ -118,9 +129,10 @@ public:
 private:
     struct Watched {
         std::uint64_t guid = 0;
-        std::uint32_t version = 0;      ///< Object::valuesVersion when last compared
-        bool named = false;             ///< its name was known (UNIT_NAME_UPDATE when it becomes so)
-        std::vector<std::uint32_t> old; ///< the unit fields as last seen
+        std::uint32_t version = 0;               ///< Object::valuesVersion when last compared
+        bool named = false;                      ///< its name was known (UNIT_NAME_UPDATE when it becomes so)
+        std::vector<std::uint32_t> old;          ///< the unit fields as last seen
+        std::array<std::uint32_t, 38> visible{}; ///< a player's PLAYER_VISIBLE_ITEM fields as last seen
     };
     /// One watched unit against its last values: UNIT_NAME_UPDATE, then a field event per changed range.
     static void compare(const GameWorld& world, const object::Object& unit, Watched& was,

@@ -254,6 +254,16 @@ screenshot shows the translucent spirit with "You are a spirit" on the HUD. `too
 "revive Owtwo"` brings the character back while the client runs, which the client reports as the
 ghost bit going away.
 
+**Bags and the character frame (T-0332)**: `--click-after` may be given several times. At 1920x1200 the backpack
+button is (0.857, 0.967), the character button (0.537, 0.972), the backpack's slots 1 and 3 (0.884, 0.697) and
+(0.946, 0.697), the main-hand slot (0.101, 0.592). Unequip the sword into the backpack and put it back on:
+
+```sh
+openwow -v --login owtest:owtest --char Owtwo --size 1920x1200 --click-after 12 0.537 0.972 \
+  --click-after 15 0.101 0.592 --click-after 17 0.857 0.967 --click-after 20 0.857 0.967 \
+  --click-after 23 0.946 0.697 --click-after 26 0.101 0.592 --frames 1300 --shot-every 100 --screenshot eq.ppm
+```
+
 **LootFrame (T-0331)** in our client: right-click a lootable corpse (or `--loot-after S`: the nearest one; a GM
 account teleports onto it with `.go xyz` when it is out of reach) and LootFrame opens; `--click-after S X Y` clicks
 the frames first. Kobolds at Fargodeep Mine, killed with a GM command (`--command-after S TEXT`), with the release

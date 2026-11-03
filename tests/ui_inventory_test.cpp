@@ -1,0 +1,232 @@
+/// @file ui_inventory_test.cpp
+/// Bags, equipment and the cursor from the objects (T-0332): the client's container ids (0x005D7380), what
+/// GetContainerItemInfo answers (0x005D7A90), the move packets a pick-up and a put-down send (0x006DF890) and the
+/// inventory events (0x005D7070, 0x006DEDD0). docs/re/ui.md "Bags".
+#include "ui_fixture.hpp"
+
+#include "ow/net/update_fields.hpp"
+#include "test_env.hpp"
+
+#include "ow/ui/game_world.hpp"
+#include "ow/ui/interface.hpp"
+#include "ow/ui/inventory.hpp"
+#include "ow/ui/load_log.hpp"
+#include "ow/vfs/filesystem.hpp"
+
+#include <doctest/doctest.h>
+
+#include <format>
+#include <map>
+#include <string>
+#include <vector>
+
+using ow::test::UiFixture;
+namespace uf = ow::net::uf;
+
+namespace {
+
+constexpr std::uint64_t kPlayer = 0x11;
+constexpr std::uint64_t kSword = 0x4000000000000101ull;   // equipped, main hand (slot 15)
+constexpr std::uint64_t kPotions = 0x4000000000000102ull; // backpack slot 3 (inventory 26), 5 of them
+constexpr std::uint64_t kBag = 0x4000000000000103ull;     // bag 1 (inventory 19), 6 slots
+constexpr std::uint64_t kPelt = 0x4000000000000104ull;    // in the bag, slot 2
+
+struct BagWorld : ow::ui::GameWorld {
+    ow::object::ObjectManager manager;
+    std::map<std::uint32_t, ow::net::ItemStats> cache;
+    std::vector<std::string> sent;
+
+    BagWorld() {
+        add(kPlayer, ow::net::ObjectTypeId::Player);
+        set(kPlayer, uf::UNIT_FIELD_LEVEL, 20);
+        set(kPlayer, uf::PLAYER_FIELD_COINAGE, 1234);
+        item(kSword, 25, 1);
+        item(kPotions, 118, 5);
+        add(kBag, ow::net::ObjectTypeId::Container);
+        set(kBag, uf::OBJECT_FIELD_ENTRY, 4496);
+        set(kBag, uf::ITEM_FIELD_STACK_COUNT, 1);
+        set(kBag, uf::CONTAINER_FIELD_NUM_SLOTS, 6);
+        item(kPelt, 2318, 2);
+        place(15, kSword);
+        place(26, kPotions);
+        place(19, kBag);
+        setGuid(kBag, static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + 4), kPelt);
+        stats(25, "Worn Shortsword", 1, 13);
+        stats(118, "Minor Healing Potion", 1, 0);
+    }
+    void add(std::uint64_t guid, ow::net::ObjectTypeId type) {
+        ow::net::UpdateBlock create;
+        create.type = ow::net::UpdateType::CreateObject2;
+        create.guid = guid;
+        create.objectType = type;
+        manager.apply(create);
+    }
+    void set(std::uint64_t guid, std::uint16_t field, std::uint32_t value) {
+        manager.find(guid)->setField(field, value);
+    }
+    void setGuid(std::uint64_t object, std::uint16_t field, std::uint64_t value) {
+        set(object, field, static_cast<std::uint32_t>(value));
+        set(object, static_cast<std::uint16_t>(field + 1), static_cast<std::uint32_t>(value >> 32));
+    }
+    void item(std::uint64_t guid, std::uint32_t entry, std::uint32_t count) {
+        add(guid, ow::net::ObjectTypeId::Item);
+        set(guid, uf::OBJECT_FIELD_ENTRY, entry);
+        set(guid, uf::ITEM_FIELD_STACK_COUNT, count);
+    }
+    void place(int slot, std::uint64_t item) {
+        setGuid(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + (2 * slot)), item);
+    }
+    void stats(std::uint32_t entry, std::string name, std::uint32_t quality, std::uint32_t inventoryType) {
+        ow::net::ItemStats s;
+        s.entry = entry;
+        s.found = true;
+        s.name = std::move(name);
+        s.quality = quality;
+        s.displayId = entry + 100;
+        s.inventoryType = inventoryType;
+        cache[entry] = s;
+    }
+
+    const ow::object::ObjectManager& objects() const override { return manager; }
+    std::uint64_t player() const override { return kPlayer; }
+    std::uint64_t target() const override { return 0; }
+    std::uint64_t focus() const override { return 0; }
+    std::uint64_t mouseover() const override { return 0; }
+    std::string_view name(const ow::object::Object& /*unit*/) const override { return {}; }
+    int reaction(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override { return 4; }
+    bool canAttack(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override {
+        return false;
+    }
+    const ow::net::CreatureName* creature(const ow::object::Object& /*unit*/) const override { return nullptr; }
+    const ow::net::ItemStats* item(std::uint32_t entry) const override {
+        const auto it = cache.find(entry);
+        return it != cache.end() ? &it->second : nullptr;
+    }
+    std::string itemIcon(std::uint32_t displayId) const override { return "Icon" + std::to_string(displayId); }
+    void swapInvItem(std::uint8_t dst, std::uint8_t src) override {
+        sent.push_back(std::format("swapinv {} {}", dst, src));
+    }
+    void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) override {
+        sent.push_back(std::format("swap {}/{} <- {}/{}", dstBag, dstSlot, srcBag, srcSlot));
+    }
+    void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override {
+        sent.push_back(std::format("equip {}/{}", bag, slot));
+    }
+};
+
+struct BagUi : UiFixture {
+    BagWorld world;
+    BagUi() {
+        script->registerGameApi();
+        script->environment.world = &world;
+    }
+    std::string eval(const std::string& code) {
+        if (!vm.run(code, "test")) {
+            return "error: " + vm.errors().back();
+        }
+        return global("out");
+    }
+};
+
+} // namespace
+
+TEST_CASE("bags: the client's container ids and slots") {
+    const BagWorld w;
+    CHECK(ow::ui::containerSize(w, 0) == 16);
+    CHECK(ow::ui::containerSize(w, -1) == 28);
+    CHECK(ow::ui::containerSize(w, -2) == 32);
+    CHECK(ow::ui::containerSize(w, 1) == 6);
+    CHECK(ow::ui::containerSize(w, 2) == 0); // no bag in slot 20
+    CHECK(ow::ui::containerSize(w, 5) == 0); // the bank's bags: no bank open
+    const auto potions = ow::ui::containerPlace(w, 0, 3).value_or(ow::ui::ItemPlace{});
+    CHECK(potions == ow::ui::ItemPlace{.bag = 255, .slot = 26});
+    CHECK(ow::ui::itemAt(w, potions)->guid() == kPotions);
+    const auto pelt = ow::ui::containerPlace(w, 1, 2).value_or(ow::ui::ItemPlace{});
+    CHECK(pelt == ow::ui::ItemPlace{.bag = 19, .slot = 2}); // the bag's inventory slot
+    CHECK(ow::ui::itemAt(w, pelt)->guid() == kPelt);
+    CHECK_FALSE(ow::ui::containerPlace(w, 1, 6).has_value()); // past the bag
+}
+
+TEST_CASE("bags: the Lua answers") {
+    BagUi ui;
+    CHECK(ui.eval("out = GetContainerNumSlots(0) .. ' ' .. GetContainerNumSlots(1)") == "16 6");
+    CHECK(ui.eval("local t, c, l, q, r, o, link = GetContainerItemInfo(0, 4) "
+                  "out = t .. '|' .. c .. tostring(l) .. q .. tostring(r) .. tostring(o)") ==
+          "Interface\\Icons\\Icon218|5nil1nilnil");
+    CHECK(ui.eval("out = select('#', GetContainerItemInfo(0, 1))") == "0");                // empty
+    CHECK(ui.eval("local _, c, _, q = GetContainerItemInfo(1, 3) out = c .. q") == "2-1"); // the pelt is not cached
+    CHECK(ui.eval("out = GetContainerItemLink(0, 4)") ==
+          "|cffffffff|Hitem:118:0:0:0:0:0:0:0:20|h[Minor Healing Potion]|h|r");
+    CHECK(ui.eval("local f, t = GetContainerNumFreeSlots(0) out = f .. t") == "150");
+    CHECK(ui.eval("out = ContainerIDToInventoryID(1) .. ' ' .. ContainerIDToInventoryID(5)") == "20 68");
+    CHECK(ui.eval("out = GetInventoryItemTexture('player', 16) .. GetInventoryItemID('player', 16)") ==
+          "Interface\\Icons\\Icon12525");
+    CHECK(ui.eval("out = tostring(GetInventoryItemTexture('player', 1)) .. tostring(GetInventoryItemTexture('target', "
+                  "16))") == "nilnil");
+    CHECK(ui.eval("out = GetMoney()") == "1234");
+}
+
+TEST_CASE("bags: picking up and putting down sends the client's move packets") {
+    BagUi ui;
+    // A potion from the backpack into the bag: CMSG_SWAP_ITEM, the bag being inventory slot 19.
+    CHECK(ui.eval("PickupContainerItem(0, 4) out = tostring(CursorHasItem()) .. select(2, GetCursorInfo())") == "1118");
+    CHECK(ui.eval("local _, _, locked = GetContainerItemInfo(0, 4) out = tostring(locked)") == "1");
+    CHECK(ui.eval("PickupContainerItem(1, 1) out = tostring(CursorHasItem())") == "nil");
+    CHECK(ui.world.sent.back() == "swap 19/0 <- 255/26");
+    // Between two of the player's own slots: CMSG_SWAP_INV_ITEM.
+    CHECK(ui.eval("PickupContainerItem(0, 4) PickupContainerItem(0, 1) out = ''") == "");
+    CHECK(ui.world.sent.back() == "swapinv 23 26");
+    // Back where it came from: nothing sent.
+    const auto before = ui.world.sent.size();
+    CHECK(ui.eval("PickupContainerItem(0, 4) PickupContainerItem(0, 4) out = ''") == "");
+    CHECK(ui.world.sent.size() == before);
+    // The sword off and on again; using a sword puts it on.
+    CHECK(ui.eval("PickupInventoryItem(16) EquipCursorItem(16) out = ''") == "");
+    CHECK(ui.world.sent.size() == before);
+    CHECK(ui.eval("PickupContainerItem(0, 4) AutoEquipCursorItem() out = ''") == "");
+    CHECK(ui.world.sent.back() == "equip 255/26");
+    ui.world.place(27, kSword);
+    CHECK(ui.eval("UseContainerItem(0, 5) out = ''") == "");
+    CHECK(ui.world.sent.back() == "equip 255/27");
+}
+
+TEST_CASE("bags: the inventory events") {
+    BagWorld w;
+    ow::ui::InventoryWatch watch;
+    CHECK(watch.poll(w).empty()); // the first look takes things as they are
+    w.place(26, 0);
+    w.place(30, kPotions); // moved within the backpack
+    auto events = watch.poll(w);
+    REQUIRE(events.size() == 3);
+    CHECK(events[0].name == "BAG_UPDATE");
+    CHECK(events[0].args == std::vector<ow::ui::EventArg>{0.0});
+    CHECK(events[2].args == std::vector<ow::ui::EventArg>{-4.0});
+    w.set(kPelt, uf::ITEM_FIELD_STACK_COUNT, 3); // a stack in bag 1 grew
+    events = watch.poll(w);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].args == std::vector<ow::ui::EventArg>{1.0});
+    w.place(15, 0); // the sword taken off
+    w.set(kPlayer, uf::PLAYER_FIELD_COINAGE, 2000);
+    events = watch.poll(w);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].name == "PLAYER_EQUIPMENT_CHANGED");
+    CHECK(events[0].args == std::vector<ow::ui::EventArg>{16.0});
+    CHECK(events[1].name == "PLAYER_MONEY");
+}
+
+// The client loads the add-ons that are not load-on-demand at start (0x005F84A0): of the shipped ones that is
+// Blizzard_TokenUI, whose TokenFrame CharacterFrame shows and hides (checked live: loaded at login).
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("bags: FrameXML in the world has the start-up add-ons" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    auto created = ow::ui::Interface::create(
+        fs, {.game = true, .screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200.0f});
+    REQUIRE(created.has_value());
+    ow::ui::Interface& ui = **created;
+    ow::ui::LoadLog log;
+    REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
+    CHECK(ui.registry().findFrame("TokenFrame") == nullptr);
+    ui.enterWorld();
+    CHECK(ui.registry().findFrame("TokenFrame") != nullptr);
+}

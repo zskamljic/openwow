@@ -13,6 +13,8 @@ add_library(ow_ui STATIC
     src/glue_api.cpp
     src/glue_renderer.cpp
     src/input.cpp
+    src/inventory.cpp
+    src/inventory_api.cpp
     src/interface.cpp
     src/load_log.cpp
     src/loot_api.cpp

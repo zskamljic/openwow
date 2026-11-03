@@ -71,6 +71,14 @@ std::string HudWorld::itemIcon(std::uint32_t displayId) const {
 bool HudWorld::lootMoney() { return m_session->lootMoney(); }
 bool HudWorld::lootItem(std::uint8_t slot) { return m_session->lootItem(slot); }
 void HudWorld::closeLoot() { m_session->closeLoot(); }
+void HudWorld::swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot) { m_session->swapInvItem(dstSlot, srcSlot); }
+void HudWorld::swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) {
+    m_session->swapItem(dstBag, dstSlot, srcBag, srcSlot);
+}
+void HudWorld::autoEquipItem(std::uint8_t bag, std::uint8_t slot) { m_session->autoEquipItem(bag, slot); }
+void HudWorld::autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) {
+    m_session->autoStoreBagItem(srcBag, srcSlot, dstBag);
+}
 
 std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
                                                                    vk::Format colorFormat, const vfs::FileSystem& fs,
@@ -239,13 +247,12 @@ void GameUi::update(float elapsed) {
         for (const auto& e : m_unitEvents.poll(*m_world)) {
             script.fireEvent(e.name, std::span(&e.unit, 1));
         }
+        for (const auto& e : m_inventoryEvents.poll(*m_world)) {
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
         for (const auto& e : script.environment.loot.sync(*m_world)) {
-            log::debug("game ui: {}({})", e.name, e.arg);
-            if (e.arg.empty()) {
-                script.fireEvent(e.name);
-            } else {
-                script.fireEvent(e.name, std::span(&e.arg, 1));
-            }
+            log::debug("game ui: {}", e.name);
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
     }
     m_ui->script().update(elapsed);

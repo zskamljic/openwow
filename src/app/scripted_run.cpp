@@ -25,7 +25,13 @@ ScriptedRun::Due ScriptedRun::due(float t) {
     due.sitStand = once(o.sitAfter, t, m_sat);
     due.castSpell = o.castSpell && once(o.castSpell->after, t, m_castSpell);
     due.petAction = o.petAction && once(o.petAction->after, t, m_petAction);
-    due.click = o.click && once(o.click->after, t, m_clicked);
+    m_clicked.resize(o.clicks.size(), false);
+    for (std::size_t i = 0; i < o.clicks.size(); ++i) {
+        if (!m_clicked[i] && t >= o.clicks[i].after) {
+            m_clicked[i] = true;
+            due.clicks.push_back(o.clicks[i].what);
+        }
+    }
     due.loot = once(o.lootAfter, t, m_looted);
     due.command = o.commandAfter && once(o.commandAfter->after, t, m_commanded);
     const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty() || o.setAction;

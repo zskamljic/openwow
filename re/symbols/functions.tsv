@@ -167,7 +167,7 @@ address	name	status	signature	reimpl	notes
 0x0049E010	Script_ClearAllPoints	named	void __cdecl(void* L)		Lua registration entry "ClearAllPoints"; table 0x00ac1480
 0x0049E070	Script_StopAnimating	named	void __cdecl(void* L)		Lua registration entry "StopAnimating"; table 0x00ac1480
 0x0049E0B0	Script_IsDragging	named	void __cdecl(void* L)		Lua registration entry "IsDragging"; table 0x00ac1480
-0x0049E100	Script_IsMouseOver	named	void __cdecl(void* L)		Lua registration entry "IsMouseOver"; table 0x00ac1480
+0x0049E100	Script_IsMouseOver	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "IsMouseOver"; table 0x00ac1480
 0x0049E260	Script_GetAnimationGroups	named	void __cdecl(void* L)		Lua registration entry "GetAnimationGroups"; table 0x00ac1480
 0x0049E350	Script_CreateAnimationGroup	named	void __cdecl(void* L)		Lua registration entry "CreateAnimationGroup"; table 0x00ac1480
 0x0049E5B0	Script_GetTitleRegion	named	void __cdecl(void* L)		Lua registration entry "GetTitleRegion"; table 0x00ac1550
@@ -787,11 +787,11 @@ address	name	status	signature	reimpl	notes
 0x00514F60	Script_GetCVarAbsoluteMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMin"; table 0x00ac80b0
 0x00515010	Script_GetCVarAbsoluteMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMax"; table 0x00ac80b0
 0x005150E0	Script_Screenshot	named	void __cdecl(void* L)		Lua registration entry "Screenshot"; table 0x00ac80b0
-0x00515100	Script_CursorHasItem	named	void __cdecl(void* L)		Lua registration entry "CursorHasItem"; table 0x00ac80b0
+0x00515100	Script_CursorHasItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "CursorHasItem"; table 0x00ac80b0
 0x00515140	Script_CursorHasSpell	named	void __cdecl(void* L)		Lua registration entry "CursorHasSpell"; table 0x00ac80b0
 0x00515180	Script_CursorHasMacro	named	void __cdecl(void* L)		Lua registration entry "CursorHasMacro"; table 0x00ac80b0
 0x005151C0	Script_CursorHasMoney	named	void __cdecl(void* L)		Lua registration entry "CursorHasMoney"; table 0x00ac80b0
-0x00515200	Script_GetCursorInfo	named	void __cdecl(void* L)		Lua registration entry "GetCursorInfo"; table 0x00ac80b0
+0x00515200	Script_GetCursorInfo	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetCursorInfo"; table 0x00ac80b0
 0x00515560	Script_TargetDirectionFinished	named	void __cdecl(void* L)		Lua registration entry "TargetDirectionFinished"; table 0x00ac80b0
 0x00515570	Script_GetZoneText	named	void __cdecl(void* L)		Lua registration entry "GetZoneText"; table 0x00ac80b0
 0x005155A0	Script_GetRealZoneText	named	void __cdecl(void* L)		Lua registration entry "GetRealZoneText"; table 0x00ac80b0
@@ -858,12 +858,12 @@ address	name	status	signature	reimpl	notes
 0x00518E40	GameUI_TabFilter	named	int __fastcall(CGUnit_C* mover, CGUnit_C* unit) /* mode in EAX */		Tab candidate filter by mode: 1 enemy = CanAttack && !IsDead(vfunc+0x128) && !(UNIT_DYNAMIC_FLAGS & 0x20) && vfunc+0x138 != 7; 2 = enemy player; 3 friend (0x007293D0); 4 friend player; 5/6 party/raid. docs/re/targeting.md
 0x005199A0	MirrorTimer_GetLabel	understood	const char* __cdecl(uint32_t type, uint32_t spellId)	ow::app::Hud::drawMirrorTimers	The spell's name when Spell.dbc has spellId, else the global string "<TYPE>_LABEL" (BREATH_LABEL, ...)
 0x00519A50	NetClient_HandleMirrorTimer	understood	int __cdecl(void* param, uint32_t opcode)	ow::net::parseStartMirrorTimer	SMSG_START/PAUSE/STOP_MIRROR_TIMER (0x1D9..0x1DB); stores START in the 28-byte slot per type at 0x00BD0B80, fires MIRROR_TIMER_START/PAUSE/STOP (0x160..0x162). docs/protocol/mirror-timer.md
-0x0051A3B0	Script_ClearCursor	named	void __cdecl(void* L)		Lua registration entry "ClearCursor"; table 0x00ac80b0
-0x0051A3D0	Script_EquipCursorItem	named	void __cdecl(void* L)		Lua registration entry "EquipCursorItem"; table 0x00ac80b0
+0x0051A3B0	Script_ClearCursor	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "ClearCursor"; table 0x00ac80b0
+0x0051A3D0	Script_EquipCursorItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "EquipCursorItem"; table 0x00ac80b0
 0x0051A530	Script_EquipPendingItem	named	void __cdecl(void* L)		Lua registration entry "EquipPendingItem"; table 0x00ac80b0
 0x0051A5C0	Script_CancelPendingEquip	named	void __cdecl(void* L)		Lua registration entry "CancelPendingEquip"; table 0x00ac80b0
 0x0051A650	Script_AttackTarget	named	void __cdecl(void* L)		Lua registration entry "AttackTarget"; table 0x00ac80b0
-0x0051A680	Script_AutoEquipCursorItem	named	void __cdecl(void* L)		Lua registration entry "AutoEquipCursorItem"; table 0x00ac80b0
+0x0051A680	Script_AutoEquipCursorItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "AutoEquipCursorItem"; table 0x00ac80b0
 0x0051A6B0	Script_ToggleSheath	named	void __cdecl(void* L)		Lua registration entry "ToggleSheath"; table 0x00ac80b0
 0x0051A6E0	Script_InviteUnit	named	void __cdecl(void* L)		Lua registration entry "InviteUnit"; table 0x00ac80b0
 0x0051A7A0	Script_UninviteUnit	named	void __cdecl(void* L)		Lua registration entry "UninviteUnit"; table 0x00ac80b0
@@ -881,7 +881,7 @@ address	name	status	signature	reimpl	notes
 0x0051AC90	Script_CancelLogout	named	void __cdecl(void* L)		Lua registration entry "CancelLogout"; table 0x00ac80b0
 0x0051ACD0	Script_HasSoulstone	named	void __cdecl(void* L)		Lua registration entry "HasSoulstone"; table 0x00ac80b0
 0x0051ADD0	Script_UseSoulstone	named	void __cdecl(void* L)		Lua registration entry "UseSoulstone"; table 0x00ac80b0
-0x0051AE80	Script_HasKey	named	void __cdecl(void* L)		Lua registration entry "HasKey"; table 0x00ac80b0
+0x0051AE80	Script_HasKey	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "HasKey"; table 0x00ac80b0
 0x0051AEF0	Script_GetScreenWidth	named	void __cdecl(void* L)		Lua registration entry "GetScreenWidth"; table 0x00ac80b0
 0x0051AF50	Script_GetScreenHeight	named	void __cdecl(void* L)		Lua registration entry "GetScreenHeight"; table 0x00ac80b0
 0x0051AFB0	Script_GetDamageBonusStat	named	void __cdecl(void* L)		Lua registration entry "GetDamageBonusStat"; table 0x00ac80b0
@@ -889,8 +889,8 @@ address	name	status	signature	reimpl	notes
 0x0051B110	Script_CancelSummon	named	void __cdecl(void* L)		Lua registration entry "CancelSummon"; table 0x00ac80b0
 0x0051B1D0	Script_SitStandOrDescendStart	reimpl	void __cdecl(void* L)	ow::app::Hud (X key)	Lua registration entry "SitStandOrDescendStart"; table 0x00ac80b0. Unless flying (movement flag 0x2000000): CGPlayer_C_RequestStandState(1) when UNIT_FIELD_BYTES_1 byte 0 is 0, else (0)
 0x0051B240	Script_CheckInteractDistance	named	void __cdecl(void* L)		Lua registration entry "CheckInteractDistance"; table 0x00ac80b0
-0x0051B3B0	Script_GetCurrentTitle	named	void __cdecl(void* L)		Lua registration entry "GetCurrentTitle"; table 0x00ac80b0
-0x0051B410	Script_IsTitleKnown	named	void __cdecl(void* L)		Lua registration entry "IsTitleKnown"; table 0x00ac80b0
+0x0051B3B0	Script_GetCurrentTitle	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetCurrentTitle"; table 0x00ac80b0
+0x0051B410	Script_IsTitleKnown	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "IsTitleKnown"; table 0x00ac80b0
 0x0051B4E0	Script_GetTitleName	named	void __cdecl(void* L)		Lua registration entry "GetTitleName"; table 0x00ac80b0
 0x0051B6A0	Script_AcceptXPLoss	named	void __cdecl(void* L)		Lua registration entry "AcceptXPLoss"; table 0x00ac80b0
 0x0051B6E0	Script_CheckSpiritHealerDist	named	void __cdecl(void* L)		Lua registration entry "CheckSpiritHealerDist"; table 0x00ac80b0
@@ -2172,28 +2172,31 @@ address	name	status	signature	reimpl	notes
 0x005D66F0	Script_TogglePetAutocast	named	void __cdecl(void* L)		Lua registration entry "TogglePetAutocast"; table 0x00ad0c30
 0x005D67B0	Script_CastPetAction	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "CastPetAction"; table 0x00ad0c30
 0x005D6B90	NetClient_HandlePetSpells	reimpl	int __cdecl(void* ctx, uint32 opcode, uint32 time, CDataStore* msg)	ow::net::parsePetSpells + ow::client::Session::onPetSpells	SMSG_PET_SPELLS 0x179: u64 pet (0: clear the bar), u16 family, u32 duration, u32 state (react, command), 10 x u32 slots, u8 n + n x u32 spells, u8 n + n x (u32 spell, u16 category, u32 cd, u32 category cd | flag<<31). docs/re/action-bar.md
-0x005D6F60	Script_ContainerIDToInventoryID	named	void __cdecl(void* L)		Lua registration entry "ContainerIDToInventoryID"; table 0x00ad0d50
+0x005D6F20	Container_BagGuid	reimpl	uint64 __cdecl(uint bagIndex)	ow::ui::bagItem	the 11 bag guids at 0x00C23540; 4..10 (bank) only while a banker is open (0x00BEB9A0) (T-0332)
+0x005D6F60	Script_ContainerIDToInventoryID	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "ContainerIDToInventoryID"; table 0x00ad0d50
 0x005D6FF0	Script_GetMaxArenaCurrency	named	void __cdecl(void* L)		Lua registration entry "GetMaxArenaCurrency"; table 0x00ad0d50
-0x005D7180	Script_SetBagPortraitTexture	named	void __cdecl(void* L)		Lua registration entry "SetBagPortraitTexture"; table 0x00ad0d50
-0x005D74A0	Script_GetContainerNumSlots	named	void __cdecl(void* L)		Lua registration entry "GetContainerNumSlots"; table 0x00ad0d50
-0x005D7590	Script_GetContainerNumFreeSlots	named	void __cdecl(void* L)		Lua registration entry "GetContainerNumFreeSlots"; table 0x00ad0d50
+0x005D7070	Container_SignalBagUpdate	reimpl	void __cdecl(uint64 containerGuid)	ow::ui::InventoryWatch	BAG_UPDATE 0x13A: the player -> 0, -2, -4; bag n -> n (T-0332)
+0x005D7180	Script_SetBagPortraitTexture	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "SetBagPortraitTexture"; table 0x00ad0d50
+0x005D7380	Container_ResolveSlot	reimpl	bool __cdecl(lua_State* L, int* container, int* isBank)	ow::ui::containerPlace	Lua (bag, slot) -> container: 0 backpack slot+0x17 (<=0x26), -1 bank slot+0x27 (<=0x42), -2 keyring slot+0x56 (<=0x75), 1..11 the bag objects (0x005D6F20) (T-0332)
+0x005D74A0	Script_GetContainerNumSlots	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerNumSlots"; table 0x00ad0d50
+0x005D7590	Script_GetContainerNumFreeSlots	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerNumFreeSlots"; table 0x00ad0d50
 0x005D7820	Script_GetContainerFreeSlots	named	void __cdecl(void* L)		Lua registration entry "GetContainerFreeSlots"; table 0x00ad0d50
-0x005D7A90	Script_GetContainerItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemInfo"; table 0x00ad0d50
-0x005D7C80	Script_GetContainerItemLink	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemLink"; table 0x00ad0d50
-0x005D7D00	Script_GetContainerItemID	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemID"; table 0x00ad0d50
-0x005D7D90	Script_GetContainerItemCooldown	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemCooldown"; table 0x00ad0d50
-0x005D7EF0	Script_GetContainerItemDurability	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemDurability"; table 0x00ad0d50
-0x005D7FF0	Script_PickupContainerItem	named	void __cdecl(void* L)		Lua registration entry "PickupContainerItem"; table 0x00ad0d50
+0x005D7A90	Script_GetContainerItemInfo	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemInfo"; table 0x00ad0d50
+0x005D7C80	Script_GetContainerItemLink	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemLink"; table 0x00ad0d50
+0x005D7D00	Script_GetContainerItemID	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemID"; table 0x00ad0d50
+0x005D7D90	Script_GetContainerItemCooldown	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemCooldown"; table 0x00ad0d50
+0x005D7EF0	Script_GetContainerItemDurability	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemDurability"; table 0x00ad0d50
+0x005D7FF0	Script_PickupContainerItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "PickupContainerItem"; table 0x00ad0d50
 0x005D84F0	Script_SplitContainerItem	named	void __cdecl(void* L)		Lua registration entry "SplitContainerItem"; table 0x00ad0d50
-0x005D8650	Script_UseContainerItem	named	void __cdecl(void* L)		Lua registration entry "UseContainerItem"; table 0x00ad0d50
+0x005D8650	Script_UseContainerItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "UseContainerItem"; table 0x00ad0d50
 0x005D8B10	Script_SocketContainerItem	named	void __cdecl(void* L)		Lua registration entry "SocketContainerItem"; table 0x00ad0d50
 0x005D8BD0	Script_ShowContainerSellCursor	named	void __cdecl(void* L)		Lua registration entry "ShowContainerSellCursor"; table 0x00ad0d50
-0x005D8C70	Script_GetBagName	named	void __cdecl(void* L)		Lua registration entry "GetBagName"; table 0x00ad0d50
+0x005D8C70	Script_GetBagName	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetBagName"; table 0x00ad0d50
 0x005D8D80	Script_GetContainerItemPurchaseInfo	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemPurchaseInfo"; table 0x00ad0d50
 0x005D8F70	Script_GetContainerItemPurchaseItem	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemPurchaseItem"; table 0x00ad0d50
 0x005D91B0	Script_ContainerRefundItemPurchase	named	void __cdecl(void* L)		Lua registration entry "ContainerRefundItemPurchase"; table 0x00ad0d50
 0x005D9300	Script_GetContainerItemGems	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemGems"; table 0x00ad0d50
-0x005D9400	Script_GetContainerItemQuestInfo	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemQuestInfo"; table 0x00ad0d50
+0x005D9400	Script_GetContainerItemQuestInfo	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemQuestInfo"; table 0x00ad0d50
 0x005DA120	Script_GetNumTradeSkills	named	void __cdecl(void* L)		Lua registration entry "GetNumTradeSkills"; table 0x00ad0e80
 0x005DA150	Script_GetTradeSkillItemNameFilter	named	void __cdecl(void* L)		Lua registration entry "GetTradeSkillItemNameFilter"; table 0x00ad0e80
 0x005DA170	Script_GetTradeSkillItemLevelFilter	named	void __cdecl(void* L)		Lua registration entry "GetTradeSkillItemLevelFilter"; table 0x00ad0e80
@@ -2303,24 +2306,25 @@ address	name	status	signature	reimpl	notes
 0x005E77C0	Script_GetInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "GetInspectHonorData"; table 0x00ad1270
 0x005E7890	Script_ClearInspectPlayer	named	void __cdecl(void* L)		Lua registration entry "ClearInspectPlayer"; table 0x00ad1270
 0x005E7D60	Script_GetInventorySlotInfo	named	void __cdecl(void* L)		Lua registration entry "GetInventorySlotInfo"; table 0x00ad1270
-0x005E7E60	Script_GetInventoryItemCooldown	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemCooldown"; table 0x00ad1270
+0x005E7E60	Script_GetInventoryItemCooldown	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemCooldown"; table 0x00ad1270
 0x005E7FA0	Script_GetInventoryAlertStatus	named	void __cdecl(void* L)		Lua registration entry "GetInventoryAlertStatus"; table 0x00ad1270
 0x005E8030	Script_GetInspectArenaTeamData	named	void __cdecl(void* L)		Lua registration entry "GetInspectArenaTeamData"; table 0x00ad1270
+0x005E8D30	PaperDoll_PutItemInBag	reimpl	bool __cdecl(uint inventorySlot)	ow::ui inventory_api putItemInBackpack/putItemInBag	with an item on the cursor: into the bag (255 = backpack) via 0x006DBAE0, or down in an empty bag slot; 0 with an empty cursor (T-0332)
 0x005E95C0	Script_GetInventoryItemsForSlot	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemsForSlot"; table 0x00ad1270
-0x005E9BC0	Script_GetInventoryItemTexture	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemTexture"; table 0x00ad1270
-0x005E9D80	Script_GetInventoryItemBroken	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemBroken"; table 0x00ad1270
-0x005E9E40	Script_GetInventoryItemCount	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemCount"; table 0x00ad1270
-0x005EA040	Script_GetInventoryItemQuality	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemQuality"; table 0x00ad1270
-0x005EA170	Script_GetInventoryItemDurability	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemDurability"; table 0x00ad1270
-0x005EA270	Script_GetInventoryItemLink	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemLink"; table 0x00ad1270
-0x005EA3E0	Script_GetInventoryItemID	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemID"; table 0x00ad1270
+0x005E9BC0	Script_GetInventoryItemTexture	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemTexture"; table 0x00ad1270
+0x005E9D80	Script_GetInventoryItemBroken	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemBroken"; table 0x00ad1270
+0x005E9E40	Script_GetInventoryItemCount	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemCount"; table 0x00ad1270
+0x005EA040	Script_GetInventoryItemQuality	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemQuality"; table 0x00ad1270
+0x005EA170	Script_GetInventoryItemDurability	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemDurability"; table 0x00ad1270
+0x005EA270	Script_GetInventoryItemLink	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemLink"; table 0x00ad1270
+0x005EA3E0	Script_GetInventoryItemID	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetInventoryItemID"; table 0x00ad1270
 0x005EA4F0	Script_GetInventoryItemGems	named	void __cdecl(void* L)		Lua registration entry "GetInventoryItemGems"; table 0x00ad1270
-0x005EA5F0	Script_PickupInventoryItem	named	void __cdecl(void* L)		Lua registration entry "PickupInventoryItem"; table 0x00ad1270
+0x005EA5F0	Script_PickupInventoryItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "PickupInventoryItem"; table 0x00ad1270
 0x005EA630	Script_UseInventoryItem	named	void __cdecl(void* L)		Lua registration entry "UseInventoryItem"; table 0x00ad1270
 0x005EA6A0	Script_SocketInventoryItem	named	void __cdecl(void* L)		Lua registration entry "SocketInventoryItem"; table 0x00ad1270
-0x005EA6E0	Script_IsInventoryItemLocked	named	void __cdecl(void* L)		Lua registration entry "IsInventoryItemLocked"; table 0x00ad1270
-0x005EA780	Script_PutItemInBag	named	void __cdecl(void* L)		Lua registration entry "PutItemInBag"; table 0x00ad1270
-0x005EA7F0	Script_PutItemInBackpack	named	void __cdecl(void* L)		Lua registration entry "PutItemInBackpack"; table 0x00ad1270
+0x005EA6E0	Script_IsInventoryItemLocked	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "IsInventoryItemLocked"; table 0x00ad1270
+0x005EA780	Script_PutItemInBag	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "PutItemInBag"; table 0x00ad1270
+0x005EA7F0	Script_PutItemInBackpack	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "PutItemInBackpack"; table 0x00ad1270
 0x005EA840	Script_PickupBagFromSlot	named	void __cdecl(void* L)		Lua registration entry "PickupBagFromSlot"; table 0x00ad1270
 0x005EA880	Script_CursorCanGoInSlot	named	void __cdecl(void* L)		Lua registration entry "CursorCanGoInSlot"; table 0x00ad1270
 0x005EA930	Script_ShowInventorySellCursor	named	void __cdecl(void* L)		Lua registration entry "ShowInventorySellCursor"; table 0x00ad1270
@@ -2348,6 +2352,7 @@ address	name	status	signature	reimpl	notes
 0x005EE520	Runes_HandleAddPower	reimpl	void __cdecl(CDataStore* msg)	ow::net::parseAddRunePower, RuneState::addPower	SMSG_ADD_RUNE_POWER: u32 mask; those not ready restart fully regenerated
 0x005EE5B0	Spell_C_HasRunes	reimpl	bool __cdecl(int spell, int* missing)	ow::app::hasRunes	the rune cost check: SpellRuneCost scaled by the cost percentage, shortfalls covered by ready death runes
 0x005F5440	AddonInfo_Encode	reimpl	void __thiscall(void* self)	ow::net::encodeAddonInfo	builds the zlib-compressed addon blob appended to CMSG_AUTH_SESSION (u32 uncompressed size then a zlib stream). Self is the CDataStore already holding the fixed fields; the 0x14-byte digest is appended before this is called.
+0x005F84A0	AddOns_LoadAtStart	reimpl	void __cdecl(void* log)	ow::ui::Interface::loadStartupAddOns	every known add-on not LoadOnDemand (0x005F80B0); Blizzard_TokenUI of the shipped ones (T-0332)
 0x005F9550	Script_VehicleAimGetNormPower	named	void __cdecl(void* L)		Lua registration entry "VehicleAimGetNormPower"; table 0x00ad1938
 0x005F95D0	InputControl_Get	named	CGInputControl* __cdecl(void)		returns *0x00C24954
 0x005F9DD0	Script_IsMouselooking	named	void __cdecl(void* L)		Lua registration entry "IsMouselooking"; table 0x00ad1938
@@ -2509,7 +2514,7 @@ address	name	status	signature	reimpl	notes
 0x0060E560	Script_GetAttackPowerForStat	named	void __cdecl(void* L)		Lua registration entry "GetAttackPowerForStat"; table 0x00ad21d8
 0x0060E630	Script_UnitGUID	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitGUID"; table 0x00ad21d8
 0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8
-0x0060E9A0	Script_UnitPVPName	named	void __cdecl(void* L)		Lua registration entry "UnitPVPName"; table 0x00ad21d8
+0x0060E9A0	Script_UnitPVPName	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "UnitPVPName"; table 0x00ad21d8
 0x0060EA60	Script_UnitXP	named	void __cdecl(void* L)		Lua registration entry "UnitXP"; table 0x00ad21d8
 0x0060EAE0	Script_UnitXPMax	named	void __cdecl(void* L)		Lua registration entry "UnitXPMax"; table 0x00ad21d8
 0x0060EB60	Script_UnitHealth	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitHealth"; table 0x00ad21d8
@@ -2526,7 +2531,7 @@ address	name	status	signature	reimpl	notes
 0x0060F860	Script_UnitAffectingCombat	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitAffectingCombat"; table 0x00ad21d8
 0x0060F8E0	Script_UnitSex	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitSex"; table 0x00ad21d8
 0x0060F9E0	Script_UnitLevel	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitLevel"; table 0x00ad21d8
-0x0060FBA0	Script_GetMoney	named	void __cdecl(void* L)		Lua registration entry "GetMoney"; table 0x00ad21d8
+0x0060FBA0	Script_GetMoney	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetMoney"; table 0x00ad21d8
 0x0060FC40	Script_GetHonorCurrency	named	void __cdecl(void* L)		Lua registration entry "GetHonorCurrency"; table 0x00ad21d8
 0x0060FCC0	Script_GetArenaCurrency	named	void __cdecl(void* L)		Lua registration entry "GetArenaCurrency"; table 0x00ad21d8
 0x0060FD40	Script_UnitRace	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitRace"; table 0x00ad21d8
@@ -2786,13 +2791,17 @@ address	name	status	signature	reimpl	notes
 0x006D7F10	NetClient_HandleQuestGiver	understood	int __cdecl(void* ctx, int opcode, void* a, CDataStore* ds)		the quest-giver dispatcher registered for 0x183, 0x185, 0x188, 0x18B, 0x18D, 0x18F, 0x191, 0x192 and 0x418: refuses everything unless the active player object exists (FUN_004D3790 -> ObjectManager_FindByGuid of the player), then branches - 0x183 -> 0x006D11C0, 0x418 -> 0x006D1230, the quest dialogs -> 0x006D0240/0x006D0460/0x006D08F0/0x006D0AB0. docs/protocol/quests.md
 0x006D84F0	NetClient_HandleLoot	understood	int __cdecl(void* ctx, int opcode, uint time, CDataStore* ds)	ow::client::Session::addLootHandlers	dispatcher for every loot packet (0x160..0x165, 0x295, 0x29E..0x2A4, 0x4FD); drops them with no active player (T-0330)
 0x006D8750	Player_C_HandleActionButtons	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseActionButtons	SMSG_ACTION_BUTTONS: u8 state; 0/1: 144 u32 into 0x00AD9F6C (action | type<<24); 2 clears
+0x006DA070	Player_OnCoinageChanged	reimpl	int __cdecl(void)	ow::ui::InventoryWatch	PLAYER_MONEY 0xA3, coin sound, quest giver statuses (T-0332)
 0x006DAC40	CGPlayer_C_LootCorpse	understood	void __thiscall(CGPlayer_C* self, CGObject_C* obj, char rangeCheck)	ow::client::Session::interact	CMSG_LOOT for a corpse/bones: not while moving (flags & 0xC010FF); 5 yd (dist^2 > 25 -> click-to-move action 6); sets +0x18E0 (T-0330)
 0x006DAD90	CGPlayer_C_LootUnit	understood	void __thiscall(CGPlayer_C* self, CGUnit_C* unit, char rangeCheck)	ow::client::Session::interact	CMSG_LOOT for a dead creature: CanBeLooted, melee range (0x004F5F40) else click-to-move action 6, LootFrame_Close first, sets +0x18E0 (T-0330)
+0x006DBAE0	Player_AutoStoreItem	reimpl	void __cdecl(uint64 srcContainer, int srcSlot, ..., uint64 dstContainer)	ow::client::Session::autoStoreBagItem	CMSG_AUTOSTORE_BAG_ITEM 0x10B: u8 src bag, u8 src slot, u8 dst bag (T-0332)
 0x006DBD00	UnitCombat_HandleResurrectRequest	reimpl	void __cdecl(CDataStore* packet)	ow::net::parseResurrectRequest	SMSG_RESURRECT_REQUEST (0x15B): CDataStore_GetGuid64 (a FULL u64 guid, the healer), FUN_0047B3C0 (GetUInt32), FUN_0047B6B0 (a string of that length), then two bytes (FUN_0047B340). Stores the guid's dwords in DAT_00C9EAB8/DAT_00C9EABC, which is exactly what CMSG_RESURRECT_RESPONSE sends back (FUN_006D1D30). An empty name takes the FUN_0067D770 path instead of showing the message at FUN_00512500. Compare Spell::SendResurrectRequest (AzerothCore Spell.cpp:5389): guid, name length, name with its terminator, resurrection-sickness byte, and a u32 delay only for an instant resurrection. docs/protocol/death.md
 0x006DCB40	CGPlayer_C_RequestStandState	reimpl	void __thiscall(CGPlayer_C* self, uint32 state)	ow::client::Session::requestStandState	asserts state <= 10; only for the active player; refuses while dead (UNIT_FIELD_HEALTH), on a taxi (UNIT_FIELD_FLAGS 0x100000), feigning death (FLAGS_2 bit 1), channelling a spell without Attributes 0x8000000; nonzero states refused with movement flags 0x2E0100F, 1/3 also while turning (0x30). Then PutUInt32(0x101) PutUInt32(state) = CMSG_STANDSTATECHANGE and 0x0073F060. docs/re/stand-state.md
 0x006DDBB0	CGPlayer_C_InteractNpc	understood	void __thiscall(CGPlayer_C* self, CGUnit_C* npc, char rangeCheck)	ow::client::unitInteraction	NPC chooser within combat reach + 4 (else CTM action 5 / error 0x2C9): UNIT_NPC_FLAGS 0x1 gossip hello, quest giver (0x006D1DE0) quest hello, 0x2000 taxi, 0x80 vendor, 0x10 trainer, 0x4000, 0x8000, 0x10000, 0x20000, ... in that order (T-0330)
 0x006DE230	CGPlayer_C_FindEquippedForSpell	reimpl	CGItem_C* __thiscall(CGPlayer_C* self, SpellRec* spell, uint32 slotMask)	ow::app::checkItems	the first item in the slots of slotMask (0..22) that is not in a disarmed hand (UNIT_FLAG_DISARMED main, FLAGS_2 0x80 off, 0x400 ranged), not broken, of the spell's EquippedItemClass with its subclass bit in the mask. docs/re/spell-rules.md
+0x006DEDD0	Player_OnInventorySlotChanged	reimpl	int __thiscall(..., int fieldOffset, ..., uint64* oldGuid)	ow::ui::InventoryWatch	PLAYER_EQUIPMENT_CHANGED 0x27A (slot+1[, 1]) for equipment, PLAYERBANKSLOTS_CHANGED 0x152 for bank slots (T-0332)
 0x006DF050	Player_C_HandleInitialSpells	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseInitialSpells	SMSG_INITIAL_SPELLS: u8, u16 n (u32 spell, u16), u16 n (u32 spell, u16 item, u16 category, u32 cd, u32 catcd; bit31 split off); reads all n cooldowns unchecked: past the end FetchRead fails and the locals keep the last entry (AzerothCore over-counts, T-0204)
+0x006DF890	Player_DropItem	reimpl	void __thiscall(CGPlayer_C* this, uint64 srcContainer, int srcSlot, uint64 dstContainer, int dstSlot, int noConfirm)	ow::ui inventory_api drop	both containers the player: CMSG_SWAP_INV_ITEM 0x10D (dst, src); else CMSG_SWAP_ITEM 0x10C (dstBag, dstSlot, srcBag, srcSlot); BoE into equipment: EQUIP_BIND_CONFIRM 0x10F (T-0332)
 0x006E1660	CGPlayer_C_OnCancelCombat	understood	void __fastcall(CGPlayer_C* this)	ow::client::Session::onCancelCombat	SMSG_CANCEL_COMBAT on the active player: if it has an attack target (0x0071AF90) or a swing timer (+0xA28) it sends CMSG_ATTACKSTOP (0x007559E0) and cancels on-next-swing spells (0x00806480); then clears auto-repeat, flags +0x1858 &= ~0xE, fires leave-combat tutorial events. docs/protocol/combat.md
 0x006E2210	NetClient_HandleCancelCombat	understood	int __cdecl(int context, uint32_t opcode, uint32_t time, CDataStore* packet)	ow::client::Session::onCancelCombat	Handler for SMSG_CANCEL_COMBAT (0x14E), registered by 0x006E83B0. Ignores the payload, finds the active player (0x004D3790, ObjectManager_FindByGuid type 0x10) and calls 0x006E1660. docs/protocol/combat.md
 0x006E2610	ClientServices_SendAttackSwing	reimpl	void __thiscall(void* self, uint64_t* targetGuid)	ow::net::buildAttackSwing + ow::client::Session::attack	'.\\Player_C.cpp:0x2e10' (assert string): builds CMSG_ATTACKSWING as CDataStore::PutUInt32(0x141) then **PutUInt64(targetGuid)** - a full u64, NOT a packed guid - and sends it through ClientServices::SendPacket (0x006B0B50). Reached from the auto-attack path (not from Script_StartAttack). AzerothCore reads the same bytes with `recvData >> guid` on an ObjectGuid; sending a packed guid makes the server throw ByteBufferException (measured 2026-10-17). First checks: FIsPlayer, ObjectManager_FindByGuid(...,8,'.\\Player_C.cpp',0x2e10), CanAttack (FUN_00729A70), IsInSanctuary (FUN_0071AF90 -> FUN_006E1660). docs/protocol/combat.md
@@ -2899,6 +2908,7 @@ address	name	status	signature	reimpl	notes
 0x007541F0	Inventory_FindToolCategory	understood	bool __thiscall(void* container, int type, uint* mask, bool intoBags, uint slotFilter)	ow::app::checkItems	over the container's slots (from 23 when +0x10 is set; 74..85 skipped), an item whose TotemCategory (ItemStats +0x1BC) row has this type (+8) clears its mask (+0xC) from *mask; true once *mask is 0; recurses into bags. docs/re/spell-rules.md
 0x007548F0	Player_HasToolCategory	understood	bool __cdecl(int totemCategory, int slotFilter)	ow::app::checkItems	TotemCategory.dbc row -> 0x007541F0(type, &mask, intoBags 1). docs/re/spell-rules.md
 0x00754A20	Inventory_FindByEntry	named	CGItem_C* __cdecl(uint entry, uint slotFlags)	ow::app::findItem	0x007546F0's walk with the entry predicate 0x00754020; slotFlags pick the slot groups (0x1 worn, 0x80/0x100 the bags and backpack, 0x20 ...)
+0x00754AC0	Player_HasItemOfFamily	understood	bool __cdecl(uint familyMask, uint scope)	ow::ui inventory_api hasKey	visits the inventory (0x007546F0, scope mask) for an item whose bag family (0x007072B0) has the mask; HasKey asks 0x100 in 0x4F (T-0332)
 0x00754FF0	GameUI_SetTarget	reimpl	void __cdecl(uint64_t guidLow, uint64_t guidHigh)	ow::app::Hud::setTarget	Called from the SMSG_ATTACKSTART case of FUN_00756800: makes the swung-at unit our target.
 0x00755020	GameUI_SetTargetIfNone	reimpl	void __cdecl(uint64_t guidLow, uint64_t guidHigh)	ow::app::Hud::setTarget	Sets our target only when we have none (g_targetGuid == 0 and the mouse is not over a unit).
 0x00755270	UnitCombat_ShowEnvironmentalDamage	understood	void __thiscall(CGUnit_C* this, int type, int damage, int absorbed, int resisted)		combat text with hit flags 0x20 if absorbed, 0x80 if resisted (this pins the wire order), and the type's spell visual kit (0x00CA120C table). docs/protocol/logs.md
@@ -3086,7 +3096,7 @@ address	name	status	signature	reimpl	notes
 0x007FDBE0	Spell_C_ApplyModifierTime	named	void __cdecl(SpellRec* spell, void* value, int op)		the same on a time value (durations: ops 0, 2, 3, 8, 12, 22, 23 in 0x007FF770)
 0x007FDC60	Packet_SpellModifier	reimpl	int __cdecl(void* param, int opcode, ...)	ow::net::parseSpellModifier	SMSG_SET_FLAT/PCT_SPELL_MODIFIER 0x266/0x267: u8 bit, u8 op, u32 value stored at bit*31+op (0x267 the pct table). docs/re/spell-rules.md
 0x007FDCD0	Script_SpellIsTargeting	named	void __cdecl(void* L)		Lua registration entry "SpellIsTargeting"; table 0x00af51c8
-0x007FDD10	Script_SpellCanTargetItem	named	void __cdecl(void* L)		Lua registration entry "SpellCanTargetItem"; table 0x00af51c8
+0x007FDD10	Script_SpellCanTargetItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "SpellCanTargetItem"; table 0x00af51c8
 0x007FDD60	Script_SpellCanTargetGlyph	named	void __cdecl(void* L)		Lua registration entry "SpellCanTargetGlyph"; table 0x00af51c8
 0x007FE520	Spell_C_WatermarkTrajectory	guess	void __cdecl(float* pitch, float* speed, float* src, float* dst)		CMSG_CAST_SPELL's trajectory form: a hash of the coordinates (and a counter 0x00D3F4EC) through 0x0076F340 rewrites low bits of pitch, speed, source and destination - anti-tamper, not the aim itself (T-0260)
 0x007FEA30	ItemSubClass_FindByMask	understood	ItemSubClassRec* __cdecl(int itemClass, uint32 subClassMask)	ow::app::SpellBar::itemRefusal	the first ItemSubClass.dbc row of the class whose subclass bit is in the mask (rows 0x34 bytes; DisplayName at +0x28)

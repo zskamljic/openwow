@@ -209,7 +209,7 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     } else if (a == "--click-after") { // a left click once at fractions of the window (unattended)
         const float at = args.asFloat();
         const float x = args.asFloat();
-        o.click = Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())};
+        o.clicks.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
     } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
         const float at = args.asFloat();
         o.petAction = Timed<int>{.after = at, .what = std::clamp(args.asInt32(), 1, 10)};

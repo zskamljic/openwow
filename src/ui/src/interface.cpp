@@ -1,5 +1,6 @@
 /// @file interface.cpp
 #include "ow/ui/interface.hpp"
+#include "ow/ui/toc.hpp"
 
 #include "ow/core/bytes.hpp"
 #include "ow/core/strings.hpp"
@@ -225,7 +226,38 @@ UiScale gameUiScale(bool useUiScale, float uiScale, float aspect, float pixelHei
     return {.scale = std::max({scale, kMinimumAuto, kMinimum})};
 }
 
+// orig: 0x005F84A0 - the add-ons that load at start: every one the client knows of whose TOC does not say
+// "## LoadOnDemand: 1". Of the archives' Blizzard add-ons that is Blizzard_TokenUI alone (checked live: loaded at
+// login, TokenFrame there); they load by name, as the list the client walks is sorted.
+void Interface::loadStartupAddOns() {
+    std::vector<std::string> names;
+    m_fs->list(R"(Interface\AddOns\*\*.toc)", [&](std::string_view path) {
+        // Interface\AddOns\<name>\<name>.toc only.
+        const auto parts = path.substr(std::string_view(R"(Interface\AddOns\)").size());
+        const auto slash = parts.find_first_of("\\/");
+        if (slash == std::string_view::npos) {
+            return;
+        }
+        const auto dir = parts.substr(0, slash);
+        if (core::iequals(parts.substr(slash + 1), std::format("{}.toc", dir))) {
+            names.emplace_back(dir);
+        }
+    });
+    std::ranges::sort(names, {}, [](const std::string& n) { return core::toLowerAscii(n); });
+    for (const auto& name : names) {
+        const auto text = m_fs->read(std::format(R"(Interface\AddOns\{}\{}.toc)", name, name));
+        if (!text) {
+            continue;
+        }
+        const Toc toc = parseToc(core::asChars(std::span<const std::uint8_t>(*text)));
+        if (toc.value("LoadOnDemand") != "1") {
+            loadAddOn(name);
+        }
+    }
+}
+
 void Interface::enterWorld() {
+    loadStartupAddOns(); // only the game UI enters the world
     m_script->fireEvent("VARIABLES_LOADED");
     // orig: 0x005240E0 after the account data (VARIABLES_LOADED) and before PLAYER_LOGIN.
     if (Frame* parent = m_registry.findFrame("UIParent")) {

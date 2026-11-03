@@ -13,6 +13,7 @@ add_library(ow_net STATIC
     src/death.cpp
     src/login_state.cpp
     src/logs.cpp
+    src/inventory.cpp
     src/loot.cpp
     src/mirror_timer.cpp
     src/srp6.cpp

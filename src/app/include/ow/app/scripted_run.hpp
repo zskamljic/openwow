@@ -16,7 +16,8 @@ public:
 
     struct Due {
         bool tab = false, attackNearest = false, castSlot = false, releaseSpirit = false, sitStand = false,
-             speak = false, castSpell = false, petAction = false, click = false, loot = false, command = false;
+             speak = false, castSpell = false, petAction = false, loot = false, command = false;
+        std::vector<glm::vec2> clicks; // --click-after: the ones due now, in the order given
     };
     // What is due `t` seconds after the HUD came up. Each one fires once, except --cast-every, which
     // fires every S seconds; --release-after counts from the same start as --attack-after; --sit-after
@@ -28,8 +29,9 @@ public:
 private:
     const Options* m_options;
     bool m_tabbed = false, m_attacked = false, m_released = false, m_sat = false, m_spoken = false, m_faced = false;
-    bool m_castSpell = false, m_petAction = false, m_clicked = false, m_looted = false, m_commanded = false;
+    bool m_castSpell = false, m_petAction = false, m_looted = false, m_commanded = false;
     float m_nextCast = 0.0f;
+    std::vector<bool> m_clicked; // per --click-after
 };
 
 } // namespace ow::app

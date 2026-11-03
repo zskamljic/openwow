@@ -835,6 +835,42 @@ We follow the session's window once a frame (`LootFrame::sync`); the client acts
 events in the same order within one. Not yet: the error texts, the master looter's list, the random-property
 suffix of names, a moving player closing the window, the loot window under the mouse (`lootUnderMouse`).
 
+## Bags (T-0332)
+
+The container, inventory and cursor functions (`inventory_api.cpp`) read the objects (`ui/inventory.hpp`). The
+player's inventory is `PLAYER_FIELD_INV_SLOT_HEAD + 2 * slot` (the client's `CGPlayer+0x18F4` array): equipment
+0..18, bags 19..22, backpack 23..38, bank 39..66, bank bags 67..73, buyback 74..85, keyring 86..117, tokens 118..149.
+A bag item's slots are its `CONTAINER_FIELD_SLOT_1 + 2 * slot`.
+
+**Container ids** (`0x005D7380`): 0 the backpack (16 slots, `0x009F1950`; slot + 23), -1 the bank (28, `0x00A1ADD8`;
+slot + 39), -2 the keyring (32, `0x00A1ADD0`; slot + 86), 1..4 the bags in inventory slots 19..22, 5..11 the bank's
+(67..73) only while a banker is open (`0x005D6F20`, `0x00BEB9A0`). `ContainerIDToInventoryID` gives 20..23 and
+68..74. `GetContainerItemInfo` (`0x005D7A90`): `Interface\Icons\` + the icon, `ITEM_FIELD_STACK_COUNT`, locked (item
+`+0x394` bit 0: on the cursor or moving), the cache's quality (-1 uncached), readable (`ITEM_FIELD_FLAGS` 0x200),
+lootable, the link (`0x0061E290`).
+
+**Moving** (`0x006DF890`): an empty cursor takes the clicked slot's item (`PickupContainerItem` `0x005D7FF0`,
+`PickupInventoryItem` `0x005EA5F0`), a full one is put down there: between two of the player's own slots
+`CMSG_SWAP_INV_ITEM` (0x10D: u8 dst, u8 src), else `CMSG_SWAP_ITEM` (0x10C: dst bag, dst slot, src bag, src slot), a
+bag being the inventory slot of the bag item and 255 the player (`Player_BagIndexOf`). `PutItemInBackpack`
+(`0x005E8D30`) stores the cursor's item with `CMSG_AUTOSTORE_BAG_ITEM` (0x10B: src bag, src slot, dst bag) and
+answers 1 - the backpack button opens the bag only when it answers nil. `UseContainerItem` puts an equippable item
+on (`CMSG_AUTOEQUIP_ITEM` 0x10A). The server moves the fields, or answers `SMSG_INVENTORY_CHANGE_FAILURE` (logged).
+
+**Events**: `BAG_UPDATE` (`0x005D7070`: 0, -2 and -4 for the player's own slots, n for bag n) and
+`PLAYER_EQUIPMENT_CHANGED` (slot + 1[, 1 when filled]; `0x006DEDD0`), `PLAYERBANKSLOTS_CHANGED`, `PLAYER_MONEY`
+(`0x006DA070`), from the fields once a frame (`ui::InventoryWatch`; a stack's count counts too);
+`UNIT_INVENTORY_CHANGED` from a player's `PLAYER_VISIBLE_ITEM` range (`0x00614190`'s player watcher, 0x98 bytes).
+Event arguments are typed (`ui::EventArg`): the client's `%d` arguments are Lua numbers - FrameXML compares them.
+
+**Start-up add-ons** (`0x005F84A0`): before `VARIABLES_LOADED` the client loads every add-on whose TOC is not
+`LoadOnDemand: 1`; of the shipped ones that is `Blizzard_TokenUI` (checked live: loaded at login, `TokenFrame` there,
+which CharacterFrame shows and hides). `IsMouseOver` (`0x0049E100`) tests the mouse against the frame's rectangle
+grown by its offsets; the character button opens CharacterFrame only through it.
+
+Not yet: the character model and portraits, the stats (`UnitStat`...), `GetItemInfo`, using items (their spells),
+item cooldowns, the bank, `EQUIP_BIND_CONFIRM`, the error texts, the tooltips (`SetBagItem`, T-0336).
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in

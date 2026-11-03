@@ -31,11 +31,7 @@ int slotArg(lua_State* L, const char* usage) {
 void fire(lua_State* L, const std::vector<LootFrame::Event>& events) {
     auto& script = owner(L);
     for (const auto& e : events) {
-        if (e.arg.empty()) {
-            script.fireEvent(e.name);
-        } else {
-            script.fireEvent(e.name, std::span(&e.arg, 1));
-        }
+        script.fireEvent(e.name, std::span<const EventArg>(e.args));
     }
 }
 
@@ -155,10 +151,8 @@ int getLootSlotLink(lua_State* L) {
     if (const auto* self = world->objects().find(world->player())) {
         level = self->u32(net::uf::UNIT_FIELD_LEVEL);
     }
-    const auto quality = item->quality < kItemQualityEscapes.size() ? item->quality : 1;
-    const std::string link = std::format("{}|Hitem:{}:0:0:0:0:0:{}:{}:{}|h[{}]|h|r", kItemQualityEscapes[quality],
-                                         row->itemId, static_cast<std::int32_t>(row->randomPropertyId),
-                                         static_cast<std::int32_t>(row->randomSuffix), level, item->name);
+    const std::string link = itemLink(*item, row->itemId, 0, static_cast<std::int32_t>(row->randomPropertyId),
+                                      static_cast<std::int32_t>(row->randomSuffix), level);
     lua_pushlstring(L, link.data(), link.size());
     return 1;
 }

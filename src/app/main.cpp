@@ -170,9 +170,9 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.castSpell && o.castSpell) { // T-0196
         hud.castSpell(o.castSpell->what);
     }
-    if (due.click && o.click) { // --click-after, T-0201: the frames first, as a real click (T-0331)
-        if (frames == nullptr || !frames->clickAt(o.click->what.x, o.click->what.y)) {
-            hud.clickAt(o.click->what.x, o.click->what.y);
+    for (const auto& at : due.clicks) { // --click-after, T-0201: the frames first, as a real click (T-0331)
+        if (frames == nullptr || !frames->clickAt(at.x, at.y)) {
+            hud.clickAt(at.x, at.y);
         }
     }
     if (due.petAction && o.petAction) { // Ctrl+N, T-0196

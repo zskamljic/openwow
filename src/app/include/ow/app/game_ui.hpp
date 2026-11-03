@@ -17,6 +17,7 @@
 #include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
+#include "ow/ui/inventory.hpp"
 
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_scancode.h>
@@ -71,6 +72,10 @@ public:
     bool lootMoney() override;
     bool lootItem(std::uint8_t slot) override;
     void closeLoot() override;
+    void swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot) override;
+    void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) override;
+    void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override;
+    void autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) override;
 
 private:
     client::Session* m_session; // never null; the name caches ask the server, so not const
@@ -137,6 +142,7 @@ private:
     std::size_t m_errorsLogged = 0;           // the VM's Lua errors logged so far
     ui::GameWorld* m_world = nullptr;         // see setWorld
     ui::UnitEventWatch m_unitEvents;
+    ui::InventoryWatch m_inventoryEvents;
     std::uint64_t m_target = 0; // the target PLAYER_TARGET_CHANGED last told the frames about
 };
 

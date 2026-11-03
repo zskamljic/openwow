@@ -3,6 +3,7 @@
 /// What frame_methods.cpp and glue_api.cpp share (internal to ow_ui): the FrameScript a C function
 /// was registered for, the answers that need no state, and the registration loop.
 
+#include "ow/net/query.hpp"
 #include "ow/ui/frame_script.hpp"
 
 #include "ow_lua.h"
@@ -122,6 +123,16 @@ namespace ow::ui {
 inline constexpr std::array<const char*, 8> kItemQualityEscapes{
     "|cff9d9d9d", "|cffffffff", "|cff1eff00", "|cff0070dd", "|cffa335ee", "|cffff8000", "|cffe6cc80", "|cffe6cc80",
 };
+
+/// An item's chat link (orig: 0x0061E290): "<quality
+/// colour>|Hitem:id:enchant:0:0:0:0:property:suffix:level|h[name]|h|r", the level being the player's. Gems are not kept
+/// yet (0).
+inline std::string itemLink(const net::ItemStats& item, std::uint32_t id, std::uint32_t enchant, std::int32_t property,
+                            std::int32_t suffix, std::uint32_t level) {
+    const auto quality = item.quality < kItemQualityEscapes.size() ? item.quality : 1;
+    return std::format("{}|Hitem:{}:{}:0:0:0:0:{}:{}:{}|h[{}]|h|r", kItemQualityEscapes[quality], id, enchant, property,
+                       suffix, level, item.name);
+}
 
 // A class's or race's name for a sex (orig: 0x007159E0): that sex's name, else the other's, else the plain one.
 inline std::string_view sexName(bool female, std::string_view femaleName, std::string_view maleName,
