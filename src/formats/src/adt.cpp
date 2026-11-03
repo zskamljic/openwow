@@ -346,9 +346,10 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
     if (auto mcly = chunkAt(whole, ofsLayer); mcly && mcly->magic == fourcc("MCLY")) {
         for (std::uint32_t l = 0; l < layerCount && l < 4; ++l) {
             const std::size_t o = std::size_t{l} * 16;
-            chunk.layers.push_back(
-                {core::readAt<std::uint32_t>(mcly->data, o), core::readAt<std::uint32_t>(mcly->data, o + 4),
-                 core::readAt<std::uint32_t>(mcly->data, o + 8), core::readAt<std::uint32_t>(mcly->data, o + 12)});
+            chunk.layers.push_back({.textureId = core::readAt<std::uint32_t>(mcly->data, o),
+                                    .flags = core::readAt<std::uint32_t>(mcly->data, o + 4),
+                                    .alphaOffset = core::readAt<std::uint32_t>(mcly->data, o + 8),
+                                    .effectId = core::readAt<std::uint32_t>(mcly->data, o + 12)});
         }
     }
     std::span<const std::uint8_t> mcalData;

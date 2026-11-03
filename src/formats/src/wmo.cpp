@@ -110,9 +110,9 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             modn = c.data;
         } else if (c.magic == fourcc("MOPR")) {
             for (std::size_t o = 0; o + 8 <= c.data.size(); o += 8)
-                root.portalRefs.push_back({core::readAt<std::uint16_t>(c.data, o),
-                                           core::readAt<std::uint16_t>(c.data, o + 2),
-                                           core::readAt<std::int16_t>(c.data, o + 4)});
+                root.portalRefs.push_back({.portal = core::readAt<std::uint16_t>(c.data, o),
+                                           .group = core::readAt<std::uint16_t>(c.data, o + 2),
+                                           .side = core::readAt<std::int16_t>(c.data, o + 4)});
         } else if (c.magic == fourcc("MOPT")) {
             for (std::size_t o = 0; o + 20 <= c.data.size(); o += 20) {
                 WmoPortal p;
@@ -238,9 +238,12 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             firstColors = false;
         } else if (c.magic == fourcc("MOBN")) {
             for (std::size_t o = 0; o + 16 <= s.size(); o += 16) {
-                g.bspNodes.push_back({core::readAt<std::uint16_t>(s, o), core::readAt<std::int16_t>(s, o + 2),
-                                      core::readAt<std::int16_t>(s, o + 4), core::readAt<std::uint16_t>(s, o + 6),
-                                      core::readAt<std::uint32_t>(s, o + 8), core::readAt<float>(s, o + 12)});
+                g.bspNodes.push_back({.flags = core::readAt<std::uint16_t>(s, o),
+                                      .negative = core::readAt<std::int16_t>(s, o + 2),
+                                      .positive = core::readAt<std::int16_t>(s, o + 4),
+                                      .faceCount = core::readAt<std::uint16_t>(s, o + 6),
+                                      .firstFace = core::readAt<std::uint32_t>(s, o + 8),
+                                      .distance = core::readAt<float>(s, o + 12)});
             }
         } else if (c.magic == fourcc("MOPY")) {
             g.faceFlags.resize(s.size() / 2);

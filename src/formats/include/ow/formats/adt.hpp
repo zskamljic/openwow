@@ -82,7 +82,7 @@ struct TileCoord {
     // Single-integer key, for the tile maps. Only meaningful for in-range coordinates.
     [[nodiscard]] constexpr int key() const noexcept { return ty * kTilesPerRow + tx; }
     [[nodiscard]] static constexpr TileCoord fromKey(int key) noexcept {
-        return {key % kTilesPerRow, key / kTilesPerRow};
+        return {.tx = key % kTilesPerRow, .ty = key / kTilesPerRow};
     }
 
     [[nodiscard]] constexpr bool operator==(const TileCoord&) const noexcept = default;
@@ -108,7 +108,7 @@ inline TileCoord::Chunk TileCoord::chunkAt(double worldX, double worldY) noexcep
     const double fx = kHalf - worldX / kSize;
     const double fy = kHalf - worldY / kSize; // tile units; ty from x, tx from y
     Chunk c;
-    c.tile = {static_cast<int>(std::floor(fy)), static_cast<int>(std::floor(fx))};
+    c.tile = {.tx = static_cast<int>(std::floor(fy)), .ty = static_cast<int>(std::floor(fx))};
     c.chunkY = std::clamp(static_cast<int>((fx - c.tile.ty) * 16.0), 0, 15);
     c.chunkX = std::clamp(static_cast<int>((fy - c.tile.tx) * 16.0), 0, 15);
     return c;

@@ -16,7 +16,8 @@ struct Array {
 };
 
 Array arrayAt(std::span<const std::uint8_t> d, std::size_t headerOffset) {
-    return {core::readAt<std::uint32_t>(d, headerOffset), core::readAt<std::uint32_t>(d, headerOffset + 4)};
+    return {.count = core::readAt<std::uint32_t>(d, headerOffset),
+            .offset = core::readAt<std::uint32_t>(d, headerOffset + 4)};
 }
 
 bool fits(std::span<const std::uint8_t> d, Array a, std::size_t elementSize) {
@@ -413,7 +414,8 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
         M2Texture t;
         t.type = core::readAt<std::uint32_t>(d, o);
         t.flags = core::readAt<std::uint32_t>(d, o + 4);
-        const Array fn{core::readAt<std::uint32_t>(d, o + 8), core::readAt<std::uint32_t>(d, o + 12)};
+        const Array fn{.count = core::readAt<std::uint32_t>(d, o + 8),
+                       .offset = core::readAt<std::uint32_t>(d, o + 12)};
         if (fn.count > 0 && fits(d, fn, 1)) t.filename = stringAt(d.subspan(fn.offset, fn.count), 0);
         m.textures.push_back(std::move(t));
     }
@@ -422,7 +424,8 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
     if (!fits(d, materials, 4)) return std::unexpected("M2 material array out of range");
     for (std::uint32_t i = 0; i < materials.count; ++i) {
         const std::size_t o = materials.offset + std::size_t(i) * 4;
-        m.materials.push_back({core::readAt<std::uint16_t>(d, o), core::readAt<std::uint16_t>(d, o + 2)});
+        m.materials.push_back(
+            {.flags = core::readAt<std::uint16_t>(d, o), .blendMode = core::readAt<std::uint16_t>(d, o + 2)});
     }
 
     const auto texLookup = arrayAt(d, 0x80);
@@ -451,8 +454,9 @@ void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
     if (fits(d, att, 40)) {
         for (std::uint32_t i = 0; i < att.count; ++i) {
             const auto o = att.offset + std::size_t(i) * 40;
-            m.attachments.push_back({core::readAt<std::uint32_t>(d, o), core::readAt<std::uint16_t>(d, o + 4),
-                                     core::readVec3At<M2Vec3>(d, o + 8)});
+            m.attachments.push_back({.id = core::readAt<std::uint32_t>(d, o),
+                                     .bone = core::readAt<std::uint16_t>(d, o + 4),
+                                     .position = core::readVec3At<M2Vec3>(d, o + 8)});
         }
     }
     m.attachmentLookup = readArray<std::int16_t>(d, arrayAt(d, 0xF8));

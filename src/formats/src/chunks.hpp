@@ -29,7 +29,7 @@ inline std::optional<Chunk> chunkAt(std::span<const std::uint8_t> d, std::size_t
     const auto magic = core::readAt<std::uint32_t>(d, off);
     auto size = static_cast<std::size_t>(core::readAt<std::uint32_t>(d, off + 4));
     if (off + 8 + size > d.size()) size = d.size() - off - 8; // tolerate a short final chunk
-    return Chunk{magic, d.subspan(off + 8, size), off};
+    return Chunk{.magic = magic, .data = d.subspan(off + 8, size), .offset = off};
 }
 
 inline std::vector<Chunk> topLevelChunks(std::span<const std::uint8_t> d) {
