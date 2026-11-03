@@ -37,10 +37,17 @@ void fullScreenPass(const vk::raii::CommandBuffer& cmd, vk::ImageView target, vk
                                             .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
                                             .loadOp = vk::AttachmentLoadOp::eDontCare,
                                             .storeOp = vk::AttachmentStoreOp::eStore};
-    cmd.beginRendering(
-        {.renderArea = {{0, 0}, extent}, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &color});
-    cmd.setViewport(0, vk::Viewport{0, 0, static_cast<float>(extent.width), static_cast<float>(extent.height), 0, 1});
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});
+    cmd.beginRendering({.renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
+                        .layerCount = 1,
+                        .colorAttachmentCount = 1,
+                        .pColorAttachments = &color});
+    cmd.setViewport(0, vk::Viewport{.x = 0,
+                                    .y = 0,
+                                    .width = static_cast<float>(extent.width),
+                                    .height = static_cast<float>(extent.height),
+                                    .minDepth = 0,
+                                    .maxDepth = 1});
+    cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
     bind();
     cmd.draw(3, 1, 0, 0);
     cmd.endRendering();
@@ -67,7 +74,8 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
                                                                vk::Extent2D extent) try {
     auto g = std::unique_ptr<Glow>(new Glow());
     g->m_extent = extent;
-    g->m_quarter = vk::Extent2D{std::max(1u, extent.width / kDownsample), std::max(1u, extent.height / kDownsample)};
+    g->m_quarter = vk::Extent2D{.width = std::max(1u, extent.width / kDownsample),
+                                .height = std::max(1u, extent.height / kDownsample)};
     const auto usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled;
     auto scene =
         Image::create(device, {.format = format, .width = extent.width, .height = extent.height, .usage = usage});
@@ -91,7 +99,8 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
                                                  .descriptorCount = 1,
                                                  .stageFlags = vk::ShaderStageFlagBits::eFragment};
     g->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
-    const vk::DescriptorPoolSize poolSize{vk::DescriptorType::eCombinedImageSampler, kSetCount};
+    const vk::DescriptorPoolSize poolSize{.type = vk::DescriptorType::eCombinedImageSampler,
+                                          .descriptorCount = kSetCount};
     g->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
                                                .maxSets = kSetCount,
                                                .poolSizeCount = 1,

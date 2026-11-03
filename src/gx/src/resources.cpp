@@ -32,7 +32,7 @@ std::expected<Buffer, std::string> Buffer::create(const Device& device, vk::Devi
     if (vmaCreateBuffer(device.allocator(), &info, &alloc, &raw, &allocation, &result) != VK_SUCCESS)
         return std::unexpected(std::format("buffer allocation failed ({} bytes)", size));
     Buffer b;
-    b.m_allocation = {allocation, {device.allocator(), raw}};
+    b.m_allocation = {allocation, {.allocator = device.allocator(), .buffer = raw}};
     b.m_size = size;
     if (result.pMappedData != nullptr) {
         b.m_mapped = {static_cast<std::byte*>(result.pMappedData), static_cast<std::size_t>(size)};
@@ -51,7 +51,7 @@ std::expected<Image, std::string> Image::create(const Device& device, const Imag
     info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = VK_IMAGE_TYPE_2D;
     info.format = static_cast<VkFormat>(desc.format);
-    info.extent = {desc.width, desc.height, 1};
+    info.extent = {.width = desc.width, .height = desc.height, .depth = 1};
     info.mipLevels = desc.mipLevels;
     info.arrayLayers = desc.layers;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -65,14 +65,18 @@ std::expected<Image, std::string> Image::create(const Device& device, const Imag
     if (vmaCreateImage(device.allocator(), &info, &alloc, &raw, &allocation, nullptr) != VK_SUCCESS)
         return std::unexpected(std::format("image allocation failed ({}x{})", desc.width, desc.height));
     Image img;
-    img.m_allocation = {allocation, {device.allocator(), raw}};
+    img.m_allocation = {allocation, {.allocator = device.allocator(), .image = raw}};
     img.m_desc = desc;
     img.m_view = vk::raii::ImageView(
         device.device(),
         vk::ImageViewCreateInfo{.image = raw,
                                 .viewType = desc.layers > 1 ? vk::ImageViewType::e2DArray : vk::ImageViewType::e2D,
                                 .format = desc.format,
-                                .subresourceRange = {desc.aspect, 0, desc.mipLevels, 0, desc.layers}});
+                                .subresourceRange = {.aspectMask = desc.aspect,
+                                                     .baseMipLevel = 0,
+                                                     .levelCount = desc.mipLevels,
+                                                     .baseArrayLayer = 0,
+                                                     .layerCount = desc.layers}});
     return img;
 }
 
@@ -110,7 +114,8 @@ void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::De
     if (staging == nullptr) {
         return;
     }
-    m_cmd.copyBuffer(staging->handle(), dst.handle(), vk::BufferCopy{0, offset, data.size()});
+    m_cmd.copyBuffer(staging->handle(), dst.handle(),
+                     vk::BufferCopy{.srcOffset = 0, .dstOffset = offset, .size = data.size()});
 }
 
 void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std::span<const Region> regions) {
@@ -120,7 +125,11 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
         return;
     }
     const auto& d = dst.desc();
-    const vk::ImageSubresourceRange all{d.aspect, 0, d.mipLevels, 0, d.layers};
+    const vk::ImageSubresourceRange all{.aspectMask = d.aspect,
+                                        .baseMipLevel = 0,
+                                        .levelCount = d.mipLevels,
+                                        .baseArrayLayer = 0,
+                                        .layerCount = d.layers};
 
     vk::ImageMemoryBarrier2 toDst{.srcStageMask = vk::PipelineStageFlagBits2::eNone,
                                   .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
@@ -134,8 +143,11 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
     std::vector<vk::BufferImageCopy> copies;
     for (const auto& r : regions) {
         copies.push_back({.bufferOffset = r.offset,
-                          .imageSubresource = {d.aspect, r.mip, r.layer, 1},
-                          .imageExtent = {std::max(1u, d.width >> r.mip), std::max(1u, d.height >> r.mip), 1}});
+                          .imageSubresource =
+                              {.aspectMask = d.aspect, .mipLevel = r.mip, .baseArrayLayer = r.layer, .layerCount = 1},
+                          .imageExtent = {.width = std::max(1u, d.width >> r.mip),
+                                          .height = std::max(1u, d.height >> r.mip),
+                                          .depth = 1}});
     }
     m_cmd.copyBufferToImage(staging->handle(), dst.handle(), vk::ImageLayout::eTransferDstOptimal, copies);
 
@@ -177,7 +189,11 @@ void transitionImage(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::Im
         .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
         .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
         .image = image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        .subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eColor,
+                             .baseMipLevel = 0,
+                             .levelCount = 1,
+                             .baseArrayLayer = 0,
+                             .layerCount = 1},
     };
     cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }

@@ -90,9 +90,9 @@ std::expected<void, std::string> Renderer::recreateSwapchain() {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     m_device->device().waitIdle(); // lint: allow(wait-idle) the swapchain is being replaced
-    auto next = std::make_unique<Swapchain>(*m_device,
-                                            vk::Extent2D{static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h)},
-                                            m_options.vsync, m_swapchain.get());
+    auto next = std::make_unique<Swapchain>(
+        *m_device, vk::Extent2D{.width = static_cast<std::uint32_t>(w), .height = static_cast<std::uint32_t>(h)},
+        m_options.vsync, m_swapchain.get());
     m_swapchain = std::move(next);
     auto depth = Image::create(*m_device, ImageDesc{.format = kDepthFormat,
                                                     .width = m_swapchain->extent().width,
@@ -192,7 +192,11 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             .oldLayout = vk::ImageLayout::eUndefined,
             .newLayout = vk::ImageLayout::eDepthAttachmentOptimal,
             .image = m_depth->handle(),
-            .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1}};
+            .subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eDepth,
+                                 .baseMipLevel = 0,
+                                 .levelCount = 1,
+                                 .baseArrayLayer = 0,
+                                 .layerCount = 1}};
         cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &depthBarrier});
     }
 
@@ -217,17 +221,26 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eDontCare,
-        .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{1.0f, 0}},
+        .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{.depth = 1.0f, .stencil = 0}},
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, extent},
+    cmd.beginRendering({.renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color,
                         .pDepthAttachment = &depthAttachment});
-    cmd.setViewport(0, vk::Viewport{0, 0, static_cast<float>(extent.width), static_cast<float>(extent.height), 0, 1});
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});
+    cmd.setViewport(0, vk::Viewport{.x = 0,
+                                    .y = 0,
+                                    .width = static_cast<float>(extent.width),
+                                    .height = static_cast<float>(extent.height),
+                                    .minDepth = 0,
+                                    .maxDepth = 1});
+    cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
     if (record) {
-        record(FrameContext{cmd, extent, static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight), time, &glow});
+        record(FrameContext{.cmd = cmd,
+                            .extent = extent,
+                            .frameSlot = static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight),
+                            .time = time,
+                            .glow = &glow});
     } else {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
         cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
@@ -240,8 +253,11 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
                         Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy,
                         Access::eTransferRead);
-        const vk::BufferImageCopy region{.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
-                                         .imageExtent = {extent.width, extent.height, 1}};
+        const vk::BufferImageCopy region{.imageSubresource = {.aspectMask = vk::ImageAspectFlagBits::eColor,
+                                                              .mipLevel = 0,
+                                                              .baseArrayLayer = 0,
+                                                              .layerCount = 1},
+                                         .imageExtent = {.width = extent.width, .height = extent.height, .depth = 1}};
         cmd.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, readback->buffer(), region);
         transitionImage(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
                         Access::eTransferRead, Stage::eBottomOfPipe, {});
