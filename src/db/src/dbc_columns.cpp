@@ -106,29 +106,40 @@ std::vector<ColumnType> inferColumnTypes(const DbcFile& dbc) {
 // `k*Sound*` count column are ints: values like 12 land mid-string in the block ("NORMAL")
 // and are exactly what the inference would print if it guessed.
 constexpr std::array kChrRacesRuns{
-    DbcColumnRun{0, 6, ColumnType::Int},  DbcColumnRun{6, 1, ColumnType::String},
-    DbcColumnRun{7, 4, ColumnType::Int},  DbcColumnRun{11, 1, ColumnType::String},
-    DbcColumnRun{12, 2, ColumnType::Int}, DbcColumnRun{14, 16, ColumnType::String},
-    DbcColumnRun{30, 1, ColumnType::Int}, DbcColumnRun{31, 16, ColumnType::String},
-    DbcColumnRun{47, 1, ColumnType::Int}, DbcColumnRun{48, 16, ColumnType::String},
-    DbcColumnRun{64, 1, ColumnType::Int}, DbcColumnRun{65, 3, ColumnType::String},
-    DbcColumnRun{68, 1, ColumnType::Int},
+    DbcColumnRun{.firstColumn = 0, .count = 6, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 6, .count = 1, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 7, .count = 4, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 11, .count = 1, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 12, .count = 2, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 14, .count = 16, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 30, .count = 1, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 31, .count = 16, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 47, .count = 1, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 48, .count = 16, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 64, .count = 1, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 65, .count = 3, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 68, .count = 1, .type = ColumnType::Int},
 };
 
 // ChrClasses.dbc, 60 columns (wowdev.wiki/DB/ChrClasses, 3.3.5; matches db::schema::ChrClasses:
 // kPetNameToken 12 string, kName 16, kNameFemale 84, kNameMale 152 locstrings, kFilename 220
 // string; the rest ints).
 constexpr std::array kChrClassesRuns{
-    DbcColumnRun{0, 3, ColumnType::Int},      DbcColumnRun{3, 1, ColumnType::String},
-    DbcColumnRun{4, 16, ColumnType::String},  DbcColumnRun{20, 1, ColumnType::Int},
-    DbcColumnRun{21, 16, ColumnType::String}, DbcColumnRun{37, 1, ColumnType::Int},
-    DbcColumnRun{38, 16, ColumnType::String}, DbcColumnRun{54, 1, ColumnType::Int},
-    DbcColumnRun{55, 1, ColumnType::String},  DbcColumnRun{56, 4, ColumnType::Int},
+    DbcColumnRun{.firstColumn = 0, .count = 3, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 3, .count = 1, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 4, .count = 16, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 20, .count = 1, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 21, .count = 16, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 37, .count = 1, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 38, .count = 16, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 54, .count = 1, .type = ColumnType::Int},
+    DbcColumnRun{.firstColumn = 55, .count = 1, .type = ColumnType::String},
+    DbcColumnRun{.firstColumn = 56, .count = 4, .type = ColumnType::Int},
 };
 
 constexpr std::array kTableLayouts{
-    DbcTableLayout{"ChrRaces.dbc", kChrRacesRuns},
-    DbcTableLayout{"ChrClasses.dbc", kChrClassesRuns},
+    DbcTableLayout{.filename = "ChrRaces.dbc", .runs = kChrRacesRuns},
+    DbcTableLayout{.filename = "ChrClasses.dbc", .runs = kChrClassesRuns},
 };
 
 const DbcTableLayout* findTableLayout(std::string_view filename) {
