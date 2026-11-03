@@ -12,7 +12,7 @@ void SpellState::initialSpells(const net::InitialSpells& spells, std::uint32_t n
     std::ranges::sort(m_known);
     for (const auto& c : spells.cooldowns) {
         const auto left = std::max(c.cooldown, c.categoryCooldown);
-        if (left != 0) m_cooldowns[c.spellId] = {now, left};
+        if (left != 0) m_cooldowns[c.spellId] = {.start = now, .duration = left};
     }
     log::info("spells: we know {} spells, {} cooldowns running", m_known.size(), spells.cooldowns.size());
 }
@@ -50,10 +50,20 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
     const bool ours = cast.caster == m_self;
     spendRunes(cast, now); // orig: 0x00806700 -> 0x005EE240
     if (cast.castTime != 0)
-        m_casts.insert_or_assign(cast.caster,
-                                 UnitCast{cast.spellId, cast.targets.unit, now, cast.castTime, cast.castCount});
-    m_events.push_back(
-        {SpellEvent::Kind::Start, cast.caster, cast.targets.unit, cast.spellId, cast.castTime, {}, 0, ours, now});
+        m_casts.insert_or_assign(cast.caster, UnitCast{.spellId = cast.spellId,
+                                                       .target = cast.targets.unit,
+                                                       .start = now,
+                                                       .duration = cast.castTime,
+                                                       .castCount = cast.castCount});
+    m_events.push_back({.kind = SpellEvent::Kind::Start,
+                        .caster = cast.caster,
+                        .target = cast.targets.unit,
+                        .spellId = cast.spellId,
+                        .castTime = cast.castTime,
+                        .hits = {},
+                        .result = 0,
+                        .ours = ours,
+                        .at = now});
 }
 
 void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
@@ -61,15 +71,30 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
     // Only the cast it ends: a unit may start another cast while its last one is still in flight.
     if (const auto it = m_casts.find(cast.caster); it != m_casts.end() && it->second.spellId == cast.spellId)
         m_casts.erase(it);
-    m_events.push_back({SpellEvent::Kind::Go, cast.caster, cast.targets.unit, cast.spellId, 0, cast.hits, 0,
-                        cast.caster == m_self, now});
+    m_events.push_back({.kind = SpellEvent::Kind::Go,
+                        .caster = cast.caster,
+                        .target = cast.targets.unit,
+                        .spellId = cast.spellId,
+                        .castTime = 0,
+                        .hits = cast.hits,
+                        .result = 0,
+                        .ours = cast.caster == m_self,
+                        .at = now});
 }
 
 void SpellState::castFailed(const net::CastFailed& failed, std::uint32_t now) {
     if (const auto it = m_casts.find(m_self); it != m_casts.end() && it->second.spellId == failed.spellId)
         m_casts.erase(it);
     log::debug("spells: our {} refused: {}", failed.spellId, net::castResultName(failed.result));
-    m_events.push_back({SpellEvent::Kind::Failed, m_self, 0, failed.spellId, 0, {}, failed.result, true, now});
+    m_events.push_back({.kind = SpellEvent::Kind::Failed,
+                        .caster = m_self,
+                        .target = 0,
+                        .spellId = failed.spellId,
+                        .castTime = 0,
+                        .hits = {},
+                        .result = failed.result,
+                        .ours = true,
+                        .at = now});
 }
 
 void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t now) {
@@ -78,15 +103,15 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
     const auto it = m_casts.find(failure.caster);
     if (it == m_casts.end() || it->second.spellId != failure.spellId) return;
     m_casts.erase(it);
-    m_events.push_back({SpellEvent::Kind::Interrupted,
-                        failure.caster,
-                        0,
-                        failure.spellId,
-                        0,
-                        {},
-                        failure.reason,
-                        failure.caster == m_self,
-                        now});
+    m_events.push_back({.kind = SpellEvent::Kind::Interrupted,
+                        .caster = failure.caster,
+                        .target = 0,
+                        .spellId = failure.spellId,
+                        .castTime = 0,
+                        .hits = {},
+                        .result = failure.reason,
+                        .ours = failure.caster == m_self,
+                        .at = now});
 }
 
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {
@@ -95,7 +120,7 @@ void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t
         if ((cooldown.flags & 0x1) != 0) {
             m_deferred[s.spellId] = s.cooldown;
         } else {
-            m_cooldowns[s.spellId] = {now, s.cooldown};
+            m_cooldowns[s.spellId] = {.start = now, .duration = s.cooldown};
         }
     }
 }
@@ -107,7 +132,7 @@ void SpellState::cooldownEvent(const net::CooldownEvent& event, std::uint32_t no
         duration = it->second;
         m_deferred.erase(it);
     }
-    m_cooldowns[event.spellId] = {now, duration};
+    m_cooldowns[event.spellId] = {.start = now, .duration = duration};
 }
 
 void SpellState::clearCooldown(const net::CooldownEvent& event) {
@@ -123,7 +148,7 @@ void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {
         if (a.spellId == 0)
             slots.erase(a.slot);
         else
-            slots.insert_or_assign(a.slot, Aura{a, now});
+            slots.insert_or_assign(a.slot, Aura{.slot = a, .at = now});
     }
     if (slots.empty()) m_auras.erase(update.unit);
 }
