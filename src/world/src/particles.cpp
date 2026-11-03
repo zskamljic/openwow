@@ -286,11 +286,15 @@ std::expected<void, std::string> ParticleSystem::init(vk::Format colorFormat, vk
                                                             .pSetLayouts = setLayouts.data(),
                                                             .pushConstantRangeCount = 1,
                                                             .pPushConstantRanges = &push});
-    const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
+    const std::array bindings = {vk::VertexInputBindingDescription{
+        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
     const std::array attributes = {
-        vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, position)},
-        vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
-        vk::VertexInputAttributeDescription{2, 0, vk::Format::eR8G8B8A8Unorm, offsetof(Vertex, color)},
+        vk::VertexInputAttributeDescription{
+            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, position)},
+        vk::VertexInputAttributeDescription{
+            .location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{
+            .location = 2, .binding = 0, .format = vk::Format::eR8G8B8A8Unorm, .offset = offsetof(Vertex, color)},
     };
     gx::MeshPipelineDesc desc{.vertexShader = kParticleVert,
                               .fragmentShader = kParticleFrag,
@@ -315,7 +319,8 @@ void ParticleSystem::update(std::uint64_t key, const formats::M2Model& model, st
     if (inst.model != &model || inst.emitters.size() != model.particleEmitters.size()) {
         inst = Instance{.model = &model, .origin = position, .emitters = {}, .lastFrame = 0};
         for (std::size_t i = 0; i < model.particleEmitters.size(); ++i)
-            inst.emitters.push_back({ParticleEmitterState(static_cast<std::uint32_t>(key * 2654435761u + i * 40503u))});
+            inst.emitters.push_back(
+                {.state = ParticleEmitterState(static_cast<std::uint32_t>(key * 2654435761u + i * 40503u))});
     }
     inst.lastFrame = m_frame;
     glm::mat4 toOrigin(rotationScale);
@@ -342,7 +347,7 @@ void ParticleSystem::sortEmitters(const Camera& camera) {
         for (std::size_t i = 0; i < inst.emitters.size(); ++i) {
             if (inst.emitters[i].state.particles().empty()) continue;
             const glm::vec3 at = glm::vec3(inst.origin - camera.position) + glm::vec3(inst.emitters[i].toOrigin[3]);
-            m_drawOrder.push_back({&inst, i, glm::dot(at, at)});
+            m_drawOrder.push_back({.instance = &inst, .emitter = i, .distanceSquared = glm::dot(at, at)});
         }
     }
     std::ranges::sort(m_drawOrder, std::greater{}, &DrawItem::distanceSquared);
@@ -440,7 +445,7 @@ void ParticleSystem::draw(const gx::FrameContext& frame) const {
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *want);
             bound = want;
         }
-        const PushConstants pc{static_cast<std::int32_t>(b.texture), b.blendMode};
+        const PushConstants pc{.texture = static_cast<std::int32_t>(b.texture), .blendMode = b.blendMode};
         cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eFragment, 0, pc);
         cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
     }

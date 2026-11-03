@@ -58,8 +58,10 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
                                                          .maxLod = vk::LodClampNone});
     }
 
-    const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, kSlots,
-                                                 vk::ShaderStageFlagBits::eFragment};
+    const vk::DescriptorSetLayoutBinding binding{.binding = 0,
+                                                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                                                 .descriptorCount = kSlots,
+                                                 .stageFlags = vk::ShaderStageFlagBits::eFragment};
     const vk::DescriptorBindingFlags bindingFlags =
         vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind;
     const vk::DescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{.bindingCount = 1, .pBindingFlags = &bindingFlags};
@@ -68,7 +70,7 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
                                             .flags = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
                                             .bindingCount = 1,
                                             .pBindings = &binding});
-    const vk::DescriptorPoolSize size{vk::DescriptorType::eCombinedImageSampler, kSlots};
+    const vk::DescriptorPoolSize size{.type = vk::DescriptorType::eCombinedImageSampler, .descriptorCount = kSlots};
     cache->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind |
                                                             vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
                                                    .maxSets = 1,
@@ -84,14 +86,14 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
     auto fallbackOwned = std::make_unique<gx::Image>(std::move(*fallback));
     gx::Uploader uploader(device);
     static constexpr std::array<std::uint8_t, 4> kMagenta{255, 0, 255, 255};
-    const gx::Uploader::Region region{0, 0, 0, 4};
+    const gx::Uploader::Region region{.mip = 0, .layer = 0, .offset = 0, .size = 4};
     uploader.upload(*fallbackOwned, std::span(kMagenta), std::span(&region, 1));
     if (!uploader.ok()) return std::unexpected(std::format("fallback upload: {}", uploader.error()));
     uploader.flush();
     cache->m_nextSlot = 1;
     cache->m_slotKeys.resize(1);
     cache->writeSlot(kFallbackSlot, *fallbackOwned, SamplerMode::Repeat);
-    cache->m_images.emplace("", Image{std::move(fallbackOwned), 1});
+    cache->m_images.emplace("", Image{.image = std::move(fallbackOwned), .slots = 1});
     return cache;
 }
 
@@ -118,8 +120,9 @@ void TextureRef::reset() {
 }
 
 void TextureCache::writeSlot(std::uint32_t slot, const gx::Image& image, SamplerMode mode) {
-    const vk::DescriptorImageInfo info{*m_samplers[static_cast<std::size_t>(mode)], image.view(),
-                                       vk::ImageLayout::eShaderReadOnlyOptimal};
+    const vk::DescriptorImageInfo info{.sampler = *m_samplers[static_cast<std::size_t>(mode)],
+                                       .imageView = image.view(),
+                                       .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
     m_device.device().updateDescriptorSets(
         vk::WriteDescriptorSet{.dstSet = *m_set,
                                .dstBinding = 0,
@@ -136,12 +139,13 @@ std::expected<DecodedTexture, std::string> decodeBlp(const vfs::FileSystem& fs, 
     auto blp = formats::BlpFile::parse(*bytes);
     if (!blp) return std::unexpected(std::string(formats::describe(blp.error())));
     const auto levels = static_cast<std::uint32_t>(blp->levelCount());
-    DecodedTexture out{detail::bcFormat(*blp), blp->width(), blp->height(), {}, {}};
+    DecodedTexture out{
+        .format = detail::bcFormat(*blp), .width = blp->width(), .height = blp->height(), .data = {}, .regions = {}};
     if (out.format != vk::Format::eUndefined) {
         for (std::uint32_t l = 0; l < levels; ++l) {
             auto mip = blp->mipData(l);
             if (!mip) break;
-            out.regions.push_back({l, 0, out.data.size(), mip->size()});
+            out.regions.push_back({.mip = l, .layer = 0, .offset = out.data.size(), .size = mip->size()});
             out.data.insert(out.data.end(), mip->begin(), mip->end());
         }
     } else {
@@ -149,7 +153,7 @@ std::expected<DecodedTexture, std::string> decodeBlp(const vfs::FileSystem& fs, 
         for (std::uint32_t l = 0; l < levels; ++l) {
             auto img = formats::decodeMip(*blp, l);
             if (!img) break;
-            out.regions.push_back({l, 0, out.data.size(), img->pixels.size()});
+            out.regions.push_back({.mip = l, .layer = 0, .offset = out.data.size(), .size = img->pixels.size()});
             out.data.insert(out.data.end(), img->pixels.begin(), img->pixels.end());
         }
     }
@@ -199,7 +203,7 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
     }
     auto owned = std::make_unique<gx::Image>(std::move(*image));
     if (m_resident) m_resident->add(key);
-    return m_images.emplace(key, Image{std::move(owned), 0}).first->second.image.get();
+    return m_images.emplace(key, Image{.image = std::move(owned), .slots = 0}).first->second.image.get();
 }
 
 namespace {
@@ -256,7 +260,7 @@ TextureRef TextureCache::acquire(std::string_view key, const std::function<forma
         std::vector<gx::Uploader::Region> regions;
         formats::Image level = std::move(rgba);
         for (std::uint32_t l = 0;; ++l) {
-            regions.push_back({l, 0, data.size(), level.pixels.size()});
+            regions.push_back({.mip = l, .layer = 0, .offset = data.size(), .size = level.pixels.size()});
             data.insert(data.end(), level.pixels.begin(), level.pixels.end());
             if (level.width == 1 && level.height == 1) break;
             auto next = formats::Image::create(std::max(1u, level.width / 2), std::max(1u, level.height / 2));
@@ -286,7 +290,7 @@ TextureRef TextureCache::acquire(std::string_view key, const std::function<forma
             log::error("texture: {}: upload failed: {}", imageKey, uploader.error());
             return {};
         }
-        m_images.emplace(imageKey, Image{std::make_unique<gx::Image>(std::move(*img)), 0});
+        m_images.emplace(imageKey, Image{.image = std::make_unique<gx::Image>(std::move(*img)), .slots = 0});
     }
     return slotFor(slotKey, imageKey, mode);
 }
@@ -313,7 +317,7 @@ TextureRef TextureCache::slotFor(const std::string& slotKey, const std::string& 
     }
     writeSlot(slot, *image.image, mode);
     ++image.slots;
-    m_slotKeys[slot] = {slotKey, imageKey};
+    m_slotKeys[slot] = {.key = slotKey, .imageKey = imageKey};
     m_slots.emplace(slotKey, slot);
     m_residency.acquire(slot);
     return TextureRef(this, slot);

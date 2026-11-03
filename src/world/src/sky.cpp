@@ -47,8 +47,9 @@ void SkyRenderer::draw(const gx::FrameContext& frame, const LightState& light) c
     frame.cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                                  {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
     const PushConstants pc{
-        glm::vec4(light.sunDirection, light.sunSize), glm::vec4(light.moonDirection, light.moonSize),
-        glm::ivec4(static_cast<int>(m_sunTexture.slot()), static_cast<int>(m_moonTexture.slot()), 0, 0)};
+        .sun = glm::vec4(light.sunDirection, light.sunSize),
+        .moon = glm::vec4(light.moonDirection, light.moonSize),
+        .textures = glm::ivec4(static_cast<int>(m_sunTexture.slot()), static_cast<int>(m_moonTexture.slot()), 0, 0)};
     frame.cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eFragment, 0, pc);
     frame.cmd.draw(3, 1, 0, 0); // fullscreen triangle generated in the vertex shader
 }

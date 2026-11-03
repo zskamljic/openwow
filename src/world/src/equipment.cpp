@@ -159,7 +159,8 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
             const auto path = [&](char suffix) {
                 return std::format("Item\\TextureComponents\\{}\\{}_{}.blp", kRegionDirs[region], name, suffix);
             };
-            entries.push_back({layer, region, path('U'), path(gender == 0 ? 'M' : 'F')});
+            entries.push_back(
+                {.layer = layer, .region = region, .unisex = path('U'), .gendered = path(gender == 0 ? 'M' : 'F')});
         }
     }
     // Per region the layers are drawn from low to high; regions don't overlap, so one stable sort
@@ -167,7 +168,9 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
     std::ranges::stable_sort(entries, {}, &Entry::layer);
     std::vector<BodyLayer> layers;
     for (auto& e : entries)
-        layers.push_back({std::move(e.unisex), static_cast<BodyRegion>(e.region), std::move(e.gendered)});
+        layers.push_back({.texture = std::move(e.unisex),
+                          .region = static_cast<BodyRegion>(e.region),
+                          .fallback = std::move(e.gendered)});
     return layers;
 }
 
@@ -186,9 +189,10 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     const auto add = [&](AttachmentPoint attachment, std::string_view dir, const std::string& model,
                          const std::string& texture) {
         if (model.empty()) return;
-        out.push_back(
-            {attachment, std::format("Item\\ObjectComponents\\{}\\{}", dir, model),
-             texture.empty() ? std::string() : std::format("Item\\ObjectComponents\\{}\\{}.blp", dir, texture)});
+        out.push_back({.attachment = attachment,
+                       .model = std::format("Item\\ObjectComponents\\{}\\{}", dir, model),
+                       .texture = texture.empty() ? std::string()
+                                                  : std::format("Item\\ObjectComponents\\{}\\{}.blp", dir, texture)});
     };
     if (const ItemDisplay* head = d[ComponentSlot::Head]; (head != nullptr) && !head->models[0].empty()) {
         // "<name without extension>_<race prefix><M|F>.mdx" (FUN_004E7800)

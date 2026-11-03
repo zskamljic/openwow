@@ -89,12 +89,17 @@ WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, Te
 WmoRenderer::~WmoRenderer() = default;
 
 vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFormat, bool blended) {
-    const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
+    const std::array bindings = {vk::VertexInputBindingDescription{
+        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
     const std::array attributes = {
-        vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
-        vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)},
-        vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
-        vk::VertexInputAttributeDescription{3, 0, vk::Format::eB8G8R8A8Unorm, offsetof(Vertex, color)},
+        vk::VertexInputAttributeDescription{
+            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+        vk::VertexInputAttributeDescription{
+            .location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
+        vk::VertexInputAttributeDescription{
+            .location = 2, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{
+            .location = 3, .binding = 0, .format = vk::Format::eB8G8R8A8Unorm, .offset = offsetof(Vertex, color)},
     };
     return gx::createMeshPipeline(m_device.device(), {.vertexShader = kWmoVert,
                                                       .fragmentShader = kWmoFrag,
@@ -129,10 +134,13 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepa
     g.flags = group.flags;
     for (const auto& b : group.batches) {
         const auto& mat = b.material < root.materials.size() ? root.materials[b.material] : formats::WmoMaterial{};
-        g.batches.push_back({b.startIndex, b.indexCount,
-                             b.material < materialTextures.size() ? materialTextures[b.material]
-                                                                  : static_cast<int>(TextureCache::kFallbackSlot),
-                             mat.blendMode, mat.flags});
+        g.batches.push_back({.firstIndex = b.startIndex,
+                             .indexCount = b.indexCount,
+                             .texture = b.material < materialTextures.size()
+                                            ? materialTextures[b.material]
+                                            : static_cast<int>(TextureCache::kFallbackSlot),
+                             .blendMode = mat.blendMode,
+                             .materialFlags = mat.flags});
     }
     // A group may have no triangles (collision only); createMesh then makes a minimal index buffer.
     auto mesh =

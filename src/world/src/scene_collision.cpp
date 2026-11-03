@@ -382,11 +382,12 @@ void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const
 void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<Chunk> chunks(256);
     for (const auto& c : adt.chunks)
-        if (c.indexX < 16 && c.indexY < 16) chunks[c.indexY * 16 + c.indexX] = {c.position, c.heights, c.holes};
-    m_tiles[formats::TileCoord{tx, ty}.key()] = std::move(chunks);
+        if (c.indexX < 16 && c.indexY < 16)
+            chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes};
+    m_tiles[formats::TileCoord{.tx = tx, .ty = ty}.key()] = std::move(chunks);
 }
 
-void TerrainCollision::removeTile(int tx, int ty) { m_tiles.erase(formats::TileCoord{tx, ty}.key()); }
+void TerrainCollision::removeTile(int tx, int ty) { m_tiles.erase(formats::TileCoord{.tx = tx, .ty = ty}.key()); }
 
 bool TerrainCollision::hasTileAt(double x, double y) const {
     return m_tiles.contains(formats::TileCoord::chunkAt(x, y).tile.key());
@@ -412,7 +413,7 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
     };
     for (int row = std::max(chunkIndex(x1), 0); row <= std::min(chunkIndex(x0), kLast); ++row) {
         for (int col = std::max(chunkIndex(y1), 0); col <= std::min(chunkIndex(y0), kLast); ++col) {
-            const auto it = m_tiles.find(formats::TileCoord{col / 16, row / 16}.key());
+            const auto it = m_tiles.find(formats::TileCoord{.tx = col / 16, .ty = row / 16}.key());
             if (it == m_tiles.end()) continue;
             const auto& c = it->second[static_cast<std::size_t>((row % 16) * 16 + col % 16)];
             const auto cell = [&](float corner, double w) {

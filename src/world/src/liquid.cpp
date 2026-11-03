@@ -174,11 +174,15 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
                                                    .pSetLayouts = setLayouts.data(),
                                                    .pushConstantRangeCount = 1,
                                                    .pPushConstantRanges = &push});
-    const std::array bindings = {vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex}};
+    const std::array bindings = {vk::VertexInputBindingDescription{
+        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
     const std::array attributes = {
-        vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
-        vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
-        vk::VertexInputAttributeDescription{2, 0, vk::Format::eR32Sfloat, offsetof(Vertex, depth)},
+        vk::VertexInputAttributeDescription{
+            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+        vk::VertexInputAttributeDescription{
+            .location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{
+            .location = 2, .binding = 0, .format = vk::Format::eR32Sfloat, .offset = offsetof(Vertex, depth)},
         vk::VertexInputAttributeDescription{
             .location = 3,
             .binding = 0,
@@ -231,7 +235,7 @@ std::vector<std::string> liquidFramePaths(const vfs::FileSystem& fs, const Liqui
 
 void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader) {
     if (adt.liquids.empty()) return;
-    const formats::TileCoord coord{tx, ty};
+    const formats::TileCoord coord{.tx = tx, .ty = ty};
     auto mesh = std::make_unique<Mesh>();
     const auto [ox, oy] = coord.origin(); // TileCoord carries the tx-from-y transposition
     mesh->origin = {ox, oy, 0.0};
@@ -246,7 +250,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
     for (const auto& [typeId, liquids] : byType) {
         animation(typeId, uploader);
         const auto& type = m_types.find(typeId);
-        Mesh::Draw draw{typeId, static_cast<std::uint32_t>(indices.size()), 0};
+        Mesh::Draw draw{.type = typeId, .firstIndex = static_cast<std::uint32_t>(indices.size()), .indexCount = 0};
         for (const auto* l : liquids) {
             if (l->chunk >= adt.chunks.size()) continue;
             const auto& chunk = adt.chunks[l->chunk];
@@ -291,7 +295,7 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
 }
 
 void LiquidRenderer::removeTile(int tx, int ty) {
-    const auto owner = static_cast<std::uint32_t>(formats::TileCoord{tx, ty}.key());
+    const auto owner = static_cast<std::uint32_t>(formats::TileCoord{.tx = tx, .ty = ty}.key());
     gx::retireIf(m_device, m_meshes, [&](const std::unique_ptr<Mesh>& m) { return !m->wmo && m->owner == owner; });
 }
 

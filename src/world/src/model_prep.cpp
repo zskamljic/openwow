@@ -55,11 +55,11 @@ std::optional<std::vector<M2Vertex>> skinVertices(const formats::M2Model& m2, co
     for (auto vi : skin.vertices) {
         if (vi >= m2.vertices.size()) return std::nullopt;
         const auto& v = m2.vertices[vi];
-        M2Vertex out{{v.position[0], v.position[1], v.position[2]},
-                     {v.normal[0], v.normal[1], v.normal[2]},
-                     {v.uv0[0], v.uv0[1]},
-                     {},
-                     {}};
+        M2Vertex out{.pos = {v.position[0], v.position[1], v.position[2]},
+                     .normal = {v.normal[0], v.normal[1], v.normal[2]},
+                     .uv = {v.uv0[0], v.uv0[1]},
+                     .bones = {},
+                     .weights = {}};
         for (std::size_t k = 0; k < 4; ++k) {
             const bool valid = v.boneIndices[k] < boneCount;
             out.bones[k] = valid ? v.boneIndices[k] : 0;
@@ -112,7 +112,7 @@ std::expected<PreparedWmo, std::string> prepareWmo(const vfs::FileSystem& fs, st
             continue;
         }
         auto vertices = groupVertices(*group);
-        out.groups.push_back({gi, std::move(*group), std::move(vertices)});
+        out.groups.push_back({.index = gi, .group = std::move(*group), .vertices = std::move(vertices)});
     }
     return out;
 }

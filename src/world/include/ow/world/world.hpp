@@ -208,7 +208,7 @@ private:
     struct TileState {
         std::vector<std::uint32_t> wmoIds, m2Ids; // placements this tile lists (MODF / MDDF uniqueIds)
     };
-    static int tileKey(int tx, int ty) { return formats::TileCoord{tx, ty}.key(); }
+    static int tileKey(int tx, int ty) { return formats::TileCoord{.tx = tx, .ty = ty}.key(); }
     bool wanted(formats::TileCoord tile, const glm::dvec3& position, double distance) const;
     // `assets`, `terrain` and `details` are what the streaming thread prepared (taken as they are used).
     void addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, TerrainMesh* terrain,

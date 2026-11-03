@@ -59,16 +59,16 @@ struct BodyRect {
 };
 inline constexpr std::uint32_t kBodyTextureSize = 512;
 inline constexpr std::array<BodyRect, 10> kBodyRegions{{
-    {0, 0, 256, 128},     // ArmUpper
-    {0, 128, 256, 128},   // ArmLower
-    {0, 256, 256, 64},    // Hand
-    {256, 0, 256, 128},   // TorsoUpper
-    {256, 128, 256, 64},  // TorsoLower
-    {256, 192, 256, 128}, // LegUpper
-    {256, 320, 256, 128}, // LegLower
-    {256, 448, 256, 64},  // Foot
-    {0, 320, 256, 64},    // FaceUpper
-    {0, 384, 256, 128},   // FaceLower
+    {.x = 0, .y = 0, .width = 256, .height = 128},     // ArmUpper
+    {.x = 0, .y = 128, .width = 256, .height = 128},   // ArmLower
+    {.x = 0, .y = 256, .width = 256, .height = 64},    // Hand
+    {.x = 256, .y = 0, .width = 256, .height = 128},   // TorsoUpper
+    {.x = 256, .y = 128, .width = 256, .height = 64},  // TorsoLower
+    {.x = 256, .y = 192, .width = 256, .height = 128}, // LegUpper
+    {.x = 256, .y = 320, .width = 256, .height = 128}, // LegLower
+    {.x = 256, .y = 448, .width = 256, .height = 64},  // Foot
+    {.x = 0, .y = 320, .width = 256, .height = 64},    // FaceUpper
+    {.x = 0, .y = 384, .width = 256, .height = 128},   // FaceLower
 }};
 
 // One image drawn into the body texture: the whole texture (no region) or one region, scaled to fit.

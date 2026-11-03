@@ -70,8 +70,8 @@ std::expected<GroundEffects, std::string> GroundEffects::load(const db::Database
     for (auto row : doodads) {
         const std::string name(row.getString(D::kModel));
         if (name.empty()) continue;
-        out.doodads.emplace(row.getUInt32(D::kId),
-                            Doodad{formats::m2Path("World\\NoDXT\\Detail\\" + name), row.getUInt32(D::kFlags)});
+        out.doodads.emplace(row.getUInt32(D::kId), Doodad{.model = formats::m2Path("World\\NoDXT\\Detail\\" + name),
+                                                          .flags = row.getUInt32(D::kFlags)});
     }
     return out;
 }
@@ -240,15 +240,26 @@ DetailDoodadRenderer::DetailDoodadRenderer(const gx::Device& device, const vfs::
                                                    .pushConstantRangeCount = 1,
                                                    .pPushConstantRanges = &push});
     const std::array bindings = {
-        vk::VertexInputBindingDescription{0, sizeof(Vertex), vk::VertexInputRate::eVertex},
-        vk::VertexInputBindingDescription{1, sizeof(InstanceData), vk::VertexInputRate::eInstance},
+        vk::VertexInputBindingDescription{
+            .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex},
+        vk::VertexInputBindingDescription{
+            .binding = 1, .stride = sizeof(InstanceData), .inputRate = vk::VertexInputRate::eInstance},
     };
     const std::array attributes = {
-        vk::VertexInputAttributeDescription{0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)},
-        vk::VertexInputAttributeDescription{1, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, uv)},
-        vk::VertexInputAttributeDescription{2, 1, vk::Format::eR32G32B32A32Sfloat, offsetof(InstanceData, position)},
-        vk::VertexInputAttributeDescription{3, 1, vk::Format::eR32G32B32A32Sfloat, offsetof(InstanceData, normal)},
-        vk::VertexInputAttributeDescription{4, 1, vk::Format::eR8G8B8A8Unorm, offsetof(InstanceData, color)},
+        vk::VertexInputAttributeDescription{
+            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+        vk::VertexInputAttributeDescription{
+            .location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+        vk::VertexInputAttributeDescription{.location = 2,
+                                            .binding = 1,
+                                            .format = vk::Format::eR32G32B32A32Sfloat,
+                                            .offset = offsetof(InstanceData, position)},
+        vk::VertexInputAttributeDescription{.location = 3,
+                                            .binding = 1,
+                                            .format = vk::Format::eR32G32B32A32Sfloat,
+                                            .offset = offsetof(InstanceData, normal)},
+        vk::VertexInputAttributeDescription{
+            .location = 4, .binding = 1, .format = vk::Format::eR8G8B8A8Unorm, .offset = offsetof(InstanceData, color)},
     };
     m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kDetailVert,
                                                           .fragmentShader = kDetailFrag,
@@ -294,13 +305,15 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
     for (auto vi : skin->vertices) {
         if (vi >= m2->vertices.size()) return nullptr;
         const auto& v = m2->vertices[vi];
-        vertices.push_back({{v.position[0], v.position[1], v.position[2]}, {v.uv0[0], v.uv0[1]}});
+        vertices.push_back({.pos = {v.position[0], v.position[1], v.position[2]}, .uv = {v.uv0[0], v.uv0[1]}});
     }
     auto model = std::make_unique<Model>();
     for (const auto& b : skin->batches) {
         if (b.skinSectionIndex >= skin->sections.size()) continue;
         const auto& section = skin->sections[b.skinSectionIndex];
-        Model::Batch batch{section.indexStart, section.indexCount, static_cast<int>(TextureCache::kFallbackSlot)};
+        Model::Batch batch{.firstIndex = section.indexStart,
+                           .indexCount = section.indexCount,
+                           .texture = static_cast<int>(TextureCache::kFallbackSlot)};
         if (b.textureComboIndex < m2->textureLookup.size()) {
             const auto texIndex = m2->textureLookup[b.textureComboIndex];
             if (texIndex >= 0 && static_cast<std::size_t>(texIndex) < m2->textures.size()) {
@@ -388,7 +401,11 @@ void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& cam
         for (std::size_t i = 0; i < chunk.placements.size(); ++i) {
             if (chunk.buckets[i] == ~0u) continue;
             const auto& p = chunk.placements[i];
-            m_buckets[chunk.buckets[i]].push_back({offset + p.position, p.rotation, p.normal, p.scale, p.color});
+            m_buckets[chunk.buckets[i]].push_back({.position = offset + p.position,
+                                                   .rotation = p.rotation,
+                                                   .normal = p.normal,
+                                                   .scale = p.scale,
+                                                   .color = p.color});
             ++total;
         }
     }
