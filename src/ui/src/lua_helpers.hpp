@@ -60,6 +60,40 @@ template <typename... Args> int raise(lua_State* L, std::format_string<Args...> 
     return lua_error(L);
 }
 
+// The object a method was called on (argument 1), with the client's messages for a bad call.
+inline ScriptObject& self(lua_State* L) {
+    if (!lua_istable(L, 1)) {
+        raise(L, "Attempt to find 'this' in non-table object (used '.' instead of ':' ?)");
+    }
+    ScriptObject* object = FrameScript::toObject(L, 1);
+    if (object == nullptr) {
+        raise(L, "Attempt to find 'this' in non-framescript object"); // also a destroyed region's table
+    }
+    return *object;
+}
+inline Frame& frameSelf(lua_State* L) {
+    auto* frame = dynamic_cast<Frame*>(&self(L));
+    if (frame == nullptr) {
+        raise(L, "Attempt to find 'this' in non-framescript object");
+    }
+    return *frame;
+}
+inline Region& regionSelf(lua_State* L) {
+    auto* region = dynamic_cast<Region*>(&self(L));
+    if (region == nullptr) {
+        raise(L, "Attempt to find 'this' in non-framescript object");
+    }
+    return *region;
+}
+
+// A name for a message: the client's "<unnamed>" when there is none.
+inline const char* displayName(const ScriptObject& object) {
+    return object.name().empty() ? "<unnamed>" : object.name().c_str();
+}
+
+/// The method table of a game frame type beyond Frame's (game_methods.cpp); empty for any other type.
+std::span<const luaL_Reg> gameTypeMethods(std::string_view type);
+
 /// Sets each function as a C closure over `script` in the table at `table` (an absolute index or
 /// a pseudo-index such as LUA_GLOBALSINDEX).
 inline void setFunctions(lua_State* L, int table, FrameScript& script, std::span<const luaL_Reg> functions) {

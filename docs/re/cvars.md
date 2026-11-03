@@ -340,3 +340,13 @@ that is corroboration, not proof: they are left blank rather than filled in.
 | `timingTestError` | Error reported by the timing validation system |
 | `useEnglishAudio` | override the locale and use English audio |
 | `violenceLevel` | Sets the violence level of the game |
+
+## Every registration, with its default (T-0325)
+
+`re/scripts/extract_cvar_defaults.py` reads Ghidra's decompilation of the 43 registering functions (all 443
+call sites, where the disassembly scan above decodes 241) and writes `src/core/src/client_cvars.inc`: 413
+literal defaults. The other 30 compute theirs (from the locale, the hardware, a table) and are written out by
+hand in `client_cvars.cpp`; `core::registerClientCVars` registers both. The client finds a CVar by name
+ignoring case (`0x00767460` → the hash table `0x0055F4D0`), and so does `CVarRegistry`. Note: almost every
+call site passes 0 as argument 7, yet those CVars are saved, so "bit 31 is set when argument 7 is 0" above
+cannot be the whole story; the registry keeps argument 3's bits only.

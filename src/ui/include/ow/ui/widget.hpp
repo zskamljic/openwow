@@ -125,6 +125,7 @@ public:
     std::optional<glm::vec4> solidColor;
     bool horizTile = false;
     bool vertTile = false;
+    float rotation = 0.0f; ///< Texture:SetRotation, radians; kept, not drawn yet
 };
 
 /// A <Font> object (CSimpleFont): a named font that FontStrings inherit or SetFontObject.
@@ -247,8 +248,20 @@ public:
         bool fog = false;                  ///< <FogColor>, SetFogColor; ClearFog clears it (orig: flag 1 at +0x330)
         glm::vec4 fogColor{0, 0, 0, 1.0f}; ///< a byte a channel
         float fogNear = 0.0f, fogFar = 0.0f;
-        float glow = 0.0f; ///< glow=, SetGlow
+        float glow = 0.0f;   ///< glow=, SetGlow
+        float facing = 0.0f; ///< PlayerModel:SetRotation, radians
     } model;
+    /// GameTooltip: SetOwner's frame (a non-owning observer), its anchor and offsets, SetPadding.
+    struct Tooltip {
+        Frame* owner = nullptr;
+        std::string anchor = "ANCHOR_LEFT";
+        float offsetX = 0.0f, offsetY = 0.0f;
+        float padding = 0.0f;
+    } tooltip;
+    Frame* scrollChild = nullptr;       ///< ScrollFrame: <ScrollChild>, SetScrollChild (non-owning)
+    std::array<float, 4> clampInsets{}; ///< SetClampRectInsets: left, right, top, bottom
+    bool ignoreDepth = false;           ///< IgnoreDepth: stereo depth (not drawn)
+    float depth = 0.0f;                 ///< SetDepth
     // NOLINTEND(*-non-private-member-variables-in-classes)
 
     /// SetFrameStrata: this frame and every child (orig: 0x00491020).

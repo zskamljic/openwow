@@ -316,6 +316,32 @@ int quitGame(lua_State* L) {
 
 constexpr auto kFrameGlobals = std::to_array<luaL_Reg>({{.name = "CreateFrame", .func = createFrame}});
 
+// The video options (orig: the table at 0x00ACD320, registered by 0x0054EC00) and the sound drivers
+// (0x00985EA0): the glue and the game register the same functions.
+constexpr auto kOptionsGlobals = std::to_array<luaL_Reg>({
+    {.name = "GetScreenResolutions", .func = pushResolution},
+    {.name = "GetCurrentResolution", .func = returnOne}, // orig 0x0054F4A0: an index into GetScreenResolutions
+    {.name = "GetRefreshRates", .func = getRefreshRates},
+    {.name = "GetMultisampleFormats", .func = getMultisampleFormats},
+    {.name = "GetCurrentMultisampleFormat", .func = returnOne},
+    {.name = "SetMultisampleFormat", .func = accept},
+    {.name = "GetVideoCaps", .func = getVideoCaps},
+    // The original answers 0 and 1 at its defaults (checked live, T-0239); both are set through CVars.
+    {.name = "GetGamma", .func = returnZero},
+    {.name = "GetTerrainMip", .func = returnOne},
+    {.name = "IsStereoVideoAvailable", .func = returnNil}, // orig: 0x0054EF90, the device's stereo cap: none
+    {.name = "IsPlayerResolutionAvailable", .func = returnOne},
+    {.name = "Sound_GameSystem_GetNumOutputDrivers", .func = getNumOutputDrivers},
+    {.name = "Sound_GameSystem_GetOutputDriverNameByIndex", .func = getOutputDriverNameByIndex},
+    {.name = "Sound_GameSystem_GetNumInputDrivers", .func = getNumInputDrivers},
+    {.name = "Sound_GameSystem_GetInputDriverNameByIndex", .func = getInputDriverNameByIndex},
+    // The voice chat system's drivers (orig: 0x00985A20, 0x00985AE0): the same device lists.
+    {.name = "Sound_ChatSystem_GetNumInputDrivers", .func = getNumInputDrivers},
+    {.name = "Sound_ChatSystem_GetInputDriverNameByIndex", .func = getInputDriverNameByIndex},
+    {.name = "Sound_ChatSystem_GetNumOutputDrivers", .func = getNumOutputDrivers},
+    {.name = "Sound_ChatSystem_GetOutputDriverNameByIndex", .func = getOutputDriverNameByIndex},
+});
+
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
 // openwow's glue screens are wired to the network (T-0114 onwards) they answer as the client does
 // before it has connected: no characters, no realms, not a trial, no saved data.
@@ -348,17 +374,6 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "GetNumCharacters", .func = returnZero},
     {.name = "SetCharSelectModelFrame", .func = accept},
     {.name = "SetCharCustomizeFrame", .func = accept},
-    {.name = "IsStereoVideoAvailable", .func = returnNil},
-    {.name = "GetCurrentResolution", .func = pushResolution},
-    {.name = "GetCurrentMultisampleFormat", .func = returnOne},
-    {.name = "GetScreenResolutions", .func = pushResolution},
-    {.name = "GetMultisampleFormats", .func = getMultisampleFormats},
-    {.name = "GetRefreshRates", .func = getRefreshRates},
-    {.name = "SetMultisampleFormat", .func = accept},
-    {.name = "Sound_GameSystem_GetNumOutputDrivers", .func = getNumOutputDrivers},
-    {.name = "Sound_GameSystem_GetOutputDriverNameByIndex", .func = getOutputDriverNameByIndex},
-    {.name = "Sound_GameSystem_GetNumInputDrivers", .func = getNumInputDrivers},
-    {.name = "Sound_GameSystem_GetInputDriverNameByIndex", .func = getInputDriverNameByIndex},
     {.name = "SetCurrentScreen", .func = setCurrentScreen},
     {.name = "PlayGlueMusic", .func = playGlueMusic},
     // Nothing changed that needs a restart (the original answers nil and, with that, nothing; checked
@@ -368,11 +383,6 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "IsSystemSupported", .func = returnOne}, // orig: 0x004DD540 (SSE present)
     {.name = "PlayGlueAmbience", .func = playGlueAmbience},
     {.name = "StopGlueAmbience", .func = accept},
-    {.name = "GetVideoCaps", .func = getVideoCaps},
-    // The original answers 0 and 1 at its defaults (checked live, T-0239); both are set through CVars.
-    {.name = "GetGamma", .func = returnZero},
-    {.name = "GetTerrainMip", .func = returnOne},
-    {.name = "IsPlayerResolutionAvailable", .func = returnOne},
     // The agreements (the client keeps them in the readEULA, readTOS, ... CVars). openwow shows none
     // of Blizzard's, so all are answered as the original answers once they were accepted: EULA and TOS
     // 1, the three the 3.3.5a glue only shows behind a flag nil (checked live, T-0239).
@@ -401,6 +411,11 @@ constexpr luaL_Reg kGlueGlobals[] = {
 
 void FrameScript::registerFrameGlobals() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kFrameGlobals); }
 
-void FrameScript::registerGlueApi() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGlueGlobals); }
+void FrameScript::registerOptionsApi() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kOptionsGlobals); }
+
+void FrameScript::registerGlueApi() {
+    registerOptionsApi();
+    lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGlueGlobals);
+}
 
 } // namespace ow::ui

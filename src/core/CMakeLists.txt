@@ -1,6 +1,7 @@
 add_library(ow_core STATIC
     src/log.cpp
     src/random.cpp
+    src/client_cvars.cpp
     src/cvar.cpp
     src/file.cpp)
 add_library(ow::core ALIAS ow_core)

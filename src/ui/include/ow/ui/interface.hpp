@@ -10,6 +10,7 @@
 //   (*ui)->startGlue("login");                  // FRAMES_LOADED, then SET_GLUE_SCREEN login
 //   const DrawList& list = (*ui)->layout();     // what to draw this frame
 
+#include "ow/core/cvar.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"
 #include "ow/ui/frame_script.hpp"
@@ -22,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ow::vfs {
 class FileSystem;
@@ -60,6 +62,16 @@ public:
     // localises its frames then), then SET_GLUE_SCREEN with the first screen ("login").
     void startGlue(std::string_view screen);
 
+    // What the client fires once the game UI is loaded and the player is in the world: VARIABLES_LOADED,
+    // PLAYER_LOGIN, PLAYER_ENTERING_WORLD (orig: CGGameUI::Initialize 0x0052A980).
+    void enterWorld();
+    // LoadAddOn: loads Interface\AddOns\<name>\<name>.toc into addOnLog(); "" or why it did not.
+    std::string loadAddOn(std::string_view name);
+    // What the add-ons loaded since the UI was (LoadAddOn) wrote to FrameXML.log, after the load's own block.
+    [[nodiscard]] const LoadLog& addOnLog() const { return m_addOnLog; }
+    // The game's CVars (InterfaceOptions::game): the client's, at their defaults.
+    [[nodiscard]] core::CVarRegistry& cvars() { return m_cvars; }
+
     // Lays the shown frames out for drawing (DrawList::collect) and returns what to draw.
     const DrawList& layout(const Frame* highlighted = nullptr);
 
@@ -73,6 +85,7 @@ public:
 
 private:
     const vfs::FileSystem* m_fs; // never null
+    core::CVarRegistry m_cvars;  // before the script, which points at it
     FontMeasure::FileReader m_reader;
     FrameRegistry m_registry;
     ScriptVm m_vm;
@@ -81,6 +94,9 @@ private:
     std::unique_ptr<FrameScript> m_script;
     std::unique_ptr<FrameXmlLoader> m_loader;
     DrawList m_drawList;
+    LoadLog m_addOnLog;
+    std::vector<std::string> m_loadedAddOns;
+    int m_debugLevel = 0;
     float m_pixelsPerUnit = 1.0f;
 };
 

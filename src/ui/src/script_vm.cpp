@@ -274,6 +274,7 @@ std::expected<ScriptVm, std::string> ScriptVm::create() {
     lua_State* L = vm.m_state.get();
     if (L == nullptr) return std::unexpected("cannot create a Lua state (out of memory)");
     luaL_openlibs(L);
+    ow_open_format_lib(L); // before openCompat copies string.format to the global format
     ow_open_bit_lib(L);
     ow_open_str_lib(L);
     ow_open_table_lib(L);

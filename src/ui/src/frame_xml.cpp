@@ -322,6 +322,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             log.warning(std::format("Frame {}: Scroll frame created without scroll child",
                                     frame.name().empty() ? "<unnamed>" : frame.name()));
         } else if (Frame* child = createFrame(scrollChild->children.front(), &frame, log)) {
+            frame.scrollChild = child;
             // The scroll frame pins its child's top left to its own (the original's GetPoint(1) is
             // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
             child->layout.point(FramePoint::TopLeft) = Anchor{};
@@ -577,11 +578,21 @@ void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_v
     forEachInherited(node, [&](std::string_view base) {
         if (const FontObject* font = m_registry.findFont(base)) {
             spec = font->spec;
-        } else if (m_registry.findTemplate(base) == nullptr) {
+        } else if (m_registry.findTemplate(base) != nullptr) {
+            // A virtual FontString: its font is what it inherits and sets itself (WatchFrame.xml's
+            // WatchFontTemplate inherits GameFontHighlight). withTemplate guards against a loop.
+            // NOLINTNEXTLINE(misc-no-recursion) down a template chain; withTemplate refuses a template in use
+            withTemplate(m_registry, base, [&](const XmlNode& inherited) { loadFont(spec, inherited, name, log); });
+        } else {
             log.warning(std::format("Couldn't find inherited font: {}", base));
         }
     });
-    if (const auto* file = nonEmpty(node.attribute("font"))) {
+    // font= may name a Font object instead of a file (MoneyInputFrame.xml: font="GameFontHighlightLeft"); the
+    // original takes that object's font and logs nothing (FrameXML.log, T-0325).
+    const auto* fontAttribute = nonEmpty(node.attribute("font"));
+    if (const FontObject* object = fontAttribute != nullptr ? m_registry.findFont(*fontAttribute) : nullptr) {
+        spec = object->spec;
+    } else if (const auto* file = fontAttribute) {
         const XmlNode* height = node.child("FontHeight");
         const XmlNode* value = height != nullptr ? height->child("AbsValue") : nullptr;
         if (value == nullptr) {

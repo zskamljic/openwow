@@ -1,0 +1,80 @@
+/// @file ui_game_api_test.cpp
+/// The in-game Lua API (T-0325): the client's CVars at their defaults, case-insensitive, the answers the
+/// functions give with no character data, and the pure ones. docs/re/ui.md "The in-game API".
+#include "ui_fixture.hpp"
+
+#include "ow/core/cvar.hpp"
+
+#include <doctest/doctest.h>
+
+#include <string>
+
+using ow::test::UiFixture;
+
+namespace {
+
+struct GameUi : UiFixture {
+    ow::core::CVarRegistry cvars;
+    GameUi() {
+        script->registerGameApi();
+        ow::core::registerClientCVars(cvars, "enUS");
+        script->environment.cvars = &cvars;
+    }
+    // Runs `code` and returns what it set the global `out` to ("<nil>" for nil), or the Lua error.
+    std::string eval(const std::string& code) {
+        if (!vm.run(code, "test")) {
+            return "error: " + vm.errors().back();
+        }
+        return global("out");
+    }
+};
+
+} // namespace
+
+TEST_CASE("game API: the client's CVars answer with their defaults, whatever the case") {
+    GameUi ui;
+    CHECK(ui.eval("out = GetCVar('uiScale')") == "1.0");
+    CHECK(ui.eval("out = GetCVar('UISCALE')") == "1.0");              // FrameXML asks for "uiscale"
+    CHECK(ui.eval("out = GetCVar('chatStyle')") == "im");             // 0x0051D9B0
+    CHECK(ui.eval("out = GetCVar('timeMgrUseMilitaryTime')") == "0"); // enUS
+    CHECK(ui.eval("out = GetCVar('noSuchCVar')") == "<nil>");
+    // accountName is registered with 0x40, which hides it from scripts.
+    CHECK(ui.eval("out = GetCVar('accountName')") == "<nil>");
+    CHECK(ui.eval("SetCVar('chatStyle', 'classic') out = GetCVar('chatStyle') .. GetCVarDefault('chatStyle')") ==
+          "classicim");
+    CHECK(ui.eval("out = GetCVarDefault('noSuchCVar')").find("Couldn't find CVar named 'noSuchCVar'") !=
+          std::string::npos);
+    CHECK(ui.eval("out = tostring(GetCVarBool('scriptErrors'))") == "nil");
+}
+
+TEST_CASE("game API: the pure functions") {
+    GameUi ui;
+    // GetItemQualityColor: the tables at 0x00AD2D84/0x00AD2A84; past 7 is white.
+    CHECK(ui.eval("local r, g, b, hex = GetItemQualityColor(4) out = string.format('%d %d %d %s', r*255+0.5, "
+                  "g*255+0.5, b*255+0.5, hex)") == "163 53 238 |cffa335ee");
+    CHECK(ui.eval("local _, _, _, hex = GetItemQualityColor(9) out = hex") == "|cffffffff");
+    // CombatLog_Object_IsA: a group left empty by the mask is nil, unless a high bit is left.
+    CHECK(ui.eval("out = tostring(CombatLog_Object_IsA(0x0511, 0x0511))") == "1");
+    CHECK(ui.eval("out = tostring(CombatLog_Object_IsA(0x0511, 0x000F))") == "nil");
+    CHECK(ui.eval("out = tostring(CombatLog_Object_IsA(0x80000000, 0x80000000))") == "1");
+    CHECK(ui.eval("local t = {} RegisterStaticConstants(t) out = t.STATIC_CONSTANTS .. t.Spell") == "06");
+    // string.format takes the client's positional arguments (orig 0x00853C50): after %1$ the counter goes on
+    // from 1, and %F is %f.
+    CHECK(ui.eval(R"(out = string.format("%2$s-%1$s %s|%5.2F|%d", "a", "b", 3.14159, 7))") == "b-a b| 3.14|7");
+    CHECK(ui.eval(R"(out = format("%1$d%%", 42))") == "42%");
+}
+
+TEST_CASE("game API: no character data answers as the client does without it") {
+    GameUi ui;
+    CHECK(ui.eval("local a, b = UnitName('player') out = a .. tostring(b)") == "nil");
+    CHECK(ui.eval("local a, b = UnitName('target') out = tostring(a) .. tostring(b)") == "nilnil");
+    CHECK(ui.eval("out = GetMoney() .. GetActionBarPage() .. GetMultiCastBarOffset()") == "016");
+    CHECK(ui.eval("local a, b = GetHonorCurrency() out = a .. ' ' .. b") == "0 75000");
+    CHECK(ui.eval("local s, _, a, b, c, d, r = GetBattlefieldStatus(1) out = s .. a .. b .. c .. d .. tostring(r)") ==
+          "none0000nil");
+    CHECK(ui.eval("local a, b = IsInInstance() out = tostring(a) .. b") == "nilnone");
+    CHECK(ui.eval("out = GetTotemInfo(5)").find("Totem slot must be in range of 1 to 4") != std::string::npos);
+    CHECK(ui.eval("local a, b = LoadAddOn('Blizzard_Nothing') out = tostring(a) .. b") == "nilMISSING");
+    ui.script->environment.character.name = "Owtest";
+    CHECK(ui.eval("out = UnitName('player')") == "Owtest");
+}

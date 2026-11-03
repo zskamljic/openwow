@@ -14,6 +14,8 @@
 // The original keeps every value as a string and converts on read, so we do too: it keeps one
 // canonical spelling for the file and avoids a float/int round trip that would change the text.
 
+#include "ow/core/strings.hpp"
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -101,6 +103,9 @@ public:
 
     // Original spelling: the Lua API and the client's own cvars use 0/1 for booleans.
     void setRaw(std::string_view v) { m_value.assign(v); }
+    // The value the client registered it with (GetCVarDefault); empty for one registered without.
+    [[nodiscard]] std::string_view defaultValue() const noexcept { return m_default; }
+    void setDefault(std::string_view v) { m_default.assign(v); }
 
     void setCallback(CVarCallback callback) { m_callback = std::move(callback); }
     // Runs the change callback. False means the caller must not apply the value.
@@ -114,6 +119,7 @@ private:
     std::string m_name;
     std::string m_description;
     std::string m_value;
+    std::string m_default;
     CVarType m_type;
     std::uint32_t m_flags;
     CVarCallback m_callback;
@@ -173,9 +179,15 @@ public:
     static std::expected<std::pair<std::string, std::string>, std::string> parseLine(std::string_view line);
 
 private:
-    std::map<std::string, CVar, std::less<>> m_vars; // by name, for lookup
-    std::vector<CVar*> m_order;                      // registration order, for writing
+    // By name, for lookup. The client's lookup ignores case (its hash table, 0x0055F4D0, behind
+    // ConsoleVar_Find 0x00767460): FrameXML asks for "uiscale" and "autointeract".
+    std::map<std::string, CVar, CaseInsensitiveLess> m_vars;
+    std::vector<CVar*> m_order; // registration order, for writing
     bool m_dirty = false;
 };
+
+// Registers every CVar the client registers at start-up, at its default for `locale` (a few defaults
+// depend on it). orig: the ConsoleVar_Register call sites; src/core/src/client_cvars.cpp.
+void registerClientCVars(CVarRegistry& cvars, std::string_view locale);
 
 } // namespace ow::core

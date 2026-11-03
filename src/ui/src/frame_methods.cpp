@@ -23,35 +23,7 @@ namespace ow::ui {
 namespace {
 
 using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne, lua::returnTrue, lua::returnZero;
-
-// The object a method was called on (argument 1), with the client's messages for a bad call.
-ScriptObject& self(lua_State* L) {
-    if (!lua_istable(L, 1)) {
-        lua::raise(L, "Attempt to find 'this' in non-table object (used '.' instead of ':' ?)");
-    }
-    ScriptObject* object = FrameScript::toObject(L, 1);
-    if (object == nullptr) {
-        lua::raise(L, "Attempt to find 'this' in non-framescript object"); // also a destroyed region's table
-    }
-    return *object;
-}
-Frame& frameSelf(lua_State* L) {
-    ScriptObject& object = self(L);
-    if (!object.isFrame()) luaL_error(L, "Attempt to find 'this' in non-framescript object");
-    return static_cast<Frame&>(object);
-}
-Region& regionSelf(lua_State* L) {
-    auto* region = dynamic_cast<Region*>(&self(L));
-    if (region == nullptr) {
-        lua::raise(L, "Attempt to find 'this' in non-framescript object");
-    }
-    return *region;
-}
-
-// A name for a message: the client's "<unnamed>" when there is none.
-const char* displayName(const ScriptObject& object) {
-    return object.name().empty() ? "<unnamed>" : object.name().c_str();
-}
+using lua::self, lua::frameSelf, lua::regionSelf, lua::displayName;
 
 void pushString(lua_State* L, std::string_view s) {
     if (s.empty())
@@ -379,7 +351,31 @@ int setParent(lua_State* L) {
     return 0;
 }
 
+// SetSize(width, height) (orig: Script_SetSize 0x0049D7A0): both at once, SetWidth and SetHeight's way.
+int setSize(lua_State* L) {
+    ScriptObject& object = self(L);
+    if (lua_isnumber(L, 2) == 0 || lua_isnumber(L, 3) == 0) {
+        return lua::raise(L, "Usage: {}:SetSize(width, height)", displayName(object));
+    }
+    object.layout.width = static_cast<float>(lua_tonumber(L, 2));
+    object.layout.height = static_cast<float>(lua_tonumber(L, 3));
+    if (auto* region = dynamic_cast<Region*>(&object)) {
+        owner(L).updateTextSize(*region);
+    }
+    return 0;
+}
+// GetSize() (orig: Script_GetSize, the region table 0x00AC1480): GetWidth and GetHeight.
+int getSize(lua_State* L) {
+    getWidth(L);
+    getHeight(L);
+    return 2;
+}
+
 constexpr luaL_Reg kObjectMethods[] = {
+    {.name = "SetSize", .func = setSize},
+    {.name = "GetSize", .func = getSize},
+    {.name = "StopAnimating", .func = accept}, // no animation groups yet
+    {.name = "IsDragging", .func = returnNil},
     {.name = "GetName", .func = getName},
     {.name = "GetObjectType", .func = getObjectType},
     {.name = "IsObjectType", .func = isObjectType},
@@ -737,18 +733,24 @@ constexpr luaL_Reg kRegionMethods[] = {
     {.name = "GetDrawLayer", .func = getDrawLayer},
     {.name = "SetVertexColor", .func = setVertexColor},
 };
+// SetRotation(angle[, cx, cy]) (orig: 0x0048C860): turns the texture coordinates about (cx, cy), the
+// middle by default. Kept in Region::rotation; the drawing does not turn them yet.
+int setTextureRotation(lua_State* L) {
+    Region& region = regionSelf(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:SetRotation(angle, [cx, cy])", displayName(region));
+    }
+    region.rotation = static_cast<float>(lua_tonumber(L, 2));
+    return 0;
+}
+
 constexpr luaL_Reg kTextureMethods[] = {
-    {.name = "SetTexture", .func = setTexture},
-    {.name = "GetTexture", .func = getTexture},
-    {.name = "SetTexCoord", .func = setTexCoord},
-    {.name = "GetTexCoord", .func = getTexCoord},
-    {.name = "SetBlendMode", .func = setBlendMode},
-    {.name = "GetBlendMode", .func = getBlendMode},
-    {.name = "GetVertexColor", .func = getVertexColor},
-    {.name = "SetDesaturated", .func = accept},
-    {.name = "SetGradient", .func = accept},
-    {.name = "SetGradientAlpha", .func = accept},
-    {.name = "SetTexCoordModifiesRect", .func = accept},
+    {.name = "SetRotation", .func = setTextureRotation}, {.name = "SetTexture", .func = setTexture},
+    {.name = "GetTexture", .func = getTexture},          {.name = "SetTexCoord", .func = setTexCoord},
+    {.name = "GetTexCoord", .func = getTexCoord},        {.name = "SetBlendMode", .func = setBlendMode},
+    {.name = "GetBlendMode", .func = getBlendMode},      {.name = "GetVertexColor", .func = getVertexColor},
+    {.name = "SetDesaturated", .func = accept},          {.name = "SetGradient", .func = accept},
+    {.name = "SetGradientAlpha", .func = accept},        {.name = "SetTexCoordModifiesRect", .func = accept},
 };
 constexpr luaL_Reg kFontStringMethods[] = {
     {.name = "SetText", .func = setRegionText},
@@ -1140,7 +1142,60 @@ int getBoundsRect(lua_State* L) {
     return 4;
 }
 
+// SetClampRectInsets(left, right, top, bottom) (orig: 0x004A0310) and its getter: how far past its
+// edges a clamped frame may go. Kept; the clamp itself is not applied yet.
+int setClampRectInsets(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    for (int i = 0; i < 4; ++i) {
+        if (lua_isnumber(L, i + 2) == 0) {
+            return lua::raise(L, "Usage: {}:SetClampRectInsets(left, right, top, bottom)", displayName(frame));
+        }
+        frame.clampInsets[static_cast<std::size_t>(i)] = static_cast<float>(lua_tonumber(L, i + 2));
+    }
+    return 0;
+}
+int getClampRectInsets(lua_State* L) {
+    for (const float inset : frameSelf(L).clampInsets) {
+        lua_pushnumber(L, inset);
+    }
+    return 4;
+}
+// IgnoreDepth(ignore) (orig: 0x004A1D80): a boolean, else the usage error. Stereo depth is not drawn.
+int ignoreDepth(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_type(L, 2) != LUA_TBOOLEAN) {
+        return lua::raise(L, "Usage: {}:IgnoreDepth(ignore)", displayName(frame));
+    }
+    frame.ignoreDepth = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int isIgnoringDepth(lua_State* L) {
+    lua_pushboolean(L, static_cast<int>(frameSelf(L).ignoreDepth));
+    return 1;
+}
+int setDepth(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:SetDepth(depth)", displayName(frame));
+    }
+    frame.depth = static_cast<float>(lua_tonumber(L, 2));
+    return 0;
+}
+int getDepth(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).depth);
+    return 1;
+}
+
 constexpr luaL_Reg kFrameMethods[] = {
+    {.name = "SetClampRectInsets", .func = setClampRectInsets},
+    {.name = "GetClampRectInsets", .func = getClampRectInsets},
+    {.name = "IgnoreDepth", .func = ignoreDepth},
+    {.name = "IsIgnoringDepth", .func = isIgnoringDepth},
+    {.name = "SetDepth", .func = setDepth},
+    {.name = "GetDepth", .func = getDepth},
+    {.name = "GetEffectiveDepth", .func = getDepth}, // no parent adds depth: nothing is drawn in stereo
+    {.name = "EnableDrawLayer", .func = accept},     // every layer draws
+    {.name = "DisableDrawLayer", .func = accept},
     {.name = "GetBoundsRect", .func = getBoundsRect},
     {.name = "RegisterEvent", .func = registerEvent},
     {.name = "UnregisterEvent", .func = unregisterEvent},
@@ -1360,6 +1415,46 @@ template <const char* Role> int getPart(lua_State* L) {
         lua_pushnil(L);
     return 1;
 }
+// SetNormalTexture and friends (orig: 0x00977A70(state, name)): a path makes the part's texture if the
+// button has none (in the part's layer, over the whole button, as <NormalTexture> does) and sets its file;
+// a texture object becomes the part; nil removes the part. Anything else is the usage error.
+template <const char* Role, DrawLayer Layer> int setPart(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    const std::string_view role = Role; // NOLINT(cppcoreguidelines-pro-bounds-array-to-pointer-decay) a char[] NTTP
+    const auto it = std::ranges::find_if(frame.parts, [&](const auto& p) { return core::iequals(p.first, role); });
+    if (lua_istable(L, 2)) {
+        auto* texture = dynamic_cast<Region*>(FrameScript::toObject(L, 2));
+        if (texture == nullptr || texture->type() != "Texture") {
+            return lua::raise(L, "{}:Set{}(): Wrong object type, expected texture", displayName(frame), role);
+        }
+        if (it != frame.parts.end()) {
+            it->second = texture;
+        } else {
+            frame.parts.emplace_back(std::string(role), texture);
+        }
+        return 0;
+    }
+    if (lua_isnoneornil(L, 2)) {
+        if (it != frame.parts.end()) {
+            frame.parts.erase(it);
+        }
+        return 0;
+    }
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:Set{}(texture or \"texture\")", displayName(frame), role);
+    }
+    Region* texture = it != frame.parts.end() ? it->second : nullptr;
+    if (texture == nullptr) {
+        texture = &owner(L).registry().createRegion("Texture", {}, frame);
+        texture->layer = Layer;
+        texture->layout.point(FramePoint::TopLeft) = Anchor{};
+        texture->layout.point(FramePoint::BottomRight) = Anchor{.relativePoint = FramePoint::BottomRight};
+        frame.parts.emplace_back(std::string(role), texture);
+    }
+    texture->texture = lua_tostring(L, 2);
+    return 0;
+}
+
 constexpr char kNormalTexture[] = "NormalTexture", kPushedTexture[] = "PushedTexture",
                kDisabledTexture[] = "DisabledTexture", kHighlightTexture[] = "HighlightTexture",
                kCheckedTexture[] = "CheckedTexture", kDisabledCheckedTexture[] = "DisabledCheckedTexture",
@@ -1382,10 +1477,10 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "GetTextHeight", .func = getButtonTextHeight},
     {.name = "GetButtonState", .func = getButtonState},
     {.name = "RegisterForClicks", .func = registerForClicks},
-    {.name = "SetNormalTexture", .func = accept},
-    {.name = "SetPushedTexture", .func = accept},
-    {.name = "SetHighlightTexture", .func = accept},
-    {.name = "SetDisabledTexture", .func = accept},
+    {.name = "SetNormalTexture", .func = setPart<kNormalTexture, DrawLayer::Artwork>},
+    {.name = "SetPushedTexture", .func = setPart<kPushedTexture, DrawLayer::Artwork>},
+    {.name = "SetHighlightTexture", .func = setPart<kHighlightTexture, DrawLayer::Highlight>},
+    {.name = "SetDisabledTexture", .func = setPart<kDisabledTexture, DrawLayer::Artwork>},
     {.name = "SetNormalFontObject", .func = setButtonFontObject<&Frame::normalFont>},
     {.name = "SetHighlightFontObject", .func = setButtonFontObject<&Frame::highlightFont>},
     {.name = "SetDisabledFontObject", .func = setButtonFontObject<&Frame::disabledFont>},
@@ -1498,7 +1593,16 @@ int getTextInsets(lua_State* L) {
     return 4;
 }
 
+// GetInputLanguage() (orig: 0x00976800): the name of the edit box's input language (the table at
+// 0x00B2CBE0 by its index, 0 = "ROMAN"); nothing switches it yet.
+int getInputLanguage(lua_State* L) {
+    frameSelf(L);
+    lua_pushstring(L, "ROMAN");
+    return 1;
+}
+
 constexpr luaL_Reg kEditBoxMethods[] = {
+    {.name = "GetInputLanguage", .func = getInputLanguage},
     {.name = "SetText", .func = setEditText},
     {.name = "GetText", .func = getEditText},
     {.name = "Insert", .func = insertText},
@@ -1592,14 +1696,30 @@ constexpr std::array kSliderMethods{
 
 // --- scroll frames, models, message frames -----------------------------------------------------
 
+// SetScrollChild(frame) and GetScrollChild() (orig: 0x00972410: the child's table, else nil).
+int setScrollChild(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    auto* child = dynamic_cast<Frame*>(FrameScript::toObject(L, 2));
+    if (child == nullptr) {
+        return lua::raise(L, "Usage: {}:SetScrollChild(frame)", displayName(frame));
+    }
+    frame.scrollChild = child;
+    return 0;
+}
+int getScrollChild(lua_State* L) {
+    const Frame& frame = frameSelf(L);
+    if (frame.scrollChild == nullptr) {
+        return returnNil(L);
+    }
+    owner(L).push(*frame.scrollChild);
+    return 1;
+}
+
 constexpr luaL_Reg kScrollFrameMethods[] = {
-    {.name = "SetScrollChild", .func = accept},
-    {.name = "SetVerticalScroll", .func = accept},
-    {.name = "SetHorizontalScroll", .func = accept},
-    {.name = "GetVerticalScroll", .func = returnZero},
-    {.name = "GetHorizontalScroll", .func = returnZero},
-    {.name = "GetVerticalScrollRange", .func = returnZero},
-    {.name = "GetHorizontalScrollRange", .func = returnZero},
+    {.name = "SetScrollChild", .func = setScrollChild},     {.name = "GetScrollChild", .func = getScrollChild},
+    {.name = "SetVerticalScroll", .func = accept},          {.name = "SetHorizontalScroll", .func = accept},
+    {.name = "GetVerticalScroll", .func = returnZero},      {.name = "GetHorizontalScroll", .func = returnZero},
+    {.name = "GetVerticalScrollRange", .func = returnZero}, {.name = "GetHorizontalScrollRange", .func = returnZero},
     {.name = "UpdateScrollChildRect", .func = accept},
 };
 // Model frames (orig: CSimpleModel's methods, table 0x00B2CB10). The host draws the scene from Frame::model.
@@ -1785,14 +1905,14 @@ void FrameScript::installMethods() {
         {.type = "MovieFrame", .tables = {object, frame}},
         {.type = "Model", .tables = {object, frame, model}},
         {.type = "ModelFFX", .tables = {object, frame, model}},
-        {.type = "PlayerModel", .tables = {object, frame, model}},
-        {.type = "DressUpModel", .tables = {object, frame, model}},
-        {.type = "TabardModel", .tables = {object, frame, model}},
-        {.type = "GameTooltip", .tables = {object, frame}},
+        {.type = "PlayerModel", .tables = {object, frame, model, lua::gameTypeMethods("PlayerModel")}},
+        {.type = "DressUpModel", .tables = {object, frame, model, lua::gameTypeMethods("DressUpModel")}},
+        {.type = "TabardModel", .tables = {object, frame, model, lua::gameTypeMethods("TabardModel")}},
+        {.type = "GameTooltip", .tables = {object, frame, lua::gameTypeMethods("GameTooltip")}},
         {.type = "Cooldown", .tables = {object, frame}},
-        {.type = "Minimap", .tables = {object, frame}},
+        {.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
         {.type = "WorldFrame", .tables = {object, frame}},
-        {.type = "QuestPOIFrame", .tables = {object, frame}},
+        {.type = "QuestPOIFrame", .tables = {object, frame, lua::gameTypeMethods("QuestPOIFrame")}},
     };
     for (const auto& t : types) {
         lua_newtable(L); // the metatable

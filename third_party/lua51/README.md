@@ -23,7 +23,7 @@ tar xzf lua-5.1.5.tar.gz && rm -rf src && cp -r lua-5.1.5/src .
 patched Lua, and reproducing its behaviour means patching ours: see `docs/re/lua.md` for what was
 found and which parts are implemented.
 
-Our additions live in `src/ow_*.c`, so the difference from stock Lua 5.1.5 stays visible in one
+Our additions live in `src/ow_*.c` (`ow_format.c` replaces `string.format` with the client's, which takes positional `%1$s` arguments and `%F`), so the difference from stock Lua 5.1.5 stays visible in one
 place and upstream can be re-vendored without a merge - with one deliberate exception. Wow's
 per-value taint cannot be added from outside the struct, so `src/lobject.h` carries a single marked
 "openwow" block (the extra word in `TValue` and the copy rule in its setters) and `src/ltable.c` one

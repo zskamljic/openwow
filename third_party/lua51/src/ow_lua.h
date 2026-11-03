@@ -30,6 +30,8 @@ void ow_open_str_lib(lua_State *L);
 /* The entries the client adds to the standard `table` library: wipe and removemulti. */
 int ow_open_table(lua_State *L);
 void ow_open_table_lib(lua_State *L);
+/* ow_format.c: the client's string.format (positional %N$ arguments, %F). */
+void ow_open_format_lib(lua_State *L);
 
 /* Wow's Lua taint tracking: issecure, issecurevariable, forceinsecure, securecall and
  * hooksecurefunc, plus the taint word and the copy rule they run on (lobject.h). The client has no

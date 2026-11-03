@@ -135,4 +135,13 @@ struct CaseInsensitiveEqual {
     [[nodiscard]] bool operator()(std::string_view a, std::string_view b) const noexcept { return iequals(a, b); }
 };
 
+// For std::map<std::string, T, CaseInsensitiveLess>: icompare's order, transparent like std::less<>.
+struct CaseInsensitiveLess {
+    // NOLINTNEXTLINE(readability-identifier-naming) std::map requires this customization point name.
+    using is_transparent = void;
+    [[nodiscard]] bool operator()(std::string_view a, std::string_view b) const noexcept {
+        return std::is_lt(icompare(a, b));
+    }
+};
+
 } // namespace ow::core

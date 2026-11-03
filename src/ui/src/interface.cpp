@@ -2,11 +2,16 @@
 #include "ow/ui/interface.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/core/strings.hpp"
+#include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 
+#include <algorithm>
 #include <array>
+#include <format>
 #include <span>
 #include <utility>
 
@@ -17,6 +22,75 @@ namespace {
 std::span<const std::string_view> frameTypes(bool game) {
     return game ? std::span<const std::string_view>(kGameFrameTypes)
                 : std::span<const std::string_view>(kGlueFrameTypes);
+}
+
+// The tables the game API answers from (FrameScript::Environment). The client reads its locale's strings
+// from the first slot, which is where a locale's own archives keep them.
+void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environment) {
+    if (const auto classes = db::loadDbc<db::schema::ChrClasses>(fs)) {
+        for (const auto& row : *classes) {
+            using C = db::schema::ChrClasses;
+            environment.classes.push_back({
+                .id = static_cast<int>(row.getUInt32(C::kId)),
+                .name = std::string(row.getLocString(C::kName)),
+                .female = std::string(row.getLocString(C::kNameFemale)),
+                .male = std::string(row.getLocString(C::kNameMale)),
+                .file = std::string(row.getString(C::kFilename)),
+            });
+        }
+    }
+    // A race's faction group: its faction template's group mask, then the first FactionGroup with that bit
+    // and a name (orig: UnitFactionGroup 0x0060D0A0; the in-memory rows' +0x0C and +4/+8/+0x0C).
+    const auto templates = db::loadDbc<db::schema::FactionTemplate>(fs);
+    const auto groups = db::loadDbc<db::schema::FactionGroup>(fs);
+    const auto factionGroup = [&](std::uint32_t templateId) -> std::pair<std::string, std::string> {
+        if (!templates || !groups) {
+            return {};
+        }
+        const auto row = templates->find(templateId);
+        if (!row) {
+            return {};
+        }
+        const std::uint32_t mask = row->getUInt32(db::schema::FactionTemplate::kFactionGroup);
+        for (const auto& group : *groups) {
+            const std::uint32_t bit = group.getUInt32(4);
+            if (bit < 32 && (mask & (1U << bit)) != 0 && !group.getLocString(12).empty()) {
+                return {std::string(group.getString(8)), std::string(group.getLocString(12))};
+            }
+        }
+        return {};
+    };
+    if (const auto races = db::loadDbc<db::schema::ChrRaces>(fs)) {
+        for (const auto& row : *races) {
+            using R = db::schema::ChrRaces;
+            auto [group, groupName] = factionGroup(row.getUInt32(R::kFactionId));
+            environment.races.push_back({
+                .id = static_cast<int>(row.getUInt32(R::kId)),
+                .name = std::string(row.getLocString(R::kName)),
+                .female = std::string(row.getLocString(R::kNameFemale)),
+                .male = std::string(row.getLocString(R::kNameMale)),
+                .file = std::string(row.getString(R::kClientFileString)),
+                .factionGroup = std::move(group),
+                .factionName = std::move(groupName),
+            });
+        }
+    }
+    if (const auto titles = db::loadDbc<db::schema::CharTitles>(fs)) {
+        for (const auto& row : *titles) {
+            environment.maxTitleId =
+                std::max(environment.maxTitleId, static_cast<int>(row.getUInt32(db::schema::CharTitles::kId)));
+        }
+    }
+    // PaperDollItemFrame: the slot's frame name, its texture and its inventory slot, one 4-byte field each.
+    if (const auto slots = db::loadDbc<db::schema::PaperDollItemFrame>(fs)) {
+        for (const auto& row : *slots) {
+            environment.inventorySlots.push_back({
+                .name = std::string(row.getString(0)),
+                .texture = std::string(row.getString(4)),
+                .id = static_cast<int>(row.getUInt32(8)),
+            });
+        }
+    }
 }
 
 } // namespace
@@ -38,7 +112,17 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
       }),
       m_registry(frameTypes(options.game)), m_vm(std::move(vm)), m_fonts(m_reader),
       m_script(FrameScript::create(m_vm, m_registry)) {
-    if (!options.game) {
+    if (options.game) {
+        m_script->registerGameApi();
+        // The game's CVars at their defaults until the host hands the UI its own registry.
+        core::registerClientCVars(m_cvars, m_script->environment.locale);
+        m_script->environment.cvars = &m_cvars;
+        loadGameTables(fs, m_script->environment);
+        m_script->loadAddOn = [this](std::string_view name) { return loadAddOn(name); };
+        m_script->addOnLoaded = [this](std::string_view name) {
+            return std::ranges::any_of(m_loadedAddOns, [&](const std::string& n) { return core::iequals(n, name); });
+        };
+    } else {
         m_script->registerGlueApi();
     }
     // A texture's image size, from its BLP header (".blp" when the path has none).
@@ -82,6 +166,7 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         return m_fonts.measure(font, text, m_pixelsPerUnit, wrapWidth);
     };
     m_loader = std::make_unique<FrameXmlLoader>(m_reader, m_registry, *m_script, options.debugLevel);
+    m_debugLevel = options.debugLevel;
 }
 
 Interface::~Interface() = default;
@@ -96,6 +181,38 @@ std::expected<std::unique_ptr<Interface>, std::string> Interface::create(const v
 }
 
 bool Interface::load(std::string_view toc, LoadLog& log) { return m_loader->loadToc(toc, log); }
+
+// orig: LoadAddOn 0x00528920 -> 0x005F80B0. The add-on is the directory Interface\AddOns\<name> with a
+// <name>.toc; it loads at most once ("Loading add-on <name>" heads its block in FrameXML.log) and fires
+// ADDON_LOADED with its name. What the client checks before (0x005F7E90: disabled, banned, corrupt, the
+// interface version, its dependencies) is not modelled: every add-on the archives have loads.
+std::string Interface::loadAddOn(std::string_view name) {
+    if (std::ranges::any_of(m_loadedAddOns, [&](const std::string& n) { return core::iequals(n, name); })) {
+        return {};
+    }
+    const std::string toc = std::format(R"(Interface\AddOns\{}\{}.toc)", name, name);
+    if (!m_fs->exists(toc)) {
+        return "MISSING";
+    }
+    m_loadedAddOns.emplace_back(name);
+    LoadLog block;
+    m_loader->loadToc(toc, block);
+    m_addOnLog.append(std::move(block), std::format("Loading add-on {}", name), m_debugLevel);
+    const std::array args{std::string(name)};
+    m_script->fireEvent("ADDON_LOADED", args);
+    return {};
+}
+
+// orig: CGGameUI::Initialize 0x0052A980, after FrameXML.toc and Bindings.xml: the add-ons that load at
+// start (0x005F84A0; ours are all load-on-demand), the saved variables (0x00512930; none kept), then the
+// account data's callback 0x00518BF0 fires VARIABLES_LOADED (at once when the data is cached, which is
+// the order here; later when it waits for the server), and with the player in the world 0x00528010
+// fires PLAYER_LOGIN (once per UI) and PLAYER_ENTERING_WORLD.
+void Interface::enterWorld() {
+    m_script->fireEvent("VARIABLES_LOADED");
+    m_script->fireEvent("PLAYER_LOGIN");
+    m_script->fireEvent("PLAYER_ENTERING_WORLD");
+}
 
 void Interface::startGlue(std::string_view screen) {
     const std::array none{std::string{}};

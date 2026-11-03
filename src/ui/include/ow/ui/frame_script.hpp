@@ -8,6 +8,7 @@
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/widget.hpp"
 
+#include <array>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -55,9 +56,11 @@ public:
     [[nodiscard]] FrameRegistry& registry() const noexcept { return m_registry; }
     [[nodiscard]] lua_State* state() const noexcept { return m_vm.state(); }
 
-    /// The glue screens' global API (GlueXML: the realm list, the character screens, ...). The
-    /// in-game API is not there yet.
+    /// The glue screens' global API (GlueXML: the realm list, the character screens, ...).
     void registerGlueApi();
+    /// The game's global API (FrameXML: units, action bars, chat, ...; orig 0x005120E0), as far as
+    /// FrameXML's load and its first events need it (game_api.cpp).
+    void registerGameApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
@@ -189,6 +192,24 @@ public:
     void applyButtonFont(Frame& button) const;
 
     /// What the global API reports about the client around it. The host fills it in.
+    /// A ChrClasses row as the UI reads it (orig: the in-memory row's name, female and male names at
+    /// +0x10/+0x14/+0x18 and the file name at +0x1C).
+    struct ClassInfo {
+        int id = 0;
+        std::string name, female, male, file;
+    };
+    /// A ChrRaces row as the UI reads it, with the faction group its faction template belongs to (the
+    /// first FactionGroup whose bit the template's group mask has and that has a name; orig 0x0060D0A0).
+    struct RaceInfo {
+        int id = 0;
+        std::string name, female, male, file;
+        std::string factionGroup, factionName; ///< "Alliance", "Horde"; empty when none
+    };
+    /// A PaperDollItemFrame row: the slot's frame name, its empty-slot texture, its inventory slot.
+    struct InventorySlot {
+        std::string name, texture;
+        int id = 0;
+    };
     struct Environment {
         core::CVarRegistry* cvars = nullptr;                ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
         std::string locale = "enUS";                        ///< GetLocale
@@ -197,12 +218,36 @@ public:
                                                             ///< GetCurrentResolution answer in pixels, not UI units
         int refreshRate = 60;                               ///< Hz, the window's display (GetRefreshRates)
         int expansion = 2;                                  ///< the client's expansion: 2 = Wrath of the Lich King
-        std::string currentScreen; ///< SetCurrentScreen("login"): the glue screen the host shows the background of
+        std::string currentScreen;      ///< SetCurrentScreen("login"): the glue screen the host shows the background of
+        std::vector<ClassInfo> classes; ///< ChrClasses.dbc (FillLocalizedClassList, UnitClass)
+        std::vector<RaceInfo> races;    ///< ChrRaces.dbc (UnitRace, UnitFactionGroup)
+        std::vector<InventorySlot> inventorySlots; ///< PaperDollItemFrame.dbc (GetInventorySlotInfo)
+        int maxTitleId = 0;                        ///< CharTitles.dbc's highest id (GetNumTitles)
+        /// The character the glue screens selected, which "player" answers with before its object exists
+        /// (UnitName("player") and friends; orig 0x006B1060 and the getters after it). None: empty.
+        struct Character {
+            std::string name;
+            int race = 0, classId = 0, sex = 0, level = 0;
+        } character;
+        /// The ten chat windows' settings (orig: the table at 0x00BCF0B0, from chat-cache.txt).
+        struct ChatWindow {
+            std::string name;
+        };
+        std::array<ChatWindow, 10> chatWindows;
     } environment;
+
+    /// LoadAddOn("name"): loads Interface\AddOns\<name>\<name>.toc and answers "" or why it could not
+    /// ("MISSING", ...; orig 0x00ad17b4). IsAddOnLoaded asks addOnLoaded. The host (Interface) sets both.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    std::function<std::string(std::string_view name)> loadAddOn;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
+    std::function<bool(std::string_view name)> addOnLoaded;
 
 private:
     /// CreateFrame and the other globals every UI has (orig table 0x00AF5848).
     void registerFrameGlobals();
+    /// The video options and sound drivers both UIs register (orig: 0x0054EC00, 0x00985EA0).
+    void registerOptionsApi();
     FrameScript(ScriptVm& vm, FrameRegistry& registry) : m_vm(vm), m_registry(registry) {}
     void installMethods();
 

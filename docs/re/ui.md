@@ -633,6 +633,72 @@ openwow --client "$OPENWOW_CLIENT_DIR" --glue --glue-type 'owtest{TAB}owtest{ENT
 # glue: at the character screen: 6 character(s)
 ```
 
+## The in-game API (T-0325)
+
+`CGGameUI::Initialize` @ `0x0052A980` builds the game UI: `FrameScript_Initialize` (`0x00819BB0`), the game's
+script functions (`0x005120E0`: the table at `0x00AC80B0`, 310 entries, then 63 more registrars, about 2000
+names in all; `0x00512280` unregisters them), the event names (`0x0081B5F0(0x00C24EB0, 722)`, written by
+`0x00608880`; an event's id is `(slot - 0x00C24EB0) / 4`), the frame types, `FrameXML.toc`, `Bindings.xml`
+(`0x00564760`), and then, in this order:
+
+1. the add-ons that load at start (`0x005F84A0`; each through `0x005F80B0`, which fires `ADDON_LOADED` (423)
+   with the add-on's name; all of the shipped Blizzard ones are load-on-demand),
+2. the `uiScale`/`useUiScale` CVars (`0x005238A0`) and `SavedVariables.lua` for the account and the character
+   (`0x00512930`),
+3. `0x00518C80` asks for account data types 0 and 1; `0x006B9050` runs the callback at once when the data is
+   not pending, else when it arrives, and the callback (`0x00518BF0`) fires `VARIABLES_LOADED` (424) once both
+   are in,
+4. with the player in the world, `0x00528010`: `PLAYER_LOGIN` (253) once per UI, `PLAYER_ENTERING_WORLD` (255),
+   then about 60 subsystem refreshers that fire their own update events (not read yet).
+
+Events go out through `0x0081B530(id, format, ...)` → `0x0081AC90` (`%s %d %f %u %b`); nothing happens for an
+event no frame registered. `Interface::enterWorld` fires steps 3 and 4 in the synchronous order;
+`owtool ui load ... --game --enter-world` runs them after the load.
+
+`ow::ui` registers the functions the load and those three events reach (`game_api.cpp`, the game types' methods
+in `game_methods.cpp`). Each answers as its original does when the system behind it is empty: no player object,
+no group, no queue, no channels. "player" falls back to the character the glue screens selected, as the client
+does before the player object exists (`UnitName` → `0x006B1060`, race `0x006B1070`, class `0x006B1080`, sex
+`0x006B1090`, level `0x006B10A0`): `FrameScript::Environment::character`, `owtool --character
+NAME,RACE,CLASS,SEX,LEVEL`. Class, race and faction names come from ChrClasses, ChrRaces, FactionTemplate and
+FactionGroup (the in-memory rows: a class's name at `+0x10`, female `+0x14`, male `+0x18`, file `+0x1C`; the
+sex's name is preferred, then the other, then the plain one, `0x007159E0`), inventory slots from
+PaperDollItemFrame.dbc.
+
+**CVars.** The game sees the client's own (`core::registerClientCVars`, 443 `ConsoleVar_Register` sites; the
+defaults are extracted by `re/scripts/extract_cvar_defaults.py`, the 30 computed ones are written out by hand in
+`client_cvars.cpp`). The lookup ignores case (`0x00767460` → the hash table `0x0055F4D0`; FrameXML asks for
+`uiscale`). `GetCVar` answers nil for an unknown CVar and for one registered with `0x40` (`accountName`);
+`GetCVarDefault`, `SetCVar` and `GetCVarMin`/`Max` raise `Couldn't find CVar named '%s'`.
+
+**LoadAddOn** (`0x00528920`) checks the add-on (`0x005F7E90`: missing 1, disabled 2, banned 3, corrupt 4,
+interface version below 20000 8, insecure 7, a dependency's reason as `DEP_<reason>`; the names at
+`0x00AD17B4`) and loads it (`0x005F80B0`: its dependencies, its TOC, its `Bindings.xml`, its saved variables;
+the block is headed `Loading add-on <name>` in FrameXML.log). Ours loads any add-on the archives have, once,
+and answers `MISSING` for the rest; the checks are not modelled.
+
+**Handlers named in XML.** `function="VehicleExit"` and the like name API functions directly, so every one must
+exist when the XML loads or the client logs nothing and we log "Unknown function". The actions FrameXML calls
+only on a click (trades, invites, petitions, vehicle controls, quest watches, ...) are registered as
+`kNotWired`: they do nothing and log once that they were not wired.
+
+**Fonts in XML.** `font=` on a FontString may name a Font object rather than a file (MoneyInputFrame.xml:
+`font="GameFontHighlightLeft"`); the original takes that object's font and logs nothing. A FontString that
+inherits a *virtual FontString* (WatchFrame.xml's `WatchFontTemplate`, itself inheriting `GameFontHighlight`)
+gets that template's font, through the template's own `inherits`.
+
+**`string.format`** (`Script_format` 0x00853C50) takes positional arguments, `%1$s` to `%99$s`; the argument
+counter continues from the last one used, so `"%2$s %s"` takes arguments 2 and 3. `%F` is `%f`.
+`third_party/lua51/src/ow_format.c` replaces the stock one.
+
+**Against the oracle** (`.re-cache/ui-oracle/FrameXML.log`, a `ReloadUI` in game): **the FrameXML.toc block is
+identical, line for line** (`owtool ui load ... --debug 1 --game`, T-0325); only the add-on block after it
+differs, as below. it ends with
+`Blizzard_TokenUI`, which MainMenuBar loads when the character has currencies, and has no `Blizzard_CombatLog`
+although `PLAYER_LOGIN` loads it (`CombatLog_LoadUI`); why is open. Ours loads the add-ons the events ask for
+(Blizzard_CombatLog, Blizzard_CombatText, and Blizzard_DebugTools whenever a Lua error reaches
+`_ERRORMESSAGE`).
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
@@ -645,9 +711,12 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   like the original's (T-0298, T-0299). The character screen's API (its list, models, entering the world):
   `openwow --glue` logs in from GlueXML (Input, above) but the character screen lists nothing, so the interim
   front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
-- The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn.
+- The **game** UI (`Interface\FrameXML`) runs its scripts but its frames are never laid out or drawn; its API
+  answers for an empty world (above). With `--game --enter-world --character ...` three causes of Lua errors are
+  left: no animation groups (T-0337), the chat windows' default table (T-0329), and no player object behind the
+  unit API (GetRestState; T-0327).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
   `EnumerateFrames` does not see them - the client counts regions separately too.
-- Addons (`Interface\AddOns`, `## Dependencies`, SavedVariables) and taint on templates (the
+- The add-on checks (dependencies, `## Interface`, SavedVariables) and taint on templates (the
   client lets a secure template replace a tainted one of the same name).
