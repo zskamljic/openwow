@@ -255,6 +255,13 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
     }
 }
 
+// The online frame: the world with the HUD over it (main passes the pieces `render` takes as a HudView).
+std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Scene& scene,
+                                             const ow::world::Camera& camera, float t, ow::app::Hud* hud,
+                                             ow::client::Session* session, const ow::app::ObjectPresenter& presenter) {
+    return render(gpu, scene, camera, t, nullptr, {.hud = hud, .session = session, .presenter = &presenter});
+}
+
 // --screenshot: the last frame of --frames N, or with --shot-every a series to watch something happen (a
 // cast, a missile): out.ppm -> out-00120.ppm, ...
 void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_t frames, bool settled) {
@@ -557,9 +564,7 @@ int main(int argc, char** argv) {
             if (hud && session) pressScripted(script.due(f.t - hudSince), o, *hud, *session);
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
-            if (step)
-                step = render(gpu, scene, o.camera, f.t, nullptr,
-                              {.hud = hud.get(), .session = session.get(), .presenter = &presenter});
+            if (step) step = renderWorld(gpu, scene, o.camera, f.t, hud.get(), session.get(), presenter);
         }
         if (!step) {
             ow::log::error("{}", step.error());
