@@ -105,7 +105,7 @@ std::optional<TabCandidate> tabCandidate(std::uint64_t guid, const glm::vec3& fr
     const bool inFront = relative < kTabConeHalfAngle || relative > kTwoPi - kTabConeHalfAngle;
     const float range = inFront ? kTabFrontRange : kTabNearRange;
     if (distanceSq > range * range) return std::nullopt;
-    return TabCandidate{guid, distanceSq, inFront};
+    return TabCandidate{.guid = guid, .distanceSq = distanceSq, .inFront = inFront};
 }
 
 void sortTabCandidates(std::span<TabCandidate> candidates) {

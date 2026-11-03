@@ -42,7 +42,13 @@ std::expected<std::string, std::string> resolveMap(const db::Database& db, std::
 }
 
 world::CharacterAppearance appearanceOf(const net::CharacterInfo& c) {
-    return {c.race, c.gender, c.skin, c.face, c.hairStyle, c.hairColor, c.facialHair};
+    return {.race = c.race,
+            .gender = c.gender,
+            .skin = c.skin,
+            .face = c.face,
+            .hairStyle = c.hairStyle,
+            .hairColor = c.hairColor,
+            .facialHair = c.facialHair};
 }
 
 world::Equipment equipmentOf(const net::CharacterInfo& c) {
@@ -57,8 +63,9 @@ world::Equipment equipmentOf(const net::CharacterInfo& c) {
 client::MoverState moverState(const world::PlayerController& player) {
     const auto& m = player.moveState();
     client::MoverState s;
-    s.position = {static_cast<float>(player.position().x), static_cast<float>(player.position().y),
-                  static_cast<float>(player.position().z)};
+    s.position = {.x = static_cast<float>(player.position().x),
+                  .y = static_cast<float>(player.position().y),
+                  .z = static_cast<float>(player.position().z)};
     s.orientation = std::remainder(player.orientation(), 2.0f * std::numbers::pi_v<float>);
     if (s.orientation < 0) s.orientation += 2.0f * std::numbers::pi_v<float>; // the server keeps [0, 2pi)
     s.forward = m.forward;

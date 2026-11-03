@@ -46,7 +46,7 @@ std::string_view missWord(std::uint32_t victimState) {
 
 CombatText combatText(const client::CombatEvent& event, std::uint64_t self) {
     if (const auto word = missWord(event.victimState); !word.empty() && event.damage == 0)
-        return {event.target, std::string(word), kMissWord};
+        return {.guid = event.target, .text = std::string(word), .color = kMissWord};
     if (event.heal || event.energize) {
         return {.guid = event.target, .text = std::format("+{}", event.damage), .color = kHeal};
     }
@@ -59,7 +59,7 @@ CombatText combatText(const client::CombatEvent& event, std::uint64_t self) {
     } else if (event.spellId != 0) {
         color = kSpellDamage;
     }
-    return {event.target, std::format("{}", event.damage), color};
+    return {.guid = event.target, .text = std::format("{}", event.damage), .color = color};
 }
 
 CombatText swingErrorText(net::SwingError error) {
@@ -70,7 +70,7 @@ CombatText swingErrorText(net::SwingError error) {
     case net::SwingError::DeadTarget: text = "Target is dead"; break;
     case net::SwingError::CantAttack: text = "Unable to attack"; break;
     }
-    return {0, std::string(text), kErrorWord};
+    return {.guid = 0, .text = std::string(text), .color = kErrorWord};
 }
 
 ChatEntry ChatEntry::from(const client::Session::ChatLine& line, std::uint64_t self) {

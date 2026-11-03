@@ -25,7 +25,7 @@ public:
         const float dt = m_frameMs > 0.0f ? m_frameMs / 1000.0f : std::chrono::duration<float>(now - m_last).count();
         m_pinned += dt;
         m_last = now;
-        return {m_frameMs > 0.0f ? m_pinned : std::chrono::duration<float>(now - m_start).count(), dt};
+        return {.t = m_frameMs > 0.0f ? m_pinned : std::chrono::duration<float>(now - m_start).count(), .dt = dt};
     }
 
 private:

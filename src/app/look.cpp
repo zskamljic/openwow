@@ -84,10 +84,13 @@ Look LookResolver::of(const object::Object& o) const {
         if (display == 0) return look;
         if (o.type() == net::ObjectTypeId::Player && display == o.u32(uf::UNIT_FIELD_NATIVEDISPLAYID)) {
             look.kind = Look::Kind::Character;
-            look.character = {o.byte(uf::UNIT_FIELD_BYTES_0, 0), o.byte(uf::UNIT_FIELD_BYTES_0, 2),
-                              o.byte(uf::PLAYER_BYTES, 0),       o.byte(uf::PLAYER_BYTES, 1),
-                              o.byte(uf::PLAYER_BYTES, 2),       o.byte(uf::PLAYER_BYTES, 3),
-                              o.byte(uf::PLAYER_BYTES_2, 0)};
+            look.character = {.race = o.byte(uf::UNIT_FIELD_BYTES_0, 0),
+                              .gender = o.byte(uf::UNIT_FIELD_BYTES_0, 2),
+                              .skin = o.byte(uf::PLAYER_BYTES, 0),
+                              .face = o.byte(uf::PLAYER_BYTES, 1),
+                              .hairStyle = o.byte(uf::PLAYER_BYTES, 2),
+                              .hairColor = o.byte(uf::PLAYER_BYTES, 3),
+                              .facialHair = o.byte(uf::PLAYER_BYTES_2, 0)};
             look.equipment = visibleEquipment(o);
         } else {
             look.kind = Look::Kind::Creature;
@@ -132,10 +135,13 @@ Look LookResolver::of(const object::Object& o) const {
                                : std::nullopt;
         if (model && (model->getUInt32(db::schema::CreatureModelData::kFlags) & kModelCharacter) != 0) {
             look.kind = Look::Kind::Character;
-            look.character = {o.byte(uf::CORPSE_FIELD_BYTES_1, 1), o.byte(uf::CORPSE_FIELD_BYTES_1, 2),
-                              o.byte(uf::CORPSE_FIELD_BYTES_1, 3), o.byte(uf::CORPSE_FIELD_BYTES_2, 0),
-                              o.byte(uf::CORPSE_FIELD_BYTES_2, 1), o.byte(uf::CORPSE_FIELD_BYTES_2, 2),
-                              o.byte(uf::CORPSE_FIELD_BYTES_2, 3)};
+            look.character = {.race = o.byte(uf::CORPSE_FIELD_BYTES_1, 1),
+                              .gender = o.byte(uf::CORPSE_FIELD_BYTES_1, 2),
+                              .skin = o.byte(uf::CORPSE_FIELD_BYTES_1, 3),
+                              .face = o.byte(uf::CORPSE_FIELD_BYTES_2, 0),
+                              .hairStyle = o.byte(uf::CORPSE_FIELD_BYTES_2, 1),
+                              .hairColor = o.byte(uf::CORPSE_FIELD_BYTES_2, 2),
+                              .facialHair = o.byte(uf::CORPSE_FIELD_BYTES_2, 3)};
             look.equipment = corpseEquipment(o);
             return look;
         }

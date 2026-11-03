@@ -823,7 +823,7 @@ bool targetFits(const SpellInfo& spell, const CastTarget& target) {
 }
 
 RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const CastTarget& target) {
-    if ((spell.attributes[0] & kAttr0OnNextSwing) != 0) return {0.0f, kOnNextSwingRange};
+    if ((spell.attributes[0] & kAttr0OnNextSwing) != 0) return {.min = 0.0f, .max = kOnNextSwingRange};
     RangeLimits r;
     const float reaches = caster.combatReach + target.unit.combatReach;
     float extra = 0.0f; // what is added to the maximum

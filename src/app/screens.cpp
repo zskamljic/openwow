@@ -454,11 +454,13 @@ bool FrontEnd::settled() const {
 FrontEnd::LoginLayout FrontEnd::loginLayout(float w, float h) const {
     constexpr float kPanelW = 440, kPanelH = 322, kFieldH = 30;
     LoginLayout layout;
-    layout.panel = {(w - kPanelW) * 0.5f, h * 0.30f, kPanelW, kPanelH};
+    layout.panel = {.x = (w - kPanelW) * 0.5f, .y = h * 0.30f, .w = kPanelW, .h = kPanelH};
     const float fieldX = layout.panel.x + 28, fieldW = kPanelW - 56;
     for (std::size_t i = 0; i < kFieldCount; ++i)
-        layout.fields[i] = {fieldX, layout.panel.y + 56.0f + static_cast<float>(i) * 72.0f, fieldW, kFieldH};
-    layout.button = {layout.panel.x + (kPanelW - 190) * 0.5f, layout.panel.y + kPanelH - 58.0f, 190, 36};
+        layout.fields[i] = {
+            .x = fieldX, .y = layout.panel.y + 56.0f + static_cast<float>(i) * 72.0f, .w = fieldW, .h = kFieldH};
+    layout.button = {
+        .x = layout.panel.x + (kPanelW - 190) * 0.5f, .y = layout.panel.y + kPanelH - 58.0f, .w = 190, .h = 36};
     return layout;
 }
 
@@ -466,18 +468,18 @@ ui::Rect FrontEnd::rowRect(std::size_t index, float w, float h) const {
     const float top = h * 0.26f + static_cast<float>(index) * (kRowHeight + kRowGap);
     if (m_screen == Screen::Characters) { // a column on the right, the model to its left (like the original)
         const float rowW = std::clamp(w * 0.36f, 300.0f, 520.0f);
-        return {w - rowW - kCharacterMargin, top, rowW, kRowHeight};
+        return {.x = w - rowW - kCharacterMargin, .y = top, .w = rowW, .h = kRowHeight};
     }
     const float rowW = std::min(660.0f, w - 120.0f);
-    return {(w - rowW) * 0.5f, top, rowW, kRowHeight};
+    return {.x = (w - rowW) * 0.5f, .y = top, .w = rowW, .h = kRowHeight};
 }
 
 ui::Rect FrontEnd::bottomButton(float w, float h) const {
     if (m_screen == Screen::Characters) { // under the column of characters
         const ui::Rect column = rowRect(0, w, h);
-        return {column.x + (column.w - 210) * 0.5f, h - 104.0f, 210, 38};
+        return {.x = column.x + (column.w - 210) * 0.5f, .y = h - 104.0f, .w = 210, .h = 38};
     }
-    return {(w - 210) * 0.5f, h - 104.0f, 210, 38};
+    return {.x = (w - 210) * 0.5f, .y = h - 104.0f, .w = 210, .h = 38};
 }
 
 std::optional<std::size_t> FrontEnd::rowAt(float x, float y, std::size_t count) const {
@@ -556,7 +558,8 @@ void FrontEnd::draw(const gx::FrameContext& frame) {
         m_preview->draw(frame, 0.0f, rowRect(0, m_width, m_height).x / std::max(m_width, 1.0f));
     }
     m_draw->begin(frame);
-    if (m_screen != Screen::Characters || !m_preview) m_draw->rect({0, 0, m_width, m_height}, kBackground);
+    if (m_screen != Screen::Characters || !m_preview)
+        m_draw->rect({.x = 0, .y = 0, .w = m_width, .h = m_height}, kBackground);
     switch (m_screen) {
     case Screen::Login: drawLogin(m_width, m_height); break;
     case Screen::Realms: drawRealms(m_width, m_height); break;
@@ -565,19 +568,21 @@ void FrontEnd::draw(const gx::FrameContext& frame) {
     }
     // The status line (an error, a "connecting…", or nothing) and the key hints.
     if (!m_message.empty())
-        m_draw->centred(m_body, {0, m_height - 168.0f, m_width, 22}, m_message, m_messageIsError ? kError : kDim);
+        m_draw->centred(m_body, {.x = 0, .y = m_height - 168.0f, .w = m_width, .h = 22}, m_message,
+                        m_messageIsError ? kError : kDim);
     const char* hint = "Tab switches field · Enter confirms · Esc quits";
     if (m_screen == Screen::Realms)
         hint = "Up/Down select · Enter or click connects · Esc back";
     else if (m_screen == Screen::Characters)
         hint = "Up/Down or click select · drag turns · Enter or double-click enters the world · Esc back";
-    m_draw->centred(m_body, {0, m_height - 40.0f, m_width, 20}, hint, kDim);
+    m_draw->centred(m_body, {.x = 0, .y = m_height - 40.0f, .w = m_width, .h = 20}, hint, kDim);
     m_draw->end();
 }
 
 void FrontEnd::drawLogin(float w, float h) {
-    m_draw->centred(m_title, {0, h * 0.12f, w, 46}, "OPENWOW", kGold);
-    m_draw->centred(m_body, {0, h * 0.12f + 50.0f, w, 22}, "World of Warcraft 3.3.5a (build 12340)", kDim);
+    m_draw->centred(m_title, {.x = 0, .y = h * 0.12f, .w = w, .h = 46}, "OPENWOW", kGold);
+    m_draw->centred(m_body, {.x = 0, .y = h * 0.12f + 50.0f, .w = w, .h = 22}, "World of Warcraft 3.3.5a (build 12340)",
+                    kDim);
 
     const LoginLayout layout = loginLayout(w, h);
     m_draw->rect(layout.panel, kPanel);
@@ -596,7 +601,7 @@ void FrontEnd::drawLogin(float w, float h) {
         m_draw->text(m_body, field.x + 10, textY, shown, kText);
         if (focused) {
             const float caret = field.x + 10 + m_body.width(shown);
-            m_draw->rect({caret + 1, field.y + 6, 2, field.h - 12}, kGold);
+            m_draw->rect({.x = caret + 1, .y = field.y + 6, .w = 2, .h = field.h - 12}, kGold);
         }
     }
 
@@ -607,8 +612,8 @@ void FrontEnd::drawLogin(float w, float h) {
 }
 
 void FrontEnd::drawRealms(float w, float h) {
-    m_draw->centred(m_title, {0, h * 0.09f, w, 46}, "Choose a Realm", kGold);
-    m_draw->centred(m_body, {0, h * 0.09f + 50.0f, w, 22}, m_realmsHeader, kDim);
+    m_draw->centred(m_title, {.x = 0, .y = h * 0.09f, .w = w, .h = 46}, "Choose a Realm", kGold);
+    m_draw->centred(m_body, {.x = 0, .y = h * 0.09f + 50.0f, .w = w, .h = 22}, m_realmsHeader, kDim);
 
     const std::span<const net::Realm> realms = m_logon ? m_logon->realms() : std::span<const net::Realm>{};
     for (std::size_t i = 0; i < realms.size(); ++i) {
@@ -631,8 +636,8 @@ void FrontEnd::drawRealms(float w, float h) {
 
 void FrontEnd::drawCharacters(float w, float h) {
     const ui::Rect column = rowRect(0, w, h); // the title sits over the list, the model takes the rest
-    m_draw->centred(m_title, {column.x, h * 0.09f, column.w, 46}, "Choose a Character", kGold);
-    m_draw->centred(m_body, {column.x, h * 0.09f + 50.0f, column.w, 22}, m_charactersHeader, kDim);
+    m_draw->centred(m_title, {.x = column.x, .y = h * 0.09f, .w = column.w, .h = 46}, "Choose a Character", kGold);
+    m_draw->centred(m_body, {.x = column.x, .y = h * 0.09f + 50.0f, .w = column.w, .h = 22}, m_charactersHeader, kDim);
 
     for (std::size_t i = 0; i < m_characters.size(); ++i) {
         const net::CharacterInfo& c = m_characters[i];

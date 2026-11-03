@@ -163,7 +163,7 @@ bool SpellBar::cancel(client::Session& session) {
 
 void SpellBar::error(std::string text, std::uint32_t now) {
     log::debug("spellbar: {}", text);
-    m_errors.push_back({std::move(text), now});
+    m_errors.push_back({.text = std::move(text), .at = now});
     if (m_errors.size() > kMaxErrors) m_errors.erase(m_errors.begin());
 }
 
@@ -361,7 +361,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     if (cooldown(session, spellId, now).first > 0) return error(m_book.castError(cr::NotReady), now);
 
     const auto other = castTarget(session, target);
-    CastTarget mine{me, true, false, true, true};
+    CastTarget mine{.unit = me, .self = true, .canAttack = false, .friendly = true, .groupMember = true};
     // Who it goes to: the target when it is one the spell takes; a helpful spell goes to ourselves
     // otherwise (the client's autoSelfCast), and with no target at all, so does one that takes anyone.
     const CastTarget* to = nullptr;
@@ -533,15 +533,17 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
             log::debug("spellbar: casting {} ({} ms)", info ? info->name : "?", e.castTime);
             m_ending.reset();
             break;
-        case client::SpellEvent::Kind::Go: m_ending = Ending{e.spellId, e.at, true, {}}; break;
+        case client::SpellEvent::Kind::Go:
+            m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = true, .text = {}};
+            break;
         case client::SpellEvent::Kind::Failed:
             if (e.spellId == m_lastCast && info && e.at - m_lastCastAt < kRefusalWindowMs)
                 m_gcd.erase(info->gcdCategory);
             error(m_book.castError(e.result), e.at);
-            m_ending = Ending{e.spellId, e.at, false, m_book.text("FAILED")};
+            m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("FAILED")};
             break;
         case client::SpellEvent::Kind::Interrupted:
-            m_ending = Ending{e.spellId, e.at, false, m_book.text("INTERRUPTED")};
+            m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("INTERRUPTED")};
             break;
         }
     }
@@ -610,7 +612,7 @@ void SpellBar::drawAuras(ui::Draw2d& draw, const ui::Font& font, IconCache& icon
         const auto col = static_cast<float>(n % perRow), row = static_cast<float>(n / perRow);
         ++n;
         const float ax = alignRight ? x - (col + 1) * kAuraSize - col * kAuraGap : x + col * (kAuraSize + kAuraGap);
-        const ui::Rect r{ax, y + row * (kAuraSize + textH + kAuraGap), kAuraSize, kAuraSize};
+        const ui::Rect r{.x = ax, .y = y + row * (kAuraSize + textH + kAuraGap), .w = kAuraSize, .h = kAuraSize};
         const auto* info = m_book.find(a.slot.spellId);
         if (const auto icon = info ? icons.get(info->icon) : 0) {
             draw.image(r, icon);
@@ -626,7 +628,8 @@ void SpellBar::drawAuras(ui::Draw2d& draw, const ui::Font& font, IconCache& icon
                      kAuraTextScale);
         }
         if (a.timed())
-            draw.centred(font, {r.x, r.y + r.h, r.w, textH}, seconds(a.left(m_now), buf), kText, kAuraTextScale);
+            draw.centred(font, {.x = r.x, .y = r.y + r.h, .w = r.w, .h = textH}, seconds(a.left(m_now), buf), kText,
+                         kAuraTextScale);
     }
 }
 
@@ -680,7 +683,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
         }
         if (macro) {
             if (const auto icon = icons.get(std::string("Interface\\Icons\\") + macro->icon))
-                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon);
+                draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon);
             shadowed(draw, font, r.x + 2, r.y + r.h - font.lineHeight() * 0.6f - 1, macro->name, kText, 0.55f);
         }
         if (info) {
@@ -688,14 +691,14 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
                               : *state.unusable == net::cast_result::NoPower ? kNoPower
                                                                              : kUnusable;
             if (const auto icon = icons.get(info->icon))
-                draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon, tint); // inside the border
+                draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon, tint); // inside the border
             else
-                draw.centred(font, {r.x, r.y + 8, r.w, r.h - 8}, label(font, *info), kText, 0.62f);
+                draw.centred(font, {.x = r.x, .y = r.y + 8, .w = r.w, .h = r.h - 8}, label(font, *info), kText, 0.62f);
             const auto [remaining, whole] = cooldown(session, info->id, now);
             if (remaining > 0 && whole > 0) {
                 // The sweep, as a shade that drains downwards.
                 const float f = static_cast<float>(remaining) / static_cast<float>(whole);
-                draw.rect({r.x, r.y + r.h * (1.0f - f), r.w, r.h * f}, kCooldownShade);
+                draw.rect({.x = r.x, .y = r.y + r.h * (1.0f - f), .w = r.w, .h = r.h * f}, kCooldownShade);
                 SecondsBuffer buf;
                 if (remaining >= 2000) draw.centred(font, r, seconds(remaining, buf), kText, 0.8f);
             }
@@ -704,11 +707,11 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
     }
 
     // Our cast bar, above the action bar (CastingBarFrame).
-    const ui::Rect cast{(width - kCastW) * 0.5f, y0 - 70.0f, kCastW, kCastH};
+    const ui::Rect cast{.x = (width - kCastW) * 0.5f, .y = y0 - 70.0f, .w = kCastW, .h = kCastH};
     if (const auto* c = session.spells().castOf(session.playerGuid())) {
         const auto* info = m_book.find(c->spellId);
         draw.rect(cast, kBarBack);
-        draw.rect({cast.x, cast.y, cast.w * c->progress(now), cast.h}, kCasting);
+        draw.rect({.x = cast.x, .y = cast.y, .w = cast.w * c->progress(now), .h = cast.h}, kCasting);
         draw.border(cast, 1.0f, kBorder);
         draw.centred(font, cast, nameOf(info), kText, 0.8f);
     } else if (m_ending && now - m_ending->at < kEndingMs) {
@@ -744,10 +747,10 @@ void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
                           std::uint64_t target, float x, float y, float w) const {
     const auto now = m_now;
     if (const auto* c = session.spells().castOf(target)) {
-        const ui::Rect bar{x, y, w, 12.0f};
+        const ui::Rect bar{.x = x, .y = y, .w = w, .h = 12.0f};
         const auto* info = m_book.find(c->spellId);
         draw.rect(bar, kBarBack);
-        draw.rect({bar.x, bar.y, bar.w * c->progress(now), bar.h}, kCasting);
+        draw.rect({.x = bar.x, .y = bar.y, .w = bar.w * c->progress(now), .h = bar.h}, kCasting);
         draw.centred(font, bar, nameOf(info), kText, 0.65f);
         y += 16.0f;
     }
@@ -785,7 +788,7 @@ void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
         }
         draw.rect(r, action != 0 ? kSlot : kSlotEmpty);
         if (const auto icon = iconPath.empty() ? 0 : icons.get(iconPath))
-            draw.image({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, icon);
+            draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon);
         draw.border(r, active ? 2.0f : 1.0f, active ? palette::kGold : kBorder);
         shadowed(draw, font, r.x + 2, r.y + 1, kKeys[i], kKeyText, 0.5f);
     }

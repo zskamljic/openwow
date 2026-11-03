@@ -490,7 +490,8 @@ void Hud::collectCombatText(client::Session& session) {
         float offset = 0.0f;
         for (const auto& f : m_floating)
             if (f.guid == text.guid && now - f.born < 400) offset += kFloatStack;
-        m_floating.push_back({text.guid, std::move(text.text), text.color, now, offset});
+        m_floating.push_back(
+            {.guid = text.guid, .text = std::move(text.text), .color = text.color, .born = now, .offset = offset});
     };
     for (const auto& event : session.takeCombatEvents()) {
         if (event.target == m_attacking) ++m_hitsOnTarget; // it is being hit after all
@@ -561,7 +562,7 @@ void Hud::updateLife(client::Session& session) {
 }
 
 SpellBar::Target Hud::spellTargetOf(const client::Session& session) const {
-    SpellBar::Target t{m_target};
+    SpellBar::Target t{.guid = m_target};
     if (const auto* o = m_target ? session.objects().find(m_target) : nullptr) {
         t.hostile = canAttack(*o, session);
         t.friendly = reactionOf(*o, session) >= kReactionFriendly;
@@ -793,7 +794,7 @@ void Hud::shadowed(const ui::Font& font, float x, float y, std::string_view text
 }
 
 void Hud::drawUnitFrame(float x, float y, const object::Object& o, client::Session& session, bool isTarget) {
-    const ui::Rect frame{x, y, kFrameW, kFrameH};
+    const ui::Rect frame{.x = x, .y = y, .w = kFrameW, .h = kFrameH};
     m_draw->rect(frame, kPanel);
     m_draw->border(frame, 1.0f,
                    isTarget ? reactionColor(reactionOf(o, session), o.type() == net::ObjectTypeId::Player) : kBorder);
@@ -807,20 +808,21 @@ void Hud::drawUnitFrame(float x, float y, const object::Object& o, client::Sessi
     const std::string_view level = levelText(o.u32(uf::UNIT_FIELD_LEVEL), rank, buf);
     shadowed(m_body, x + kFrameW - 8 - m_body.width(level), y + 4, level, kGold);
 
-    const ui::Rect healthBar{x + 8, y + 26, kFrameW - 16, 14};
+    const ui::Rect healthBar{.x = x + 8, .y = y + 26, .w = kFrameW - 16, .h = 14};
     const auto health = o.u32(uf::UNIT_FIELD_HEALTH), maxHealth = o.u32(uf::UNIT_FIELD_MAXHEALTH);
     m_draw->rect(healthBar, kBarBack);
     if (maxHealth > 0) {
         const float f = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f);
-        m_draw->rect({healthBar.x, healthBar.y, healthBar.w * f, healthBar.h}, kHealth);
+        m_draw->rect({.x = healthBar.x, .y = healthBar.y, .w = healthBar.w * f, .h = healthBar.h}, kHealth);
     }
     m_draw->centred(m_body, healthBar, healthText(o, buf), isDead(o) ? kDead : kText, 0.8f);
 
     if (const auto power = powerShown(o)) {
-        const ui::Rect powerBar{x + 8, y + 44, kFrameW - 16, 12};
+        const ui::Rect powerBar{.x = x + 8, .y = y + 44, .w = kFrameW - 16, .h = 12};
         m_draw->rect(powerBar, kBarBack);
         const float f = std::clamp(static_cast<float>(power->current) / static_cast<float>(power->max), 0.0f, 1.0f);
-        m_draw->rect({powerBar.x, powerBar.y, powerBar.w * f, powerBar.h}, kPowerColors[power->type]);
+        m_draw->rect({.x = powerBar.x, .y = powerBar.y, .w = powerBar.w * f, .h = powerBar.h},
+                     kPowerColors[power->type]);
         m_draw->centred(m_body, powerBar, core::formatTo(buf, "{} / {}", power->current, power->max), kText, 0.75f);
     }
 }
@@ -942,7 +944,7 @@ void Hud::drawChat(client::Session& session) {
     const std::size_t first = m_chat.size() > capacity ? m_chat.size() - capacity : 0;
     const float rows = static_cast<float>(m_chat.size() - first) + (m_chatOpen ? 2.0f : 1.0f);
     const float bottom = m_height - kMargin;
-    const ui::Rect panel{kMargin, bottom - rows * line - 4.0f, boxW, rows * line + 4.0f};
+    const ui::Rect panel{.x = kMargin, .y = bottom - rows * line - 4.0f, .w = boxW, .h = rows * line + 4.0f};
     m_draw->rect(panel, kChatPanel);
 
     float y = panel.y + 3.0f;

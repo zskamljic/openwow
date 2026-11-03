@@ -154,9 +154,10 @@ void SpellVisuals::warm(const SpellVisualData& v, ModelHost& world) {
 void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost& world, const UnitOf& unitOf,
                             std::uint32_t now, bool held) {
     if (unitOf(guid) == 0) return;
-    if (k.animation) m_animations[guid] = {*k.animation, held, held ? 0 : now + kOneShotAnimationMs};
+    if (k.animation)
+        m_animations[guid] = {.id = *k.animation, .loop = held, .until = held ? 0 : now + kOneShotAnimationMs};
     if (!ready(k, world)) {
-        m_waiting.push_back({&k, guid, now, held});
+        m_waiting.push_back({.kit = &k, .guid = guid, .since = now, .held = held});
         return;
     }
     auto placed = playKit(k, guid, world, unitOf, now, held);
@@ -170,7 +171,8 @@ bool SpellVisuals::launchMissile(const SpellVisualData& v, std::uint32_t spellId
     const auto id = world.addModel(v.missileModel);
     if (id == 0) return false;
     world.setUnitTransform(id, *from, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
-    m_missiles.push_back({id, spellId, target, *from, v.speed, now});
+    m_missiles.push_back(
+        {.unit = id, .spellId = spellId, .target = target, .position = *from, .speed = v.speed, .last = now});
     return true;
 }
 
@@ -186,7 +188,7 @@ std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uin
             return;
         }
         const auto ms = std::clamp(world.unitAnimationDuration(id), kMinEffectMs, kMaxEffectMs);
-        m_effects.push_back({id, now + ms});
+        m_effects.push_back({.unit = id, .until = now + ms});
     };
     for (const auto& [attachment, model] : k.effects) {
         const auto id = world.attachModel(unit, attachment, model);
@@ -262,7 +264,8 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
                 if (world.modelReady(v->missileModel))
                     launchMissile(*v, e.spellId, e.caster, target, world, unitOf, now);
                 else
-                    m_waitingMissiles.push_back({e.spellId, e.caster, target, now});
+                    m_waitingMissiles.push_back(
+                        {.spellId = e.spellId, .caster = e.caster, .target = target, .since = now});
             }
             break;
         }
