@@ -28,6 +28,7 @@ class CVarRegistry;
 
 namespace ow::ui {
 
+class GameWorld;
 class LoadLog;
 
 /// Makes frames for CreateFrame: the XML loader, which knows how to apply templates.
@@ -61,6 +62,8 @@ public:
     /// The game's global API (FrameXML: units, action bars, chat, ...; orig 0x005120E0), as far as
     /// FrameXML's load and its first events need it (game_api.cpp).
     void registerGameApi();
+    /// The unit functions (UnitName, UnitHealth, ...; unit_api.cpp), answered from environment.world.
+    void registerUnitApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
@@ -235,6 +238,9 @@ public:
             std::string name;
         };
         std::array<ChatWindow, 10> chatWindows;
+        /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
+        /// has one (FrameXML's load) or in tests: every unit is then missing.
+        const GameWorld* world = nullptr;
     } environment;
 
     /// LoadAddOn("name"): loads Interface\AddOns\<name>\<name>.toc and answers "" or why it could not

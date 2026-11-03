@@ -127,6 +127,16 @@ public:
 
     [[nodiscard]] std::uint64_t target() const { return m_target; }
     [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }
+    [[nodiscard]] std::uint64_t mouseOver() const { return m_mouseOver; }
+    // True when we may swing at `o`: the client's CanAttack, without duels and the finer PvP rules.
+    bool canAttack(const object::Object& o, const client::Session& session) const;
+    // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
+    int reactionOf(const object::Object& o, const client::Session& session) const;
+    // A view into the session's name cache (stable while the session lives): drawn every frame, never copied.
+    std::string_view nameOf(const object::Object& o, client::Session& session) const;
+    // How `unit` reacts to `other` (kReaction*; orig CGUnit_C::UnitReaction 0x007251C0): itself friendly, the
+    // player through reactionOf (forced reactions first), anyone else by the faction-template test alone.
+    int reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const;
 
 private:
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
@@ -154,15 +164,8 @@ private:
     void refuseTarget(client::Session& session);
     // The damage text over `guid` (ours when 0) and over us, from the session's swings.
     void collectCombatText(client::Session& session);
-    // True when we may swing at `o`: the client's CanAttack, without duels and the finer PvP rules.
-    bool canAttack(const object::Object& o, const client::Session& session) const;
     // The attackable unit nearest to us (for --attack-after); null when there is none in reach.
     const object::Object* nearestAttackable(const client::Session& session) const;
-
-    // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
-    int reactionOf(const object::Object& o, const client::Session& session) const;
-    // A view into the session's name cache (stable while the session lives): drawn every frame, never copied.
-    std::string_view nameOf(const object::Object& o, client::Session& session) const;
 
     // Our own life: "You are dead", the release prompt and a healer's offer.
     void drawLifeState(const client::Session& session);

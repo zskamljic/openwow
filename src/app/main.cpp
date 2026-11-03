@@ -43,6 +43,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -104,12 +105,13 @@ template <class T> std::unique_ptr<T> createLogged(std::expected<std::unique_ptr
 // targets, attacks and takes the action keys but draws only with --interim-hud (and FrameXML is not loaded then).
 struct WorldUi {
     std::unique_ptr<ow::app::Hud> hud;
-    std::unique_ptr<ow::app::GameUi> frames; // null with --interim-hud
-    float since = 0.0f;                      // when it came up: the scripted run counts from there
+    std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
+    std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
+    float since = 0.0f;                       // when it came up: the scripted run counts from there
 
-    // False (logged) when either cannot be made.
+    // The HUD now; FrameXML once the player's object is in (framesReady). False (logged) when the HUD cannot be made.
     bool start(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
-               const ow::db::Database& db, const ow::app::Options& o, const ow::client::Session& session, float now) {
+               const ow::db::Database& db, const ow::app::Options& o, ow::client::Session& session, float now) {
         since = now;
         hud = createLogged(ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db));
         if (hud == nullptr) {
@@ -117,11 +119,31 @@ struct WorldUi {
         }
         hud->setDrawn(o.interimHud);
         if (!o.interimHud) {
-            frames =
-                createLogged(ow::app::GameUi::create(window, gpu.device(), gpu.colorFormat(), fs, session.character()));
+            world = std::make_unique<ow::app::HudWorld>(session, *hud);
+            pending = Pending{.window = window, .gpu = &gpu, .fs = &fs, .session = &session};
         }
-        return o.interimHud || frames != nullptr;
+        return true;
     }
+    // Loads FrameXML once the player's object exists: the client fires PLAYER_ENTERING_WORLD when the player is in
+    // the world, and PlayerFrame reads its unit then. False (logged) when it cannot be made.
+    bool framesReady() {
+        if (!pending || pending->session->objects().find(pending->session->playerGuid()) == nullptr) {
+            return true;
+        }
+        frames =
+            createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(), pending->gpu->colorFormat(),
+                                                 *pending->fs, pending->session->character(), world.get()));
+        pending.reset();
+        return frames != nullptr;
+    }
+
+    struct Pending { // what framesReady makes FrameXML with; all outlive the WorldUi
+        SDL_Window* window;
+        const ow::gx::Renderer* gpu;
+        const ow::vfs::FileSystem* fs;
+        ow::client::Session* session;
+    };
+    std::optional<Pending> pending;
 };
 
 // The keys an unattended run presses (ScriptedRun says which are due).
@@ -596,6 +618,9 @@ int main(int argc, char** argv) {
         } else {
             if (hud.hud && session) {
                 pressScripted(script.due(f.t - hud.since), o, *hud.hud, *session);
+            }
+            if (!hud.framesReady()) {
+                return 1;
             }
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud);
             faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there

@@ -187,6 +187,10 @@ public:
     bool enabled = true;                         ///< buttons, edit boxes: Enable/Disable
     std::string text;                            ///< buttons and edit boxes: SetText (their own FontString is T-0114)
     float minValue = 0, maxValue = 0, value = 0; ///< sliders, status bars
+    /// A status bar's colour (<BarColor>, SetStatusBarColor): its bar texture's vertex colour, kept for a
+    /// texture set after it. None: the texture's own.
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
+    std::optional<glm::vec4> barColor;
     /// The regions a button, slider or status bar keeps by role ("NormalTexture", "ButtonText",
     /// "ThumbTexture", ...), as the XML element named them. Non-owning: the registry owns regions.
     std::vector<std::pair<std::string, Region*>> parts;

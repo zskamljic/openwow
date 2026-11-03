@@ -292,7 +292,17 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         } else if (element.is("Attributes")) {
             loadFrameAttributes(frame, element);
         } else if (const auto layer = partLayer(element.name)) {
+            if (frame.type() == "StatusBar" && element.is("BarTexture")) {
+                loadBarTexture(frame, node, element, log);
+                continue;
+            }
             frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
+        } else if (element.is("BarColor") && frame.type() == "StatusBar") {
+            // the bar texture's vertex colour (orig: vfunc +0xE8, SetStatusBarColor); kept for a texture set later
+            frame.barColor = readColor(element);
+            if (Region* bar = frame.part("BarTexture")) {
+                bar->setVertexColor(*frame.barColor);
+            }
         } else if (element.is("FontString") && frame.type() == "SimpleHTML") {
             // its text's font: it makes its FontStrings when it gets a text (not drawn yet)
         } else if (Region* own = element.is("FontString") ? frame.part("FontString") : nullptr) {
@@ -313,6 +323,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
                 *font = *style;
             }
         }
+    }
+    if (frame.type() == "StatusBar") {
+        loadStatusBarValues(frame, node, log);
     }
     m_script.applyButtonFont(frame);
     m_script.updateButtonLook(frame);
@@ -930,6 +943,53 @@ void FrameXmlLoader::loadChildren(Frame& frame, const XmlNode& node, LoadLog& lo
     });
     if (const XmlNode* frames = node.child("Frames")) {
         for (const auto& child : frames->children) createFrame(child, &frame, log);
+    }
+}
+
+// A status bar's <BarTexture> (orig: CSimpleStatusBar::LoadXML 0x00961E30 -> 0x00961720): a texture in the
+// bar's drawLayer (ARTWORK without one) whose four corners are pinned to the bar, which draws it cut at the
+// value (DrawList::addFrame), tinted by the bar colour.
+void FrameXmlLoader::loadBarTexture(Frame& frame, const XmlNode& node, const XmlNode& element, LoadLog& log) {
+    DrawLayer layer = DrawLayer::Artwork;
+    if (const auto* name = nonEmpty(node.attribute("drawLayer"))) {
+        layer = parseDrawLayer(*name).value_or(layer);
+    }
+    Region& bar = loadRegion(frame, element, "Texture", log, layer);
+    bar.layout.clearPoints();
+    for (const FramePoint p :
+         {FramePoint::BottomLeft, FramePoint::BottomRight, FramePoint::TopLeft, FramePoint::TopRight}) {
+        bar.layout.point(p) = Anchor{.relativeTo = &frame, .relativePoint = p};
+    }
+    if (frame.barColor) {
+        bar.setVertexColor(*frame.barColor);
+    }
+    frame.parts.emplace_back("BarTexture", &bar);
+}
+
+// minValue and maxValue (both or neither; orig: 0x00961E30): each within +-1e12 (0x00A9F8F0, 0x00A4C4E0) and
+// less than 1e12 apart, else a warning and no range; then defaultValue.
+void FrameXmlLoader::loadStatusBarValues(Frame& frame, const XmlNode& node, LoadLog& log) {
+    const auto* minText = nonEmpty(node.attribute("minValue"));
+    const auto* maxText = nonEmpty(node.attribute("maxValue"));
+    if (minText == nullptr || maxText == nullptr) {
+        return;
+    }
+    const double lo = std::strtod(minText->c_str(), nullptr);
+    const double hi = std::strtod(maxText->c_str(), nullptr);
+    constexpr double kLimit = 1.0e12;
+    const std::string_view name = frame.name().empty() ? std::string_view("<unnamed>") : frame.name();
+    if (lo < -kLimit || lo > kLimit || hi < -kLimit || hi > kLimit) {
+        log.warning(std::format("Frame {}: Min or Max out of range", name));
+        return;
+    }
+    if (hi - lo >= kLimit) {
+        log.warning(std::format("Frame {}: Min and Max too far apart", name));
+        return;
+    }
+    frame.minValue = static_cast<float>(std::min(lo, hi)); // 0x00961800 takes min = max when min > max
+    frame.maxValue = static_cast<float>(hi);
+    if (const auto* value = nonEmpty(node.attribute("defaultValue"))) {
+        frame.value = std::clamp(std::strtof(value->c_str(), nullptr), frame.minValue, frame.maxValue);
     }
 }
 

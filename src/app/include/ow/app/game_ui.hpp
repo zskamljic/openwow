@@ -11,6 +11,7 @@
 #include "ow/app/icons.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/ui/draw2d.hpp"
+#include "ow/ui/game_world.hpp"
 #include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
@@ -27,6 +28,9 @@
 struct SDL_Window;
 union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
 
+namespace ow::client {
+class Session;
+}
 namespace ow::net {
 struct CharacterInfo;
 }
@@ -36,6 +40,30 @@ class FileSystem;
 
 namespace ow::app {
 
+class Hud;
+
+// The world as the unit functions see it (ui::GameWorld): the session's objects and name caches, the HUD's
+// target, mouseover and reactions (the HUD still does the targeting, T-0122). Both must outlive it.
+class HudWorld final : public ui::GameWorld {
+public:
+    HudWorld(client::Session& session, const Hud& hud) : m_session(&session), m_hud(&hud) {}
+
+    [[nodiscard]] const object::ObjectManager& objects() const override;
+    [[nodiscard]] std::uint64_t player() const override;
+    [[nodiscard]] std::uint64_t target() const override;
+    [[nodiscard]] std::uint64_t focus() const override { return 0; } // FocusUnit is not wired yet
+    [[nodiscard]] std::uint64_t mouseover() const override;
+    [[nodiscard]] std::string_view name(const object::Object& unit) const override;
+    [[nodiscard]] int reaction(const object::Object& unit, const object::Object& other) const override;
+    // Our CanAttack (Hud::canAttack) when the player asks; another unit's is not modelled and answers false.
+    [[nodiscard]] bool canAttack(const object::Object& unit, const object::Object& other) const override;
+    [[nodiscard]] const net::CreatureName* creature(const object::Object& unit) const override;
+
+private:
+    client::Session* m_session; // never null; the name caches ask the server, so not const
+    const Hud* m_hud;           // never null
+};
+
 class GameUi {
     struct Token { // only create() makes one
         explicit Token() = default;
@@ -44,10 +72,11 @@ class GameUi {
 public:
     // The UI for `window`'s size in pixels (768 UI units high, as the client's), for `character` (what
     // "player" answers before its object exists). `window`, `device` and `fs` are non-owning observers and
-    // must outlive the UI.
+    // must outlive the UI. `world` is setWorld's, given before the login events fire (null: none).
     static std::expected<std::unique_ptr<GameUi>, std::string> create(SDL_Window* window, const gx::Device& device,
                                                                       vk::Format colorFormat, const vfs::FileSystem& fs,
-                                                                      const net::CharacterInfo& character);
+                                                                      const net::CharacterInfo& character,
+                                                                      const ui::GameWorld* world);
     GameUi(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();
@@ -58,7 +87,11 @@ public:
 
     // One SDL event: true when a frame took it, so the world must not see it.
     bool handle(const SDL_Event& event);
-    // Once a frame, before draw(): OnUpdate, the input's frame, text input while an edit box has the focus.
+    // The world the unit functions read and the unit events come from (null: none, every unit missing); a
+    // non-owning observer that must outlive the UI or be replaced first.
+    void setWorld(const ui::GameWorld* world);
+    // Once a frame, before draw(): the unit events (PLAYER_TARGET_CHANGED, the field events of
+    // ui::UnitEventWatch), OnUpdate, the input's frame, text input while an edit box has the focus.
     void update(float elapsed);
     // The 2D layer, after the world was drawn into `frame`.
     void draw(const gx::FrameContext& frame);
@@ -85,6 +118,9 @@ private:
     SDL_MouseButtonFlags m_worldButtons = 0;  // the presses the world got: it has the mouse until released
     bool m_textInput = false;                 // SDL text input is on (an edit box has the focus)
     std::size_t m_errorsLogged = 0;           // the VM's Lua errors logged so far
+    const ui::GameWorld* m_world = nullptr;   // see setWorld
+    ui::UnitEventWatch m_unitEvents;
+    std::uint64_t m_target = 0; // the target PLAYER_TARGET_CHANGED last told the frames about
 };
 
 } // namespace ow::app

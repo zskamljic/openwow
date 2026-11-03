@@ -105,3 +105,18 @@ inline void setFunctions(lua_State* L, int table, FrameScript& script, std::span
 }
 
 } // namespace ow::ui::lua
+
+namespace ow::ui {
+
+// A class's or race's name for a sex (orig: 0x007159E0): that sex's name, else the other's, else the plain one.
+inline std::string_view sexName(bool female, std::string_view femaleName, std::string_view maleName,
+                                std::string_view plain) {
+    const std::string_view first = female ? femaleName : maleName;
+    const std::string_view second = female ? maleName : femaleName;
+    if (!first.empty()) {
+        return first;
+    }
+    return !second.empty() ? second : plain;
+}
+
+} // namespace ow::ui

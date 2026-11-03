@@ -795,6 +795,16 @@ int Hud::reactionOf(const object::Object& o, const client::Session& session) con
                                          o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
 
+int Hud::reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const {
+    if (unit.guid() == other.guid()) {
+        return kReactionFriendly;
+    }
+    if (unit.guid() == session.playerGuid()) {
+        return reactionOf(other, session);
+    }
+    return m_factions.reaction(unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE), other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+}
+
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) const {
     if (o.guid() == session.playerGuid()) return session.character().name;
     if (o.type() == net::ObjectTypeId::Player) {

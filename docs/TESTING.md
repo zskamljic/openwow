@@ -172,8 +172,8 @@ build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --serve
 ```
 
 **The UI in the world** (T-0326) is FrameXML (`ow::app::GameUi`, docs/re/ui.md "The world's input"): the frames
-take the mouse and keys first and the world gets the rest. Its API still answers for an empty world, so the player
-frame has no portrait or health yet. **`--interim-hud`** draws the interim HUD (hud.hpp: unit frames, chat box,
+take the mouse and keys first and the world gets the rest. It loads once the player's object is in; PlayerFrame and
+TargetFrame show names, health, power and levels from the objects (T-0327, docs/re/ui.md "Units"), not portraits yet. **`--interim-hud`** draws the interim HUD (hud.hpp: unit frames, chat box,
 spell bar, damage text) instead and skips loading FrameXML; use it for captures that need to *see* combat, chat or
 casts. Without it the HUD still targets, attacks and takes the action keys and the scripted presses (`--tab-after`,
 `--cast-every`, `--say`, ...), but draws nothing and has no chat box. To compare with the original at the same size

@@ -737,6 +737,70 @@ frame took stay the frames' until released (`GameUi::holdsKey`, `heldButtons`), 
 focus every key is the box's. Not yet: key bindings (Bindings.xml; the world's keys are still our fixed WASD),
 OnMouseWheel, and the world's own frame (`WorldFrame` is laid out but has no mouse handling of its own).
 
+## Units (T-0327)
+
+The unit functions (`src/ui/src/unit_api.cpp`) read the objects through `ui::GameWorld` (`game_world.hpp`), which
+the app implements over the session and the HUD's targeting (`app::HudWorld`). Each resolves its token, finds the
+object (the object manager's unit lookup, type mask 8) and reads the unit fields at `CGUnit_C+0xD0` (field 6 on).
+
+**Tokens** (`0x0060ABF0`, case-insensitive). A base, then any number of suffixes:
+
+| base | GUID |
+|---|---|
+| `player` | the active player |
+| `pet` | the player's `UNIT_FIELD_CHARM`, else `UNIT_FIELD_SUMMON` |
+| `vehicle` | the player's vehicle (vfunc `+0x40`) |
+| `target`, `focus`, `mouseover`, `npc` | `0x00BD07B0`, `0x00BD07D0`, `0x00BD07A0` (only while it is an object or a group member), `0x00BD07A8` |
+| `partyN`, `partypetN`, `raidN`, `raidpetN`, `bossN`, `arenaN`, `arenapetN`, `commentatorN` | the group's lists |
+| `questnpc`, `none` | the quest giver; -1 |
+
+Suffixes (`0x0060AAA0`, a `-` before each is skipped): `target` (the player's is `g_targetGuid`, anyone else's
+`UNIT_FIELD_TARGET`) and `pet` (only after the player, a group member or with the GM flag). Anything else, or a
+suffix that does not parse, is tried as a **name** (`0x0060A630`): the player's, the party's/raid's/arena's, then
+their pets', up to 0x30 characters before a `-target`/`-pet` suffix. A token that parses but names nobody is
+GUID `0xFFFFFFFFFFFFFFFE`, which no object has (UnitName answers nil, nil for it and for 0).
+
+**The functions**, where they differ from "read the field": UnitHealth and UnitPower answer 0 for a unit
+showing the Feign Death flag (`UNIT_DYNAMIC_FLAGS & 0x20`) unless it is us or our group (`0x00512A30`); UnitPower
+answers another type than the unit's own (`UNIT_FIELD_BYTES_0` byte 3) only for the player, and divides by
+`0x00AF5220` (rage and runic power by 10, happiness by 1000); with `predictedHealth`/`predictedPower` on (the
+defaults, `0x00BD0A04`/`0x00BD0A08`) the client reads `CGUnit_C+0xFB0`/`+0xFB4`: health is copied there on
+every change (`0x0073F330`), power is regenerated locally between updates (not done: we show the field).
+UnitLevel answers -1 (the skull) for a creature with type flag 0x4 (`0x00715D70`) or a unit hostile to us
+(reaction <= 1) ten or more levels above us; the client also lowers it while we are drunk. UnitName,
+UnitClass, UnitRace and UnitSex take the exact token `"player"` from the selected character (`0x006B1060`...).
+UnitClassification is the creature record's rank ("normal" "elite" "rareelite" "worldboss" "rare" "trivial",
+`0x00AD21BC`) unless `UNIT_FIELD_PETNUMBER` is set. UnitIsUnit is true for two equal tokens before it resolves
+them. UnitIsFriend is CGUnit_C::IsFriendlyTo, or "player" against ourselves or the group without objects.
+
+**Events.** The event names are a table by id (`0x00C24EB0`, filled by `0x00608880`); `0x0081B530` fires one by
+id. The ids below 0x8E are the unit fields counted from the first unit field: `UNIT_HEALTH` is 18 because
+`UNIT_FIELD_HEALTH` is field 6 + 18. A unit the UI shows has a role mask at `CGUnit_C+0xA90` (1 self, 2 pet,
+0x10/0x20 party and its pets, 0x100/0x200 raid, 0x1000 target, 0x2000 focus, 0x4000 arena; `0x007158C0` adds,
+`0x00715900` removes, `0x00720960` recomputes); while it has one, `0x00614190` keeps a CMirrorHandler on every
+field with a name (two words for the GUIDs 0, 2, 6, 0xC; seven for the power-regen arrays 0x7D and 0x84, both
+`UNIT_MANA`; one otherwise). After a values block `0x004D5150` calls each handler whose bytes differ from the
+snapshot taken before it (`0x004D52B0`), and `0x0060C240` fires id = offset / 4 once for each token the unit
+answers to (`0x0060BB70`: player, vehicle, pet, party/raid/arena/boss, target, focus, npc - never mouseover).
+Unchanged values fire nothing. `GameUI_SetTarget` fires `PLAYER_TARGET_CHANGED` (0x9D) after the new target is
+set; a player's name query answering fires `UNIT_NAME_UPDATE` (0x90, `0x00512B00`).
+
+We compare once a frame instead of once a values block (`ui::UnitEventWatch`), so two changes within a frame fire
+one event; FrameXML's handlers read the values then, which are the same. We also fire `UNIT_NAME_UPDATE` when a
+creature's record arrives: the client asks for it when the unit is made, we when it gets a role. FrameXML is
+loaded once the player's object is in (`main.cpp` `WorldUi::framesReady`), so `PLAYER_ENTERING_WORLD` finds it.
+
+**Status bars** (`CSimpleStatusBar`, LoadXML `0x00961E30`): `<BarTexture>` goes in the bar's `drawLayer`
+(ARTWORK) with its four corners pinned to the bar (`0x00961720`); `<BarColor>` and SetStatusBarColor are its
+vertex colour; `minValue`/`maxValue` must be within +-1e12 and less than 1e12 apart ("Min or Max out of range",
+"Min and Max too far apart"). We draw the texture cut at the value's share of the range, texture coordinates
+with it (`DrawList::addFrame`); the client's update (SetValue is vfunc `+0xE4`) has not been read, so vertical
+bars and SetRotatesTexture are not done.
+
+Not yet (filed): portraits (SetPortraitTexture), UnitSelectionColor (`0x00521BF0`), UnitAura/UnitBuff/UnitDebuff
+and `UNIT_AURA`, the resting icon (IsResting/GetRestState), the target's name cut with "..." instead of wrapped,
+predicted power, focus and the group tokens.
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
@@ -750,8 +814,8 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   `openwow --glue` logs in from GlueXML (Input, above) but the character screen lists nothing, so the interim
   front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
-  T-0326; "The world's input"), but its API answers for an empty world (above): no portrait, health, minimap,
-  action buttons or chat lines yet. With `--game --enter-world --character ...` three causes of Lua errors are
+  T-0326; "The world's input"); PlayerFrame and TargetFrame read the units (T-0327, "Units"), but there are
+  no portraits, auras, minimap, action buttons or chat lines yet. With `--game --enter-world --character ...` three causes of Lua errors are
   left: no animation groups (T-0337), the chat windows' default table (T-0329), and no player object behind the
   unit API (GetRestState; T-0327).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).

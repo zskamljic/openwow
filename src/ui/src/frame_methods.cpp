@@ -1673,6 +1673,41 @@ int getValue(lua_State* L) {
     return 1;
 }
 
+// SetStatusBarColor(r, g, b[, a]) and GetStatusBarColor(): the bar texture's vertex colour, kept for a texture set
+// later (orig: vfunc +0xE8, as <BarColor>).
+int setStatusBarColor(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.barColor = colorArguments(L, 2);
+    if (Region* bar = frame.part("BarTexture")) {
+        bar->setVertexColor(*frame.barColor);
+    }
+    return 0;
+}
+int getStatusBarColor(lua_State* L) { return pushColor(L, frameSelf(L).barColor.value_or(glm::vec4(1.0f))); }
+// SetStatusBarTexture("file") sets the bar texture's image; given a texture object, that texture becomes the bar,
+// its corners pinned to the bar (orig: 0x00971650 -> 0x00961720). A file for a bar with no texture would make one
+// (not wired: FrameXML's bars all have theirs).
+int setStatusBarTexture(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 2));
+        region != nullptr && region->type() == "Texture") {
+        region->layout.clearPoints();
+        for (const FramePoint p :
+             {FramePoint::BottomLeft, FramePoint::BottomRight, FramePoint::TopLeft, FramePoint::TopRight}) {
+            region->layout.point(p) = Anchor{.relativeTo = &frame, .relativePoint = p};
+        }
+        if (frame.barColor) {
+            region->setVertexColor(*frame.barColor);
+        }
+        std::erase_if(frame.parts, [](const auto& part) { return part.first == "BarTexture"; });
+        frame.parts.emplace_back("BarTexture", region);
+    } else if (Region* bar = frame.part("BarTexture"); bar != nullptr && lua_isstring(L, 2) != 0) {
+        bar->solidColor.reset();
+        owner(L).setTexture(*bar, lua_tostring(L, 2));
+    }
+    return 0;
+}
+
 constexpr luaL_Reg kValueMethods[] = {
     {.name = "SetMinMaxValues", .func = setMinMaxValues},
     {.name = "GetMinMaxValues", .func = getMinMaxValues},
@@ -1680,8 +1715,9 @@ constexpr luaL_Reg kValueMethods[] = {
     {.name = "GetValue", .func = getValue},
     {.name = "SetValueStep", .func = accept},
     {.name = "SetOrientation", .func = accept},
-    {.name = "SetStatusBarColor", .func = accept},
-    {.name = "SetStatusBarTexture", .func = accept},
+    {.name = "SetStatusBarColor", .func = setStatusBarColor},
+    {.name = "GetStatusBarColor", .func = getStatusBarColor},
+    {.name = "SetStatusBarTexture", .func = setStatusBarTexture},
     {.name = "SetThumbTexture", .func = accept},
     {.name = "GetThumbTexture", .func = getPart<kThumbTexture>},
     {.name = "GetStatusBarTexture", .func = getPart<kBarTexture>},

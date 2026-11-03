@@ -1,15 +1,19 @@
 /// @file game_ui.cpp
 
 #include "ow/app/game_ui.hpp"
+#include "ow/app/hud.hpp"
 #include "ow/app/ui_input.hpp"
+#include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/update_fields.hpp"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 
+#include <span>
 #include <utility>
 
 namespace ow::app {
@@ -20,9 +24,29 @@ constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any 
 
 } // namespace
 
+const object::ObjectManager& HudWorld::objects() const { return m_session->objects(); }
+std::uint64_t HudWorld::player() const { return m_session->playerGuid(); }
+std::uint64_t HudWorld::target() const { return m_hud->target(); }
+std::uint64_t HudWorld::mouseover() const { return m_hud->mouseOver(); }
+std::string_view HudWorld::name(const object::Object& unit) const { return m_hud->nameOf(unit, *m_session); }
+int HudWorld::reaction(const object::Object& unit, const object::Object& other) const {
+    return m_hud->reaction(unit, other, *m_session);
+}
+bool HudWorld::canAttack(const object::Object& unit, const object::Object& other) const {
+    return unit.guid() == m_session->playerGuid() && m_hud->canAttack(other, *m_session);
+}
+const net::CreatureName* HudWorld::creature(const object::Object& unit) const {
+    if (unit.type() != net::ObjectTypeId::Unit) {
+        return nullptr;
+    }
+    const auto* record = m_session->creatureName(unit.u32(net::uf::OBJECT_FIELD_ENTRY), unit.guid());
+    return record != nullptr && record->found ? record : nullptr;
+}
+
 std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
                                                                    vk::Format colorFormat, const vfs::FileSystem& fs,
-                                                                   const net::CharacterInfo& character) {
+                                                                   const net::CharacterInfo& character,
+                                                                   const ui::GameWorld* world) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -59,6 +83,8 @@ std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* w
                   loadLog.text());
     }
     auto gameUi = std::make_unique<GameUi>(Token{}, window, device, fs, std::move(*draw), std::move(*interface));
+    gameUi->setWorld(world); // PLAYER_ENTERING_WORLD's handlers read the units (PlayerFrame's bars)
+    gameUi->m_target = world != nullptr ? world->target() : 0;
     gameUi->m_ui->enterWorld();
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).
     if (auto fonts = gameUi->m_renderer.prepareFonts(gameUi->m_ui->registry(), gameUi->m_ui->pixelsPerUnit()); !fonts) {
@@ -142,7 +168,23 @@ bool GameUi::holdsKey(std::size_t key) const {
     return m_ui->script().focus != nullptr || (key < m_uiKeys.size() && m_uiKeys.test(key));
 }
 
+void GameUi::setWorld(const ui::GameWorld* world) {
+    m_world = world;
+    m_ui->script().environment.world = world;
+}
+
 void GameUi::update(float elapsed) {
+    if (m_world != nullptr) {
+        auto& script = m_ui->script();
+        // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
+        if (const std::uint64_t target = m_world->target(); target != m_target) {
+            m_target = target;
+            script.fireEvent("PLAYER_TARGET_CHANGED");
+        }
+        for (const auto& e : m_unitEvents.poll(*m_world)) {
+            script.fireEvent(e.name, std::span(&e.unit, 1));
+        }
+    }
     m_ui->script().update(elapsed);
     m_input.update(elapsed);
     // Text only while an edit box has the focus, so the movement keys are never an input method's.

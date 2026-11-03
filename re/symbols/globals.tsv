@@ -18,6 +18,7 @@ address	name	status	type	notes
 0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
 0x00A02D20	kTabConeHalfAngle	understood	float	pi/6: Tab's front cone half-angle (copied to 0x00BD0CBC on first use)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
+0x00A1C4A0	kQuestGreenRange	understood	int[20]	GetQuestGreenRange by level/5 (0x005E2860) (T-0327)
 0x00A1E310	kCameraMaxFov	understood	float	3.1241393: CCamera_GetFov's upper clamp
 0x00A1E324	kCameraMinHeight	understood	float	5/6: the camera pivot never drops below this above the target (Camera_Collide)
 0x00A1E34C	kCameraTooClose	understood	float	0.001: Camera_FrustumPullIn's bound for distance - near (below it the distance becomes 0) and for a zero view
@@ -555,6 +556,7 @@ address	name	status	type	notes
 0x00AF50EC	typeid_LightningObject_Bolt	named	struct TypeDescriptor	RTTI type descriptor .?AUBolt@LightningObject@@
 0x00AF5180	typeid_LightningObject	named	struct TypeDescriptor	RTTI type descriptor .?AULightningObject@@
 0x00AF51A0	typeid_MountTransitionObject	named	struct TypeDescriptor	RTTI type descriptor .?AUMountTransitionObject@@
+0x00AF5220	kPowerDisplayDivisor	understood	int[7]	1 10 1 1 1000 1 10: UnitPower/UnitPowerMax divide by it (0x007FDE00) (T-0327)
 0x00AF5280	typeid_?AV?$TSExplicitList@UITEMCOOLDOWNHASHNODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UITEMCOOLDOWNHASHNODE@@$0?CCCCCCCD@@@ (not demangled)
 0x00AF52C8	typeid_?AV?$TSExplicitList@UDESTLOCSPELLCASTINDEXHASHNODE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDESTLOCSPELLCASTINDEXHASHNODE@@$0?CCCCCCCD@@@ (not demangled)
 0x00AF5314	typeid_PeriodicClientTrigger	named	struct TypeDescriptor	RTTI type descriptor .?AUPeriodicClientTrigger@@
@@ -660,8 +662,11 @@ address	name	status	type	notes
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
 0x00B74364	g_worldGlowEffect	named	EffectGlow*	world EffectGlow, created in CGWorldFrame ctor 0x004FABD0, updated by 0x004F8770 (T-0104)
+0x00BD07A0	g_mouseoverGuid	understood	uint64	the unit under the mouse ("mouseover", 0x0060ABF0) (T-0327)
+0x00BD07A8	g_npcGuid	understood	uint64	the interaction unit ("npc" token) (T-0327)
 0x00BD07B0	g_targetGuid	understood	uint64	the player's target (GameUI_SetTarget 0x00524BF0)
 0x00BD07B8	g_lastTargetGuid	understood	uint64	the previous target
+0x00BD07D0	g_focusGuid	understood	uint64	the focus (0x0051FF20 sets it, fires PLAYER_FOCUS_CHANGED 0x9E) (T-0327)
 0x00BD08C8	g_tabIndex	understood	uint32	index into the Tab list
 0x00BD08CC	g_tabListBuiltMs	understood	uint32	OsGetAsyncTimeMs when the Tab list was built; 0 = none
 0x00BD08D0	g_tabLastPressMs	understood	uint32	time of the last Tab press
@@ -685,6 +690,7 @@ address	name	status	type	notes
 0x00C249A0	g_cvarCameraDive	understood	CVar*	cameraDive, "1": the swim pitch's dead zones (docs/re/camera.md "Diving", T-0237)
 0x00C249B4	g_cvarCameraWaterCollision	understood	CVar*	cameraWaterCollision, default "1"; value int at +0x30; adds world intersect flag 0x20000 to the camera rays
 0x00C24E38	g_cvarCameraPitchSmoothSpeed	understood	CVar*	cameraPitchSmoothSpeed, "45" degrees a second (Camera_TurnPitch)
+0x00C24EB0	g_gameEventNames	understood	const char*[]	game event names by id (0x00608880); ids < 0x8E = unit-relative field index (T-0327)
 0x00C5D628	g_netBytesSent	guess	uint32_t	incremented by payload size in NetClient::Send
 0x00C5D62C	g_netPacketsSent	guess	uint32_t	incremented in NetClient::Send
 0x00C5D634	g_netBytesReceived	guess	uint32_t	NetClient::HandleData adds size+2

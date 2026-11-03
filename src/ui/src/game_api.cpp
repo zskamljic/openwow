@@ -66,16 +66,6 @@ int checkInt(lua_State* L, int index, const char* usage) {
 
 bool isPlayer(std::string_view unit) { return core::iequals(unit, "player"); }
 
-// A class's or race's name for a sex (orig: 0x007159E0): that sex's name, else the other's, else the plain one.
-std::string_view sexName(bool female, std::string_view femaleName, std::string_view maleName, std::string_view plain) {
-    const std::string_view first = female ? femaleName : maleName;
-    const std::string_view second = female ? maleName : femaleName;
-    if (!first.empty()) {
-        return first;
-    }
-    return !second.empty() ? second : plain;
-}
-
 // --- the client and its CVars --------------------------------------------------------------------
 
 // The CVar `name` as GetCVar sees it: a registered one without the 0x40 flag (hidden from scripts; orig:
@@ -301,45 +291,9 @@ int getInventorySlotInfo(lua_State* L) {
 }
 
 // --- the player and other units ------------------------------------------------------------------
-// The unit functions find the unit's object first (0x0060ABF0 resolves the token, the object manager the
-// GUID). There are no objects yet, so every unit is missing; "player" falls back to the selected
-// character where the original does.
+// The ones answered from the objects are in unit_api.cpp. These read systems not wired yet (experience,
+// PvP rank, the faction group of anyone but the selected character) and answer as without the unit.
 
-// UnitName("unit") (orig: 0x0060E740): "player" is the selected character's name and nil; a unit
-// that does not resolve is nil, nil.
-int unitName(lua_State* L) {
-    if (isPlayer(checkString(L, 1, "Usage: UnitName(\"unit\")"))) {
-        lua_pushstring(L, owner(L).environment.character.name.c_str());
-        lua_pushnil(L);
-        return 2;
-    }
-    pushNils(L, 2);
-    return 2;
-}
-// The class row with id `id`, or null.
-const FrameScript::ClassInfo* findClass(lua_State* L, int id) {
-    for (const auto& c : owner(L).environment.classes) {
-        if (c.id == id) {
-            return &c;
-        }
-    }
-    return nullptr;
-}
-// UnitClass("unit") (orig: 0x0060FEC0): "player" is the selected character's class (its name for the
-// character's sex, 0x007159E0, and its file name); anything else without an object is nil, nil.
-int unitClass(lua_State* L) {
-    const auto& character = owner(L).environment.character;
-    const FrameScript::ClassInfo* c =
-        isPlayer(checkString(L, 1, "Usage: UnitClass(\"unit\")")) ? findClass(L, character.classId) : nullptr;
-    if (c == nullptr) {
-        pushNils(L, 2);
-        return 2;
-    }
-    const std::string_view name = sexName(character.sex == 1, c->female, c->male, c->name);
-    lua_pushlstring(L, name.data(), name.size());
-    lua_pushstring(L, c->file.c_str());
-    return 2;
-}
 // The selected character's race row, or null (none, or not "player").
 const FrameScript::RaceInfo* playerRace(lua_State* L, const char* unit) {
     if (!isPlayer(unit)) {
@@ -351,19 +305,6 @@ const FrameScript::RaceInfo* playerRace(lua_State* L, const char* unit) {
         }
     }
     return nullptr;
-}
-// UnitRace("unit") (orig: 0x0060FD40): "player" is the selected character's race, its name for the
-// character's sex and its file name (the in-memory row's +0x2C); without one nil, nil.
-int unitRace(lua_State* L) {
-    const FrameScript::RaceInfo* r = playerRace(L, checkString(L, 1, "Usage: UnitRace(\"unit\")"));
-    if (r == nullptr) {
-        pushNils(L, 2);
-        return 2;
-    }
-    const std::string_view name = sexName(owner(L).environment.character.sex == 1, r->female, r->male, r->name);
-    lua_pushlstring(L, name.data(), name.size());
-    lua_pushstring(L, r->file.c_str());
-    return 2;
 }
 // UnitFactionGroup("unit") (orig: 0x0060D0A0): "player" is the selected character's race's faction group,
 // its internal and its localised name; without one nil, nil.
@@ -377,14 +318,8 @@ int unitFactionGroup(lua_State* L) {
     lua_pushstring(L, r->factionName.c_str());
     return 2;
 }
-// UnitLevel("unit") (orig: 0x0060F9E0): the selected character's level for "player", 0 without a unit.
-int unitLevel(lua_State* L) {
-    const bool player = isPlayer(checkString(L, 1, "Usage: UnitLevel(\"unit\")"));
-    lua_pushnumber(L, player ? owner(L).environment.character.level : 0);
-    return 1;
-}
 // The unit functions that answer one number, 0 without the unit's object: UnitXP (0x0060EA60), UnitXPMax
-// (0x0060EAE0), UnitHealthMax (0x0060EC60), UnitPowerMax (0x0060EF40), UnitPVPRank (0x00611C40).
+// (0x0060EAE0), UnitPVPRank (0x00611C40).
 int unitZero(lua_State* L, const char* usage) {
     checkString(L, 1, usage);
     lua_pushnumber(L, 0);
@@ -392,16 +327,7 @@ int unitZero(lua_State* L, const char* usage) {
 }
 int unitXP(lua_State* L) { return unitZero(L, "Usage: UnitXP(\"unit\")"); }
 int unitXPMax(lua_State* L) { return unitZero(L, "Usage: UnitXPMax(\"unit\")"); }
-int unitHealthMax(lua_State* L) { return unitZero(L, "Usage: UnitHealthMax(\"unit\")"); }
-int unitPowerMax(lua_State* L) { return unitZero(L, R"(Usage: UnitPowerMax("unit"[, type]))"); }
 int unitPVPRank(lua_State* L) { return unitZero(L, "Usage: UnitPVPRank(\"unit\")"); }
-// UnitPowerType("unit"[, index]) (orig: 0x0060F100): 0 and "" without the unit.
-int unitPowerType(lua_State* L) {
-    checkString(L, 1, "Usage: UnitPowerType(\"unit\"[, index])");
-    lua_pushnumber(L, 0);
-    lua_pushstring(L, "");
-    return 2;
-}
 // UnitAura, UnitCastingInfo, UnitChannelInfo (orig: 0x00614D40, 0x00611DF0, 0x00612090): nothing without
 // the unit.
 int unitAura(lua_State* L) {
@@ -810,16 +736,6 @@ int createWorldMapArrowFrame(lua_State* L) {
     }
     return 0;
 }
-// UnitIsConnected("unit") (orig: 0x0060F790): nil without the unit.
-int unitIsConnected(lua_State* L) {
-    checkString(L, 1, "Usage: UnitIsConnected(\"unit\")");
-    return returnNil(L);
-}
-// UnitPower("unit"[, type]) (orig: 0x0060ED40): 0 without the unit, or for a type outside 0 to 7.
-int unitPower(lua_State* L) {
-    checkString(L, 1, "Usage: UnitPower(\"unit\"[, type])");
-    return returnZero(L);
-}
 // UnitCharacterPoints("unit") (orig: 0x00610FB0): talent and skill points, 0 and 0 without the player.
 int unitCharacterPoints(lua_State* L) {
     checkString(L, 1, "Usage: UnitCharacterPoints(\"unit\")");
@@ -873,11 +789,6 @@ int initWorldMapPing(lua_State* L) {
     }
     return 0;
 }
-// UnitIsDead / UnitIsPlayer / UnitInBattleground("unit"): nil without the unit.
-int unitIsDead(lua_State* L) {
-    checkString(L, 1, "Usage: UnitIsDead(\"unit\")");
-    return returnNil(L);
-}
 // UnitThreatSituation("unit"[, "mob"]) (orig: UnitThreatSituation): nothing without the unit.
 int unitThreatSituation(lua_State* L) {
     checkString(L, 1, R"(Usage: UnitThreatSituation("unit" [, "mob"]))");
@@ -903,10 +814,6 @@ int unitCanCooperate(lua_State* L) {
     if (lua_isstring(L, 1) == 0 || lua_isstring(L, 2) == 0) {
         return lua::raise(L, R"(Usage: UnitCanCooperate("unit", "otherUnit"))");
     }
-    return returnNil(L);
-}
-int unitIsGhost(lua_State* L) {
-    checkString(L, 1, "Usage: UnitIsGhost(\"unit\")");
     return returnNil(L);
 }
 // GetMapInfo() (orig: 0x00544CA0): the shown map's file name and its size in tiles; no map is shown until the
@@ -939,14 +846,6 @@ int getSkillLineInfo(lua_State* L) {
 int getLootThreshold(lua_State* L) {
     lua_pushnumber(L, 2);
     return 1;
-}
-// GetCurrentMapContinent() (orig: 0x00544D40): the shown continent plus one; none shown (-1): 0.
-// UnitCanAttack, UnitIsVisible, UnitIsUnit (orig: 0x0060D730, 0x0060C350, 0x0060C3D0): nil without the units.
-int unitIsUnit(lua_State* L) {
-    if (lua_isstring(L, 1) == 0 || lua_isstring(L, 2) == 0) {
-        return lua::raise(L, R"(Usage: UnitIsUnit("unit", "otherUnit"))");
-    }
-    return returnNil(L);
 }
 // CombatLogSetCurrentEntry(index[, ignoreFilter]) (orig: 0x0074FAE0): nil, there is no such entry.
 int combatLogSetCurrentEntry(lua_State* L) {
@@ -1078,11 +977,6 @@ int unitAttackSpeed(lua_State* L) {
     lua_pushnumber(L, 0);
     lua_pushnil(L);
     return 2;
-}
-// UnitClassification("unit") (orig: 0x0060D970): "normal" (the table at 0x00AD21BC) without the unit.
-int unitClassification(lua_State* L) {
-    lua_pushstring(L, "normal");
-    return 1;
 }
 int zeros2(lua_State* L) {
     pushZeros(L, 2);
@@ -1287,21 +1181,13 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetItemQualityColor", .func = getItemQualityColor},
     {.name = "GetInventorySlotInfo", .func = getInventorySlotInfo},
     // units
-    {.name = "UnitName", .func = unitName},
-    {.name = "UnitClass", .func = unitClass},
-    {.name = "UnitRace", .func = unitRace},
     {.name = "UnitFactionGroup", .func = unitFactionGroup},
-    {.name = "UnitLevel", .func = unitLevel},
     {.name = "UnitXP", .func = unitXP},
     {.name = "UnitXPMax", .func = unitXPMax},
-    {.name = "UnitHealthMax", .func = unitHealthMax},
-    {.name = "UnitPowerMax", .func = unitPowerMax},
     {.name = "UnitPVPRank", .func = unitPVPRank},
-    {.name = "UnitPowerType", .func = unitPowerType},
     {.name = "UnitAura", .func = unitAura},
     {.name = "UnitCastingInfo", .func = unitCastingInfo},
     {.name = "UnitChannelInfo", .func = unitChannelInfo},
-    {.name = "UnitExists", .func = returnNil},            // orig: 0x0060C2A0
     {.name = "UnitIsPossessed", .func = returnNil},       // orig: 0x0060D860
     {.name = "UnitHasVehicleUI", .func = returnFalse},    // orig: 0x00613740
     {.name = "IsPossessBarVisible", .func = returnFalse}, // orig: 0x005A8820
@@ -1432,8 +1318,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "PetHasActionBar", .func = returnNil},          // orig: 0x005D3720
     {.name = "SetGuildRosterSelection", .func = setGuildRosterSelection},
     {.name = "UnitCharacterPoints", .func = unitCharacterPoints},
-    {.name = "UnitIsConnected", .func = unitIsConnected},
-    {.name = "UnitPower", .func = unitPower},
     {.name = "UnitStat", .func = unitStat},
     // the third round
     {.name = "CombatLogAddFilter", .func = accept}, // no combat log entries to filter yet
@@ -1446,13 +1330,10 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetTargetTradeMoney", .func = returnZero},
     {.name = "InitWorldMapPing", .func = initWorldMapPing},
     {.name = "UnitInBattleground", .func = returnNil},
-    {.name = "UnitIsDead", .func = unitIsDead},
-    {.name = "UnitIsPlayer", .func = returnNil},
     {.name = "UnitThreatSituation", .func = unitThreatSituation},
     // the fourth round
     {.name = "IsThreatWarningEnabled", .func = returnNil}, // orig: 0x00517D30, its flag 0x00BD08C0 starts clear
     {.name = "UnitCanCooperate", .func = unitCanCooperate},
-    {.name = "UnitIsGhost", .func = unitIsGhost},
     {.name = "GetMapInfo", .func = getMapInfo},
     {.name = "GetLootMethod", .func = getLootMethod},
     {.name = "GetSkillLineInfo", .func = getSkillLineInfo},
@@ -1460,9 +1341,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "CombatLogGetNumEntries", .func = returnZero},   // orig: 0x0074FA70, no entries yet
     {.name = "GetLootThreshold", .func = getLootThreshold},
     {.name = "GetCurrentMapContinent", .func = returnZero},
-    {.name = "UnitCanAttack", .func = returnNil},
-    {.name = "UnitIsVisible", .func = returnNil},
-    {.name = "UnitIsUnit", .func = unitIsUnit},
     {.name = "GetUnitMaxHealthModifier", .func = returnZero}, // orig: 0x00612870, 0 without the unit
     {.name = "CombatLogSetCurrentEntry", .func = combatLogSetCurrentEntry},
     {.name = "GetOptOutOfLoot", .func = returnNil},      // orig: 0x0052C2D0, its flag starts clear
@@ -1501,7 +1379,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "PetCanBeDismissed", .func = returnNil},         // orig: 0x005D3820
     {.name = "PetCanBeRenamed", .func = returnNil},           // orig: 0x005D38C0
     {.name = "UnitInRaid", .func = returnNil},                // orig: 0x0060CA20
-    {.name = "UnitIsDeadOrGhost", .func = returnNil},         // orig: 0x0060F680
     {.name = "UnitIsInMyGuild", .func = returnNil},           // orig: 0x0060C550
     {.name = "UnitIsPartyLeader", .func = returnNil},         // orig: 0x0060C770
     {.name = "UnitIsPVP", .func = returnNil},                 // orig: 0x0060CE20
@@ -1532,15 +1409,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     // the ninth round: WorldMapFrame, PaperDollFrame, TargetFrame. nil, 0 or nothing without the unit, the map,
     // the quest log or the equipment sets (each original read: the no-object path). The world map's continent
     // and zone lists (GetMapContinents, GetMapZones) are built when the world loads; not here yet: nothing.
-    {.name = "UnitIsEnemy", .func = returnNil},
-    {.name = "UnitIsFriend", .func = returnNil},
-    {.name = "UnitIsTapped", .func = returnNil},
-    {.name = "UnitIsTappedByAllThreatList", .func = returnNil},
-    {.name = "UnitIsTappedByPlayer", .func = returnNil},
-    {.name = "UnitPlayerControlled", .func = returnNil},
     {.name = "UnitInParty", .func = returnNil},
-    {.name = "UnitIsCorpse", .func = returnNil},
-    {.name = "UnitAffectingCombat", .func = returnNil},
     {.name = "UnitHasRelicSlot", .func = returnNil},
     {.name = "HasWandEquipped", .func = returnNil},
     {.name = "InRepairMode", .func = returnNil},
@@ -1562,7 +1431,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetCurrentTitle", .func = returnZero},
     {.name = "GetSpellCritChanceFromIntellect", .func = returnZero},
     {.name = "GetUnitManaRegenRateFromSpirit", .func = returnZero},
-    {.name = "UnitHealth", .func = returnZero},
     {.name = "GetQuestLogRequiredMoney", .func = returnZero},
     {.name = "QuestMapUpdateAllQuests", .func = returnZero},
     {.name = "GetCurrentMapAreaID", .func = returnZero},
@@ -1602,7 +1470,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetCombatRating", .func = getCombatRating},
     {.name = "UnitResistance", .func = unitResistance},
     {.name = "UnitAttackSpeed", .func = unitAttackSpeed},
-    {.name = "UnitClassification", .func = unitClassification},
     {.name = "GetExpertise", .func = zeros2},
     {.name = "GetExpertisePercent", .func = zeros2},
     {.name = "GetManaRegen", .func = zeros2},
@@ -1647,6 +1514,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
 void FrameScript::registerGameApi() {
     registerOptionsApi();
     lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGameGlobals);
+    registerUnitApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 

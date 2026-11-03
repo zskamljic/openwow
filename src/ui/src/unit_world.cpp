@@ -1,0 +1,339 @@
+/// @file unit_world.cpp
+/// The client's unit tokens and the unit events it fires from field changes (game_world.hpp; docs/re/ui.md
+/// "Units").
+
+#include "ow/ui/game_world.hpp"
+
+#include "ow/core/strings.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ow::ui {
+
+namespace {
+
+namespace uf = net::uf;
+
+/// The unit fields start after the object's (UNIT_FIELD_CHARM is the first); the event ids count from there.
+constexpr std::uint16_t kUnitFieldBase = uf::UNIT_FIELD_CHARM;
+/// The watched part of the unit fields: ids 0 to 0x8D (orig: the loop bound in 0x00614190).
+constexpr std::size_t kWatchedFields = 0x8E;
+
+/// The name table's first 0x8E entries (orig: 0x00608880 writes them to 0x00C24EB0 + 4 * id).
+constexpr auto kFieldEvents = [] {
+    std::array<const char*, kWatchedFields> t{};
+    t[0x00] = t[0x02] = "UNIT_PET"; // UNIT_FIELD_CHARM, UNIT_FIELD_SUMMON
+    t[0x0C] = "UNIT_TARGET";
+    t[0x11] = "UNIT_DISPLAYPOWER"; // UNIT_FIELD_BYTES_0
+    t[0x12] = "UNIT_HEALTH";
+    t[0x13] = "UNIT_MANA";
+    t[0x14] = "UNIT_RAGE";
+    t[0x15] = "UNIT_FOCUS";
+    t[0x16] = "UNIT_ENERGY";
+    t[0x17] = "UNIT_HAPPINESS";
+    t[0x19] = "UNIT_RUNIC_POWER";
+    t[0x1A] = "UNIT_MAXHEALTH";
+    t[0x1B] = "UNIT_MAXMANA";
+    t[0x1C] = "UNIT_MAXRAGE";
+    t[0x1D] = "UNIT_MAXFOCUS";
+    t[0x1E] = "UNIT_MAXENERGY";
+    t[0x1F] = "UNIT_MAXHAPPINESS";
+    t[0x21] = "UNIT_MAXRUNIC_POWER";
+    t[0x30] = "UNIT_LEVEL";
+    t[0x31] = "UNIT_FACTION";
+    t[0x35] = t[0x36] = "UNIT_FLAGS"; // UNIT_FIELD_FLAGS, UNIT_FIELD_FLAGS_2
+    t[0x38] = t[0x39] = "UNIT_ATTACK_SPEED";
+    for (std::size_t i = 0x40; i <= 0x43; ++i) {
+        t[i] = "UNIT_DAMAGE";
+    }
+    t[0x47] = t[0x48] = "UNIT_PET_EXPERIENCE";
+    t[0x49] = "UNIT_DYNAMIC_FLAGS";
+    for (std::size_t i = 0x5D; i <= 0x71; ++i) {
+        t[i] = "UNIT_RESISTANCES";
+    }
+    for (std::size_t i = 0x75; i <= 0x77; ++i) {
+        t[i] = "UNIT_ATTACK_POWER";
+    }
+    for (std::size_t i = 0x78; i <= 0x7A; ++i) {
+        t[i] = "UNIT_RANGED_ATTACK_POWER";
+    }
+    t[0x7D] = t[0x84] = "UNIT_MANA"; // the two power-regen arrays, one watcher each
+    return t;
+}();
+
+/// How many fields the watcher at `id` covers (orig: the size switch in 0x00614190, in bytes / 4): the
+/// GUIDs two, the power-regen arrays seven, everything else one.
+constexpr std::size_t watchedWords(std::size_t id) {
+    switch (id) {
+    case 0x00:
+    case 0x02:
+    case 0x06:
+    case 0x0C: return 2;
+    case 0x7D:
+    case 0x84: return 7;
+    default: return 1;
+    }
+}
+
+/// `text` starts with `prefix` (any case): it is taken off, as the client's strnicmp then pointer bump.
+bool take(std::string_view& text, std::string_view prefix) {
+    if (text.size() < prefix.size() || !core::iequals(text.substr(0, prefix.size()), prefix)) {
+        return false;
+    }
+    text.remove_prefix(prefix.size());
+    return true;
+}
+
+/// The number after a group token ("party2"), as 0x0076F190 reads it (taken off `text`); 0 when there is none.
+int takeIndex(std::string_view& text) {
+    int value = 0;
+    std::size_t digits = 0;
+    for (; digits < text.size() && text[digits] >= '0' && text[digits] <= '9'; ++digits) {
+        value = value * 10 + (text[digits] - '0');
+    }
+    text.remove_prefix(digits);
+    return value;
+}
+
+/// A unit's pet: its charm, else its summon (orig: the "+0xD0 / +0xD0+8" pair in 0x0060ABF0 and 0x0060BB70).
+std::uint64_t petOf(const object::Object& unit) {
+    const std::uint64_t charm = unit.u64(uf::UNIT_FIELD_CHARM);
+    return charm != 0 ? charm : unit.u64(uf::UNIT_FIELD_SUMMON);
+}
+
+std::uint64_t playerPet(const GameWorld& world) {
+    const auto* self = world.objects().find(world.player());
+    return self != nullptr ? petOf(*self) : 0;
+}
+
+/// The "target"/"pet" suffixes after a base (orig: 0x0060AAA0). The player's own target is the UI's, anyone
+/// else's their UNIT_FIELD_TARGET; "pet" only works on the player or a group member (or with the player's flag
+/// at +0x1008+8 bit 19 - a GM's; not ours). False ends the token as no unit.
+bool applySuffixes(const GameWorld& world, std::string_view rest, std::uint64_t& guid) {
+    while (!rest.empty()) {
+        if (rest.front() == '-') {
+            rest.remove_prefix(1);
+        }
+        if (take(rest, "target")) {
+            if (guid == world.player()) {
+                guid = world.target();
+            } else {
+                const auto* unit = world.objects().find(guid);
+                guid = (unit != nullptr && object::isUnit(*unit)) ? unit->u64(uf::UNIT_FIELD_TARGET) : 0;
+            }
+        } else if (take(rest, "pet")) {
+            if (guid != world.player()) { // no group: nobody else's pet is known
+                guid = 0;
+                return false;
+            }
+            const auto* unit = world.objects().find(guid);
+            guid = unit != nullptr ? petOf(*unit) : 0;
+        } else {
+            guid = 0;
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The base of a token: its GUID and the text after it; nullopt when it is none of the bases.
+std::optional<std::uint64_t> base(const GameWorld& world, std::string_view& text) {
+    if (take(text, "player")) {
+        return world.player();
+    }
+    if (take(text, "vehicle")) {
+        return 0; // no vehicles yet
+    }
+    if (take(text, "pet")) {
+        return playerPet(world);
+    }
+    if (take(text, "target")) {
+        return world.target();
+    }
+    // The group tokens: no party, raid, arena or boss frames yet. "partypet" before "party", "raidpet" before
+    // "raid", "arenapet" before "arena", as the client tests them.
+    for (const std::string_view group :
+         {"partypet", "party", "raidpet", "raid", "boss", "arenapet", "arena", "commentator"}) {
+        if (take(text, group)) {
+            takeIndex(text);
+            return 0;
+        }
+    }
+    if (take(text, "mouseover")) {
+        // Only an object we have (or a group member): a unit that left the world leaves no mouseover.
+        const std::uint64_t guid = world.mouseover();
+        return world.objects().find(guid) != nullptr ? guid : 0;
+    }
+    if (take(text, "focus")) {
+        return world.focus();
+    }
+    // "npc", "questnpc" and "none" compare the whole rest (length 0x7FFFFFFF): a suffix is not taken.
+    if (core::iequals(text, "npc")) {
+        text = {};
+        return 0; // the gossip/vendor unit (0x00BD07A8): not kept yet
+    }
+    if (core::iequals(text, "questnpc")) {
+        text = {};
+        return 0;
+    }
+    if (core::iequals(text, "none")) {
+        text = {};
+        return ~0ull; // the client's -1: no object has it
+    }
+    return std::nullopt;
+}
+
+/// A name standing for a unit (orig: 0x0060A630): the player's, else its pet's, compared whole and in any
+/// case, with "-target"/"-pet" suffixes after it. Only the first 0x30 characters before them count.
+UnitToken byName(const GameWorld& world, std::string_view token) {
+    std::string_view name = token;
+    std::string_view rest;
+    for (std::size_t i = 0; i < token.size(); ++i) {
+        if (token[i] == '-') {
+            const std::string_view suffix = token.substr(i);
+            const auto startsWith = [&](std::string_view p) {
+                return suffix.size() >= p.size() && core::iequals(suffix.substr(0, p.size()), p);
+            };
+            if (core::iequals(suffix, "-target") || core::iequals(suffix, "-pet") || startsWith("-target-") ||
+                startsWith("-pet-")) {
+                name = token.substr(0, i);
+                rest = suffix;
+                break;
+            }
+        }
+    }
+    std::uint64_t guid = 0;
+    const auto* self = world.objects().find(world.player());
+    if (self != nullptr && core::iequals(world.name(*self), name)) {
+        guid = self->guid();
+    } else if (const auto* pet = world.objects().find(playerPet(world));
+               pet != nullptr && core::iequals(world.name(*pet), name)) {
+        guid = pet->guid();
+    }
+    if (guid == 0 || !applySuffixes(world, rest, guid)) {
+        return {};
+    }
+    return {.valid = true, .guid = guid != 0 ? guid : kNoUnit};
+}
+
+} // namespace
+
+UnitToken resolveUnit(const GameWorld& world, std::string_view token) {
+    if (token.empty()) {
+        return {}; // the client's empty-string case answers the target only when asked to (never for Lua)
+    }
+    // A base whose suffixes do not parse, or text that is no base, is tried as a name (the client's last
+    // block: the GUID is 0 by then either way).
+    std::string_view rest = token;
+    if (const auto guid = base(world, rest)) {
+        std::uint64_t g = *guid;
+        if (applySuffixes(world, rest, g)) {
+            return {.valid = true, .guid = g != 0 ? g : kNoUnit};
+        }
+    }
+    return byName(world, token);
+}
+
+std::vector<std::string> unitTokens(const GameWorld& world, std::uint64_t guid) {
+    std::vector<std::string> tokens;
+    if (guid == 0 || world.objects().find(world.player()) == nullptr) {
+        return tokens; // the client answers nothing before the player object exists
+    }
+    if (guid == world.player()) {
+        tokens.emplace_back("player");
+    }
+    if (guid == playerPet(world)) {
+        tokens.emplace_back("pet");
+    }
+    if (guid == world.target()) {
+        tokens.emplace_back("target");
+    }
+    if (guid == world.focus()) {
+        tokens.emplace_back("focus");
+    }
+    return tokens;
+}
+
+const char* unitFieldEvent(std::size_t unitField) {
+    return unitField < kFieldEvents.size() ? kFieldEvents[unitField] : nullptr;
+}
+
+void UnitEventWatch::compare(const GameWorld& world, const object::Object& unit, Watched& was,
+                             std::span<const std::uint32_t> watched, std::vector<Event>& events) {
+    // The name cache answered (orig: 0x00608370 -> 0x00512B00 for a player's name query; a creature's record the
+    // client asks for when the unit is made, which we ask for here).
+    if (!was.named && !world.name(unit).empty()) {
+        was.named = true;
+        for (const auto& token : unitTokens(world, unit.guid())) {
+            events.push_back({.name = "UNIT_NAME_UPDATE", .unit = token});
+        }
+    }
+    if (was.version == unit.valuesVersion()) {
+        return; // nothing was applied to it since (a second role of the same unit lands here too)
+    }
+    was.version = unit.valuesVersion();
+    std::vector<std::string> tokens; // asked once, when the first event needs them
+    for (std::size_t id = 0; id < watched.size(); ++id) {
+        if (kFieldEvents[id] == nullptr) {
+            continue;
+        }
+        const std::size_t end = std::min(id + watchedWords(id), watched.size());
+        const auto changed = [&](std::size_t i) { return i >= was.old.size() || was.old[i] != watched[i]; };
+        if (std::ranges::none_of(std::views::iota(id, end), changed)) {
+            continue;
+        }
+        if (tokens.empty()) {
+            tokens = unitTokens(world, unit.guid());
+        }
+        for (const auto& token : tokens) {
+            events.push_back({.name = kFieldEvents[id], .unit = token});
+        }
+    }
+    was.old.assign(watched.begin(), watched.end());
+}
+
+std::vector<UnitEventWatch::Event> UnitEventWatch::poll(const GameWorld& world) {
+    // The units with a role (orig: 0x00720960's mask): the player, its pet, the target, the focus. A unit that
+    // lost its role (or its object) is forgotten; one that got one starts from its values now.
+    const std::array<std::uint64_t, 4> roles{world.player(), playerPet(world), world.target(), world.focus()};
+    std::erase_if(m_units, [&](const Watched& w) {
+        const auto* unit = world.objects().find(w.guid);
+        return unit == nullptr || std::ranges::find(roles, w.guid) == roles.end();
+    });
+    std::vector<Event> events;
+    for (const std::uint64_t guid : roles) {
+        const auto* unit = guid != 0 ? world.objects().find(guid) : nullptr;
+        if (unit == nullptr || !object::isUnit(*unit)) {
+            continue;
+        }
+        const auto fields = unit->fields();
+        const auto current = fields.size() > kUnitFieldBase ? fields.subspan(kUnitFieldBase) : fields.first(0);
+        const auto watched = current.first(std::min(current.size(), kWatchedFields));
+        const auto was = std::ranges::find(m_units, guid, &Watched::guid);
+        if (was != m_units.end()) {
+            compare(world, *unit, *was, watched, events);
+            continue;
+        }
+        // Asking for the name also sends the query when the caches do not have it yet.
+        m_units.push_back({
+            .guid = guid,
+            .version = unit->valuesVersion(),
+            .named = !world.name(*unit).empty(),
+            .old = {watched.begin(), watched.end()},
+        });
+    }
+    return events;
+}
+
+} // namespace ow::ui

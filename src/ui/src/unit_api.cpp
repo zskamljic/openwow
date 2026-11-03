@@ -1,0 +1,554 @@
+/// @file unit_api.cpp
+/// The in-game unit functions (T-0327): UnitName, UnitHealth, UnitPower, UnitReaction and the rest of what
+/// PlayerFrame, TargetFrame and their scripts ask, answered from the objects through ui::GameWorld
+/// (game_world.hpp). Each resolves its token as the client does (0x0060ABF0, resolveUnit) and finds the
+/// object; without the world or the object it answers as the original does when it has none (its group
+/// fallbacks find nothing: there is no group yet). docs/re/ui.md "Units".
+
+#include "lua_helpers.hpp"
+
+#include "ow/core/strings.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
+#include "ow/ui/game_world.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <format>
+#include <string_view>
+
+namespace ow::ui {
+
+namespace {
+
+namespace uf = net::uf;
+using lua::owner;
+
+/// The usage check every unit function starts with: argument `index` must be a string (a number counts).
+const char* unitArg(lua_State* L, int index, const char* usage) {
+    if (lua_isstring(L, index) == 0) {
+        lua::raise(L, "{}", usage);
+    }
+    return lua_tostring(L, index);
+}
+
+/// 1 or nil, the client's usual boolean.
+int pushFlag(lua_State* L, bool value) {
+    if (value) {
+        lua_pushnumber(L, 1);
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+
+int pushNils2(lua_State* L) {
+    lua_pushnil(L);
+    lua_pushnil(L);
+    return 2;
+}
+
+const GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
+
+/// The GUID `token` names (orig: 0x0060C1C0): 0 for no token, kNoUnit for a token naming nobody.
+std::uint64_t guidOf(lua_State* L, std::string_view token) {
+    const GameWorld* world = worldOf(L);
+    return world != nullptr ? resolveUnit(*world, token).guid : 0;
+}
+
+/// The unit `token` names (orig: 0x0060C1F0, the object manager's unit lookup, type mask 8); null for none.
+const object::Object* unitOf(lua_State* L, std::string_view token) {
+    const GameWorld* world = worldOf(L);
+    if (world == nullptr) {
+        return nullptr;
+    }
+    const UnitToken t = resolveUnit(*world, token);
+    if (!t.valid) {
+        return nullptr;
+    }
+    const auto* o = world->objects().find(t.guid);
+    return o != nullptr && object::isUnit(*o) ? o : nullptr;
+}
+
+bool isPlayerToken(std::string_view token) { return core::iequals(token, "player"); }
+
+/// The player and its pet, the "self or group member" of 0x00512A30 while there is no group (its charm or
+/// summon counts there too).
+bool isSelfOrGroup(lua_State* L, std::uint64_t guid) {
+    const GameWorld* world = worldOf(L);
+    if (world == nullptr || guid == 0) {
+        return false;
+    }
+    if (guid == world->player()) {
+        return true;
+    }
+    const auto* self = world->objects().find(world->player());
+    return self != nullptr && (guid == self->u64(uf::UNIT_FIELD_CHARM) || guid == self->u64(uf::UNIT_FIELD_SUMMON));
+}
+
+/// Feign Death shown to others: the dead dynamic flag on a unit that is not us or ours (the test
+/// UnitHealth, UnitPower and UnitIsDead share).
+bool showsFeigned(lua_State* L, const object::Object& unit) {
+    return (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0 && !isSelfOrGroup(L, unit.guid());
+}
+
+// The power types' divisors (orig: 0x00AF5220, read by 0x007FDE00): rage and runic power are kept in tenths,
+// happiness in thousandths.
+constexpr std::array<std::uint32_t, 7> kPowerDivisor{1, 10, 1, 1, 1000, 1, 10};
+// The power types' tokens (orig: 0x007FE4B0); "" past them.
+constexpr std::array<const char*, 7> kPowerToken{
+    "MANA", "RAGE", "FOCUS", "ENERGY", "HAPPINESS", "RUNES", "RUNIC_POWER",
+};
+/// The type a unit's bars show (UNIT_FIELD_BYTES_0 byte 3; orig: CGUnit_C+0xD0 +0x47).
+int displayPower(const object::Object& unit) { return unit.byte(uf::UNIT_FIELD_BYTES_0, 3); }
+std::uint32_t divisor(int type) {
+    return type >= 0 && static_cast<std::size_t>(type) < kPowerDivisor.size()
+               ? kPowerDivisor[static_cast<std::size_t>(type)]
+               : 1;
+}
+
+/// The power type argument of UnitPower/UnitPowerMax: 7 (the unit's own) when absent; nullopt when it lies
+/// outside 0..7, which answers 0.
+std::optional<int> powerArg(lua_State* L) {
+    if (lua_isnumber(L, 2) == 0) {
+        return 7;
+    }
+    const int type = static_cast<int>(lua_tointeger(L, 2));
+    if (type < 0 || type > 7) {
+        return std::nullopt;
+    }
+    return type;
+}
+
+// --- the functions --------------------------------------------------------------------------------------
+
+// UnitExists("unit") (orig: 0x0060C2A0): 1 when the unit's object is there (or it is us or in our group).
+int unitExists(lua_State* L) {
+    const char* token = lua_tostring(L, 1);
+    if (token == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+    return pushFlag(L, unitOf(L, token) != nullptr || isSelfOrGroup(L, guidOf(L, token)));
+}
+
+// UnitGUID("unit") (orig: 0x0060E630): "0x" and the 16 hex digits (0x0074D0D0), nil for no unit. The client
+// also masks a creature's or vehicle's counter when its cache record has type flag 0x4000; we keep no such
+// flag apart, so that GUID is shown whole.
+int unitGuid(lua_State* L) {
+    const std::uint64_t guid = guidOf(L, unitArg(L, 1, "Usage: UnitGUID(\"unit\")"));
+    if (guid == 0 || guid == kNoUnit) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const std::string text = std::format("0x{:016X}", guid);
+    lua_pushlstring(L, text.data(), text.size());
+    return 1;
+}
+
+// UnitName("unit") (orig: 0x0060E740): "player" (exactly, any case) is the selected character's name; another
+// token the unit's name from the caches, "Unknown" (UNKNOWNOBJECT) while it is not known; nil, nil for no unit.
+// The realm (the second value) is nil: everyone is on ours.
+int unitName(lua_State* L) {
+    const char* token = unitArg(L, 1, "Usage: UnitName(\"unit\")");
+    if (isPlayerToken(token)) {
+        lua_pushstring(L, owner(L).environment.character.name.c_str());
+        lua_pushnil(L);
+        return 2;
+    }
+    const std::uint64_t guid = guidOf(L, token);
+    if (guid == 0 || guid == kNoUnit) {
+        return pushNils2(L);
+    }
+    std::string_view name;
+    if (const auto* unit = unitOf(L, token)) {
+        name = worldOf(L)->name(*unit);
+    }
+    if (name.empty()) {
+        lua_getglobal(L, "UNKNOWNOBJECT"); // the client's localised global string (0x00819D40)
+        if (lua_isstring(L, -1) == 0) {
+            lua_pop(L, 1);
+            lua_pushstring(L, "Unknown");
+        }
+    } else {
+        lua_pushlstring(L, name.data(), name.size());
+    }
+    lua_pushnil(L);
+    return 2;
+}
+
+// UnitHealth("unit") (orig: 0x0060EB60): the health (the predicted value with predictedHealth on, which is the
+// field: 0x0073F330 copies it there on every change); 0 for a unit feigning death to us, or without the unit.
+int unitHealth(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitHealth(\"unit\")"));
+    const bool shown = unit != nullptr && !showsFeigned(L, *unit);
+    lua_pushnumber(L, shown ? static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_HEALTH)) : 0);
+    return 1;
+}
+
+// UnitHealthMax("unit") (orig: 0x0060EC60): 0 without the unit.
+int unitHealthMax(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitHealthMax(\"unit\")"));
+    lua_pushnumber(L, unit != nullptr ? static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_MAXHEALTH)) : 0);
+    return 1;
+}
+
+// UnitPower("unit"[, type]) (orig: 0x0060ED40): the unit's power of `type` (its own type without one, or with 7)
+// in display units (kPowerDivisor). Another type answers only for the player; feigning death to us answers 0.
+// With predictedPower on the client shows its locally regenerated value (CGUnit_C+0xFB4); we show the field.
+int unitPower(lua_State* L) {
+    const char* token = unitArg(L, 1, R"(Usage: UnitPower("unit"[, type]))");
+    const auto type = powerArg(L);
+    const auto* unit = type.has_value() ? unitOf(L, token) : nullptr;
+    if (!type.has_value() || unit == nullptr || showsFeigned(L, *unit)) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    const int t = *type == 7 ? displayPower(*unit) : *type;
+    if (t != displayPower(*unit) && unit->guid() != worldOf(L)->player()) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + t);
+    lua_pushnumber(L, t < 7 ? unit->u32(field) / divisor(t) : 0);
+    return 1;
+}
+
+// UnitPowerMax("unit"[, type]) (orig: 0x0060EF40): as UnitPower, from the maximum, for any type.
+int unitPowerMax(lua_State* L) {
+    const char* token = unitArg(L, 1, R"(Usage: UnitPowerMax("unit"[, type]))");
+    const auto type = powerArg(L);
+    const auto* unit = type.has_value() ? unitOf(L, token) : nullptr;
+    if (!type.has_value() || unit == nullptr) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    const int t = *type == 7 ? displayPower(*unit) : *type;
+    const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_MAXPOWER1 + t);
+    lua_pushnumber(L, t < 7 ? unit->u32(field) / divisor(t) : 0);
+    return 1;
+}
+
+// UnitPowerType("unit"[, index]) (orig: 0x0060F100): the unit's power type and its token; 0 and "" for an index
+// other than 1, or without the unit. (A vehicle's own power bar, the five-value answer, waits for vehicles.)
+int unitPowerType(lua_State* L) {
+    const char* token = unitArg(L, 1, R"(Usage: UnitPowerType("unit"[, index]))");
+    const bool first = lua_isnumber(L, 2) == 0 || lua_tointeger(L, 2) == 1;
+    const auto* unit = first ? unitOf(L, token) : nullptr;
+    if (unit == nullptr) {
+        lua_pushnumber(L, 0);
+        lua_pushstring(L, "");
+        return 2;
+    }
+    const int t = displayPower(*unit);
+    lua_pushnumber(L, t);
+    lua_pushstring(L, t < 7 ? kPowerToken[static_cast<std::size_t>(t)] : "");
+    return 2;
+}
+
+// UnitLevel("unit") (orig: 0x0060F9E0): the unit's level; -1 (the skull) for a boss (creature type flag 0x4,
+// 0x00715D70) or a hostile unit ten or more levels above us. Without the object "player" is the selected
+// character's level, anything else 0. (The client also lowers a hostile level while we are drunk, 0x0048BCF0;
+// we keep no drunkenness.)
+int unitLevel(lua_State* L) {
+    const char* token = unitArg(L, 1, "Usage: UnitLevel(\"unit\")");
+    const auto* unit = unitOf(L, token);
+    if (unit == nullptr) {
+        lua_pushnumber(L, isPlayerToken(token) ? owner(L).environment.character.level : 0);
+        return 1;
+    }
+    const GameWorld& world = *worldOf(L);
+    const auto level = static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_LEVEL));
+    const auto* self = world.objects().find(world.player());
+    const bool farAbove = self != nullptr && world.reaction(*unit, *self) <= 1 &&
+                          level - 10 >= static_cast<std::int32_t>(self->u32(uf::UNIT_FIELD_LEVEL));
+    const auto* creature = world.creature(*unit);
+    const bool boss = creature != nullptr && (creature->typeFlags & 0x4) != 0;
+    lua_pushnumber(L, farAbove || boss ? -1 : level);
+    return 1;
+}
+
+/// The class or race name for the unit's sex (orig: 0x0072AAB0 / 0x0072AA70 -> 0x007159E0): UNIT_FIELD_BYTES_0
+/// byte 2 is the sex, 1 female.
+template <typename Row> int pushSexedRow(lua_State* L, const Row* row, bool female) {
+    if (row == nullptr) {
+        return pushNils2(L);
+    }
+    const std::string_view name = sexName(female, row->female, row->male, row->name);
+    lua_pushlstring(L, name.data(), name.size());
+    lua_pushstring(L, row->file.c_str());
+    return 2;
+}
+
+template <typename Row> const Row* rowWithId(const std::vector<Row>& rows, int id) {
+    for (const auto& r : rows) {
+        if (r.id == id) {
+            return &r;
+        }
+    }
+    return nullptr;
+}
+
+// UnitClass("unit") (orig: 0x0060FEC0): the class's name for the unit's sex and its file name; "player" is the
+// selected character's; nil, nil without the unit (the client then asks the player name cache, which keeps no
+// class here).
+int unitClass(lua_State* L) {
+    const char* token = unitArg(L, 1, "Usage: UnitClass(\"unit\")");
+    const auto& env = owner(L).environment;
+    if (isPlayerToken(token)) {
+        return pushSexedRow(L, rowWithId(env.classes, env.character.classId), env.character.sex == 1);
+    }
+    const auto* unit = unitOf(L, token);
+    if (unit == nullptr) {
+        return pushNils2(L);
+    }
+    return pushSexedRow(L, rowWithId(env.classes, unit->byte(uf::UNIT_FIELD_BYTES_0, 1)),
+                        unit->byte(uf::UNIT_FIELD_BYTES_0, 2) == 1);
+}
+
+// UnitRace("unit") (orig: 0x0060FD40): as UnitClass, with the race (UNIT_FIELD_BYTES_0 byte 0) and its file
+// name (the row's +0x2C).
+int unitRace(lua_State* L) {
+    const char* token = unitArg(L, 1, "Usage: UnitRace(\"unit\")");
+    const auto& env = owner(L).environment;
+    if (isPlayerToken(token)) {
+        return pushSexedRow(L, rowWithId(env.races, env.character.race), env.character.sex == 1);
+    }
+    const auto* unit = unitOf(L, token);
+    if (unit == nullptr) {
+        return pushNils2(L);
+    }
+    return pushSexedRow(L, rowWithId(env.races, unit->byte(uf::UNIT_FIELD_BYTES_0, 0)),
+                        unit->byte(uf::UNIT_FIELD_BYTES_0, 2) == 1);
+}
+
+// UnitSex("unit") (orig: 0x0060F8E0): 2 male, 3 female, 1 neither or unknown (the table at 0x009FE7EC).
+int unitSex(lua_State* L) {
+    constexpr std::array<int, 3> kSex{2, 3, 1};
+    const char* token = unitArg(L, 1, "Usage: UnitSex(\"unit\")");
+    int sex = 2; // past the table: "neither"
+    if (isPlayerToken(token)) {
+        sex = owner(L).environment.character.sex;
+    } else if (const auto* unit = unitOf(L, token)) {
+        sex = unit->byte(uf::UNIT_FIELD_BYTES_0, 2);
+    }
+    lua_pushnumber(L, sex >= 0 && sex < 3 ? kSex[static_cast<std::size_t>(sex)] : 1);
+    return 1;
+}
+
+// UnitIsPlayer("unit") (orig: 0x0060C4B0): 1 for a player character's object (or a group member).
+int unitIsPlayer(lua_State* L) {
+    const char* token = lua_tostring(L, 1);
+    const auto* unit = token != nullptr ? unitOf(L, token) : nullptr;
+    return pushFlag(L, unit != nullptr && unit->type() == net::ObjectTypeId::Player);
+}
+
+// UnitIsUnit("unit", "otherUnit") (orig: 0x0060C3D0): 1 when the two tokens are the same text (any case), or
+// name the same unit.
+int unitIsUnit(lua_State* L) {
+    if (lua_isstring(L, 1) == 0 || lua_isstring(L, 2) == 0) {
+        return lua::raise(L, R"(Usage: UnitIsUnit("unit", "otherUnit"))");
+    }
+    const char* a = lua_tostring(L, 1);
+    const char* b = lua_tostring(L, 2);
+    if (core::iequals(a, b)) {
+        return pushFlag(L, true);
+    }
+    const std::uint64_t ga = guidOf(L, a);
+    return pushFlag(L, ga != 0 && ga != kNoUnit && ga == guidOf(L, b));
+}
+
+// UnitIsDead("unit") (orig: 0x0060F480 -> object::isDead): no health, or feigning death to someone else.
+int unitIsDead(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitIsDead(\"unit\")"));
+    if (unit == nullptr) {
+        return pushFlag(L, false);
+    }
+    return pushFlag(L, static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_HEALTH)) <= 0 || showsFeigned(L, *unit));
+}
+
+/// A player's ghost: PLAYER_FLAGS 0x10 (orig: the type test and +0x1008 +8 bit 4 in 0x0060F580).
+bool isGhost(const object::Object& unit) {
+    return unit.type() == net::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & 0x10) != 0;
+}
+
+// UnitIsGhost("unit") (orig: 0x0060F580).
+int unitIsGhost(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitIsGhost(\"unit\")"));
+    return pushFlag(L, unit != nullptr && isGhost(*unit));
+}
+
+// UnitIsDeadOrGhost("unit") (orig: 0x0060F680): the unit's own dead test (vfunc +0x128: no health; a player's
+// also its ghost) or feigning death to someone else.
+int unitIsDeadOrGhost(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitIsDeadOrGhost(\"unit\")"));
+    if (unit == nullptr) {
+        return pushFlag(L, false);
+    }
+    const bool dead = static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_HEALTH)) <= 0 || isGhost(*unit);
+    return pushFlag(L, dead || showsFeigned(L, *unit));
+}
+
+// UnitIsConnected("unit") (orig: 0x0060F790): 1 while the unit's object is there (the group's flags otherwise).
+int unitIsConnected(lua_State* L) {
+    return pushFlag(L, unitOf(L, unitArg(L, 1, "Usage: UnitIsConnected(\"unit\")")) != nullptr);
+}
+
+/// The two units of a two-unit function, or nulls.
+std::pair<const object::Object*, const object::Object*> unitPair(lua_State* L, const char* usage) {
+    if (lua_isstring(L, 1) == 0 || lua_isstring(L, 2) == 0) {
+        lua::raise(L, "{}", usage);
+    }
+    return {unitOf(L, lua_tostring(L, 1)), unitOf(L, lua_tostring(L, 2))};
+}
+
+// UnitReaction("unit", "otherUnit") (orig: 0x0060D280): CGUnit_C::UnitReaction plus one (1 hated .. 8 exalted).
+int unitReaction(lua_State* L) {
+    const auto [a, b] = unitPair(L, R"(Usage: UnitReaction("unit", "otherUnit"))");
+    if (a == nullptr || b == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushnumber(L, worldOf(L)->reaction(*a, *b) + 1);
+    return 1;
+}
+
+// UnitIsEnemy("unit", "otherUnit") (orig: 0x0060D330): reaction hated or hostile (below 2).
+int unitIsEnemy(lua_State* L) {
+    const auto [a, b] = unitPair(L, R"(Usage: UnitIsEnemy("unit", "otherUnit"))");
+    return pushFlag(L, a != nullptr && b != nullptr && worldOf(L)->reaction(*a, *b) < 2);
+}
+
+// UnitIsFriend("unit", "otherUnit") (orig: 0x0060D3D0): CGUnit_C::IsFriendlyTo (0x00514050: reaction friendly
+// or better), or "player" against ourselves or our group (with no objects needed).
+int unitIsFriend(lua_State* L) {
+    const auto [a, b] = unitPair(L, R"(Usage: UnitIsFriend("unit", "otherUnit"))");
+    if (a != nullptr && b != nullptr && worldOf(L)->reaction(*a, *b) >= 4) {
+        return pushFlag(L, true);
+    }
+    const char* first = lua_tostring(L, 1);
+    const char* second = lua_tostring(L, 2);
+    return pushFlag(L, (isPlayerToken(first) && isSelfOrGroup(L, guidOf(L, second))) ||
+                           (isPlayerToken(second) && isSelfOrGroup(L, guidOf(L, first))));
+}
+
+// UnitCanAttack("unit", "otherUnit") (orig: 0x0060D730 -> CGUnit_C::CanAttack 0x00729740).
+int unitCanAttack(lua_State* L) {
+    const auto [a, b] = unitPair(L, R"(Usage: UnitCanAttack("unit", "otherUnit"))");
+    return pushFlag(L, a != nullptr && b != nullptr && worldOf(L)->canAttack(*a, *b));
+}
+
+/// The one-unit tests on a field: 1 when the unit has any of `mask`'s bits in `field`, nil otherwise or without
+/// it. The client's usage check comes first.
+template <std::uint16_t Field, std::uint32_t Mask> int unitHasFlag(lua_State* L, const char* usage) {
+    const auto* unit = unitOf(L, unitArg(L, 1, usage));
+    return pushFlag(L, unit != nullptr && (unit->u32(Field) & Mask) != 0);
+}
+
+// UnitAffectingCombat (orig: 0x0060F860): UNIT_FIELD_FLAGS 0x80000, in combat.
+int unitAffectingCombat(lua_State* L) {
+    return unitHasFlag<uf::UNIT_FIELD_FLAGS, 0x80000>(L, "Usage: UnitAffectingCombat(\"unit\")");
+}
+// UnitPlayerControlled (orig: 0x0060CBA0): UNIT_FIELD_FLAGS 0x8.
+int unitPlayerControlled(lua_State* L) {
+    return unitHasFlag<uf::UNIT_FIELD_FLAGS, 0x8>(L, "Usage: UnitPlayerControlled(\"unit\")");
+}
+// UnitIsTapped, UnitIsTappedByPlayer, UnitIsTappedByAllThreatList (orig: 0x00611130, 0x006111B0, 0x00611230):
+// UNIT_DYNAMIC_FLAGS 0x4, 0x8, 0x80.
+int unitIsTapped(lua_State* L) { return unitHasFlag<uf::UNIT_DYNAMIC_FLAGS, 0x4>(L, "Usage: UnitIsTapped(\"unit\")"); }
+int unitIsTappedByPlayer(lua_State* L) {
+    return unitHasFlag<uf::UNIT_DYNAMIC_FLAGS, 0x8>(L, "Usage: UnitIsTappedByPlayer(\"unit\")");
+}
+int unitIsTappedByAllThreatList(lua_State* L) {
+    return unitHasFlag<uf::UNIT_DYNAMIC_FLAGS, 0x80>(L, "Usage: UnitIsTappedByAllThreatList(\"unit\")");
+}
+
+// UnitIsVisible("unit") (orig: 0x0060C350): 1 while the unit's object is there.
+int unitIsVisible(lua_State* L) {
+    const char* token = lua_tostring(L, 1);
+    return pushFlag(L, token != nullptr && unitOf(L, token) != nullptr);
+}
+
+// UnitIsCorpse("unit") (orig: 0x0060C6F0): 1 when the token names a corpse object (type mask 0x80).
+int unitIsCorpse(lua_State* L) {
+    const char* token = lua_tostring(L, 1);
+    const GameWorld* world = worldOf(L);
+    if (token == nullptr || world == nullptr) {
+        return pushFlag(L, false);
+    }
+    const auto* o = world->objects().find(resolveUnit(*world, token).guid);
+    return pushFlag(L, o != nullptr && o->type() == net::ObjectTypeId::Corpse);
+}
+
+// UnitClassification("unit") (orig: 0x0060D970 -> 0x00718A00): the creature's rank by name (the table at
+// 0x00AD21BC), "normal" for a pet (UNIT_FIELD_PETNUMBER set), a player or without the unit.
+int unitClassification(lua_State* L) {
+    constexpr std::array<const char*, 6> kRank{"normal", "elite", "rareelite", "worldboss", "rare", "trivial"};
+    const char* token = lua_tostring(L, 1);
+    const auto* unit = token != nullptr ? unitOf(L, token) : nullptr;
+    std::uint32_t rank = 0;
+    if (unit != nullptr && unit->u32(uf::UNIT_FIELD_PETNUMBER) == 0) {
+        if (const auto* creature = worldOf(L)->creature(*unit)) {
+            rank = creature->rank;
+        }
+    }
+    lua_pushstring(L, rank < kRank.size() ? kRank[rank] : "normal");
+    return 1;
+}
+
+// GetQuestGreenRange() (orig: 0x005E51A0 -> 0x005E2860): how many levels below ours still count as green, from
+// the table at 0x00A1C4A0 by our level / 5 (capped at 19); 0 without the player object.
+int getQuestGreenRange(lua_State* L) {
+    constexpr std::array<int, 20> kGreen{4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8};
+    const GameWorld* world = worldOf(L);
+    const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    if (self == nullptr) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    const std::uint32_t row = std::min<std::uint32_t>(self->u32(uf::UNIT_FIELD_LEVEL) / 5, 19);
+    lua_pushnumber(L, kGreen[row]);
+    return 1;
+}
+
+constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
+    {.name = "UnitExists", .func = unitExists},
+    {.name = "UnitGUID", .func = unitGuid},
+    {.name = "UnitName", .func = unitName},
+    {.name = "UnitHealth", .func = unitHealth},
+    {.name = "UnitHealthMax", .func = unitHealthMax},
+    {.name = "UnitPower", .func = unitPower},
+    {.name = "UnitPowerMax", .func = unitPowerMax},
+    {.name = "UnitPowerType", .func = unitPowerType},
+    {.name = "UnitLevel", .func = unitLevel},
+    {.name = "UnitClass", .func = unitClass},
+    {.name = "UnitRace", .func = unitRace},
+    {.name = "UnitSex", .func = unitSex},
+    {.name = "UnitIsPlayer", .func = unitIsPlayer},
+    {.name = "UnitIsUnit", .func = unitIsUnit},
+    {.name = "UnitIsDead", .func = unitIsDead},
+    {.name = "UnitIsGhost", .func = unitIsGhost},
+    {.name = "UnitIsDeadOrGhost", .func = unitIsDeadOrGhost},
+    {.name = "UnitIsConnected", .func = unitIsConnected},
+    {.name = "UnitReaction", .func = unitReaction},
+    {.name = "UnitIsEnemy", .func = unitIsEnemy},
+    {.name = "UnitIsFriend", .func = unitIsFriend},
+    {.name = "UnitCanAttack", .func = unitCanAttack},
+    {.name = "UnitAffectingCombat", .func = unitAffectingCombat},
+    {.name = "UnitPlayerControlled", .func = unitPlayerControlled},
+    {.name = "UnitIsTapped", .func = unitIsTapped},
+    {.name = "UnitIsTappedByPlayer", .func = unitIsTappedByPlayer},
+    {.name = "UnitIsTappedByAllThreatList", .func = unitIsTappedByAllThreatList},
+    {.name = "UnitIsVisible", .func = unitIsVisible},
+    {.name = "UnitIsCorpse", .func = unitIsCorpse},
+    {.name = "UnitClassification", .func = unitClassification},
+    {.name = "GetQuestGreenRange", .func = getQuestGreenRange},
+});
+
+} // namespace
+
+void FrameScript::registerUnitApi() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kUnitGlobals); }
+
+} // namespace ow::ui

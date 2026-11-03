@@ -371,6 +371,7 @@ address	name	status	signature	reimpl	notes
 0x004D3A80	ClntObjMgr_SkipCreateMovement	understood	void __cdecl(CDataStore* ds)		Movement block of an object already known: read and dropped
 0x004D3FF0	ClntObjMgr_ConstructObject	named	void __fastcall(void* obj)		Per type, with the create record in EAX: item 0x709840, container 0x706A20, unit 0x73F660, player 0x6E6B40, gameobject 0x714250, dynamic object 0x7053A0, corpse 0x706430
 0x004D4DB0	ObjectManager_FindByGuid	named	int __cdecl(uint64 guid, void* a, int b, char* file, int line)		object lookup by GUID, called from NetClient_HandleMove; asserts in .\Unit_C.cpp:0x515 on failure
+0x004D5150	ClntObjMgr_DispatchFieldHandlers	understood	void __cdecl(void* list, uint32 guidLo, uint32 guidHi, void* obj)	ow::ui::UnitEventWatch	per field in the update mask: calls each CMirrorHandler whose bytes differ from the snapshot (memcmp), or always with its +0x2E flag (T-0327)
 0x004D63B0	ClntObjMgr_PostInitObject	understood	int __thiscall(void* ds, void* packedGuid)		Second pass, create blocks: reads guid, type and the movement block again; a fading-out unit (state 0x20000) has its movement reset (0x0073C260); state 0x40000 (already post-initialised) -> 0x004D5550, else the per-type PostInitObject. docs/protocol/update-object.md
 0x004D6C00	ClntObjMgr_ReadCreateObjectBlock	understood	int __cdecl(void*, void*)		CREATE_OBJECT / CREATE_OBJECT2 block reader (updateType 2/3). docs/protocol/update-object.md
 0x004D6E80	ClntObjMgr_ReadValuesBlock	named	int __cdecl(void*)		VALUES block reader (updateType 0). docs/protocol/update-object.md
@@ -761,6 +762,7 @@ address	name	status	signature	reimpl	notes
 0x00511FE0	Script_GetThreatStatusColor	named	void __cdecl(void* L)		Lua registration entry "GetThreatStatusColor"; table 0x00ac80b0
 0x00512090	Script_ConsoleAddMessage	named	void __cdecl(void* L)		Lua registration entry "ConsoleAddMessage"; table 0x00ac80b0
 0x00512A30	Unit_IsSelfOrGroupMember	named	bool __cdecl(uint64_t* guid)		True for the active player, its charm/summon or a party member (0x0052D310), else a raid member (0x00573200). Script_UnitIsDead uses it to see through Feign Death.
+0x00512B00	GameUI_OnUnitNameKnown	reimpl	void __cdecl(uint64_t* guid)	ow::ui::UnitEventWatch::poll	name query answered (0x00608370): fires UNIT_NAME_UPDATE (0x90) for the guid's tokens (T-0327)
 0x005131D0	GameUI_TabCandidateCompare	reimpl	int __cdecl(const TabCandidate* a, const TabCandidate* b)	ow::app::sortTabCandidates	qsort comparator of the Tab list (16-byte entries: guid, distSq, inFront): inFront first, then distSq ascending. docs/re/targeting.md
 0x00513240	CGGameUI_SetUiParentScale	understood	void __cdecl(float scale)	ow::ui::Interface::enterWorld	at least 0.64 (0x009FF0AC); UIParent (0x00BD0778) SetScale, then event 0x211 UPDATE_FLOATING_CHAT_WINDOWS
 0x00513EA0	MirrorTimer_StopAll	understood	void __cdecl(void)	ow::client::Session::onNewWorld	Fires MIRROR_TIMER_STOP (0x162) for types 0..2 and clears the slots at 0x00BD0B80 (type := 3). Called from 0x006E6020 when the object is the active player (docs/protocol/mirror-timer.md)
@@ -2246,6 +2248,7 @@ address	name	status	signature	reimpl	notes
 0x005E0590	Script_QuestPOIGetIconInfo	named	void __cdecl(void* L)		Lua registration entry "QuestPOIGetIconInfo"; table 0x00ad1020
 0x005E06D0	Script_GetQuestLogCompletionText	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogCompletionText"; table 0x00ad1020
 0x005E08A0	Time_HandleQueryResponse	reimpl		ow::net::parseQueryTimeResponse / ow::client::Session::onQueryTimeResponse	SMSG_QUERY_TIME_RESPONSE (0x1CF): Unix server time and seconds until the daily reset. docs/protocol/world-state.md
+0x005E2860	Quest_GetGreenRange	reimpl	int __cdecl(void)	ow::ui getQuestGreenRange	table 0x00A1C4A0 [player level / 5, capped 19]: 4 4 5 5 6 6 7 7 8...; 0 without the player (T-0327)
 0x005E3D60	Script_GetAbandonQuestItems	named	void __cdecl(void* L)		Lua registration entry "GetAbandonQuestItems"; table 0x00ad1020
 0x005E4060	Script_AbandonQuest	named	void __cdecl(void* L)		Lua registration entry "AbandonQuest"; table 0x00ad1020
 0x005E4070	Script_IsUnitOnQuest	named	void __cdecl(void* L)		Lua registration entry "IsUnitOnQuest"; table 0x00ad1020
@@ -2265,7 +2268,7 @@ address	name	status	signature	reimpl	notes
 0x005E4FB0	Script_GetQuestIndexForTimer	named	void __cdecl(void* L)		Lua registration entry "GetQuestIndexForTimer"; table 0x00ad1020
 0x005E5100	Script_CollapseQuestHeader	named	void __cdecl(void* L)		Lua registration entry "CollapseQuestHeader"; table 0x00ad1020
 0x005E5150	Script_ExpandQuestHeader	named	void __cdecl(void* L)		Lua registration entry "ExpandQuestHeader"; table 0x00ad1020
-0x005E51A0	Script_GetQuestGreenRange	named	void __cdecl(void* L)		Lua registration entry "GetQuestGreenRange"; table 0x00ad1020
+0x005E51A0	Script_GetQuestGreenRange	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "GetQuestGreenRange"; table 0x00ad1020
 0x005E51D0	Script_GetQuestLink	named	void __cdecl(void* L)		Lua registration entry "GetQuestLink"; table 0x00ad1020
 0x005E52D0	Script_GetQuestLogSpecialItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogSpecialItemInfo"; table 0x00ad1020
 0x005E53D0	Script_GetQuestLogSpecialItemCooldown	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogSpecialItemCooldown"; table 0x00ad1020
@@ -2428,15 +2431,22 @@ address	name	status	signature	reimpl	notes
 0x00608580	Script_CanSwitchVehicleSeat	named	void __cdecl(void* L)		Lua registration entry "CanSwitchVehicleSeat"; table 0x00ad21d8
 0x00608690	Script_GetItemStats	named	void __cdecl(void* L)		Lua registration entry "GetItemStats"; table 0x00ad21d8
 0x00608760	Script_GetItemStatDelta	named	void __cdecl(void* L)		Lua registration entry "GetItemStatDelta"; table 0x00ad21d8
+0x00608880	FrameScript_InitGameEventNames	understood	void __cdecl(void)	ow::ui (kFieldEvents, first 0x8E)	fills the game event name table 0x00C24EB0 (+4*id); ids < 0x8E are unit-relative field indices (UNIT_HEALTH 18) (T-0327)
 0x0060A450	Script_IsLoggedIn	named	void __cdecl(void* L)		Lua registration entry "IsLoggedIn"; table 0x00ad21d8
 0x0060A490	Script_GetPlayerFacing	named	void __cdecl(void* L)		Lua registration entry "GetPlayerFacing"; table 0x00ad21d8
 0x0060A510	Script_FillLocalizedClassList	named	void __cdecl(void* L)		Lua registration entry "FillLocalizedClassList"; table 0x00ad21d8
-0x0060C2A0	Script_UnitExists	named	void __cdecl(void* L)		Lua registration entry "UnitExists"; table 0x00ad21d8
-0x0060C350	Script_UnitIsVisible	named	void __cdecl(void* L)		Lua registration entry "UnitIsVisible"; table 0x00ad21d8
-0x0060C3D0	Script_UnitIsUnit	named	void __cdecl(void* L)		Lua registration entry "UnitIsUnit"; table 0x00ad21d8
-0x0060C4B0	Script_UnitIsPlayer	named	void __cdecl(void* L)		Lua registration entry "UnitIsPlayer"; table 0x00ad21d8
+0x0060A630	Script_UnitTokenByName	reimpl	bool __cdecl(const char** token, uint64_t* guid)	ow::ui::resolveUnit (byName)	A name (<= 0x30 chars before "-target"/"-pet" suffixes) matched against player, partyN/raidN/arenaN names, then pet names (T-0327)
+0x0060AAA0	Script_UnitTokenSuffixes	reimpl	bool __cdecl(const char* rest, uint64_t* guid, CGPlayer_C* player)	ow::ui::resolveUnit (applySuffixes)	"target" (the player: g_targetGuid; others UNIT_FIELD_TARGET) and "pet" (only self/group or GM flag) repeated, optional "-" before each (T-0327)
+0x0060ABF0	Script_ResolveUnitToken	reimpl	bool __cdecl(const char* token, uint64_t* guid, bool emptyIsTarget)	ow::ui::resolveUnit	Unit token -> GUID: player, vehicle, pet (CHARM else SUMMON), target (g_targetGuid), partypetN/partyN/raidpetN/raidN/bossN/arenapetN/arenaN/commentatorN, mouseover (only an object or group member), focus, npc, questnpc, none (-1); then suffixes 0x0060AAA0; else name lookup 0x0060A630. Valid but no unit -> 0xFFFFFFFFFFFFFFFE. docs/re/ui.md "Units" (T-0327)
+0x0060BB70	Script_UnitTokensForGuid	reimpl	char** __cdecl(uint64_t* guid, int* count)	ow::ui::unitTokens	tokens a guid answers to, in order: player, vehicle, pet, partyN/partypetN, raidN/raidpetN, arenaN/arenapetN, bossN, target, focus, npc (not mouseover) (T-0327)
+0x0060BF10	Script_SignalUnitEvent	reimpl	void __cdecl(uint64_t* guid, int eventId)	ow::app::GameUi::update	FrameScript_SignalEvent(id, "%s", token) once per token of 0x0060BB70 (T-0327)
+0x0060C240	Script_OnWatchedFieldChanged	reimpl	int __cdecl(uint32 guidLo, uint32 guidHi, uint byteOffset)	ow::ui::UnitEventWatch::poll	field watcher callback: event id = unit field byte offset / 4 -> 0x0060BF10 (T-0327)
+0x0060C2A0	Script_UnitExists	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitExists"; table 0x00ad21d8
+0x0060C350	Script_UnitIsVisible	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsVisible"; table 0x00ad21d8
+0x0060C3D0	Script_UnitIsUnit	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsUnit"; table 0x00ad21d8
+0x0060C4B0	Script_UnitIsPlayer	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsPlayer"; table 0x00ad21d8
 0x0060C550	Script_UnitIsInMyGuild	named	void __cdecl(void* L)		Lua registration entry "UnitIsInMyGuild"; table 0x00ad21d8
-0x0060C6F0	Script_UnitIsCorpse	named	void __cdecl(void* L)		Lua registration entry "UnitIsCorpse"; table 0x00ad21d8
+0x0060C6F0	Script_UnitIsCorpse	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsCorpse"; table 0x00ad21d8
 0x0060C770	Script_UnitIsPartyLeader	named	void __cdecl(void* L)		Lua registration entry "UnitIsPartyLeader"; table 0x00ad21d8
 0x0060C810	Script_UnitGroupRolesAssigned	named	void __cdecl(void* L)		Lua registration entry "UnitGroupRolesAssigned"; table 0x00ad21d8
 0x0060C8A0	Script_UnitIsRaidOfficer	named	void __cdecl(void* L)		Lua registration entry "UnitIsRaidOfficer"; table 0x00ad21d8
@@ -2445,23 +2455,23 @@ address	name	status	signature	reimpl	notes
 0x0060CA20	Script_UnitInRaid	named	void __cdecl(void* L)		Lua registration entry "UnitInRaid"; table 0x00ad21d8
 0x0060CAA0	Script_UnitInBattleground	named	void __cdecl(void* L)		Lua registration entry "UnitInBattleground"; table 0x00ad21d8
 0x0060CB20	Script_UnitPlayerOrPetInRaid	named	void __cdecl(void* L)		Lua registration entry "UnitPlayerOrPetInRaid"; table 0x00ad21d8
-0x0060CBA0	Script_UnitPlayerControlled	named	void __cdecl(void* L)		Lua registration entry "UnitPlayerControlled"; table 0x00ad21d8
+0x0060CBA0	Script_UnitPlayerControlled	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitPlayerControlled"; table 0x00ad21d8
 0x0060CC30	Script_UnitIsAFK	named	void __cdecl(void* L)		Lua registration entry "UnitIsAFK"; table 0x00ad21d8
 0x0060CD50	Script_UnitIsDND	named	void __cdecl(void* L)		Lua registration entry "UnitIsDND"; table 0x00ad21d8
 0x0060CE20	Script_UnitIsPVP	named	void __cdecl(void* L)		Lua registration entry "UnitIsPVP"; table 0x00ad21d8
 0x0060CF20	Script_UnitIsPVPSanctuary	named	void __cdecl(void* L)		Lua registration entry "UnitIsPVPSanctuary"; table 0x00ad21d8
 0x0060CFB0	Script_UnitIsPVPFreeForAll	named	void __cdecl(void* L)		Lua registration entry "UnitIsPVPFreeForAll"; table 0x00ad21d8
 0x0060D0A0	Script_UnitFactionGroup	named	void __cdecl(void* L)		Lua registration entry "UnitFactionGroup"; table 0x00ad21d8
-0x0060D280	Script_UnitReaction	named	void __cdecl(void* L)		Lua registration entry "UnitReaction"; table 0x00ad21d8
-0x0060D330	Script_UnitIsEnemy	named	void __cdecl(void* L)		Lua registration entry "UnitIsEnemy"; table 0x00ad21d8
-0x0060D3D0	Script_UnitIsFriend	named	void __cdecl(void* L)		Lua registration entry "UnitIsFriend"; table 0x00ad21d8
+0x0060D280	Script_UnitReaction	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitReaction"; table 0x00ad21d8
+0x0060D330	Script_UnitIsEnemy	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsEnemy"; table 0x00ad21d8
+0x0060D3D0	Script_UnitIsFriend	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsFriend"; table 0x00ad21d8
 0x0060D530	Script_UnitCanCooperate	named	void __cdecl(void* L)		Lua registration entry "UnitCanCooperate"; table 0x00ad21d8
 0x0060D690	Script_UnitCanAssist	named	void __cdecl(void* L)		Lua registration entry "UnitCanAssist"; table 0x00ad21d8
-0x0060D730	Script_UnitCanAttack	named	void __cdecl(void* L)		Lua registration entry "UnitCanAttack"; table 0x00ad21d8
+0x0060D730	Script_UnitCanAttack	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitCanAttack"; table 0x00ad21d8
 0x0060D7D0	Script_UnitIsCharmed	named	void __cdecl(void* L)		Lua registration entry "UnitIsCharmed"; table 0x00ad21d8
 0x0060D860	Script_UnitIsPossessed	named	void __cdecl(void* L)		Lua registration entry "UnitIsPossessed"; table 0x00ad21d8
 0x0060D8F0	Script_PlayerCanTeleport	named	void __cdecl(void* L)		Lua registration entry "PlayerCanTeleport"; table 0x00ad21d8
-0x0060D970	Script_UnitClassification	named	void __cdecl(void* L)		Lua registration entry "UnitClassification"; table 0x00ad21d8
+0x0060D970	Script_UnitClassification	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitClassification"; table 0x00ad21d8
 0x0060DA00	Script_UnitSelectionColor	named	void __cdecl(void* L)		Lua registration entry "UnitSelectionColor"; table 0x00ad21d8
 0x0060DB20	Script_IsInGuild	named	void __cdecl(void* L)		Lua registration entry "IsInGuild"; table 0x00ad21d8
 0x0060DB80	Script_IsGuildLeader	named	void __cdecl(void* L)		Lua registration entry "IsGuildLeader"; table 0x00ad21d8
@@ -2485,30 +2495,30 @@ address	name	status	signature	reimpl	notes
 0x0060E470	Script_GetSpellPenetration	named	void __cdecl(void* L)		Lua registration entry "GetSpellPenetration"; table 0x00ad21d8
 0x0060E4E0	Script_GetArmorPenetration	named	void __cdecl(void* L)		Lua registration entry "GetArmorPenetration"; table 0x00ad21d8
 0x0060E560	Script_GetAttackPowerForStat	named	void __cdecl(void* L)		Lua registration entry "GetAttackPowerForStat"; table 0x00ad21d8
-0x0060E630	Script_UnitGUID	named	void __cdecl(void* L)		Lua registration entry "UnitGUID"; table 0x00ad21d8
-0x0060E740	Script_UnitName	named	void __cdecl(void* L)		Lua registration entry "UnitName"; table 0x00ad21d8
+0x0060E630	Script_UnitGUID	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitGUID"; table 0x00ad21d8
+0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8
 0x0060E9A0	Script_UnitPVPName	named	void __cdecl(void* L)		Lua registration entry "UnitPVPName"; table 0x00ad21d8
 0x0060EA60	Script_UnitXP	named	void __cdecl(void* L)		Lua registration entry "UnitXP"; table 0x00ad21d8
 0x0060EAE0	Script_UnitXPMax	named	void __cdecl(void* L)		Lua registration entry "UnitXPMax"; table 0x00ad21d8
-0x0060EB60	Script_UnitHealth	named	void __cdecl(void* L)		Lua registration entry "UnitHealth"; table 0x00ad21d8
-0x0060EC60	Script_UnitHealthMax	named	void __cdecl(void* L)		Lua registration entry "UnitHealthMax"; table 0x00ad21d8
-0x0060ED40	Script_UnitMana	named	void __cdecl(void* L)		Lua registration entry "UnitMana"; also registered as "UnitPower"; table 0x00ad21d8
-0x0060EF40	Script_UnitManaMax	named	void __cdecl(void* L)		Lua registration entry "UnitManaMax"; also registered as "UnitPowerMax"; table 0x00ad21d8
-0x0060F100	Script_UnitPowerType	named	void __cdecl(void* L)		Lua registration entry "UnitPowerType"; table 0x00ad21d8
+0x0060EB60	Script_UnitHealth	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitHealth"; table 0x00ad21d8
+0x0060EC60	Script_UnitHealthMax	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitHealthMax"; table 0x00ad21d8
+0x0060ED40	Script_UnitMana	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitMana"; also registered as "UnitPower"; table 0x00ad21d8
+0x0060EF40	Script_UnitManaMax	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitManaMax"; also registered as "UnitPowerMax"; table 0x00ad21d8
+0x0060F100	Script_UnitPowerType	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitPowerType"; table 0x00ad21d8
 0x0060F350	Script_UnitOnTaxi	named	void __cdecl(void* L)		Lua registration entry "UnitOnTaxi"; table 0x00ad21d8
 0x0060F3D0	Script_UnitIsFeignDeath	named	void __cdecl(void* L)		Lua registration entry "UnitIsFeignDeath"; table 0x00ad21d8
 0x0060F480	Script_UnitIsDead	understood	void __cdecl(void* L)	ow::object::isDead	Lua registration entry "UnitIsDead"; table 0x00ad21d8. Dead when UNIT_FIELD_HEALTH (unit block +0x48) <= 0, or UNIT_DYNAMIC_FLAGS (+0x124) & 0x20 (Feign Death) unless 0x00512A30 says the unit is us, our charm/summon or in our party/raid (0x0052D310, 0x00573200).
-0x0060F580	Script_UnitIsGhost	named	void __cdecl(void* L)		Lua registration entry "UnitIsGhost"; table 0x00ad21d8
-0x0060F680	Script_UnitIsDeadOrGhost	named	void __cdecl(void* L)		Lua registration entry "UnitIsDeadOrGhost"; table 0x00ad21d8
-0x0060F790	Script_UnitIsConnected	named	void __cdecl(void* L)		Lua registration entry "UnitIsConnected"; table 0x00ad21d8
-0x0060F860	Script_UnitAffectingCombat	named	void __cdecl(void* L)		Lua registration entry "UnitAffectingCombat"; table 0x00ad21d8
-0x0060F8E0	Script_UnitSex	named	void __cdecl(void* L)		Lua registration entry "UnitSex"; table 0x00ad21d8
-0x0060F9E0	Script_UnitLevel	named	void __cdecl(void* L)		Lua registration entry "UnitLevel"; table 0x00ad21d8
+0x0060F580	Script_UnitIsGhost	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsGhost"; table 0x00ad21d8
+0x0060F680	Script_UnitIsDeadOrGhost	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsDeadOrGhost"; table 0x00ad21d8
+0x0060F790	Script_UnitIsConnected	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsConnected"; table 0x00ad21d8
+0x0060F860	Script_UnitAffectingCombat	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitAffectingCombat"; table 0x00ad21d8
+0x0060F8E0	Script_UnitSex	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitSex"; table 0x00ad21d8
+0x0060F9E0	Script_UnitLevel	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitLevel"; table 0x00ad21d8
 0x0060FBA0	Script_GetMoney	named	void __cdecl(void* L)		Lua registration entry "GetMoney"; table 0x00ad21d8
 0x0060FC40	Script_GetHonorCurrency	named	void __cdecl(void* L)		Lua registration entry "GetHonorCurrency"; table 0x00ad21d8
 0x0060FCC0	Script_GetArenaCurrency	named	void __cdecl(void* L)		Lua registration entry "GetArenaCurrency"; table 0x00ad21d8
-0x0060FD40	Script_UnitRace	named	void __cdecl(void* L)		Lua registration entry "UnitRace"; table 0x00ad21d8
-0x0060FEC0	Script_UnitClass	named	void __cdecl(void* L)		Lua registration entry "UnitClass"; table 0x00ad21d8
+0x0060FD40	Script_UnitRace	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitRace"; table 0x00ad21d8
+0x0060FEC0	Script_UnitClass	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitClass"; table 0x00ad21d8
 0x00610040	Script_UnitClassBase	named	void __cdecl(void* L)		Lua registration entry "UnitClassBase"; table 0x00ad21d8
 0x006101A0	Script_UnitResistance	named	void __cdecl(void* L)		Lua registration entry "UnitResistance"; table 0x00ad21d8
 0x00610300	Script_UnitStat	named	void __cdecl(void* L)		Lua registration entry "UnitStat"; table 0x00ad21d8
@@ -2522,9 +2532,9 @@ address	name	status	signature	reimpl	notes
 0x00610DE0	Script_UnitDefense	named	void __cdecl(void* L)		Lua registration entry "UnitDefense"; table 0x00ad21d8
 0x00610EC0	Script_UnitArmor	named	void __cdecl(void* L)		Lua registration entry "UnitArmor"; table 0x00ad21d8
 0x00610FB0	Script_UnitCharacterPoints	named	void __cdecl(void* L)		Lua registration entry "UnitCharacterPoints"; table 0x00ad21d8
-0x00611130	Script_UnitIsTapped	named	void __cdecl(void* L)		Lua registration entry "UnitIsTapped"; table 0x00ad21d8
-0x006111B0	Script_UnitIsTappedByPlayer	named	void __cdecl(void* L)		Lua registration entry "UnitIsTappedByPlayer"; table 0x00ad21d8
-0x00611230	Script_UnitIsTappedByAllThreatList	named	void __cdecl(void* L)		Lua registration entry "UnitIsTappedByAllThreatList"; table 0x00ad21d8
+0x00611130	Script_UnitIsTapped	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTapped"; table 0x00ad21d8
+0x006111B0	Script_UnitIsTappedByPlayer	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByPlayer"; table 0x00ad21d8
+0x00611230	Script_UnitIsTappedByAllThreatList	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByAllThreatList"; table 0x00ad21d8
 0x006112B0	Script_UnitIsTrivial	named	void __cdecl(void* L)		Lua registration entry "UnitIsTrivial"; table 0x00ad21d8
 0x00611330	Script_UnitHasRelicSlot	named	void __cdecl(void* L)		Lua registration entry "UnitHasRelicSlot"; table 0x00ad21d8
 0x006113E0	Script_SetPortraitTexture	named	void __cdecl(void* L)		Lua registration entry "SetPortraitTexture"; table 0x00ad21d8
@@ -2585,6 +2595,8 @@ address	name	status	signature	reimpl	notes
 0x00613ED0	Script_RespondInstanceLock	named	void __cdecl(void* L)		Lua registration entry "RespondInstanceLock"; table 0x00ad21d8
 0x00613F90	Script_GetPlayerInfoByGUID	named	void __cdecl(void* L)		Lua registration entry "GetPlayerInfoByGUID"; table 0x00ad21d8
 0x00614140	Script_IsXPUserDisabled	named	void __cdecl(void* L)		Lua registration entry "IsXPUserDisabled"; table 0x00ad21d8
+0x00614190	CGUnit_C_AddEventWatchers	reimpl	void __cdecl(CGUnit_C* unit)	ow::ui::UnitEventWatch	CMirrorHandler on every named field id < 0x8E (8 bytes at 0,2,6,0xC; 28 at 0x7D,0x84; else 4) -> 0x0060C240; players also inventory 0x21C/0x98 (UNIT_INVENTORY_CHANGED) and 0x28/500 (0x1CC) (T-0327)
+0x00614300	CGUnit_C_RemoveEventWatchers	understood	void __cdecl(CGUnit_C* unit)		removes 0x00614190's watchers (T-0327)
 0x00614CA0	Script_UnitBuff	named	void __cdecl(void* L)		Lua registration entry "UnitBuff"; table 0x00ad21d8
 0x00614CF0	Script_UnitDebuff	named	void __cdecl(void* L)		Lua registration entry "UnitDebuff"; table 0x00ad21d8
 0x00614D40	Script_UnitAura	named	void __cdecl(void* L)		Lua registration entry "UnitAura"; table 0x00ad21d8
@@ -2796,6 +2808,8 @@ address	name	status	signature	reimpl	notes
 0x00714AD0	NetClient_ProcessMessageLoginPathB	guess	int __fastcall(NetClient* self)		one of only three callers of NetClient::ProcessMessage; see FUN_007169A0. One of the two is the pre-login dispatch path for SMSG_AUTH_CHALLENGE (0x1EC, handler 0x00464F50). docs/re/network.md
 0x007152B0	Spline_UnpackOffset	reimpl	void(Vec3* out /*esi*/, const Vec3* middle /*edi*/)	ow::net::parseMonsterMove	reads u32; x = sext(bits 0..10), y = sext(bits 11..21), z = sext(bits 22..31), each * 0.25 (0x009E8CE4); out = middle - offset. docs/protocol/movement.md
 0x00715440	FactionTemplate_Reaction	reimpl	int __cdecl(const FactionTemplateRec* a, const FactionTemplateRec* b)	ow::app::factionReaction	a.enemyGroup & b.group or b.faction in a.enemies -> 1; a.friendGroup & b.group, a.friends, b.friendGroup & a.group, b.friends -> 4; else a.flags & 0x1000 ? 1 : 3. docs/re/targeting.md
+0x007158C0	CGUnit_C_AddUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		unit+0xA90 |= role; the first role installs the watchers (0x00614190). Roles: 1 self, 2 pet, 0x10/0x20 party/pet, 0x100/0x200 raid/pet, 0x1000 target, 0x2000 focus, 0x4000 arena (T-0327)
+0x00715900	CGUnit_C_RemoveUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		clears role bits; the last one removes the watchers (T-0327)
 0x00716510	AuraSlot_Read	reimpl	void __thiscall(void* aura, void* unit, int now, CDataStore*)	ow::net::parseAuraUpdate	u32 spell; !=0: u8 flags, u8 level, u8 stack, pguid caster unless flags&8, flags&0x20: u32 duration, u32 remaining
 0x00716710	CGUnit_C_IsLocallyControlled	guess	bool __fastcall(CGUnit_C* this)		selects the player-only collision values (walkable cos 50 vs cos 80, step height)
 0x007169A0	NetClient_ProcessMessageLoginPathA	guess	int __fastcall(NetClient* self)		one of only three callers of NetClient::ProcessMessage; the other two are HandleData and FUN_00714AD0. Since HandleData gates dispatch on state(+0x534)==5, one of this pair must be the pre-login path that delivers SMSG_AUTH_CHALLENGE. Decompilation is unreliable here (fastcall/in_EAX) - read the disassembly. docs/re/network.md
@@ -2811,6 +2825,7 @@ address	name	status	signature	reimpl	notes
 0x0071E1F0	CGUnit_C_StandStateAnimation	reimpl	bool __thiscall(CGUnit_C* self, uint32 priorityMask, int* animationOut)	ow::world::standAnimation	the stand-state case of the animation chooser 0x00724500, active only while +0xA38 has 0x40 (set by 0x0073F060): switch on GetStandState (vtable +0x138) with the previous state at +0x9F8 -> AnimationData ids 96..104/114..116; table in docs/re/stand-state.md
 0x0071F060	Unit_WriteMovementForSpell	guess	void __cdecl(CGUnit_C* mover, uint opcode, CDataStore* msg, bool write)		u8 1 then the mover's movement block under opcode (0xB7 from Spell_C_SendCastSpell's trajectory form), else u8 0 (T-0260)
 0x0071F770	CGUnit_C_ReactionByTemplate	reimpl	int __cdecl(uint32 factionTemplate, CGUnit_C* other)	ow::app::Factions::reaction + reactionFromPlayer	unknown template -> 3; when the active player is involved, checks forced reaction by the other unit's Faction.dbc id (0x005D06A0), then reputation (0x00718B30/0x005D0600); otherwise uses 0x00715440. docs/re/targeting.md
+0x00720960	CGUnit_C_RecomputeUiRoles	understood	void __fastcall(CGUnit_C* this)	ow::ui::UnitEventWatch::poll	recomputes unit+0xA90 from self/pet/party/raid/target/arena (not focus) (T-0327)
 0x00721F90	Unit_IsClickToMoving	guess	bool __fastcall(CGUnit_C* unit)		the active player with the click-to-move action 0x00CA11F4 not 0xD (none) (T-0237)
 0x00722C50	CGUnit_C_SetPower	reimpl	void __thiscall(CGUnit_C* this, int type, int value)	ow::client::Session::onPowerUpdate	clamps value to the max-power field (descriptor+0x6C+type*4 = UNIT_FIELD_MAXPOWER1+type; type -2 = health, +0x68), stores into this+0xFB4+type*4 only on change, fires an event (0x0060BF10, type+0x13) when it reaches max. docs/protocol/logs.md
 0x007236C0	NetClient_HandlePowerUpdate	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onPowerUpdate	'.\\Unit_C.cpp': SMSG_POWER_UPDATE (0x480): pguid unit, u8 type, u32 value; unknown unit ignored, else CGUnit_C_SetPower. docs/protocol/logs.md
@@ -3150,6 +3165,7 @@ address	name	status	signature	reimpl	notes
 0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel
 0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8
 0x00819EA0	FrameScript_RunScript	reimpl	void __cdecl(int ref, CScriptObject* object, int nargs, int taint, void* event)	ow::ui::FrameScript::run	saves/sets globals this, event, arg1..argN (names built in the static buffer 0x00AF57F4, "arg" + digits, VsnprintfBuf past 9), pcall with the securecall error handler, restores them in reverse. docs/re/ui.md "Running a handler"
+0x0081B530	FrameScript_SignalEvent	named	void __cdecl(int eventId, const char* format, ...)		fires event id (name from 0x00C24EB0) with printf-style args via 0x0081AC90; 0x9D PLAYER_TARGET_CHANGED, 0x9E PLAYER_FOCUS_CHANGED (T-0327)
 0x0081B720	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00af5848
 0x0081B7B0	Script_CreateFont	named	void __cdecl(void* L)		Lua registration entry "CreateFont"; table 0x00af5848
 0x0081B820	Script_GetCurrentKeyBoardFocus	named	void __cdecl(void* L)		Lua registration entry "GetCurrentKeyBoardFocus"; table 0x00af5848
@@ -3329,6 +3345,8 @@ address	name	status	signature	reimpl	notes
 0x00961420	Script_GetFogFar	named	void __cdecl(void* L)		Lua registration entry "GetFogFar"; table 0x00b2cb10
 0x00961470	Script_ClearFog	reimpl	void __cdecl(void* L)	ow::ui (clearFog)	Lua registration entry "ClearFog"; table 0x00b2cb10 clears fog flag 1 (+0x330). ow::ui clearFog (T-0242).
 0x009614B0	Script_SetGlow	named	void __cdecl(void* L)		Lua registration entry "SetGlow"; table 0x00b2cb10
+0x00961720	CSimpleStatusBar_SetBarTexture	reimpl	void __thiscall(CSimpleStatusBar* this, CSimpleTexture* tex, int layer)	ow::ui setStatusBarTexture	pins the texture's four corners to the bar, marks it dirty (+0x29C |= 1), keeps it at +0x2AC (T-0327)
+0x00961E30	CSimpleStatusBar_LoadXML	reimpl	void __thiscall(CSimpleStatusBar* this, XMLNode* node, void* status)	ow::ui::FrameXmlLoader::loadBarTexture/loadStatusBarValues	drawLayer (ARTWORK), BarTexture, BarColor (vfunc +0xE8), minValue/maxValue within +-1e12 and < 1e12 apart, defaultValue (vfunc +0xE4), orientation (T-0327)
 0x00967290	CSimpleEditBox_LoadXML	understood	void __thiscall(CSimpleEditBox* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadInput	After CSimpleFrame_LoadXML: font=, letters, countInvisibleLetters, blinkSpeed, autoFocus, multiLine, numeric, password, ignoreArrows, historyLines (flags at +0x280: 1 autoFocus, 4 numeric, 8 password, 0x10 ignoreArrows, 0x20 countInvisibleLetters; letters +0x2a8); children FontString (bytes=), HighlightColor, TextInsets
 0x0096B920	CSimpleScrollFrame_LoadXML	reimpl	void __thiscall(CSimpleScrollFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	CSimpleFrame_LoadXML, then creates the first child of <ScrollChild> (before any <Frames> child) or warns "Frame %s: Scroll frame created without scroll child". docs/re/ui.md
 0x0096C820	CSimpleHTML_ctor	understood	CSimpleHTML* __thiscall(CSimpleHTML* this, CSimpleFrame* parent)	ow::ui::Frame::Html	four style fonts at +0x2D0 (P, H1, H2, H3), hyperlinkFormat +0x2E0 = "|H%s|h%s|h" (T-0244)
