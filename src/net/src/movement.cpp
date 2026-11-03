@@ -30,7 +30,7 @@ Vec3 unpackOffset(std::uint32_t packed, const Vec3& middle) {
         const auto raw = static_cast<std::int32_t>(packed << (32 - shift - bits)) >> (32 - bits);
         return static_cast<float>(raw) * 0.25f;
     };
-    return Vec3{middle.x - field(0, 11), middle.y - field(11, 11), middle.z - field(22, 10)};
+    return Vec3{.x = middle.x - field(0, 11), .y = middle.y - field(11, 11), .z = middle.z - field(22, 10)};
 }
 
 constexpr std::uint32_t kMaxSplinePoints = 1000; // bound for a hostile count; real paths are short
@@ -79,8 +79,9 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
             for (std::uint32_t i = 0; i < count; ++i) m.path.push_back(readVec3(r));
         } else {
             const Vec3 destination = readVec3(r);
-            const Vec3 middle{(m.start.x + destination.x) * 0.5f, (m.start.y + destination.y) * 0.5f,
-                              (m.start.z + destination.z) * 0.5f};
+            const Vec3 middle{.x = (m.start.x + destination.x) * 0.5f,
+                              .y = (m.start.y + destination.y) * 0.5f,
+                              .z = (m.start.z + destination.z) * 0.5f};
             for (std::uint32_t i = 1; i < count; ++i) m.path.push_back(unpackOffset(r.getOr<std::uint32_t>(0), middle));
             m.path.push_back(destination);
         }
@@ -113,7 +114,7 @@ PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs) {
         const float segment = length(a, b);
         if (along <= segment || i + 1 == path.size()) {
             const float t = segment > 0 ? std::clamp(along / segment, 0.0f, 1.0f) : 1.0f;
-            out.position = Vec3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+            out.position = Vec3{.x = a.x + (b.x - a.x) * t, .y = a.y + (b.y - a.y) * t, .z = a.z + (b.z - a.z) * t};
             if (segment > 0) out.facing = std::atan2(b.y - a.y, b.x - a.x);
             return out;
         }

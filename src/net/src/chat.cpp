@@ -230,12 +230,12 @@ namespace {
 
 // ChatChannels.dbc, 3.3.5a: (id, name). Only the six constant channels are in the client's DBC.
 constexpr std::array kChannels = std::to_array<ChannelInfo>({
-    {1, "General"},
-    {2, "Trade"},
-    {22, "LocalDefense"},
-    {23, "WorldDefense"},
-    {25, "GuildRecruitment"},
-    {26, "LookingForGroup"},
+    {.id = 1, .name = "General"},
+    {.id = 2, .name = "Trade"},
+    {.id = 22, .name = "LocalDefense"},
+    {.id = 23, .name = "WorldDefense"},
+    {.id = 25, .name = "GuildRecruitment"},
+    {.id = 26, .name = "LookingForGroup"},
 });
 
 // The channel a name means, matched the way the client's own lookup does: the whole name against the
@@ -306,7 +306,7 @@ std::expected<ChannelList, std::string> parseChannelList(std::span<const std::ui
         const auto guid = r.get<std::uint64_t>();
         const auto memberFlags = r.get<std::uint8_t>();
         if (!guid || !memberFlags) return std::unexpected("truncated channel member");
-        out.members.push_back({*guid, *memberFlags});
+        out.members.push_back({.guid = *guid, .flags = *memberFlags});
     }
     return out;
 }

@@ -26,9 +26,11 @@ std::array<std::uint8_t, 4> fourCC(std::string_view s) {
     return out;
 }
 
-AuthError ioError(std::string what, const std::string& detail) { return {std::move(what) + ": " + detail, {}}; }
+AuthError ioError(std::string what, const std::string& detail) {
+    return {.message = std::move(what) + ": " + detail, .result = {}};
+}
 
-AuthError rejected(AuthResult r) { return {std::format("login rejected: {}", toString(r)), r}; }
+AuthError rejected(AuthResult r) { return {.message = std::format("login rejected: {}", toString(r)), .result = r}; }
 
 } // namespace
 
@@ -79,7 +81,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     auto head = stream->recvExact(3); // cmd, unknown, result
     if (!head) return std::unexpected(ioError("receive challenge", head.error()));
     if (static_cast<Command>((*head)[0]) != Command::LogonChallenge)
-        return std::unexpected(AuthError{"unexpected reply to challenge", {}});
+        return std::unexpected(AuthError{.message = "unexpected reply to challenge", .result = {}});
     if (const auto result = static_cast<AuthResult>((*head)[2]); result != AuthResult::Success)
         return std::unexpected(rejected(result));
 
@@ -97,14 +99,15 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     r.skip(16);
     const auto securityFlags = r.getOr<std::uint8_t>(0);
     if (!r.ok() || gLen != 1 || nLen != 32)
-        return std::unexpected(AuthError{"malformed challenge (unexpected g/N sizes)", {}});
+        return std::unexpected(AuthError{.message = "malformed challenge (unexpected g/N sizes)", .result = {}});
     if (securityFlags != 0)
         return std::unexpected(
-            AuthError{std::format("unsupported security flags {:#x} (PIN/matrix/token)", securityFlags), {}});
+            AuthError{.message = std::format("unsupported security flags {:#x} (PIN/matrix/token)", securityFlags),
+                      .result = {}});
 
     // --- AUTH_LOGON_PROOF -----------------------------------------------------
     auto proof = srp6ClientProof(user, password, challenge);
-    if (!proof) return std::unexpected(AuthError{proof.error(), {}});
+    if (!proof) return std::unexpected(AuthError{.message = proof.error(), .result = {}});
 
     core::ByteWriter p;
     p.put(Command::LogonProof).bytes(proof->A).bytes(proof->M1);
@@ -117,7 +120,7 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     auto proofHead = stream->recvExact(2); // cmd, result
     if (!proofHead) return std::unexpected(ioError("receive proof", proofHead.error()));
     if (static_cast<Command>((*proofHead)[0]) != Command::LogonProof)
-        return std::unexpected(AuthError{"unexpected reply to proof", {}});
+        return std::unexpected(AuthError{.message = "unexpected reply to proof", .result = {}});
     if (const auto result = static_cast<AuthResult>((*proofHead)[1]); result != AuthResult::Success) {
         (void)stream->recvExact(2); // trailing login flags; ignore errors
         return std::unexpected(rejected(result));
@@ -126,7 +129,8 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     auto proofBody = stream->recvExact(20 + 4 + 4 + 2);
     if (!proofBody) return std::unexpected(ioError("receive proof", proofBody.error()));
     if (!std::ranges::equal(std::span(*proofBody).first(20), proof->expectedM2))
-        return std::unexpected(AuthError{"server proof (M2) mismatch: server does not know the password", {}});
+        return std::unexpected(
+            AuthError{.message = "server proof (M2) mismatch: server does not know the password", .result = {}});
 
     log::debug("auth: logged in as {}", user);
     return AuthClient(std::move(*stream), user, proof->K);
@@ -140,7 +144,7 @@ std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
     auto head = m_stream.recvExact(3); // cmd, u16 size
     if (!head) return std::unexpected(ioError("receive realm list", head.error()));
     if (static_cast<Command>((*head)[0]) != Command::RealmList)
-        return std::unexpected(AuthError{"unexpected reply to realm list", {}});
+        return std::unexpected(AuthError{.message = "unexpected reply to realm list", .result = {}});
     const auto size = static_cast<std::size_t>((*head)[1] | ((*head)[2] << 8));
     auto body = m_stream.recvExact(size);
     if (!body) return std::unexpected(ioError("receive realm list", body.error()));
@@ -170,7 +174,7 @@ std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
         }
         realms.push_back(std::move(realm));
     }
-    if (!r.ok()) return std::unexpected(AuthError{"malformed realm list", {}});
+    if (!r.ok()) return std::unexpected(AuthError{.message = "malformed realm list", .result = {}});
     return realms;
 }
 

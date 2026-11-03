@@ -68,7 +68,7 @@ std::vector<AddonInfo> defaultAddons() {
                              "Blizzard_TokenUI",
                              "Blizzard_TradeSkillUI",
                              "Blizzard_TrainerUI"}) {
-        out.push_back({name});
+        out.push_back({.name = name});
     }
     return out;
 }
