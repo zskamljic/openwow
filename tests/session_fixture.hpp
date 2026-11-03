@@ -45,7 +45,7 @@ public:
     void push(std::uint32_t opcode, std::vector<std::uint8_t> payload) {
         {
             std::scoped_lock lock(m_mutex);
-            m_incoming.push_back({opcode, std::move(payload)});
+            m_incoming.push_back({.opcode = opcode, .payload = std::move(payload)});
         }
         m_ready.notify_one();
     }
@@ -60,7 +60,7 @@ public:
 
     std::expected<void, std::string> send(std::uint32_t opcode, std::span<const std::uint8_t> payload) override {
         std::scoped_lock lock(m_mutex);
-        m_sent.push_back({opcode, {payload.begin(), payload.end()}});
+        m_sent.push_back({.opcode = opcode, .payload = {payload.begin(), payload.end()}});
         return {};
     }
     std::expected<net::WorldPacket, std::string> receive() override {

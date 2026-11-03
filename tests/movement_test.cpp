@@ -19,7 +19,7 @@ namespace {
 MovementInfo simpleMove(float x, float y, float z, std::uint32_t time) {
     MovementInfo m;
     m.time = time;
-    m.position = Vec3{x, y, z};
+    m.position = Vec3{.x = x, .y = y, .z = z};
     m.orientation = 1.5f;
     return m;
 }
@@ -344,7 +344,7 @@ TEST_CASE("move: the builders round trip through the parsers") {
     m.flags2 = 0;
     m.pitch = 0.5f;
     m.splineElevation = 1.5f;
-    m.jump = MovementInfo::Jump{1.0f, 0.0f, 1.0f, 2.0f};
+    m.jump = MovementInfo::Jump{.zSpeed = 1.0f, .cosAngle = 0.0f, .sinAngle = 1.0f, .xySpeed = 2.0f};
 
     const auto payload = buildMovePacket(0xABCDEF, m);
     auto parsed = parseMove(payload);
@@ -385,7 +385,7 @@ TEST_CASE("move: a builder with a transport survives the round trip") {
     m.flags = movement_flag::OnTransport;
     TransportInfo t;
     t.guid = 0x99;
-    t.offset = Vec3{0.5f, 0.25f, 0.125f};
+    t.offset = Vec3{.x = 0.5f, .y = 0.25f, .z = 0.125f};
     t.orientation = 1.0f;
     t.time = 555;
     t.seat = 2;
@@ -411,7 +411,7 @@ TEST_CASE("move: buildSpeedChangeAck is packed guid, counter, movement info, new
     // five) reads a packed guid, a uint32 counter, the full MovementInfo, then the new speed.
     MovementInfo m;
     m.time = 26;
-    m.position = Vec3{1.0f, 2.0f, 3.0f};
+    m.position = Vec3{.x = 1.0f, .y = 2.0f, .z = 3.0f};
     m.orientation = 1.5f;
     const auto ack = buildSpeedChangeAck(0x1234, 5, m, 7.0f);
     core::ByteWriter expected;
@@ -518,9 +518,9 @@ TEST_CASE("move: the spline flag decides which facing it carries") {
         std::uint64_t target;
         Vec3 point;
     } cases[] = {
-        {0x00008000, 0.0f, 0, Vec3{4.0f, 5.0f, 6.0f}},
-        {0x00010000, 0.0f, 0xF130'0001'2B00'0351, Vec3{}},
-        {0x00020000, 1.25f, 0, Vec3{}},
+        {.flags = 0x00008000, .angle = 0.0f, .target = 0, .point = Vec3{.x = 4.0f, .y = 5.0f, .z = 6.0f}},
+        {.flags = 0x00010000, .angle = 0.0f, .target = 0xF130'0001'2B00'0351, .point = Vec3{}},
+        {.flags = 0x00020000, .angle = 1.25f, .target = 0, .point = Vec3{}},
     };
     for (const auto& c : cases) {
         core::ByteWriter w;

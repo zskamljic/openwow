@@ -81,8 +81,8 @@ struct TestWorld {
     // A quad a-b-c-d, wound so that its normal points along `outward`.
     void quad(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, glm::dvec3 d, const glm::dvec3& outward) {
         if (glm::dot(glm::cross(b - a, c - a), outward) < 0.0) std::swap(b, d);
-        triangles.push_back({a, b, c});
-        triangles.push_back({a, c, d});
+        triangles.push_back({.a = a, .b = b, .c = c});
+        triangles.push_back({.a = a, .b = c, .c = d});
     }
     void floor(double z, double x0 = -50.0, double x1 = 50.0) {
         quad({x0, -50, z}, {x1, -50, z}, {x1, 50, z}, {x0, 50, z}, {0, 0, 1});

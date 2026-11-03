@@ -529,7 +529,7 @@ TEST_CASE("adt: TileCoord::at keeps WoW's tx-from-y transposition") {
     // is inside this tile, and the corner itself belongs to the next tile along each axis.
     for (int ty = 1; ty < kTilesPerRow; ty += 7) {
         for (int tx = 1; tx < kTilesPerRow; tx += 7) {
-            const TileCoord c{tx, ty};
+            const TileCoord c{.tx = tx, .ty = ty};
             const auto [ox, oy] = c.origin();
             CHECK(TileCoord::at(ox - 1.0f, oy - 1.0f) == c);
             // The tile's own low corner is one tile-size down and left.
@@ -540,7 +540,7 @@ TEST_CASE("adt: TileCoord::at keeps WoW's tx-from-y transposition") {
     // boundary: those land on a float rounding knife-edge (1600/3 is not exact in binary), so the
     // same expression gives different tiles in float and double. Nothing in the client queries a
     // position that precisely on an edge.
-    const TileCoord c{1, 1};
+    const TileCoord c{.tx = 1, .ty = 1};
     const auto [ox, oy] = c.origin();
     CHECK(TileCoord::at(ox - kTileSize / 2.0f, oy - kTileSize / 2.0f) == c); // centre
     CHECK(TileCoord::at(ox - 1.0f, oy - kTileSize / 2.0f) == c);             // just below the high corner
@@ -554,7 +554,7 @@ TEST_CASE("adt: TileCoord::at keeps WoW's tx-from-y transposition") {
 TEST_CASE("adt: TileCoord key round trips and ordering is row-major") {
     for (int ty = 0; ty < kTilesPerRow; ++ty) {
         for (int tx = 0; tx < kTilesPerRow; ++tx) {
-            const TileCoord c{tx, ty};
+            const TileCoord c{.tx = tx, .ty = ty};
             CHECK(TileCoord::fromKey(c.key()) == c);
             CHECK(c.key() == ty * kTilesPerRow + tx);
         }
@@ -573,8 +573,8 @@ TEST_CASE("adt: TileCoord key round trips and ordering is row-major") {
 
 TEST_CASE("adt: TileCoord works as a map key") {
     std::map<TileCoord, int> m;
-    m[{32, 48}] = 1;
-    m[{48, 32}] = 2;
+    m[{.tx = 32, .ty = 48}] = 1;
+    m[{.tx = 48, .ty = 32}] = 2;
     CHECK(m.size() == 2);
     CHECK(m[TileCoord{32, 48}] == 1);
     CHECK(m.contains(TileCoord{48, 32}));
@@ -582,7 +582,7 @@ TEST_CASE("adt: TileCoord works as a map key") {
 }
 
 TEST_CASE("adt: TileCoord::distanceTo and chunkAt agree with the tile's span") {
-    const TileCoord c{32, 48}; // Northshire
+    const TileCoord c{.tx = 32, .ty = 48}; // Northshire
     const auto [ox, oy] = c.origin();
     // Inside: distance 0, and the chunk counts from the high corner.
     CHECK(c.distanceTo(ox - 10.0, oy - 10.0) == 0.0);

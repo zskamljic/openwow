@@ -114,10 +114,10 @@ TEST_CASE("particles: distant emitters thin out to a quarter") {
 
 TEST_CASE("particles: life curves interpolate linearly over the particle's life") {
     auto e = fountain();
-    e.color = {{0.0f, 0.5f, 1.0f}, {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}};
-    e.alpha = {{0.0f, 1.0f}, {1.0f, 0.0f}};
-    e.scale = {{0.0f, 1.0f}, {{1.0f, 1.0f}, {3.0f, 3.0f}}};
-    e.headCell = {{0.0f, 1.0f}, {0, 16}};
+    e.color = {.times = {0.0f, 0.5f, 1.0f}, .values = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}};
+    e.alpha = {.times = {0.0f, 1.0f}, .values = {1.0f, 0.0f}};
+    e.scale = {.times = {0.0f, 1.0f}, .values = {{1.0f, 1.0f}, {3.0f, 3.0f}}};
+    e.headCell = {.times = {0.0f, 1.0f}, .values = {0, 16}};
     Particle p;
     p.life = 2.0f;
     p.age = 0.5f; // a quarter of its life
@@ -132,7 +132,7 @@ TEST_CASE("particles: life curves interpolate linearly over the particle's life"
 
 TEST_CASE("particles: file flag 0x20 scales the size with the model") {
     auto e = fountain();
-    e.scale = {{0.0f}, {{2.0f, 2.0f}}};
+    e.scale = {.times = {0.0f}, .values = {{2.0f, 2.0f}}};
     Particle p;
     CHECK(particleLook(e, p, 1.5f).size.x == doctest::Approx(2.0f));
     e.flags |= 0x20;

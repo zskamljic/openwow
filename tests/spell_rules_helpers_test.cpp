@@ -111,7 +111,7 @@ TEST_CASE("LookResolver::resolve: Character and Creature go through the library"
     // The test character Owbot: human female (race 1, gender 1).
     ow::app::Look look;
     look.kind = ow::app::Look::Kind::Character;
-    look.character = {1, 1, 9, 12, 9, 4, 3};
+    look.character = {.race = 1, .gender = 1, .skin = 9, .face = 12, .hairStyle = 9, .hairColor = 4, .facialHair = 3};
     const auto character = ow::app::LookResolver::resolve(look, *lib);
     REQUIRE(character.has_value());
     CHECK(character->model == "Character\\Human\\Female\\HumanFemale.m2");

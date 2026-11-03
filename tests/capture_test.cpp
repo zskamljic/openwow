@@ -13,8 +13,9 @@ TEST_CASE("capture: serialize/parse round trip") {
     ow::net::Capture c;
     c.build = 12340;
     c.startUnixTime = 1'791'600'000;
-    c.packets.push_back({ow::net::Direction::ServerToClient, 5, 0x1EC, {1, 2, 3, 4}});
-    c.packets.push_back({ow::net::Direction::ClientToServer, 9, 0x1ED, {}});
+    c.packets.push_back(
+        {.direction = ow::net::Direction::ServerToClient, .timeMs = 5, .opcode = 0x1EC, .payload = {1, 2, 3, 4}});
+    c.packets.push_back({.direction = ow::net::Direction::ClientToServer, .timeMs = 9, .opcode = 0x1ED, .payload = {}});
 
     auto parsed = ow::net::parseCapture(ow::net::serializeCapture(c));
     REQUIRE(parsed.has_value());
@@ -30,8 +31,10 @@ TEST_CASE("capture: serialize/parse round trip") {
 
 TEST_CASE("capture: a truncated tail keeps the complete records") {
     ow::net::Capture c;
-    c.packets.push_back({ow::net::Direction::ClientToServer, 1, 0x37, {7, 7}});
-    c.packets.push_back({ow::net::Direction::ClientToServer, 2, 0x37, {8, 8, 8}});
+    c.packets.push_back(
+        {.direction = ow::net::Direction::ClientToServer, .timeMs = 1, .opcode = 0x37, .payload = {7, 7}});
+    c.packets.push_back(
+        {.direction = ow::net::Direction::ClientToServer, .timeMs = 2, .opcode = 0x37, .payload = {8, 8, 8}});
     auto bytes = ow::net::serializeCapture(c);
     bytes.resize(bytes.size() - 2);
     auto parsed = ow::net::parseCapture(bytes);

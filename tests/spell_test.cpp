@@ -392,16 +392,17 @@ TEST_CASE("spell state: interruptions and refusals") {
     SpellState s;
     s.setSelf(kMage);
     s.spellStart(castOf(kWolf, 300, 2000), 0);
-    s.spellFailure({kWolf, 0, 999, 40}, 10); // another spell: not this cast
+    s.spellFailure({.caster = kWolf, .castCount = 0, .spellId = 999, .reason = 40}, 10); // another spell: not this cast
     CHECK(s.castOf(kWolf));
-    s.spellFailure({kWolf, 0, 300, 40}, 20);
-    s.spellFailure({kWolf, 0, 300, 40}, 20); // _FAILED_OTHER, the same interruption again
+    s.spellFailure({.caster = kWolf, .castCount = 0, .spellId = 300, .reason = 40}, 20);
+    s.spellFailure({.caster = kWolf, .castCount = 0, .spellId = 300, .reason = 40},
+                   20); // _FAILED_OTHER, the same interruption again
     CHECK_FALSE(s.castOf(kWolf));
     auto events = s.takeEvents();
     REQUIRE(events.size() == 2);
     CHECK(events[1].kind == SpellEvent::Kind::Interrupted);
 
-    s.castFailed({1, 133, 0x61, {}, {}}, 30);
+    s.castFailed({.castCount = 1, .spellId = 133, .result = 0x61, .arg1 = {}, .arg2 = {}}, 30);
     events = s.takeEvents();
     REQUIRE(events.size() == 1);
     CHECK(events[0].kind == SpellEvent::Kind::Failed);
@@ -411,20 +412,21 @@ TEST_CASE("spell state: interruptions and refusals") {
 TEST_CASE("spell state: cooldowns, deferred and cleared") {
     SpellState s;
     s.setSelf(kMage);
-    s.spellCooldown({kMage, 0, {{122, 25000}}}, 100);
+    s.spellCooldown({.guid = kMage, .flags = 0, .spells = {{.spellId = 122, .cooldown = 25000}}}, 100);
     REQUIRE(s.cooldownOf(122));
     CHECK(s.cooldownOf(122)->start == 100);
     CHECK(s.cooldownOf(122)->duration == 25000);
-    s.spellCooldown({kWolf, 0, {{1, 1}}}, 100); // not ours
+    s.spellCooldown({.guid = kWolf, .flags = 0, .spells = {{.spellId = 1, .cooldown = 1}}}, 100); // not ours
     CHECK_FALSE(s.cooldownOf(1));
 
-    s.spellCooldown({kMage, 1, {{543, 30000}}}, 200); // starts at its event
+    s.spellCooldown({.guid = kMage, .flags = 1, .spells = {{.spellId = 543, .cooldown = 30000}}},
+                    200); // starts at its event
     CHECK_FALSE(s.cooldownOf(543));
-    s.cooldownEvent({543, kMage}, 900);
+    s.cooldownEvent({.spellId = 543, .guid = kMage}, 900);
     REQUIRE(s.cooldownOf(543));
     CHECK(s.cooldownOf(543)->start == 900);
     CHECK(s.cooldownOf(543)->duration == 30000);
-    s.clearCooldown({543, kMage});
+    s.clearCooldown({.spellId = 543, .guid = kMage});
     CHECK_FALSE(s.cooldownOf(543));
 }
 
@@ -446,7 +448,7 @@ TEST_CASE("spell state: auras by slot, _ALL replaces them") {
     CHECK(auras->at(3).left(3000) == 6000);
     CHECK(auras->at(3).left(99000) == 0);
 
-    u.slots = {AuraSlot{3, 0}};
+    u.slots = {AuraSlot{.slot = 3, .spellId = 0}};
     s.auraUpdate(u, 2000);
     CHECK_FALSE(s.aurasOf(kWolf));
 

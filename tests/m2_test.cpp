@@ -123,13 +123,13 @@ TEST_CASE("m2: track sampling and bone matrices") {
     root.pivot = {1.0f, 0.0f, 0.0f};
     root.rotation.interpolation = 1;
     const float h = std::sqrt(0.5f);
-    root.rotation.sequences = {{{0, 1000}, {M2Quat{0, 0, 0, 1}, M2Quat{0, 0, h, h}}}};
+    root.rotation.sequences = {{.times = {0, 1000}, .values = {M2Quat{0, 0, 0, 1}, M2Quat{0, 0, h, h}}}};
     // Bone 1: child, translates +2 z on a global loop (step), pivot at the origin.
     M2Bone child;
     child.parent = 0;
     child.translation.interpolation = 0;
     child.translation.globalSequence = 0;
-    child.translation.sequences = {{{0, 500}, {M2Vec3{0, 0, 0}, M2Vec3{0, 0, 2}}}};
+    child.translation.sequences = {{.times = {0, 500}, .values = {M2Vec3{0, 0, 0}, M2Vec3{0, 0, 2}}}};
     m.bones = {root, child};
 
     CHECK(hasAnimatedBones(m, 0));
@@ -165,7 +165,7 @@ TEST_CASE("m2: track sampling and bone matrices") {
     // Texture transform: translation scrolls uv.
     M2TextureTransform tt;
     tt.translation.interpolation = 1;
-    tt.translation.sequences = {{{0, 2000}, {M2Vec3{0, 0, 0}, M2Vec3{1, 0, 0}}}};
+    tt.translation.sequences = {{.times = {0, 2000}, .values = {M2Vec3{0, 0, 0}, M2Vec3{1, 0, 0}}}};
     const glm::mat4 uv = textureMatrix(tt, {.sequence = 0, .time = 1000, .global = 0}, m.globalLoops);
     CHECK((uv * glm::vec4(0.25f, 0.5f, 0, 1)).x == doctest::Approx(0.75f));
 }
@@ -177,13 +177,14 @@ TEST_CASE("m2: blending two poses") {
     m.sequences[0].duration = m.sequences[1].duration = 1000;
     M2Bone b;
     b.translation.interpolation = 1;
-    b.translation.sequences = {{{0}, {M2Vec3{0, 0, 0}}}, {{0}, {M2Vec3{0, 0, 4}}}};
+    b.translation.sequences = {{.times = {0}, .values = {M2Vec3{0, 0, 0}}},
+                               {.times = {0}, .values = {M2Vec3{0, 0, 4}}}};
     m.bones = {b};
     std::array<glm::mat4, 1> out{};
-    const AnimBlend half{{.sequence = 1, .time = 0, .global = 0}, 0.5f};
+    const AnimBlend half{.from = {.sequence = 1, .time = 0, .global = 0}, .weight = 0.5f};
     computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, &half);
     CHECK(out[0][3].z == doctest::Approx(2.0f));
-    const AnimBlend none{{.sequence = 1, .time = 0, .global = 0}, 0.0f};
+    const AnimBlend none{.from = {.sequence = 1, .time = 0, .global = 0}, .weight = 0.0f};
     computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, &none);
     CHECK(out[0][3].z == doctest::Approx(0.0f));
 }

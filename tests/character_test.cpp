@@ -43,7 +43,8 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
     REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
 
     // The test character Owbot: human female, skin 9, face 12, hair 9 (colour 4), facial 3.
-    auto look = lib->character({1, 1, 9, 12, 9, 4, 3});
+    auto look = lib->character(
+        {.race = 1, .gender = 1, .skin = 9, .face = 12, .hairStyle = 9, .hairColor = 4, .facialHair = 3});
     REQUIRE(look.has_value());
     CHECK(look->model == "Character\\Human\\Female\\HumanFemale.m2");
     REQUIRE(look->body.size() >= 3);

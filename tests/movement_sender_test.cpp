@@ -32,7 +32,7 @@ struct Harness {
 TEST_CASE("movement sender: start, heartbeat every 500 ms, stop") {
     Harness h;
     MoverState s;
-    s.position = {1, 2, 3};
+    s.position = {.x = 1, .y = 2, .z = 3};
     CHECK(h.step(s, 1000).empty()); // the first state is the baseline
     CHECK(h.step(s, 1100).empty()); // standing still sends nothing
 

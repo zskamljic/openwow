@@ -71,7 +71,7 @@ public:
         return ++next;
     }
     std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model) override {
-        attached.push_back({++next, parent, attachmentId, model});
+        attached.push_back({.id = ++next, .parentUnit = parent, .point = attachmentId, .model = model});
         return next;
     }
     void removeUnit(std::uint32_t id) override { removed.push_back(id); }

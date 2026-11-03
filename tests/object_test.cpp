@@ -31,7 +31,7 @@ ow::net::MovementInfo heartbeat(float orientation = 0.0f, float x = 0.0f, float 
                                 std::uint32_t flags = ow::net::movement_flag::Forward) {
     ow::net::MovementInfo movement;
     movement.flags = flags;
-    movement.position = {x, y, z};
+    movement.position = {.x = x, .y = y, .z = z};
     movement.orientation = orientation;
     return movement;
 }
@@ -44,9 +44,9 @@ ow::net::MonsterMove straightMove(float dx, float dy, float dz, std::uint32_t du
     move.guid = kUnit;
     move.type = type;
     move.duration = duration;
-    move.facingSpot = {dx, dy, dz};
+    move.facingSpot = {.x = dx, .y = dy, .z = dz};
     move.facingTarget = 1;
-    move.path = {{0.0f, 0.0f, 0.0f}, {dx, dy, dz}};
+    move.path = {{.x = 0.0f, .y = 0.0f, .z = 0.0f}, {.x = dx, .y = dy, .z = dz}};
     return move;
 }
 
@@ -183,9 +183,10 @@ TEST_CASE("object: a monster move follows its points in order and stops at the e
     Object unit(kUnit, ow::net::ObjectTypeId::Unit);
     ow::net::MonsterMove move;
     move.guid = kUnit;
-    move.start = {0.0f, 0.0f, 0.0f};
+    move.start = {.x = 0.0f, .y = 0.0f, .z = 0.0f};
     move.duration = 10 * 1000;
-    move.path = {move.start, {30.0f, 0.0f, 0.0f}, {30.0f, 40.0f, 0.0f}}; // an L shape, 70 yards
+    move.path = {
+        move.start, {.x = 30.0f, .y = 0.0f, .z = 0.0f}, {.x = 30.0f, .y = 40.0f, .z = 0.0f}}; // an L shape, 70 yards
 
     unit.applyMonsterMove(move, 1000);
 
@@ -257,7 +258,9 @@ TEST_CASE("object: facing angle, spot and target pin the orientation as the serv
             move.guid = kUnit;
             move.type = type;
             move.duration = 1000;
-            move.path = {{0.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f}, {10.0f, 10.0f, 0.0f}};
+            move.path = {{.x = 0.0f, .y = 0.0f, .z = 0.0f},
+                         {.x = 10.0f, .y = 0.0f, .z = 0.0f},
+                         {.x = 10.0f, .y = 10.0f, .z = 0.0f}};
             unit.applyMonsterMove(move, 0);
             // Neither the spot nor the target guid steers our estimate; the original client turns
             // the model toward it once the move is done - we face the travel direction. Pinned
@@ -274,8 +277,8 @@ TEST_CASE("object: a newer monster move replaces the one under way") {
 
     // The server reroutes the unit mid-path: position snaps to the new start, the old spline dies.
     auto second = straightMove(10.0f, 0.0f, 0.0f, 1000);
-    second.start = {50.0f, 0.0f, 0.0f};
-    second.path = {second.start, {60.0f, 0.0f, 0.0f}};
+    second.start = {.x = 50.0f, .y = 0.0f, .z = 0.0f};
+    second.path = {second.start, {.x = 60.0f, .y = 0.0f, .z = 0.0f}};
     unit.applyMonsterMove(second, 10 * 1000);
 
     CHECK(unit.estimate(10 * 1000).position.x == doctest::Approx(50.0f));        // at the new start
@@ -289,7 +292,7 @@ TEST_CASE("object: a stop monster move cancels the spline") {
 
     ow::net::MonsterMove stop;
     stop.guid = kUnit;
-    stop.start = {5.0f, 5.0f, 0.0f};
+    stop.start = {.x = 5.0f, .y = 5.0f, .z = 0.0f};
     stop.type = ow::net::MonsterMoveType::Stop;
     unit.applyMonsterMove(stop, 1000);
 

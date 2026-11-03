@@ -94,7 +94,7 @@ TEST_CASE("update object: packed gameobject rotation (inverse of the client's pa
     // A real create block from AzerothCore (captures/2026-10-13-073557.owpk): Northshire chair 151967,
     // orientation 2.766; its packed rotation unpacks to a pure yaw of the same angle.
     const float yaw = 2.766f;
-    const Quaternion q{0, 0, std::sin(yaw / 2), std::cos(yaw / 2)};
+    const Quaternion q{.x = 0, .y = 0, .z = std::sin(yaw / 2), .w = std::cos(yaw / 2)};
     const auto packed = packRotation(q);
     const auto back = unpackRotation(packed);
     CHECK(back.x == doctest::Approx(0.0f));
@@ -104,7 +104,7 @@ TEST_CASE("update object: packed gameobject rotation (inverse of the client's pa
     CHECK(std::atan2(2.0f * back.w * back.z, 1.0f - 2.0f * back.z * back.z) == doctest::Approx(yaw).epsilon(1e-4));
 
     // Tilted, and w < 0: the packer flips the sign so w can be implied (the same rotation).
-    const Quaternion tilt{-0.2f, 0.1f, 0.5f, -0.8366600f}; // unit length
+    const Quaternion tilt{.x = -0.2f, .y = 0.1f, .z = 0.5f, .w = -0.8366600f}; // unit length
     const auto t = unpackRotation(packRotation(tilt));
     CHECK(t.x == doctest::Approx(0.2f).epsilon(1e-5));
     CHECK(t.y == doctest::Approx(-0.1f).epsilon(1e-5));

@@ -108,7 +108,10 @@ TEST_CASE("targeting: Tab reach and order (orig 0x00524440, 0x005131D0)") {
     CHECK(angleTo(me, {-5.0f, 0.0f, 0.0f}) == doctest::Approx(std::numbers::pi));
     CHECK(angleTo(me, {0.0f, -5.0f, 0.0f}) == doctest::Approx(1.5 * std::numbers::pi));
 
-    std::vector<TabCandidate> list = {{1, 400.0f, true}, {2, 25.0f, false}, {3, 100.0f, true}, {4, 4.0f, false}};
+    std::vector<TabCandidate> list = {{.guid = 1, .distanceSq = 400.0f, .inFront = true},
+                                      {.guid = 2, .distanceSq = 25.0f, .inFront = false},
+                                      {.guid = 3, .distanceSq = 100.0f, .inFront = true},
+                                      {.guid = 4, .distanceSq = 4.0f, .inFront = false}};
     sortTabCandidates(list);
     CHECK(list[0].guid == 3); // in front first, nearest first
     CHECK(list[1].guid == 1);
@@ -117,7 +120,9 @@ TEST_CASE("targeting: Tab reach and order (orig 0x00524440, 0x005131D0)") {
 }
 
 TEST_CASE("targeting: the Tab cycle (orig 0x00524FC0)") {
-    std::vector<TabCandidate> world = {{10, 100.0f, true}, {20, 200.0f, true}, {30, 300.0f, true}};
+    std::vector<TabCandidate> world = {{.guid = 10, .distanceSq = 100.0f, .inFront = true},
+                                       {.guid = 20, .distanceSq = 200.0f, .inFront = true},
+                                       {.guid = 30, .distanceSq = 300.0f, .inFront = true}};
     int collected = 0;
     const auto collect = [&] {
         ++collected;
@@ -154,13 +159,13 @@ TEST_CASE("targeting: the Tab cycle (orig 0x00524FC0)") {
     now += 1500;
     CHECK(press() == 30);
     now += 100;
-    world = {{40, 50.0f, true}, {30, 300.0f, true}};
+    world = {{.guid = 40, .distanceSq = 50.0f, .inFront = true}, {.guid = 30, .distanceSq = 300.0f, .inFront = true}};
     CHECK(press() == 40);
     CHECK(collected == 2);
 
     // After three seconds without a press the list is rebuilt from scratch.
     now += 3000;
-    world = {{50, 10.0f, true}};
+    world = {{.guid = 50, .distanceSq = 10.0f, .inFront = true}};
     CHECK(press() == 50);
     CHECK(collected == 3);
 

@@ -31,9 +31,9 @@ bool floorCollision(const glm::dvec3& origin, const glm::vec3& lo, const glm::ve
 
 TEST_CASE("app: equipmentOf copies display ids and inventory types in order") {
     ow::net::CharacterInfo c{};
-    c.equipment[0] = {123, 1};
-    c.equipment[1] = {0, 0};
-    c.equipment[10] = {45678, 2};
+    c.equipment[0] = {.displayId = 123, .inventoryType = 1};
+    c.equipment[1] = {.displayId = 0, .inventoryType = 0};
+    c.equipment[10] = {.displayId = 45678, .inventoryType = 2};
     const auto e = ow::app::equipmentOf(c);
     CHECK(e.displayIds[0] == 123);
     CHECK(e.inventoryTypes[0] == 1);

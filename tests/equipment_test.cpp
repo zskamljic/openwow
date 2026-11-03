@@ -126,7 +126,7 @@ TEST_CASE("equipment: helm, shoulder and weapon models") {
     shield.models[0] = "Shield_Round_A_01.mdx";
 
     const auto models = equipmentModels(wearing({{ComponentSlot::Head, &helm}, {ComponentSlot::Shoulder, &shoulders}}),
-                                        {&dagger, &shield, true}, "Hu", 1);
+                                        {.mainHand = &dagger, .offHand = &shield, .offHandIsShield = true}, "Hu", 1);
     REQUIRE(models.size() == 5);
     CHECK(models[0].attachment == AttachmentPoint::Helm);
     CHECK(models[0].model == "Item\\ObjectComponents\\Head\\Helm_Plate_A_01_HuF.mdx");

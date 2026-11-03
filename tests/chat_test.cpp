@@ -30,7 +30,8 @@ constexpr std::uint64_t kCreature = 0xF130000000000002;
 TEST_CASE("net: CMSG_MESSAGECHAT is type, language, the text") {
     // Script_SendChatMessage (0x0050D170): PutUInt32(0x95), type, language, and only for a whisper
     // or a channel a CString in front of the message.
-    const auto payload = buildChatMessage({std::to_underlying(ChatType::Say), language::kCommon, {}, "hi there"});
+    const auto payload = buildChatMessage(
+        {.type = std::to_underlying(ChatType::Say), .languageId = language::kCommon, .target = {}, .text = "hi there"});
     ow::core::ByteReader r(payload);
     CHECK(r.get<std::uint32_t>() == std::to_underlying(ChatType::Say));
     CHECK(r.get<std::uint32_t>() == language::kCommon);
@@ -41,7 +42,10 @@ TEST_CASE("net: CMSG_MESSAGECHAT is type, language, the text") {
 TEST_CASE("net: a whisper carries the target's name in front of the text") {
     // The target is a *name*, not a guid (the client writes the string the caller gave it and the
     // server reads a CString).
-    const auto payload = buildChatMessage({std::to_underlying(ChatType::Whisper), language::kCommon, "Owtwo", "psst"});
+    const auto payload = buildChatMessage({.type = std::to_underlying(ChatType::Whisper),
+                                           .languageId = language::kCommon,
+                                           .target = "Owtwo",
+                                           .text = "psst"});
     ow::core::ByteReader r(payload);
     CHECK(r.get<std::uint32_t>() == std::to_underlying(ChatType::Whisper));
     CHECK(r.get<std::uint32_t>() == language::kCommon);

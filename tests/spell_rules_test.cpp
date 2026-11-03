@@ -105,7 +105,7 @@ TEST_CASE("spell rules: the caster's state, in Spell_C_CheckCast's order") {
     u.mounted = true;
     // The player's own cast: autoDismount and autoStand ("1" by default) let it through, and the server
     // dismounts or stands it up; with them off the client refuses.
-    constexpr AutoActions kOff{false, false, false};
+    constexpr AutoActions kOff{.stand = false, .dismount = false, .unshift = false};
     CHECK_FALSE(checkCast(s, u));
     CHECK(checkCast(s, u, kOff) == cr::NotMounted);
     u.flags = 0x00100000; // on a taxi nothing dismounts it
