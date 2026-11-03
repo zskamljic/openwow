@@ -101,13 +101,16 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
     if (!r.ok() || gLen != 1 || nLen != 32)
         return std::unexpected(AuthError{.message = "malformed challenge (unexpected g/N sizes)", .result = {}});
     if (securityFlags != 0)
-        return std::unexpected(
-            AuthError{.message = std::format("unsupported security flags {:#x} (PIN/matrix/token)", securityFlags),
-                      .result = {}});
+        return std::unexpected(AuthError{
+            .message = std::format("unsupported security flags {:#x} (PIN/matrix/token)", securityFlags),
+            .result = {},
+        });
 
     // --- AUTH_LOGON_PROOF -----------------------------------------------------
     auto proof = srp6ClientProof(user, password, challenge);
-    if (!proof) return std::unexpected(AuthError{.message = proof.error(), .result = {}});
+    if (!proof) {
+        return std::unexpected(AuthError{.message = proof.error(), .result = {}});
+    }
 
     core::ByteWriter p;
     p.put(Command::LogonProof).bytes(proof->A).bytes(proof->M1);
@@ -174,7 +177,9 @@ std::expected<std::vector<Realm>, AuthError> AuthClient::requestRealmList() {
         }
         realms.push_back(std::move(realm));
     }
-    if (!r.ok()) return std::unexpected(AuthError{.message = "malformed realm list", .result = {}});
+    if (!r.ok()) {
+        return std::unexpected(AuthError{.message = "malformed realm list", .result = {}});
+    }
     return realms;
 }
 

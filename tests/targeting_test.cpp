@@ -108,10 +108,12 @@ TEST_CASE("targeting: Tab reach and order (orig 0x00524440, 0x005131D0)") {
     CHECK(angleTo(me, {-5.0f, 0.0f, 0.0f}) == doctest::Approx(std::numbers::pi));
     CHECK(angleTo(me, {0.0f, -5.0f, 0.0f}) == doctest::Approx(1.5 * std::numbers::pi));
 
-    std::vector<TabCandidate> list = {{.guid = 1, .distanceSq = 400.0f, .inFront = true},
-                                      {.guid = 2, .distanceSq = 25.0f, .inFront = false},
-                                      {.guid = 3, .distanceSq = 100.0f, .inFront = true},
-                                      {.guid = 4, .distanceSq = 4.0f, .inFront = false}};
+    std::vector<TabCandidate> list = {
+        {.guid = 1, .distanceSq = 400.0f, .inFront = true},
+        {.guid = 2, .distanceSq = 25.0f, .inFront = false},
+        {.guid = 3, .distanceSq = 100.0f, .inFront = true},
+        {.guid = 4, .distanceSq = 4.0f, .inFront = false},
+    };
     sortTabCandidates(list);
     CHECK(list[0].guid == 3); // in front first, nearest first
     CHECK(list[1].guid == 1);
@@ -120,9 +122,11 @@ TEST_CASE("targeting: Tab reach and order (orig 0x00524440, 0x005131D0)") {
 }
 
 TEST_CASE("targeting: the Tab cycle (orig 0x00524FC0)") {
-    std::vector<TabCandidate> world = {{.guid = 10, .distanceSq = 100.0f, .inFront = true},
-                                       {.guid = 20, .distanceSq = 200.0f, .inFront = true},
-                                       {.guid = 30, .distanceSq = 300.0f, .inFront = true}};
+    std::vector<TabCandidate> world = {
+        {.guid = 10, .distanceSq = 100.0f, .inFront = true},
+        {.guid = 20, .distanceSq = 200.0f, .inFront = true},
+        {.guid = 30, .distanceSq = 300.0f, .inFront = true},
+    };
     int collected = 0;
     const auto collect = [&] {
         ++collected;

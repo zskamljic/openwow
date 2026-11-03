@@ -68,14 +68,17 @@ template <class Once> void prefetchM2(const vfs::FileSystem& fs, const std::stri
 std::expected<std::unique_ptr<FrameUniforms>, std::string> FrameUniforms::create(const gx::Device& device) {
     auto uniforms = std::unique_ptr<FrameUniforms>(new FrameUniforms());
     const auto& dev = device.device();
-    const vk::DescriptorSetLayoutBinding binding{.binding = 0,
-                                                 .descriptorType = vk::DescriptorType::eUniformBuffer,
-                                                 .descriptorCount = 1,
-                                                 .stageFlags = vk::ShaderStageFlagBits::eVertex |
-                                                               vk::ShaderStageFlagBits::eFragment};
+    const vk::DescriptorSetLayoutBinding binding{
+        .binding = 0,
+        .descriptorType = vk::DescriptorType::eUniformBuffer,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+    };
     uniforms->m_layout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
-    const vk::DescriptorPoolSize size{.type = vk::DescriptorType::eUniformBuffer,
-                                      .descriptorCount = gx::Renderer::kFramesInFlight};
+    const vk::DescriptorPoolSize size{
+        .type = vk::DescriptorType::eUniformBuffer,
+        .descriptorCount = gx::Renderer::kFramesInFlight,
+    };
     uniforms->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
                                                       .maxSets = gx::Renderer::kFramesInFlight,
                                                       .poolSizeCount = 1,
@@ -90,7 +93,10 @@ std::expected<std::unique_ptr<FrameUniforms>, std::string> FrameUniforms::create
         f.set = std::move(vk::raii::DescriptorSets(
             dev, {.descriptorPool = *uniforms->m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
         const vk::DescriptorBufferInfo info{
-            .buffer = f.buffer.handle(), .offset = 0, .range = sizeof(SceneUniformData)};
+            .buffer = f.buffer.handle(),
+            .offset = 0,
+            .range = sizeof(SceneUniformData),
+        };
         dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *f.set,
                                                         .dstBinding = 0,
                                                         .descriptorCount = 1,
@@ -418,7 +424,9 @@ std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDi
     const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
     for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty) {
         for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx) {
-            if (!wanted({.tx = tx, .ty = ty}, position, m_streamDistance)) continue;
+            if (!wanted({.tx = tx, .ty = ty}, position, m_streamDistance)) {
+                continue;
+            }
             auto r = Streamer::load(m_fs, config, tx, ty);
             if (!r.adt) {
                 log::warn("world: {}", r.adt.error());
@@ -556,8 +564,9 @@ void World::update(const glm::dvec3& position) {
     for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty)
         for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx)
             if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending.contains(tileKey(tx, ty)) &&
-                wanted({.tx = tx, .ty = ty}, position, m_streamDistance))
+                wanted({.tx = tx, .ty = ty}, position, m_streamDistance)) {
                 missing.emplace_back(tx, ty);
+            }
     // Nearest to the centre first, so the tile under the camera arrives before its neighbours.
     std::ranges::sort(missing, {}, [&](const formats::TileCoord& t) {
         return std::abs(t.tx - centre.tx) + std::abs(t.ty - centre.ty);

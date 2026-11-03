@@ -50,13 +50,17 @@ TerrainRenderer::TerrainRenderer(const gx::Device& device, TextureCache& texture
                                                 .addressModeW = vk::SamplerAddressMode::eClampToEdge,
                                             });
     // set 2: per-tile alpha/shadow array
-    const vk::DescriptorSetLayoutBinding binding{.binding = 0,
-                                                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-                                                 .descriptorCount = 1,
-                                                 .stageFlags = vk::ShaderStageFlagBits::eFragment};
+    const vk::DescriptorSetLayoutBinding binding{
+        .binding = 0,
+        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eFragment,
+    };
     m_tileLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
-    const vk::DescriptorPoolSize poolSize{.type = vk::DescriptorType::eCombinedImageSampler,
-                                          .descriptorCount = kMaxTiles};
+    const vk::DescriptorPoolSize poolSize{
+        .type = vk::DescriptorType::eCombinedImageSampler,
+        .descriptorCount = kMaxTiles,
+    };
     m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
                                             .maxSets = kMaxTiles,
                                             .poolSizeCount = 1,
@@ -81,17 +85,38 @@ void TerrainRenderer::createPipeline(vk::Format colorFormat, vk::Format depthFor
                                               .pushConstantRangeCount = 1,
                                               .pPushConstantRanges = &push});
 
-    const std::array bindings = {vk::VertexInputBindingDescription{
-        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
+    const std::array bindings = {
+        vk::VertexInputBindingDescription{
+            .binding = 0,
+            .stride = sizeof(Vertex),
+            .inputRate = vk::VertexInputRate::eVertex,
+        },
+    };
     const std::array attributes = {
         vk::VertexInputAttributeDescription{
-            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+            .location = 0,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, pos),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
+            .location = 1,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, normal),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 2, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+            .location = 2,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 3, .binding = 0, .format = vk::Format::eR8G8B8A8Unorm, .offset = offsetof(Vertex, color)},
+            .location = 3,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Unorm,
+            .offset = offsetof(Vertex, color),
+        },
     };
     m_pipeline = gx::createMeshPipeline(dev, {.vertexShader = kTerrainVert,
                                               .fragmentShader = kTerrainFrag,
@@ -237,9 +262,11 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     const vk::DescriptorSetLayout layout = *m_tileLayout;
     tile->set = std::move(
         vk::raii::DescriptorSets(dev, {.descriptorPool = *m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
-    const vk::DescriptorImageInfo alphaInfo{.sampler = *m_alphaSampler,
-                                            .imageView = tile->alpha.view(),
-                                            .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
+    const vk::DescriptorImageInfo alphaInfo{
+        .sampler = *m_alphaSampler,
+        .imageView = tile->alpha.view(),
+        .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+    };
     dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *tile->set,
                                                     .dstBinding = 0,
                                                     .descriptorCount = 1,

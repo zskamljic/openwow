@@ -21,9 +21,11 @@ struct Rgb888 {
     const std::uint8_t r5 = static_cast<std::uint8_t>((v >> 11) & 0x1F);
     const std::uint8_t g6 = static_cast<std::uint8_t>((v >> 5) & 0x3F);
     const std::uint8_t b5 = static_cast<std::uint8_t>(v & 0x1F);
-    return Rgb888{.r = static_cast<std::uint8_t>((r5 << 3) | (r5 >> 2)),
-                  .g = static_cast<std::uint8_t>((g6 << 2) | (g6 >> 4)),
-                  .b = static_cast<std::uint8_t>((b5 << 3) | (b5 >> 2))};
+    return Rgb888{
+        .r = static_cast<std::uint8_t>((r5 << 3) | (r5 >> 2)),
+        .g = static_cast<std::uint8_t>((g6 << 2) | (g6 >> 4)),
+        .b = static_cast<std::uint8_t>((b5 << 3) | (b5 >> 2)),
+    };
 }
 
 // The four interpolated colours of the BC1/2/3 ramp, from the two 565 endpoints.
@@ -38,16 +40,22 @@ void buildPalette(const std::uint8_t* colour8, Rgb888 (&pal)[4], bool punchThrou
     pal[0] = c0;
     pal[1] = c1;
     if (punchThrough) {
-        pal[2] = Rgb888{.r = static_cast<std::uint8_t>((2 * c0.r + c1.r) / 3),
-                        .g = static_cast<std::uint8_t>((2 * c0.g + c1.g) / 3),
-                        .b = static_cast<std::uint8_t>((2 * c0.b + c1.b) / 3)};
-        pal[3] = Rgb888{.r = static_cast<std::uint8_t>((c0.r + 2 * c1.r) / 3),
-                        .g = static_cast<std::uint8_t>((c0.g + 2 * c1.g) / 3),
-                        .b = static_cast<std::uint8_t>((c0.b + 2 * c1.b) / 3)};
+        pal[2] = Rgb888{
+            .r = static_cast<std::uint8_t>((2 * c0.r + c1.r) / 3),
+            .g = static_cast<std::uint8_t>((2 * c0.g + c1.g) / 3),
+            .b = static_cast<std::uint8_t>((2 * c0.b + c1.b) / 3),
+        };
+        pal[3] = Rgb888{
+            .r = static_cast<std::uint8_t>((c0.r + 2 * c1.r) / 3),
+            .g = static_cast<std::uint8_t>((c0.g + 2 * c1.g) / 3),
+            .b = static_cast<std::uint8_t>((c0.b + 2 * c1.b) / 3),
+        };
     } else {
-        pal[2] = Rgb888{.r = static_cast<std::uint8_t>((c0.r + c1.r) / 2),
-                        .g = static_cast<std::uint8_t>((c0.g + c1.g) / 2),
-                        .b = static_cast<std::uint8_t>((c0.b + c1.b) / 2)};
+        pal[2] = Rgb888{
+            .r = static_cast<std::uint8_t>((c0.r + c1.r) / 2),
+            .g = static_cast<std::uint8_t>((c0.g + c1.g) / 2),
+            .b = static_cast<std::uint8_t>((c0.b + c1.b) / 2),
+        };
         pal[3] = Rgb888{.r = 0, .g = 0, .b = 0};
     }
 }

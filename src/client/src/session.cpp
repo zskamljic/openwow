@@ -454,9 +454,10 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
         if (m.position.x == 0 && m.position.y == 0 && m.position.z == 0)
             log::warn("session: the server put us at the map origin (re-login during a logout countdown? "
                       "docs/re/server-quirks.md)");
-        if (!m_teleport || !m_teleport->newMap)
+        if (!m_teleport || !m_teleport->newMap) {
             m_teleport =
                 Teleport{.mapId = m_mapId, .position = m.position, .orientation = m.orientation, .newMap = false};
+        }
     }
 }
 
@@ -842,10 +843,12 @@ void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {
 void Session::onTeleport(const net::WorldPacket& p, std::uint32_t t) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!forced || !forced->movement) return parseError(p, "teleport", forced ? "no movement" : forced.error());
-    m_teleport = Teleport{.mapId = m_mapId,
-                          .position = forced->movement->position,
-                          .orientation = forced->movement->orientation,
-                          .newMap = false};
+    m_teleport = Teleport{
+        .mapId = m_mapId,
+        .position = forced->movement->position,
+        .orientation = forced->movement->orientation,
+        .newMap = false,
+    };
     send(opcode::MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, t));
 }
 
@@ -1074,12 +1077,14 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t t) 
     // (an ongoing fight where the start went past while the object was out of range).
     m_attacks.insert_or_assign(swing->attacker, swing->target);
     if (swing->miss() && swing->damage == 0) return; // a refused swing is not an event to draw
-    m_combatEvents.push_back({.attacker = swing->attacker,
-                              .target = swing->target,
-                              .damage = swing->damage,
-                              .victimState = swing->victimState,
-                              .crit = swing->crit(),
-                              .at = t});
+    m_combatEvents.push_back({
+        .attacker = swing->attacker,
+        .target = swing->target,
+        .damage = swing->damage,
+        .victimState = swing->victimState,
+        .crit = swing->crit(),
+        .at = t,
+    });
 }
 
 void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
@@ -1246,7 +1251,13 @@ void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t t) {
     auto d = net::parseSpellDamage(p.payload);
     if (!d) return parseError(p, "spell damage", d.error());
     CombatEvent e{
-        .attacker = d->caster, .target = d->target, .damage = d->damage, .victimState = 0, .crit = d->crit(), .at = t};
+        .attacker = d->caster,
+        .target = d->target,
+        .damage = d->damage,
+        .victimState = 0,
+        .crit = d->crit(),
+        .at = t,
+    };
     e.spellId = d->spellId;
     e.school = d->schoolMask;
     m_combatEvents.push_back(e);
@@ -1257,12 +1268,14 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t t) {
     if (!log) return parseError(p, "periodic aura log", log.error());
     for (const auto& tick : log->ticks) {
         if (!tick.damage() && !tick.heal()) continue; // power gains are not combat text yet
-        CombatEvent e{.attacker = log->caster,
-                      .target = log->target,
-                      .damage = tick.amount,
-                      .victimState = 0,
-                      .crit = tick.crit,
-                      .at = t};
+        CombatEvent e{
+            .attacker = log->caster,
+            .target = log->target,
+            .damage = tick.amount,
+            .victimState = 0,
+            .crit = tick.crit,
+            .at = t,
+        };
         e.spellId = log->spellId;
         e.school = tick.schoolMask;
         e.periodic = true;
@@ -1281,19 +1294,23 @@ void Session::say(const std::string& text, net::ChatType type, std::uint32_t lan
 
 void Session::whisper(const std::string& name, const std::string& text, std::uint32_t languageId) {
     if (name.empty() || text.empty()) return; // the client refuses both
-    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({.type = static_cast<std::uint8_t>(net::ChatType::Whisper),
-                                                          .languageId = languageId,
-                                                          .target = name,
-                                                          .text = text}));
+    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
+                                       .type = static_cast<std::uint8_t>(net::ChatType::Whisper),
+                                       .languageId = languageId,
+                                       .target = name,
+                                       .text = text,
+                                   }));
     log::debug("session: we whisper to {}: {}", name, text);
 }
 
 void Session::channel(const std::string& channelName, const std::string& text) {
     if (channelName.empty() || text.empty()) return;
-    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({.type = static_cast<std::uint8_t>(net::ChatType::Channel),
-                                                          .languageId = net::language::kCommon,
-                                                          .target = channelName,
-                                                          .text = text}));
+    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
+                                       .type = static_cast<std::uint8_t>(net::ChatType::Channel),
+                                       .languageId = net::language::kCommon,
+                                       .target = channelName,
+                                       .text = text,
+                                   }));
     log::debug("session: we say to [{}]: {}", channelName, text);
 }
 
@@ -1329,12 +1346,14 @@ void Session::onGmChatMessage(const net::WorldPacket& p, std::uint32_t now) { re
 void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage) {
     auto message = net::parseChatMessage(p.payload, gmMessage);
     if (!message) return parseError(p, "chat", message.error());
-    m_chatLines.push_back({.sender = message->sender,
-                           .type = message->type,
-                           .senderName = message->senderName,
-                           .text = message->text,
-                           .at = now,
-                           .notification = false});
+    m_chatLines.push_back({
+        .sender = message->sender,
+        .type = message->type,
+        .senderName = message->senderName,
+        .text = message->text,
+        .at = now,
+        .notification = false,
+    });
     // Channel join and leave notices: the text is the channel name, and it is how the client learns
     // which channels it is in.
     if (message->type == net::ChatType::ChannelJoin || message->type == net::ChatType::ChannelLeave) {
@@ -1370,22 +1389,26 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     switch (notice->kind) {
     case net::ChannelNotice::Kind::YouJoined:
         if (!there) m_channels.push_back(notice->name);
-        m_chatLines.push_back({.sender = 0,
-                               .type = net::ChatType::Notification,
-                               .senderName = {},
-                               .text = "Joined channel: [" + notice->name + "]",
-                               .at = now,
-                               .notification = true});
+        m_chatLines.push_back({
+            .sender = 0,
+            .type = net::ChatType::Notification,
+            .senderName = {},
+            .text = "Joined channel: [" + notice->name + "]",
+            .at = now,
+            .notification = true,
+        });
         log::debug("session: we joined [{}]", notice->name);
         break;
     case net::ChannelNotice::Kind::YouLeft:
         if (there) m_channels.erase(it);
-        m_chatLines.push_back({.sender = 0,
-                               .type = net::ChatType::Notification,
-                               .senderName = {},
-                               .text = "Left channel: [" + notice->name + "]",
-                               .at = now,
-                               .notification = true});
+        m_chatLines.push_back({
+            .sender = 0,
+            .type = net::ChatType::Notification,
+            .senderName = {},
+            .text = "Left channel: [" + notice->name + "]",
+            .at = now,
+            .notification = true,
+        });
         log::debug("session: we left [{}]", notice->name);
         break;
     case net::ChannelNotice::Kind::Joined:
@@ -1405,12 +1428,14 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
         break;
     }
     case net::ChannelNotice::Kind::WrongPassword:
-        m_chatLines.push_back({.sender = 0,
-                               .type = net::ChatType::Notification,
-                               .senderName = {},
-                               .text = "Wrong password for " + notice->name + ".",
-                               .at = now,
-                               .notification = true});
+        m_chatLines.push_back({
+            .sender = 0,
+            .type = net::ChatType::Notification,
+            .senderName = {},
+            .text = "Wrong password for " + notice->name + ".",
+            .at = now,
+            .notification = true,
+        });
         break;
     case net::ChannelNotice::Kind::NotMember:
     case net::ChannelNotice::Kind::NotModerator:
@@ -1430,24 +1455,28 @@ void Session::askForChannels() {
 void Session::onChatNotice(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseChatNotice(p.opcode, p.payload);
     if (!text) return parseError(p, "chat notice", text.error());
-    m_chatLines.push_back({.sender = 0,
-                           .type = net::ChatType::Notification,
-                           .senderName = {},
-                           .text = *text,
-                           .at = now,
-                           .notification = true});
+    m_chatLines.push_back({
+        .sender = 0,
+        .type = net::ChatType::Notification,
+        .senderName = {},
+        .text = *text,
+        .at = now,
+        .notification = true,
+    });
     log::info("session: {}", *text);
 }
 
 void Session::onNotification(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseNotification(p.payload);
     if (!text) return parseError(p, "notification", text.error());
-    m_chatLines.push_back({.sender = 0,
-                           .type = net::ChatType::Notification,
-                           .senderName = {},
-                           .text = *text,
-                           .at = now,
-                           .notification = true});
+    m_chatLines.push_back({
+        .sender = 0,
+        .type = net::ChatType::Notification,
+        .senderName = {},
+        .text = *text,
+        .at = now,
+        .notification = true,
+    });
     log::info("session: {}", *text);
 }
 

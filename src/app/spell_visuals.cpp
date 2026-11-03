@@ -154,8 +154,9 @@ void SpellVisuals::warm(const SpellVisualData& v, ModelHost& world) {
 void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost& world, const UnitOf& unitOf,
                             std::uint32_t now, bool held) {
     if (unitOf(guid) == 0) return;
-    if (k.animation)
+    if (k.animation) {
         m_animations[guid] = {.id = *k.animation, .loop = held, .until = held ? 0 : now + kOneShotAnimationMs};
+    }
     if (!ready(k, world)) {
         m_waiting.push_back({.kit = &k, .guid = guid, .since = now, .held = held});
         return;

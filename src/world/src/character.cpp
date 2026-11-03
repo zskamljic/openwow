@@ -175,7 +175,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     look.body.push_back({.texture = skin->textures[0], .region = std::nullopt, .fallback = {}});
     look.skinExtra = skin->textures[1];
     const auto layer = [&](const std::string& tex, BodyRegion region) {
-        if (!tex.empty()) look.body.push_back({.texture = tex, .region = region, .fallback = {}});
+        if (!tex.empty()) {
+            look.body.push_back({.texture = tex, .region = region, .fallback = {}});
+        }
     };
     if (const auto underwear = find(kUnderwear, 0, a.skin)) {
         layer(underwear->textures[0], BodyRegion::LegUpper);
@@ -244,9 +246,11 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         held[i] = std::move(item);
     }
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access) each held[i] is tested in the same expression.
-    const HeldItems hands{.mainHand = held[0] ? &*held[0] : nullptr,
-                          .offHand = held[1] ? &*held[1] : nullptr,
-                          .offHandIsShield = equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield};
+    const HeldItems hands{
+        .mainHand = held[0] ? &*held[0] : nullptr,
+        .offHand = held[1] ? &*held[1] : nullptr,
+        .offHandIsShield = equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield,
+    };
     if (const auto race = m_races.find(a.race))
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
     applyEquipmentGeosets(geosets, dressed);
@@ -276,13 +280,15 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
         const auto extra = m_displayExtra.find(extraId);
         if (!extra) return std::unexpected(std::format("display {}: unknown extra {}", displayId, extraId));
         const auto byte = [&](std::size_t off) { return static_cast<std::uint8_t>(extra->getUInt32(off)); };
-        const CharacterAppearance a{.race = byte(CreatureDisplayInfoExtra::kDisplayRaceId),
-                                    .gender = byte(CreatureDisplayInfoExtra::kDisplaySexId),
-                                    .skin = byte(CreatureDisplayInfoExtra::kSkinId),
-                                    .face = byte(CreatureDisplayInfoExtra::kFaceId),
-                                    .hairStyle = byte(CreatureDisplayInfoExtra::kHairStyleId),
-                                    .hairColor = byte(CreatureDisplayInfoExtra::kHairColorId),
-                                    .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId)};
+        const CharacterAppearance a{
+            .race = byte(CreatureDisplayInfoExtra::kDisplayRaceId),
+            .gender = byte(CreatureDisplayInfoExtra::kDisplaySexId),
+            .skin = byte(CreatureDisplayInfoExtra::kSkinId),
+            .face = byte(CreatureDisplayInfoExtra::kFaceId),
+            .hairStyle = byte(CreatureDisplayInfoExtra::kHairStyleId),
+            .hairColor = byte(CreatureDisplayInfoExtra::kHairColorId),
+            .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId),
+        };
         auto base = character(a);
         if (!base) return std::unexpected(base.error());
         look = std::move(*base);

@@ -68,15 +68,19 @@ std::expected<Image, std::string> Image::create(const Device& device, const Imag
     img.m_allocation = {allocation, {.allocator = device.allocator(), .image = raw}};
     img.m_desc = desc;
     img.m_view = vk::raii::ImageView(
-        device.device(),
-        vk::ImageViewCreateInfo{.image = raw,
-                                .viewType = desc.layers > 1 ? vk::ImageViewType::e2DArray : vk::ImageViewType::e2D,
-                                .format = desc.format,
-                                .subresourceRange = {.aspectMask = desc.aspect,
-                                                     .baseMipLevel = 0,
-                                                     .levelCount = desc.mipLevels,
-                                                     .baseArrayLayer = 0,
-                                                     .layerCount = desc.layers}});
+        device.device(), vk::ImageViewCreateInfo{
+                             .image = raw,
+                             .viewType = desc.layers > 1 ? vk::ImageViewType::e2DArray : vk::ImageViewType::e2D,
+                             .format = desc.format,
+                             .subresourceRange =
+                                 {
+                                     .aspectMask = desc.aspect,
+                                     .baseMipLevel = 0,
+                                     .levelCount = desc.mipLevels,
+                                     .baseArrayLayer = 0,
+                                     .layerCount = desc.layers,
+                                 },
+                         });
     return img;
 }
 
@@ -125,11 +129,13 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
         return;
     }
     const auto& d = dst.desc();
-    const vk::ImageSubresourceRange all{.aspectMask = d.aspect,
-                                        .baseMipLevel = 0,
-                                        .levelCount = d.mipLevels,
-                                        .baseArrayLayer = 0,
-                                        .layerCount = d.layers};
+    const vk::ImageSubresourceRange all{
+        .aspectMask = d.aspect,
+        .baseMipLevel = 0,
+        .levelCount = d.mipLevels,
+        .baseArrayLayer = 0,
+        .layerCount = d.layers,
+    };
 
     vk::ImageMemoryBarrier2 toDst{.srcStageMask = vk::PipelineStageFlagBits2::eNone,
                                   .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
@@ -142,12 +148,16 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
 
     std::vector<vk::BufferImageCopy> copies;
     for (const auto& r : regions) {
-        copies.push_back({.bufferOffset = r.offset,
-                          .imageSubresource =
-                              {.aspectMask = d.aspect, .mipLevel = r.mip, .baseArrayLayer = r.layer, .layerCount = 1},
-                          .imageExtent = {.width = std::max(1u, d.width >> r.mip),
-                                          .height = std::max(1u, d.height >> r.mip),
-                                          .depth = 1}});
+        copies.push_back({
+            .bufferOffset = r.offset,
+            .imageSubresource = {.aspectMask = d.aspect, .mipLevel = r.mip, .baseArrayLayer = r.layer, .layerCount = 1},
+            .imageExtent =
+                {
+                    .width = std::max(1u, d.width >> r.mip),
+                    .height = std::max(1u, d.height >> r.mip),
+                    .depth = 1,
+                },
+        });
     }
     m_cmd.copyBufferToImage(staging->handle(), dst.handle(), vk::ImageLayout::eTransferDstOptimal, copies);
 
@@ -189,11 +199,14 @@ void transitionImage(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::Im
         .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
         .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
         .image = image,
-        .subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eColor,
-                             .baseMipLevel = 0,
-                             .levelCount = 1,
-                             .baseArrayLayer = 0,
-                             .layerCount = 1},
+        .subresourceRange =
+            {
+                .aspectMask = vk::ImageAspectFlagBits::eColor,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            },
     };
     cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }

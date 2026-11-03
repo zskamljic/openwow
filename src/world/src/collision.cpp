@@ -15,9 +15,11 @@ std::optional<CollisionTriangle> CollisionTriangle::make(const glm::vec3& a, con
 }
 
 UnitShape UnitShape::fromModel(float collisionWidth, float collisionHeight, float scale) {
-    return {.radius = collisionWidth * scale * 0.5f,
-            .height = collisionHeight * scale,
-            .stepHeight = std::max(1.0f, scale)};
+    return {
+        .radius = collisionWidth * scale * 0.5f,
+        .height = collisionHeight * scale,
+        .stepHeight = std::max(1.0f, scale),
+    };
 }
 
 ConvexShape ConvexShape::unit(const UnitShape& s) {
@@ -142,9 +144,11 @@ std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, c
         bestTime = impact->time;
         // Stop short so that the gap along the contact normal is the skin, even at grazing angles.
         const float approach = std::max(-glm::dot(impact->axis, direction), 0.05f);
-        best = SweepHit{.distance = std::max(0.0f, impact->time * length - kCollisionSkin / approach),
-                        .normal = impact->axis,
-                        .triangle = i};
+        best = SweepHit{
+            .distance = std::max(0.0f, impact->time * length - kCollisionSkin / approach),
+            .normal = impact->axis,
+            .triangle = i,
+        };
     }
     return best;
 }

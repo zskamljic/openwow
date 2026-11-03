@@ -168,9 +168,11 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
     std::ranges::stable_sort(entries, {}, &Entry::layer);
     std::vector<BodyLayer> layers;
     for (auto& e : entries)
-        layers.push_back({.texture = std::move(e.unisex),
-                          .region = static_cast<BodyRegion>(e.region),
-                          .fallback = std::move(e.gendered)});
+        layers.push_back({
+            .texture = std::move(e.unisex),
+            .region = static_cast<BodyRegion>(e.region),
+            .fallback = std::move(e.gendered),
+        });
     return layers;
 }
 
@@ -189,10 +191,12 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     const auto add = [&](AttachmentPoint attachment, std::string_view dir, const std::string& model,
                          const std::string& texture) {
         if (model.empty()) return;
-        out.push_back({.attachment = attachment,
-                       .model = std::format("Item\\ObjectComponents\\{}\\{}", dir, model),
-                       .texture = texture.empty() ? std::string()
-                                                  : std::format("Item\\ObjectComponents\\{}\\{}.blp", dir, texture)});
+        out.push_back({
+            .attachment = attachment,
+            .model = std::format(R"(Item\ObjectComponents\{}\{})", dir, model),
+            .texture =
+                texture.empty() ? std::string() : std::format(R"(Item\ObjectComponents\{}\{}.blp)", dir, texture),
+        });
     };
     if (const ItemDisplay* head = d[ComponentSlot::Head]; (head != nullptr) && !head->models[0].empty()) {
         // "<name without extension>_<race prefix><M|F>.mdx" (FUN_004E7800)

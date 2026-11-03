@@ -68,11 +68,14 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
                                                   .image = image,
                                                   .viewType = vk::ImageViewType::e2D,
                                                   .format = m_format,
-                                                  .subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eColor,
-                                                                       .baseMipLevel = 0,
-                                                                       .levelCount = 1,
-                                                                       .baseArrayLayer = 0,
-                                                                       .layerCount = 1},
+                                                  .subresourceRange =
+                                                      {
+                                                          .aspectMask = vk::ImageAspectFlagBits::eColor,
+                                                          .baseMipLevel = 0,
+                                                          .levelCount = 1,
+                                                          .baseArrayLayer = 0,
+                                                          .layerCount = 1,
+                                                      },
                                               });
     }
 }

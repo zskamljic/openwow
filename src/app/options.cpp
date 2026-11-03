@@ -152,13 +152,15 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     if (a == "--character") { // race,gender,skin,face,hairStyle,hairColor,facialHair
         if (const auto v = args.asUIntList(7)) {
             const auto b = [&](std::size_t i) { return static_cast<std::uint8_t>((*v)[i]); };
-            o.character = world::CharacterAppearance{.race = b(0),
-                                                     .gender = b(1),
-                                                     .skin = b(2),
-                                                     .face = b(3),
-                                                     .hairStyle = b(4),
-                                                     .hairColor = b(5),
-                                                     .facialHair = b(6)};
+            o.character = world::CharacterAppearance{
+                .race = b(0),
+                .gender = b(1),
+                .skin = b(2),
+                .face = b(3),
+                .hairStyle = b(4),
+                .hairColor = b(5),
+                .facialHair = b(6),
+            };
         }
     } else if (a == "--equip") { // equipment slot (0 head .. 18 tabard), ItemDisplayInfo id
         if (const auto v = args.asUIntList(2)) {

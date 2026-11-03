@@ -60,10 +60,12 @@ constexpr Alias kAliases[] = {
     {.global = "strupper", .library = "string", .function = "upper"},
 };
 // The other direction: string-library entries for the client's global string helpers.
-constexpr Alias kStringMethods[] = {{.global = "trim", .library = "_G", .function = "strtrim"},
-                                    {.global = "split", .library = "_G", .function = "strsplit"},
-                                    {.global = "join", .library = "_G", .function = "strjoin"},
-                                    {.global = "replace", .library = "_G", .function = "strreplace"}};
+constexpr Alias kStringMethods[] = {
+    {.global = "trim", .library = "_G", .function = "strtrim"},
+    {.global = "split", .library = "_G", .function = "strsplit"},
+    {.global = "join", .library = "_G", .function = "strjoin"},
+    {.global = "replace", .library = "_G", .function = "strreplace"},
+};
 
 constexpr double kDegPerRad = 180.0 / std::numbers::pi;
 
@@ -91,7 +93,8 @@ constexpr luaL_Reg kDegreeFunctions[] = {
     {.name = "sin", .func = degreesIn<sinD>},    {.name = "cos", .func = degreesIn<cosD>},
     {.name = "tan", .func = degreesIn<tanD>},    {.name = "asin", .func = degreesOut<asinD>},
     {.name = "acos", .func = degreesOut<acosD>}, {.name = "atan", .func = degreesOut<atanD>},
-    {.name = "atan2", .func = atan2Degrees}};
+    {.name = "atan2", .func = atan2Degrees},
+};
 
 // target[alias.global] = _G[alias.library][alias.function]; `target` is an absolute stack index or
 // LUA_GLOBALSINDEX (a pseudo-index, which pushes do not shift).

@@ -42,10 +42,12 @@ TEST_CASE("net: CMSG_MESSAGECHAT is type, language, the text") {
 TEST_CASE("net: a whisper carries the target's name in front of the text") {
     // The target is a *name*, not a guid (the client writes the string the caller gave it and the
     // server reads a CString).
-    const auto payload = buildChatMessage({.type = std::to_underlying(ChatType::Whisper),
-                                           .languageId = language::kCommon,
-                                           .target = "Owtwo",
-                                           .text = "psst"});
+    const auto payload = buildChatMessage({
+        .type = std::to_underlying(ChatType::Whisper),
+        .languageId = language::kCommon,
+        .target = "Owtwo",
+        .text = "psst",
+    });
     ow::core::ByteReader r(payload);
     CHECK(r.get<std::uint32_t>() == std::to_underlying(ChatType::Whisper));
     CHECK(r.get<std::uint32_t>() == language::kCommon);

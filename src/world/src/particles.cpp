@@ -286,15 +286,32 @@ std::expected<void, std::string> ParticleSystem::init(vk::Format colorFormat, vk
                                                             .pSetLayouts = setLayouts.data(),
                                                             .pushConstantRangeCount = 1,
                                                             .pPushConstantRanges = &push});
-    const std::array bindings = {vk::VertexInputBindingDescription{
-        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
+    const std::array bindings = {
+        vk::VertexInputBindingDescription{
+            .binding = 0,
+            .stride = sizeof(Vertex),
+            .inputRate = vk::VertexInputRate::eVertex,
+        },
+    };
     const std::array attributes = {
         vk::VertexInputAttributeDescription{
-            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, position)},
+            .location = 0,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, position),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+            .location = 1,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 2, .binding = 0, .format = vk::Format::eR8G8B8A8Unorm, .offset = offsetof(Vertex, color)},
+            .location = 2,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Unorm,
+            .offset = offsetof(Vertex, color),
+        },
     };
     gx::MeshPipelineDesc desc{.vertexShader = kParticleVert,
                               .fragmentShader = kParticleFrag,

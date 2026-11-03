@@ -564,7 +564,9 @@ int main(int argc, char** argv) {
             if (hud && session) pressScripted(script.due(f.t - hudSince), o, *hud, *session);
             step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud.get());
             faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
-            if (step) step = renderWorld(gpu, scene, o.camera, f.t, hud.get(), session.get(), presenter);
+            if (step) {
+                step = renderWorld(gpu, scene, o.camera, f.t, hud.get(), session.get(), presenter);
+            }
         }
         if (!step) {
             ow::log::error("{}", step.error());

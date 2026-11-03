@@ -111,9 +111,12 @@ bool xmlTrue(const std::string* value) {
 
 std::expected<XmlNode, XmlError> parseXml(std::string_view text) {
     ExpatParser expat;
-    if (expat.parser == nullptr) return std::unexpected(XmlError{.line = 0, .message = "out of memory"});
-    if (text.size() > static_cast<std::size_t>(INT_MAX))
+    if (expat.parser == nullptr) {
+        return std::unexpected(XmlError{.line = 0, .message = "out of memory"});
+    }
+    if (text.size() > static_cast<std::size_t>(INT_MAX)) {
         return std::unexpected(XmlError{.line = 0, .message = "file too large"});
+    }
     Builder builder;
     builder.parser = expat.parser;
     XML_SetUserData(expat.parser, &builder);
@@ -123,7 +126,9 @@ std::expected<XmlNode, XmlError> parseXml(std::string_view text) {
         return std::unexpected(
             XmlError{.line = currentLine(expat.parser), .message = XML_ErrorString(XML_GetErrorCode(expat.parser))});
     }
-    if (!builder.haveRoot) return std::unexpected(XmlError{.line = 0, .message = "no root element"});
+    if (!builder.haveRoot) {
+        return std::unexpected(XmlError{.line = 0, .message = "no root element"});
+    }
     return std::move(builder.root);
 }
 

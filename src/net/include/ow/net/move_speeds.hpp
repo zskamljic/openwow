@@ -49,14 +49,16 @@ private:
 
 // The client's defaults: walk 2.5, run 7.0, runBack 4.5, swim 4.722222, swimBack 2.5, flight 7.0,
 // flightBack 4.5, turnRate and pitchRate both pi. The one copy of these in the tree.
-inline constexpr MoveSpeeds kDefaultMoveSpeeds{.walk = 2.5f,
-                                               .run = 7.0f,
-                                               .runBack = 4.5f,
-                                               .swim = 4.722222f,
-                                               .swimBack = 2.5f,
-                                               .flight = 7.0f,
-                                               .flightBack = 4.5f,
-                                               .turnRate = 3.141594f,
-                                               .pitchRate = 3.141594f};
+inline constexpr MoveSpeeds kDefaultMoveSpeeds{
+    .walk = 2.5f,
+    .run = 7.0f,
+    .runBack = 4.5f,
+    .swim = 4.722222f,
+    .swimBack = 2.5f,
+    .flight = 7.0f,
+    .flightBack = 4.5f,
+    .turnRate = 3.141594f,
+    .pitchRate = 3.141594f,
+};
 
 } // namespace ow::net

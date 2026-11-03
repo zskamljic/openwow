@@ -488,21 +488,31 @@ TEST_CASE("blp: decodes shipped textures from the real client archives" * doctes
         BlpPixelFormat format;
     };
     const Expectation expectations[] = {
-        {.path = "Interface\\GLUES\\CREDITS\\Illidan7.blp",
-         .encoding = BlpEncoding::Dxt,
-         .format = BlpPixelFormat::Dxt3},
-        {.path = "Interface\\GLUES\\Credits\\VrykDoor4.blp",
-         .encoding = BlpEncoding::Dxt,
-         .format = BlpPixelFormat::Dxt5},
-        {.path = "Interface\\BUTTONS\\BuffConsolidation.blp",
-         .encoding = BlpEncoding::Dxt,
-         .format = BlpPixelFormat::Dxt5},
-        {.path = "Interface\\Icons\\INV_Misc_Book_09.blp",
-         .encoding = BlpEncoding::Dxt,
-         .format = BlpPixelFormat::Dxt1},
-        {.path = "Tileset\\Terrain Cube Maps\\TCM_CrystalSong.blp",
-         .encoding = BlpEncoding::Dxt,
-         .format = BlpPixelFormat::Dxt1},
+        {
+            .path = R"(Interface\GLUES\CREDITS\Illidan7.blp)",
+            .encoding = BlpEncoding::Dxt,
+            .format = BlpPixelFormat::Dxt3,
+        },
+        {
+            .path = R"(Interface\GLUES\Credits\VrykDoor4.blp)",
+            .encoding = BlpEncoding::Dxt,
+            .format = BlpPixelFormat::Dxt5,
+        },
+        {
+            .path = "Interface\\BUTTONS\\BuffConsolidation.blp",
+            .encoding = BlpEncoding::Dxt,
+            .format = BlpPixelFormat::Dxt5,
+        },
+        {
+            .path = "Interface\\Icons\\INV_Misc_Book_09.blp",
+            .encoding = BlpEncoding::Dxt,
+            .format = BlpPixelFormat::Dxt1,
+        },
+        {
+            .path = "Tileset\\Terrain Cube Maps\\TCM_CrystalSong.blp",
+            .encoding = BlpEncoding::Dxt,
+            .format = BlpPixelFormat::Dxt1,
+        },
     };
 
     std::size_t seen = 0;

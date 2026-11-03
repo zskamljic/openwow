@@ -382,8 +382,9 @@ void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const
 void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<Chunk> chunks(256);
     for (const auto& c : adt.chunks)
-        if (c.indexX < 16 && c.indexY < 16)
+        if (c.indexX < 16 && c.indexY < 16) {
             chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes};
+        }
     m_tiles[formats::TileCoord{.tx = tx, .ty = ty}.key()] = std::move(chunks);
 }
 

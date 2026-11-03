@@ -192,11 +192,15 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             .oldLayout = vk::ImageLayout::eUndefined,
             .newLayout = vk::ImageLayout::eDepthAttachmentOptimal,
             .image = m_depth->handle(),
-            .subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eDepth,
-                                 .baseMipLevel = 0,
-                                 .levelCount = 1,
-                                 .baseArrayLayer = 0,
-                                 .layerCount = 1}};
+            .subresourceRange =
+                {
+                    .aspectMask = vk::ImageAspectFlagBits::eDepth,
+                    .baseMipLevel = 0,
+                    .levelCount = 1,
+                    .baseArrayLayer = 0,
+                    .layerCount = 1,
+                },
+        };
         cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &depthBarrier});
     }
 
@@ -228,19 +232,23 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color,
                         .pDepthAttachment = &depthAttachment});
-    cmd.setViewport(0, vk::Viewport{.x = 0,
-                                    .y = 0,
-                                    .width = static_cast<float>(extent.width),
-                                    .height = static_cast<float>(extent.height),
-                                    .minDepth = 0,
-                                    .maxDepth = 1});
+    cmd.setViewport(0, vk::Viewport{
+                           .x = 0,
+                           .y = 0,
+                           .width = static_cast<float>(extent.width),
+                           .height = static_cast<float>(extent.height),
+                           .minDepth = 0,
+                           .maxDepth = 1,
+                       });
     cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
     if (record) {
-        record(FrameContext{.cmd = cmd,
-                            .extent = extent,
-                            .frameSlot = static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight),
-                            .time = time,
-                            .glow = &glow});
+        record(FrameContext{
+            .cmd = cmd,
+            .extent = extent,
+            .frameSlot = static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight),
+            .time = time,
+            .glow = &glow,
+        });
     } else {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
         cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
@@ -253,11 +261,16 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
                         Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy,
                         Access::eTransferRead);
-        const vk::BufferImageCopy region{.imageSubresource = {.aspectMask = vk::ImageAspectFlagBits::eColor,
-                                                              .mipLevel = 0,
-                                                              .baseArrayLayer = 0,
-                                                              .layerCount = 1},
-                                         .imageExtent = {.width = extent.width, .height = extent.height, .depth = 1}};
+        const vk::BufferImageCopy region{
+            .imageSubresource =
+                {
+                    .aspectMask = vk::ImageAspectFlagBits::eColor,
+                    .mipLevel = 0,
+                    .baseArrayLayer = 0,
+                    .layerCount = 1,
+                },
+            .imageExtent = {.width = extent.width, .height = extent.height, .depth = 1},
+        };
         cmd.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, readback->buffer(), region);
         transitionImage(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
                         Access::eTransferRead, Stage::eBottomOfPipe, {});

@@ -36,7 +36,9 @@ struct CodePoint {
     const auto lead = static_cast<unsigned char>(text[at]);
     std::size_t expected = 0;
     char32_t value = 0;
-    if (lead < 0x80) return {.value = lead, .length = 1}; // stray continuations after it are a U+FFFD of their own
+    if (lead < 0x80) {
+        return {.value = lead, .length = 1}; // stray continuations after it are a U+FFFD of their own
+    }
     if (lead >= 0xC2 && lead <= 0xDF) {
         expected = 2;
         value = lead & 0x1F;
@@ -47,11 +49,14 @@ struct CodePoint {
         expected = 4;
         value = lead & 0x07;
     }
-    if (expected == 0 || length != expected) return {.value = kReplacementCharacter, .length = length};
+    if (expected == 0 || length != expected) {
+        return {.value = kReplacementCharacter, .length = length};
+    }
     for (std::size_t i = 1; i < length; ++i) value = value << 6 | (static_cast<unsigned char>(text[at + i]) & 0x3F);
     const char32_t minimum = expected == 3 ? 0x800 : expected == 4 ? 0x10000 : 0x80;
-    if (value < minimum || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF))
+    if (value < minimum || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
         return {.value = kReplacementCharacter, .length = length};
+    }
     return {.value = value, .length = length};
 }
 

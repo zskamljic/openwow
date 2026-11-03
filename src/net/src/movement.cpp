@@ -79,9 +79,11 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
             for (std::uint32_t i = 0; i < count; ++i) m.path.push_back(readVec3(r));
         } else {
             const Vec3 destination = readVec3(r);
-            const Vec3 middle{.x = (m.start.x + destination.x) * 0.5f,
-                              .y = (m.start.y + destination.y) * 0.5f,
-                              .z = (m.start.z + destination.z) * 0.5f};
+            const Vec3 middle{
+                .x = (m.start.x + destination.x) * 0.5f,
+                .y = (m.start.y + destination.y) * 0.5f,
+                .z = (m.start.z + destination.z) * 0.5f,
+            };
             for (std::uint32_t i = 1; i < count; ++i) m.path.push_back(unpackOffset(r.getOr<std::uint32_t>(0), middle));
             m.path.push_back(destination);
         }

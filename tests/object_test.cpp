@@ -186,7 +186,10 @@ TEST_CASE("object: a monster move follows its points in order and stops at the e
     move.start = {.x = 0.0f, .y = 0.0f, .z = 0.0f};
     move.duration = 10 * 1000;
     move.path = {
-        move.start, {.x = 30.0f, .y = 0.0f, .z = 0.0f}, {.x = 30.0f, .y = 40.0f, .z = 0.0f}}; // an L shape, 70 yards
+        move.start,
+        {.x = 30.0f, .y = 0.0f, .z = 0.0f},
+        {.x = 30.0f, .y = 40.0f, .z = 0.0f},
+    }; // an L shape, 70 yards
 
     unit.applyMonsterMove(move, 1000);
 
@@ -258,9 +261,11 @@ TEST_CASE("object: facing angle, spot and target pin the orientation as the serv
             move.guid = kUnit;
             move.type = type;
             move.duration = 1000;
-            move.path = {{.x = 0.0f, .y = 0.0f, .z = 0.0f},
-                         {.x = 10.0f, .y = 0.0f, .z = 0.0f},
-                         {.x = 10.0f, .y = 10.0f, .z = 0.0f}};
+            move.path = {
+                {.x = 0.0f, .y = 0.0f, .z = 0.0f},
+                {.x = 10.0f, .y = 0.0f, .z = 0.0f},
+                {.x = 10.0f, .y = 10.0f, .z = 0.0f},
+            };
             unit.applyMonsterMove(move, 0);
             // Neither the spot nor the target guid steers our estimate; the original client turns
             // the model toward it once the move is done - we face the travel direction. Pinned

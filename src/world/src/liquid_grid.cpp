@@ -100,7 +100,9 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
         const float height = interpolate(g.heights, static_cast<int>(g.xVerts), row, column,
                                          static_cast<float>(gy - row), static_cast<float>(gx - column)) +
                              static_cast<float>(g.position.z);
-        if (!best.has || height > best.height) best = {.has = true, .height = height, .wmo = true, .type = g.type};
+        if (!best.has || height > best.height) {
+            best = {.has = true, .height = height, .wmo = true, .type = g.type};
+        }
     }
 
     // The MH2O of the tile under the point (a tile's instances never reach past it). Vertex (r, c) is at
@@ -119,7 +121,9 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
             if (l.vertexFormat != 2)
                 height = interpolate(l.heights, l.width + 1, row, column, static_cast<float>(r - row),
                                      static_cast<float>(c - column));
-            if (!best.has || height > best.height) best = {.has = true, .height = height, .wmo = false, .type = l.type};
+            if (!best.has || height > best.height) {
+                best = {.has = true, .height = height, .wmo = false, .type = l.type};
+            }
         }
     }
     return best;

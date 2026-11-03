@@ -102,9 +102,11 @@ struct M2Renderer::Model {
 
     AnimTime timeAt(std::uint64_t globalMs) const {
         const auto duration = sequence < anim.sequences.size() ? anim.sequences[sequence].duration : 0;
-        return {.sequence = sequence,
-                .time = duration > 0 ? static_cast<std::uint32_t>(globalMs % duration) : 0,
-                .global = globalMs};
+        return {
+            .sequence = sequence,
+            .time = duration > 0 ? static_cast<std::uint32_t>(globalMs % duration) : 0,
+            .global = globalMs,
+        };
     }
     void updateState(const AnimTime& t) {
         const std::span<const std::uint32_t> loops = anim.globalLoops;
@@ -232,13 +234,17 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
                                      .offset = 0,
                                      .size = sizeof(PushConstants)};
     const auto& dev = device.device();
-    const vk::DescriptorSetLayoutBinding boneBinding{.binding = 0,
-                                                     .descriptorType = vk::DescriptorType::eStorageBuffer,
-                                                     .descriptorCount = 1,
-                                                     .stageFlags = vk::ShaderStageFlagBits::eVertex};
+    const vk::DescriptorSetLayoutBinding boneBinding{
+        .binding = 0,
+        .descriptorType = vk::DescriptorType::eStorageBuffer,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eVertex,
+    };
     m_boneLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &boneBinding});
-    const vk::DescriptorPoolSize poolSize{.type = vk::DescriptorType::eStorageBuffer,
-                                          .descriptorCount = gx::Renderer::kFramesInFlight};
+    const vk::DescriptorPoolSize poolSize{
+        .type = vk::DescriptorType::eStorageBuffer,
+        .descriptorCount = gx::Renderer::kFramesInFlight,
+    };
     m_bonePool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
                                                 .maxSets = gx::Renderer::kFramesInFlight,
                                                 .poolSizeCount = 1,
@@ -267,19 +273,44 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
                                                    .pSetLayouts = setLayouts.data(),
                                                    .pushConstantRangeCount = 1,
                                                    .pPushConstantRanges = &push});
-    const std::array bindings = {vk::VertexInputBindingDescription{
-        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
+    const std::array bindings = {
+        vk::VertexInputBindingDescription{
+            .binding = 0,
+            .stride = sizeof(Vertex),
+            .inputRate = vk::VertexInputRate::eVertex,
+        },
+    };
     const std::array attributes = {
         vk::VertexInputAttributeDescription{
-            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+            .location = 0,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, pos),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
+            .location = 1,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, normal),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 2, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+            .location = 2,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 3, .binding = 0, .format = vk::Format::eR8G8B8A8Uint, .offset = offsetof(Vertex, bones)},
+            .location = 3,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Uint,
+            .offset = offsetof(Vertex, bones),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 4, .binding = 0, .format = vk::Format::eR8G8B8A8Unorm, .offset = offsetof(Vertex, weights)},
+            .location = 4,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Unorm,
+            .offset = offsetof(Vertex, weights),
+        },
     };
     const gx::BlendKind kinds[3] = {gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
     for (std::size_t i = 0; i < 3; ++i) {
@@ -443,10 +474,13 @@ void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> plac
     for (const auto& p : placements) {
         if (!m_placedIds.insert(p.uniqueId).second) continue;
         const auto placement = placementToWorld(p.position, p.rotation);
-        add({.model = p.model,
-             .position = placement.position,
-             .rotationScale = placement.rotation * p.scale,
-             .owner = p.uniqueId},
+        add(
+            {
+                .model = p.model,
+                .position = placement.position,
+                .rotationScale = placement.rotation * p.scale,
+                .owner = p.uniqueId,
+            },
             true, uploader);
     }
 }
@@ -522,15 +556,19 @@ std::optional<UnitBounds> M2Renderer::unitBounds(UnitId id) const {
     if (inst.animator.isPlaying() && inst.animator.sequence() < sequences.size()) {
         const auto& b = sequences[inst.animator.sequence()].bounds;
         if (b[3] > b[0] && b[5] > b[2])
-            return UnitBounds{.position = inst.position,
-                              .axes = inst.rotationScale,
-                              .min = glm::vec3(b[0], b[1], b[2]),
-                              .max = glm::vec3(b[3], b[4], b[5])};
+            return UnitBounds{
+                .position = inst.position,
+                .axes = inst.rotationScale,
+                .min = glm::vec3(b[0], b[1], b[2]),
+                .max = glm::vec3(b[3], b[4], b[5]),
+            };
     }
-    return UnitBounds{.position = inst.position,
-                      .axes = inst.rotationScale,
-                      .min = inst.model->boundsMin,
-                      .max = inst.model->boundsMax};
+    return UnitBounds{
+        .position = inst.position,
+        .axes = inst.rotationScale,
+        .min = inst.model->boundsMin,
+        .max = inst.model->boundsMax,
+    };
 }
 
 void M2Renderer::removeUnit(UnitId id) {
@@ -596,9 +634,11 @@ M2Renderer::Keys M2Renderer::ensureSequence(Model& model, std::size_t sequence) 
     if (keys != Keys::Missing) return keys;
     keys = Keys::Loading; // asked once
     const auto& seq = model.anim.sequences[sequence];
-    m_animReader->request({.model = model.path,
-                           .sequence = sequence,
-                           .animPath = formats::m2AnimPath(model.path, seq.id, seq.variation)});
+    m_animReader->request({
+        .model = model.path,
+        .sequence = sequence,
+        .animPath = formats::m2AnimPath(model.path, seq.id, seq.variation),
+    });
     return keys;
 }
 

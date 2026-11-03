@@ -177,8 +177,10 @@ TEST_CASE("m2: blending two poses") {
     m.sequences[0].duration = m.sequences[1].duration = 1000;
     M2Bone b;
     b.translation.interpolation = 1;
-    b.translation.sequences = {{.times = {0}, .values = {M2Vec3{0, 0, 0}}},
-                               {.times = {0}, .values = {M2Vec3{0, 0, 4}}}};
+    b.translation.sequences = {
+        {.times = {0}, .values = {M2Vec3{0, 0, 0}}},
+        {.times = {0}, .values = {M2Vec3{0, 0, 4}}},
+    };
     m.bones = {b};
     std::array<glm::mat4, 1> out{};
     const AnimBlend half{.from = {.sequence = 1, .time = 0, .global = 0}, .weight = 0.5f};

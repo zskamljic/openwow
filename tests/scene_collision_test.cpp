@@ -65,8 +65,10 @@ std::optional<float> floorUnderOrigin(const std::vector<CollisionTriangle>& tria
 }
 
 Placement turned(const glm::dvec3& position, float degrees) {
-    return {.position = position,
-            .rotation = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(degrees), glm::vec3(0, 0, 1)))};
+    return {
+        .position = position,
+        .rotation = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(degrees), glm::vec3(0, 0, 1))),
+    };
 }
 
 // The rotation entries are sines and cosines of degrees, so the basis-vector checks compare

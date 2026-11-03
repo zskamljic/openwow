@@ -52,22 +52,34 @@ std::optional<StandAnimation> standAnimation(std::uint8_t state, std::uint8_t pr
     // 0x9F8) choosing between the transition and the held animation.
     switch (state) {
     case stand::kStand:
-        if (previous == stand::kSit) return StandAnimation{.animation = anim::kSitGroundUp, .loop = false};
-        if (previous == stand::kSleep) return StandAnimation{.animation = anim::kSleepUp, .loop = false};
-        if (previous == stand::kKneel) return StandAnimation{.animation = anim::kKneelEnd, .loop = false};
+        if (previous == stand::kSit) {
+            return StandAnimation{.animation = anim::kSitGroundUp, .loop = false};
+        }
+        if (previous == stand::kSleep) {
+            return StandAnimation{.animation = anim::kSleepUp, .loop = false};
+        }
+        if (previous == stand::kKneel) {
+            return StandAnimation{.animation = anim::kKneelEnd, .loop = false};
+        }
         return std::nullopt;
     case stand::kSit:
         // The client also keeps SitGroundDown while it is still playing it (FUN_00717260 == 0x60).
-        if (previous == stand::kStand) return StandAnimation{.animation = anim::kSitGroundDown, .loop = false};
+        if (previous == stand::kStand) {
+            return StandAnimation{.animation = anim::kSitGroundDown, .loop = false};
+        }
         return StandAnimation{.animation = anim::kSitGround, .loop = true};
     case stand::kSleep:
-        if (previous == stand::kStand) return StandAnimation{.animation = anim::kSleepDown, .loop = false};
+        if (previous == stand::kStand) {
+            return StandAnimation{.animation = anim::kSleepDown, .loop = false};
+        }
         return StandAnimation{.animation = anim::kSleep, .loop = true};
     case stand::kSitLowChair: return StandAnimation{.animation = anim::kSitChairLow, .loop = true};
     case stand::kSitMediumChair: return StandAnimation{.animation = anim::kSitChairMed, .loop = true};
     case stand::kSitHighChair: return StandAnimation{.animation = anim::kSitChairHigh, .loop = true};
     case stand::kKneel:
-        if (previous == stand::kStand) return StandAnimation{.animation = anim::kKneelStart, .loop = false};
+        if (previous == stand::kStand) {
+            return StandAnimation{.animation = anim::kKneelStart, .loop = false};
+        }
         return StandAnimation{.animation = anim::kKneelLoop, .loop = true};
     default: return std::nullopt; // SitChair, Dead (drawn from the health), Submerged
     }
@@ -261,7 +273,11 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         updateSwim(dt, in, velocity);
     }
     const MoveState::Motion keys{
-        .forward = fwd > 0.0f, .backward = fwd < 0.0f, .strafeLeft = side > 0.0f, .strafeRight = side < 0.0f};
+        .forward = fwd > 0.0f,
+        .backward = fwd < 0.0f,
+        .strafeLeft = side > 0.0f,
+        .strafeRight = side < 0.0f,
+    };
     // In the air the take-off's velocity carries on: keys only turn the facing, except that a standing
     // jump's first key starts it moving at once, at walk speed (CMovement 0x00988A20 / 0x00988B00 with
     // nothing moving: the direction is recomputed and the speed is FUN_00987570(1)).

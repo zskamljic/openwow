@@ -174,15 +174,32 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
                                                    .pSetLayouts = setLayouts.data(),
                                                    .pushConstantRangeCount = 1,
                                                    .pPushConstantRanges = &push});
-    const std::array bindings = {vk::VertexInputBindingDescription{
-        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
+    const std::array bindings = {
+        vk::VertexInputBindingDescription{
+            .binding = 0,
+            .stride = sizeof(Vertex),
+            .inputRate = vk::VertexInputRate::eVertex,
+        },
+    };
     const std::array attributes = {
         vk::VertexInputAttributeDescription{
-            .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+            .location = 0,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, pos),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+            .location = 1,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 2, .binding = 0, .format = vk::Format::eR32Sfloat, .offset = offsetof(Vertex, depth)},
+            .location = 2,
+            .binding = 0,
+            .format = vk::Format::eR32Sfloat,
+            .offset = offsetof(Vertex, depth),
+        },
         vk::VertexInputAttributeDescription{
             .location = 3,
             .binding = 0,

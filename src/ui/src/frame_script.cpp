@@ -56,10 +56,12 @@ constexpr Handler kFrameHandlers[] = {
     {.name = "OnDisable", .format = ""},
 };
 // Button and CheckButton (orig: 0x0096F200).
-constexpr Handler kButtonHandlers[] = {{.name = "PreClick", .format = "return function(self,button,down) %s end"},
-                                       {.name = "OnClick", .format = "return function(self,button,down) %s end"},
-                                       {.name = "PostClick", .format = "return function(self,button,down) %s end"},
-                                       {.name = "OnDoubleClick", .format = "return function(self,button) %s end"}};
+constexpr Handler kButtonHandlers[] = {
+    {.name = "PreClick", .format = "return function(self,button,down) %s end"},
+    {.name = "OnClick", .format = "return function(self,button,down) %s end"},
+    {.name = "PostClick", .format = "return function(self,button,down) %s end"},
+    {.name = "OnDoubleClick", .format = "return function(self,button) %s end"},
+};
 // EditBox (orig: 0x009628F0).
 constexpr Handler kEditBoxHandlers[] = {
     {.name = "OnEnterPressed", .format = ""},
@@ -75,20 +77,24 @@ constexpr Handler kEditBoxHandlers[] = {
     {.name = "OnCharComposition", .format = "return function(self,text) %s end"},
 };
 // Slider (0x0096BCA0) and StatusBar (0x00961630) have the same two.
-constexpr Handler kValueHandlers[] = {{.name = "OnValueChanged", .format = "return function(self,value) %s end"},
-                                      {.name = "OnMinMaxChanged", .format = "return function(self,min,max) %s end"}};
+constexpr Handler kValueHandlers[] = {
+    {.name = "OnValueChanged", .format = "return function(self,value) %s end"},
+    {.name = "OnMinMaxChanged", .format = "return function(self,min,max) %s end"},
+};
 // ScrollFrame (orig: 0x0096B0B0).
 constexpr Handler kScrollFrameHandlers[] = {
     {.name = "OnHorizontalScroll", .format = "return function(self,offset) %s end"},
     {.name = "OnVerticalScroll", .format = "return function(self,offset) %s end"},
-    {.name = "OnScrollRangeChanged", .format = "return function(self,xrange,yrange) %s end"}};
+    {.name = "OnScrollRangeChanged", .format = "return function(self,xrange,yrange) %s end"},
+};
 // ColorSelect (orig: 0x0096DC50).
 constexpr Handler kColorSelectHandlers[] = {{.name = "OnColorSelect", .format = "return function(self,r,g,b) %s end"}};
 // SimpleHTML and MessageFrame (orig: 0x00978610); ScrollingMessageFrame adds one (0x00969040).
 constexpr Handler kHyperlinkHandlers[] = {
     {.name = "OnHyperlinkEnter", .format = "return function(self,link,text) %s end"},
     {.name = "OnHyperlinkLeave", .format = "return function(self,link,text) %s end"},
-    {.name = "OnHyperlinkClick", .format = "return function(self,link,text,button) %s end"}};
+    {.name = "OnHyperlinkClick", .format = "return function(self,link,text,button) %s end"},
+};
 constexpr Handler kScrollingMessageHandlers[] = {{.name = "OnMessageScrollChanged", .format = ""}};
 // GameTooltip (orig: 0x0061A280).
 constexpr Handler kTooltipHandlers[] = {
@@ -104,12 +110,16 @@ constexpr Handler kTooltipHandlers[] = {
     {.name = "OnTooltipSetFrameStack", .format = ""},
 };
 // MovieFrame (orig: 0x0095DB80).
-constexpr Handler kMovieHandlers[] = {{.name = "OnMovieFinished", .format = ""},
-                                      {.name = "OnMovieShowSubtitle", .format = "return function(self,text) %s end"},
-                                      {.name = "OnMovieHideSubtitle", .format = ""}};
+constexpr Handler kMovieHandlers[] = {
+    {.name = "OnMovieFinished", .format = ""},
+    {.name = "OnMovieShowSubtitle", .format = "return function(self,text) %s end"},
+    {.name = "OnMovieHideSubtitle", .format = ""},
+};
 // Model and the types built on it (orig: 0x0095F420, in five vtables).
-constexpr Handler kModelHandlers[] = {{.name = "OnUpdateModel", .format = ""},
-                                      {.name = "OnAnimFinished", .format = ""}};
+constexpr Handler kModelHandlers[] = {
+    {.name = "OnUpdateModel", .format = ""},
+    {.name = "OnAnimFinished", .format = ""},
+};
 
 // The handlers a frame type adds to the Frame ones (its GetScriptByName override).
 std::span<const Handler> typeHandlers(std::string_view type) {

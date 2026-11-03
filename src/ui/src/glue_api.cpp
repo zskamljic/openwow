@@ -323,8 +323,10 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "GetLocale", .func = getLocale},
     {.name = "GetClientExpansionLevel", .func = getClientExpansionLevel},
     {.name = "GetAccountExpansionLevel", .func = getAccountExpansionLevel},
-    {.name = "IsWindowsClient",
-     .func = returnOne}, // what the Windows client answers (0x004DCE40); the Mac/Linux ones say nil
+    {
+        .name = "IsWindowsClient",
+        .func = returnOne,
+    }, // what the Windows client answers (0x004DCE40); the Mac/Linux ones say nil
     {.name = "IsMacClient", .func = returnNil},
     {.name = "IsLinuxClient", .func = returnNil},
     {.name = "GetScreenWidth", .func = getScreenWidth},

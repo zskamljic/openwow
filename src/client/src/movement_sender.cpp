@@ -74,10 +74,12 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     if (s.airborne) {
         m.flags |= Falling;
         // orig: FUN_00988370 stores the jump speed; FUN_00987EF0 the (cos, sin) direction of motion.
-        m.jump = net::MovementInfo::Jump{.zSpeed = s.jumped ? kJumpZSpeed : 0.0f,
-                                         .cosAngle = std::cos(s.takeoffAngle),
-                                         .sinAngle = std::sin(s.takeoffAngle),
-                                         .xySpeed = s.takeoffSpeed};
+        m.jump = net::MovementInfo::Jump{
+            .zSpeed = s.jumped ? kJumpZSpeed : 0.0f,
+            .cosAngle = std::cos(s.takeoffAngle),
+            .sinAngle = std::sin(s.takeoffAngle),
+            .xySpeed = s.takeoffSpeed,
+        };
     }
     return m;
 }

@@ -23,15 +23,19 @@ TEST_CASE("server spline: CMSG_MOVE_SPLINE_DONE is laid out as the original send
     net::MovementInfo m;
     m.flags = mf::Falling;
     m.time = 0x017AF1EC;
-    m.position = {.x = std::bit_cast<float>(0xC60B6780u),
-                  .y = std::bit_cast<float>(0xC2ED80DDu),
-                  .z = std::bit_cast<float>(0x42A4789Du)};
+    m.position = {
+        .x = std::bit_cast<float>(0xC60B6780u),
+        .y = std::bit_cast<float>(0xC2ED80DDu),
+        .z = std::bit_cast<float>(0x42A4789Du),
+    };
     m.orientation = std::bit_cast<float>(0x40B3FBBAu);
     m.fallTime = 0;
-    m.jump = net::MovementInfo::Jump{.zSpeed = 0.0f,
-                                     .cosAngle = std::bit_cast<float>(0x3F4A70D8u),
-                                     .sinAngle = std::bit_cast<float>(0xBF1CB240u),
-                                     .xySpeed = 0.0f};
+    m.jump = net::MovementInfo::Jump{
+        .zSpeed = 0.0f,
+        .cosAngle = std::bit_cast<float>(0x3F4A70D8u),
+        .sinAngle = std::bit_cast<float>(0xBF1CB240u),
+        .xySpeed = 0.0f,
+    };
     const std::vector<std::uint8_t> captured{
         0x03, 0xec, 0x03, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0xec, 0xf1, 0x7a, 0x01, 0x80, 0x67, 0x0b, 0xc6, 0xdd,
         0x80, 0xed, 0xc2, 0x9d, 0x78, 0xa4, 0x42, 0xba, 0xfb, 0xb3, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

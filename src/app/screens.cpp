@@ -458,9 +458,17 @@ FrontEnd::LoginLayout FrontEnd::loginLayout(float w, float h) const {
     const float fieldX = layout.panel.x + 28, fieldW = kPanelW - 56;
     for (std::size_t i = 0; i < kFieldCount; ++i)
         layout.fields[i] = {
-            .x = fieldX, .y = layout.panel.y + 56.0f + static_cast<float>(i) * 72.0f, .w = fieldW, .h = kFieldH};
+            .x = fieldX,
+            .y = layout.panel.y + 56.0f + static_cast<float>(i) * 72.0f,
+            .w = fieldW,
+            .h = kFieldH,
+        };
     layout.button = {
-        .x = layout.panel.x + (kPanelW - 190) * 0.5f, .y = layout.panel.y + kPanelH - 58.0f, .w = 190, .h = 36};
+        .x = layout.panel.x + (kPanelW - 190) * 0.5f,
+        .y = layout.panel.y + kPanelH - 58.0f,
+        .w = 190,
+        .h = 36,
+    };
     return layout;
 }
 
@@ -558,8 +566,9 @@ void FrontEnd::draw(const gx::FrameContext& frame) {
         m_preview->draw(frame, 0.0f, rowRect(0, m_width, m_height).x / std::max(m_width, 1.0f));
     }
     m_draw->begin(frame);
-    if (m_screen != Screen::Characters || !m_preview)
+    if (m_screen != Screen::Characters || !m_preview) {
         m_draw->rect({.x = 0, .y = 0, .w = m_width, .h = m_height}, kBackground);
+    }
     switch (m_screen) {
     case Screen::Login: drawLogin(m_width, m_height); break;
     case Screen::Realms: drawRealms(m_width, m_height); break;

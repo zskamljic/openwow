@@ -88,20 +88,22 @@ glm::vec3 spherical(float phi, float theta) {
 // orig: Sky_UpdateSunMoonPosition 0x007EECC0 (docs/re/lighting.md "Sun and moon"): keyframed polar
 // angles, a fixed azimuth of 45° (north-west), positions 12 units from the camera.
 SkyBodies skyBodies(float t) {
-    static constexpr Key kSunPhi[] = {{.time = 0.2291667f, .value = 1.7453293f},
-                                      {.time = 0.4965278f, .value = 0.0872665f},
-                                      {.time = 0.5f, .value = 0.0872665f},
-                                      {.time = 0.5034722f, .value = 0.0872665f},
-                                      {.time = 0.8958333f, .value = 1.7453293f}};
-    static constexpr Key kMoonPhi[] = {{.time = 0.0f, .value = 0.6108652f},
-                                       {.time = 0.0034722f, .value = 0.6108652f},
-                                       {.time = 0.1666667f, .value = 1.7453293f},
-                                       {.time = 0.9166667f, .value = 1.7453293f},
-                                       {.time = 0.9965278f, .value = 0.6108652f}};
-    static constexpr Key kMoonSizeKeys[] = {{.time = 0.0416667f, .value = 1.0f},
-                                            {.time = 0.1666667f, .value = 1.5f},
-                                            {.time = 0.9166667f, .value = 1.5f},
-                                            {.time = 0.9993056f, .value = 1.0f}};
+    static constexpr Key kSunPhi[] = {
+        {.time = 0.2291667f, .value = 1.7453293f}, {.time = 0.4965278f, .value = 0.0872665f},
+        {.time = 0.5f, .value = 0.0872665f},       {.time = 0.5034722f, .value = 0.0872665f},
+        {.time = 0.8958333f, .value = 1.7453293f},
+    };
+    static constexpr Key kMoonPhi[] = {
+        {.time = 0.0f, .value = 0.6108652f},       {.time = 0.0034722f, .value = 0.6108652f},
+        {.time = 0.1666667f, .value = 1.7453293f}, {.time = 0.9166667f, .value = 1.7453293f},
+        {.time = 0.9965278f, .value = 0.6108652f},
+    };
+    static constexpr Key kMoonSizeKeys[] = {
+        {.time = 0.0416667f, .value = 1.0f},
+        {.time = 0.1666667f, .value = 1.5f},
+        {.time = 0.9166667f, .value = 1.5f},
+        {.time = 0.9993056f, .value = 1.0f},
+    };
     constexpr float kTheta = 0.7853982f; // 0x009EA28C, every key of both azimuth tables
     constexpr float kSunSize = 1.0f;     // g_sunSize, Sky_Init 0x007F2790
     constexpr float kMoonSize = 1.75f;   // g_moonSize (0x00A1EA74)
@@ -118,11 +120,13 @@ SkyBodies skyBodies(float t) {
 // every key. The client stores the direction the light travels, (cos θ sin φ, sin θ sin φ, cos φ);
 // this returns the opposite, towards the light.
 glm::vec3 lightDirection(float t) {
-    static constexpr Key kPhi[] = {{.time = 0.0f, .value = 2.2165682f},
-                                   {.time = 0.25f, .value = 1.9198623f},
-                                   {.time = 0.5f, .value = 2.2165682f},
-                                   {.time = 0.75f, .value = 1.9198623f}}; // 0x00A41C4C/0x00A41C48
-    constexpr float kTheta = 3.9269910f;                                  // 0x00A41C44
+    static constexpr Key kPhi[] = {
+        {.time = 0.0f, .value = 2.2165682f},
+        {.time = 0.25f, .value = 1.9198623f},
+        {.time = 0.5f, .value = 2.2165682f},
+        {.time = 0.75f, .value = 1.9198623f},
+    };                                   // 0x00A41C4C/0x00A41C48
+    constexpr float kTheta = 3.9269910f; // 0x00A41C44
     return -glm::normalize(spherical(sampleDay(kPhi, t), kTheta));
 }
 

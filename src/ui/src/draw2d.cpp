@@ -235,10 +235,12 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
                                                        .addressModeW = vk::SamplerAddressMode::eRepeat,
                                                        .maxLod = vk::LodClampNone,
                                                    });
-    const vk::DescriptorSetLayoutBinding binding{.binding = 0,
-                                                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-                                                 .descriptorCount = 1,
-                                                 .stageFlags = vk::ShaderStageFlagBits::eFragment};
+    const vk::DescriptorSetLayoutBinding binding{
+        .binding = 0,
+        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eFragment,
+    };
     draw->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
     const vk::DescriptorPoolSize size{.type = vk::DescriptorType::eCombinedImageSampler, .descriptorCount = 1};
     draw->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
@@ -256,9 +258,11 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
     const vk::DescriptorSetLayout layout = *draw->m_setLayout;
     draw->m_set = std::move(vk::raii::DescriptorSets(
         dev, {.descriptorPool = *draw->m_pool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
-    const vk::DescriptorImageInfo info{.sampler = *draw->m_sampler,
-                                       .imageView = draw->m_atlas.view(),
-                                       .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
+    const vk::DescriptorImageInfo info{
+        .sampler = *draw->m_sampler,
+        .imageView = draw->m_atlas.view(),
+        .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+    };
     dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *draw->m_set,
                                                     .dstBinding = 0,
                                                     .descriptorCount = 1,
@@ -271,15 +275,32 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
                                      .size = sizeof(PushConstants)};
     draw->m_layout = vk::raii::PipelineLayout(
         dev, {.setLayoutCount = 1, .pSetLayouts = &layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push});
-    const std::array bindings = {vk::VertexInputBindingDescription{
-        .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
+    const std::array bindings = {
+        vk::VertexInputBindingDescription{
+            .binding = 0,
+            .stride = sizeof(Vertex),
+            .inputRate = vk::VertexInputRate::eVertex,
+        },
+    };
     const std::array attributes = {
         vk::VertexInputAttributeDescription{
-            .location = 0, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, position)},
+            .location = 0,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, position),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+            .location = 1,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv),
+        },
         vk::VertexInputAttributeDescription{
-            .location = 2, .binding = 0, .format = vk::Format::eR8G8B8A8Unorm, .offset = offsetof(Vertex, color)},
+            .location = 2,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Unorm,
+            .offset = offsetof(Vertex, color),
+        },
     };
     // With the scene's depth attachment but no depth test or write: the overlay always wins.
     for (const auto blend : {gx::BlendKind::Alpha, gx::BlendKind::Additive}) {
@@ -500,8 +521,9 @@ void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) 
         return;
     }
     const glm::vec2 solid = GlyphAtlas::solidUv(); // see rect()
-    for (const std::size_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+    for (const std::size_t i : {0u, 1u, 2u, 0u, 2u, 3u}) {
         m_vertices.push_back(Vertex{.position = corners[i], .uv = solid, .color = color});
+    }
 }
 
 void Draw2d::end() {

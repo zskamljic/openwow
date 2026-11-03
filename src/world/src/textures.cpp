@@ -58,10 +58,12 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
                                                          .maxLod = vk::LodClampNone});
     }
 
-    const vk::DescriptorSetLayoutBinding binding{.binding = 0,
-                                                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-                                                 .descriptorCount = kSlots,
-                                                 .stageFlags = vk::ShaderStageFlagBits::eFragment};
+    const vk::DescriptorSetLayoutBinding binding{
+        .binding = 0,
+        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+        .descriptorCount = kSlots,
+        .stageFlags = vk::ShaderStageFlagBits::eFragment,
+    };
     const vk::DescriptorBindingFlags bindingFlags =
         vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind;
     const vk::DescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{.bindingCount = 1, .pBindingFlags = &bindingFlags};
@@ -120,9 +122,11 @@ void TextureRef::reset() {
 }
 
 void TextureCache::writeSlot(std::uint32_t slot, const gx::Image& image, SamplerMode mode) {
-    const vk::DescriptorImageInfo info{.sampler = *m_samplers[static_cast<std::size_t>(mode)],
-                                       .imageView = image.view(),
-                                       .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
+    const vk::DescriptorImageInfo info{
+        .sampler = *m_samplers[static_cast<std::size_t>(mode)],
+        .imageView = image.view(),
+        .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+    };
     m_device.device().updateDescriptorSets(
         vk::WriteDescriptorSet{.dstSet = *m_set,
                                .dstBinding = 0,
@@ -140,7 +144,12 @@ std::expected<DecodedTexture, std::string> decodeBlp(const vfs::FileSystem& fs, 
     if (!blp) return std::unexpected(std::string(formats::describe(blp.error())));
     const auto levels = static_cast<std::uint32_t>(blp->levelCount());
     DecodedTexture out{
-        .format = detail::bcFormat(*blp), .width = blp->width(), .height = blp->height(), .data = {}, .regions = {}};
+        .format = detail::bcFormat(*blp),
+        .width = blp->width(),
+        .height = blp->height(),
+        .data = {},
+        .regions = {},
+    };
     if (out.format != vk::Format::eUndefined) {
         for (std::uint32_t l = 0; l < levels; ++l) {
             auto mip = blp->mipData(l);
