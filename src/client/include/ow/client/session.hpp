@@ -307,7 +307,10 @@ public:
     // decided: CMSG_LOOT (and remembers the guid, as the client keeps it at player +0x18E0 until the
     // answer), CMSG_GOSSIP_HELLO, CMSG_QUESTGIVER_HELLO or CMSG_GAMEOBJ_USE. The range checks are the
     // caller's (lootRange, npcInteractRange). Returns whether a packet went out.
-    bool interact(std::uint64_t guid, Interaction what);
+    // `autoLoot` is the player's auto-loot flag for a loot (+0x18E8: autoLootDefault XOR the AUTOLOOTTOGGLE
+    // modifier, which the caller decides as 0x00513700 does); the loot window takes everything when it is set.
+    bool interact(std::uint64_t guid, Interaction what, bool autoLoot = false);
+    [[nodiscard]] bool autoLoot() const { return m_autoLoot; }
     // The open loot window: the client's LootFrame (0x005896B0), filled from SMSG_LOOT_RESPONSE and
     // kept current by SMSG_LOOT_REMOVED, _CLEAR_MONEY and _SLOT_CHANGED. Empty while none is open.
     struct LootWindow {
@@ -637,6 +640,7 @@ private:
     std::uint32_t m_accountDataAsked = 0;
     bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
     std::uint64_t m_lootGuid = 0;    // player +0x18E0
+    bool m_autoLoot = false;         // player +0x18E8
     std::optional<LootWindow> m_lootWindow;
     std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
 

@@ -41,6 +41,9 @@ struct SDL_Cursor;
 namespace ow::client {
 class Session;
 }
+namespace ow::core {
+class CVar;
+}
 namespace ow::db {
 class Database;
 }
@@ -79,6 +82,8 @@ public:
     // Drawn (--interim-hud) or not: under FrameXML (game_ui.hpp, T-0326) the HUD still targets, attacks and
     // takes the action keys, but draws nothing and leaves chat to the frames (no interim chat box).
     void setDrawn(bool drawn) { m_drawn = drawn; }
+    // The autoLootDefault CVar a loot right-click reads (the UI's registry; null: off). Must outlive the HUD's use.
+    void setAutoLootDefault(const core::CVar* cvar) { m_autoLootDefault = cvar; }
     // Presses Tab once from the code (--tab-after, for unattended captures).
     void pressTab() { m_tabPressed = true; }
     // Starts attacking `guid` from the code, and keeps attacking it (--attack-after, for
@@ -89,6 +94,8 @@ public:
     }
     // Starts attacking the nearest attackable unit from the code.
     void pressAttackNearest() { m_attackNearest = true; }
+    // --loot-after: a right-click on the nearest corpse we may loot (rightClickLoot), as a player would.
+    void pressLootNearest() { m_lootNearest = true; }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
     // Shift+mouse wheel: the action bar's previous (-1, wheel up) or next (+1) page.
     void stepActionPage(int direction) { m_spellBar->stepPage(direction); }
@@ -160,6 +167,13 @@ private:
     void stopAttack(client::Session& session);
     // Asks for the swing again while the server refuses it (we are still walking into reach).
     void retryAttack(client::Session& session, world::PlayerController* player);
+    // A right-click on a corpse we may loot (client::unitInteraction says Loot): CMSG_LOOT within loot range, with
+    // the auto-loot flag. False when the click is not a loot (the attack/target path then takes it).
+    bool rightClickLoot(client::Session& session, const world::PlayerController* player, const object::Object& target);
+    // A right-click (or the attack key) on `press`: loot a corpse, else attack, else target it.
+    void rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press);
+    // pressLootNearest's right-click: the nearest unit whose right-click is a loot.
+    void lootNearest(client::Session& session, const world::PlayerController* player);
     // Gives up on the current target: the server will not let us hit it.
     void refuseTarget(client::Session& session);
     // The damage text over `guid` (ours when 0) and over us, from the session's swings.
@@ -188,7 +202,10 @@ private:
     std::unique_ptr<IconCache> m_icons;                  // spell icons, kept in m_draw: declared after it
     std::unique_ptr<SpellBar> m_spellBar;                // the action keys, cast bars, auras (T-0126)
     bool m_casting = false, m_cancelCastPressed = false; // Escape stops a cast before it clears the target
-    bool m_targetNearest = false;                        // pressSlot: something to cast at
+    bool m_targetNearest = false;
+    bool m_lootNearest = false;      // pressLootNearest
+    std::uint32_t m_lootRetryAt = 0; // its second try, after teleporting next to the corpse (session clock) //
+                                     // pressSlot: something to cast at
     ui::Font m_body;
     Factions m_factions;
     std::vector<net::ForcedReaction> m_forcedReactions; // what m_factions was last given
@@ -205,8 +222,9 @@ private:
     std::uint32_t m_attackStartedAt = 0;
     std::uint32_t m_hitsOnTarget = 0;
     std::uint32_t m_inReachSince = 0;
-    float m_width = 0, m_height = 0; // the last frame's extent: clicks are picked against it
-    bool m_drawn = true;             // setDrawn
+    float m_width = 0, m_height = 0;               // the last frame's extent: clicks are picked against it
+    bool m_drawn = true;                           // setDrawn
+    const core::CVar* m_autoLootDefault = nullptr; // setAutoLootDefault
 
     // A number or a word floating up from where a unit was hit.
     struct FloatingText {

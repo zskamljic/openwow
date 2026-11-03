@@ -5,6 +5,7 @@
 #include "ow/app/ui_input.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
@@ -23,6 +24,17 @@ namespace {
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
 
 } // namespace
+
+HudWorld::HudWorld(client::Session& session, const Hud& hud, const db::Database* db)
+    : m_session(&session), m_hud(&hud) {
+    if (db != nullptr) {
+        if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
+            m_itemDisplays = &table->get();
+        } else {
+            log::warn("game ui: no item icons: {}", table.error());
+        }
+    }
+}
 
 const object::ObjectManager& HudWorld::objects() const { return m_session->objects(); }
 std::uint64_t HudWorld::player() const { return m_session->playerGuid(); }
@@ -43,10 +55,27 @@ const net::CreatureName* HudWorld::creature(const object::Object& unit) const {
     return record != nullptr && record->found ? record : nullptr;
 }
 
+std::optional<ui::GameWorld::Loot> HudWorld::loot() const {
+    const auto& window = m_session->lootWindow();
+    if (!window) {
+        return std::nullopt;
+    }
+    return Loot{.guid = window->guid, .type = window->type, .money = window->money, .slots = window->slots};
+}
+bool HudWorld::autoLoot() const { return m_session->autoLoot(); }
+const net::ItemStats* HudWorld::item(std::uint32_t entry) const { return m_session->itemStats(entry); }
+std::string HudWorld::itemIcon(std::uint32_t displayId) const {
+    const auto row = m_itemDisplays != nullptr ? m_itemDisplays->find(displayId) : std::nullopt;
+    return row ? std::string(row->getString(db::schema::ItemDisplayInfo::kInventoryIcon0)) : std::string();
+}
+bool HudWorld::lootMoney() { return m_session->lootMoney(); }
+bool HudWorld::lootItem(std::uint8_t slot) { return m_session->lootItem(slot); }
+void HudWorld::closeLoot() { m_session->closeLoot(); }
+
 std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
                                                                    vk::Format colorFormat, const vfs::FileSystem& fs,
                                                                    const net::CharacterInfo& character,
-                                                                   const ui::GameWorld* world) {
+                                                                   ui::GameWorld* world) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -164,11 +193,37 @@ bool GameUi::handle(const SDL_Event& event) {
     }
 }
 
+bool GameUi::clickAt(float x, float y) {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(m_window, &width, &height);
+    const float px = x * static_cast<float>(width);
+    const float py = y * static_cast<float>(height);
+    SDL_Event e{};
+    e.motion.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.x = px;
+    e.motion.y = py;
+    handle(e);
+    update(0.0f); // the hover follows the motion before the press, as a frame in between would
+    e = SDL_Event{};
+    e.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.down = true;
+    e.button.clicks = 1;
+    e.button.x = px;
+    e.button.y = py;
+    const bool took = handle(e);
+    e.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.down = false;
+    handle(e);
+    return took;
+}
+
 bool GameUi::holdsKey(std::size_t key) const {
     return m_ui->script().focus != nullptr || (key < m_uiKeys.size() && m_uiKeys.test(key));
 }
 
-void GameUi::setWorld(const ui::GameWorld* world) {
+void GameUi::setWorld(ui::GameWorld* world) {
     m_world = world;
     m_ui->script().environment.world = world;
 }
@@ -183,6 +238,14 @@ void GameUi::update(float elapsed) {
         }
         for (const auto& e : m_unitEvents.poll(*m_world)) {
             script.fireEvent(e.name, std::span(&e.unit, 1));
+        }
+        for (const auto& e : script.environment.loot.sync(*m_world)) {
+            log::debug("game ui: {}({})", e.name, e.arg);
+            if (e.arg.empty()) {
+                script.fireEvent(e.name);
+            } else {
+                script.fireEvent(e.name, std::span(&e.arg, 1));
+            }
         }
     }
     m_ui->script().update(elapsed);

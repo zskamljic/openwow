@@ -5,6 +5,7 @@
 /// client's way and run with its `this`/`event`/`argN` globals. docs/re/ui.md "Frame scripts".
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/loot_frame.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/widget.hpp"
 
@@ -64,6 +65,8 @@ public:
     void registerGameApi();
     /// The unit functions (UnitName, UnitHealth, ...; unit_api.cpp), answered from environment.world.
     void registerUnitApi();
+    /// The loot functions (GetLootSlotInfo, LootSlot, ...; loot_api.cpp), over environment.loot.
+    void registerLootApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
@@ -240,7 +243,9 @@ public:
         std::array<ChatWindow, 10> chatWindows;
         /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
         /// has one (FrameXML's load) or in tests: every unit is then missing.
-        const GameWorld* world = nullptr;
+        GameWorld* world = nullptr;
+        /// The loot window LootFrame reads (loot_frame.hpp), kept in step with `world` by the host.
+        LootFrame loot;
     } environment;
 
     /// LoadAddOn("name"): loads Interface\AddOns\<name>\<name>.toc and answers "" or why it could not

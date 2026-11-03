@@ -1515,6 +1515,7 @@ void FrameScript::registerGameApi() {
     registerOptionsApi();
     lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGameGlobals);
     registerUnitApi();
+    registerLootApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 

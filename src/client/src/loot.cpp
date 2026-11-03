@@ -33,7 +33,7 @@ void Session::addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     }
 }
 
-bool Session::interact(std::uint64_t guid, Interaction what) {
+bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
     switch (what) {
     case Interaction::Loot:
         // orig: 0x006DAD90 - LootFrame_Close(1,0,0) first (any open window is released), then CMSG_LOOT,
@@ -41,7 +41,8 @@ bool Session::interact(std::uint64_t guid, Interaction what) {
         closeLoot();
         send(opcode::CMSG_LOOT, net::buildLoot(guid));
         m_lootGuid = guid;
-        log::debug("session: loot {:#x}", guid);
+        m_autoLoot = autoLoot;
+        log::debug("session: loot {:#x}{}", guid, autoLoot ? " (auto-loot)" : "");
         return true;
     case Interaction::Gossip: send(opcode::CMSG_GOSSIP_HELLO, net::buildGossipHello(guid)); return true;
     case Interaction::QuestGiver: send(opcode::CMSG_QUESTGIVER_HELLO, net::buildQuestGiverHello(guid)); return true;
@@ -172,6 +173,7 @@ void Session::onLootReleaseResponse(const net::WorldPacket& p, std::uint32_t) {
         }
         return;
     }
+    log::debug("session: loot release response for {:#x} (closed {})", release->guid, release->closed);
     // orig: 0x006D59E0 - only a non-zero flag for the guid we loot closes it (without another release).
     if (release->closed == 0 || release->guid != m_lootGuid) {
         return;

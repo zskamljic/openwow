@@ -765,6 +765,7 @@ address	name	status	signature	reimpl	notes
 0x00512B00	GameUI_OnUnitNameKnown	reimpl	void __cdecl(uint64_t* guid)	ow::ui::UnitEventWatch::poll	name query answered (0x00608370): fires UNIT_NAME_UPDATE (0x90) for the guid's tokens (T-0327)
 0x005131D0	GameUI_TabCandidateCompare	reimpl	int __cdecl(const TabCandidate* a, const TabCandidate* b)	ow::app::sortTabCandidates	qsort comparator of the Tab list (16-byte entries: guid, distSq, inFront): inFront first, then distSq ascending. docs/re/targeting.md
 0x00513240	CGGameUI_SetUiParentScale	understood	void __cdecl(float scale)	ow::ui::Interface::enterWorld	at least 0.64 (0x009FF0AC); UIParent (0x00BD0778) SetScale, then event 0x211 UPDATE_FLOATING_CHAT_WINDOWS
+0x00513700	GameUI_AutoLootThisClick	understood	bool __cdecl(void)	ow::app::Hud::rightClickLoot	autoLootDefault (0x00BD0914+0x30) flipped while IsModifiedClick("AUTOLOOTTOGGLE"); read by CGUnit_C_OnRightClick and the corpse/GO right-clicks (T-0331)
 0x00513EA0	MirrorTimer_StopAll	understood	void __cdecl(void)	ow::client::Session::onNewWorld	Fires MIRROR_TIMER_STOP (0x162) for types 0..2 and clears the slots at 0x00BD0B80 (type := 3). Called from 0x006E6020 when the object is the active player (docs/protocol/mirror-timer.md)
 0x00514050	CGUnit_C::IsFriendlyTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) >= 4, or flag 0x4000000 of this+0x964 +0xC. Used by CanAttack 0x00729740
 0x00514080	CGUnit_C::IsHostileTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) <= 1 (CALL 0x007251C0, SETLE)
@@ -1545,13 +1546,18 @@ address	name	status	signature	reimpl	notes
 0x005879D0	Script_ClickTradeButton	named	void __cdecl(void* L)		Lua registration entry "ClickTradeButton"; table 0x00acedb0
 0x00587C60	Script_GetTradeTargetItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetTradeTargetItemInfo"; table 0x00acedb0
 0x00587EB0	Script_GetTradePlayerItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetTradePlayerItemInfo"; table 0x00acedb0
-0x00588540	Script_GetNumLootItems	named	void __cdecl(void* L)		Lua registration entry "GetNumLootItems"; table 0x00acee28
-0x00588570	Script_GetLootSlotInfo	named	void __cdecl(void* L)		Lua registration entry "GetLootSlotInfo"; table 0x00acee28
-0x005886D0	Script_GetLootSlotLink	named	void __cdecl(void* L)		Lua registration entry "GetLootSlotLink"; table 0x00acee28
-0x00588750	Script_LootSlotIsItem	named	void __cdecl(void* L)		Lua registration entry "LootSlotIsItem"; table 0x00acee28
-0x00588810	Script_LootSlotIsCoin	named	void __cdecl(void* L)		Lua registration entry "LootSlotIsCoin"; table 0x00acee28
-0x005888B0	Script_CloseLoot	named	void __cdecl(void* L)		Lua registration entry "CloseLoot"; table 0x00acee28
-0x005888E0	Script_IsFishingLoot	named	void __cdecl(void* L)		Lua registration entry "IsFishingLoot"; table 0x00acee28
+0x00588190	LootFrame_GetNumItems	reimpl	int __cdecl(void)	ow::ui::LootFrame::count	the last of the 18 rows with an item, plus one for the money row (money != 0, also -1) (T-0331)
+0x00588310	LootFrame_GetSlotQuality	reimpl	int __cdecl(uint index)	ow::ui getLootSlotInfo	item cache +0x14; -1 while the cache lacks it; 0 for the money row (T-0331)
+0x00588380	LootFrame_GetSlotTexture	reimpl	char* __cdecl(uint index)	ow::ui getLootSlotInfo	money: coin icon by amount (0x007E7CC0), none once taken (-1); item: Interface\\Icons\\ + ItemDisplayInfo icon of the row displayId (0x0070A910) (T-0331)
+0x00588430	LootFrame_GetSlotName	reimpl	void __cdecl(char* out, uint size, uint index)	ow::ui getLootSlotInfo	money text 0x007E7D80 joined by "\n"; item name with random property (0x00706D70) (T-0331)
+0x005884A0	LootFrame_GetSlotLink	reimpl	char* __cdecl(uint index, char* out, uint size)	ow::ui getLootSlotLink	0x0061E360(itemId, quality, 0, propId +0x14, suffix +0x10) (T-0331)
+0x00588540	Script_GetNumLootItems	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "GetNumLootItems"; table 0x00acee28
+0x00588570	Script_GetLootSlotInfo	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "GetLootSlotInfo"; table 0x00acee28
+0x005886D0	Script_GetLootSlotLink	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "GetLootSlotLink"; table 0x00acee28
+0x00588750	Script_LootSlotIsItem	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "LootSlotIsItem"; table 0x00acee28
+0x00588810	Script_LootSlotIsCoin	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "LootSlotIsCoin"; table 0x00acee28
+0x005888B0	Script_CloseLoot	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "CloseLoot"; table 0x00acee28
+0x005888E0	Script_IsFishingLoot	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "IsFishingLoot"; table 0x00acee28
 0x00588920	Script_GetMasterLootCandidate	named	void __cdecl(void* L)		Lua registration entry "GetMasterLootCandidate"; table 0x00acee28
 0x005889D0	Script_GetLootRollItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetLootRollItemInfo"; table 0x00acee28
 0x00588C00	Script_GetLootRollItemLink	named	void __cdecl(void* L)		Lua registration entry "GetLootRollItemLink"; table 0x00acee28
@@ -1560,11 +1566,17 @@ address	name	status	signature	reimpl	notes
 0x00588DD0	Script_ConfirmLootRoll	named	void __cdecl(void* L)		Lua registration entry "ConfirmLootRoll"; table 0x00acee28
 0x00588EB0	LootFrame_HasLootLeft	understood	int __cdecl()	ow::client::Session::lootLeft	the loot object exists and the window has money (0x00BFA8D0 > 0) or an item row left (T-0330)
 0x00588F00	Script_SetLootPortrait	named	void __cdecl(void* L)		Lua registration entry "SetLootPortrait"; table 0x00acee28
+0x00588F90	LootFrame_TakeAll	reimpl	void __cdecl(int fromClose)	ow::ui::LootFrame::takeAll	auto-loot: money, every type 0/4 item (BoP quality>1 flag 0x800 clear: LOOT_BIND_CONFIRM for the first), close when nothing left else LOOT_OPENED 1 (T-0331)
+0x00589100	LootFrame_OnClearMoney	reimpl	void __cdecl(void)	ow::ui::LootFrame::sync	SMSG_LOOT_CLEAR_MONEY: money -1, LOOT_SLOT_CLEARED 1, close when empty (T-0331)
 0x00589140	LootFrame_LootSlot	understood	void __cdecl(uint slot)	ow::client::Session::lootMoney / lootItem	LootSlot(slot-1): row 0 is the money (CMSG_LOOT_MONEY via 0x006D4B90); items: slot type 1 error 0x1BB, 3 error 0x252, 2 master-loot list, BoP confirm, else CMSG_AUTOSTORE_LOOT_ITEM (0x006D2C20) (T-0330)
-0x00589520	Script_LootSlot	named	void __cdecl(void* L)		Lua registration entry "LootSlot"; table 0x00acee28
-0x00589590	Script_ConfirmLootSlot	named	void __cdecl(void* L)		Lua registration entry "ConfirmLootSlot"; table 0x00acee28
+0x00589300	LootFrame_ConfirmSlot	reimpl	void __cdecl(int index)	ow::ui::LootFrame::confirm	only the row LOOT_BIND_CONFIRM asked about (0x00ACEE24): CMSG_AUTOSTORE_LOOT_ITEM (T-0331)
+0x00589460	LootFrame_OnItemCached	reimpl	void __cdecl(int itemId, ..., bool found)	ow::ui::LootFrame::sync	item cache callback: pending rows done (0xFB ones fire LOOT_SLOT_CHANGED), LOOT_OPENED 0 (or take all) when none left (T-0331)
+0x00589520	Script_LootSlot	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "LootSlot"; table 0x00acee28
+0x00589590	Script_ConfirmLootSlot	reimpl	void __cdecl(void* L)	ow::ui loot_api.cpp	Lua registration entry "ConfirmLootSlot"; table 0x00acee28
 0x00589600	Script_GiveMasterLoot	named	void __cdecl(void* L)		Lua registration entry "GiveMasterLoot"; table 0x00acee28
 0x005896B0	LootFrame_Open	understood	void __cdecl(CGObject_C* obj, uint money, uint lootType)	ow::client::Session::onLootResponse	closes any open window, then copies the 18 loot rows (0x00C9D340) into the frame rows (0x00BFA690, 18 x 32 bytes); LOOT_OPENED (event 0xF9) or auto-loot (player +0x18E8) once every item is cached (T-0330)
+0x00589920	LootFrame_OnSlotRemoved	reimpl	void __cdecl(char slot)	ow::ui::LootFrame::sync	row with that table slot emptied, LOOT_SLOT_CLEARED row+1(+money row), close when nothing left (T-0331)
+0x00589A30	LootFrame_OnSlotChanged	reimpl	void __cdecl(char slot)	ow::ui::LootFrame::sync	row with that table slot (else first free) refilled; LOOT_SLOT_CHANGED once cached (T-0331)
 0x00589B50	Script_ItemTextGetPage	named	void __cdecl(void* L)		Lua registration entry "ItemTextGetPage"; table 0x00aceec0
 0x00589B90	Script_ItemTextGetText	named	void __cdecl(void* L)		Lua registration entry "ItemTextGetText"; table 0x00aceec0
 0x00589C00	Container_SlotOf	guess	int __thiscall(void* container, uint64 itemGuid)		the item's slot in its container (the player: inventory slot 0..; a bag: its index), -1 when not there; CMSG_USE_ITEM's slot byte
@@ -2620,6 +2632,7 @@ address	name	status	signature	reimpl	notes
 0x0061D9C0	Script_NumLines	named	void __cdecl(void* L)		Lua registration entry "NumLines"; table 0x00ad2ae0
 0x0061DA20	Script_IsUnit	named	void __cdecl(void* L)		Lua registration entry "IsUnit"; table 0x00ad2ae0
 0x0061DAD0	Script_GetUnit	named	void __cdecl(void* L)		Lua registration entry "GetUnit"; table 0x00ad2ae0
+0x0061E290	Item_BuildLink	reimpl	char* __cdecl(int itemId, int quality, int enchant, int* gems, int suffixId, int uniqueId)	ow::ui getLootSlotLink	"%s|Hitem:%d:%d:%d:%d:%d:%d:%d:%d:%d|h[%s]|h%s" with the quality escape (0x00AD2A84), level = player level (T-0331)
 0x0061EB40	Script_SetOwner	named	void __cdecl(void* L)		Lua registration entry "SetOwner"; table 0x00ad2ae0
 0x0061EE90	Script_AppendText	named	void __cdecl(void* L)		Lua registration entry "AppendText"; table 0x00ad2ae0
 0x0061EF10	Script_GetItem	named	void __cdecl(void* L)		Lua registration entry "GetItem"; table 0x00ad2ae0
@@ -3057,6 +3070,8 @@ address	name	status	signature	reimpl	notes
 0x007DF0B0	Script_UnitIsTalking	named	void __cdecl(void* L)		Lua registration entry "UnitIsTalking"; table 0x00af29c0
 0x007E28E0	Time_HandleLoginTimeSpeed	reimpl		ow::net::parseLoginTimeSpeed / ow::client::Session::onLoginTimeSpeed	Reads the packed server date, game-time speed and holiday offset. The packed-date field masks follow AzerothCore ByteBuffer::AppendPackedTime; decode details: docs/protocol/world-state.md.
 0x007E6150	CVar_RegisterUnitNames	understood	void __cdecl(void)		UnitNameOwn/NPC 0, UnitNamePlayerGuild/PVPTitle/EnemyPlayerName/EnemyPetName/FriendlyPlayerName/FriendlyPetName 1, guardian/totem/noncombat 0 (defaults 0x009E14A0 '0', 0x009E1464 '1'); bit flags 1..0x2000 into one mask
+0x007E7CC0	Money_CoinIcon	reimpl	void __cdecl(int copper, char* out, uint size)	ow::ui loot_api coinIcon	INV_Misc_Coin_05 <10, _06 <100, _03 <1000, _04 <10000, _01 <100000, else _02 (T-0331)
+0x007E7D80	Money_Text	reimpl	void __cdecl(int copper, char* out, uint size, char* separator)	ow::ui loot_api moneyText	GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT for each non-zero part, gold first, joined by separator (T-0331)
 0x007ED3B0	LightBand_Interpolate	understood	float __thiscall(float key)		binary search over a sorted key/value table: clamps the key to [0,1] then walks keys at ptr+0x0C/+0x10/... counting intervals. This is the LightIntBand/LightFloatBand keyframe evaluator (16 keys, 16 values per band). docs/re/lighting.md. Calling convention is custom: EDI = table of {time, value} float pairs, ESI = count, key on the stack; wraps circularly between the last and first key (T-0103)
 0x007EEA90	DayNight_UpdateLightDirection	verified	void __cdecl(void)	ow::world::lightDirection	world light direction: phi = band(t) over keys {0:2.2165682, .25:1.9198623, .5:2.2165682, .75:1.9198623}, theta = 3.926991; cubic cos 1-(6-4f)f^2 of a/pi (0x00A1E8D4) with modf 0x005FE800; writes (cos th sin ph, sin th sin ph, cos ph) to 0x00D38C9C. Verified against live memory (OWPEEK) to 6 dp, tests/lighting_test.cpp (T-0103)
 0x007EECC0	Sky_UpdateSunMoonPosition	verified	void __cdecl(void)	ow::world::skyBodies	sun/moon/second moon at camera + 12*dir; dir = (cos t sin p, sin t sin p, cos p) from keyframed tables (sun 0x00D391E0/0x00D391C8, moon 0x00D391A0/0x00D39188, moon2 0x00D39160/0x00D39148, sizes 0x00D39128/0x00D39108). Verified against live memory (T-0039, docs/re/lighting.md)

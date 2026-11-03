@@ -87,6 +87,7 @@ add_executable(ow_tests
     ui_input_test.cpp
     ui_test.cpp
     ui_layout_test.cpp
+    ui_loot_test.cpp
     ui_unit_api_test.cpp
     unit_animator_test.cpp
     spell_targeting_test.cpp

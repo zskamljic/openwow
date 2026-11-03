@@ -15,6 +15,8 @@ add_library(ow_ui STATIC
     src/input.cpp
     src/interface.cpp
     src/load_log.cpp
+    src/loot_api.cpp
+    src/loot_frame.cpp
     src/script_vm.cpp
     src/simple_html.cpp
     src/text_field.cpp

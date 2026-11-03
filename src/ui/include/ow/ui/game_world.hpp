@@ -9,11 +9,13 @@
 /// ("player", "target", "party1pet", "targettarget", a name; orig 0x0060ABF0) and the field events it fires
 /// for the units it watches (orig 0x00614190; docs/re/ui.md "Units").
 
+#include "ow/net/loot.hpp"
 #include "ow/net/query.hpp"
 #include "ow/object/object_manager.hpp"
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -49,6 +51,26 @@ public:
     /// A creature's cache record (orig: CGUnit_C+0x964; its rank at +0x18, its type flags at +0xC): null for
     /// a player, or while the server has not answered the query yet.
     [[nodiscard]] virtual const net::CreatureName* creature(const object::Object& unit) const = 0;
+
+    // --- loot (T-0331): the server's window, the item cache, and what LootSlot/CloseLoot send ---------------
+    /// The open loot window by the server's table slot (client::Session::lootWindow); nullopt for none.
+    struct Loot {
+        std::uint64_t guid = 0;
+        std::uint8_t type = 0;
+        std::uint32_t money = 0; ///< copper; 0 once taken or cleared
+        std::array<std::optional<net::LootItem>, net::kMaxLootSlots> slots{};
+    };
+    [[nodiscard]] virtual std::optional<Loot> loot() const { return std::nullopt; }
+    /// The auto-loot flag the right-click set (player +0x18E8: autoLootDefault XOR AUTOLOOTTOGGLE, 0x00513700).
+    [[nodiscard]] virtual bool autoLoot() const { return false; }
+    /// An item's cache record; the first call asks the server. Null until it answered.
+    [[nodiscard]] virtual const net::ItemStats* item(std::uint32_t /*entry*/) const { return nullptr; }
+    /// ItemDisplayInfo's inventory icon for `displayId` ("INV_Misc_Pelt_Wolf_01"); empty for none.
+    [[nodiscard]] virtual std::string itemIcon(std::uint32_t /*displayId*/) const { return {}; }
+    /// CMSG_LOOT_MONEY / CMSG_AUTOSTORE_LOOT_ITEM (the server's table slot) / CMSG_LOOT_RELEASE.
+    virtual bool lootMoney() { return false; }
+    virtual bool lootItem(std::uint8_t /*slot*/) { return false; }
+    virtual void closeLoot() {}
 };
 
 /// What a unit token resolves to (orig: 0x0060ABF0). `valid` is false for text that is no token (nor a

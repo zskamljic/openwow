@@ -6,7 +6,9 @@
 #include "ow/app/palette.hpp"
 #include "ow/app/reaction.hpp"
 #include "ow/app/screens.hpp"
+#include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
+#include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/formats/blp.hpp"
@@ -718,13 +720,10 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         if (press == 0 && m_rightClick) {
             press = unitAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
         }
-        if (const auto* o = session.objects().find(press)) {
-            if (canAttack(*o, session)) {
-                attack(session, player, *o);
-            } else {
-                setTarget(session, press); // friendly: the client targets it and swings at nothing
-            }
-        }
+        rightClick(session, player, press);
+    }
+    if (std::exchange(m_lootNearest, false) || (m_lootRetryAt != 0 && session.now() >= m_lootRetryAt)) {
+        lootNearest(session, player);
     }
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
     if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
@@ -793,6 +792,97 @@ int Hud::reactionOf(const object::Object& o, const client::Session& session) con
     }
     return m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
                                          o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+}
+
+namespace {
+
+// Where we are: the controller's position (it moves us between our movement packets, and a teleport lands there
+// first); our object's last known one without it.
+net::Vec3 ourPosition(const client::Session& session, const world::PlayerController* player,
+                      const object::Object& self) {
+    if (player != nullptr) {
+        const auto p = player->position();
+        return {.x = static_cast<float>(p.x), .y = static_cast<float>(p.y), .z = static_cast<float>(p.z)};
+    }
+    return self.estimatedPosition(session.now());
+}
+
+} // namespace
+
+void Hud::rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press) {
+    if (const auto* o = session.objects().find(press)) {
+        if (m_attackPressed == 0 && rightClickLoot(session, player, *o)) {
+            // looted (or walking there is the client's; we do nothing out of range)
+        } else if (canAttack(*o, session)) {
+            attack(session, player, *o);
+        } else {
+            setTarget(session, press); // friendly: the client targets it and swings at nothing
+        }
+    }
+}
+
+void Hud::lootNearest(client::Session& session, const world::PlayerController* player) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (self == nullptr) {
+        return;
+    }
+    const auto at = ourPosition(session, player, *self);
+    const object::Object* best = nullptr;
+    float bestSq = 0.0f;
+    session.objects().forEach([&](const object::Object& o) {
+        if (o.type() != net::ObjectTypeId::Unit ||
+            client::unitInteraction(*self, o, false, 0) != client::Interaction::Loot) {
+            return;
+        }
+        const auto p = o.estimatedPosition(session.now());
+        const float d = ((p.x - at.x) * (p.x - at.x)) + ((p.y - at.y) * (p.y - at.y)) + ((p.z - at.z) * (p.z - at.z));
+        if (best == nullptr || d < bestSq) {
+            best = &o;
+            bestSq = d;
+        }
+    });
+    if (best == nullptr) {
+        log::info("hud: --loot-after: no corpse to loot");
+        return;
+    }
+    // Out of reach the client would walk there; the scripted run teleports onto it as owbot --loot does (a GM
+    // account), and right-clicks again two seconds later.
+    const auto p = best->estimatedPosition(session.now());
+    if (std::sqrt(bestSq) > client::lootRange(*self, *best) && m_lootRetryAt == 0) {
+        log::info("hud: --loot-after: {:#x} is out of reach, going there", best->guid());
+        session.say(std::format(".go xyz {:.2f} {:.2f} {:.2f}", p.x, p.y, p.z));
+        m_lootRetryAt = session.now() + 2000;
+        return;
+    }
+    m_lootRetryAt = 0;
+    log::info("hud: --loot-after: right-click on {:#x}", best->guid());
+    rightClickLoot(session, player, *best);
+}
+
+bool Hud::rightClickLoot(client::Session& session, const world::PlayerController* player,
+                         const object::Object& target) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (self == nullptr || !isUnit(target)) {
+        return false;
+    }
+    // The client's talk test (0x00729530): both at least neutral to each other.
+    const bool talkable =
+        reactionOf(target, session) >= kReactionNeutral && reaction(target, *self, session) >= kReactionNeutral;
+    if (client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid())) !=
+        client::Interaction::Loot) {
+        return false;
+    }
+    const auto a = ourPosition(session, player, *self);
+    const auto b = target.estimatedPosition(session.now());
+    if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::lootRange(*self, target)) {
+        log::debug("hud: {:#x} is out of loot range (the client walks there first)", target.guid());
+        return true;
+    }
+    // orig: 0x00513700 - autoLootDefault, flipped while the AUTOLOOTTOGGLE modifier (shift by default) is held.
+    const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+    const bool autoLoot = (m_autoLootDefault != nullptr && m_autoLootDefault->getBool()) != shift;
+    session.interact(target.guid(), client::Interaction::Loot, autoLoot);
+    return true;
 }
 
 int Hud::reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const {

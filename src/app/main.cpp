@@ -119,7 +119,7 @@ struct WorldUi {
         }
         hud->setDrawn(o.interimHud);
         if (!o.interimHud) {
-            world = std::make_unique<ow::app::HudWorld>(session, *hud);
+            world = std::make_unique<ow::app::HudWorld>(session, *hud, &db);
             pending = Pending{.window = window, .gpu = &gpu, .fs = &fs, .session = &session};
         }
         return true;
@@ -134,6 +134,9 @@ struct WorldUi {
             createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(), pending->gpu->colorFormat(),
                                                  *pending->fs, pending->session->character(), world.get()));
         pending.reset();
+        if (frames != nullptr) {
+            hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
+        }
         return frames != nullptr;
     }
 
@@ -148,9 +151,15 @@ struct WorldUi {
 
 // The keys an unattended run presses (ScriptedRun says which are due).
 void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options& o, ow::app::Hud& hud,
-                   ow::client::Session& session) {
+                   ow::client::Session& session, ow::app::GameUi* frames) {
     if (due.tab) hud.pressTab();
     if (due.attackNearest) hud.pressAttackNearest();
+    if (due.loot) {
+        hud.pressLootNearest();
+    }
+    if (due.command && o.commandAfter.has_value()) {
+        hud.say(session, o.commandAfter->what);
+    }
     // --cast-every: with --tab-after, a fight fought with spells and no keyboard (T-0126).
     if (due.castSlot) hud.pressSlot(static_cast<std::size_t>(o.castSlot - 1));
     // --release-after: the R key, so a run can walk its ghost out of the graveyard (T-0075).
@@ -161,8 +170,10 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.castSpell && o.castSpell) { // T-0196
         hud.castSpell(o.castSpell->what);
     }
-    if (due.click && o.click) { // --click-after, T-0201
-        hud.clickAt(o.click->what.x, o.click->what.y);
+    if (due.click && o.click) { // --click-after, T-0201: the frames first, as a real click (T-0331)
+        if (frames == nullptr || !frames->clickAt(o.click->what.x, o.click->what.y)) {
+            hud.clickAt(o.click->what.x, o.click->what.y);
+        }
     }
     if (due.petAction && o.petAction) { // Ctrl+N, T-0196
         hud.pressPetSlot(static_cast<std::size_t>(o.petAction->what - 1));
@@ -617,7 +628,7 @@ int main(int argc, char** argv) {
             step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
             if (hud.hud && session) {
-                pressScripted(script.due(f.t - hud.since), o, *hud.hud, *session);
+                pressScripted(script.due(f.t - hud.since), o, *hud.hud, *session, hud.frames.get());
             }
             if (!hud.framesReady()) {
                 return 1;

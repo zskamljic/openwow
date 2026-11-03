@@ -1,8 +1,8 @@
 #pragma once
 
 // The command line's stand-ins for a player at the keyboard, for unattended runs: --tab-after,
-// --attack-after, --cast-every, --release-after, --sit-after, --say/--yell/--whisper and --face. This says what is
-// due when; main.cpp presses the keys.
+// --attack-after, --loot-after, --cast-every, --release-after, --sit-after, --say/--yell/--whisper and --face. This
+// says what is due when; main.cpp presses the keys.
 
 #include "ow/app/options.hpp"
 
@@ -16,7 +16,7 @@ public:
 
     struct Due {
         bool tab = false, attackNearest = false, castSlot = false, releaseSpirit = false, sitStand = false,
-             speak = false, castSpell = false, petAction = false, click = false;
+             speak = false, castSpell = false, petAction = false, click = false, loot = false, command = false;
     };
     // What is due `t` seconds after the HUD came up. Each one fires once, except --cast-every, which
     // fires every S seconds; --release-after counts from the same start as --attack-after; --sit-after
@@ -28,7 +28,7 @@ public:
 private:
     const Options* m_options;
     bool m_tabbed = false, m_attacked = false, m_released = false, m_sat = false, m_spoken = false, m_faced = false;
-    bool m_castSpell = false, m_petAction = false, m_clicked = false;
+    bool m_castSpell = false, m_petAction = false, m_clicked = false, m_looted = false, m_commanded = false;
     float m_nextCast = 0.0f;
 };
 

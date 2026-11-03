@@ -194,11 +194,16 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.tabAfter = args.asFloat();
     else if (a == "--attack-after")
         o.attackAfter = args.asFloat();
-    else if (a == "--cast-every") // press an action key every S seconds, facing the target (unattended)
+    else if (a == "--loot-after") { // right-click the nearest lootable corpse once (unattended)
+        o.lootAfter = args.asFloat();
+    } else if (a == "--command-after") { // say a line once after S seconds (a GM command in a scripted test)
+        const float at = args.asFloat();
+        o.commandAfter = Timed<std::string>{.after = at, .what = args.text()};
+    } else if (a == "--cast-every") { // press an action key every S seconds, facing the target (unattended)
         o.castEvery = args.asFloat();
-    else if (a == "--cast-slot")
+    } else if (a == "--cast-slot") {
         o.castSlot = std::clamp(args.asInt32(), 1, 12);
-    else if (a == "--cast-spell-after") { // cast a spell once that is not on the bar (the spellbook, unattended)
+    } else if (a == "--cast-spell-after") { // cast a spell once that is not on the bar (the spellbook, unattended)
         const float at = args.asFloat();
         o.castSpell = Timed<std::uint32_t>{.after = at, .what = static_cast<std::uint32_t>(args.asUInt())};
     } else if (a == "--click-after") { // a left click once at fractions of the window (unattended)

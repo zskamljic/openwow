@@ -254,6 +254,19 @@ screenshot shows the translucent spirit with "You are a spirit" on the HUD. `too
 "revive Owtwo"` brings the character back while the client runs, which the client reports as the
 ghost bit going away.
 
+**LootFrame (T-0331)** in our client: right-click a lootable corpse (or `--loot-after S`: the nearest one; a GM
+account teleports onto it with `.go xyz` when it is out of reach) and LootFrame opens; `--click-after S X Y` clicks
+the frames first. Kobolds at Fargodeep Mine, killed with a GM command (`--command-after S TEXT`), with the release
+build (the debug one is too slow for the timings):
+
+```sh
+openwow -v --login owtest:owtest --char Owtwo --size 1920x1200 --autorun-delay 8 --say ".gm off" \
+  --yell ".tele FargodeepMine" --attack-after 25 --command-after 45 ".damage 100000" --loot-after 52 \
+  --click-after 64 0.01 0.705 --frames 3000 --shot-every 150 --screenshot loot.ppm
+```
+
+The click at (0.01, 0.705) is LootButton1 at 1920x1200; `tools/server.sh cmd "pinfo Owtwo"` shows the money taken.
+
 **Looting (T-0330)**: `owbot --loot N` kills the nearest creature with `.damage 100000` (a GM account; `.die`
 gives no loot on AzerothCore), teleports onto it with `.go xyz`, right-clicks it, takes everything and checks the
 backpack fields for the item; it exits 0 on the first corpse with an item, and tries up to N creatures. Owlooter

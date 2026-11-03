@@ -7,6 +7,7 @@
 
 #include "ow_lua.h"
 
+#include <array>
 #include <format>
 #include <span>
 #include <string>
@@ -104,9 +105,23 @@ inline void setFunctions(lua_State* L, int table, FrameScript& script, std::span
     }
 }
 
+/// 1 or nil, the client's usual boolean.
+inline void pushFlag(lua_State* L, bool value) {
+    if (value) {
+        lua_pushnumber(L, 1);
+    } else {
+        lua_pushnil(L);
+    }
+}
+
 } // namespace ow::ui::lua
 
 namespace ow::ui {
+
+/// The item qualities' colour escapes (orig: 0x00AD2A84; GetItemQualityColor, item links).
+inline constexpr std::array<const char*, 8> kItemQualityEscapes{
+    "|cff9d9d9d", "|cffffffff", "|cff1eff00", "|cff0070dd", "|cffa335ee", "|cffff8000", "|cffe6cc80", "|cffe6cc80",
+};
 
 // A class's or race's name for a sex (orig: 0x007159E0): that sex's name, else the other's, else the plain one.
 inline std::string_view sexName(bool female, std::string_view femaleName, std::string_view maleName,

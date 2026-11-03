@@ -801,6 +801,40 @@ Not yet (filed): portraits (SetPortraitTexture), UnitSelectionColor (`0x00521BF0
 and `UNIT_AURA`, the resting icon (IsResting/GetRestState), the target's name cut with "..." instead of wrapped,
 predicted power, focus and the group tokens.
 
+## Loot (T-0331)
+
+The client's loot window is its own copy of the server's loot (`ui::LootFrame`, `loot_frame.hpp`), not the
+server's 18-row table (`g_lootTable 0x00C9D340`, client::Session::lootWindow). `LootFrame_Open` (`0x005896B0`)
+packs the table's rows to the front of 18 rows at `0x00BFA690` (32 bytes: pending +0, itemId +4, displayId +8,
+count +0xC, suffix +0x10, property +0x14, the table slot +0x18, slot type +0x1C). Every Lua slot number counts the
+money first: slot 1 is the money while `g_lootFrameMoney` is not 0, the rows follow. Taking the money
+(`LootFrame_LootSlot 0x00589140`) or the server clearing it (`0x00589100`) sets it to **-1**: the row stays
+(GetNumLootItems still counts it; LootSlotIsCoin is nil, the texture nil, the name "").
+
+| function | answer |
+|---|---|
+| GetNumLootItems (`0x00588190`) | the last row with an item, plus the money row |
+| GetLootSlotInfo(slot) (`0x00588570`) | texture, name, quantity, quality, locked. Money: `Interface\Icons\INV_Misc_Coin_0x` by amount (`0x007E7CC0`: <10 _05, <100 _06, <1000 _03, <10000 _04, <100000 _01, else _02) and `GOLD_AMOUNT`/`SILVER_AMOUNT`/`COPPER_AMOUNT` for each non-zero part joined by "\n" (`0x007E7D80`); 0, 0, nil. Item: `Interface\Icons\` + the row's ItemDisplayInfo icon, its cached name (with the random property's suffix in the client; not yet), count, cache quality (-1 while not cached), 1 for slot type 3 |
+| GetLootSlotLink(slot) (`0x0061E290`) | `<quality escape>|Hitem:id:0:0:0:0:0:property:suffix:level|h[name]|h|r`; nil for money or an item not cached |
+| LootSlotIsItem / LootSlotIsCoin | 1 or nil |
+| LootSlot(slot) (`0x00589140`) | money: CMSG_LOOT_MONEY, -1, LOOT_SLOT_CLEARED 1, closed when empty. Item: slot type 1 error 0x1BB, 3 error 0x252, 2 OPEN_MASTER_LOOT_LIST; not cached: nothing; bind on pickup (bonding 1, quality > 1, flag 0x800 clear, type not 4): LOOT_BIND_CONFIRM with the slot; else CMSG_AUTOSTORE_LOOT_ITEM with the **table** slot |
+| ConfirmLootSlot(slot) (`0x00589300`) | the row LOOT_BIND_CONFIRM asked about (`0x00ACEE24`) only |
+| CloseLoot([error]) (`0x005888B0`) | `LootFrame_Close`: CMSG_LOOT_RELEASE, LOOT_CLOSED |
+
+**Events.** `LOOT_OPENED` (0xF9) waits until every row's item is in the item cache (`0x00589460` counts them down,
+`0x00BFA688`); its argument is 0, or 1 when auto-loot (`0x00588F90`) left something. `LOOT_SLOT_CLEARED` (0xFA)
+when the server removes a row (`0x00589920`; the row empties in place) or the money goes (1); a window with nothing
+left then closes and releases. `LOOT_SLOT_CHANGED` (0xFB, `0x00589A30`) refills the row of that table slot (or the
+first free one) once cached. `LOOT_CLOSED` (0xFC) from `LootFrame_Open(0)`. LootFrame's own OnHide calls CloseLoot.
+
+**Auto-loot.** The right-click decides it (`0x00513700`): `autoLootDefault`, flipped while AUTOLOOTTOGGLE (shift by
+default) is held; it is kept at player `+0x18E8` (Session::interact's `autoLoot`) and `0x00588F90` takes the money
+and every item of slot type 0 or 4 when the window opens, asking about the first bind-on-pickup one.
+
+We follow the session's window once a frame (`LootFrame::sync`); the client acts per packet, with the same
+events in the same order within one. Not yet: the error texts, the master looter's list, the random-property
+suffix of names, a moving player closing the window, the loot window under the mouse (`lootUnderMouse`).
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in

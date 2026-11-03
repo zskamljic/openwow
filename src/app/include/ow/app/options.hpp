@@ -88,8 +88,10 @@ struct Options {
     std::optional<client::LoginOptions> login;           // --login: play online
     std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
     std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
-    std::optional<float> castEvery;                      // --cast-every S: press an action key every S seconds (T-0126)
-    int castSlot = 1;                                    // --cast-slot N: which one (1..12, the key "1" by default)
+    std::optional<float> lootAfter; // --loot-after: right-click the nearest corpse we may loot, after S seconds
+    std::optional<Timed<std::string>> commandAfter; // --command-after S TEXT: say TEXT (a GM command) once, later
+    std::optional<float> castEvery;                 // --cast-every S: press an action key every S seconds (T-0126)
+    int castSlot = 1;                               // --cast-slot N: which one (1..12, the key "1" by default)
     // --cast-spell-after S ID: cast spell ID once, as a click in the spellbook would (T-0196).
     std::optional<Timed<std::uint32_t>> castSpell;
     std::optional<Timed<int>> petAction; // --pet-action-after S N: press pet slot N (1..10) once

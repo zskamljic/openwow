@@ -9,6 +9,8 @@
 // handle() says which; the world's polled keys and buttons are filtered through uiHolds().
 
 #include "ow/app/icons.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/game_world.hpp"
@@ -31,6 +33,9 @@ union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
 namespace ow::client {
 class Session;
 }
+namespace ow::db {
+class Database;
+}
 namespace ow::net {
 struct CharacterInfo;
 }
@@ -46,7 +51,8 @@ class Hud;
 // target, mouseover and reactions (the HUD still does the targeting, T-0122). Both must outlive it.
 class HudWorld final : public ui::GameWorld {
 public:
-    HudWorld(client::Session& session, const Hud& hud) : m_session(&session), m_hud(&hud) {}
+    // `db` gives the item icons (ItemDisplayInfo); null: none.
+    HudWorld(client::Session& session, const Hud& hud, const db::Database* db);
 
     [[nodiscard]] const object::ObjectManager& objects() const override;
     [[nodiscard]] std::uint64_t player() const override;
@@ -58,10 +64,18 @@ public:
     // Our CanAttack (Hud::canAttack) when the player asks; another unit's is not modelled and answers false.
     [[nodiscard]] bool canAttack(const object::Object& unit, const object::Object& other) const override;
     [[nodiscard]] const net::CreatureName* creature(const object::Object& unit) const override;
+    [[nodiscard]] std::optional<Loot> loot() const override;
+    [[nodiscard]] bool autoLoot() const override;
+    [[nodiscard]] const net::ItemStats* item(std::uint32_t entry) const override;
+    [[nodiscard]] std::string itemIcon(std::uint32_t displayId) const override;
+    bool lootMoney() override;
+    bool lootItem(std::uint8_t slot) override;
+    void closeLoot() override;
 
 private:
     client::Session* m_session; // never null; the name caches ask the server, so not const
     const Hud* m_hud;           // never null
+    const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
 };
 
 class GameUi {
@@ -76,7 +90,7 @@ public:
     static std::expected<std::unique_ptr<GameUi>, std::string> create(SDL_Window* window, const gx::Device& device,
                                                                       vk::Format colorFormat, const vfs::FileSystem& fs,
                                                                       const net::CharacterInfo& character,
-                                                                      const ui::GameWorld* world);
+                                                                      ui::GameWorld* world);
     GameUi(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();
@@ -87,9 +101,12 @@ public:
 
     // One SDL event: true when a frame took it, so the world must not see it.
     bool handle(const SDL_Event& event);
+    // A left click at fractions of the window (--click-after): moved there, pressed and released, as SDL would
+    // deliver them. True when a frame took it.
+    bool clickAt(float x, float y);
     // The world the unit functions read and the unit events come from (null: none, every unit missing); a
     // non-owning observer that must outlive the UI or be replaced first.
-    void setWorld(const ui::GameWorld* world);
+    void setWorld(ui::GameWorld* world);
     // Once a frame, before draw(): the unit events (PLAYER_TARGET_CHANGED, the field events of
     // ui::UnitEventWatch), OnUpdate, the input's frame, text input while an edit box has the focus.
     void update(float elapsed);
@@ -118,7 +135,7 @@ private:
     SDL_MouseButtonFlags m_worldButtons = 0;  // the presses the world got: it has the mouse until released
     bool m_textInput = false;                 // SDL text input is on (an edit box has the focus)
     std::size_t m_errorsLogged = 0;           // the VM's Lua errors logged so far
-    const ui::GameWorld* m_world = nullptr;   // see setWorld
+    ui::GameWorld* m_world = nullptr;         // see setWorld
     ui::UnitEventWatch m_unitEvents;
     std::uint64_t m_target = 0; // the target PLAYER_TARGET_CHANGED last told the frames about
 };
