@@ -9,12 +9,12 @@ namespace ow::ui {
 
 void LoadLog::add(Level level, std::string text) {
     if (level != Level::Info) ++m_problems;
-    m_entries.push_back({level, std::move(text)});
+    m_entries.push_back({.level = level, .text = std::move(text)});
 }
 
 void LoadLog::append(LoadLog&& child, std::string header, int debugLevel) {
     if (debugLevel <= 0 && child.m_problems == 0) return;
-    m_entries.push_back({Level::Info, std::move(header)});
+    m_entries.push_back({.level = Level::Info, .text = std::move(header)});
     m_entries.insert(m_entries.end(), std::make_move_iterator(child.m_entries.begin()),
                      std::make_move_iterator(child.m_entries.end()));
     m_problems += child.m_problems;

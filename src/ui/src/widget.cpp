@@ -179,7 +179,7 @@ Frame* FrameRegistry::findFrame(std::string_view name) const {
 }
 
 bool FrameRegistry::addTemplate(std::string_view name, const XmlNode& node) {
-    return m_templates.try_emplace(std::string(name), Template{&node, false}).second;
+    return m_templates.try_emplace(std::string(name), Template{.node = &node, .inUse = false}).second;
 }
 
 Template* FrameRegistry::findTemplate(std::string_view name) {

@@ -23,28 +23,47 @@ struct Alias {
     const char* function;
 };
 constexpr Alias kAliases[] = {
-    {"foreach", "table", "foreach"}, {"foreachi", "table", "foreachi"},
-    {"getn", "table", "getn"},       {"tinsert", "table", "insert"},
-    {"tremove", "table", "remove"},  {"sort", "table", "sort"},
-    {"wipe", "table", "wipe"},       {"abs", "math", "abs"},
-    {"ceil", "math", "ceil"},        {"deg", "math", "deg"},
-    {"exp", "math", "exp"},          {"floor", "math", "floor"},
-    {"frexp", "math", "frexp"},      {"ldexp", "math", "ldexp"},
-    {"log", "math", "log"},          {"log10", "math", "log10"},
-    {"max", "math", "max"},          {"min", "math", "min"},
-    {"mod", "math", "fmod"},         {"rad", "math", "rad"},
-    {"random", "math", "random"},    {"sqrt", "math", "sqrt"},
-    {"strbyte", "string", "byte"},   {"strchar", "string", "char"},
-    {"strfind", "string", "find"},   {"format", "string", "format"},
-    {"gmatch", "string", "gmatch"},  {"gsub", "string", "gsub"},
-    {"strlen", "string", "len"},     {"strlower", "string", "lower"},
-    {"strmatch", "string", "match"}, {"strrep", "string", "rep"},
-    {"strrev", "string", "reverse"}, {"strsub", "string", "sub"},
-    {"strupper", "string", "upper"},
+    {.global = "foreach", .library = "table", .function = "foreach"},
+    {.global = "foreachi", .library = "table", .function = "foreachi"},
+    {.global = "getn", .library = "table", .function = "getn"},
+    {.global = "tinsert", .library = "table", .function = "insert"},
+    {.global = "tremove", .library = "table", .function = "remove"},
+    {.global = "sort", .library = "table", .function = "sort"},
+    {.global = "wipe", .library = "table", .function = "wipe"},
+    {.global = "abs", .library = "math", .function = "abs"},
+    {.global = "ceil", .library = "math", .function = "ceil"},
+    {.global = "deg", .library = "math", .function = "deg"},
+    {.global = "exp", .library = "math", .function = "exp"},
+    {.global = "floor", .library = "math", .function = "floor"},
+    {.global = "frexp", .library = "math", .function = "frexp"},
+    {.global = "ldexp", .library = "math", .function = "ldexp"},
+    {.global = "log", .library = "math", .function = "log"},
+    {.global = "log10", .library = "math", .function = "log10"},
+    {.global = "max", .library = "math", .function = "max"},
+    {.global = "min", .library = "math", .function = "min"},
+    {.global = "mod", .library = "math", .function = "fmod"},
+    {.global = "rad", .library = "math", .function = "rad"},
+    {.global = "random", .library = "math", .function = "random"},
+    {.global = "sqrt", .library = "math", .function = "sqrt"},
+    {.global = "strbyte", .library = "string", .function = "byte"},
+    {.global = "strchar", .library = "string", .function = "char"},
+    {.global = "strfind", .library = "string", .function = "find"},
+    {.global = "format", .library = "string", .function = "format"},
+    {.global = "gmatch", .library = "string", .function = "gmatch"},
+    {.global = "gsub", .library = "string", .function = "gsub"},
+    {.global = "strlen", .library = "string", .function = "len"},
+    {.global = "strlower", .library = "string", .function = "lower"},
+    {.global = "strmatch", .library = "string", .function = "match"},
+    {.global = "strrep", .library = "string", .function = "rep"},
+    {.global = "strrev", .library = "string", .function = "reverse"},
+    {.global = "strsub", .library = "string", .function = "sub"},
+    {.global = "strupper", .library = "string", .function = "upper"},
 };
 // The other direction: string-library entries for the client's global string helpers.
-constexpr Alias kStringMethods[] = {
-    {"trim", "_G", "strtrim"}, {"split", "_G", "strsplit"}, {"join", "_G", "strjoin"}, {"replace", "_G", "strreplace"}};
+constexpr Alias kStringMethods[] = {{.global = "trim", .library = "_G", .function = "strtrim"},
+                                    {.global = "split", .library = "_G", .function = "strsplit"},
+                                    {.global = "join", .library = "_G", .function = "strjoin"},
+                                    {.global = "replace", .library = "_G", .function = "strreplace"}};
 
 constexpr double kDegPerRad = 180.0 / std::numbers::pi;
 
@@ -69,8 +88,10 @@ double acosD(double x) { return std::acos(x); }
 double atanD(double x) { return std::atan(x); }
 
 constexpr luaL_Reg kDegreeFunctions[] = {
-    {"sin", degreesIn<sinD>},    {"cos", degreesIn<cosD>},    {"tan", degreesIn<tanD>}, {"asin", degreesOut<asinD>},
-    {"acos", degreesOut<acosD>}, {"atan", degreesOut<atanD>}, {"atan2", atan2Degrees}};
+    {.name = "sin", .func = degreesIn<sinD>},    {.name = "cos", .func = degreesIn<cosD>},
+    {.name = "tan", .func = degreesIn<tanD>},    {.name = "asin", .func = degreesOut<asinD>},
+    {.name = "acos", .func = degreesOut<acosD>}, {.name = "atan", .func = degreesOut<atanD>},
+    {.name = "atan2", .func = atan2Degrees}};
 
 // target[alias.global] = _G[alias.library][alias.function]; `target` is an absolute stack index or
 // LUA_GLOBALSINDEX (a pseudo-index, which pushes do not shift).
@@ -173,22 +194,22 @@ int debugstack(lua_State* L) {
 }
 
 constexpr luaL_Reg kBaseGlobals[] = {
-    {"setglobal", setglobal},
-    {"getglobal", getglobal},
-    {"seterrorhandler", seterrorhandler},
-    {"geterrorhandler", geterrorhandler},
-    {"debugload", doNothing},
-    {"debuginfo", doNothing},
-    {"debugprint", doNothing},
-    {"debugdump", doNothing},
-    {"debugbreak", doNothing},
-    {"debughook", doNothing},
-    {"debugtimestamp", doNothing},
-    {"debuglocals", doNothing},
-    {"debugprofilestart", debugprofilestart},
-    {"debugprofilestop", debugprofilestop},
-    {"scrub", scrub},
-    {"debugstack", debugstack},
+    {.name = "setglobal", .func = setglobal},
+    {.name = "getglobal", .func = getglobal},
+    {.name = "seterrorhandler", .func = seterrorhandler},
+    {.name = "geterrorhandler", .func = geterrorhandler},
+    {.name = "debugload", .func = doNothing},
+    {.name = "debuginfo", .func = doNothing},
+    {.name = "debugprint", .func = doNothing},
+    {.name = "debugdump", .func = doNothing},
+    {.name = "debugbreak", .func = doNothing},
+    {.name = "debughook", .func = doNothing},
+    {.name = "debugtimestamp", .func = doNothing},
+    {.name = "debuglocals", .func = doNothing},
+    {.name = "debugprofilestart", .func = debugprofilestart},
+    {.name = "debugprofilestop", .func = debugprofilestop},
+    {.name = "scrub", .func = scrub},
+    {.name = "debugstack", .func = debugstack},
 };
 
 void openBaseGlobals(lua_State* L) {

@@ -32,80 +32,84 @@ struct Handler {
 constexpr std::string_view kDefaultFormat = "return function(self) %s end";
 
 // CScriptObject (orig: 0x00816830).
-constexpr Handler kObjectHandlers[] = {{"OnEvent", "return function(self,event,...) %s end"}};
+constexpr Handler kObjectHandlers[] = {{.name = "OnEvent", .format = "return function(self,event,...) %s end"}};
 // CSimpleFrame (orig: 0x0048E680).
 constexpr Handler kFrameHandlers[] = {
-    {"OnLoad", ""},
-    {"OnSizeChanged", "return function(self,w,h) %s end"},
-    {"OnUpdate", "return function(self,elapsed) %s end"},
-    {"OnShow", ""},
-    {"OnHide", ""},
-    {"OnEnter", "return function(self,motion) %s end"},
-    {"OnLeave", "return function(self,motion) %s end"},
-    {"OnMouseDown", "return function(self,button) %s end"},
-    {"OnMouseUp", "return function(self,button) %s end"},
-    {"OnMouseWheel", "return function(self,delta) %s end"},
-    {"OnDragStart", "return function(self,button) %s end"},
-    {"OnDragStop", ""},
-    {"OnReceiveDrag", ""},
-    {"OnChar", "return function(self,text) %s end"},
-    {"OnKeyDown", "return function(self,key) %s end"},
-    {"OnKeyUp", "return function(self,key) %s end"},
-    {"OnAttributeChanged", "return function(self,name,value) %s end"},
-    {"OnEnable", ""},
-    {"OnDisable", ""},
+    {.name = "OnLoad", .format = ""},
+    {.name = "OnSizeChanged", .format = "return function(self,w,h) %s end"},
+    {.name = "OnUpdate", .format = "return function(self,elapsed) %s end"},
+    {.name = "OnShow", .format = ""},
+    {.name = "OnHide", .format = ""},
+    {.name = "OnEnter", .format = "return function(self,motion) %s end"},
+    {.name = "OnLeave", .format = "return function(self,motion) %s end"},
+    {.name = "OnMouseDown", .format = "return function(self,button) %s end"},
+    {.name = "OnMouseUp", .format = "return function(self,button) %s end"},
+    {.name = "OnMouseWheel", .format = "return function(self,delta) %s end"},
+    {.name = "OnDragStart", .format = "return function(self,button) %s end"},
+    {.name = "OnDragStop", .format = ""},
+    {.name = "OnReceiveDrag", .format = ""},
+    {.name = "OnChar", .format = "return function(self,text) %s end"},
+    {.name = "OnKeyDown", .format = "return function(self,key) %s end"},
+    {.name = "OnKeyUp", .format = "return function(self,key) %s end"},
+    {.name = "OnAttributeChanged", .format = "return function(self,name,value) %s end"},
+    {.name = "OnEnable", .format = ""},
+    {.name = "OnDisable", .format = ""},
 };
 // Button and CheckButton (orig: 0x0096F200).
-constexpr Handler kButtonHandlers[] = {{"PreClick", "return function(self,button,down) %s end"},
-                                       {"OnClick", "return function(self,button,down) %s end"},
-                                       {"PostClick", "return function(self,button,down) %s end"},
-                                       {"OnDoubleClick", "return function(self,button) %s end"}};
+constexpr Handler kButtonHandlers[] = {{.name = "PreClick", .format = "return function(self,button,down) %s end"},
+                                       {.name = "OnClick", .format = "return function(self,button,down) %s end"},
+                                       {.name = "PostClick", .format = "return function(self,button,down) %s end"},
+                                       {.name = "OnDoubleClick", .format = "return function(self,button) %s end"}};
 // EditBox (orig: 0x009628F0).
 constexpr Handler kEditBoxHandlers[] = {
-    {"OnEnterPressed", ""},
-    {"OnEscapePressed", ""},
-    {"OnSpacePressed", ""},
-    {"OnTabPressed", ""},
-    {"OnTextChanged", "return function(self, userInput) %s end"},
-    {"OnTextSet", ""},
-    {"OnCursorChanged", "return function(self,x,y,w,h) %s end"},
-    {"OnInputLanguageChanged", "return function(self,language) %s end"},
-    {"OnEditFocusGained", ""},
-    {"OnEditFocusLost", ""},
-    {"OnCharComposition", "return function(self,text) %s end"},
+    {.name = "OnEnterPressed", .format = ""},
+    {.name = "OnEscapePressed", .format = ""},
+    {.name = "OnSpacePressed", .format = ""},
+    {.name = "OnTabPressed", .format = ""},
+    {.name = "OnTextChanged", .format = "return function(self, userInput) %s end"},
+    {.name = "OnTextSet", .format = ""},
+    {.name = "OnCursorChanged", .format = "return function(self,x,y,w,h) %s end"},
+    {.name = "OnInputLanguageChanged", .format = "return function(self,language) %s end"},
+    {.name = "OnEditFocusGained", .format = ""},
+    {.name = "OnEditFocusLost", .format = ""},
+    {.name = "OnCharComposition", .format = "return function(self,text) %s end"},
 };
 // Slider (0x0096BCA0) and StatusBar (0x00961630) have the same two.
-constexpr Handler kValueHandlers[] = {{"OnValueChanged", "return function(self,value) %s end"},
-                                      {"OnMinMaxChanged", "return function(self,min,max) %s end"}};
+constexpr Handler kValueHandlers[] = {{.name = "OnValueChanged", .format = "return function(self,value) %s end"},
+                                      {.name = "OnMinMaxChanged", .format = "return function(self,min,max) %s end"}};
 // ScrollFrame (orig: 0x0096B0B0).
-constexpr Handler kScrollFrameHandlers[] = {{"OnHorizontalScroll", "return function(self,offset) %s end"},
-                                            {"OnVerticalScroll", "return function(self,offset) %s end"},
-                                            {"OnScrollRangeChanged", "return function(self,xrange,yrange) %s end"}};
+constexpr Handler kScrollFrameHandlers[] = {
+    {.name = "OnHorizontalScroll", .format = "return function(self,offset) %s end"},
+    {.name = "OnVerticalScroll", .format = "return function(self,offset) %s end"},
+    {.name = "OnScrollRangeChanged", .format = "return function(self,xrange,yrange) %s end"}};
 // ColorSelect (orig: 0x0096DC50).
-constexpr Handler kColorSelectHandlers[] = {{"OnColorSelect", "return function(self,r,g,b) %s end"}};
+constexpr Handler kColorSelectHandlers[] = {{.name = "OnColorSelect", .format = "return function(self,r,g,b) %s end"}};
 // SimpleHTML and MessageFrame (orig: 0x00978610); ScrollingMessageFrame adds one (0x00969040).
-constexpr Handler kHyperlinkHandlers[] = {{"OnHyperlinkEnter", "return function(self,link,text) %s end"},
-                                          {"OnHyperlinkLeave", "return function(self,link,text) %s end"},
-                                          {"OnHyperlinkClick", "return function(self,link,text,button) %s end"}};
-constexpr Handler kScrollingMessageHandlers[] = {{"OnMessageScrollChanged", ""}};
+constexpr Handler kHyperlinkHandlers[] = {
+    {.name = "OnHyperlinkEnter", .format = "return function(self,link,text) %s end"},
+    {.name = "OnHyperlinkLeave", .format = "return function(self,link,text) %s end"},
+    {.name = "OnHyperlinkClick", .format = "return function(self,link,text,button) %s end"}};
+constexpr Handler kScrollingMessageHandlers[] = {{.name = "OnMessageScrollChanged", .format = ""}};
 // GameTooltip (orig: 0x0061A280).
 constexpr Handler kTooltipHandlers[] = {
-    {"OnTooltipSetDefaultAnchor", ""},
-    {"OnTooltipCleared", ""},
-    {"OnTooltipAddMoney", "return function(self,cost,maxcost) %s end"},
-    {"OnTooltipSetUnit", ""},
-    {"OnTooltipSetItem", ""},
-    {"OnTooltipSetSpell", ""},
-    {"OnTooltipSetQuest", ""},
-    {"OnTooltipSetAchievement", ""},
-    {"OnTooltipSetEquipmentSet", ""},
-    {"OnTooltipSetFrameStack", ""},
+    {.name = "OnTooltipSetDefaultAnchor", .format = ""},
+    {.name = "OnTooltipCleared", .format = ""},
+    {.name = "OnTooltipAddMoney", .format = "return function(self,cost,maxcost) %s end"},
+    {.name = "OnTooltipSetUnit", .format = ""},
+    {.name = "OnTooltipSetItem", .format = ""},
+    {.name = "OnTooltipSetSpell", .format = ""},
+    {.name = "OnTooltipSetQuest", .format = ""},
+    {.name = "OnTooltipSetAchievement", .format = ""},
+    {.name = "OnTooltipSetEquipmentSet", .format = ""},
+    {.name = "OnTooltipSetFrameStack", .format = ""},
 };
 // MovieFrame (orig: 0x0095DB80).
-constexpr Handler kMovieHandlers[] = {
-    {"OnMovieFinished", ""}, {"OnMovieShowSubtitle", "return function(self,text) %s end"}, {"OnMovieHideSubtitle", ""}};
+constexpr Handler kMovieHandlers[] = {{.name = "OnMovieFinished", .format = ""},
+                                      {.name = "OnMovieShowSubtitle", .format = "return function(self,text) %s end"},
+                                      {.name = "OnMovieHideSubtitle", .format = ""}};
 // Model and the types built on it (orig: 0x0095F420, in five vtables).
-constexpr Handler kModelHandlers[] = {{"OnUpdateModel", ""}, {"OnAnimFinished", ""}};
+constexpr Handler kModelHandlers[] = {{.name = "OnUpdateModel", .format = ""},
+                                      {.name = "OnAnimFinished", .format = ""}};
 
 // The handlers a frame type adds to the Frame ones (its GetScriptByName override).
 std::span<const Handler> typeHandlers(std::string_view type) {
@@ -114,23 +118,23 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         std::span<const Handler> handlers;
     };
     static const TypeHandlers kTable[] = {
-        {"Button", kButtonHandlers},
-        {"CheckButton", kButtonHandlers},
-        {"EditBox", kEditBoxHandlers},
-        {"Slider", kValueHandlers},
-        {"StatusBar", kValueHandlers},
-        {"ScrollFrame", kScrollFrameHandlers},
-        {"ColorSelect", kColorSelectHandlers},
-        {"SimpleHTML", kHyperlinkHandlers},
-        {"MessageFrame", kHyperlinkHandlers},
-        {"ScrollingMessageFrame", kHyperlinkHandlers},
-        {"GameTooltip", kTooltipHandlers},
-        {"MovieFrame", kMovieHandlers},
-        {"Model", kModelHandlers},
-        {"ModelFFX", kModelHandlers},
-        {"PlayerModel", kModelHandlers},
-        {"DressUpModel", kModelHandlers},
-        {"TabardModel", kModelHandlers},
+        {.type = "Button", .handlers = kButtonHandlers},
+        {.type = "CheckButton", .handlers = kButtonHandlers},
+        {.type = "EditBox", .handlers = kEditBoxHandlers},
+        {.type = "Slider", .handlers = kValueHandlers},
+        {.type = "StatusBar", .handlers = kValueHandlers},
+        {.type = "ScrollFrame", .handlers = kScrollFrameHandlers},
+        {.type = "ColorSelect", .handlers = kColorSelectHandlers},
+        {.type = "SimpleHTML", .handlers = kHyperlinkHandlers},
+        {.type = "MessageFrame", .handlers = kHyperlinkHandlers},
+        {.type = "ScrollingMessageFrame", .handlers = kHyperlinkHandlers},
+        {.type = "GameTooltip", .handlers = kTooltipHandlers},
+        {.type = "MovieFrame", .handlers = kMovieHandlers},
+        {.type = "Model", .handlers = kModelHandlers},
+        {.type = "ModelFFX", .handlers = kModelHandlers},
+        {.type = "PlayerModel", .handlers = kModelHandlers},
+        {.type = "DressUpModel", .handlers = kModelHandlers},
+        {.type = "TabardModel", .handlers = kModelHandlers},
     };
     for (const auto& entry : kTable)
         if (core::iequals(entry.type, type)) return entry.handlers;
