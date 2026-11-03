@@ -20,12 +20,12 @@ void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool
     out.fill(0);
     if (layer.alphaOffset >= mcal.size()) return;
     const auto src = mcal.subspan(layer.alphaOffset);
-    if (layer.flags & 0x200) { // RLE-compressed 8-bit
+    if ((layer.flags & 0x200) != 0u) { // RLE-compressed 8-bit
         std::size_t o = 0, i = 0;
         while (o < out.size() && i < src.size()) {
             const std::uint8_t info = src[i++];
             const std::size_t count = info & 0x7F;
-            if (info & 0x80) { // fill
+            if ((info & 0x80) != 0) { // fill
                 const std::uint8_t v = i < src.size() ? src[i++] : 0;
                 for (std::size_t k = 0; k < count && o < out.size(); ++k) out[o++] = v;
             } else { // copy
@@ -57,7 +57,9 @@ std::optional<float> terrainHeight(const std::array<float, 3>& position,
     row = std::clamp(row, 0.0f, 8.0f);
     col = std::clamp(col, 0.0f, 8.0f);
     const int r = std::min(static_cast<int>(row), 7), q = std::min(static_cast<int>(col), 7);
-    if (holes & (1u << ((r / 2) * 4 + (q / 2)))) return std::nullopt;
+    if ((holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0u) {
+        return std::nullopt;
+    }
     const float u = row - static_cast<float>(r), v = col - static_cast<float>(q); // 0..1 within the cell
     const auto outer = [&](int rr, int qq) { return heights[static_cast<std::size_t>(rr * 17 + qq)]; };
     const float centre = heights[static_cast<std::size_t>(r * 17 + 9 + q)];
@@ -154,7 +156,7 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
             if (ofsMask != 0 && ofsMask + (cellCount + 7) / 8 > d.size())
                 return std::unexpected(std::format("MH2O chunk {}: truncated mask", c));
             for (std::size_t i = 0; i < cellCount; ++i) {
-                const bool present = ofsMask == 0 || ((d[ofsMask + i / 8] >> (i % 8)) & 1);
+                const bool present = ofsMask == 0 || (((d[ofsMask + i / 8] >> (i % 8)) & 1) != 0);
                 const std::size_t col = liquid.x + i % liquid.width, row = liquid.y + i / liquid.width;
                 if (present) liquid.cells |= 1ull << (row * 8 + col);
             }
@@ -199,10 +201,11 @@ void readAlphaMaps(AdtChunk& chunk, std::span<const std::uint8_t> mcal, bool big
     const bool fixAlpha = (chunk.flags & 0x8000) == 0;
     chunk.alpha.resize(chunk.layers.size());
     for (std::size_t l = 0; l < chunk.layers.size(); ++l) {
-        if (l == 0 || !(chunk.layers[l].flags & 0x100))
+        if (l == 0 || ((chunk.layers[l].flags & 0x100) == 0u)) {
             chunk.alpha[l].fill(l == 0 ? 255 : 0);
-        else
+        } else {
             decodeAlpha(mcal, chunk.layers[l], bigAlpha, fixAlpha, chunk.alpha[l]);
+        }
     }
 }
 
@@ -355,9 +358,13 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
         }
     }
     std::span<const std::uint8_t> mcalData;
-    if (auto mcal = chunkAt(whole, ofsAlpha); ofsAlpha && mcal && mcal->magic == fourcc("MCAL")) mcalData = mcal->data;
+    if (auto mcal = chunkAt(whole, ofsAlpha); (ofsAlpha != 0u) && mcal && mcal->magic == fourcc("MCAL")) {
+        mcalData = mcal->data;
+    }
     readAlphaMaps(chunk, mcalData, bigAlpha);
-    if (chunk.flags & 0x1) chunk.shadow = readShadow(chunkAt(whole, ofsShadow));
+    if ((chunk.flags & 0x1) != 0u) {
+        chunk.shadow = readShadow(chunkAt(whole, ofsShadow));
+    }
     appendMclq(whole, core::readAt<std::uint32_t>(d, 0x60), core::readAt<std::uint32_t>(d, 0x64), chunk.flags,
                chunkIndex, mapId, mclq);
     return chunk;

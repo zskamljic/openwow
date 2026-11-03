@@ -123,6 +123,7 @@ std::vector<AdtLayer> theLayers() {
 
 } // namespace
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
     const auto fourBit = fourBitAlpha(), rle = rleAlpha(), big = bigAlpha(), shadowBytes = [] {
         std::vector<std::uint8_t> s(512, 0);
@@ -630,3 +631,4 @@ TEST_CASE("adt: MCLQ liquid in Ahn'Qiraj tile 28_48 (no MH2O)" * doctest::skip(!
     CHECK(std::ranges::all_of(adt->liquids, wellFormed));
 }
 // NOLINTEND(readability-function-cognitive-complexity)
+// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

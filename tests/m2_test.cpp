@@ -16,6 +16,7 @@
 
 using namespace ow::formats;
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("m2: anim paths") {
     CHECK(m2AnimPath("Character\\Human\\Male\\HumanMale.mdx", 4, 0) == "Character\\Human\\Male\\HumanMale0004-00.anim");
     CHECK(m2AnimPath("Foo.m2", 143, 12) == "Foo0143-12.anim");
@@ -467,3 +468,4 @@ TEST_CASE("m2: the view through a model's camera") {
     CHECK(risen.pitch == doctest::Approx(-std::atan(1.0f / 21.401744f)).epsilon(1e-4));
 }
 // NOLINTEND(readability-function-cognitive-complexity)
+// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

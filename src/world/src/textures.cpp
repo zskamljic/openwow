@@ -42,10 +42,10 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
                                                                                const vfs::FileSystem& fs) {
     auto cache = std::unique_ptr<TextureCache>(new TextureCache(device, fs));
     const auto& dev = device.device();
-    const bool aniso = device.physicalDevice().getFeatures().samplerAnisotropy;
+    const bool aniso = device.physicalDevice().getFeatures().samplerAnisotropy != 0u;
     for (std::size_t m = 0; m < cache->m_samplers.size(); ++m) {
-        const auto u = (m & 1) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
-        const auto v = (m & 2) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
+        const auto u = ((m & 1) != 0u) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
+        const auto v = ((m & 2) != 0u) ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat;
         cache->m_samplers[m] =
             vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
                                                          .minFilter = vk::Filter::eLinear,
@@ -53,7 +53,7 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
                                                          .addressModeU = u,
                                                          .addressModeV = v,
                                                          .addressModeW = vk::SamplerAddressMode::eRepeat,
-                                                         .anisotropyEnable = aniso,
+                                                         .anisotropyEnable = static_cast<vk::Bool32>(aniso),
                                                          .maxAnisotropy = aniso ? 16.0f : 1.0f,
                                                          .maxLod = vk::LodClampNone});
     }
@@ -116,7 +116,9 @@ TextureRef& TextureRef::operator=(TextureRef&& other) noexcept {
 }
 
 void TextureRef::reset() {
-    if (m_cache) m_cache->release(m_slot);
+    if (m_cache != nullptr) {
+        m_cache->release(m_slot);
+    }
     m_cache = nullptr;
     m_slot = 0;
 }
@@ -195,7 +197,7 @@ std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, con
 const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
     if (auto it = m_images.find(key); it != m_images.end()) return it->second.image.get();
     // The streaming thread may have decoded it already (TileAssets); otherwise decode it here.
-    auto decoded = m_assets ? TileAssets::take(m_assets->textures, key) : std::nullopt;
+    auto decoded = (m_assets != nullptr) ? TileAssets::take(m_assets->textures, key) : std::nullopt;
     if (!decoded) {
         log::debug("texture: {} decoded on the main thread", key);
         decoded = decodeBlp(m_fs, key);
@@ -211,7 +213,9 @@ const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& upload
         return nullptr;
     }
     auto owned = std::make_unique<gx::Image>(std::move(*image));
-    if (m_resident) m_resident->add(key);
+    if (m_resident != nullptr) {
+        m_resident->add(key);
+    }
     return m_images.emplace(key, Image{.image = std::move(owned), .slots = 0}).first->second.image.get();
 }
 
@@ -232,7 +236,7 @@ TextureRef TextureCache::acquire(std::string_view path, gx::Uploader& uploader, 
     const auto key = core::toLowerAscii(path);
     const auto slotKey = slotKeyOf(key, mode);
     if (m_slots.contains(slotKey)) return find(slotKey);
-    if (key.empty() || !load(key, uploader)) {
+    if (key.empty() || (load(key, uploader) == nullptr)) {
         m_slots.emplace(slotKey, kFallbackSlot); // not retried
         return {};
     }
@@ -319,7 +323,9 @@ TextureRef TextureCache::slotFor(const std::string& slotKey, const std::string& 
     } else {
         log::error("texture: bindless table full ({} slots held)", kSlots);
         if (image.slots == 0) {
-            if (m_resident) m_resident->remove(imageKey);
+            if (m_resident != nullptr) {
+                m_resident->remove(imageKey);
+            }
             m_images.erase(imageKey);
         }
         return {}; // not remembered: a slot may be free next time
@@ -354,7 +360,9 @@ void TextureCache::freeSlot(std::uint32_t slot) {
     auto& keys = m_slotKeys[slot];
     m_slots.erase(keys.key);
     if (const auto it = m_images.find(keys.imageKey); it != m_images.end() && --it->second.slots == 0) {
-        if (m_resident) m_resident->remove(keys.imageKey);
+        if (m_resident != nullptr) {
+            m_resident->remove(keys.imageKey);
+        }
         m_images.erase(it);
     }
     writeSlot(slot, *m_images.at("").image, SamplerMode::Repeat);

@@ -61,12 +61,12 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
         m.path = {m.start};
     } else {
         m.flags = r.getOr<std::uint32_t>(0);
-        if (m.flags & spline_flag::Animation) {
+        if ((m.flags & spline_flag::Animation) != 0u) {
             m.animation = r.getOr<std::uint8_t>(0);
             m.animationDelay = r.getOr<std::uint32_t>(0);
         }
         m.duration = r.getOr<std::uint32_t>(0);
-        if (m.flags & spline_flag::Parabolic) {
+        if ((m.flags & spline_flag::Parabolic) != 0u) {
             m.verticalAcceleration = r.getOr<float>(0);
             m.effectStartTime = r.getOr<std::uint32_t>(0);
         }
@@ -75,7 +75,7 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
             return std::unexpected(std::format("monster move with {} points", count));
         m.path.reserve(count + 1);
         m.path.push_back(m.start);
-        if (m.flags & (spline_flag::Flying | spline_flag::Catmullrom)) {
+        if ((m.flags & (spline_flag::Flying | spline_flag::Catmullrom)) != 0u) {
             for (std::uint32_t i = 0; i < count; ++i) m.path.push_back(readVec3(r));
         } else {
             const Vec3 destination = readVec3(r);
@@ -240,11 +240,15 @@ std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std
 void writePackedGuid(core::ByteWriter& w, std::uint64_t guid) {
     std::uint8_t mask = 0;
     for (int i = 0; i < 8; ++i) {
-        if ((guid >> (8 * i)) & 0xFF) mask |= static_cast<std::uint8_t>(1u << i);
+        if (((guid >> (8 * i)) & 0xFF) != 0u) {
+            mask |= static_cast<std::uint8_t>(1u << i);
+        }
     }
     w.put(mask);
     for (int i = 0; i < 8; ++i) {
-        if (mask & (1u << i)) w.put(static_cast<std::uint8_t>((guid >> (8 * i)) & 0xFF));
+        if ((mask & (1u << i)) != 0u) {
+            w.put(static_cast<std::uint8_t>((guid >> (8 * i)) & 0xFF));
+        }
     }
 }
 
@@ -259,7 +263,7 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& m) {
     // The optional fields are decided by the same flags readMovementInfo tests, not by whether
     // the optional is engaged. Otherwise a MovementInfo with pitch set but the flying flag clear
     // would serialise a field the parser will not read back, and the two would silently disagree.
-    if (m.flags & movement_flag::OnTransport) {
+    if ((m.flags & movement_flag::OnTransport) != 0u) {
         const TransportInfo& t = m.transport.value_or(TransportInfo{});
         writePackedGuid(w, t.guid);
         w.put(t.offset.x);
@@ -270,19 +274,21 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& m) {
         w.put(t.seat);
         if (t.time2) w.put(*t.time2);
     }
-    if ((m.flags & (movement_flag::Swimming | movement_flag::Flying)) ||
-        (m.flags2 & movement_flag::AlwaysAllowPitching2)) {
+    if (((m.flags & (movement_flag::Swimming | movement_flag::Flying)) != 0u) ||
+        ((m.flags2 & movement_flag::AlwaysAllowPitching2) != 0)) {
         w.put(m.pitch.value_or(0.0f));
     }
     w.put(m.fallTime);
-    if (m.flags & movement_flag::Falling) {
+    if ((m.flags & movement_flag::Falling) != 0u) {
         const MovementInfo::Jump& j = m.jump.value_or(MovementInfo::Jump{});
         w.put(j.zSpeed);
         w.put(j.cosAngle);
         w.put(j.sinAngle);
         w.put(j.xySpeed);
     }
-    if (m.flags & movement_flag::SplineElevation) w.put(m.splineElevation.value_or(0.0f));
+    if ((m.flags & movement_flag::SplineElevation) != 0u) {
+        w.put(m.splineElevation.value_or(0.0f));
+    }
 }
 
 std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement) {

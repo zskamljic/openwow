@@ -14,6 +14,7 @@
 
 using namespace ow::app;
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("spellbook: GlobalStrings lines, escapes, and what is not a string") {
     const auto s = parseGlobalStrings("SPELL_FAILED_OUT_OF_RANGE = \"Out of range\";\n"
                                       "QUOTED = \"say \\\"hi\\\"\\nnow\";\r\n"
@@ -134,3 +135,4 @@ TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::tes
     CHECK(Spellbook::withArgument("You already know %s.", "Fireball") == "You already know Fireball.");
     CHECK(Spellbook::withArgument("No argument", "x") == "No argument");
 }
+// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

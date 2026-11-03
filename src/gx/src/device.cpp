@@ -18,7 +18,7 @@ std::atomic<std::uint32_t> g_validationIssues{0};
 VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity,
                                                vk::DebugUtilsMessageTypeFlagsEXT /*types*/,
                                                const vk::DebugUtilsMessengerCallbackDataEXT* data, void* /*user*/) {
-    const char* msg = data && data->pMessage ? data->pMessage : "(no message)";
+    const char* msg = (data != nullptr) && (data->pMessage != nullptr) ? data->pMessage : "(no message)";
     if (severity >= vk::DebugUtilsMessageSeverityFlagBitsEXT::eError) {
         ++g_validationIssues;
         log::error("vulkan: {}", msg);
@@ -68,7 +68,9 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     // --- instance ----------------------------------------------------------------
     Uint32 sdlExtCount = 0;
     const char* const* sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
-    if (!sdlExts) return std::unexpected(std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
+    if (sdlExts == nullptr) {
+        return std::unexpected(std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
+    }
     std::vector<const char*> extensions(sdlExts, sdlExts + sdlExtCount);
     std::vector<const char*> layers;
 
@@ -121,7 +123,9 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
         const auto families = gpu.getQueueFamilyProperties();
         for (std::uint32_t i = 0; i < families.size(); ++i) {
             if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) continue;
-            if (!gpu.getSurfaceSupportKHR(i, *d->m_surface)) continue;
+            if (gpu.getSurfaceSupportKHR(i, *d->m_surface) == 0u) {
+                continue;
+            }
             const int score = props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu     ? 2
                               : props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu ? 1
                                                                                            : 0;
@@ -147,14 +151,17 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     const auto& has10 = supported.get<vk::PhysicalDeviceFeatures2>().features;
     const auto& has12 = supported.get<vk::PhysicalDeviceVulkan12Features>();
     const auto& has13 = supported.get<vk::PhysicalDeviceVulkan13Features>();
-    if (!has13.dynamicRendering || !has13.synchronization2 || !has13.shaderDemoteToHelperInvocation)
+    if ((has13.dynamicRendering == 0u) || (has13.synchronization2 == 0u) ||
+        (has13.shaderDemoteToHelperInvocation == 0u)) {
         return std::unexpected(
             std::format("{} lacks dynamicRendering/synchronization2/shaderDemoteToHelperInvocation", d->m_name));
+    }
     // The world renderer's bindless texture table (world::TextureCache) needs these.
-    if (!has12.descriptorBindingPartiallyBound || !has12.descriptorBindingSampledImageUpdateAfterBind ||
-        !has12.runtimeDescriptorArray)
+    if ((has12.descriptorBindingPartiallyBound == 0u) || (has12.descriptorBindingSampledImageUpdateAfterBind == 0u) ||
+        (has12.runtimeDescriptorArray == 0u)) {
         return std::unexpected(
             std::format("{} lacks descriptor indexing (partially bound / update-after-bind)", d->m_name));
+    }
 
     vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
                        vk::PhysicalDeviceVulkan13Features>
@@ -174,7 +181,9 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     f13.dynamicRendering = vk::True;
     f13.synchronization2 = vk::True;
     f13.shaderDemoteToHelperInvocation = has13.shaderDemoteToHelperInvocation; // `discard` on a Vulkan 1.3 target
-    if (!has10.textureCompressionBC) log::warn("gx: GPU lacks BC texture compression; textures will need CPU decoding");
+    if (has10.textureCompressionBC == 0u) {
+        log::warn("gx: GPU lacks BC texture compression; textures will need CPU decoding");
+    }
 
     d->m_device = vk::raii::Device(d->m_physicalDevice, vk::DeviceCreateInfo{
                                                             .pNext = &features.get<vk::PhysicalDeviceFeatures2>(),

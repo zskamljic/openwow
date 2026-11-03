@@ -17,7 +17,9 @@ std::uint64_t readPackedGuid(core::ByteReader& r) {
     const auto mask = r.getOr<std::uint8_t>(0);
     std::uint64_t guid = 0;
     for (int i = 0; i < 8; ++i) {
-        if (mask & (1u << i)) guid |= static_cast<std::uint64_t>(r.getOr<std::uint8_t>(0)) << (8 * i);
+        if ((mask & (1u << i)) != 0u) {
+            guid |= static_cast<std::uint64_t>(r.getOr<std::uint8_t>(0)) << (8 * i);
+        }
     }
     return guid;
 }
@@ -38,19 +40,23 @@ MovementInfo readMovementInfo(core::ByteReader& r) {
     m.time = r.getOr<std::uint32_t>(0);
     m.position = readVec3(r);
     m.orientation = r.getOr<float>(0);
-    if (m.flags & OnTransport) {
+    if ((m.flags & OnTransport) != 0u) {
         TransportInfo t;
         t.guid = readPackedGuid(r);
         t.offset = readVec3(r);
         t.orientation = r.getOr<float>(0);
         t.time = r.getOr<std::uint32_t>(0);
         t.seat = r.getOr<std::uint8_t>(0);
-        if (m.flags2 & InterpolatedMovement2) t.time2 = r.getOr<std::uint32_t>(0);
+        if ((m.flags2 & InterpolatedMovement2) != 0) {
+            t.time2 = r.getOr<std::uint32_t>(0);
+        }
         m.transport = t;
     }
-    if ((m.flags & (Swimming | Flying)) || (m.flags2 & AlwaysAllowPitching2)) m.pitch = r.getOr<float>(0);
+    if (((m.flags & (Swimming | Flying)) != 0u) || ((m.flags2 & AlwaysAllowPitching2) != 0)) {
+        m.pitch = r.getOr<float>(0);
+    }
     m.fallTime = r.getOr<std::uint32_t>(0);
-    if (m.flags & Falling) {
+    if ((m.flags & Falling) != 0u) {
         MovementInfo::Jump j;
         j.zSpeed = r.getOr<float>(0);
         j.cosAngle = r.getOr<float>(0);
@@ -58,7 +64,9 @@ MovementInfo readMovementInfo(core::ByteReader& r) {
         j.xySpeed = r.getOr<float>(0);
         m.jump = j;
     }
-    if (m.flags & SplineElevation) m.splineElevation = r.getOr<float>(0);
+    if ((m.flags & SplineElevation) != 0u) {
+        m.splineElevation = r.getOr<float>(0);
+    }
     return m;
 }
 
@@ -66,12 +74,13 @@ SplineInfo readSpline(core::ByteReader& r) {
     constexpr std::uint32_t kFinalPoint = 0x00008000, kFinalTarget = 0x00010000, kFinalAngle = 0x00020000;
     SplineInfo s;
     s.flags = r.getOr<std::uint32_t>(0);
-    if (s.flags & kFinalAngle)
+    if ((s.flags & kFinalAngle) != 0u) {
         s.finalAngle = r.getOr<float>(0);
-    else if (s.flags & kFinalTarget)
+    } else if ((s.flags & kFinalTarget) != 0u) {
         s.finalTarget = r.getOr<std::uint64_t>(0);
-    else if (s.flags & kFinalPoint)
+    } else if ((s.flags & kFinalPoint) != 0u) {
         s.finalPoint = readVec3(r);
+    }
     s.timePassed = r.getOr<std::uint32_t>(0);
     s.duration = r.getOr<std::uint32_t>(0);
     s.id = r.getOr<std::uint32_t>(0);
@@ -98,29 +107,41 @@ MovementBlock readMovementBlock(core::ByteReader& r) {
     MovementBlock b;
     b.updateFlags = r.getOr<std::uint16_t>(0);
     const auto f = b.updateFlags;
-    if (f & Living) {
+    if ((f & Living) != 0) {
         b.movement = readMovementInfo(r);
         for (std::size_t i = 0; i < net::MoveSpeeds::kCount; ++i) b.speeds.setAt(i, r.getOr<float>(0));
-        if (b.movement->flags & movement_flag::SplineEnabled) b.spline = readSpline(r);
-    } else if (f & Position) {
+        if ((b.movement->flags & movement_flag::SplineEnabled) != 0u) {
+            b.spline = readSpline(r);
+        }
+    } else if ((f & Position) != 0) {
         b.positionTransportGuid = readPackedGuid(r);
         b.position = readVec3(r);
         b.transportOffset = readVec3(r);
         b.orientation = r.getOr<float>(0);
         b.corpseOrientation = r.getOr<float>(0);
-    } else if (f & StationaryPosition) {
+    } else if ((f & StationaryPosition) != 0) {
         b.position = readVec3(r);
         b.orientation = r.getOr<float>(0);
     }
-    if (f & Unknown) b.unknown = r.getOr<std::uint32_t>(0);
-    if (f & LowGuid) b.lowGuid = r.getOr<std::uint32_t>(0);
-    if (f & HasTarget) b.target = readPackedGuid(r);
-    if (f & Transport) b.transportTime = r.getOr<std::uint32_t>(0);
-    if (f & Vehicle) {
+    if ((f & Unknown) != 0) {
+        b.unknown = r.getOr<std::uint32_t>(0);
+    }
+    if ((f & LowGuid) != 0) {
+        b.lowGuid = r.getOr<std::uint32_t>(0);
+    }
+    if ((f & HasTarget) != 0) {
+        b.target = readPackedGuid(r);
+    }
+    if ((f & Transport) != 0) {
+        b.transportTime = r.getOr<std::uint32_t>(0);
+    }
+    if ((f & Vehicle) != 0) {
         b.vehicleId = r.getOr<std::uint32_t>(0);
         b.vehicleFacing = r.getOr<float>(0);
     }
-    if (f & Rotation) b.rotation = r.getOr<std::uint64_t>(0);
+    if ((f & Rotation) != 0) {
+        b.rotation = r.getOr<std::uint64_t>(0);
+    }
     return b;
 }
 
@@ -131,7 +152,7 @@ ValuesUpdate readValues(core::ByteReader& r) {
     std::vector<std::uint32_t> mask(blocks);
     for (auto& m : mask) m = r.getOr<std::uint32_t>(0);
     for (std::size_t b = 0; b < mask.size(); ++b) {
-        for (auto bits = mask[b]; bits; bits &= bits - 1) {
+        for (auto bits = mask[b]; bits != 0u; bits &= bits - 1) {
             const auto index = static_cast<std::uint16_t>(b * 32 + static_cast<std::size_t>(std::countr_zero(bits)));
             out.emplace_back(index, r.getOr<std::uint32_t>(0));
         }

@@ -367,7 +367,8 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
             const auto& tex = m2.textures[static_cast<std::size_t>(texIndex)];
             batch.textureType = tex.type;
             if (tex.type == 0) { // replaceable textures come from the instance's ModelAppearance
-                const auto mode = static_cast<SamplerMode>(((tex.flags & 1) ? 0 : 1) | ((tex.flags & 2) ? 0 : 2));
+                const auto mode =
+                    static_cast<SamplerMode>((((tex.flags & 1) != 0u) ? 0 : 1) | (((tex.flags & 2) != 0u) ? 0 : 2));
                 model.textures.push_back(m_textures.acquire(tex.filename, uploader, mode));
                 batch.texture = static_cast<int>(model.textures.back().slot());
             }
@@ -391,7 +392,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 
     // The streaming thread prepared the tile's models (TileAssets); anything else is prepared here.
-    auto prepared = m_assets ? TileAssets::take(m_assets->m2s, key) : std::nullopt;
+    auto prepared = (m_assets != nullptr) ? TileAssets::take(m_assets->m2s, key) : std::nullopt;
     if (!prepared) {
         log::debug("m2: {} prepared on the main thread", key);
         prepared = prepareM2(m_fs, key);
@@ -431,7 +432,9 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
             return failed();
         }
         slot = std::move(model);
-        if (m_resident) m_resident->add(key);
+        if (m_resident != nullptr) {
+            m_resident->add(key);
+        }
         return slot.get();
     }
     auto mesh = gx::createMesh(m_device, uploader, std::span(*vertices), indices);
@@ -442,13 +445,17 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     model->vertices = std::move(mesh->vertices);
     model->indices = std::move(mesh->indices);
     slot = std::move(model);
-    if (m_resident) m_resident->add(key);
+    if (m_resident != nullptr) {
+        m_resident->add(key);
+    }
     return slot.get();
 }
 
 void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader) {
     Model* m = model(d.model, uploader);
-    if (!m) return;
+    if (m == nullptr) {
+        return;
+    }
     Instance inst{
         .model = m,
         .position = d.position,
@@ -512,7 +519,9 @@ void M2Renderer::remove(std::uint64_t owner) {
 UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance,
                            gx::Uploader& uploader) {
     Model* m = model(path, uploader);
-    if (!m) return 0;
+    if (m == nullptr) {
+        return 0;
+    }
     const UnitId id = m_nextUnit++;
     m_residency.acquire(m->path);
     m_units.emplace(id, Instance{
@@ -596,7 +605,9 @@ void M2Renderer::collect() { collectIdleModels(*this, "m2"); }
 UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,
                               std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader) {
     const auto p = m_units.find(parent);
-    if (p == m_units.end() || !p->second.model->anim.findAttachment(attachmentId)) return 0;
+    if (p == m_units.end() || (p->second.model->anim.findAttachment(attachmentId) == nullptr)) {
+        return 0;
+    }
     const auto id = addUnit(path, std::move(appearance), uploader);
     if (id == 0) return 0;
     m_attached.emplace(id, Attached{.parent = parent, .attachmentId = attachmentId});
@@ -614,7 +625,9 @@ void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
         auto& attached = m_attached.at(child);
         const auto* point = parentInst.model->anim.findAttachment(attached.attachmentId);
         auto c = m_units.find(child);
-        if (!point || c == m_units.end() || point->bone >= m_boneScratch.size()) continue;
+        if ((point == nullptr) || c == m_units.end() || point->bone >= m_boneScratch.size()) {
+            continue;
+        }
         const glm::mat4& bone = m_boneScratch[point->bone];
         const glm::vec3 at =
             glm::vec3(bone * glm::vec4(point->position[0], point->position[1], point->position[2], 1.0f));
@@ -903,7 +916,9 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
             const auto batchPass = inst.ghost ? std::max(b.pass, 1) : b.pass;
             if (batchPass != pass || b.indexCount == 0) continue;
             const auto* look = inst.appearance.get();
-            if (look && look->geosets && !look->geosets->visible(b.section)) continue;
+            if ((look != nullptr) && look->geosets && !look->geosets->visible(b.section)) {
+                continue;
+            }
             const auto& st = inst.model->state[i];
             if (st.color.a <= 0.0f) continue; // faded out (animated transparency)
             if (!bound) {
@@ -912,7 +927,7 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
                 bound = true;
             }
             int texture = b.texture;
-            if (b.textureType != 0 && look && b.textureType < look->textures.size() &&
+            if (b.textureType != 0 && (look != nullptr) && b.textureType < look->textures.size() &&
                 look->textures[b.textureType] != 0)
                 texture = static_cast<int>(look->textures[b.textureType]);
             // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).

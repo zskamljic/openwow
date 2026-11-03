@@ -244,17 +244,21 @@ std::expected<SpellCast, std::string> finish(const core::ByteReader& r, SpellCas
 
 bool readSpellTargets(core::ByteReader& r, SpellTargets& out) {
     out.mask = r.getOr<std::uint32_t>(0);
-    if (out.mask & target_flag::UnitMask) out.unit = readPackedGuid(r);
-    if (out.mask & target_flag::ItemMask) out.item = readPackedGuid(r);
-    if (out.mask & target_flag::SourceLocation) {
+    if ((out.mask & target_flag::UnitMask) != 0u) {
+        out.unit = readPackedGuid(r);
+    }
+    if ((out.mask & target_flag::ItemMask) != 0u) {
+        out.item = readPackedGuid(r);
+    }
+    if ((out.mask & target_flag::SourceLocation) != 0u) {
         out.sourceTransport = readPackedGuid(r);
         out.source = readVec3(r);
     }
-    if (out.mask & target_flag::DestLocation) {
+    if ((out.mask & target_flag::DestLocation) != 0u) {
         out.destTransport = readPackedGuid(r);
         out.dest = readVec3(r);
     }
-    if (out.mask & target_flag::String) {
+    if ((out.mask & target_flag::String) != 0u) {
         const auto text = r.bytes(out.text.size());
         if (text) std::memcpy(out.text.data(), text->data(), out.text.size());
     }
@@ -263,17 +267,23 @@ bool readSpellTargets(core::ByteReader& r, SpellTargets& out) {
 
 void writeSpellTargets(core::ByteWriter& w, const SpellTargets& t) {
     w.put(t.mask);
-    if (t.mask & target_flag::UnitMask) writePackedGuid(w, t.unit);
-    if (t.mask & target_flag::ItemMask) writePackedGuid(w, t.item);
-    if (t.mask & target_flag::SourceLocation) {
+    if ((t.mask & target_flag::UnitMask) != 0u) {
+        writePackedGuid(w, t.unit);
+    }
+    if ((t.mask & target_flag::ItemMask) != 0u) {
+        writePackedGuid(w, t.item);
+    }
+    if ((t.mask & target_flag::SourceLocation) != 0u) {
         writePackedGuid(w, t.sourceTransport);
         writeVec3(w, t.source);
     }
-    if (t.mask & target_flag::DestLocation) {
+    if ((t.mask & target_flag::DestLocation) != 0u) {
         writePackedGuid(w, t.destTransport);
         writeVec3(w, t.dest);
     }
-    if (t.mask & target_flag::String) w.bytes(t.text);
+    if ((t.mask & target_flag::String) != 0u) {
+        w.bytes(t.text);
+    }
 }
 
 std::expected<RuneResync, std::string> parseResyncRunes(std::span<const std::uint8_t> payload) {
@@ -322,12 +332,18 @@ std::expected<SpellCast, std::string> parseSpellStart(std::span<const std::uint8
     // orig: FUN_00806700
     out.castTime = r.getOr<std::uint32_t>(0);
     readSpellTargets(r, out.targets);
-    if (out.castFlags & cast_flag::PowerLeft) out.power = r.getOr<std::uint32_t>(0);
+    if ((out.castFlags & cast_flag::PowerLeft) != 0u) {
+        out.power = r.getOr<std::uint32_t>(0);
+    }
     if ((out.castFlags & cast_flag::RuneList) != 0) {
         out.runes = readRunes(r);
     }
-    if (out.castFlags & cast_flag::Projectile) r.skip(8);
-    if (out.castFlags & cast_flag::Immunity) r.skip(8);
+    if ((out.castFlags & cast_flag::Projectile) != 0u) {
+        r.skip(8);
+    }
+    if ((out.castFlags & cast_flag::Immunity) != 0u) {
+        r.skip(8);
+    }
     return finish(r, std::move(out), "spell start", false);
 }
 
@@ -348,13 +364,21 @@ std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t>
         out.misses.push_back(m);
     }
     readSpellTargets(r, out.targets);
-    if (out.castFlags & cast_flag::PowerLeft) out.power = r.getOr<std::uint32_t>(0);
+    if ((out.castFlags & cast_flag::PowerLeft) != 0u) {
+        out.power = r.getOr<std::uint32_t>(0);
+    }
     if ((out.castFlags & cast_flag::RuneList) != 0) {
         out.runes = readRunes(r);
     }
-    if (out.castFlags & cast_flag::AdjustMissile) r.skip(8);
-    if (out.castFlags & cast_flag::Projectile) r.skip(8);
-    if (out.castFlags & cast_flag::VisualChain) r.skip(8);
+    if ((out.castFlags & cast_flag::AdjustMissile) != 0u) {
+        r.skip(8);
+    }
+    if ((out.castFlags & cast_flag::Projectile) != 0u) {
+        r.skip(8);
+    }
+    if ((out.castFlags & cast_flag::VisualChain) != 0u) {
+        r.skip(8);
+    }
     // What follows depends on the target mask (a destination adds a u8 and, when it is not 0, a
     // block FUN_0080E100 reads) and is not needed here, so the tail is left unread.
     return finish(r, std::move(out), "spell go", true);
@@ -466,9 +490,15 @@ std::expected<SpellDamage, std::string> parseSpellDamage(std::span<const std::ui
     out.hitInfo = r.getOr<std::uint32_t>(0);
     if (r.getOr<std::uint8_t>(0) != 0) {
         // The debug tail: two floats per set bit of 1 and 4, six for 0x20 (orig: FUN_006D3840).
-        if (out.hitInfo & 0x01) r.skip(8);
-        if (out.hitInfo & 0x04) r.skip(8);
-        if (out.hitInfo & 0x20) r.skip(24);
+        if ((out.hitInfo & 0x01) != 0u) {
+            r.skip(8);
+        }
+        if ((out.hitInfo & 0x04) != 0u) {
+            r.skip(8);
+        }
+        if ((out.hitInfo & 0x20) != 0u) {
+            r.skip(24);
+        }
     }
     return finishPacket(r, out, "spell damage log");
 }
@@ -526,8 +556,8 @@ std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint
             a.flags = r.getOr<std::uint8_t>(0);
             a.level = r.getOr<std::uint8_t>(0);
             a.stack = r.getOr<std::uint8_t>(0);
-            a.caster = (a.flags & aura_flag::NotCaster) ? out.unit : readPackedGuid(r);
-            if (a.flags & aura_flag::Duration) {
+            a.caster = ((a.flags & aura_flag::NotCaster) != 0) ? out.unit : readPackedGuid(r);
+            if ((a.flags & aura_flag::Duration) != 0) {
                 a.duration = r.getOr<std::uint32_t>(0);
                 a.remaining = r.getOr<std::uint32_t>(0);
             }

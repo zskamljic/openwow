@@ -128,7 +128,7 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
         const auto at = net::evaluatePath(*m_spline, elapsedSince(now, m_splineStart));
         e.position = at.position;
         e.moving = !at.finished;
-        e.walking = !(m_spline->flags & net::spline_flag::Flying) && m_spline->duration > 0 &&
+        e.walking = ((m_spline->flags & net::spline_flag::Flying) == 0u) && m_spline->duration > 0 &&
                     [&] { // slower than half the run speed: the server sent a walk
                         float length = 0;
                         for (std::size_t i = 1; i < m_spline->path.size(); ++i) {
@@ -146,17 +146,33 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
     if (!m_movement) return e;
     const auto flags = m_movement->flags;
     const float dt = static_cast<float>(std::min(elapsedSince(now, m_movementTime), kMaxExtrapolationMs)) / 1000.0f;
-    if (flags & TurnMask) e.orientation += ((flags & TurnLeft) ? 1.0f : -1.0f) * m_speeds.turnRate * dt;
-    if (!(flags & MoveMask) || (flags & Root)) return e;
+    if ((flags & TurnMask) != 0u) {
+        e.orientation += (((flags & TurnLeft) != 0u) ? 1.0f : -1.0f) * m_speeds.turnRate * dt;
+    }
+    if (((flags & MoveMask) == 0u) || ((flags & Root) != 0u)) {
+        return e;
+    }
     // Direction relative to the facing: forward +x, strafe left +y (as the player controller).
-    float fwd = (flags & Forward) ? 1.0f : (flags & Backward) ? -1.0f : 0.0f;
-    float side = (flags & StrafeLeft) ? 1.0f : (flags & StrafeRight) ? -1.0f : 0.0f;
+    // +1 for the positive flag, else -1 for the negative one, else 0.
+    const auto axis = [flags](std::uint32_t positive, std::uint32_t negative) {
+        if ((flags & positive) != 0u) {
+            return 1.0f;
+        }
+        return (flags & negative) != 0u ? -1.0f : 0.0f;
+    };
+    float fwd = axis(Forward, Backward);
+    float side = axis(StrafeLeft, StrafeRight);
     const float len = std::hypot(fwd, side);
     fwd /= len;
     side /= len;
     const bool swimming = (flags & Swimming) != 0;
-    float speed = (flags & Walking) ? m_speeds.walk : swimming ? m_speeds.swim : m_speeds.run;
-    if (flags & Backward) speed = swimming ? m_speeds.swimBack : m_speeds.runBack;
+    float speed = swimming ? m_speeds.swim : m_speeds.run;
+    if ((flags & Walking) != 0u) {
+        speed = m_speeds.walk;
+    }
+    if ((flags & Backward) != 0u) {
+        speed = swimming ? m_speeds.swimBack : m_speeds.runBack;
+    }
     // Use the facing at the start of the interval (turning while moving curves slightly; ignored).
     const float c = std::cos(m_orientation), s = std::sin(m_orientation);
     e.position.x += (c * fwd - s * side) * speed * dt;
@@ -169,7 +185,7 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
 
 bool ObjectManager::applyMove(std::uint64_t guid, const net::MovementInfo& movement, std::uint32_t now) {
     Object* obj = find(guid);
-    if (!obj) {
+    if (obj == nullptr) {
         ++m_stats.unknownGuid;
         return false;
     }
@@ -180,7 +196,7 @@ bool ObjectManager::applyMove(std::uint64_t guid, const net::MovementInfo& movem
 
 bool ObjectManager::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {
     Object* obj = find(move.guid);
-    if (!obj) {
+    if (obj == nullptr) {
         ++m_stats.unknownGuid;
         return false;
     }
@@ -199,7 +215,9 @@ void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
         slot = std::make_unique<Object>(block.guid, block.objectType);
         if (block.movement) {
             slot->applyMovement(*block.movement, now);
-            if (block.movement->updateFlags & net::update_flag::Self) m_activePlayer = block.guid;
+            if ((block.movement->updateFlags & net::update_flag::Self) != 0) {
+                m_activePlayer = block.guid;
+            }
         }
         slot->applyValues(block.values);
         ++m_stats.created;
@@ -214,7 +232,7 @@ void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
         }
         break;
     case UpdateType::Movement:
-        if (auto* o = find(block.guid); o && block.movement) {
+        if (auto* o = find(block.guid); (o != nullptr) && block.movement) {
             o->applyMovement(*block.movement, now);
             ++m_stats.moved;
         } else {
@@ -229,7 +247,9 @@ void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
 }
 
 void ObjectManager::destroy(std::uint64_t guid) {
-    if (m_objects.erase(guid)) ++m_stats.destroyed;
+    if (m_objects.erase(guid) != 0u) {
+        ++m_stats.destroyed;
+    }
 }
 
 Object* ObjectManager::find(std::uint64_t guid) {

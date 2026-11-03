@@ -36,6 +36,7 @@ Object player() {
 
 } // namespace
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("look: units, players and morphs, from the update fields alone") {
     const ow::vfs::FileSystem empty; // no tables: equipment and gameobjects stay undrawn
     const ow::db::Database db(empty);
@@ -180,3 +181,4 @@ TEST_CASE("unit: dead is no health, or Feign Death's flag on anyone but us (0x00
     const Object chest(0x5, ow::object::ObjectTypeId::GameObject);
     CHECK_FALSE(ow::object::isUnit(chest));
 }
+// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

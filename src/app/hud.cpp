@@ -309,10 +309,16 @@ std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, cons
 // PvP rules), measured from where we stand and face.
 bool Hud::canAttack(const object::Object& o, const client::Session& session) const {
     const auto* self = session.objects().find(session.playerGuid());
-    if (!self || o.guid() == self->guid()) return false;
+    if ((self == nullptr) || o.guid() == self->guid()) {
+        return false;
+    }
     if (!isUnit(o) || isDead(o)) return false;
-    if (o.u32(uf::UNIT_FIELD_FLAGS) & kNoAttackFlags) return false;
-    if (o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kSanctuary) return false;
+    if ((o.u32(uf::UNIT_FIELD_FLAGS) & kNoAttackFlags) != 0u) {
+        return false;
+    }
+    if ((o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kSanctuary) != 0) {
+        return false;
+    }
     // Not friendly (or better): CGUnit_C::IsFriendlyTo is UnitReaction(other) >= 4, so a neutral
     // unit is still attackable, exactly as in the client (orig: 0x00514050).
     if (m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
@@ -320,8 +326,10 @@ bool Hud::canAttack(const object::Object& o, const client::Session& session) con
         return false;
     }
     // Another player (or a pet) only when it is flagged for PvP.
-    if ((o.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagPlayerControlled) && !(o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kPvpFlag))
+    if (((o.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagPlayerControlled) != 0u) &&
+        ((o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kPvpFlag) == 0)) {
         return false;
+    }
     return true;
 }
 
@@ -335,7 +343,7 @@ const object::Object* Hud::nearestAttackable(const client::Session& session) con
     // turkey can look hostile here and be refused there, exactly as it would be in the client.
     constexpr double kReach = 700.0;
     const auto* self = session.objects().find(session.playerGuid());
-    if (!self) {
+    if (self == nullptr) {
         log::debug("hud: --attack-after, but we are not in the object manager yet");
         return nullptr;
     }
@@ -371,7 +379,9 @@ const object::Object* Hud::nearestAttackable(const client::Session& session) con
 
 void Hud::tab(client::Session& session, bool reverse) {
     const auto* self = session.objects().find(session.playerGuid());
-    if (!self) return;
+    if (self == nullptr) {
+        return;
+    }
     const auto selfTemplate = self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
     const auto here = self->estimate(session.now());
     const glm::vec3 from(here.position.x, here.position.y, here.position.z);
@@ -403,7 +413,7 @@ void Hud::tab(client::Session& session, bool reverse) {
 // behaves the same way.
 void Hud::attack(client::Session& session, world::PlayerController* player, const object::Object& target) {
     setTarget(session, target.guid());
-    if (player) {
+    if (player != nullptr) {
         const auto& self = player->position();
         const auto at = target.estimate(session.now()).position;
         // World orientation: 0 = north (+x), growing towards +y (west) - the same angle the
@@ -418,7 +428,7 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
     m_inReachSince = 0;
     session.attack(target.guid());
     const auto at0 = target.estimate(session.now()).position;
-    const double away = player ? glm::distance(player->position(), glm::dvec3(at0.x, at0.y, at0.z)) : 0.0;
+    const double away = (player != nullptr) ? glm::distance(player->position(), glm::dvec3(at0.x, at0.y, at0.z)) : 0.0;
     log::debug("hud: attacking {:#x} (entry {}, type {}, {:.1f} yards away)", target.guid(),
                target.u32(uf::OBJECT_FIELD_ENTRY), static_cast<int>(std::to_underlying(target.type())), away);
 }
@@ -438,15 +448,17 @@ void Hud::stopAttack(client::Session& session) {
 void Hud::retryAttack(client::Session& session, world::PlayerController* player) {
     if (m_attacking == 0) return;
     const auto* target = session.objects().find(m_attacking);
-    if (!target) {
+    if (target == nullptr) {
         stopAttack(session);
-        if (player) player->setCombatTarget(std::nullopt);
+        if (player != nullptr) {
+            player->setCombatTarget(std::nullopt);
+        }
         return;
     }
     const auto now = session.now();
     const auto at = target->estimate(now).position;
     double away = 0.0;
-    if (player) {
+    if (player != nullptr) {
         player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
         away = glm::distance(player->position(), glm::dvec3(at.x, at.y, at.z));
     }
@@ -563,7 +575,7 @@ void Hud::updateLife(client::Session& session) {
 
 SpellBar::Target Hud::spellTargetOf(const client::Session& session) const {
     SpellBar::Target t{.guid = m_target};
-    if (const auto* o = m_target ? session.objects().find(m_target) : nullptr) {
+    if (const auto* o = (m_target != 0u) ? session.objects().find(m_target) : nullptr) {
         t.hostile = canAttack(*o, session);
         t.friendly = reactionOf(*o, session) >= kReactionFriendly;
     }
@@ -575,7 +587,7 @@ SpellBar::Target Hud::spellTargetOf(const client::Session& session) const {
 // conditional or another slash command is logged and skipped.
 void Hud::runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id) {
     const auto* macro = session.macro(id);
-    if (!macro) {
+    if (macro == nullptr) {
         log::debug("hud: macro {} is not one we have", id);
         return;
     }
@@ -602,7 +614,9 @@ void Hud::runMacro(client::Session& session, world::PlayerController* player, st
 // nearest whose name starts with it. 0 when nothing near is.
 std::uint64_t Hud::unitNamed(client::Session& session, std::string_view name) const {
     const auto me = session.objects().find(session.playerGuid());
-    if (!me || name.empty()) return 0;
+    if ((me == nullptr) || name.empty()) {
+        return 0;
+    }
     const auto at = me->position();
     std::uint64_t exact = 0, prefix = 0;
     double exactD = 1e30, prefixD = 1e30;
@@ -746,7 +760,8 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
         if (m_attacking != 0) {
             m_rightDown = false;
-        } else if (const auto* o = m_target ? session.objects().find(m_target) : nullptr; o && canAttack(*o, session)) {
+        } else if (const auto* o = (m_target != 0u) ? session.objects().find(m_target) : nullptr;
+                   (o != nullptr) && canAttack(*o, session)) {
             attack(session, player, *o);
             m_rightDown = true;
         }
@@ -771,7 +786,9 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
 
 int Hud::reactionOf(const object::Object& o, const client::Session& session) const {
     const auto* self = session.objects().find(session.playerGuid());
-    if (!self || o.guid() == self->guid()) return kReactionFriendly;
+    if ((self == nullptr) || o.guid() == self->guid()) {
+        return kReactionFriendly;
+    }
     return m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
                                          o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
@@ -855,7 +872,7 @@ void Hud::drawNames(client::Session& session, const world::World& world, const O
 void Hud::drawSelectionRing(const object::Object& target, const client::Session& session, const world::World& world,
                             const ObjectPresenter& presenter, const world::Camera& camera) {
     const auto unit = presenter.unitOf(target.guid());
-    const auto bounds = unit ? world.unitBounds(unit) : std::nullopt;
+    const auto bounds = (unit != 0u) ? world.unitBounds(unit) : std::nullopt;
     if (!bounds) return;
     const glm::vec3 extent = bounds->max - bounds->min;
     const float scale = glm::length(bounds->axes[0]);
@@ -885,12 +902,14 @@ void Hud::drawCombatText(client::Session& session, const world::World& world, co
             // Our own character has no world unit (the player controller draws it), so take the
             // position the server has for us.
             const auto* self = session.objects().find(session.playerGuid());
-            if (!self) continue;
+            if (self == nullptr) {
+                continue;
+            }
             const auto p = self->estimate(now).position;
             top = glm::dvec3(p.x, p.y, p.z + kHeadHeight);
         } else {
             const auto unit = presenter.unitOf(f.guid);
-            const auto bounds = unit ? world.unitBounds(unit) : std::nullopt;
+            const auto bounds = (unit != 0u) ? world.unitBounds(unit) : std::nullopt;
             if (!bounds) continue;
             top = boundsTop(*bounds) + glm::dvec3(0.0, 0.0, 0.2);
         }
@@ -915,13 +934,15 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
     m_width = static_cast<float>(frame.extent.width);
     m_height = static_cast<float>(frame.extent.height);
     m_draw->begin(frame);
-    const auto* target = m_target ? session.objects().find(m_target) : nullptr;
-    if (target) drawSelectionRing(*target, session, world, presenter, camera);
+    const auto* target = (m_target != 0u) ? session.objects().find(m_target) : nullptr;
+    if (target != nullptr) {
+        drawSelectionRing(*target, session, world, presenter, camera);
+    }
     drawNames(session, world, presenter, camera);
     drawCombatText(session, world, presenter, camera);
     if (const auto* self = session.objects().find(session.playerGuid()))
         drawUnitFrame(kMargin, kMargin, *self, session, false);
-    if (target) {
+    if (target != nullptr) {
         drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
         m_spellBar->drawTarget(*m_draw, m_body, *m_icons, session, target->guid(), kMargin * 2 + kFrameW,
                                kMargin + kFrameH + 4, kFrameW);
@@ -978,8 +999,10 @@ void Hud::drawLifeState(const client::Session& session) {
     }
     if (m_resurrectRequest) {
         const auto& r = *m_resurrectRequest;
-        const std::string who =
-            r.resurrectorName.empty() ? (r.resurrectionSickness ? "An NPC" : "Someone") : r.resurrectorName;
+        std::string who = r.resurrectorName;
+        if (who.empty()) {
+            who = (r.resurrectionSickness != 0u) ? "An NPC" : "Someone";
+        }
         lines.push_back(std::format("{} offers to resurrect you", who));
         lines.push_back("Y to accept, N to decline");
     }
@@ -1016,8 +1039,8 @@ void Hud::drawMirrorTimers(const client::Session& session) {
         }
         it->type = type;
         it->spellId = timer->spellId;
-        const auto* spell = it->spellId ? m_spellBar->book().find(it->spellId) : nullptr;
-        it->label = spell ? spell->name : m_spellBar->book().text(mirrorTimerLabelKey(type));
+        const auto* spell = (it->spellId != 0u) ? m_spellBar->book().find(it->spellId) : nullptr;
+        it->label = (spell != nullptr) ? spell->name : m_spellBar->book().text(mirrorTimerLabelKey(type));
     }
     const auto now = session.now();
     float y = kMirrorTop;

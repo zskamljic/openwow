@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("vfs: path normalisation uses backslashes") {
     CHECK(ow::vfs::FileSystem::normalize("DBFilesClient/Spell.dbc") == "DBFilesClient\\Spell.dbc");
 }
@@ -131,3 +132,4 @@ TEST_CASE("vfs: loose files under Data/<locale>" * doctest::skip(!ow::test::clie
     CHECK_FALSE(fs.readLoose("..\\Wow.exe").has_value());
     CHECK_FALSE(fs.readLoose("nothing.html").has_value());
 }
+// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)
