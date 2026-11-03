@@ -242,7 +242,12 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         player->runSpeed = speeds.run;
         player->backwardSpeed = speeds.runBack;
         player->turnRate = speeds.turnRate;
+        player->swimSpeed = speeds.swim;
+        player->swimBackSpeed = speeds.swimBack;
+        player->flightSpeed = speeds.flight;
+        player->flightBackSpeed = speeds.flightBack;
         player->rooted = session.moverRooted();
+        player->canFly = session.moverCanFly();
     }
     return {};
 }

@@ -80,6 +80,7 @@ client::MoverState moverState(const world::PlayerController& player) {
     s.fallingFar = m.fallingFar;
     s.swimming = m.swimming;
     s.swimBackward = m.swimBackward;
+    s.flying = m.flying;
     s.rising = m.rising;
     s.sinking = m.sinking;
     s.pitch = m.pitch;

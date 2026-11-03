@@ -249,13 +249,16 @@ TEST_CASE("movement sender: swimming has its own start and stop packets") {
     CHECK(out.front().opcode == op::MSG_MOVE_SET_PITCH);
     CHECK(out.front().movement.pitch == 0.0f);
 
-    // Descending is not a packet of its own: the flag rides along in the next heartbeat, as the
-    // client's own vertical movement does (only the swim state has start/stop packets).
+    // Sinking is a packet of its own, MSG_MOVE_START_DESCEND with Descending (the original in Lake Everstill,
+    // capture 2026-11-02-204223 at 298.679 s: flags 0x00A00000; T-0203), and the heartbeats carry the flag.
     MoverState sinking = level;
     sinking.sinking = true;
     sinking.rising = false;
-    CHECK(h.step(sinking, 500).empty());
-    out = h.step(sinking, 900); // past the 500 ms heartbeat
+    out = h.step(sinking, 500);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_START_DESCEND);
+    CHECK((out.front().movement.flags & mf::Descending) != 0);
+    out = h.step(sinking, 1000); // past the 500 ms heartbeat
     REQUIRE(out.size() == 1);
     CHECK(out.front().opcode == op::MSG_MOVE_HEARTBEAT);
     CHECK((out.front().movement.flags & mf::Descending) != 0);
@@ -265,7 +268,7 @@ TEST_CASE("movement sender: swimming has its own start and stop packets") {
     MoverState ashore = sinking;
     ashore.swimming = false;
     ashore.sinking = false;
-    out = h.step(ashore, 1000);
+    out = h.step(ashore, 1100);
     REQUIRE(out.size() == 1);
     CHECK(out.front().opcode == op::MSG_MOVE_STOP_SWIM);
     const auto left = out.front().movement.flags;
@@ -384,3 +387,66 @@ TEST_CASE("movement sender: a turn starts from the facing before it") {
     CHECK(p[0].opcode == op::MSG_MOVE_STOP_TURN);
     CHECK(p[0].movement.orientation == doctest::Approx(2.0f));
 }
+
+// Flying and the vertical packets, from the original (capture 2026-11-02-204223, T-0203): taking off sends
+// CMSG_MOVE_SET_FLY then MSG_MOVE_START_ASCEND at once; a descend's start goes before a forward start, its stop
+// (MSG_MOVE_STOP_ASCEND - there is no stop-descend) after the MSG_MOVE_STOP; hovering sends no heartbeats.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("movement sender: flying takes off with SET_FLY, then ascends and descends in the original's order") {
+    Harness h;
+    MoverState s;
+    h.step(s, 0);
+
+    MoverState up = s;
+    up.flying = true;
+    up.rising = true;
+    auto out = h.step(up, 100);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0].opcode == op::CMSG_MOVE_SET_FLY);
+    CHECK((out[0].movement.flags & (mf::Flying | mf::Ascending)) == mf::Flying); // 0x03000000, not yet ascending
+    CHECK(out[1].opcode == op::MSG_MOVE_START_ASCEND);
+    CHECK((out[1].movement.flags & (mf::Flying | mf::Ascending)) == (mf::Flying | mf::Ascending));
+
+    MoverState hover = up;
+    hover.rising = false;
+    out = h.step(hover, 200);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].opcode == op::MSG_MOVE_STOP_ASCEND);
+    CHECK((out[0].movement.flags & mf::Flying) != 0);
+    CHECK(h.step(hover, 900).empty()); // hovering: no heartbeat
+    CHECK(h.step(hover, 1500).empty());
+
+    MoverState down = hover;
+    down.sinking = true;
+    down.forward = true;
+    out = h.step(down, 1600);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0].opcode == op::MSG_MOVE_START_DESCEND);
+    CHECK((out[0].movement.flags & mf::Forward) == 0); // 0x03800000: the forward start comes next
+    CHECK(out[1].opcode == op::MSG_MOVE_START_FORWARD);
+
+    out = h.step(hover, 1700);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0].opcode == op::MSG_MOVE_STOP);
+    CHECK((out[0].movement.flags & mf::Descending) != 0); // 0x03800000: still descending
+    CHECK(out[1].opcode == op::MSG_MOVE_STOP_ASCEND);
+    CHECK((out[1].movement.flags & mf::Descending) == 0);
+}
+
+TEST_CASE("movement sender: swimming idle sends no heartbeats") {
+    Harness h;
+    MoverState s;
+    s.swimming = true;
+    h.step(s, 0);
+    CHECK(h.step(s, 600).empty());
+    CHECK(h.step(s, 1200).empty());
+    MoverState rising = s;
+    rising.rising = true;
+    auto out = h.step(rising, 1300);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].opcode == op::MSG_MOVE_START_ASCEND);
+    out = h.step(rising, 1900);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].opcode == op::MSG_MOVE_HEARTBEAT);
+}
+// NOLINTEND(readability-function-cognitive-complexity)

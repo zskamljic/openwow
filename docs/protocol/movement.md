@@ -101,8 +101,11 @@ the motion's bits in the flags while airborne and derives the pending bits from 
 **FallingFar 0x2000** (FUN_0075CF80 for a free fall, 0x007617EA in the collision fall step): a fall without a jump
 (zSpeed 0: walked off, teleported) once it has lasted 500 ms; a jump once it is more than 1/9 yard (0x00A1EA9C)
 below where it started. Sticky until the landing. A teleport 60 yards up: heartbeats `0x3000` from fall time 500,
-`FALL_LAND 0x0` at 2489. Not done: 0x007617AB also sets it and restarts the fall (fall time 0, zSpeed 0, start z =
-here) in a case of the collision fall step not yet read.
+`FALL_LAND 0x0` at 2489. Not done: 0x007617AB (in `CMovement_FallMove` 0x007612B0) also sets it and restarts the fall
+(fall time 0, zSpeed 0, start z = here) when `CMovement_FallSweep` 0x00760FC0 hits a walkable triangle the unit is
+over (`CMovement_IsWalkableContactUnder` 0x0075D340: normal z above the walkable threshold and
+`CMovement_IsOverTriangle`). When that happens in a real fall, and what the landing packet then carries, is not
+captured yet (T-0319).
 
 **A turn starts from the facing before it**: `START_TURN_*` carries the facing the key was pressed at, `STOP_TURN`
 the one reached.
@@ -270,7 +273,7 @@ answer:
 | `Land` | no liquid, or the surface below the feet (a bridge over a lake) |
 | `Wade` | the surface above the feet, but less than 1.9 yards above them (slower the deeper it is) |
 | `Surface` | deeper: swimming, the body held `kSwimDepth` 1.6 yards below the surface so the head is out, plus a small bob |
-| `Under` | swimming deeper (Space rises 3 y/s, the crouch key sinks 5 y/s) |
+| `Under` | swimming deeper (Space rises and the crouch key sinks, both at the swim speed, 4.72 y/s) |
 
 Entering and leaving swimming use the client's two thresholds (0x00730D10, T-0236): with `depth` the liquid level
 above the feet and `H` the unit's height (+0x854; we use the collision height, 2.031 for a human), swimming starts
@@ -308,13 +311,51 @@ sets, at `Player_C + 0xA30` (0x00730D10 writes it at `+0xA30`, `[0x28C]`). The t
 what the server sees. The server side is `UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_FIELD_FLAGS` (AC's
 `Unit::SetSwim`), which we do not read yet - our depth is computed locally.
 
+## Swimming and flying against the original (T-0203)
+
+Captured 2026-11-02 from the original (`captures/2026-11-02-204223.owpk`, Owtwo, `owtest`; Zangarmarsh for flying,
+Lake Everstill for swimming; 142 fps).
+
+**Swimming.** Forward, rising and sinking all go at the swim speed (4.72 yards/s; 2.36 per 0.5 s heartbeat),
+backward at the swim-back speed. Rising and sinking are packets of their own: `MSG_MOVE_START_ASCEND` (0x359,
+Ascending 0x400000) and `MSG_MOVE_START_DESCEND` (0x3A7, Descending 0x800000); either ends with
+`MSG_MOVE_STOP_ASCEND` (0x35A) - there is no stop-descend opcode. Idle in the water, at the surface or under it,
+the original sends **no heartbeats**. Entering the water sends `MSG_MOVE_START_SWIM` alone (no ascend start,
+even with the key held). Holding rise up to the surface **jumps out**: `MSG_MOVE_JUMP` straight from swimming
+(no `STOP_SWIM`, no `STOP_ASCEND`) with z speed -9.10 (the swim jump speed, `CMovement_Jump` 0x009883F0) about
+1.85 yards below the surface, and `MSG_MOVE_START_SWIM` again on falling back in (no `FALL_LAND`). openwow does
+not do that jump yet (it holds the swimmer under the surface; T-0318).
+
+**Flying.** `.gm fly on`: `SMSG_MOVE_SET_CAN_FLY` -> `CMSG_MOVE_SET_CAN_FLY_ACK` (CanFly 0x1000000, float 1.0).
+The jump key then takes off: `CMSG_MOVE_SET_FLY` (0x346; Flying 0x2000000, the pitch field present) and
+`MSG_MOVE_START_ASCEND` in the same instant. Flying stays set in the air with nothing held (hovering: no
+heartbeats). The speeds are the flight speeds: up and down 7.0, forward 7.0, backward 4.5. Keys combine into one
+3D direction at that speed: forward with ascend (or descend) is 45 degrees, 4.95 + 4.95 yards/s. The pitch tilts
+forward: at 0.218 rad the climb is 7 sin(pitch) = 1.51 yards/s. A descend with forward held stops as
+`MSG_MOVE_STOP` then `MSG_MOVE_STOP_ASCEND`; a start as `START_DESCEND` then `START_FORWARD`. `.gm fly off` in the
+air: `SMSG_MOVE_UNSET_CAN_FLY` -> the ack with Falling (0x1000, zero jump data), `MSG_MOVE_FALL_LAND` 0.3 s
+later. Flying moves through `CMovement_SwimStep` as swimming does (`CMovement_MovesVertically` 0x0075EE00).
+
+**Mouse steering (xdotool on the original's window).** Pressing the right button sends `MSG_MOVE_SET_PITCH` with
+the camera's pitch (-0.175) when flying or swimming. A drag sends `MSG_MOVE_SET_FACING` at most every 100 ms (in
+0.157 rad steps at 20 px per 50 ms), the pitch `MSG_MOVE_SET_PITCH` likewise; openwow's `MovementSender` uses the
+same 100 ms interval.
+
+**openwow online** (2026-11-03, `--keys` on land at Lakeshire, Owtwo, relwithdebinfo): the same take-off
+(`SET_FLY` 0x03000000 + `START_ASCEND` 0x03400000 at one time), 7.0 up, 7.0 forward, 4.4-4.5 backward, the
+descend/forward starts and the stop order as above. Our descent ends on the ground (66.18, where an offline player
+lands); the original's stopped 0.59 above it (T-0319). The mouse cadence is the sender's (unit tests), not run
+online with a mouse.
+
+openwow: `PlayerController::updateFlight` (canFly from the session, the flight and swim speeds from the server),
+`MovementSender` (CMSG_MOVE_SET_FLY, the ascend/descend packets in this order, no idle heartbeats).
+
 ## Open items
 
-- Mouse steering (`SET_FACING` cadence) is not compared yet: the Lua channel can't steer with the mouse,
-  and real input to the Wine window takes the desktop's mouse (T-0203).
 - `CMSG_MOVE_TIME_SKIPPED` (0x2CE): the original sends it every second under Wine (frame hitches);
   we don't.
-- Swimming is in (see above): what is left is comparing the *animation choice* and the surface
-  bob against the original under Wine.
-- Flying (T-0203); transports, vehicles and knockback (`SMSG_MOVE_KNOCK_BACK`) for our own mover (T-0205).
+- Swimming and flying are in (see above). Left: the jump out at the surface and the flying animations (T-0318);
+  the swim animation choice and the surface bob against the original's frames, the 0.59 yards the original's
+  descent stopped above the ground (ours touches it), and what the fall step's restart is for (T-0319).
+- Transports, vehicles and knockback (`SMSG_MOVE_KNOCK_BACK`) for our own mover (T-0205).
   Our own mover following a server spline (Charge, a flight path) is in (above).

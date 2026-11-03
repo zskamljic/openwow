@@ -115,6 +115,7 @@ struct MoveState {
     // which the movement info carries while swimming and MSG_MOVE_SET_PITCH sends when it changes.
     bool swimming = false;
     bool swimBackward = false;
+    bool flying = false; // Flying 0x2000000; `rising`/`sinking` are its ascend/descend too
     bool rising = false, sinking = false;
     float pitch = 0.0f;
 };
@@ -137,6 +138,8 @@ public:
     // same values as net::kDefaultMoveSpeeds, kept as literals so ow_world does not have to
     // depend on ow/net for four numbers; tests/player_test.cpp pins them to that one copy.
     static constexpr float kRunSpeed = 7.0f, kWalkSpeed = 2.5f, kBackwardSpeed = 4.5f;
+    // The client's swim and flight speeds (net::kDefaultMoveSpeeds); the server sends ours.
+    static constexpr float kSwimSpeed = 4.722222f, kSwimBackSpeed = 2.5f, kFlightSpeed = 7.0f, kFlightBackSpeed = 4.5f;
     static constexpr float kTurnRate = std::numbers::pi_v<float>;
     static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f; // yards/s, yards/s^2
 
@@ -205,7 +208,15 @@ public:
 
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
     float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
+    // Server-set inputs, public like the speeds above.
+    // NOLINTBEGIN(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
+    float swimSpeed = kSwimSpeed, swimBackSpeed = kSwimBackSpeed;
+    float flightSpeed = kFlightSpeed, flightBackSpeed = kFlightBackSpeed;
     bool rooted = false; // SMSG_FORCE_MOVE_ROOT: no walking or jumping
+    // SMSG_MOVE_SET_CAN_FLY: the jump key takes off and ascends instead of jumping. Taking it away in the air
+    // ends the flight in a fall (the original acks SMSG_MOVE_UNSET_CAN_FLY with Falling, T-0203).
+    bool canFly = false;
+    // NOLINTEND(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
 
     // Dead (our own UNIT_FIELD_HEALTH reached 0): we lie where we fell and no input moves us. The
     // ghost the server turns us into afterwards is a separate thing and does walk - setDead(false)
@@ -229,6 +240,8 @@ public:
     // client applies at the surface.
     SwimState swimState() const { return m_swim; }
     bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
+    // Flying (MovementFlag Flying 0x2000000): taken off with canFly (CMovement_StartFlying 0x00989890).
+    [[nodiscard]] bool flying() const { return m_flying; }
     std::optional<float> liquidHeight() const { return m_liquidHeight; }
     float swimBob() const { return m_swimBob; }
     // The pitch we swim along (radians, positive up): the view's while steering with the mouse, level at the
@@ -279,6 +292,7 @@ private:
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
     void updateSwim(float dt, PlayerInput& in, glm::vec2& velocity);
     void updateSwimPitch(const PlayerInput& in);
+    void updateFlight(const PlayerInput& in, float fwd, float side, glm::vec2& velocity);
     // The camera and the water (orig 0x006049C0): none, the unit at the surface (camera flag 0x100000) or
     // under it (0x200000), and the pitch the view turns to when that changes, if it still is.
     enum class CameraWater : std::uint8_t { None, Surface, Submerged };
@@ -312,6 +326,7 @@ private:
     float m_cameraYaw, m_cameraPitch = -0.3f;
     bool m_airborne = false;
     float m_verticalSpeed = 0.0f;
+    bool m_flying = false;
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
     // In the air: the horizontal velocity and the motion of the take-off (or of a standing jump's first

@@ -25,6 +25,9 @@ struct MoverState {
     // Swimming (T-0125): the swim state itself (its own start/stop packet), the vertical control, which the
     // movement info carries as Ascending/Descending, and the swim pitch (radians, positive up; T-0237).
     bool swimming = false, swimBackward = false;
+    // Flying (T-0203): taking off sends CMSG_MOVE_SET_FLY; `rising`/`sinking` are its ascend and descend too, and
+    // the pitch rides along as it does swimming.
+    bool flying = false;
     bool rising = false, sinking = false;
     float pitch = 0;
     bool jumped = false;         // the airborne phase started with a jump

@@ -212,6 +212,7 @@ inline constexpr std::uint32_t MSG_MOVE_STOP_SWIM_CHEAT = 0x342;
 inline constexpr std::uint32_t SMSG_MOVE_SET_CAN_FLY = 0x343;
 inline constexpr std::uint32_t SMSG_MOVE_UNSET_CAN_FLY = 0x344;
 inline constexpr std::uint32_t CMSG_MOVE_SET_CAN_FLY_ACK = 0x345;
+inline constexpr std::uint32_t CMSG_MOVE_SET_FLY = 0x346;
 inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY = 0x34A;
 inline constexpr std::uint32_t MSG_MOVE_START_ASCEND = 0x359;
 inline constexpr std::uint32_t MSG_MOVE_STOP_ASCEND = 0x35A;

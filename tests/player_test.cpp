@@ -1024,3 +1024,65 @@ TEST_CASE("player: a steep band on a hill is climbed the same way at 60 and at 2
     CHECK(air60 == 0);
     CHECK(air200 == 0);
 }
+
+// Flying (T-0203), against the original's packets (capture 2026-11-02-204223): with canFly the jump key takes off
+// and ascends at the flight speed (3.5 yards a 0.5 s heartbeat), forward with ascend climbs at 45 degrees at that
+// speed (4.95 + 4.95 a second), backward is the flight-back speed (4.5), and losing canFly in the air is a fall.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("player: flying ascends, climbs and falls as the original does (T-0203)") {
+    TestWorld world;
+    world.floor(0.0);
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    pc.canFly = true;
+    PlayerInput up;
+    up.jump = true;
+    run(pc, up, world, 1.0f);
+    CHECK(pc.flying());
+    CHECK(pc.moveState().flying);
+    CHECK(pc.moveState().rising);
+    CHECK(pc.position().z == doctest::Approx(PlayerController::kFlightSpeed).epsilon(0.02));
+    CHECK(pc.position().x == doctest::Approx(0.0));
+
+    const double z0 = pc.position().z;
+    PlayerInput climb = up;
+    climb.forward = true;
+    run(pc, climb, world, 1.0f);
+    const double side = PlayerController::kFlightSpeed / std::numbers::sqrt2;
+    CHECK(pc.position().x == doctest::Approx(side).epsilon(0.02));
+    CHECK(pc.position().z - z0 == doctest::Approx(side).epsilon(0.02));
+
+    const PlayerInput hover; // nothing held: we stay where we are, no gravity
+    const double z1 = pc.position().z;
+    run(pc, hover, world, 1.0f);
+    CHECK(pc.position().z == doctest::Approx(z1));
+    CHECK_FALSE(pc.airborne());
+
+    const double x1 = pc.position().x;
+    PlayerInput back;
+    back.backward = true;
+    run(pc, back, world, 1.0f);
+    CHECK(x1 - pc.position().x == doctest::Approx(PlayerController::kFlightBackSpeed).epsilon(0.02));
+
+    pc.canFly = false;
+    run(pc, hover, world, 0.1f);
+    CHECK_FALSE(pc.flying());
+    CHECK(pc.airborne());
+}
+
+TEST_CASE("player: swimming goes at the swim speed, up and down too (T-0203)") {
+    TestWorld lake;
+    lake.floor(-50.0);
+    PlayerController pc({0.0, 0.0, -10.0}, 0.0f);
+    pc.setLiquidFn([](const glm::dvec2&) -> std::optional<float> { return 0.0f; });
+    const PlayerInput idle;
+    run(pc, idle, lake, 0.1f);
+    REQUIRE(pc.swimming());
+    run(pc, forward(), lake, 1.0f);
+    CHECK(pc.position().x == doctest::Approx(PlayerController::kSwimSpeed).epsilon(0.03));
+    const double z0 = pc.position().z;
+    PlayerInput sink;
+    sink.sink = true;
+    run(pc, sink, lake, 1.0f);
+    CHECK(z0 - pc.position().z == doctest::Approx(PlayerController::kSwimSpeed).epsilon(0.03));
+}
+// NOLINTEND(readability-function-cognitive-complexity)

@@ -51,8 +51,11 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     if (s.swimming) {
         m.flags |= Swimming;
     }
-    // Vertical control while swimming: the server reads it from the flags, the position carries the
-    // motion itself (AC's Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
+    if (s.flying) {
+        m.flags |= Flying;
+    }
+    // Vertical control while swimming or flying: the flags say it, the position carries the motion itself (AC's
+    // Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
     if (s.rising) m.flags |= Ascending;
     if (s.sinking) m.flags |= Descending;
     m.flags |= s.serverFlags; // what the server imposed: Root, CanFly, WaterWalking, Hover
@@ -63,7 +66,7 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     m.time = time;
     m.position = s.position;
     m.orientation = s.orientation;
-    if (s.swimming) {
+    if (s.swimming || s.flying) {
         m.pitch = s.pitch;
     }
     // The original keeps sending the last fall's duration after landing, until the next fall.
@@ -82,7 +85,7 @@ void MovementSender::reset(const MoverState& state, std::uint32_t time) {
     m_haveLast = true;
     m_lastSend = m_lastFacingSend = time;
     m_sentOrientation = state.orientation;
-    m_sentPitch = state.swimming ? state.pitch : 0.0f;
+    m_sentPitch = state.swimming || state.flying ? state.pitch : 0.0f;
 }
 
 void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
@@ -104,12 +107,38 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         out.push_back({op, movementInfo(state, time)});
         m_lastSend = time;
         m_sentOrientation = state.orientation;
-        m_sentPitch = state.swimming ? state.pitch : 0.0f;
+        m_sentPitch = state.swimming || state.flying ? state.pitch : 0.0f;
     };
     const auto emit = [&](std::uint32_t op) { emitAs(op, grounded); };
 
     if (p.airborne && !s.airborne) emit(MSG_MOVE_FALL_LAND);
     if (p.walking != s.walking) emit(s.walking ? MSG_MOVE_SET_WALK_MODE : MSG_MOVE_SET_RUN_MODE);
+    // Taking off (T-0203): CMSG_MOVE_SET_FLY first, with Flying but not yet the ascend, then the ascend.
+    if (!p.flying && s.flying) {
+        MoverState takeoff = s;
+        takeoff.rising = takeoff.sinking = false;
+        emitAs(CMSG_MOVE_SET_FLY, takeoff);
+    }
+    // Up and down while swimming or flying (the original, T-0203): a start goes before the horizontal keys' packets,
+    // a stop after them, and the descend's stop is MSG_MOVE_STOP_ASCEND too (there is no stop-descend opcode). Only
+    // within one medium, and at take-off: entering the water the original sends just MSG_MOVE_START_SWIM, and
+    // leaving it with a jump just MSG_MOVE_JUMP; the flags carry the rest.
+    const int vertical = direction(s.rising, s.sinking);
+    const bool sameMedium = (p.swimming && s.swimming) || s.flying;
+    const bool verticalChanged = sameMedium && vertical != direction(p.rising, p.sinking);
+    // Each packet says the state as it stands at its step (the original's START_DESCEND has no Forward yet, its STOP
+    // still has Descending).
+    if (verticalChanged && vertical != 0) {
+        MoverState start = s;
+        start.forward = p.forward;
+        start.backward = p.backward;
+        start.strafeLeft = p.strafeLeft;
+        start.strafeRight = p.strafeRight;
+        emitAs(vertical > 0 ? MSG_MOVE_START_ASCEND : MSG_MOVE_START_DESCEND, start);
+    } else if (verticalChanged) {
+        grounded.rising = p.rising;
+        grounded.sinking = p.sinking;
+    }
     if (const int d = direction(s.forward, s.backward); d != direction(p.forward, p.backward))
         emit(d > 0 ? MSG_MOVE_START_FORWARD : d < 0 ? MSG_MOVE_START_BACKWARD : MSG_MOVE_STOP);
     if (const int d = direction(s.strafeLeft, s.strafeRight); d != direction(p.strafeLeft, p.strafeRight))
@@ -121,6 +150,9 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         if (d != 0) turn.orientation = p.orientation;
         emitAs(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN, turn);
     }
+    if (verticalChanged && vertical == 0) {
+        emitAs(MSG_MOVE_STOP_ASCEND, s);
+    }
     // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
     if (!p.airborne && s.airborne && s.jumped) emitAs(MSG_MOVE_JUMP, s);
     // Swimming has its own start/stop packets (0x0CA/0x0CB), sent as the state flips like every other direction.
@@ -131,14 +163,15 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
     if (out.size() == before) {
         // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
         const bool turning = s.turnLeft || s.turnRight;
-        // Swimming counts as moving even with no key held: the character drifts up and down at the
-        // surface, and the server only learns the depth from the heartbeats.
-        const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne || s.swimming;
+        // Rising and sinking move us; swimming or flying with no key held does not: the original sends no
+        // heartbeat idle in the water, at the surface or under it, nor hovering in the air (T-0203).
+        const bool moving =
+            s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne || s.rising || s.sinking;
         if (!turning && angleDelta(s.orientation, m_sentOrientation) > kFacingThreshold &&
             time - m_lastFacingSend >= kFacingIntervalMs) {
             emitAs(MSG_MOVE_SET_FACING, s);
             m_lastFacingSend = time;
-        } else if (s.swimming && s.pitch != m_sentPitch &&
+        } else if ((s.swimming || s.flying) && s.pitch != m_sentPitch &&
                    (s.pitch == 0.0f || std::abs(s.pitch - m_sentPitch) > kFacingThreshold) &&
                    time - m_lastFacingSend >= kFacingIntervalMs) {
             // A steered swim pitch, sent as the facing is (the client's 0x006EE460 queues it; T-0237). Levelling

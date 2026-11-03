@@ -135,7 +135,9 @@ constexpr float kSwimStart = 0.75f;
 constexpr float kSwimStop = 1.0f / 36.0f;
 constexpr float kSwimDepth = 1.6f;
 constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
-constexpr float kSwimUpSpeed = 3.0f, kSwimDownSpeed = 5.0f;
+// How fast a swimmer near the surface settles onto its floating depth (ours; the client's rise and sink are the
+// swim speed, below).
+constexpr float kSwimSettleSpeed = 3.0f;
 // The camera's collision (orig: 0x00605D60, docs/re/camera.md). Its pivot never drops below
 // kCameraMinHeight above the feet (0x00A1E324, 5/6 yard), and it keeps kCameraMargin from what it
 // hit, both above the pivot and along the view (0x00A1E354, 1/9 yard).
@@ -231,16 +233,33 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     const float side = axis(in.strafeLeft || (in.steer && in.turnLeft), in.strafeRight || (in.steer && in.turnRight));
     const bool moving = fwd != 0.0f || side != 0.0f;
 
+    // Flying (T-0203): with canFly the jump key takes off (CMovement_StartFlying 0x00989890 clears Falling and sets
+    // Flying) and then ascends; losing canFly in the air ends the flight in a fall.
+    if (m_flying && !canFly) {
+        m_flying = false;
+        m_airborne = true;
+        m_jumped = false;
+        m_verticalSpeed = 0.0f;
+        m_stateTime = 0.0f;
+    } else if (!m_flying && canFly && in.jump && !swimming()) {
+        m_flying = true;
+        m_airborne = m_jumped = false;
+        m_verticalSpeed = 0.0f;
+    }
     const bool wasAirborne = m_airborne;
     m_stateTime += dt;
-    if (!m_airborne && in.jump) {
+    if (!m_flying && !m_airborne && in.jump) {
         m_airborne = m_jumped = true;
         m_verticalSpeed = kJumpVelocity;
         m_stateTime = 0.0f;
     }
     // Wading slows the step itself, so the slower move still goes through the collision sweep.
     glm::vec2 velocity = groundVelocity(fwd, side, in.walk);
-    updateSwim(dt, in, velocity);
+    if (m_flying) {
+        updateFlight(in, fwd, side, velocity);
+    } else {
+        updateSwim(dt, in, velocity);
+    }
     const MoveState::Motion keys{fwd > 0.0f, fwd < 0.0f, side > 0.0f, side < 0.0f};
     // In the air the take-off's velocity carries on: keys only turn the facing, except that a standing
     // jump's first key starts it moving at once, at walk speed (CMovement 0x00988A20 / 0x00988B00 with
@@ -296,7 +315,12 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
         m_swim = atSurface ? SwimState::Surface : SwimState::Under;
         // Downward positive, like the packets and like the jump speed the client sends.
         const bool rise = in.jump, sink = in.sink;
-        m_verticalSpeed = (rise ? -kSwimUpSpeed : 0.0f) + (sink ? kSwimDownSpeed : 0.0f);
+        // The swim speeds: forward (and up and down) at the swim speed, backward at the swim-back speed (the
+        // original: 4.72 yards/s each way, 2.36 per 0.5 s heartbeat; T-0203).
+        if (velocity != glm::vec2(0.0f)) {
+            velocity = glm::normalize(velocity) * (in.backward && !in.forward ? swimBackSpeed : swimSpeed);
+        }
+        m_verticalSpeed = (rise ? -swimSpeed : 0.0f) + (sink ? swimSpeed : 0.0f);
         // The pitch tilts the forward part of the motion: the client's 3D direction is (cos p cos f,
         // cos p sin f, sin p) while swimming (CMovement_ComputeDirection @ 0x00987E30).
         updateSwimPitch(in);
@@ -309,8 +333,8 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
         // at the surface do we settle onto the floating depth, which keeps the head out of the water. Downward
         // is positive, so rising towards the surface is negative here.
         if (!rise && !sink && atSurface && m_verticalSpeed == 0.0f) {
-            m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt, -kSwimUpSpeed,
-                                         kSwimUpSpeed);
+            m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt,
+                                         -kSwimSettleSpeed, kSwimSettleSpeed);
         }
         m_swimBob = atSurface
                         ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
@@ -326,6 +350,7 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
         m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
         in.jump = false;               // a jump while swimming is a swim up, not a jump
         m_move.swimming = true;
+        m_move.flying = false;
         m_move.swimBackward = in.backward;
         m_move.rising = rise;
         m_move.sinking = sink;
@@ -336,6 +361,7 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
     // Liquid somewhere under us is not wading: on a bridge 15 yards above a lake we are on land.
     m_swim = m_liquidHeight && depth > 0.0f ? SwimState::Wade : SwimState::Land;
     m_swimBob = 0.0f;
+    m_move.flying = false;
     m_move.swimming = m_move.swimBackward = false;
     m_move.rising = m_move.sinking = false;
     m_swimPitch = m_move.pitch = 0.0f;
@@ -343,6 +369,33 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
     if (m_liquidHeight && depth > 0.5f) {
         velocity *= std::clamp(1.0f - (depth - 0.5f) / swimHeight * 0.5f, 0.5f, 1.0f);
     }
+}
+
+// Flying (T-0203; captured from the original, docs/protocol/movement.md "Flying"): the keys' direction in 3D -
+// forward and backward tilted by the pitch, the strafes level, ascend and descend straight up and down - at the
+// flight speed (the flight-back speed going backward alone): forward with ascend is 45 degrees up at 7 yards/s.
+// Steering sets the pitch to the camera's (pressing the button sends it: MSG_MOVE_SET_PITCH). No gravity; the
+// motion is move()'s swept step, the swim's (CMovement_ExecuteMove uses CMovement_SwimStep for both).
+void PlayerController::updateFlight(const PlayerInput& in, float fwd, float side, glm::vec2& velocity) {
+    if (in.steer) {
+        m_swimPitch = m_cameraPitch;
+    }
+    const float cosYaw = std::cos(m_orientation);
+    const float sinYaw = std::sin(m_orientation);
+    const float cosPitch = std::cos(m_swimPitch);
+    const float sinPitch = std::sin(m_swimPitch);
+    const float lift = axis(in.jump, in.sink);
+    glm::vec3 dir(fwd * cosPitch * cosYaw - side * sinYaw, fwd * cosPitch * sinYaw + side * cosYaw,
+                  fwd * sinPitch + lift);
+    const float speed = fwd < 0.0f && side == 0.0f && lift == 0.0f ? flightBackSpeed : flightSpeed;
+    dir = glm::length(dir) > 1e-6f ? glm::normalize(dir) * speed : glm::vec3(0.0f);
+    velocity = glm::vec2(dir);
+    m_verticalSpeed = -dir.z; // downward positive, like the swim's
+    m_airborne = m_jumped = false;
+    m_move.flying = true;
+    m_move.rising = in.jump;
+    m_move.sinking = in.sink;
+    m_move.pitch = m_swimPitch;
 }
 
 // orig: 0x006023D0 (steering) and Camera_Update @ 0x00606F90 (levelling), with cameraDive on. A mouse move while
@@ -436,7 +489,7 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
     // While swimming there is no gravity and no ground to follow: one swept move along the frame's
     // whole motion, horizontal and vertical (updateSwim's speed, downward positive), as the client's
     // CMovement_SwimStep does. Where nothing is loaded yet we keep our depth.
-    if (swimming()) {
+    if (swimming() || m_flying) {
         const float dz = -m_verticalSpeed * dt;
         m_triangles.clear();
         glm::vec3 p(0.0f);
