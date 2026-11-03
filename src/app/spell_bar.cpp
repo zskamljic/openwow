@@ -361,7 +361,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     if (cooldown(session, spellId, now).first > 0) return error(m_book.castError(cr::NotReady), now);
 
     const auto other = castTarget(session, target);
-    CastTarget mine{.unit = me, .self = true, .canAttack = false, .friendly = true, .groupMember = true};
+    const CastTarget mine{.unit = me, .self = true, .canAttack = false, .friendly = true, .groupMember = true};
     // Who it goes to: the target when it is one the spell takes; a helpful spell goes to ourselves
     // otherwise (the client's autoSelfCast), and with no target at all, so does one that takes anyone.
     const CastTarget* to = nullptr;

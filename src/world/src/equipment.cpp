@@ -167,6 +167,7 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
     // by layer gives the client's result.
     std::ranges::stable_sort(entries, {}, &Entry::layer);
     std::vector<BodyLayer> layers;
+    layers.reserve(entries.size());
     for (auto& e : entries)
         layers.push_back({
             .texture = std::move(e.unisex),

@@ -57,8 +57,10 @@ inline constexpr MoveSpeeds kDefaultMoveSpeeds{
     .swimBack = 2.5f,
     .flight = 7.0f,
     .flightBack = 4.5f,
+    // NOLINTBEGIN(modernize-use-std-numbers) the client's own constant, 1.3e-6 above pi
     .turnRate = 3.141594f,
     .pitchRate = 3.141594f,
+    // NOLINTEND(modernize-use-std-numbers)
 };
 
 } // namespace ow::net

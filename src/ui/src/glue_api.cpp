@@ -9,6 +9,7 @@
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 
+#include <array>
 #include <expected>
 #include <span>
 #include <string>
@@ -313,7 +314,7 @@ int quitGame(lua_State* L) {
     return 0;
 }
 
-constexpr luaL_Reg kFrameGlobals[] = {{.name = "CreateFrame", .func = createFrame}};
+constexpr auto kFrameGlobals = std::to_array<luaL_Reg>({{.name = "CreateFrame", .func = createFrame}});
 
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
 // openwow's glue screens are wired to the network (T-0114 onwards) they answer as the client does

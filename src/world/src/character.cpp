@@ -252,10 +252,10 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     for (std::size_t i = 0; i < kHands.size(); ++i) {
         held[i] = heldDisplay(m_itemDisplay, equipment.displayId(kHands[i]));
     }
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) each held[i] is tested in the same expression.
+    const auto pointer = [](const std::optional<ItemDisplay>& d) { return d ? &*d : nullptr; };
     const HeldItems hands{
-        .mainHand = held[0] ? &*held[0] : nullptr,
-        .offHand = held[1] ? &*held[1] : nullptr,
+        .mainHand = pointer(held[0]),
+        .offHand = pointer(held[1]),
         .offHandIsShield = equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield,
     };
     if (const auto race = m_races.find(a.race))
