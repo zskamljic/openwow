@@ -12,6 +12,7 @@
 // net::WorldSession::receive(), which may run beside send() (world_session.hpp).
 // Protocol notes: docs/protocol/world.md, docs/protocol/movement.md.
 
+#include "ow/client/interact.hpp"
 #include "ow/client/macros.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
@@ -22,6 +23,7 @@
 #include "ow/net/death.hpp"
 #include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
+#include "ow/net/loot.hpp"
 #include "ow/net/mirror_timer.hpp"
 #include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
@@ -46,6 +48,7 @@
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ow::client {
@@ -298,6 +301,34 @@ public:
     [[nodiscard]] const std::optional<net::Weather>& weather() const { return m_weather; }
     [[nodiscard]] const std::optional<net::LoginTimeSpeed>& gameTime() const { return m_gameTime; }
     [[nodiscard]] const std::optional<std::uint32_t>& worldStateUiTimerTime() const { return m_worldStateUiTimerTime; }
+
+    // --- Interacting and looting (docs/protocol/loot.md) ---
+    // Sends what a right-click on `guid` does once unitInteraction (or, for a game object, the caller) has
+    // decided: CMSG_LOOT (and remembers the guid, as the client keeps it at player +0x18E0 until the
+    // answer), CMSG_GOSSIP_HELLO, CMSG_QUESTGIVER_HELLO or CMSG_GAMEOBJ_USE. The range checks are the
+    // caller's (lootRange, npcInteractRange). Returns whether a packet went out.
+    bool interact(std::uint64_t guid, Interaction what);
+    // The open loot window: the client's LootFrame (0x005896B0), filled from SMSG_LOOT_RESPONSE and
+    // kept current by SMSG_LOOT_REMOVED, _CLEAR_MONEY and _SLOT_CHANGED. Empty while none is open.
+    struct LootWindow {
+        std::uint64_t guid = 0;
+        std::uint8_t type = 0;
+        std::uint32_t money = 0; // copper; 0 once taken
+        std::array<std::optional<net::LootItem>, net::kMaxLootSlots> slots{};
+    };
+    [[nodiscard]] const std::optional<LootWindow>& lootWindow() const { return m_lootWindow; }
+    // The guid we asked to loot or are looting (player +0x18E0), 0 when none.
+    [[nodiscard]] std::uint64_t lootGuid() const { return m_lootGuid; }
+    // Takes the money (CMSG_LOOT_MONEY) or one item (CMSG_AUTOSTORE_LOOT_ITEM) out of the open window, as
+    // the client's LootSlot (0x00589140) does; returns whether it asked. An item that must be rolled for
+    // (slot type 1), is locked (3) or is the master looter's to give (2) is refused, as there. The
+    // bind-on-pickup confirmation the client shows first is not ours yet (T-0331).
+    bool lootMoney();
+    bool lootItem(std::uint8_t slot);
+    // Closes the window and tells the server (CMSG_LOOT_RELEASE), as LootFrame_Close (0x00523640) does.
+    void closeLoot();
+    // SMSG_LOOT_MONEY_NOTIFY since the last call, oldest first, cleared by it (the chat line "You loot ...").
+    std::vector<net::LootMoneyNotify> takeLootMoneyNotices() { return std::exchange(m_lootMoneyNotices, {}); }
     [[nodiscard]] const std::optional<net::QueryTimeResponse>& queryTimeResponse() const { return m_queryTimeResponse; }
     [[nodiscard]] const std::optional<net::PlayedTime>& playedTime() const { return m_playedTime; }
     [[nodiscard]] const std::optional<net::InstanceDifficulty>& instanceDifficulty() const {
@@ -498,6 +529,15 @@ private:
     void onChatNotice(const net::WorldPacket& p, std::uint32_t now);
     void onChannelList(const net::WorldPacket& p, std::uint32_t now);
     void onChannelNotify(const net::WorldPacket& p, std::uint32_t now);
+    static void addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    void onLootResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onLootReleaseResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onLootRemoved(const net::WorldPacket& p, std::uint32_t now);
+    void onLootMoneyNotify(const net::WorldPacket& p, std::uint32_t now);
+    void onLootClearMoney(const net::WorldPacket& p, std::uint32_t now);
+    void onLootSlotChanged(const net::WorldPacket& p, std::uint32_t now);
+    void onLootLogOnly(const net::WorldPacket& p, std::uint32_t now);
+    [[nodiscard]] bool lootLeft() const;
     // Which of ChatChannels.dbc's channels we are on. The server puts us into the "initial" ones
     // without saying so, so the only way to know is to ask (CMSG_CHANNEL_LIST), which is what the
     // client does once it is in the world.
@@ -596,6 +636,9 @@ private:
     std::array<std::vector<Macro>, 2> m_macros;
     std::uint32_t m_accountDataAsked = 0;
     bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
+    std::uint64_t m_lootGuid = 0;    // player +0x18E0
+    std::optional<LootWindow> m_lootWindow;
+    std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
 
     // Network thread -> main thread.
     std::mutex m_inboxMutex;

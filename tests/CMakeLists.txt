@@ -44,6 +44,7 @@ add_executable(ow_tests
     death_test.cpp
     mirror_timer_test.cpp
     logs_test.cpp
+    loot_test.cpp
     login_state_test.cpp
     detail_test.cpp
     draw2d_test.cpp

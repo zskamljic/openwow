@@ -238,6 +238,17 @@ screenshot shows the translucent spirit with "You are a spirit" on the HUD. `too
 "revive Owtwo"` brings the character back while the client runs, which the client reports as the
 ghost bit going away.
 
+**Looting (T-0330)**: `owbot --loot N` kills the nearest creature with `.damage 100000` (a GM account; `.die`
+gives no loot on AzerothCore), teleports onto it with `.go xyz`, right-clicks it, takes everything and checks the
+backpack fields for the item; it exits 0 on the first corpse with an item, and tries up to N creatures. Owlooter
+(account owtest) is the character made for it; anything goes on it.
+
+```sh
+tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
+build/debug/src/tools/owbot/owbot --user owtest --pass owtest --enter Owlooter --loot 8 --seconds 120 -q
+tools/server.sh stop && tools/server.sh testing off
+```
+
 **Chat (T-0124)**: `--say TEXT`, `--yell TEXT` and `--whisper NAME TEXT` send one line each once we
 are in the world (the chat box without a keyboard; `/y`, `/w name` and `.tele …` work in the box too,
 and a leading `.` is just chat the server parses). `owbot` has the same two options, so the round

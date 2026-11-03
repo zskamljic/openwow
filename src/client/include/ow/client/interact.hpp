@@ -1,0 +1,64 @@
+#pragma once
+
+// What a right-click on a unit or a game object does, decided the way the client decides it.
+//
+// The client's InteractUnit (0x005277B0) targets the object and calls its vtable +0xB0: CGUnit_C (and
+// CGPlayer_C) 0x00731260, CGCorpse_C 0x00706010, and for a game object a per-type use handler (the
+// plain one is 0x007116C0, which sends CMSG_GAMEOBJ_USE). This file is the decision; Session::interact
+// sends the packet. See docs/protocol/loot.md "Interacting".
+
+#include "ow/object/object_manager.hpp"
+
+#include <cstdint>
+
+namespace ow::client {
+
+enum class Interaction : std::uint8_t {
+    None,          // nothing the client would do (or a branch we do not take yet, see below)
+    Loot,          // a dead creature we may loot: CMSG_LOOT
+    Skin,          // dead, not lootable, UNIT_FLAG_SKINNABLE: the client casts its skinning spell
+    Gossip,        // UNIT_NPC_FLAGS 0x1: CMSG_GOSSIP_HELLO
+    QuestGiver,    // a quest giver with a status other than none/unavailable: CMSG_QUESTGIVER_HELLO
+    OtherNpc,      // the client's other NPC branches (taxi, vendor, trainer, banker...): later tasks
+    Attack,        // not an NPC we can talk to: the client starts a melee attack if it can
+    UseGameObject, // CMSG_GAMEOBJ_USE
+};
+
+// UNIT_DYNAMIC_FLAGS bit 0x1: the server says we may loot this corpse.
+inline constexpr std::uint32_t kDynamicFlagLootable = 0x1;
+// UNIT_FIELD_FLAGS 0x04000000: skinnable once looted (AzerothCore's UNIT_FLAG_SKINNABLE).
+inline constexpr std::uint32_t kUnitFlagSkinnable = 0x04000000;
+// UNIT_FIELD_FLAGS 0x02000000: the client never treats a unit with it as an NPC to talk to (0x00729530).
+inline constexpr std::uint32_t kUnitFlagNoNpcInteract = 0x02000000;
+// UNIT_FIELD_FLAGS_2 0x4000: an NPC that talks to us whatever its reaction (AzerothCore's
+// UNIT_FLAG2_ALLOW_ENEMY_INTERACT).
+inline constexpr std::uint32_t kUnitFlag2AllowEnemyInteract = 0x4000;
+// UNIT_NPC_FLAGS 0x1: gossip.
+inline constexpr std::uint32_t kNpcFlagGossip = 0x1;
+// SMSG_QUESTGIVER_STATUS values the client does not open a quest dialog for (0x006D1DE0): none and
+// unavailable.
+inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
+
+// Loot range. The client sends CMSG_LOOT for a creature within max(5, our combat reach + its combat
+// reach + 4/3) yards (0x004F5F40, the melee range); beyond that it walks there first (click-to-move
+// action 6) and sends nothing yet. orig: 0x006DAD90.
+[[nodiscard]] float lootRange(const object::Object& self, const object::Object& target);
+// An NPC within its combat reach + 4 yards answers (0x006DDBB0); beyond that the client walks there
+// (click-to-move action 5) or, without click-to-move, says "You are too far away" (error 0x2C9).
+[[nodiscard]] float npcInteractRange(const object::Object& target);
+
+// What right-clicking `target` (a creature or a player) does, from `self`'s side. `talkable` is the
+// client's reaction test in 0x00729530: both units at least neutral to each other (reaction > 2);
+// the caller has the faction tables (app::Factions). `questStatus` is Session::questGiverStatus.
+//
+// The order is the client's (0x00731260): a dead unit not showing the "dead" dynamic flag is looted
+// when lootable (CanBeLooted 0x00717B60: health 0 and UNIT_DYNAMIC_FLAGS & 1), else skinned when
+// skinnable; a live NPC we can talk to goes through the NPC chooser (0x006DDBB0: gossip first, then a
+// quest giver, then the other services in flag order); anything else is an attack. What we skip: the
+// client also waits out a per-unit loot delay (+0xAC0, set by code we have not traced), refuses while
+// we are dead unless something at 0x006DD060 allows it, and has the skinning skill check of the
+// skinning branch.
+[[nodiscard]] Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
+                                          std::uint8_t questStatus);
+
+} // namespace ow::client

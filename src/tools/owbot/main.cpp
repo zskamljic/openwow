@@ -2,15 +2,17 @@
 //
 //   owbot --user U --pass P [--host H] [--port 3724] [--realm NAME]
 //         [--create CHARNAME] [--enter CHARNAME] [--seconds N] [--capture FILE.owpk] [-q] [-v]
-//         [--say TEXT] [--whisper NAME TEXT]
+//         [--say TEXT] [--whisper NAME TEXT] [--loot N]
 //   --create  makes a character with that name first (test characters): a human warrior, or what
 //             --race N / --class N say (ChrRaces / ChrClasses ids: --class 8 is a mage)
+//   --loot N  kills, loots and checks the backpack, up to N creatures (a GM account; loot_run.hpp)
 //   -q  don't print every packet; just the world summary at the end
 //
 // Integration test for ow::client::Session against a real server (tools/server.sh): the same
 // login and packet handling as the openwow client, without a window. Prints every received
 // opcode while in the world (unless -q) and an object summary at the end.
 
+#include "loot_run.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
@@ -22,6 +24,7 @@
 #include <cstdlib>
 #include <expected>
 #include <format>
+#include <optional>
 #include <print>
 #include <string>
 #include <thread>
@@ -34,6 +37,7 @@ struct Args {
     std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT
     std::uint16_t port = 3724;
     int seconds = 15;
+    int loot = 0;                   // --loot N: creatures to try
     std::uint8_t race = 1, cls = 1; // --create: a human warrior unless --race / --class say otherwise
     bool quiet = false;
 };
@@ -41,7 +45,7 @@ struct Args {
 int usage() {
     std::println(stderr, "usage: owbot --user U --pass P [--host H] [--port P] [--realm NAME] [--enter CHAR] "
                          "[--create CHAR [--race N] [--class N]] [--seconds N] [--capture FILE.owpk] [--say TEXT] "
-                         "[--whisper NAME TEXT] [-v]");
+                         "[--whisper NAME TEXT] [--loot N] [-v]");
     return 2;
 }
 
@@ -84,6 +88,8 @@ std::expected<Args, std::string> parseArgs(int argc, char** argv) {
         else if (k == "--whisper") {
             a.whisperTo.first = args.text();
             a.whisperTo.second = args.text();
+        } else if (k == "--loot") {
+            a.loot = args.asInt32(a.loot);
         } else if (k == "-q")
             a.quiet = true;
         else if (k == "-v")
@@ -149,6 +155,10 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
     // Chat: say or whisper once, and print every line that arrives (the other end of a whisper round
     // trip with openwow).
     bool spoken = false;
+    std::optional<owbot::LootRun> loot;
+    if (a.loot > 0) {
+        loot.emplace(a.loot);
+    }
     const auto deadline = start + std::chrono::seconds(a.seconds);
     while (std::chrono::steady_clock::now() < deadline) {
         if (!s.update()) {
@@ -172,10 +182,16 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
             if (!a.say.empty()) s.say(a.say);
             if (!a.whisperTo.first.empty()) s.whisper(a.whisperTo.first, a.whisperTo.second);
         }
+        if (loot && !loot->update(s)) {
+            break;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     s.logout();
     printWorldSummary(s, a.seconds);
+    if (loot && !loot->passed()) {
+        return 1;
+    }
     return s.stats().parseErrors == 0 ? 0 : 1;
 }
 
