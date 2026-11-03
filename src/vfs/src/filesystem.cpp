@@ -234,8 +234,9 @@ const FileSystem::Index& FileSystem::index() const {
             for (auto& name : m_archives[i]->listfile()) {
                 auto normalized = normalize(name);
                 auto key = core::toLowerAscii(normalized); // computed before `normalized` is moved below
-                const auto [it, fresh] = entries.try_emplace(
-                    std::move(key), Index::Entry{std::move(normalized), static_cast<std::uint32_t>(i)});
+                const auto [it, fresh] =
+                    entries.try_emplace(std::move(key), Index::Entry{.name = std::move(normalized),
+                                                                     .archive = static_cast<std::uint32_t>(i)});
                 if (fresh && m_archives[i]->lookup(it->second.name) == Archive::Entry::Deleted) {
                     it->second.removed = true;
                     ++removed;
