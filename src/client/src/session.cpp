@@ -212,12 +212,12 @@ void Session::receiveLoop() {
         auto p = m_world->receive();
         if (!p) {
             if (p.error() == net::kReceiveTimedOut && !m_world->broken()) continue;
-            std::scoped_lock lock(m_inboxMutex);
+            std::scoped_lock const lock(m_inboxMutex);
             m_threadError = m_stop ? "closed" : p.error();
             m_disconnected = true;
             return;
         }
-        std::scoped_lock lock(m_inboxMutex);
+        std::scoped_lock const lock(m_inboxMutex);
         m_inbox.push_back(std::move(*p));
     }
 }
@@ -232,7 +232,7 @@ void Session::send(std::uint32_t op, std::span<const std::uint8_t> payload) {
 
 bool Session::update() {
     {
-        std::scoped_lock lock(m_inboxMutex);
+        std::scoped_lock const lock(m_inboxMutex);
         m_draining.swap(m_inbox);
         if (m_disconnected && m_disconnectReason.empty()) m_disconnectReason = m_threadError;
     }

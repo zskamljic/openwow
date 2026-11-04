@@ -12,7 +12,7 @@ namespace {
 int direction(bool positive, bool negative) { return positive ? 1 : negative ? -1 : 0; }
 
 float angleDelta(float a, float b) {
-    float d = std::remainder(a - b, 2.0f * std::numbers::pi_v<float>);
+    float const d = std::remainder(a - b, 2.0f * std::numbers::pi_v<float>);
     return std::abs(d);
 }
 
