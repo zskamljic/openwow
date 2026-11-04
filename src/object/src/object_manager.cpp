@@ -240,7 +240,7 @@ void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
         }
         break;
     case UpdateType::OutOfRange:
-        for (auto guid : block.guids) destroy(guid);
+        for (auto const guid : block.guids) destroy(guid);
         break;
     case UpdateType::NearObjects: break; // the objects follow as create blocks
     }
@@ -253,12 +253,12 @@ void ObjectManager::destroy(std::uint64_t guid) {
 }
 
 Object* ObjectManager::find(std::uint64_t guid) {
-    auto it = m_objects.find(guid);
+    auto const it = m_objects.find(guid);
     return it == m_objects.end() ? nullptr : it->second.get();
 }
 
 const Object* ObjectManager::find(std::uint64_t guid) const {
-    auto it = m_objects.find(guid);
+    auto const it = m_objects.find(guid);
     return it == m_objects.end() ? nullptr : it->second.get();
 }
 
