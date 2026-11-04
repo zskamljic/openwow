@@ -47,7 +47,12 @@ void XMLCALL onStart(void* user, const XML_Char* name, const XML_Char** attrs) {
     XmlNode node;
     node.name = name;
     node.line = currentLine(b.parser);
-    for (const XML_Char* const* a = attrs; *a != nullptr; a += 2) node.attributes.emplace_back(a[0], a[1]);
+    // expat hands us a nullptr-terminated name/value array; the walk is the documented access pattern.
+    // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) the expat array walk
+    for (const XML_Char* const* a = attrs; *a != nullptr; a += 2) {
+        node.attributes.emplace_back(a[0], a[1]);
+    }
+    // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     if (b.open.empty()) {
         b.root = std::move(node);
         b.haveRoot = true;

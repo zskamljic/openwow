@@ -61,7 +61,12 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     const auto v = srp6Verifier("OPENWOW", "OPENWOW", ch.salt, ch.g, ch.N);
     REQUIRE(v.has_value());
     std::unique_ptr<BN_CTX, decltype(&BN_CTX_free)> const ctx(BN_CTX_new(), &BN_CTX_free);
-    Bn const g(BN_new()), k(BN_new()), b(BN_new()), gb(BN_new()), kv(BN_new()), B(BN_new());
+    Bn const g(BN_new());
+    Bn const k(BN_new());
+    Bn const b(BN_new());
+    Bn const gb(BN_new());
+    Bn const kv(BN_new());
+    Bn const B(BN_new());
     BN_set_word(g.get(), 7);
     BN_set_word(k.get(), 3);
     BN_set_word(b.get(), 0x1234567);
@@ -80,7 +85,9 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     REQUIRE(hAB.has_value());
     const auto u = le(*hAB);
     auto const A = le(proof->A);
-    Bn const vu(BN_new()), avu(BN_new()), S(BN_new());
+    Bn const vu(BN_new());
+    Bn const avu(BN_new());
+    Bn const S(BN_new());
     BN_mod_exp(vu.get(), vBn.get(), u.get(), N.get(), ctx.get());
     BN_mod_mul(avu.get(), A.get(), vu.get(), N.get(), ctx.get());
     BN_mod_exp(S.get(), avu.get(), b.get(), N.get(), ctx.get());

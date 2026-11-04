@@ -28,7 +28,7 @@ void setLevel(Level level) { g_level.store(level, std::memory_order_relaxed); }
 Level level() { return g_level.load(std::memory_order_relaxed); }
 
 void write(Level level, std::string_view message) {
-    std::lock_guard const lock(g_writeMutex);
+    std::scoped_lock const lock(g_writeMutex);
     std::println(stderr, "[{}] {}", levelTag(level), message);
 }
 

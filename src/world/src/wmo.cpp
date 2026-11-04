@@ -181,7 +181,9 @@ bool WmoRenderer::addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepa
 
 const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Uploader& uploader) {
     const auto key = core::toLowerAscii(path);
-    if (auto const it = m_models.find(key); it != m_models.end()) return it->second.get();
+    if (auto const it = m_models.find(key); it != m_models.end()) {
+        return it->second.get();
+    }
     auto& slot = m_models[key]; // nullptr until loaded successfully; a failure is not retried
     const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 

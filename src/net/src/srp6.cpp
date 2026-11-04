@@ -111,7 +111,12 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
     if (!x) return std::unexpected(x.error());
 
     // S = (B - k * g^x) ^ (a + u * x) mod N
-    auto const gx = bnNew(), kgx = bnNew(), base = bnNew(), ux = bnNew(), exponent = bnNew(), S = bnNew();
+    auto const gx = bnNew();
+    auto const kgx = bnNew();
+    auto const base = bnNew();
+    auto const ux = bnNew();
+    auto const exponent = bnNew();
+    auto const S = bnNew();
     BN_mod_exp(gx.get(), g.get(), x->get(), N.get(), ctx.get());
     BN_mod_mul(kgx.get(), k.get(), gx.get(), N.get(), ctx.get());
     BN_mod_sub(base.get(), B.get(), kgx.get(), N.get(), ctx.get());
@@ -149,7 +154,8 @@ std::expected<SrpKey, std::string> srp6Verifier(std::string_view username, std::
     BnCtx const ctx(BN_CTX_new());
     auto x = computeX(username, password, salt);
     if (!x) return std::unexpected(x.error());
-    auto const gBn = bnNew(), v = bnNew();
+    auto const gBn = bnNew();
+    auto const v = bnNew();
     BN_set_word(gBn.get(), g);
     auto const n = fromLe(N);
     BN_mod_exp(v.get(), gBn.get(), x->get(), n.get(), ctx.get());

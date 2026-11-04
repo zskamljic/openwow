@@ -529,7 +529,8 @@ void startMover(ow::client::Session* session, ow::app::Scene& scene) {
 
 } // namespace
 
-int main(int argc, char* const* argv) {
+// NOLINTNEXTLINE(misc-const-correctness) the standard fixes main's signature
+int main(int argc, char** argv) {
     auto parsed = ow::app::parseOptions(argc, argv);
     if (!parsed) {
         ow::log::error("{}", parsed.error());

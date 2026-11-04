@@ -114,7 +114,9 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
     }
     if (!error.empty()) return std::unexpected(error);
 
-    if (auto const e = readInto(r, out.text); !e.empty()) return std::unexpected(e);
+    if (auto const e = readInto(r, out.text); !e.empty()) {
+        return std::unexpected(e);
+    }
     out.chatTag = r.getOr<std::uint8_t>(0);
     if (out.type == ChatType::Achievement || out.type == ChatType::GuildAchievement)
         out.achievementId = r.getOr<std::uint32_t>(0);

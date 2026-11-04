@@ -221,7 +221,9 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
 LiquidRenderer::~LiquidRenderer() = default;
 
 const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId, gx::Uploader& uploader) {
-    if (auto const it = m_animations.find(typeId); it != m_animations.end()) return it->second;
+    if (auto const it = m_animations.find(typeId); it != m_animations.end()) {
+        return it->second;
+    }
     const auto& type = m_types.find(typeId);
     Animation a;
     a.periodMs = std::max<std::uint32_t>(type.periodMs, 1);

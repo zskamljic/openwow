@@ -51,7 +51,9 @@ int usage() {
 
 std::string opcodeName(const ow::net::OpcodeNames* names, std::uint32_t op) {
     if (names != nullptr) {
-        if (auto const it = names->find(op); it != names->end()) return it->second;
+        if (auto const it = names->find(op); it != names->end()) {
+            return it->second;
+        }
     }
     return std::format("0x{:03X}", op);
 }
@@ -197,7 +199,8 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
 
 } // namespace
 
-int main(int argc, char** argv) { // NOLINT(misc-const-correctness) the standard fixes main's signature
+// NOLINTNEXTLINE(misc-const-correctness) the standard fixes main's signature
+int main(int argc, char** argv) {
     const auto parsed = parseArgs(argc, argv);
     if (!parsed) {
         ow::log::error("{}", parsed.error());

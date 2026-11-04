@@ -387,7 +387,9 @@ bool M2Renderer::hasModel(const std::string& path) const { return m_models.conta
 
 M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
     const auto key = m2Key(path);
-    if (auto const it = m_models.find(key); it != m_models.end()) return it->second.get();
+    if (auto const it = m_models.find(key); it != m_models.end()) {
+        return it->second.get();
+    }
     auto& slot = m_models[key]; // a model that fails stays null: it is not retried
     const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 

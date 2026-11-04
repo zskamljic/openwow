@@ -305,7 +305,9 @@ void DetailDoodadRenderer::setDensity(std::uint32_t density) {
 }
 
 const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doodadId, gx::Uploader& uploader) {
-    if (auto const it = m_models.find(doodadId); it != m_models.end()) return it->second.get();
+    if (auto const it = m_models.find(doodadId); it != m_models.end()) {
+        return it->second.get();
+    }
     auto& slot = m_models[doodadId];
     const auto doodad = m_effects.doodads.find(doodadId);
     if (doodad == m_effects.doodads.end()) return nullptr;
@@ -391,8 +393,9 @@ void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int t
             if (!seenEffects.insert(effectId).second) continue;
             const auto e = m_effects.effects.find(effectId);
             if (e == m_effects.effects.end()) continue;
-            for (auto const d : e->second.doodads)
+            for (auto const d : e->second.doodads) {
                 if (d != 0) model(d, uploader);
+            }
         }
         m_chunks.push_back(std::move(chunk));
     }

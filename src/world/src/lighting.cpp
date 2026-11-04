@@ -142,8 +142,9 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
     const auto& [lights, params, ints, floats, maps] = *t;
 
     LightSystem sys;
-    for (auto const row : maps)
+    for (auto const row : maps) {
         sys.m_mapIds[core::toLowerAscii(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
+    }
 
     using L = db::schema::Light;
     for (auto const row : lights) {

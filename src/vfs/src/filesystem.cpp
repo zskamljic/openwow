@@ -57,7 +57,7 @@ public:
     // SFile_LookupFile @ 0x0045FA10 ends its archive walk on it; docs/re/vfs.md).
     enum class Entry { Absent, File, Deleted };
     Entry lookup(const std::string& path) const {
-        std::lock_guard const lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         HANDLE raw = nullptr;
         if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw)) return Entry::Absent;
         FileHandle const file(raw);
@@ -67,7 +67,7 @@ public:
     }
 
     std::expected<std::vector<std::uint8_t>, ReadError> read(const std::string& path) const {
-        std::lock_guard const lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         HANDLE raw = nullptr;
         if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw))
             return std::unexpected(ReadError::NotFound);

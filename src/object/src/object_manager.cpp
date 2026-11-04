@@ -240,7 +240,9 @@ void ObjectManager::apply(const net::UpdateBlock& block, std::uint32_t now) {
         }
         break;
     case UpdateType::OutOfRange:
-        for (auto const guid : block.guids) destroy(guid);
+        for (auto const guid : block.guids) {
+            destroy(guid);
+        }
         break;
     case UpdateType::NearObjects: break; // the objects follow as create blocks
     }

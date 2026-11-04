@@ -91,10 +91,12 @@ std::string checkParticle(const fmt::M2Model& m, const fmt::M2ParticleEmitter& p
 
 std::string checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
     if (r.bone >= m.bones.size()) return "bone out of range";
-    for (auto const t : r.textures)
+    for (auto const t : r.textures) {
         if (t >= m.textures.size()) return "texture out of range";
-    for (auto const t : r.materials)
+    }
+    for (auto const t : r.materials) {
         if (t >= m.materials.size()) return "material out of range";
+    }
     if (r.edgeLifetime < 0.0f || r.edgeLifetime > 100.0f) return "edge lifetime";
     return {};
 }

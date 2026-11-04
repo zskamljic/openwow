@@ -25,7 +25,9 @@ std::expected<Sha1Digest, std::string> sha1(std::initializer_list<std::span<cons
     if (EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr) == 0) {
         return std::unexpected("SHA1: init failed");
     }
-    for (auto const part : parts) EVP_DigestUpdate(ctx.get(), part.data(), part.size());
+    for (auto const part : parts) {
+        EVP_DigestUpdate(ctx.get(), part.data(), part.size());
+    }
     EVP_DigestFinal_ex(ctx.get(), out.data(), &len);
     return out;
 }

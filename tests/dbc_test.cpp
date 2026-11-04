@@ -619,8 +619,9 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
     }
     // The numeric columns: kId, kFlags, display ids, kBaseLanguage, kCreatureType etc. Values like 12
     // point mid-string into the block ("NORMAL" -> "RMAL"); they must not print as text.
-    for (std::size_t const column : {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 68})
+    for (std::size_t const column : {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 68}) {
         CHECK(races[column] == ColumnType::Int);
+    }
 
     const auto classes = types("ChrClasses.dbc");
     REQUIRE(classes.size() == schema::ChrClasses::kRecordSize / 4);

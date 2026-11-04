@@ -31,8 +31,9 @@ std::expected<TcpStream, std::string> TcpStream::connect(const std::string& host
     hints.ai_socktype = SOCK_STREAM;
     addrinfo* raw = nullptr;
     const auto portText = std::to_string(port);
-    if (int const rc = getaddrinfo(host.c_str(), portText.c_str(), &hints, &raw); rc != 0)
+    if (int const rc = getaddrinfo(host.c_str(), portText.c_str(), &hints, &raw); rc != 0) {
         return std::unexpected(std::format("resolve {}: {}", host, gai_strerror(rc)));
+    }
     std::unique_ptr<addrinfo, AddrInfoFree> const list(raw);
 
     std::string lastError = "no addresses";
