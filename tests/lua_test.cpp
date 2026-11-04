@@ -27,7 +27,7 @@ struct LuaFixture {
     LuaFixture& operator=(const LuaFixture&) = delete;
 
     // Evaluates `code`, which must leave exactly one number on the stack.
-    double eval(const char* code) {
+    double eval(const char* code) const {
         if (luaL_dostring(m_l, code) != 0) {
             const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
@@ -40,7 +40,7 @@ struct LuaFixture {
     }
 
     // Evaluates `code` and returns it as a string, for the variadic and table-returning cases.
-    std::string evalString(const char* code) {
+    std::string evalString(const char* code) const {
         if (luaL_dostring(m_l, code) != 0) {
             const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
@@ -57,7 +57,7 @@ struct LuaFixture {
 } // namespace
 
 TEST_CASE("lua: the vendored interpreter is stock Lua 5.1.5 and works") {
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return 1 + 2") == 3.0);
     CHECK(fx.evalString("return ('abc'):upper()") == "ABC");
     CHECK(fx.evalString("return type(_G.setmetatable)") == "function");
@@ -72,7 +72,7 @@ TEST_CASE("lua: the vendored interpreter is stock Lua 5.1.5 and works") {
 }
 
 TEST_CASE("bit: basic operations") {
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.band(0xF0, 0x3C)") == 0x30);
     CHECK(fx.eval("return bit.bor(0xF0, 0x0F)") == 0xFF);
     CHECK(fx.eval("return bit.bxor(0xFF, 0x0F)") == 0xF0);
@@ -85,7 +85,7 @@ TEST_CASE("bit: basic operations") {
 TEST_CASE("bit: results are normalised to [0, 2^32)") {
     // Every function except arshift adds 2^32 when the signed 32-bit result is negative, so a
     // bit pattern with the top bit set comes back as a large positive number and never negative.
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.bnot(0)") == 4294967295.0);
     CHECK(fx.eval("return bit.lshift(1, 31)") == 2147483648.0);
     CHECK(fx.eval("return bit.rshift(-1, 1)") == 2147483647.0);
@@ -95,7 +95,7 @@ TEST_CASE("bit: results are normalised to [0, 2^32)") {
 
 TEST_CASE("bit: arshift is the exception and stays signed") {
     // arshift does NOT add 2^32. This is the one asymmetry in the library.
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.arshift(-1, 1)") == -1.0);
     CHECK(fx.eval("return bit.arshift(0x40000000, 1)") == 536870912.0);
     // Same input, different answer from rshift - the point of having both.
@@ -104,7 +104,7 @@ TEST_CASE("bit: arshift is the exception and stays signed") {
 
 TEST_CASE("bit: shift counts are masked to five bits") {
     // A shift of 32 is a shift of 0, not an undefined or zeroing shift.
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.lshift(1, 32)") == 1.0);
     CHECK(fx.eval("return bit.rshift(0x80000000, 32)") == 2147483648.0);
     CHECK(fx.eval("return bit.lshift(1, 33)") == 2.0);
@@ -114,7 +114,7 @@ TEST_CASE("bit: shift counts are masked to five bits") {
 }
 
 TEST_CASE("bit: band, bor and bxor fold over every argument") {
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.band(0xFF, 0x0F, 0x03)") == 0x03);
     CHECK(fx.eval("return bit.bor(1, 2, 4, 8)") == 15.0);
     CHECK(fx.eval("return bit.bxor(1, 2, 3)") == 0.0);
@@ -125,7 +125,7 @@ TEST_CASE("bit: band, bor and bxor fold over every argument") {
 }
 
 TEST_CASE("bit: mod falls back to the reciprocal instead of erroring") {
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.mod(7, 3)") == 1.0);
     CHECK(fx.eval("return bit.mod(-7, 3)") == -1.0);
     // The original divides 1 by the divisor, so a zero divisor yields infinity, not an error.
@@ -135,7 +135,7 @@ TEST_CASE("bit: mod falls back to the reciprocal instead of erroring") {
 }
 
 TEST_CASE("bit: arguments are coerced from Lua numbers") {
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.eval("return bit.band('12', 0xFF)") == 12.0); // numeric string
     CHECK(fx.eval("return bit.bor(3.7, 1)") == 3.0);       // rounds to nearest
     CHECK(fx.eval("return bit.band(true and 255 or 0, 15)") == 0x0F);
@@ -145,7 +145,7 @@ TEST_CASE("bit: arguments are coerced from Lua numbers") {
 }
 
 TEST_CASE("bit: usable as a table field and passed around like any value") {
-    LuaFixture fx;
+    LuaFixture const fx;
     CHECK(fx.evalString("return type(bit)") == "table");
     CHECK(fx.evalString("return type(bit.band)") == "function");
     CHECK(fx.eval("local f = bit.bor; return f(1, 2, 4)") == 7.0);

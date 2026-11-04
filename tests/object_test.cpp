@@ -76,7 +76,7 @@ TEST_CASE("object: dead reckoning moves a forward heartbeat at run speed x elaps
     unit.applyMovement(heartbeat(/*orientation*/ 0.0f, /*x*/ 100.0f, /*y*/ 200.0f, /*z*/ 30.0f), 1000);
     CHECK(unit.estimate(1000).position.x == doctest::Approx(100.0f)); // nothing elapsed yet: not moving
 
-    auto half = unit.estimate(1500); // 7.0 * 0.5 s
+    auto const half = unit.estimate(1500); // 7.0 * 0.5 s
     CHECK(half.position.x == doctest::Approx(103.5f));
     CHECK(half.position.y == doctest::Approx(200.0f));
     CHECK(half.position.z == doctest::Approx(30.0f));
@@ -94,7 +94,7 @@ TEST_CASE("object: backward, strafe and swimming pick the right speed field") {
     SUBCASE("backward walks back at runBack") {
         Object unit(kUnit, ow::net::ObjectTypeId::Unit);
         unit.applyMovement(heartbeat(0.0f, 0.0f, 0.0f, 0.0f, ow::net::movement_flag::Backward), 1000);
-        auto e = unit.estimate(2000); // 4.5 * 1 s, opposite the facing
+        auto const e = unit.estimate(2000); // 4.5 * 1 s, opposite the facing
         CHECK(e.position.x == doctest::Approx(-4.5f));
         CHECK(e.backward);
     }
@@ -104,7 +104,7 @@ TEST_CASE("object: backward, strafe and swimming pick the right speed field") {
         unit.applyMovement(
             heartbeat(0.0f, 0.0f, 0.0f, 0.0f, ow::net::movement_flag::Forward | ow::net::movement_flag::StrafeLeft),
             1000);
-        auto e = unit.estimate(2000); // forward and strafe normalized so the pace is run 7.0
+        auto const e = unit.estimate(2000); // forward and strafe normalized so the pace is run 7.0
         CHECK(e.position.x == doctest::Approx(7.0f / std::sqrt(2.0f)));
         CHECK(e.position.y == doctest::Approx(7.0f / std::sqrt(2.0f)));
     }
@@ -121,7 +121,7 @@ TEST_CASE("object: backward, strafe and swimming pick the right speed field") {
         Object unit(kUnit, ow::net::ObjectTypeId::Unit);
         unit.applyMovement(
             heartbeat(0.0f, 0.0f, 0.0f, 0.0f, ow::net::movement_flag::Forward | ow::net::movement_flag::Walking), 1000);
-        auto e = unit.estimate(2000);
+        auto const e = unit.estimate(2000);
         CHECK(e.walking);
         CHECK(e.position.x == doctest::Approx(2.5f)); // 2.5 * 1 s
     }
@@ -151,7 +151,7 @@ TEST_CASE("object: a stop heartbeat freezes, a root stops the motion but keeps t
         Object unit(kUnit, ow::net::ObjectTypeId::Unit);
         unit.applyMovement(heartbeat(0.0f, 10.0f, 20.0f, 5.0f), 1000);    // was moving
         unit.applyMovement(heartbeat(0.0f, 13.5f, 20.0f, 5.0f, 0), 1500); // and now stands
-        auto e = unit.estimate(10 * 1000);
+        auto const e = unit.estimate(10 * 1000);
         CHECK(e.position.x == doctest::Approx(13.5f));
         CHECK(!e.moving);
     }
@@ -160,7 +160,7 @@ TEST_CASE("object: a stop heartbeat freezes, a root stops the motion but keeps t
         Object unit(kUnit, ow::net::ObjectTypeId::Unit);
         unit.applyMovement(
             heartbeat(0.5f, 10.0f, 20.0f, 5.0f, ow::net::movement_flag::Forward | ow::net::movement_flag::Root), 1000);
-        auto e = unit.estimate(2000);
+        auto const e = unit.estimate(2000);
         CHECK(e.position.x == doctest::Approx(10.0f));
         CHECK(!e.moving);
     }
@@ -193,21 +193,21 @@ TEST_CASE("object: a monster move follows its points in order and stops at the e
 
     unit.applyMonsterMove(move, 1000);
 
-    auto atStart = unit.estimate(1000);
+    auto const atStart = unit.estimate(1000);
     CHECK(atStart.position.x == doctest::Approx(0.0f));
     CHECK(atStart.position.y == doctest::Approx(0.0f));
     CHECK(atStart.moving);                               // the spline is under way from the first frame
     CHECK(atStart.orientation == doctest::Approx(0.0f)); // heading down the first leg (+x)
 
     // Halfway along (35 of 70 yards): the first leg (30 yards) is done, 5 yards into the second.
-    auto half = unit.estimate(1000 + 5000);
+    auto const half = unit.estimate(1000 + 5000);
     CHECK(half.position.x == doctest::Approx(30.0f));
     CHECK(half.position.y == doctest::Approx(5.0f));
     CHECK(half.moving);
     CHECK(half.orientation == doctest::Approx(kRightAngle).epsilon(0.001f)); // the second leg runs +y
 
     // Past the duration: parked at the end, facing the last leg, no longer moving.
-    auto done = unit.estimate(1000 + 12 * 1000);
+    auto const done = unit.estimate(1000 + 12 * 1000);
     CHECK(done.position.x == doctest::Approx(30.0f));
     CHECK(done.position.y == doctest::Approx(40.0f));
     CHECK(!done.moving);
@@ -301,7 +301,7 @@ TEST_CASE("object: a stop monster move cancels the spline") {
     stop.type = ow::net::MonsterMoveType::Stop;
     unit.applyMonsterMove(stop, 1000);
 
-    auto e = unit.estimate(10 * 1000);
+    auto const e = unit.estimate(10 * 1000);
     CHECK(e.position.x == doctest::Approx(5.0f));
     CHECK(e.position.y == doctest::Approx(5.0f));
     CHECK(!e.moving);

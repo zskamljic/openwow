@@ -23,7 +23,7 @@ struct StrFixture {
     StrFixture& operator=(const StrFixture&) = delete;
 
     // Runs `code` and returns its string result.
-    std::string str(const char* code) {
+    std::string str(const char* code) const {
         if (luaL_dostring(m_l, code) != 0) {
             const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
@@ -37,7 +37,7 @@ struct StrFixture {
     }
 
     // Runs `code` for effect and returns the error message it produced, or "" on success.
-    std::string error(const char* code) {
+    std::string error(const char* code) const {
         if (luaL_dostring(m_l, code) == 0) {
             lua_pop(m_l, 1);
             return {};
@@ -52,14 +52,14 @@ struct StrFixture {
 } // namespace
 
 TEST_CASE("strsplit: splits on a single delimiter") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return table.concat(strsplit(',', 'a,b,c'), '|')") == "a|b|c");
     CHECK(fx.str("return #strsplit(',', 'a,b,c')") == "3");
     CHECK(fx.str("return table.concat(strsplit(',', 'a,,b'), '|')") == "a||b");
 }
 
 TEST_CASE("strsplit: the delimiter is a SET of characters, not a substring") {
-    StrFixture fx;
+    StrFixture const fx;
     // Every '.' and ':' splits, not just the literal pair.
     CHECK(fx.str("return table.concat(strsplit('.:', '1.2:3'), '|')") == "1|2|3");
     CHECK(fx.str("return table.concat(strsplit('ab', '1a2b3'), '|')") == "1|2|3");
@@ -69,7 +69,7 @@ TEST_CASE("strsplit: the delimiter is a SET of characters, not a substring") {
 }
 
 TEST_CASE("strsplit: the delimiter is the FIRST argument") {
-    StrFixture fx;
+    StrFixture const fx;
     // strsplit(delim, str). Arguments the other way round do not raise anything - the *second*
     // argument is split using the first as a character set. The set {a, ',', b} applied to ","
     // gives two empty pieces, which is the mistake this documents.
@@ -78,7 +78,7 @@ TEST_CASE("strsplit: the delimiter is the FIRST argument") {
 }
 
 TEST_CASE("strsplit: handles the ends of the string") {
-    StrFixture fx;
+    StrFixture const fx;
     // An empty string has nothing to split, so it yields a single empty piece - not an empty
     // leading piece plus a remainder.
     CHECK(fx.str("return table.concat(strsplit(',', ''), '|')") == "");
@@ -90,13 +90,13 @@ TEST_CASE("strsplit: handles the ends of the string") {
 }
 
 TEST_CASE("strsplit: a delimiter absent from the string gives one whole piece") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return table.concat(strsplit(',', 'abc'), '|')") == "abc");
     CHECK(fx.str("return #strsplit(',', 'abc')") == "1");
 }
 
 TEST_CASE("strsplit: maxsplits caps the number of splits") {
-    StrFixture fx;
+    StrFixture const fx;
     // Third argument is the cap; the remainder is kept whole in the last element.
     CHECK(fx.str("return table.concat(strsplit(',', 'a,b,c,d', 2), '|')") == "a|b,c,d");
     CHECK(fx.str("return #strsplit(',', 'a,b,c,d', 2)") == "2");
@@ -106,7 +106,7 @@ TEST_CASE("strsplit: maxsplits caps the number of splits") {
 }
 
 TEST_CASE("strsplit: raises the client's own error rather than growing the stack") {
-    StrFixture fx;
+    StrFixture const fx;
     // LUAI_MAXCSTACK is 8000, so a string with more delimiters than that cannot be split: the
     // original raises its own error rather than growing the stack without limit.
     const std::string msg = fx.error("return strsplit(',', string.rep('a,', 20000))");
@@ -117,14 +117,14 @@ TEST_CASE("strsplit: raises the client's own error rather than growing the stack
 }
 
 TEST_CASE("strtrim: strips whitespace by default") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return '['..strtrim('  hello  ')..']'") == "[hello]");
     CHECK(fx.str("return '['..strtrim('\\t\\r\\nhello\\t')..']'") == "[hello]");
     CHECK(fx.str("return '['..strtrim('hello')..']'") == "[hello]");
 }
 
 TEST_CASE("strtrim: the second argument is a SET of characters") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return '['..strtrim('xxhelloxx', 'x')..']'") == "[hello]");
     // Only characters *in the set* are stripped from the ends, so 'a' and 'b' survive.
     CHECK(fx.str("return '['..strtrim('--hello--', '-')..']'") == "[hello]");
@@ -135,7 +135,7 @@ TEST_CASE("strtrim: the second argument is a SET of characters") {
 }
 
 TEST_CASE("strtrim: handles edges that would run off the end") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return '['..strtrim('')..']'") == "[]");
     CHECK(fx.str("return '['..strtrim('     ')..']'") == "[]");
     CHECK(fx.str("return '['..strtrim('xxxx', 'x')..']'") == "[]");
@@ -143,7 +143,7 @@ TEST_CASE("strtrim: handles edges that would run off the end") {
 }
 
 TEST_CASE("string helpers are globals, and stock string library still works") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return type(strsplit)") == "function");
     CHECK(fx.str("return type(strtrim)") == "function");
     CHECK(fx.str("return type(strjoin)") == "function");
@@ -157,7 +157,7 @@ TEST_CASE("string helpers are globals, and stock string library still works") {
 }
 
 TEST_CASE("strjoin: joins everything after the separator") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return strjoin(',', 'a', 'b', 'c')") == "a,b,c");
     CHECK(fx.str("return strjoin(',', 'a', 'b')") == "a,b");
     CHECK(fx.str("return strjoin('--', 'x', 'y', 'z', 'w', 'v', 'u', 't')") == "x--y--z--w--v--u--t");
@@ -167,7 +167,7 @@ TEST_CASE("strjoin: joins everything after the separator") {
 }
 
 TEST_CASE("strjoin: one value comes back verbatim, whatever its type") {
-    StrFixture fx;
+    StrFixture const fx;
     // lua_concat with n == 1 does nothing, so there is no coercion and no type check at all.
     CHECK(fx.str("return type(strjoin(',', 42))") == "number");
     CHECK(fx.str("return strjoin(',', 42)") == "42");
@@ -177,13 +177,13 @@ TEST_CASE("strjoin: one value comes back verbatim, whatever its type") {
 }
 
 TEST_CASE("strjoin: no values is an empty string, not an error") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return '['..strjoin(',')..']'") == "[]");
     CHECK(fx.str("return '['..strjoin('')..']'") == "[]");
 }
 
 TEST_CASE("strjoin: an empty separator concatenates") {
-    StrFixture fx;
+    StrFixture const fx;
     // The decompilation's separate empty-separator path is easy to misread as "return the last
     // argument"; the client returns the concatenation.
     CHECK(fx.str("return strjoin('', 'a', 'b')") == "ab");
@@ -192,7 +192,7 @@ TEST_CASE("strjoin: an empty separator concatenates") {
 }
 
 TEST_CASE("strjoin: raises concatenation errors from its values") {
-    StrFixture fx;
+    StrFixture const fx;
     const std::string nilMid = fx.error("return strjoin(',', 'a', nil, 'b')");
     CHECK(nilMid.find("attempt to concatenate a nil value") != std::string::npos);
     const std::string booleanMid = fx.error("return strjoin(',', 'a', true, 'b')");
@@ -208,7 +208,7 @@ TEST_CASE("strjoin: raises concatenation errors from its values") {
 }
 
 TEST_CASE("strconcat: is lua_concat over the arguments") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return '['..strconcat()..']'") == "[]"); // n == 0 pushes ""
     CHECK(fx.str("return strconcat('a', 'b', 'c')") == "abc");
     CHECK(fx.str("return strconcat('a', 1, 'b')") == "a1b");
@@ -223,7 +223,7 @@ TEST_CASE("strconcat: is lua_concat over the arguments") {
 }
 
 TEST_CASE("strlenutf8: counts characters, not bytes") {
-    StrFixture fx;
+    StrFixture const fx;
     // The UTF-8 bytes are written into the *Lua* source as real bytes (a C++ \x escape), because
     // Lua 5.1 has no \x escape of its own - it would turn "\xc3" into the literal text "xc3".
     CHECK(fx.str("return strlenutf8('hello')") == "5");
@@ -236,7 +236,7 @@ TEST_CASE("strlenutf8: counts characters, not bytes") {
 }
 
 TEST_CASE("strlenutf8: malformed bytes follow the client's rules") {
-    StrFixture fx;
+    StrFixture const fx;
     // It counts bytes that are not continuation bytes (0x80..0xBF), so an invalid lead counts and
     // a stray continuation byte does not.
     CHECK(fx.str("return strlenutf8('a\xff b')") == "4");
@@ -254,7 +254,7 @@ TEST_CASE("strlenutf8: malformed bytes follow the client's rules") {
 }
 
 TEST_CASE("strlenutf8: rejects what is not string-like with the client's message") {
-    StrFixture fx;
+    StrFixture const fx;
     for (const char* code :
          {"return strlenutf8()", "return strlenutf8(nil)", "return strlenutf8({})", "return strlenutf8(true)"}) {
         const std::string msg = fx.error(code);
@@ -264,7 +264,7 @@ TEST_CASE("strlenutf8: rejects what is not string-like with the client's message
 }
 
 TEST_CASE("strreplace: replaces a PLAIN substring and returns the count") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return (strreplace('hello world', 'o', '0'))") == "hell0 w0rld");
     CHECK(fx.str("return select(2, strreplace('hello world', 'o', '0'))") == "2");
     CHECK(fx.str("return (strreplace('aXbXc', 'X', '-'))") == "a-b-c");
@@ -276,7 +276,7 @@ TEST_CASE("strreplace: replaces a PLAIN substring and returns the count") {
 }
 
 TEST_CASE("strreplace: the needle is not a Lua pattern") {
-    StrFixture fx;
+    StrFixture const fx;
     // '.' matches only a literal dot; a pattern would also match any character.
     CHECK(fx.str("return (strreplace('a.b.c', '.', '/'))") == "a/b/c");
     CHECK(fx.str("return select(2, strreplace('a.b.c', '.', '/'))") == "2");
@@ -286,7 +286,7 @@ TEST_CASE("strreplace: the needle is not a Lua pattern") {
 }
 
 TEST_CASE("strreplace: scans left to right without rescanning") {
-    StrFixture fx;
+    StrFixture const fx;
     // Non-overlapping: "aaa" with needle "aa" consumes the first two characters only.
     CHECK(fx.str("return (strreplace('aaa', 'aa', 'b'))") == "ba");
     CHECK(fx.str("return select(2, strreplace('aaa', 'aa', 'b'))") == "1");
@@ -298,7 +298,7 @@ TEST_CASE("strreplace: scans left to right without rescanning") {
 }
 
 TEST_CASE("strreplace: maxcount, where 0 means all and a negative value means none") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return (strreplace('aaaa', 'a', 'b', 1))") == "baaa");
     CHECK(fx.str("return (strreplace('aaa', 'a', 'b', 2))") == "bba");
     CHECK(fx.str("return (strreplace('aaaa', 'a', 'b', 99))") == "bbbb");
@@ -310,7 +310,7 @@ TEST_CASE("strreplace: maxcount, where 0 means all and a negative value means no
 }
 
 TEST_CASE("strreplace: differs from the client where the client is unsafe") {
-    StrFixture fx;
+    StrFixture const fx;
     // The client builds its result in a fixed 4096-byte buffer and truncates silently, while still
     // reporting every replacement. We return the whole thing.
     CHECK(fx.str("return #(strreplace(string.rep('a', 5000), 'a', 'bb'))") == "10000");
@@ -324,7 +324,7 @@ TEST_CASE("strreplace: differs from the client where the client is unsafe") {
 }
 
 TEST_CASE("strreplace: coerces number arguments and checks the required ones") {
-    StrFixture fx;
+    StrFixture const fx;
     CHECK(fx.str("return (strreplace(123, '2', '9'))") == "193");
     const std::string missing = fx.error("return strreplace('abc', 'b')");
     CHECK(missing.find("bad argument #3 to 'strreplace' (string expected, got no value)") != std::string::npos);

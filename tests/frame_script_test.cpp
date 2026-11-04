@@ -130,7 +130,7 @@ TEST_CASE("frame script: CreateFrame needs a live loader, and fails cleanly with
 TEST_CASE("frame script: a second loader stays the factory when the first one goes") {
     UiFixture ui;
     auto first = std::make_unique<ow::ui::FrameXmlLoader>(nullptr, ui.registry, *ui.script);
-    ow::ui::FrameXmlLoader second(nullptr, ui.registry, *ui.script);
+    ow::ui::FrameXmlLoader const second(nullptr, ui.registry, *ui.script);
     first.reset();
     CHECK(ui.script->frameFactory != nullptr);
     CHECK(ui.vm.run("assert(CreateFrame('Frame'))", "t"));

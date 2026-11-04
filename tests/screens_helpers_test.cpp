@@ -19,7 +19,7 @@ TEST_CASE("screens: populationName buckets") {
 
 TEST_CASE("screens: raceName/className/zoneName fall back when missing") {
     const ow::vfs::FileSystem empty; // no client data
-    ow::db::Database db(empty);
+    ow::db::Database const db(empty);
     CHECK(ow::app::raceName(db, 1, 0) == "race 1");
     CHECK(ow::app::className(db, 1, 1) == "class 1");
     CHECK(ow::app::zoneName(db, 1519) == "area 1519");
@@ -30,7 +30,7 @@ TEST_CASE("screens: raceName/className/zoneName use DBC when present" * doctest:
     ow::vfs::FileSystem fs;
     // The skip above keeps this off the run without client data, so the optional cannot be empty here.
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
-    ow::db::Database db(fs);
+    ow::db::Database const db(fs);
     const auto race = ow::app::raceName(db, 1, 0);
     CHECK_FALSE(race.empty());
     CHECK(race != "race 1");

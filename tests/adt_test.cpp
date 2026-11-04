@@ -258,7 +258,7 @@ TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::tes
         REQUIRE(c.layers.size() <= 4);
         CHECK(c.alpha.size() == c.layers.size());
         for (const auto& l : c.layers) CHECK(l.textureId < adt->textures.size());
-        for (float h : c.heights) CHECK(std::isfinite(h));
+        for (float const h : c.heights) CHECK(std::isfinite(h));
         // Normals are unit-ish vectors pointing mostly up (stored z is at index 1).
         CHECK(c.normals[0][2] > 0); // z (up) is the third component
 
@@ -409,7 +409,7 @@ TEST_CASE("m2: Elwynn doodads from tile 32_48 parse with their skins" * doctest:
         REQUIRE_MESSAGE(skinBytes.has_value(), m2SkinPath(path, 0));
         auto skin = parseM2Skin(*skinBytes);
         REQUIRE_MESSAGE(skin.has_value(), m2SkinPath(path, 0), ": ", (skin ? "" : skin.error()));
-        for (auto v : skin->vertices) CHECK(v < model->vertices.size());
+        for (auto const v : skin->vertices) CHECK(v < model->vertices.size());
         for (const auto& b : skin->batches) {
             CHECK(b.skinSectionIndex < skin->sections.size());
             CHECK(b.materialIndex < model->materials.size());

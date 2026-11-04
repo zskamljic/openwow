@@ -136,7 +136,7 @@ TEST_CASE("session: SMSG_START_MIRROR_TIMER starts the breath bar") {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: a root survives only as long as the server's own view of us says so (T-0074)") {
     SessionFixture f;
-    auto& s = f.session();
+    auto const& s = f.session();
     // SMSG_FORCE_MOVE_ROOT: pguid, u32 counter; we ack and are rooted.
     ow::core::ByteWriter root;
     ow::net::writePackedGuid(root, SessionFixture::kSelf);

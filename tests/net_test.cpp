@@ -52,7 +52,7 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     // The 3.3.5a logon server's N (big-endian hex) and g.
     BIGNUM* nRaw = nullptr;
     BN_hex2bn(&nRaw, "894B645E89E1535BBDAD5B8B290650530801B18EBFBF5E8FAB3C82872A3E9BB7");
-    Bn N(nRaw);
+    Bn const N(nRaw);
     SrpChallenge ch;
     ch.g = 7;
     ch.N = toKey(N.get());
@@ -60,13 +60,13 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
 
     const auto v = srp6Verifier("OPENWOW", "OPENWOW", ch.salt, ch.g, ch.N);
     REQUIRE(v.has_value());
-    std::unique_ptr<BN_CTX, decltype(&BN_CTX_free)> ctx(BN_CTX_new(), &BN_CTX_free);
-    Bn g(BN_new()), k(BN_new()), b(BN_new()), gb(BN_new()), kv(BN_new()), B(BN_new());
+    std::unique_ptr<BN_CTX, decltype(&BN_CTX_free)> const ctx(BN_CTX_new(), &BN_CTX_free);
+    Bn const g(BN_new()), k(BN_new()), b(BN_new()), gb(BN_new()), kv(BN_new()), B(BN_new());
     BN_set_word(g.get(), 7);
     BN_set_word(k.get(), 3);
     BN_set_word(b.get(), 0x1234567);
     BN_mod_exp(gb.get(), g.get(), b.get(), N.get(), ctx.get());
-    auto vBn = le(*v);
+    auto const vBn = le(*v);
     BN_mod_mul(kv.get(), k.get(), vBn.get(), N.get(), ctx.get());
     BN_mod_add(B.get(), kv.get(), gb.get(), N.get(), ctx.get());
     ch.B = toKey(B.get());
@@ -79,8 +79,8 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     const auto hAB = sha1({proof->A, ch.B});
     REQUIRE(hAB.has_value());
     const auto u = le(*hAB);
-    auto A = le(proof->A);
-    Bn vu(BN_new()), avu(BN_new()), S(BN_new());
+    auto const A = le(proof->A);
+    Bn const vu(BN_new()), avu(BN_new()), S(BN_new());
     BN_mod_exp(vu.get(), vBn.get(), u.get(), N.get(), ctx.get());
     BN_mod_mul(avu.get(), A.get(), vu.get(), N.get(), ctx.get());
     BN_mod_exp(S.get(), avu.get(), b.get(), N.get(), ctx.get());

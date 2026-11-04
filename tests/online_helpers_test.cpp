@@ -63,14 +63,14 @@ TEST_CASE("app: appearanceOf copies race/gender/customisation") {
 
 TEST_CASE("app: moverState copies position and normalises orientation to [0, 2pi)") {
     constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
-    ow::world::PlayerController player({1.0, 2.0, 3.0}, -0.5f);
+    ow::world::PlayerController const player({1.0, 2.0, 3.0}, -0.5f);
     const auto s = ow::app::moverState(player);
     CHECK(s.position.x == doctest::Approx(1.0f));
     CHECK(s.position.y == doctest::Approx(2.0f));
     CHECK(s.position.z == doctest::Approx(3.0f));
     CHECK(s.orientation == doctest::Approx(kTwoPi - 0.5f));
 
-    ow::world::PlayerController turned({}, kTwoPi + 1.0f);
+    ow::world::PlayerController const turned({}, kTwoPi + 1.0f);
     const auto t = ow::app::moverState(turned);
     CHECK(t.orientation == doctest::Approx(1.0f));
 }

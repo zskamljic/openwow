@@ -44,7 +44,7 @@ TEST_CASE("cvar: registration, lookup and defaults") {
     CHECK(reg.size() == 0);
     CHECK(reg.find("Sound_EnableAllSound") == nullptr);
 
-    auto& var = reg.add("Sound_EnableAllSound", "All sound", CVarType::Bool);
+    auto const& var = reg.add("Sound_EnableAllSound", "All sound", CVarType::Bool);
     CHECK(reg.size() == 1);
     CHECK(reg.contains("Sound_EnableAllSound"));
     CHECK(var.name() == "Sound_EnableAllSound");
@@ -96,10 +96,10 @@ TEST_CASE("cvar: unknown names are an error, not a silent default") {
 
 TEST_CASE("cvar: flag word, as decoded from the original") {
     CVarRegistry reg;
-    auto& plain = reg.add("plain", "", CVarType::Int);
-    auto& ui = reg.add("showArenaEnemyFrames", "", CVarType::Int, 0x10);
-    auto& acct = reg.add("trackedQuests", "", CVarType::Int, 0x20);
-    auto& nosave = reg.add("noSave", "", CVarType::Int, core::kCVarNoSave);
+    auto const& plain = reg.add("plain", "", CVarType::Int);
+    auto const& ui = reg.add("showArenaEnemyFrames", "", CVarType::Int, 0x10);
+    auto const& acct = reg.add("trackedQuests", "", CVarType::Int, 0x20);
+    auto const& nosave = reg.add("noSave", "", CVarType::Int, core::kCVarNoSave);
 
     CHECK(plain.registered());
     CHECK(plain.saveGroup() == 0);
@@ -126,7 +126,7 @@ TEST_CASE("cvar: re-registration only replaces the save group") {
     reg.setInt("dup", 7);
 
     // orig: flags = (flags & ~0x30) | arg3 on re-registration
-    auto& again = reg.add("dup", "", CVarType::Int, 0x20);
+    auto const& again = reg.add("dup", "", CVarType::Int, 0x20);
     CHECK(&again == &var);
     CHECK(reg.size() == 1);
     CHECK(again.saveGroup() == 2);
@@ -207,7 +207,7 @@ TEST_CASE("cvar: writes exactly the original's SET syntax") {
     reg.setString("locale", "frFR");
 
     const auto path = tempPath("cvar_syntax.wtf");
-    auto r = reg.saveGroupFile(path, core::kCVarGroupConfig);
+    auto const r = reg.saveGroupFile(path, core::kCVarGroupConfig);
     REQUIRE(r.has_value());
     // orig: sprintf(buf, "SET %s \"%s\"\n", name, value)
     CHECK(readAll(path) == "SET CombatDamage \"3\"\nSET locale \"frFR\"\n");
@@ -317,7 +317,7 @@ TEST_CASE("cvar: parses the client's own WTF files" * doctest::skip(!ow::test::c
     for (const auto& raw : readLines(config)) {
         if (raw.empty()) continue;
         ++lines;
-        auto parsed = CVarRegistry::parseLine(raw);
+        auto const parsed = CVarRegistry::parseLine(raw);
         CHECK_MESSAGE(parsed.has_value(), "unparsed WTF line: " << raw);
     }
     CHECK(lines > 0);

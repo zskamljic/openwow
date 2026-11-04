@@ -17,7 +17,7 @@ using ow::object::Object;
 
 TEST_CASE("hud: combat text words, numbers and colours") {
     constexpr std::uint64_t kSelf = 1, kWolf = 2;
-    ow::client::CombatEvent dodge{.attacker = kSelf, .target = kWolf, .victimState = 2};
+    ow::client::CombatEvent const dodge{.attacker = kSelf, .target = kWolf, .victimState = 2};
     const auto dodged = combatText(dodge, kSelf);
     CHECK(dodged.text == "Dodge");
     CHECK(dodged.guid == kWolf);
@@ -28,14 +28,14 @@ TEST_CASE("hud: combat text words, numbers and colours") {
     hit.crit = true;
     CHECK(combatText(hit, kSelf).color != white);
 
-    ow::client::CombatEvent bitten{.attacker = kWolf, .target = kSelf, .damage = 3};
+    ow::client::CombatEvent const bitten{.attacker = kWolf, .target = kSelf, .damage = 3};
     CHECK(combatText(bitten, kSelf).color != white); // what we take is red
 
     // A partial block still dealt damage: the number, not the word.
-    ow::client::CombatEvent blocked{.attacker = kSelf, .target = kWolf, .damage = 4, .victimState = 4};
+    ow::client::CombatEvent const blocked{.attacker = kSelf, .target = kWolf, .damage = 4, .victimState = 4};
     CHECK(combatText(blocked, kSelf).text == "4");
 
-    ow::client::CombatEvent heal{.attacker = kSelf, .target = kSelf, .damage = 30, .heal = true};
+    ow::client::CombatEvent const heal{.attacker = kSelf, .target = kSelf, .damage = 30, .heal = true};
     CHECK(combatText(heal, kSelf).text == "+30");
     // A power gain is a "+N" in the heal's colour too.
     const ow::client::CombatEvent rage{.attacker = kSelf, .target = kSelf, .damage = 90, .energize = true};

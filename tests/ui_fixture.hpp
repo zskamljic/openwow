@@ -34,7 +34,7 @@ struct UiFixture {
         return log.text();
     }
 
-    std::string global(const char* name) {
+    std::string global(const char* name) const {
         lua_getfield(vm.state(), LUA_GLOBALSINDEX, name);
         const char* value = lua_tostring(vm.state(), -1);
         std::string out = value != nullptr ? value : "<nil>";

@@ -17,11 +17,11 @@ using namespace ow::app;
 
 TEST_CASE("targeting: faction template reaction (orig 0x00715440)") {
     // Groups: 1 players, 2 alliance, 4 horde, 8 monsters.
-    FactionTemplateInfo human{.faction = 1, .factionGroup = 3, .friendGroup = 2, .enemyGroup = 12};
-    FactionTemplateInfo orc{.faction = 2, .factionGroup = 5, .friendGroup = 4, .enemyGroup = 10};
-    FactionTemplateInfo monster{.faction = 14, .factionGroup = 8, .enemyGroup = 1};
-    FactionTemplateInfo critter{.faction = 31};
-    FactionTemplateInfo grudge{.faction = 40, .flags = 0x1000};
+    FactionTemplateInfo const human{.faction = 1, .factionGroup = 3, .friendGroup = 2, .enemyGroup = 12};
+    FactionTemplateInfo const orc{.faction = 2, .factionGroup = 5, .friendGroup = 4, .enemyGroup = 10};
+    FactionTemplateInfo const monster{.faction = 14, .factionGroup = 8, .enemyGroup = 1};
+    FactionTemplateInfo const critter{.faction = 31};
+    FactionTemplateInfo const grudge{.faction = 40, .flags = 0x1000};
     CHECK(factionReaction(human, orc) == kReactionHostile);
     CHECK(factionReaction(orc, human) == kReactionHostile);
     CHECK(factionReaction(human, human) == kReactionFriendly);
@@ -30,15 +30,15 @@ TEST_CASE("targeting: faction template reaction (orig 0x00715440)") {
     CHECK(factionReaction(grudge, human) == kReactionHostile); // 0x1000: hostile unless befriended
 
     // Named factions beat neutrality, and the enemy list is checked before the friend groups.
-    FactionTemplateInfo guard{.faction = 11, .enemies = {2, 0, 0, 0}, .friends = {1, 0, 0, 0}};
+    FactionTemplateInfo const guard{.faction = 11, .enemies = {2, 0, 0, 0}, .friends = {1, 0, 0, 0}};
     CHECK(factionReaction(guard, orc) == kReactionHostile);
     CHECK(factionReaction(guard, human) == kReactionFriendly);
     // The friend test runs both ways: the other side naming us is enough.
-    FactionTemplateInfo fan{.faction = 50, .friends = {11, 0, 0, 0}};
+    FactionTemplateInfo const fan{.faction = 50, .friends = {11, 0, 0, 0}};
     CHECK(factionReaction(critter, fan) == kReactionNeutral);
     CHECK(factionReaction(guard, fan) == kReactionFriendly);
     // A 0 ends a list: entries after it are not read.
-    FactionTemplateInfo cut{.faction = 60, .enemies = {0, 2, 0, 0}};
+    FactionTemplateInfo const cut{.faction = 60, .enemies = {0, 2, 0, 0}};
     CHECK(factionReaction(cut, orc) == kReactionNeutral);
 
     Factions factions;

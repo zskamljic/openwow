@@ -22,7 +22,7 @@ struct Argv {
 };
 
 TEST_CASE("args: walks flags and consumes their values") {
-    Argv v({"prog", "--name", "world", "--count", "3", "--flag"});
+    Argv const v({"prog", "--name", "world", "--count", "3", "--flag"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
 
     std::string name;
@@ -48,7 +48,7 @@ TEST_CASE("args: walks flags and consumes their values") {
 TEST_CASE("args: a value is never seen as a flag") {
     // The point of consuming values as you go: "--port" 3724 and a following flag both work,
     // and 3724 must not be visited as an option.
-    Argv v({"prog", "--host", "example", "--port", "3724", "-v"});
+    Argv const v({"prog", "--host", "example", "--port", "3724", "-v"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     std::string host;
     std::uint16_t port = 0;
@@ -71,7 +71,7 @@ TEST_CASE("args: a value is never seen as a flag") {
 
 TEST_CASE("args: malformed numbers report instead of throwing") {
     // std::stoi threw std::invalid_argument on the first and std::out_of_range on the second.
-    Argv v({"prog", "--count", "abc"});
+    Argv const v({"prog", "--count", "abc"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     CHECK(args.is("--count"));
@@ -81,13 +81,13 @@ TEST_CASE("args: malformed numbers report instead of throwing") {
 }
 
 TEST_CASE("args: an out-of-range number is an error, not UB") {
-    Argv v({"prog", "--port", "99999999999999999999"});
+    Argv const v({"prog", "--port", "99999999999999999999"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     CHECK(args.asPort(1234) == 1234);
     CHECK(args.failed());
 
-    Argv p({"prog", "--port", "70000"});
+    Argv const p({"prog", "--port", "70000"});
     core::ArgParser args2(static_cast<int>(p.owned.size()), p);
     CHECK(args2.next());
     CHECK(args2.asPort(3724) == 3724);
@@ -96,7 +96,7 @@ TEST_CASE("args: an out-of-range number is an error, not UB") {
 
     // Port 0 is no port at all: parsePort rejects it for asPort exactly as it does for the PORT
     // half of asHostPort (the two used to disagree - asHostPort rejected 0, asPort accepted it).
-    Argv zero({"prog", "--port", "0"});
+    Argv const zero({"prog", "--port", "0"});
     core::ArgParser args3(static_cast<int>(zero.owned.size()), zero);
     CHECK(args3.next());
     CHECK(args3.asPort(3724) == 3724);
@@ -105,7 +105,7 @@ TEST_CASE("args: an out-of-range number is an error, not UB") {
 }
 
 TEST_CASE("args: a missing value is reported like a malformed one") {
-    Argv v({"prog", "--frames"});
+    Argv const v({"prog", "--frames"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     CHECK_FALSE(args.hasValue());
@@ -115,7 +115,7 @@ TEST_CASE("args: a missing value is reported like a malformed one") {
 }
 
 TEST_CASE("args: trailing junk in a number is rejected") {
-    Argv v({"prog", "--count", "12abc"});
+    Argv const v({"prog", "--count", "12abc"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     CHECK(args.asUInt() == 0);
@@ -123,7 +123,7 @@ TEST_CASE("args: trailing junk in a number is rejected") {
 }
 
 TEST_CASE("args: a leading plus is accepted, as std::stoi did") {
-    Argv v({"prog", "--count", "+42"});
+    Argv const v({"prog", "--count", "+42"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     CHECK(args.asInt() == 42);
@@ -133,7 +133,7 @@ TEST_CASE("args: a leading plus is accepted, as std::stoi did") {
 TEST_CASE("args: the first error wins, and is attributed to the option that caused it") {
     // The user should be told about the option they actually got wrong, not a later casualty -
     // and not the flag the loop is looking at when the error is finally inspected.
-    Argv v({"prog", "--count", "abc", "--port", "70000"});
+    Argv const v({"prog", "--count", "abc", "--port", "70000"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     while (args.next()) {
         if (args.is("--count"))
@@ -145,7 +145,7 @@ TEST_CASE("args: the first error wins, and is attributed to the option that caus
 }
 
 TEST_CASE("args: WxH sizes") {
-    Argv v({"prog", "--size", "1280x720"});
+    Argv const v({"prog", "--size", "1280x720"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     const auto size = args.asSize();
@@ -153,7 +153,7 @@ TEST_CASE("args: WxH sizes") {
     CHECK(size->first == 1280); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 152.
     CHECK(size->second == 720); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 152.
 
-    Argv bad({"prog", "--size", "1280*"});
+    Argv const bad({"prog", "--size", "1280*"});
     core::ArgParser b(static_cast<int>(bad.owned.size()), bad);
     CHECK(b.next());
     CHECK_FALSE(b.asSize().has_value());
@@ -161,7 +161,7 @@ TEST_CASE("args: WxH sizes") {
 }
 
 TEST_CASE("args: HH:MM clocks, range-checked") {
-    Argv v({"prog", "--time", "19:30"});
+    Argv const v({"prog", "--time", "19:30"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     const auto clock = args.asClock();
@@ -170,7 +170,7 @@ TEST_CASE("args: HH:MM clocks, range-checked") {
     CHECK(clock->second == 30); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 168.
 
     // sscanf("%d:%d") accepted 99:99 silently and produced a nonsense time-of-day.
-    Argv bad({"prog", "--time", "99:99"});
+    Argv const bad({"prog", "--time", "99:99"});
     core::ArgParser b(static_cast<int>(bad.owned.size()), bad);
     CHECK(b.next());
     CHECK_FALSE(b.asClock().has_value());
@@ -185,7 +185,7 @@ TEST_CASE("args: HH:MM clocks, range-checked") {
 TEST_CASE("args: HOST[:PORT] in one argument") {
     // The port used to be read from the *next* argument, so "--server h:3724 --char X" failed on
     // "--char" (T-0092).
-    Argv v({"prog", "--server", "127.0.0.1:8086", "--char", "Owtwo"});
+    Argv const v({"prog", "--server", "127.0.0.1:8086", "--char", "Owtwo"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     const auto server = args.asHostPort(3724);
@@ -196,7 +196,7 @@ TEST_CASE("args: HOST[:PORT] in one argument") {
     CHECK(args.flag() == "--char"); // the next option is untouched
     CHECK_FALSE(args.failed());
 
-    Argv plain({"prog", "--server", "example.org"});
+    Argv const plain({"prog", "--server", "example.org"});
     core::ArgParser p(static_cast<int>(plain.owned.size()), plain);
     CHECK(p.next());
     CHECK(p.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"example.org", 3724});
@@ -204,14 +204,14 @@ TEST_CASE("args: HOST[:PORT] in one argument") {
     // IPv6: brackets delimit the address so its colons cannot be mistaken for a port, and the
     // bracketed form works without a port too. A bare "::1" (no brackets, several colons) is one
     // host as well - the last colon belongs to the address, not to a port.
-    Argv v6({"prog", "--server", "[::1]:8086"});
+    Argv const v6({"prog", "--server", "[::1]:8086"});
     core::ArgParser a6(static_cast<int>(v6.owned.size()), v6);
     CHECK(a6.next());
     CHECK(a6.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"::1", 8086});
     CHECK_FALSE(a6.failed());
 
     for (const char* host6 : {"[::1]", "::1"}) {
-        Argv b6({"prog", "--server", host6});
+        Argv const b6({"prog", "--server", host6});
         core::ArgParser c6(static_cast<int>(b6.owned.size()), b6);
         CHECK(c6.next());
         CHECK(c6.asHostPort(3724) == std::pair<std::string, std::uint16_t>{"::1", 3724});
@@ -220,7 +220,7 @@ TEST_CASE("args: HOST[:PORT] in one argument") {
 
     for (const char* bad :
          {"host:", "host:0", "host:70000", "host:x", ":3724", "[::1", "[::1]x", "[::1]:", "[::1]:0", "[::1]:70000"}) {
-        Argv b({"prog", "--server", bad});
+        Argv const b({"prog", "--server", bad});
         core::ArgParser parser(static_cast<int>(b.owned.size()), b);
         CHECK(parser.next());
         CHECK_FALSE(parser.asHostPort(3724).has_value());
@@ -229,7 +229,7 @@ TEST_CASE("args: HOST[:PORT] in one argument") {
 }
 
 TEST_CASE("args: comma-separated lists of an exact length") {
-    Argv v({"prog", "--character", "1,0,2,3,4,2,3"});
+    Argv const v({"prog", "--character", "1,0,2,3,4,2,3"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     const auto list = args.asUIntList(7);
@@ -240,7 +240,7 @@ TEST_CASE("args: comma-separated lists of an exact length") {
 
     // sscanf("%u,%u,%u,%u,%u,%u,%u") leaves the missing ones untouched, so
     // "--character 1,0" used to silently produce race=1, gender=0 and six stale defaults.
-    Argv bad({"prog", "--character", "1,0"});
+    Argv const bad({"prog", "--character", "1,0"});
     core::ArgParser b(static_cast<int>(bad.owned.size()), bad);
     CHECK(b.next());
     CHECK_FALSE(b.asUIntList(7).has_value());
@@ -248,7 +248,7 @@ TEST_CASE("args: comma-separated lists of an exact length") {
 }
 
 TEST_CASE("args: floats are parsed locale-independently") {
-    Argv v({"prog", "--pos", "-8950.5", "-132.5", "95.25"});
+    Argv const v({"prog", "--pos", "-8950.5", "-132.5", "95.25"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK(args.next());
     CHECK(args.asDouble() == doctest::Approx(-8950.5));
@@ -258,7 +258,7 @@ TEST_CASE("args: floats are parsed locale-independently") {
 }
 
 TEST_CASE("args: an empty argument list is simply empty") {
-    Argv v({"prog"});
+    Argv const v({"prog"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     CHECK_FALSE(args.next());
     CHECK_FALSE(args.failed());

@@ -33,8 +33,8 @@ TEST_CASE("terrain: height interpolation on a chunk") {
         const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
         h[static_cast<std::size_t>(i)] = 0.5f * row + 0.25f * col;
     }
-    for (float row : {0.0f, 0.3f, 1.5f, 3.9f, 7.99f, 8.0f})
-        for (float col : {0.0f, 0.7f, 2.5f, 6.1f, 8.0f}) {
+    for (float const row : {0.0f, 0.3f, 1.5f, 3.9f, 7.99f, 8.0f})
+        for (float const col : {0.0f, 0.7f, 2.5f, 6.1f, 8.0f}) {
             const auto z = ow::formats::terrainHeight(pos, h, 0, pos[0] - row * kUnitSize, pos[1] - col * kUnitSize);
             REQUIRE(z.has_value());
             // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 39.

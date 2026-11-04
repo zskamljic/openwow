@@ -192,14 +192,14 @@ TEST_CASE("dbc: loads synthetic valid WDBC buffer") {
     CHECK(dbc.stringBlockSize() == 20);
 
     // Record 0
-    auto rec0 = dbc.record(0);
+    auto const rec0 = dbc.record(0);
     CHECK(rec0.getUInt32(0) == 42);
     CHECK(rec0.getInt32(0) == 42);
     CHECK(rec0.getFloat(4) == doctest::Approx(3.14f));
     CHECK(rec0.getString(8) == "TestString");
 
     // Record 1
-    auto rec1 = dbc.record(1);
+    auto const rec1 = dbc.record(1);
     CHECK(rec1.getUInt32(0) == 100);
     CHECK(rec1.getFloat(4) == doctest::Approx(-1.0f));
     CHECK(rec1.getString(8) == "Second");
@@ -231,14 +231,14 @@ TEST_CASE("dbc: RecordView bounds check on string offsets") {
     auto result = ow::db::DbcFile::load(std::move(buf));
     REQUIRE(result.has_value());
 
-    auto rec = result->record(0);
+    auto const rec = result->record(0);
     // Offset 0 has id=42, which is > stringBlockSize (19). getString should return empty.
     CHECK(rec.getString(0).empty());
 }
 
 TEST_CASE("dbc: DbcStore indexed lookup") {
     ow::db::DbcStore<TestSchema> store;
-    auto res = store.load(createSyntheticDbc());
+    auto const res = store.load(createSyntheticDbc());
     REQUIRE(res.has_value());
     CHECK(store.size() == 2);
     CHECK(store.loaded());
@@ -257,7 +257,7 @@ TEST_CASE("dbc: DbcStore indexed lookup") {
 
     // Iteration
     std::vector<std::uint32_t> ids;
-    for (auto rec : store) {
+    for (auto const rec : store) {
         ids.push_back(rec.getUInt32(0));
     }
     CHECK(ids.size() == 2);
@@ -275,7 +275,7 @@ TEST_CASE("dbc: spot-checks on real client data" * doctest::skip(!ow::test::clie
         REQUIRE(data.has_value());
 
         ow::db::DbcStore<ow::db::schema::Map> maps;
-        auto err = maps.load(std::move(*data));
+        auto const err = maps.load(std::move(*data));
         REQUIRE(err.has_value());
 
         auto azeroth = maps.find(0);
@@ -619,7 +619,8 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
     }
     // The numeric columns: kId, kFlags, display ids, kBaseLanguage, kCreatureType etc. Values like 12
     // point mid-string into the block ("NORMAL" -> "RMAL"); they must not print as text.
-    for (std::size_t column : {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 68}) CHECK(races[column] == ColumnType::Int);
+    for (std::size_t const column : {0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 68})
+        CHECK(races[column] == ColumnType::Int);
 
     const auto classes = types("ChrClasses.dbc");
     REQUIRE(classes.size() == schema::ChrClasses::kRecordSize / 4);

@@ -104,7 +104,7 @@ TEST_CASE("vfs: custom patch names") {
 }
 
 TEST_CASE("vfs: prefetched bytes are handed to the next read") {
-    ow::vfs::FileSystem fs; // nothing mounted: only the cache can answer
+    ow::vfs::FileSystem const fs; // nothing mounted: only the cache can answer
     CHECK_FALSE(fs.read("World\\Fake.m2").has_value());
     fs.keep("world/FAKE.m2", {1, 2, 3});
     const auto bytes = fs.read("World\\Fake.m2"); // case and separators don't matter

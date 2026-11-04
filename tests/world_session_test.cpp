@@ -109,7 +109,7 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
     std::promise<void> clientReady; // client has finished its timeout probe
     auto clientReadyFuture = clientReady.get_future();
     auto server = std::async(std::launch::async, [&]() -> std::string {
-        Fd conn{::accept(listener.fd, nullptr, nullptr)};
+        Fd const conn{::accept(listener.fd, nullptr, nullptr)};
         if (conn.fd < 0) return "accept failed";
         const std::array<std::uint8_t, 4> serverSeed = {0xDE, 0xAD, 0xBE, 0xEF};
         ow::core::ByteWriter challenge;

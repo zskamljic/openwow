@@ -23,7 +23,7 @@ struct TableFixture {
     TableFixture(const TableFixture&) = delete;
     TableFixture& operator=(const TableFixture&) = delete;
 
-    std::string str(const char* code) {
+    std::string str(const char* code) const {
         if (luaL_dostring(m_l, code) != 0) {
             const char* msg = lua_tostring(m_l, -1);
             FAIL("lua error in " << std::string(code) << ": " << (msg ? msg : "<unknown>"));
@@ -36,7 +36,7 @@ struct TableFixture {
         return out;
     }
 
-    std::string error(const char* code) {
+    std::string error(const char* code) const {
         if (luaL_dostring(m_l, code) == 0) {
             lua_pop(m_l, 1);
             return {};
@@ -51,7 +51,7 @@ struct TableFixture {
 } // namespace
 
 TEST_CASE("table.wipe: clears every key and returns the table") {
-    TableFixture fx;
+    TableFixture const fx;
     CHECK(fx.str("local t = {1, 2, 3, a = 4, b = 'x'} local r = table.wipe(t) "
                  "return tostring(next(t)) .. '/' .. #t .. '/' .. tostring(r == t)") == "nil/0/true");
     CHECK(fx.str("local t = {} return tostring(table.wipe(t) == t)") == "true");
@@ -61,13 +61,13 @@ TEST_CASE("table.wipe: clears every key and returns the table") {
 }
 
 TEST_CASE("table.wipe: leaves the metatable alone") {
-    TableFixture fx;
+    TableFixture const fx;
     CHECK(fx.str("local t = setmetatable({}, {__index = function() return 'default' end}) "
                  "table.wipe(t) return t.missing") == "default");
 }
 
 TEST_CASE("table.wipe: a non-table is the usual argument error") {
-    TableFixture fx;
+    TableFixture const fx;
     const std::string msg = fx.error("return table.wipe(5)");
     CHECK(msg.find("bad argument #1 to 'wipe' (table expected, got number)") != std::string::npos);
     CHECK(fx.error("return table.wipe()").find("table expected, got no value") != std::string::npos);
@@ -75,7 +75,7 @@ TEST_CASE("table.wipe: a non-table is the usual argument error") {
 }
 
 TEST_CASE("table.wipe: is registered in the standard table library") {
-    TableFixture fx;
+    TableFixture const fx;
     CHECK(fx.str("return type(table.wipe)") == "function");
     // The other stock entries are untouched.
     CHECK(fx.str("return table.concat({1, 2, 3}, '-')") == "1-2-3");
@@ -88,7 +88,7 @@ TEST_CASE("table.wipe: is registered in the standard table library") {
 TEST_CASE("table.removemulti matches the original client, case by case") {
     // The script was run in the original through the hook's Lua channel (tools/orig-lua.sh -f, T-0084,
     // 2026-10-22); `expected` is what it printed, with the error positions' chunk names left out.
-    TableFixture fx;
+    TableFixture const fx;
     const std::vector<std::string> script = {
         R"lua(local function show(t) local s = {} for i = 1, 8 do s[#s + 1] = tostring(t[i]) end return table.concat(s, ",") end)lua",
         R"lua(local function case(name, f))lua",

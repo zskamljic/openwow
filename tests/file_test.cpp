@@ -37,7 +37,7 @@ TEST_CASE("core: writeFile creates and writes a file") {
 
     std::ifstream in(path, std::ios::binary);
     REQUIRE(in);
-    std::vector<std::uint8_t> readBack((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<std::uint8_t> const readBack((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(readBack == data);
 }
 

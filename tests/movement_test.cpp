@@ -66,7 +66,7 @@ TEST_CASE("move: the GUID is read low byte first") {
 
     core::ByteWriter full;
     full.bytes(guidOnly);
-    MovementInfo m = simpleMove(0, 0, 0, 0);
+    MovementInfo const m = simpleMove(0, 0, 0, 0);
     full.put(m.flags);
     full.put(m.flags2);
     full.put(m.time);

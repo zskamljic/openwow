@@ -34,7 +34,7 @@ TEST_CASE("lighting: world light direction matches the original") {
     CHECK(d.y == doctest::Approx(expected.y).epsilon(1e-5));
     CHECK(d.z == doctest::Approx(expected.z).epsilon(1e-5));
     // Always from the north-west and above the horizon, also at night; the day wraps.
-    for (float t : {0.0f, 0.1f, 0.25f, 0.6f, 0.75f, 0.9f, 1.0f}) {
+    for (float const t : {0.0f, 0.1f, 0.25f, 0.6f, 0.75f, 0.9f, 1.0f}) {
         const glm::vec3 v = lightDirection(t);
         CHECK(v.x == doctest::Approx(v.y));
         CHECK(v.x > 0.0f);

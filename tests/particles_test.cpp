@@ -133,7 +133,7 @@ TEST_CASE("particles: life curves interpolate linearly over the particle's life"
 TEST_CASE("particles: file flag 0x20 scales the size with the model") {
     auto e = fountain();
     e.scale = {.times = {0.0f}, .values = {{2.0f, 2.0f}}};
-    Particle p;
+    Particle const p;
     CHECK(particleLook(e, p, 1.5f).size.x == doctest::Approx(2.0f));
     e.flags |= 0x20;
     CHECK(particleLook(e, p, 1.5f).size.x == doctest::Approx(3.0f));

@@ -102,7 +102,7 @@ TEST_CASE("liquid: interior WMO magma keeps its type; LiquidType flag 0x200 stay
 }
 
 TEST_CASE("liquid: water texture coordinates repeat per yard, then rotate and scale") {
-    LiquidTypes::Type plain; // no rotation, scale 1
+    LiquidTypes::Type const plain; // no rotation, scale 1
     const auto uv = detail::waterUv({2.0f, 3.0f}, plain, 0.25f);
     CHECK(uv.x == doctest::Approx(0.5f));
     CHECK(uv.y == doctest::Approx(0.75f));

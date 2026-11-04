@@ -25,7 +25,7 @@ TEST_CASE("glyph atlas: FRIZQT__.TTF draws accented letters, and both glue sizes
     const auto bytes = std::as_bytes(std::span(*ttf));
     auto body = atlas.addFont(bytes, 16.0f);
     REQUIRE(body);
-    auto title = atlas.addFont(bytes, 34.0f); // the glue screens put both in one atlas
+    auto const title = atlas.addFont(bytes, 34.0f); // the glue screens put both in one atlas
     REQUIRE(title);
 
     CHECK(body->has(U'e'));

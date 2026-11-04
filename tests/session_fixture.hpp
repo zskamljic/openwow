@@ -44,22 +44,22 @@ public:
 
     void push(std::uint32_t opcode, std::vector<std::uint8_t> payload) {
         {
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_incoming.push_back({.opcode = opcode, .payload = std::move(payload)});
         }
         m_ready.notify_one();
     }
     std::vector<Sent> sent() const {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         return m_sent;
     }
     void clearSent() {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         m_sent.clear();
     }
 
     std::expected<void, std::string> send(std::uint32_t opcode, std::span<const std::uint8_t> payload) override {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         m_sent.push_back({.opcode = opcode, .payload = {payload.begin(), payload.end()}});
         return {};
     }
@@ -76,7 +76,7 @@ public:
     bool broken() const override { return false; }
     void shutdown() override {
         {
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_closed = true;
         }
         m_ready.notify_all();
@@ -183,7 +183,7 @@ public:
     // The payloads Session sent with `opcode` since the fixture logged in (or clearSent()).
     std::vector<std::vector<std::uint8_t>> sent(std::uint32_t opcode) const {
         std::vector<std::vector<std::uint8_t>> out;
-        for (auto& s : m_transport->sent())
+        for (auto const& s : m_transport->sent())
             if (s.opcode == opcode) out.push_back(s.payload);
         return out;
     }

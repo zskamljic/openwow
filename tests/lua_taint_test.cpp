@@ -36,7 +36,7 @@ struct TaintFixture {
     // One execution of `code`; returns the single result as a string. A raised error, or a chunk
     // that left the wrong number of results, comes back as a readable marker so one bad
     // expectation cannot leave the stack dirty for the next one.
-    std::string str(const char* code) {
+    std::string str(const char* code) const {
         const ow_TaintScope scope = ow_taint_begin(m_l);
         const int status = luaL_dostring(m_l, code);
         std::string out;
@@ -55,7 +55,7 @@ struct TaintFixture {
     }
 
     // One execution of `code`, which is expected to raise; returns the message, or a marker.
-    std::string error(const char* code) {
+    std::string error(const char* code) const {
         const ow_TaintScope scope = ow_taint_begin(m_l);
         std::string out;
         if (luaL_dostring(m_l, code) == 0) {
@@ -73,7 +73,7 @@ struct TaintFixture {
 } // namespace
 
 TEST_CASE("lua taint: a fresh execution is secure") {
-    TaintFixture fx;
+    TaintFixture const fx;
     CHECK(fx.str("return tostring(issecure())") == "1");
     CHECK(fx.str("return tostring(select('#', issecure()))") == "1");
     // A name that does not exist is never tainted, and the call always answers with two values.
@@ -82,7 +82,7 @@ TEST_CASE("lua taint: a fresh execution is secure") {
 }
 
 TEST_CASE("lua taint: forceinsecure taints the rest of the execution") {
-    TaintFixture fx;
+    TaintFixture const fx;
     CHECK(fx.str("forceinsecure() return tostring(issecure())") == "nil");
     // Nested Lua calls see the same context: it is not per call frame.
     CHECK(fx.str("forceinsecure()\n"
@@ -96,7 +96,7 @@ TEST_CASE("lua taint: forceinsecure taints the rest of the execution") {
 }
 
 TEST_CASE("lua taint: issecurevariable reports the value, not the context") {
-    TaintFixture fx;
+    TaintFixture const fx;
     // A value stored while secure stays secure, one stored in tainted code does not, and the
     // answer carries the source of the taint.
     CHECK(fx.str("_G.OWSecure = 1\n"
@@ -114,7 +114,7 @@ TEST_CASE("lua taint: issecurevariable reports the value, not the context") {
 }
 
 TEST_CASE("lua taint: taint survives the execution, in the values") {
-    TaintFixture fx;
+    TaintFixture const fx;
     // First execution: OWKept is stored from a secure value while tainted, so it is tainted.
     CHECK(fx.str("_G.OWBase = 1\n"
                  "forceinsecure()\n"
@@ -131,7 +131,7 @@ TEST_CASE("lua taint: taint survives the execution, in the values") {
 }
 
 TEST_CASE("lua taint: the C surface and the execution bracket") {
-    TaintFixture fx;
+    TaintFixture const fx;
     lua_State* L = fx.m_l;
     // Outside a script there is no taint.
     CHECK(ow_taint_get(L) == OW_TAINT_SECURE);
@@ -154,7 +154,8 @@ TEST_CASE("lua taint: the C surface and the execution bracket") {
 }
 
 TEST_CASE("lua taint: every state has its own context and its own source names (T-0090)") {
-    TaintFixture a, b;
+    TaintFixture const a;
+    TaintFixture const b;
     // A source interned in one state is unknown to the other; ids are per state.
     const int source = ow_taint_intern(a.m_l, "only in A");
     CHECK(std::string(ow_taint_name(a.m_l, source)) == "only in A");
@@ -177,7 +178,7 @@ TEST_CASE("lua taint: every state has its own context and its own source names (
 }
 
 TEST_CASE("lua taint: source names are the state's own copies, without a fixed limit (T-0090)") {
-    TaintFixture fx;
+    TaintFixture const fx;
     int id = 0;
     {
         std::string temporary = "addon:";
@@ -197,7 +198,7 @@ TEST_CASE("lua taint: source names are the state's own copies, without a fixed l
 }
 
 TEST_CASE("lua taint: securecall protects the caller, not the callee") {
-    TaintFixture fx;
+    TaintFixture const fx;
     // A callee that taints itself does not taint us, and the value it returned is secure here.
     CHECK(fx.str("_G.OWResult = securecall(function() forceinsecure() return 'q' end)\n"
                  "return tostring(OWResult) .. '/' .. tostring(issecure()) .. '/' ..\n"
@@ -213,7 +214,7 @@ TEST_CASE("lua taint: securecall protects the caller, not the callee") {
 }
 
 TEST_CASE("lua taint: securecall passes the results through") {
-    TaintFixture fx;
+    TaintFixture const fx;
     CHECK(fx.str("return tostring(select('#', securecall(function() return 1, 2, 3 end)))") == "3");
     CHECK(fx.str("local a, b, c = securecall(function() return '-x', '-y', '-z' end)\n"
                  "return a .. b .. c") == "-x-y-z");
@@ -227,7 +228,7 @@ TEST_CASE("lua taint: securecall passes the results through") {
 }
 
 TEST_CASE("lua taint: hooksecurefunc runs the original, then the hook") {
-    TaintFixture fx;
+    TaintFixture const fx;
     CHECK(fx.str("local order = ''\n"
                  "local t = { f = function(x) order = order .. 'orig' return 'R' .. tostring(x) end }\n"
                  "hooksecurefunc(t, 'f', function(x) order = order .. 'hook' .. tostring(x) end)\n"
@@ -254,7 +255,7 @@ TEST_CASE("lua taint: hooksecurefunc runs the original, then the hook") {
 }
 
 TEST_CASE("lua taint: hooksecurefunc's errors") {
-    TaintFixture fx;
+    TaintFixture const fx;
     CHECK(fx.error("return hooksecurefunc({})").find("Usage: hooksecurefunc([table,] \"function\", hookfunc)") !=
           std::string::npos);
     // A hook that is not a function is the same usage error.
@@ -270,7 +271,7 @@ TEST_CASE("lua taint: hooksecurefunc's errors") {
 }
 
 TEST_CASE("lua taint: issecurevariable's usage errors") {
-    TaintFixture fx;
+    TaintFixture const fx;
     CHECK(fx.error("return issecurevariable({}, {})").find("Usage: issecurevariable([table,] \"variable\")") !=
           std::string::npos);
     CHECK(fx.error("return issecurevariable()").find("Usage: issecurevariable([table,] \"variable\")") !=
@@ -278,7 +279,7 @@ TEST_CASE("lua taint: issecurevariable's usage errors") {
 }
 
 TEST_CASE("lua taint: a hooked function spreads the taint to its caller") {
-    TaintFixture fx;
+    TaintFixture const fx;
     // Built while secure, so the original itself carries no taint of its own.
     CHECK(fx.str("_G.OWTT = {}\n"
                  "function _G.OWTT.f(x) return 'R' .. tostring(x) end\n"
@@ -296,7 +297,7 @@ TEST_CASE("lua taint: a hooked function spreads the taint to its caller") {
 }
 
 TEST_CASE("lua taint: known divergence - a bare constant written in a tainted context") {
-    TaintFixture fx;
+    TaintFixture const fx;
     // Wow.exe leaves this one secure: its constant-load path does not run the value copy rule, and
     // a value copy cannot tell a constant from a value that was read. Ours is tainted, which is the
     // conservative direction (more taint, never less). Measured both ways; see docs/re/lua.md.

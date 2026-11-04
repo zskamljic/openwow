@@ -260,7 +260,7 @@ TEST_CASE("blp: 4-bit alpha is one nibble per pixel, low nibble first") {
 }
 
 TEST_CASE("blp: BGRA pixels are swizzled to RGBA") {
-    std::vector<std::uint8_t> level = {0x33, 0x22, 0x11, 0x44};
+    std::vector<std::uint8_t> const level = {0x33, 0x22, 0x11, 0x44};
     const auto bytes = makeBlp(BlpEncoding::Bgra, BlpPixelFormat::Argb8888, 8, 1, 1, level);
     const auto blp = BlpFile::parse(bytes);
     REQUIRE(blp.has_value());
