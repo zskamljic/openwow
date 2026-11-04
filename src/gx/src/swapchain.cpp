@@ -16,7 +16,7 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
     // UNORM swapchain: like the original's D3D9 back buffer, colours are written without sRGB
     // encoding; textures are sampled as UNORM too, so blending/lighting happens in gamma space
     // exactly as in the original client.
-    auto chosen = std::ranges::find_if(formats, [](const vk::SurfaceFormatKHR& f) {
+    auto const chosen = std::ranges::find_if(formats, [](const vk::SurfaceFormatKHR& f) {
         return f.format == vk::Format::eB8G8R8A8Unorm && f.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear;
     });
     const auto surfaceFormat = chosen != formats.end() ? *chosen : formats.front();
@@ -24,7 +24,7 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
 
     m_presentMode = vk::PresentModeKHR::eFifo; // always available
     if (!vsync) {
-        for (auto want : {vk::PresentModeKHR::eMailbox, vk::PresentModeKHR::eImmediate}) {
+        for (auto const want : {vk::PresentModeKHR::eMailbox, vk::PresentModeKHR::eImmediate}) {
             if (std::ranges::contains(modes, want)) {
                 m_presentMode = want;
                 break;
@@ -63,7 +63,7 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
         });
 
     m_images = m_swapchain.getImages();
-    for (auto image : m_images) {
+    for (auto const image : m_images) {
         m_views.emplace_back(device.device(), vk::ImageViewCreateInfo{
                                                   .image = image,
                                                   .viewType = vk::ImageViewType::e2D,

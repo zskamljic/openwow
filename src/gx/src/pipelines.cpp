@@ -5,8 +5,9 @@
 namespace ow::gx {
 
 vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPipelineDesc& d) {
-    vk::raii::ShaderModule vert(dev, {.codeSize = d.vertexShader.size_bytes(), .pCode = d.vertexShader.data()});
-    vk::raii::ShaderModule frag(dev, {.codeSize = d.fragmentShader.size_bytes(), .pCode = d.fragmentShader.data()});
+    vk::raii::ShaderModule const vert(dev, {.codeSize = d.vertexShader.size_bytes(), .pCode = d.vertexShader.data()});
+    vk::raii::ShaderModule const frag(dev,
+                                      {.codeSize = d.fragmentShader.size_bytes(), .pCode = d.fragmentShader.data()});
     const std::array stages = {
         vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
         vk::PipelineShaderStageCreateInfo{

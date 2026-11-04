@@ -145,7 +145,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     if (m_resized) {
         if (auto rc = recreateSwapchain(); !rc) return std::unexpected(rc.error());
     }
-    auto& frame = m_frames[m_frameIndex % kFramesInFlight];
+    auto const& frame = m_frames[m_frameIndex % kFramesInFlight];
     const auto& dev = m_device->device();
 
     if (dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX) != vk::Result::eSuccess)

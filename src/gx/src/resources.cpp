@@ -114,7 +114,7 @@ Buffer* Uploader::stagingFor(std::span<const std::byte> data) {
 
 void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::DeviceSize offset) {
     begin();
-    auto* staging = stagingFor(data);
+    auto const* staging = stagingFor(data);
     if (staging == nullptr) {
         return;
     }
@@ -124,7 +124,7 @@ void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::De
 
 void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std::span<const Region> regions) {
     begin();
-    auto* staging = stagingFor(std::as_bytes(data));
+    auto const* staging = stagingFor(std::as_bytes(data));
     if (staging == nullptr) {
         return;
     }
@@ -137,13 +137,13 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
         .layerCount = d.layers,
     };
 
-    vk::ImageMemoryBarrier2 toDst{.srcStageMask = vk::PipelineStageFlagBits2::eNone,
-                                  .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-                                  .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-                                  .oldLayout = vk::ImageLayout::eUndefined,
-                                  .newLayout = vk::ImageLayout::eTransferDstOptimal,
-                                  .image = dst.handle(),
-                                  .subresourceRange = all};
+    vk::ImageMemoryBarrier2 const toDst{.srcStageMask = vk::PipelineStageFlagBits2::eNone,
+                                        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+                                        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+                                        .oldLayout = vk::ImageLayout::eUndefined,
+                                        .newLayout = vk::ImageLayout::eTransferDstOptimal,
+                                        .image = dst.handle(),
+                                        .subresourceRange = all};
     m_cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &toDst});
 
     std::vector<vk::BufferImageCopy> copies;
@@ -161,21 +161,21 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
     }
     m_cmd.copyBufferToImage(staging->handle(), dst.handle(), vk::ImageLayout::eTransferDstOptimal, copies);
 
-    vk::ImageMemoryBarrier2 toRead{.srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-                                   .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-                                   .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
-                                   .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-                                   .oldLayout = vk::ImageLayout::eTransferDstOptimal,
-                                   .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
-                                   .image = dst.handle(),
-                                   .subresourceRange = all};
+    vk::ImageMemoryBarrier2 const toRead{.srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+                                         .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+                                         .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+                                         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
+                                         .oldLayout = vk::ImageLayout::eTransferDstOptimal,
+                                         .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+                                         .image = dst.handle(),
+                                         .subresourceRange = all};
     m_cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &toRead});
 }
 
 void Uploader::flush() {
     if (!m_recording) return;
     m_cmd.end();
-    vk::raii::Fence fence(m_device.device(), vk::FenceCreateInfo{});
+    vk::raii::Fence const fence(m_device.device(), vk::FenceCreateInfo{});
     const vk::CommandBufferSubmitInfo cmdInfo{.commandBuffer = *m_cmd};
     m_device.queue().submit2(vk::SubmitInfo2{.commandBufferInfoCount = 1, .pCommandBufferInfos = &cmdInfo}, *fence);
     (void)m_device.device().waitForFences(*fence, vk::True, UINT64_MAX);

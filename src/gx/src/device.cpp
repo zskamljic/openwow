@@ -117,7 +117,7 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     // --- physical device: prefer discrete GPUs with Vulkan 1.3 + present support ---
     const char* swapchainExt = vk::KHRSwapchainExtensionName;
     int bestScore = -1;
-    for (auto& gpu : d->m_instance.enumeratePhysicalDevices()) {
+    for (auto const& gpu : d->m_instance.enumeratePhysicalDevices()) {
         const auto props = gpu.getProperties();
         if (props.apiVersion < vk::ApiVersion13 || !hasExtension(gpu, swapchainExt)) continue;
         const auto families = gpu.getQueueFamilyProperties();
