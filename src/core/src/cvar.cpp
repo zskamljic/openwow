@@ -213,7 +213,7 @@ std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::pa
 }
 
 std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream const in(path, std::ios::binary);
     if (!in) return std::unexpected("cannot open " + path.string());
     std::ostringstream buf;
     buf << in.rdbuf();
