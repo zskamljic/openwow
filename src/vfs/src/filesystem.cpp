@@ -57,21 +57,21 @@ public:
     // SFile_LookupFile @ 0x0045FA10 ends its archive walk on it; docs/re/vfs.md).
     enum class Entry { Absent, File, Deleted };
     Entry lookup(const std::string& path) const {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard const lock(m_mutex);
         HANDLE raw = nullptr;
         if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw)) return Entry::Absent;
-        FileHandle file(raw);
+        FileHandle const file(raw);
         DWORD flags = 0;
         if (!SFileGetFileInfo(file.get(), SFileInfoFlags, &flags, sizeof flags, nullptr)) return Entry::File;
         return (flags & MPQ_FILE_DELETE_MARKER) != 0 ? Entry::Deleted : Entry::File;
     }
 
     std::expected<std::vector<std::uint8_t>, ReadError> read(const std::string& path) const {
-        std::lock_guard lock(m_mutex);
+        std::lock_guard const lock(m_mutex);
         HANDLE raw = nullptr;
         if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw))
             return std::unexpected(ReadError::NotFound);
-        FileHandle file(raw);
+        FileHandle const file(raw);
 
         DWORD high = 0;
         const DWORD size = SFileGetFileSize(file.get(), &high);
@@ -93,7 +93,7 @@ public:
         auto data = read("(listfile)");
         if (!data) return names;
         const std::string_view text = core::asChars(*data);
-        for (auto line : text | std::views::split(std::string_view("\n"))) {
+        for (auto const line : text | std::views::split(std::string_view("\n"))) {
             std::string_view name(line.begin(), line.end());
             while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) name.remove_suffix(1);
             if (const auto semi = name.find(';'); semi != std::string_view::npos) name = name.substr(0, semi);
@@ -231,7 +231,7 @@ const FileSystem::Index& FileSystem::index() const {
         // Highest priority first, so the first archive to list a name owns it.
         std::size_t removed = 0;
         for (std::size_t i = m_archives.size(); i-- > 0;) {
-            for (auto& name : m_archives[i]->listfile()) {
+            for (auto const& name : m_archives[i]->listfile()) {
                 auto normalized = normalize(name);
                 auto key = core::toLowerAscii(normalized); // computed before `normalized` is moved below
                 const auto [it, fresh] =
@@ -299,8 +299,8 @@ std::optional<std::size_t> FileSystem::lookupUnlisted(const std::string& name) c
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::read(std::string_view path) const {
     const auto name = normalize(path);
     {
-        std::scoped_lock lock(m_prefetch->mutex);
-        if (auto it = m_prefetch->files.find(core::toLowerAscii(name)); it != m_prefetch->files.end()) {
+        std::scoped_lock const lock(m_prefetch->mutex);
+        if (auto const it = m_prefetch->files.find(core::toLowerAscii(name)); it != m_prefetch->files.end()) {
             auto data = std::move(it->second);
             m_prefetch->bytes -= data.size();
             m_prefetch->files.erase(it); // its `order` entry is skipped when it comes up
@@ -313,7 +313,7 @@ std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::read(std::string
 void FileSystem::prefetch(std::string_view path) const {
     const auto name = normalize(path);
     {
-        std::scoped_lock lock(m_prefetch->mutex);
+        std::scoped_lock const lock(m_prefetch->mutex);
         if (m_prefetch->files.contains(core::toLowerAscii(name))) return;
     }
     if (auto data = readArchives(name)) keep(name, std::move(*data));
@@ -322,11 +322,11 @@ void FileSystem::prefetch(std::string_view path) const {
 void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) const {
     if (bytes.size() > kPrefetchBudget / 4) return;
     auto key = core::toLowerAscii(normalize(path));
-    std::scoped_lock lock(m_prefetch->mutex);
+    std::scoped_lock const lock(m_prefetch->mutex);
     if (m_prefetch->files.contains(key)) return;
     auto& p = *m_prefetch;
     while (p.bytes + bytes.size() > kPrefetchBudget && !p.order.empty()) {
-        if (auto it = p.files.find(p.order.front()); it != p.files.end()) {
+        if (auto const it = p.files.find(p.order.front()); it != p.files.end()) {
             p.bytes -= it->second.size();
             p.files.erase(it);
         }
@@ -339,7 +339,7 @@ void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) co
 
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(const std::string& name) const {
     const auto& entries = index().entries;
-    if (auto it = entries.find(core::toLowerAscii(name)); it != entries.end()) {
+    if (auto const it = entries.find(core::toLowerAscii(name)); it != entries.end()) {
         if (it->second.removed) return std::unexpected(ReadError::NotFound);
         if (auto data = m_archives[it->second.archive]->read(name)) return data;
     }
