@@ -294,7 +294,7 @@ std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_vie
     return out;
 }
 
-std::expected<Options, std::string> parseOptions(int argc, char** argv) {
+std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     Options o;
     // NOLINTNEXTLINE(concurrency-mt-unsafe) read once at startup, before any thread
     const char* clientDir = std::getenv("OPENWOW_CLIENT_DIR");

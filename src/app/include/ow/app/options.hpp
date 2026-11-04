@@ -121,7 +121,7 @@ struct Options {
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.
-std::expected<Options, std::string> parseOptions(int argc, char** argv);
+std::expected<Options, std::string> parseOptions(int argc, char* const* argv);
 
 // Prints the usage text; returns the exit code for a usage error.
 int usage();

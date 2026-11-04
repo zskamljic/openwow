@@ -73,7 +73,7 @@ void updateFreeCamera(world::Camera& cam, float dt, SDL_Window* window, bool liv
         return; // --no-input: the camera stays where the command line put it (--fly still moves it)
     }
     const bool* keys = SDL_GetKeyboardState(nullptr);
-    float speed = keys[SDL_SCANCODE_LSHIFT] ? 120.0f : 25.0f;
+    float const speed = keys[SDL_SCANCODE_LSHIFT] ? 120.0f : 25.0f;
     const glm::vec3 fwd = cam.forward(), right = cam.right();
     glm::vec3 move(0.0f);
     if (keys[SDL_SCANCODE_W]) move += fwd;

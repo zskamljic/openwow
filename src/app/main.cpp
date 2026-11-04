@@ -529,7 +529,7 @@ void startMover(ow::client::Session* session, ow::app::Scene& scene) {
 
 } // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char* const* argv) {
     auto parsed = ow::app::parseOptions(argc, argv);
     if (!parsed) {
         ow::log::error("{}", parsed.error());
@@ -548,7 +548,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    SdlSession sdl;
+    SdlSession const sdl;
     if (!sdl.ok) {
         ow::log::error("SDL_Init: {}", SDL_GetError());
         return 1;
