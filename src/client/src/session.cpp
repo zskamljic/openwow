@@ -26,6 +26,19 @@ namespace opcode = net::opcode;
 
 namespace {
 
+// A chat line with the fields every one has; the rest are filled in by the caller.
+Session::ChatLine chatLine(std::uint64_t sender, net::ChatType type, std::string text, std::uint32_t at,
+                           bool notification, Session::ChatLine::Origin origin) {
+    Session::ChatLine line;
+    line.sender = sender;
+    line.type = type;
+    line.text = std::move(text);
+    line.at = at;
+    line.notification = notification;
+    line.origin = origin;
+    return line;
+}
+
 // The MovementInfo flags the server imposes on our mover (Session::m_moverFlags).
 constexpr std::uint32_t kServerMoverFlags = net::movement_flag::Root | net::movement_flag::PendingRoot |
                                             net::movement_flag::CanFly | net::movement_flag::WaterWalking |
@@ -795,14 +808,7 @@ void Session::onMotd(const net::WorldPacket& p, std::uint32_t now) {
     // The original shows the MOTD in its own frame (0x00551660); we also put the lines into the chat
     // log as the server's own lines, which is where the app shows them.
     for (const auto& line : m_motd) {
-        m_chatLines.push_back({
-            .sender = 0,
-            .type = net::ChatType::System,
-            .senderName = {},
-            .text = line,
-            .at = now,
-            .notification = false,
-        });
+        m_chatLines.push_back(chatLine(0, net::ChatType::System, line, now, false, ChatLine::Origin::Motd));
         log::info("session: motd: {}", line);
     }
 }
@@ -1316,13 +1322,49 @@ void Session::channel(const std::string& channelName, const std::string& text) {
     log::debug("session: we say to [{}]: {}", channelName, text);
 }
 
+void Session::sendChat(std::uint8_t type, std::uint32_t languageId, const std::string& target,
+                       const std::string& text) {
+    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
+                                       .type = type,
+                                       .languageId = languageId,
+                                       .target = net::chatHasTarget(type) ? target : std::string{},
+                                       .text = text,
+                                   }));
+    log::debug("session: we send {} {:?}", net::chatTypeName(type), text);
+}
+
 std::vector<Session::ChatLine> Session::takeChatLines() { return std::exchange(m_chatLines, {}); }
 
-bool Session::joinChannel(const std::string& name) {
-    auto payload = net::buildJoinChannel(name);
+bool Session::joinChannel(const std::string& name, const std::string& password) {
+    auto payload = net::buildJoinChannel(name, password);
     if (!payload) {
         log::debug("session: {} ({})", payload.error(), name);
         return false;
+    }
+    // The client's slot first (orig: 0x005076B0, from ClientServices_SendJoinChannel 0x00507A80): none when the
+    // name (or the zone channel's id) has one already, else the lowest free slot, a new one up to ten; with ten
+    // taken the client shows error 0x1BA and sends nothing.
+    const std::uint32_t zoneId = net::channelId(name).value_or(0);
+    const auto known = std::ranges::find_if(m_chatChannels, [&](const ChatChannel& c) {
+        return c.number != 0 && (core::iequals(c.name, name) || (zoneId != 0 && c.zoneId == zoneId));
+    });
+    if (known == m_chatChannels.end()) {
+        auto free = std::ranges::find_if(m_chatChannels, [](const ChatChannel& c) { return c.number == 0; });
+        if (free == m_chatChannels.end()) {
+            if (m_chatChannels.size() >= 10) {
+                log::debug("session: no free channel slot for [{}]", name);
+                return false;
+            }
+            free = m_chatChannels.emplace(m_chatChannels.end());
+        }
+        *free = ChatChannel{
+            .number = static_cast<int>(free - m_chatChannels.begin()) + 1,
+            .name = name,
+            .zoneId = zoneId,
+            .flags = 0,
+            .instance = 0,
+            .active = false,
+        };
     }
     send(opcode::CMSG_JOIN_CHANNEL, *payload);
     log::debug("session: we join [{}]", name);
@@ -1348,14 +1390,15 @@ void Session::onGmChatMessage(const net::WorldPacket& p, std::uint32_t now) { re
 void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage) {
     auto message = net::parseChatMessage(p.payload, gmMessage);
     if (!message) return parseError(p, "chat", message.error());
-    m_chatLines.push_back({
-        .sender = message->sender,
-        .type = message->type,
-        .senderName = message->senderName,
-        .text = message->text,
-        .at = now,
-        .notification = false,
-    });
+    auto& line = m_chatLines.emplace_back(
+        chatLine(message->sender, message->type, message->text, now, false, ChatLine::Origin::Chat));
+    line.senderName = message->senderName;
+    line.language = message->languageId;
+    line.receiver = message->receiver;
+    line.receiverName = message->receiverName;
+    line.channelName = message->channelName;
+    line.chatTag = message->chatTag;
+    line.achievementId = message->achievementId;
     // Channel join and leave notices: the text is the channel name, and it is how the client learns
     // which channels it is in.
     if (message->type == net::ChatType::ChannelJoin || message->type == net::ChatType::ChannelLeave) {
@@ -1377,10 +1420,20 @@ void Session::onChannelList(const net::WorldPacket& p, std::uint32_t now) {
     auto list = net::parseChannelList(p.payload);
     if (!list) return parseError(p, "channel list", list.error());
     // We only get this for a channel we are on, so it is membership confirmed.
+    std::erase(m_channelQueries, list->name);
     const auto it = std::ranges::find(m_channels, list->name);
     if (it == m_channels.end()) m_channels.push_back(list->name);
     log::debug("session: [{}] {} member(s)", list->name, list->members.size());
     (void)now;
+}
+
+// The channel table's slot a notice is about: by the zone channel's id when it has one, else by name (orig:
+// 0x004FE020 / 0x004FDFC0).
+Session::ChatChannel* Session::channelSlot(std::uint32_t zoneId, std::string_view name) {
+    const auto it = std::ranges::find_if(m_chatChannels, [&](const ChatChannel& c) {
+        return c.number != 0 && (zoneId != 0 ? c.zoneId == zoneId : core::iequals(c.name, name));
+    });
+    return it != m_chatChannels.end() ? &*it : nullptr;
 }
 
 void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
@@ -1388,97 +1441,117 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     if (!notice) return parseError(p, "channel notice", notice.error());
     const auto it = std::ranges::find(m_channels, notice->name);
     const bool there = it != m_channels.end();
+    // What the client's reader (0x0050E120) turns the notice into: CHAT_MSG_CHANNEL_NOTICE with its word.
+    const auto channelNotice = [&](std::string word) {
+        auto line = chatLine(0, net::ChatType::Notification, {}, now, true, ChatLine::Origin::ChannelNotice);
+        line.channelName = notice->name;
+        line.notice = std::move(word);
+        return line;
+    };
     switch (notice->kind) {
-    case net::ChannelNotice::Kind::YouJoined:
+    case net::ChannelNotice::Kind::YouJoined: {
         if (!there) m_channels.push_back(notice->name);
-        m_chatLines.push_back({
-            .sender = 0,
-            .type = net::ChatType::Notification,
-            .senderName = {},
-            .text = "Joined channel: [" + notice->name + "]",
-            .at = now,
-            .notification = true,
-        });
+        // YOU_CHANGED when the slot was active already (orig: 0x0050E120 case 2), then the slot takes it (0x00507880).
+        ChatChannel* slot = channelSlot(notice->channelId, notice->name);
+        auto line = channelNotice(slot != nullptr && slot->active ? "YOU_CHANGED" : "YOU_JOINED");
+        if (slot != nullptr) {
+            slot->active = true;
+            slot->flags = notice->flags;
+            if (slot->zoneId != 0) {
+                slot->name = notice->name;
+            }
+            line.channel = *slot;
+        }
+        line.text = "Joined channel: [" + notice->name + "]";
+        m_chatLines.push_back(std::move(line));
         log::debug("session: we joined [{}]", notice->name);
         break;
-    case net::ChannelNotice::Kind::YouLeft:
-        if (there) m_channels.erase(it);
-        m_chatLines.push_back({
-            .sender = 0,
-            .type = net::ChatType::Notification,
-            .senderName = {},
-            .text = "Left channel: [" + notice->name + "]",
-            .at = now,
-            .notification = true,
-        });
+    }
+    case net::ChannelNotice::Kind::YouLeft: {
+        if (there) {
+            m_channels.erase(it);
+        }
+        auto line = channelNotice("YOU_LEFT");
+        line.text = "Left channel: [" + notice->name + "]";
+        m_chatLines.push_back(std::move(line));
+        if (ChatChannel* slot = channelSlot(notice->channelId, notice->name)) {
+            m_chatLines.back().channel = *slot;
+            *slot = ChatChannel{}; // orig: 0x00507900, then 0x00507A30 frees the number
+        }
         log::debug("session: we left [{}]", notice->name);
         break;
+    }
     case net::ChannelNotice::Kind::Joined:
     case net::ChannelNotice::Kind::Left: {
         // Somebody else: the name comes from the same cache as any other sender, so ask for it.
         const auto* who = playerName(notice->guid);
         const auto verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
-        m_chatLines.push_back({
-            .sender = 0,
-            .type = net::ChatType::Notification,
-            .senderName = {},
-            .text = ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
-            .at = now,
-            .notification = true,
-        });
+        // The client's line is CHAT_MSG_CHANNEL_JOIN / _LEAVE from that guid, only for a channel in its table
+        // (orig: 0x0050E120 cases 0 and 1, 0x004FDEE0).
+        const bool joined = notice->kind == net::ChannelNotice::Kind::Joined;
+        const bool slotted = channelSlot(0, notice->name) != nullptr;
+        auto line = chatLine(notice->guid, joined ? net::ChatType::ChannelJoin : net::ChatType::ChannelLeave,
+                             ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
+                             now, true, slotted ? ChatLine::Origin::Chat : ChatLine::Origin::HudOnly);
+        line.channelName = notice->name;
+        m_chatLines.push_back(std::move(line));
         log::debug("session: {:#x} {} [{}]", notice->guid, verb, notice->name);
         break;
     }
-    case net::ChannelNotice::Kind::WrongPassword:
-        m_chatLines.push_back({
-            .sender = 0,
-            .type = net::ChatType::Notification,
-            .senderName = {},
-            .text = "Wrong password for " + notice->name + ".",
-            .at = now,
-            .notification = true,
-        });
+    case net::ChannelNotice::Kind::WrongPassword: {
+        auto line = channelNotice("WRONG_PASSWORD");
+        line.text = "Wrong password for " + notice->name + ".";
+        m_chatLines.push_back(std::move(line));
+        if (ChatChannel* slot = channelSlot(0, notice->name)) {
+            *slot = ChatChannel{}; // orig: 0x00507A30
+        }
         break;
+    }
     case net::ChannelNotice::Kind::NotMember:
-    case net::ChannelNotice::Kind::NotModerator:
-        // The answer to a query for a channel we are not on: nothing to say, but worth a log line.
+    case net::ChannelNotice::Kind::NotModerator: {
+        // The answer to askForChannels' query (ours, not the client's) says nothing; any other is the client's
+        // NOT_MEMBER / NOT_MODERATOR notice.
+        const bool ours = std::erase(m_channelQueries, notice->name) > 0;
         log::debug("session: [{}]: not a member", notice->name);
+        if (!ours) {
+            auto line =
+                channelNotice(notice->kind == net::ChannelNotice::Kind::NotMember ? "NOT_MEMBER" : "NOT_MODERATOR");
+            line.notification = false; // the HUD never showed these
+            m_chatLines.push_back(std::move(line));
+        }
         break;
+    }
     case net::ChannelNotice::Kind::Other: break; // moderation and ownership notices are not chat
     }
 }
 
 void Session::askForChannels() {
-    for (const auto& channel : net::channels())
+    for (const auto& channel : net::channels()) {
         send(opcode::CMSG_CHANNEL_LIST, net::buildChannelListQuery(channel.name));
+        m_channelQueries.emplace_back(channel.name);
+    }
     log::debug("session: we asked for the channel lists");
 }
 
 void Session::onChatNotice(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseChatNotice(p.opcode, p.payload);
     if (!text) return parseError(p, "chat notice", text.error());
-    m_chatLines.push_back({
-        .sender = 0,
-        .type = net::ChatType::Notification,
-        .senderName = {},
-        .text = *text,
-        .at = now,
-        .notification = true,
-    });
+    auto line = chatLine(0, net::ChatType::Notification, *text, now, true, ChatLine::Origin::ChatError);
+    if (const auto error = net::chatNoticeError(p.opcode, p.payload)) {
+        line.notice = error->key;
+        line.noticeArg = error->arg;
+        line.errorInChat = error->chatLine;
+    } else {
+        line.origin = ChatLine::Origin::HudOnly; // 0x32D: the client shows nothing
+    }
+    m_chatLines.push_back(std::move(line));
     log::info("session: {}", *text);
 }
 
 void Session::onNotification(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseNotification(p.payload);
     if (!text) return parseError(p, "notification", text.error());
-    m_chatLines.push_back({
-        .sender = 0,
-        .type = net::ChatType::Notification,
-        .senderName = {},
-        .text = *text,
-        .at = now,
-        .notification = true,
-    });
+    m_chatLines.push_back(chatLine(0, net::ChatType::Notification, *text, now, true, ChatLine::Origin::Notification));
     log::info("session: {}", *text);
 }
 

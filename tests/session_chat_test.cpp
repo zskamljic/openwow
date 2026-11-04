@@ -191,9 +191,8 @@ TEST_CASE("session: joinChannel and leaveChannel send the channel packets; the n
     SessionFixture f;
     auto& s = f.session();
 
-    // An unknown channel has no id to send, nor has an empty name (T-0267: FrameXML's /join prints its
-    // help for one, and the client's lookup never matches it to a constant channel).
-    CHECK_FALSE(s.joinChannel("no-such-channel"));
+    // An empty name sends nothing (T-0267: FrameXML's /join prints its help for one). A custom channel goes out
+    // with id 0 (T-0329: 0x00507A80 fills the id only from a ChatChannels row with that name).
     CHECK_FALSE(s.joinChannel(""));
     CHECK(f.sent(opcode::CMSG_JOIN_CHANNEL).empty());
     f.transport().clearSent();
@@ -235,9 +234,9 @@ TEST_CASE("session: joinChannel and leaveChannel send the channel packets; the n
     REQUIRE(lines.size() == 1);
     CHECK(lines[0].text == "Someone joined [General]");
 
-    // We ask to leave: the id, then the name (no zero bytes this time); an unknown channel sends nothing.
+    // We ask to leave: the id, then the name (no zero bytes this time); an empty name sends nothing.
     f.transport().clearSent();
-    s.leaveChannel("no-such-channel");
+    s.leaveChannel("");
     s.leaveChannel("General");
     const auto leaves = f.sent(opcode::CMSG_LEAVE_CHANNEL);
     REQUIRE(leaves.size() == 1);
@@ -314,4 +313,98 @@ TEST_CASE("session: a chat that did not happen is a notification line, as a lost
     CHECK(lines[2].text == "You cannot whisper across factions.");
     CHECK(lines[3].text == "Your message was blocked by the profanity filter.");
     CHECK(s.takeChatLines().empty()); // each shown once
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("session: the client's channel table numbers our channels; the notices carry the slot (T-0329)") {
+    SessionFixture f;
+    auto& s = f.session();
+    // Asking takes the lowest free slot (orig: 0x005076B0), not yet active; a custom channel has id 0.
+    REQUIRE(s.joinChannel("OwChatTest"));
+    REQUIRE(s.joinChannel("General"));
+    REQUIRE(s.chatChannels().size() == 2);
+    CHECK(s.chatChannels()[0].number == 1);
+    CHECK(s.chatChannels()[0].zoneId == 0);
+    CHECK_FALSE(s.chatChannels()[0].active);
+    CHECK(s.chatChannels()[1].number == 2);
+    CHECK(s.chatChannels()[1].zoneId == 1);
+    const auto joins = f.sent(opcode::CMSG_JOIN_CHANNEL);
+    REQUIRE(joins.size() == 2);
+    ow::core::ByteReader custom(joins[0]);
+    CHECK(custom.get<std::uint32_t>() == 0);
+    // YOU_JOINED makes the slot active and tells the frames with the slot as it is then.
+    // A custom channel's notices carry id 0, so the slot is found by name (0x004FDFC0; by id 0x004FE020 otherwise).
+    const auto customJoined = channelNotice(0x02, "OwChatTest", {0x18, 0, 0, 0, 0, 0, 0, 0, 0});
+    const auto customLeft = channelNotice(0x03, "OwChatTest", {0, 0, 0, 0, 0});
+    (void)s.takeChatLines();
+    f.deliver(opcode::SMSG_CHANNEL_NOTIFY, customJoined);
+    CHECK(s.chatChannels()[0].active);
+    CHECK_FALSE(s.chatChannels()[1].active); // General is still only asked for
+    auto lines = s.takeChatLines();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].origin == ow::client::Session::ChatLine::Origin::ChannelNotice);
+    CHECK(lines[0].notice == "YOU_JOINED");
+    CHECK(lines[0].channel.value_or(ow::client::Session::ChatChannel{}).number == 1);
+    // The same notice again: the slot was active, so the client's word is YOU_CHANGED.
+    f.deliver(opcode::SMSG_CHANNEL_NOTIFY, customJoined);
+    lines = s.takeChatLines();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].notice == "YOU_CHANGED");
+    // YOU_LEFT frees the slot (0x00507A30) after the line took its number; the next join takes slot 1 again.
+    f.deliver(opcode::SMSG_CHANNEL_NOTIFY, customLeft);
+    lines = s.takeChatLines();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].notice == "YOU_LEFT");
+    CHECK(lines[0].channel.value_or(ow::client::Session::ChatChannel{}).number == 1);
+    CHECK(s.chatChannels()[0].number == 0);
+    REQUIRE(s.joinChannel("Other"));
+    CHECK(s.chatChannels()[0].number == 1);
+    CHECK(s.chatChannels()[0].name == "Other");
+    // Ten slots at most: the eleventh join sends nothing (the client's error 0x1BA).
+    for (int i = 0; i < 8; ++i) {
+        REQUIRE(s.joinChannel("Custom" + std::to_string(i)));
+    }
+    f.transport().clearSent();
+    CHECK_FALSE(s.joinChannel("OneTooMany"));
+    CHECK(f.sent(opcode::CMSG_JOIN_CHANNEL).empty());
+}
+
+TEST_CASE("session: our own channel list queries answer quietly; the client's NOT_MEMBER is a notice (T-0329)") {
+    SessionFixture f;
+    auto& s = f.session();
+    (void)s.takeChatLines();
+    // The login's CHANNEL_LIST queries are ours, not the client's: their NOT_MEMBER answers show nothing.
+    f.deliver(opcode::SMSG_CHANNEL_NOTIFY, channelNotice(0x05, "General", {}));
+    CHECK(s.takeChatLines().empty());
+    // Asked about once only: a second NOT_MEMBER for it is the client's CHAT_MSG_CHANNEL_NOTICE.
+    f.deliver(opcode::SMSG_CHANNEL_NOTIFY, channelNotice(0x05, "General", {}));
+    const auto lines = s.takeChatLines();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].notice == "NOT_MEMBER");
+    CHECK(lines[0].channelName == "General");
+}
+
+TEST_CASE("session: a refused chat carries the client's game error; SMSG_NOTIFICATION its own origin (T-0329)") {
+    SessionFixture f;
+    auto& s = f.session();
+    (void)s.takeChatLines();
+    using Origin = ow::client::Session::ChatLine::Origin;
+    ow::core::ByteWriter notFound;
+    notFound.cstring("Nobody");
+    f.deliver(opcode::SMSG_CHAT_PLAYER_NOT_FOUND, std::move(notFound).data());
+    ow::core::ByteWriter restricted;
+    restricted.put(std::uint8_t{2}); // error 0x1EF + 2: ERR_MAIL_REACHED_CAP, a UI error in the client's table
+    f.deliver(opcode::SMSG_CHAT_RESTRICTED, std::move(restricted).data());
+    ow::core::ByteWriter note;
+    note.cstring("Unknown command");
+    f.deliver(opcode::SMSG_NOTIFICATION, std::move(note).data());
+    const auto lines = s.takeChatLines();
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[0].origin == Origin::ChatError);
+    CHECK(lines[0].notice == "ERR_CHAT_PLAYER_NOT_FOUND_S");
+    CHECK(lines[0].noticeArg == "Nobody");
+    CHECK(lines[0].errorInChat);
+    CHECK(lines[1].notice == "ERR_MAIL_REACHED_CAP");
+    CHECK_FALSE(lines[1].errorInChat);
+    CHECK(lines[2].origin == Origin::Notification);
 }

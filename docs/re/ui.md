@@ -250,7 +250,8 @@ already exists.
 Per-type method tables: Region/ScriptRegion `0x00AC1480`, Frame `0x00AC1550`, Texture `0x00AC1028`,
 FontString `0x00AC1118`, Font `0x00AC1818`, Button `0x00B2D418`, CheckButton `0x00B2D3E4`,
 EditBox `0x00B2D210`, ScrollFrame `0x00B2CE90`, Slider `0x00B2CE20`, StatusBar `0x00B2CDB8`,
-Model `0x00B2CB10`, MessageFrame `0x00B2CEE0`, ScrollingMessageFrame `0x00B2D068`, SimpleHTML
+Model `0x00B2CB10`, ScrollingMessageFrame `0x00B2CEE0`, MessageFrame `0x00B2D068` (corrected T-0329: the
+`0x00B2CEE0` table has ScrollUp, SetMaxLines, ...; docs/re/chat-frame.md), SimpleHTML
 `0x00B2D150`, ColorSelect `0x00B2CD50`.
 
 ### What our glue API answers, and how honestly
@@ -885,9 +886,9 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
   T-0326; "The world's input"); PlayerFrame and TargetFrame read the units (T-0327, "Units"), but there are
-  no portraits, auras, minimap, action buttons or chat lines yet. With `--game --enter-world --character ...` three causes of Lua errors are
-  left: no animation groups (T-0337), the chat windows' default table (T-0329), and no player object behind the
-  unit API (GetRestState; T-0327).
+  no portraits, auras or minimap yet; chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). With `--game
+  --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
+  object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
   `EnumerateFrames` does not see them - the client counts regions separately too.

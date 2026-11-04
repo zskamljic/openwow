@@ -102,6 +102,8 @@ struct Options {
     // --press-key-after S KEY: a key pressed and released once, as the keyboard would deliver it (the frames, then
     // the bindings: "1", "SHIFT-2", "CTRL-F1"; T-0328). Given again, more presses.
     std::vector<Timed<std::string>> keyPresses;
+    // --type-after S TEXT: the text typed once into the edit box that has the focus (after an ENTER opened chat).
+    std::vector<Timed<std::string>> typed;
     std::optional<float> cameraPitch;    // --camera-pitch DEG: the player camera's pitch (negative looks down)
     std::optional<float> cameraDistance; // --camera-distance N: how far behind the head it wants to be
     std::optional<float> eyeHeight;      // --eye-height N: the camera's pivot above the feet (for comparisons)

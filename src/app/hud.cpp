@@ -769,9 +769,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
     collectCombatText(session);
-    // Chat: keep what the session drained, and put our own lines in as we send them (the server
-    // does not echo them back).
-    for (const auto& line : session.takeChatLines()) m_chat.push_back(ChatEntry::from(line, session.playerGuid()));
+    takeChat(session);
     if (m_chat.size() > kMaxChatLines) m_chat.erase(m_chat.begin(), m_chat.end() - kMaxChatLines);
 
     // What the server made of CMSG_SET_SELECTION: our own UNIT_FIELD_TARGET (debug output only).
@@ -779,6 +777,19 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         if (const auto serverTarget = self->u64(uf::UNIT_FIELD_TARGET); serverTarget != m_serverTarget) {
             m_serverTarget = serverTarget;
             log::debug("hud: the server has our target as {:#x}", serverTarget);
+        }
+    }
+}
+
+// Chat: keep what the session drained, the newest kMaxChatLines. Under FrameXML (not drawn) the chat frame takes
+// the lines instead (HudWorld::takeChatLines).
+void Hud::takeChat(client::Session& session) {
+    if (!m_drawn) {
+        return;
+    }
+    for (const auto& line : session.takeChatLines()) {
+        if (!line.text.empty()) {
+            m_chat.push_back(ChatEntry::from(line, session.playerGuid()));
         }
     }
 }

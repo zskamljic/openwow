@@ -63,7 +63,8 @@ and then, for all of them:
 
 ```
 u32-prefixed text
-u8   chatTag            1 when the sender has GM rights (the client's "[GM]" marker)
+u8   chatTag            bits: 1 AFK, 2 DND, 4 GM, 0x10 DEV (the reader 0x0050BE70 turns them into the events' flags
+                        "AFK", "DND", "GM", "DEV"; corrected T-0329, it said 1 = GM)
 u32  achievementId      ACHIEVEMENT / GUILD_ACHIEVEMENT only
 ```
 
@@ -173,9 +174,16 @@ openwow --char Owshield --say ".levelup 1"     -> owbot's next character list: O
 (`.levelup` wants the levels first and the name second - `.levelup 1` levels *us*,
 `.levelup 1 $Owshield` is what the syntax string means but AC's parser takes `$` literally.)
 
-## What the chat box does
+## FrameXML's chat frame
 
-`Hud` (the interim one; the real chat frame is T-0114): Enter opens it, typing goes into it (the
+In the game UI (the default) chat is FrameXML's ChatFrame1: the session's lines become the client's CHAT_MSG_*
+events and the edit box sends through SendChatMessage, with the client's numbered channel table
+(docs/re/chat-frame.md, T-0329). A custom channel (`/join OwChatTest`) goes out with id 0 (0x00507A80 fills the
+id only from a ChatChannels row of that name; until T-0329 we refused such names).
+
+## What the interim chat box does
+
+`Hud` (the interim one, `--interim-hud` only): Enter opens it, typing goes into it (the
 character stands still while it is open, as in the client), Enter sends, Escape closes. The line's
 first word chooses the type:
 
@@ -196,12 +204,12 @@ send the same lines once, next to `--attack-after` and `--release-after`; `owbot
 options, which is what makes a whisper round trip possible without a second window.
 
 The server writes its chat with the client's colour markup (`|cff4CFF00AccountAchievements |rmodule.`).
-`net::stripChatCodes` gives the plain text back - the real chat frame (T-0114) renders the colours
+`net::stripChatCodes` gives the plain text back for the interim box - ChatFrame1 renders the colours
 instead of dropping them.
 
 ## Not done
 
-- **The real chat frame** (fonts, colours per channel, scrollback, the mouse wheel, tabs): T-0114.
+- **The chat frame**: ChatFrame1 is FrameXML's (T-0329; its own "not done yet" in docs/re/chat-frame.md).
 - **Text over heads** for say/yell: the board marks it optional, and it needs the same projection the
   floating damage text uses (which works, see T-0123).
 - **Text emotes** (`/wave` sends a `TEXT_EMOTE` with an emote id, not text) and `/say`-style

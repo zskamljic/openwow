@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
@@ -270,6 +271,36 @@ public:
         float offsetX = 0.0f, offsetY = 0.0f;
         float padding = 0.0f;
     } tooltip;
+    /// A ScrollingMessageFrame's own state (orig: CSimpleMessageScrollFrame; its XML 0x0096AC50, its Lua table
+    /// 0x00B2CEE0, AddMessage 0x0096A9F0, the line layout 0x00969FA0). The defaults are the original's (measured,
+    /// T-0329): 8 lines kept, fading after 10 s over 3 s, new lines at the bottom, CENTER, no font.
+    struct MessageLog {
+        struct Message {
+            std::string text;
+            glm::vec4 color{1.0f};
+            int typeId = 0, accessId = 0, extraData = 0;
+            double added = 0.0;          ///< the steady clock's seconds when it came
+            float height = 0.0f;         ///< its text's height wrapped to `measuredWidth` (a line spacing apart)
+            float measuredWidth = -1.0f; ///< the width `height` is for; < 0: not measured yet
+        };
+        std::deque<Message> messages; ///< oldest first, at most maxLines
+        std::size_t maxLines = 8;
+        float timeVisible = 10.0f, fadeDuration = 3.0f;
+        bool fading = true;
+        bool insertTop = false; ///< insertMode="TOP" (orig: +0x324 0): the newest at the top
+        bool indented = false;  ///< indented=, SetIndentedWordWrap (kept; wrapped lines are not indented yet)
+        bool hyperlinks = true; ///< SetHyperlinksEnabled
+        std::size_t scroll = 0; ///< messages scrolled up from the newest, 0..size-1
+        std::size_t shown = 0;  ///< GetNumLinesDisplayed: the messages the last layout placed
+        int currentLine = -1;   ///< GetCurrentLine: the newest message's slot in the client's ring of maxLines
+        bool atBottom = true;   ///< the last layout of a drawn frame showed the newest: AddMessage follows it
+        bool drawn = false;     ///< laid out for drawing once (layoutMessageLogs); before it counts as at the bottom
+        FontSpec font;          ///< <FontString>, SetFont, SetFontObject: every line's font
+        std::string fontObject; ///< the font object it came from, or empty
+        std::array<float, 4> insets{}; ///< <TextInsets>: left, right, top, bottom
+        std::vector<Region*> lines;    ///< the FontStrings showing the messages, the bottom one first (the registry
+                                       ///< owns them; orig: +0x324, count +0x320)
+    } messageLog;
     Frame* scrollChild = nullptr;       ///< ScrollFrame: <ScrollChild>, SetScrollChild (non-owning)
     std::array<float, 4> clampInsets{}; ///< SetClampRectInsets: left, right, top, bottom
     bool ignoreDepth = false;           ///< IgnoreDepth: stereo depth (not drawn)

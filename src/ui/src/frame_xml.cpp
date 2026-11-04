@@ -278,6 +278,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     if (frame.type() == "SimpleHTML") {
         loadHtml(frame, node, log);
     }
+    if (frame.type() == "ScrollingMessageFrame") {
+        loadMessageLog(frame, node, log);
+    }
     if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
     if (const auto* text = nonEmpty(node.attribute("text"))) {
         frame.text = m_script.globalText(*text);
@@ -303,8 +306,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
             if (Region* bar = frame.part("BarTexture")) {
                 bar->setVertexColor(*frame.barColor);
             }
-        } else if (element.is("FontString") && frame.type() == "SimpleHTML") {
-            // its text's font: it makes its FontStrings when it gets a text (not drawn yet)
+        } else if (element.is("FontString") &&
+                   (frame.type() == "SimpleHTML" || frame.type() == "ScrollingMessageFrame")) {
+            // its text's font, no region: it makes its FontStrings for its text (loadHtml, loadMessageLog)
         } else if (Region* own = element.is("FontString") ? frame.part("FontString") : nullptr) {
             loadRegion(frame, element, "FontString", log, DrawLayer::Artwork, own); // an edit box's text
         } else if (element.is("ButtonText") || element.is("FontString")) {
@@ -370,14 +374,72 @@ void FrameXmlLoader::finishEditBox(Frame& frame) {
     if (frame.type() != "EditBox" || text == nullptr) {
         return;
     }
-    const auto& [left, right, top, bottom] = frame.edit.textInsets;
-    text->layout.clearPoints();
-    text->layout.point(FramePoint::TopLeft) =
-        Anchor{.relativeTo = &frame, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top};
-    text->layout.point(FramePoint::BottomRight) =
-        Anchor{.relativeTo = &frame, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
+    m_script.placeEditText(frame);
     text->font.justifyH = "LEFT";
     m_script.showEditText(frame);
+}
+
+namespace {
+// fade=, displayDuration= and fadeDuration= (above 0), maxLines= (above 0), insertMode= ("TOP", else the bottom).
+void loadMessageLogAttributes(Frame::MessageLog& messages, const XmlNode& node) {
+    if (const auto* fade = nonEmpty(node.attribute("fade"))) {
+        messages.fading = xmlTrue(fade);
+    }
+    const auto positive = [&](std::string_view name) -> std::optional<float> {
+        const auto* text = nonEmpty(node.attribute(name));
+        const float value = text != nullptr ? std::strtof(text->c_str(), nullptr) : 0.0f;
+        return value > 0.0f ? std::optional(value) : std::nullopt;
+    };
+    if (const auto seconds = positive("displayDuration")) {
+        messages.timeVisible = *seconds;
+    }
+    if (const auto seconds = positive("fadeDuration")) {
+        messages.fadeDuration = *seconds;
+    }
+    if (const auto* lines = nonEmpty(node.attribute("maxLines")); lines != nullptr && parseId(*lines) > 0) {
+        messages.maxLines = static_cast<std::size_t>(parseId(*lines));
+    }
+    if (const auto* mode = nonEmpty(node.attribute("insertMode"))) {
+        messages.insertTop = core::iequals(*mode, "TOP");
+    }
+}
+} // namespace
+
+// A ScrollingMessageFrame's own XML (orig: CSimpleMessageScrollFrame's LoadXML 0x0096AC50), after the frame's:
+// font= (a font object), fade=, displayDuration= and fadeDuration= (above 0), maxLines= (above 0), insertMode=
+// ("TOP", anything else the bottom), then <FontString> (its lines' font, no region of its own: GetRegions answers
+// none in the original, T-0329) and <TextInsets>.
+void FrameXmlLoader::loadMessageLog(Frame& frame, const XmlNode& node, LoadLog& log) {
+    auto& messages = frame.messageLog;
+    if (const auto* font = nonEmpty(node.attribute("font"))) {
+        if (const FontObject* object = m_registry.findFont(*font)) {
+            messages.font = object->spec;
+            messages.fontObject = *font;
+        } else {
+            log.warning(std::format("{} {}: Couldn't find font object named {}", frame.type(),
+                                    frame.name().empty() ? "<unnamed>" : frame.name(), *font));
+        }
+    }
+    loadMessageLogAttributes(messages, node);
+    for (const XmlNode& element : node.children) {
+        if (element.is("FontString")) {
+            forEachInherited(element, [&](std::string_view name) {
+                if (m_registry.findFont(name) != nullptr) {
+                    messages.fontObject = name;
+                }
+            });
+            loadFont(messages.font, element, frame.name(), log);
+        } else if (element.is("TextInsets")) {
+            const XmlNode* abs = element.child("AbsInset");
+            const XmlNode& from = abs != nullptr ? *abs : element;
+            messages.insets = {
+                attributeNumber(from, "left"),
+                attributeNumber(from, "right"),
+                attributeNumber(from, "top"),
+                attributeNumber(from, "bottom"),
+            };
+        }
+    }
 }
 
 // A SimpleHTML frame's own XML (orig: CSimpleHTML's LoadXML 0x0096DA40), after the frame's, in its order: font=

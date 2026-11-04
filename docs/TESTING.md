@@ -206,6 +206,26 @@ delivers it (the frames, then Bindings.xml), e.g. `openwow -v --login owtest:owt
 --press-key-after 10 2 --frames 300 --shot-every 5 --screenshot out.ppm`. Owcastbar is a level-1 human mage made for
 this, with Fireball on `2` and Frost Armor on `3` (self-cast, so it shows the global-cooldown sweep without a target).
 
+**Chat through ChatFrame1 (T-0329)**: `--type-after S TEXT` types text into the edit box that has the focus (after
+an `ENTER`, which runs the OPENCHAT binding), as SDL's text input. What was run, with an original client of our own
+logged in as owtest/Owtwo beside it (docs/re/chat-frame.md "How it was measured"):
+
+```
+openwow -v --login openwow:openwow --char Owshield \
+  --press-key-after 10 ENTER --type-after 11 "hello from framexml" --press-key-after 12 ENTER \
+  --press-key-after 14 ENTER --type-after 15 "/w Owtwo psst from framexml" --press-key-after 16 ENTER \
+  --press-key-after 18 ENTER --type-after 19 "/join OwChatTest" --press-key-after 20 ENTER \
+  --press-key-after 24 ENTER --type-after 25 "/1 channel line" --press-key-after 26 ENTER \
+  --frames 1500 --shot-every 250 --screenshot chat.ppm
+# meanwhile, 45 s in: tools/orig-lua.sh 'SendChatMessage("hi back from the original", "WHISPER", nil, "Owshield")
+#   SendChatMessage("orig in channel", "CHANNEL", nil, tostring((GetChannelName("OwChatTest"))))'
+```
+
+ChatFrame1 showed the MOTD lines in the system colour, `[Owshield] says: hello from framexml`, `To [Owtwo]: psst
+from framexml`, `Joined Channel: [1. OwChatTest]`, `[1. OwChatTest] [Owshield]: channel line`, the whisper and the
+channel line from the original; the original's trace had Owshield's whisper, channel join and channel line. The
+debug build runs at ~4 fps there (world collision, not the UI), so the timings are generous.
+
 **Macros (T-0195)**: Owbot (account openwow) has a character macro "OwTest" on slot 12 (`=`): `/say macro works`,
 `/cast Sinister Strike`. `openwow --login openwow:openwow --char Owbot --cast-every 6 --cast-slot 12 -v` logs
 `session: 1 character macro(s)`, `hud: running macro 16777217 "OwTest"` and the say. A new macro has to come from the

@@ -281,6 +281,11 @@ bool Interface::runBinding(std::string_view key, bool down, bool (*wanted)(std::
 void Interface::enterWorld() {
     loadStartupAddOns(); // only the game UI enters the world
     m_script->fireEvent("VARIABLES_LOADED");
+    // The character's chat settings (orig: 0x00508320 without a chat-cache.txt): the original fires these right
+    // after VARIABLES_LOADED (measured, T-0329).
+    for (const auto& e : m_script->environment.chat.settingsEvents()) {
+        m_script->fireEvent(e.name, std::span<const EventArg>(e.args));
+    }
     // orig: 0x005240E0 after the account data (VARIABLES_LOADED) and before PLAYER_LOGIN.
     if (Frame* parent = m_registry.findFrame("UIParent")) {
         auto& environment = m_script->environment;
@@ -314,6 +319,7 @@ void Interface::startGlue(std::string_view screen) {
 }
 
 const DrawList& Interface::layout(const Frame* highlighted) {
+    m_script->layoutMessageLogs(); // the message frames' lines for their size, scroll and fading
     m_drawList.collect(m_registry, screen(), highlighted);
     return m_drawList;
 }

@@ -582,17 +582,25 @@ int setRegionFormattedText(lua_State* L) {
 
 // --- fonts (a FontString's own, and <Font> objects) ----------------------------------------------
 
-// The FontSpec a FontString or a Font object at stack index 1 has.
+// The FontSpec a FontString, a Font object or a ScrollingMessageFrame (its lines') at stack index 1 has.
 FontSpec& fontSpecSelf(lua_State* L) {
     ScriptObject& object = self(L);
     if (auto* font = dynamic_cast<FontObject*>(&object)) {
         return font->spec;
+    }
+    if (auto* frame = dynamic_cast<Frame*>(&object); frame != nullptr && frame->type() == "ScrollingMessageFrame") {
+        return frame->messageLog.font;
     }
     return regionSelf(L).font; // anything else is the client's "non-framescript object" error
 }
 void fontChanged(lua_State* L) {
     if (auto* region = dynamic_cast<Region*>(&self(L))) {
         owner(L).updateTextSize(*region);
+    } else if (auto* frame = dynamic_cast<Frame*>(&self(L))) {
+        for (auto& message : frame->messageLog.messages) {
+            message.measuredWidth = -1.0f; // measured again in the new font
+        }
+        owner(L).layoutMessageLog(*frame);
     }
 }
 
@@ -658,14 +666,20 @@ int setFontObject(lua_State* L) {
     }
     if (auto* region = dynamic_cast<Region*>(&self(L))) {
         region->fontObject = font != nullptr ? font->name() : "";
+    } else if (auto* frame = dynamic_cast<Frame*>(&self(L))) {
+        frame->messageLog.fontObject = font != nullptr ? font->name() : "";
     }
     fontChanged(L);
     return 0;
 }
 int getFontObject(lua_State* L) {
-    const auto* region = dynamic_cast<Region*>(&self(L));
-    FontObject* font =
-        region != nullptr && !region->fontObject.empty() ? owner(L).registry().findFont(region->fontObject) : nullptr;
+    const std::string* name = nullptr;
+    if (const auto* region = dynamic_cast<Region*>(&self(L))) {
+        name = &region->fontObject;
+    } else if (const auto* frame = dynamic_cast<Frame*>(&self(L))) {
+        name = &frame->messageLog.fontObject;
+    }
+    FontObject* font = name != nullptr && !name->empty() ? owner(L).registry().findFont(*name) : nullptr;
     if (font == nullptr) {
         return 0;
     }
@@ -1621,11 +1635,21 @@ int getCursorPosition(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(frameSelf(L).edit.cursor));
     return 1;
 }
+// GetUTF8CursorPosition() (orig: 0x00976A70 -> 0x0076EEE0): the characters before the cursor, not its bytes.
+int getUtf8CursorPosition(lua_State* L) {
+    const Frame& frame = frameSelf(L);
+    const std::string_view before = std::string_view(frame.text).substr(0, frame.edit.cursor);
+    const auto characters =
+        std::ranges::count_if(before, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+    lua_pushnumber(L, static_cast<double>(characters));
+    return 1;
+}
 int setTextInsets(lua_State* L) {
     auto& insets = frameSelf(L).edit.textInsets;
     for (std::size_t i = 0; i < insets.size(); ++i) {
         insets[i] = static_cast<float>(luaL_optnumber(L, static_cast<int>(i) + 2, 0.0));
     }
+    owner(L).placeEditText(frameSelf(L));
     return 0;
 }
 int getTextInsets(lua_State* L) {
@@ -1665,6 +1689,7 @@ constexpr luaL_Reg kEditBoxMethods[] = {
     {.name = "IsAutoFocus", .func = getEditFlag<&Frame::EditBox::autoFocus>},
     {.name = "SetCursorPosition", .func = setCursorPosition},
     {.name = "GetCursorPosition", .func = getCursorPosition},
+    {.name = "GetUTF8CursorPosition", .func = getUtf8CursorPosition},
     {.name = "SetTextInsets", .func = setTextInsets},
     {.name = "GetTextInsets", .func = getTextInsets},
     // The selection is not drawn yet, nor are history lines kept.
@@ -1988,6 +2013,26 @@ constexpr luaL_Reg kMessageFrameMethods[] = {
     {.name = "SetFontObject", .func = accept},
 };
 
+// A ScrollingMessageFrame's font methods (orig: table 0x00B2CEE0, its first sixteen): its lines' font.
+constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
+    {.name = "SetFontObject", .func = setFontObject},
+    {.name = "GetFontObject", .func = getFontObject},
+    {.name = "SetFont", .func = setFont},
+    {.name = "GetFont", .func = getFont},
+    {.name = "SetTextColor", .func = setTextColor},
+    {.name = "GetTextColor", .func = getTextColor},
+    {.name = "SetShadowColor", .func = setShadowColor},
+    {.name = "GetShadowColor", .func = getShadowColor},
+    {.name = "SetShadowOffset", .func = setShadowOffset},
+    {.name = "GetShadowOffset", .func = getShadowOffset},
+    {.name = "SetSpacing", .func = setSpacing},
+    {.name = "GetSpacing", .func = getSpacing},
+    {.name = "SetJustifyH", .func = setJustifyH},
+    {.name = "GetJustifyH", .func = getJustifyH},
+    {.name = "SetJustifyV", .func = setJustifyV},
+    {.name = "GetJustifyV", .func = getJustifyV},
+});
+
 // The method tables a type gets, from the most general to its own (later ones win a name).
 struct TypeMethods {
     std::string_view type;
@@ -2012,7 +2057,7 @@ void FrameScript::installMethods() {
         {.type = "StatusBar", .tables = {object, frame, value}},
         {.type = "ScrollFrame", .tables = {object, frame, kScrollFrameMethods}},
         {.type = "MessageFrame", .tables = {object, frame, message}},
-        {.type = "ScrollingMessageFrame", .tables = {object, frame, message}},
+        {.type = "ScrollingMessageFrame", .tables = {object, frame, kMessageFontMethods, lua::messageLogMethods()}},
         {.type = "SimpleHTML", .tables = {object, frame, kHtmlMethods}},
         {.type = "ColorSelect", .tables = {object, frame}},
         {.type = "MovieFrame", .tables = {object, frame}},

@@ -100,7 +100,7 @@ struct ChatMessage {
     std::uint64_t receiver = 0;
     std::string receiverName;        // only when the receiver is neither a player nor a pet
     std::string text;                // the message
-    std::uint8_t chatTag = 0;        // 1 = the sender has GM rights (the client's "[GM]" marker)
+    std::uint8_t chatTag = 0;        // bits: 1 AFK, 2 DND, 4 GM, 0x10 DEV (the events' flags; 0x0050BE70)
     std::uint32_t achievementId = 0; // ChatType::Achievement / GuildAchievement only
 };
 
@@ -124,6 +124,17 @@ struct ChatMessage {
 [[nodiscard]] std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode,
                                                                       std::span<const std::uint8_t> payload);
 
+// The game error the client shows for a chat notice (orig: 0x006E2E90 -> GameError_Show 0x005216F0, its table
+// 0x00AC8AF0): 0x2A9 ERR_CHAT_PLAYER_NOT_FOUND_S (0x100) with the name, 0x219 ERR_CHAT_WRONG_FACTION (0xFF),
+// 0x2FD error 0x1EF + kind for kinds 0..4; nullopt for 0x32D (the client ignores it) and anything else. `chatLine`
+// is the table's display kind: true for a SYSTEM chat line (kind 0), false for UI_ERROR_MESSAGE (kind 2).
+struct ChatNoticeError {
+    std::string_view key; // the GlobalStrings name
+    std::string arg;      // what %s takes; empty for none
+    bool chatLine = true;
+};
+[[nodiscard]] std::optional<ChatNoticeError> chatNoticeError(std::uint32_t opcode,
+                                                             std::span<const std::uint8_t> payload);
 // What we send, as the *payload* of CMSG_MESSAGECHAT (the opcode is the caller's, as everywhere else -
 // putting it in here too made the server read the type as 149).
 // `target` is the whisper's recipient **name** and, for ChatType::Channel, the channel name - both as
@@ -234,7 +245,7 @@ struct ChannelNotice {
 // The server writes its chat with the client's own colour markup - "|cff4CFF00AccountAchievements
 // |rmodule." - which the client renders and nothing else does. `stripChatCodes` gives back the plain
 // text: it drops the escape sequences themselves and everything they hide (a hyperlink's tail or
-// its url). The real chat frame (T-0114) renders the colours instead of dropping them.
+// its url). That is for the interim chat box; ChatFrame1 renders the colours (T-0329).
 [[nodiscard]] std::string stripChatCodes(std::string_view text);
 
 // The type as a name for the log and the HUD's channel labels ("Whisper", "Yell", ...). Unknown

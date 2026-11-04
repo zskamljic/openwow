@@ -13,6 +13,9 @@ address	name	status	type	notes
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
+0x009FA558	g_chatTypeDefaults	understood	ChatTypeInfo[62]	0x4C each: name (0x40), r g b bytes, +0x44 version, +0x48 colorNameByClass; ow::ui chat.cpp kTypeDefaults (T-0329)
+0x009FB7C0	g_chatMessageGroups	understood	{char* name; int defaultOn; int menu}[46]	GetChatWindowMessages' names; ow::ui chat.cpp kMessageGroups (T-0329)
+0x009FBE80	g_chatEventIds	understood	int[62]	event id by chat type (0xBF CHAT_MSG_SYSTEM ..; 7 and 8 both 0xC6) (T-0329)
 0x009FE7F8	kTabFrontRangeSq	understood	float	1681 = 41^2: Tab reach inside the front cone
 0x009FE7FC	kTabNearRangeSq	understood	float	100 = 10^2: Tab reach outside the front cone
 0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
@@ -663,6 +666,11 @@ address	name	status	type	notes
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
 0x00B74364	g_worldGlowEffect	named	EffectGlow*	world EffectGlow, created in CGWorldFrame ctor 0x004FABD0, updated by 0x004F8770 (T-0104)
+0x00B746E8	g_chatTypes	understood	ChatTypeInfo[72]	the live type table: 62 types then CHANNEL1..10 (CHANNEL's colour); GetChatTypeIndex (T-0329)
+0x00BCF000	g_chatLineId	understood	int	the chat events' line id, one more per line (T-0329)
+0x00BCF090	g_channelCount	understood	uint	slots in the channel table, at most 10 (T-0329)
+0x00BCF094	g_channels	understood	Channel*	0xA8 each: +0 number, +4 name[0x80], +0x90 flags, +0x94 ChatChannels id, +0x98 instance, +0x9C inactive, +0xA0, +0xA4/+0xA5 (T-0329)
+0x00BCF0B0	g_chatWindows	understood	ChatWindow[10]	0x100 each: name[0x80], +0x80 message groups (46 bytes), +0xB4/+0xB8 channels, +0xC8 their ids, +0xD0 font size, +0xD4 colour, +0xD8 locked, +0xDC docked, +0xE0 shown, +0xE4 uninteractable, +0xE8.. saved position, +0xF8/+0xFC saved size (T-0329)
 0x00BD07A0	g_mouseoverGuid	understood	uint64	the unit under the mouse ("mouseover", 0x0060ABF0) (T-0327)
 0x00BD07A8	g_npcGuid	understood	uint64	the interaction unit ("npc" token) (T-0327)
 0x00BD07B0	g_targetGuid	understood	uint64	the player's target (GameUI_SetTarget 0x00524BF0)

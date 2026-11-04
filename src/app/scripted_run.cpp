@@ -39,6 +39,13 @@ ScriptedRun::Due ScriptedRun::due(float t) {
             due.keys.push_back(o.keyPresses[i].what);
         }
     }
+    m_typed.resize(o.typed.size(), false);
+    for (std::size_t i = 0; i < o.typed.size(); ++i) {
+        if (!m_typed[i] && t >= o.typed[i].after) {
+            m_typed[i] = true;
+            due.typed.push_back(o.typed[i].what);
+        }
+    }
     due.loot = once(o.lootAfter, t, m_looted);
     due.command = o.commandAfter && once(o.commandAfter->after, t, m_commanded);
     const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty() || o.setAction;

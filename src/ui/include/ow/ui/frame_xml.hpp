@@ -52,6 +52,7 @@ private:
     static void loadInput(Frame& frame, const XmlNode& node);
     void loadModel(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadHtml(Frame& frame, const XmlNode& node, LoadLog& log);
+    void loadMessageLog(Frame& frame, const XmlNode& node, LoadLog& log);
     /// A StatusBar's <BarTexture> and its minValue/maxValue/defaultValue (orig: 0x00961E30).
     void loadBarTexture(Frame& frame, const XmlNode& node, const XmlNode& element, LoadLog& log);
     static void loadStatusBarValues(Frame& frame, const XmlNode& node, LoadLog& log);

@@ -5,6 +5,7 @@
 /// client's way and run with its `this`/`event`/`argN` globals. docs/re/ui.md "Frame scripts".
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/chat.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
 #include "ow/ui/script_vm.hpp"
@@ -73,6 +74,8 @@ public:
     void registerInventoryApi();
     /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
     void registerActionApi();
+    /// The chat functions (chat_api.cpp, T-0329): the chat windows and colours, sending, channels, languages.
+    void registerChatApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
@@ -138,6 +141,9 @@ public:
     void editTextChanged(Frame& edit, bool userInput);
     /// The first half of editTextChanged, without the handler: the box shows its text (the loader, at the end).
     void showEditText(Frame& edit) const;
+    /// Places an edit box's text in the box less its text insets (the loader; SetTextInsets, which ChatFrame's
+    /// edit box calls to make room for its "Say:" header).
+    void placeEditText(Frame& edit) const;
     /// Inserts `text` at the edit box's cursor, as far as its letters, bytes and numeric= allow, and moves
     /// the cursor past it; editTextChanged when anything went in.
     void insertEditText(Frame& edit, std::string_view text, bool userInput);
@@ -171,6 +177,17 @@ public:
     /// SimpleHTML's SetText (orig: 0x0096D890): the old content goes and the text becomes FontStrings, one per
     /// block of <HTML><BODY> (P, H1..H3, BR; IMG a texture), or one for text that is not such a document.
     void setHtml(Frame& frame, std::string_view text) const;
+
+    /// ScrollingMessageFrame (message_frame.cpp): AddMessage's numbers beside the text and colour.
+    struct MessageTags {
+        int typeId = 0, accessId = 0, extraData = 0;
+    };
+    /// AddMessage: `text` in `color` after the newest message (before the oldest with `backFill`), then a layout.
+    void addMessage(Frame& frame, std::string text, glm::vec4 color, MessageTags tags, bool backFill = false);
+    /// Places the FontStrings that show the frame's messages for its size, scroll and fading (orig: 0x00969FA0).
+    void layoutMessageLog(Frame& frame);
+    /// layoutMessageLog for every shown frame that has had a message, once a frame before drawing.
+    void layoutMessageLogs();
 
     /// What a model file holds that the UI asks about: its M2 header box and its number of cameras.
     struct ModelInfo {
@@ -244,11 +261,8 @@ public:
             std::string name;
             int race = 0, classId = 0, sex = 0, level = 0;
         } character;
-        /// The ten chat windows' settings (orig: the table at 0x00BCF0B0, from chat-cache.txt).
-        struct ChatWindow {
-            std::string name;
-        };
-        std::array<ChatWindow, 10> chatWindows;
+        /// The chat windows' settings and the chat types' colours (chat.hpp).
+        ChatState chat;
         /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
         /// has one (FrameXML's load) or in tests: every unit is then missing.
         GameWorld* world = nullptr;
@@ -281,6 +295,8 @@ private:
     /// the frames and never destroys one while the UI lives.
     std::unordered_map<std::string, std::vector<Frame*>, core::CaseInsensitiveHash, core::CaseInsensitiveEqual>
         m_eventFrames;
+    /// The ScrollingMessageFrames that have had a message, for layoutMessageLogs (non-owning, as above).
+    std::vector<Frame*> m_messageFrames;
     /// fireEvent's snapshots of the frames to call, one slice per nested event (see fireEvent).
     std::vector<Frame*> m_dispatch;
 };

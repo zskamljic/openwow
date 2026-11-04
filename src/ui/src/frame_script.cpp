@@ -393,6 +393,20 @@ void FrameScript::setFocus(Frame* edit) {
     run(*edit, "OnEditFocusGained");
 }
 
+void FrameScript::placeEditText(Frame& edit) const {
+    Region* text = edit.part("FontString");
+    if (text == nullptr) {
+        return;
+    }
+    const auto& [left, right, top, bottom] = edit.edit.textInsets;
+    text->layout.clearPoints();
+    text->layout.point(FramePoint::TopLeft) =
+        Anchor{.relativeTo = &edit, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top};
+    text->layout.point(FramePoint::BottomRight) =
+        Anchor{.relativeTo = &edit, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
+    updateEditLook(edit);
+}
+
 void FrameScript::editTextChanged(Frame& edit, bool userInput) {
     showEditText(edit);
     lua_pushboolean(state(), userInput ? 1 : 0);
@@ -623,6 +637,8 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
         for (const auto& a : args) {
             if (const auto* text = std::get_if<std::string>(&a)) {
                 lua_pushlstring(L, text->data(), text->size());
+            } else if (const auto* flag = std::get_if<bool>(&a)) {
+                lua_pushboolean(L, *flag ? 1 : 0);
             } else {
                 lua_pushnumber(L, std::get<double>(a));
             }

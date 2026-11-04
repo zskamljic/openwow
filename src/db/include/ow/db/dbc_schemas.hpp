@@ -1210,6 +1210,7 @@ struct Languages {
     static constexpr std::uint32_t kRecordSize = 72;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4; // locstring ("Common"; the client's 0x00AD3FF4 rows, name at +4)
 };
 
 /// Light.dbc — 715 records, 15 fields, 60 bytes/record.

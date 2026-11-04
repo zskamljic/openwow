@@ -95,6 +95,8 @@ inline const char* displayName(const ScriptObject& object) {
 
 /// The method table of a game frame type beyond Frame's (game_methods.cpp); empty for any other type.
 std::span<const luaL_Reg> gameTypeMethods(std::string_view type);
+/// ScrollingMessageFrame's own methods beyond the font ones (message_frame.cpp).
+std::span<const luaL_Reg> messageLogMethods();
 
 /// Sets each function as a C closure over `script` in the table at `table` (an absolute index or
 /// a pseudo-index such as LUA_GLOBALSINDEX).

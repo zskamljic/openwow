@@ -28,8 +28,9 @@ namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
 
-// The commands the bindings run for now: the action bars' (T-0328). The world's own keys (movement, targeting,
-// the camera) still go to the HUD and the controller until T-0341 routes them through the bindings too.
+// The commands the bindings run for now: the action bars' (T-0328) and opening the chat edit box (T-0329). The
+// world's own keys (movement, targeting, the camera) still go to the HUD and the controller until T-0341 routes
+// them through the bindings too.
 bool isActionCommand(std::string_view command) {
     for (const std::string_view prefix :
          {"ACTIONBUTTON", "MULTIACTIONBAR", "BONUSACTIONBUTTON", "SHAPESHIFTBUTTON", "ACTIONPAGE"}) {
@@ -37,7 +38,8 @@ bool isActionCommand(std::string_view command) {
             return true;
         }
     }
-    return command == "NEXTACTIONPAGE" || command == "PREVIOUSACTIONPAGE";
+    return command == "NEXTACTIONPAGE" || command == "PREVIOUSACTIONPAGE" || command == "OPENCHAT" ||
+           command == "OPENCHATSLASH" || command == "REPLY" || command == "REPLY2";
 }
 
 // A key as the bindings name it (bindings.hpp): ALT-, CTRL-, SHIFT-, then the key's name; empty for a key the
@@ -88,6 +90,16 @@ HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db) :
             m_itemDisplays = &table->get();
         } else {
             log::warn("game ui: no item icons: {}", table.error());
+        }
+        if (const auto table = db->table<db::schema::Languages>()) {
+            m_languages = &table->get();
+        } else {
+            log::warn("game ui: no language names: {}", table.error());
+        }
+        if (const auto table = db->table<db::schema::ChrRaces>()) {
+            m_races = &table->get();
+        } else {
+            log::warn("game ui: no race languages: {}", table.error());
         }
     }
 }
@@ -257,6 +269,92 @@ std::span<const ui::CastEvent> HudWorld::castEvents() const {
     return m_castEvents;
 }
 
+// --- chat (T-0329) -------------------------------------------------------------------------------------------
+
+std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
+    std::vector<ui::ChatLineView> out;
+    for (auto& line : m_session->takeChatLines()) {
+        using O = client::Session::ChatLine::Origin;
+        using V = ui::ChatLineView::Origin;
+        V origin = V::Chat;
+        switch (line.origin) {
+        case O::Chat: origin = V::Chat; break;
+        case O::Motd: origin = V::Motd; break;
+        case O::Notification: origin = V::Notification; break;
+        case O::ChatError: origin = V::ChatError; break;
+        case O::ChannelNotice: origin = V::ChannelNotice; break;
+        case O::HudOnly: continue;
+        }
+        std::optional<ui::ChatChannelView> channel;
+        if (line.channel) {
+            channel = ui::ChatChannelView{
+                .number = line.channel->number,
+                .name = line.channel->name,
+                .zoneId = line.channel->zoneId,
+                .instance = line.channel->instance,
+                .active = line.channel->active,
+            };
+        }
+        out.push_back({
+            .origin = origin,
+            .type = static_cast<std::uint8_t>(line.type),
+            .language = line.language,
+            .sender = line.sender,
+            .receiver = line.receiver,
+            .senderName = std::move(line.senderName),
+            .receiverName = std::move(line.receiverName),
+            .channelName = std::move(line.channelName),
+            .text = std::move(line.text),
+            .chatTag = line.chatTag,
+            .achievementId = line.achievementId,
+            .notice = std::move(line.notice),
+            .noticeArg = std::move(line.noticeArg),
+            .errorInChat = line.errorInChat,
+            .channel = std::move(channel),
+        });
+    }
+    return out;
+}
+std::vector<ui::ChatChannelView> HudWorld::chatChannels() const {
+    std::vector<ui::ChatChannelView> out;
+    for (const auto& c : m_session->chatChannels()) {
+        out.push_back(
+            {.number = c.number, .name = c.name, .zoneId = c.zoneId, .instance = c.instance, .active = c.active});
+    }
+    return out;
+}
+std::string_view HudWorld::playerName(std::uint64_t guid) const {
+    const auto* name = m_session->playerName(guid);
+    return name != nullptr ? std::string_view(name->name) : std::string_view{};
+}
+std::string HudWorld::languageName(std::uint32_t id) const {
+    const auto row = m_languages != nullptr ? m_languages->find(id) : std::nullopt;
+    return row ? std::string(row->getLocString(db::schema::Languages::kName)) : std::string();
+}
+// orig: 0x006D5E70, ChrRaces.dbc's BaseLanguage for the player's race.
+std::uint32_t HudWorld::defaultLanguage() const {
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    if (self == nullptr || m_races == nullptr) {
+        return 0;
+    }
+    const auto race = self->byte(net::uf::UNIT_FIELD_BYTES_0, 0);
+    const auto row = m_races->find(race);
+    return row ? row->getUInt32(db::schema::ChrRaces::kBaseLanguage) : 0;
+}
+// The client counts the Languages.dbc rows the player has the skill for (orig: 0x00500760 through 0x006E0640); we
+// answer the race's own language only, which is what a character starts with.
+std::vector<std::uint32_t> HudWorld::languages() const {
+    const std::uint32_t own = defaultLanguage();
+    return own != 0 ? std::vector<std::uint32_t>{own} : std::vector<std::uint32_t>{};
+}
+void HudWorld::sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) {
+    m_session->sendChat(type, language, std::string(target), std::string(text));
+}
+bool HudWorld::joinChannel(std::string_view name, std::string_view password) {
+    return m_session->joinChannel(std::string(name), std::string(password));
+}
+void HudWorld::leaveChannel(std::string_view name) { m_session->leaveChannel(std::string(name)); }
+
 std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
                                                                    vk::Format colorFormat, const vfs::FileSystem& fs,
                                                                    const net::CharacterInfo& character,
@@ -421,6 +519,16 @@ bool GameUi::clickAt(float x, float y) {
     return took;
 }
 
+bool GameUi::typeText(const std::string& text) {
+    if (m_ui->script().focus == nullptr) {
+        return false;
+    }
+    SDL_Event e{};
+    e.text.type = SDL_EVENT_TEXT_INPUT;
+    e.text.text = text.c_str();
+    return handle(e);
+}
+
 bool GameUi::pressKey(std::string_view name) {
     SDL_Keymod mod = SDL_KMOD_NONE;
     for (const auto& [prefix, bit] : {
@@ -444,6 +552,10 @@ bool GameUi::pressKey(std::string_view name) {
         key = SDLK_LEFT;
     } else if (name == "RIGHT") {
         key = SDLK_RIGHT;
+    } else if (name == "ENTER") {
+        key = SDLK_RETURN;
+    } else if (name == "ESCAPE") {
+        key = SDLK_ESCAPE;
     } else if (name.starts_with('F') && name.size() <= 3) {
         int n = 0;
         const auto digits = name.substr(1);
@@ -498,6 +610,13 @@ void GameUi::update(float elapsed) {
         for (const auto& e : script.environment.loot.sync(*m_world)) {
             log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
+        const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
+        for (const auto& line : m_world->takeChatLines()) {
+            for (const auto& e : script.environment.chat.lineEvents(*m_world, line, globalText)) {
+                script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+            }
         }
     }
     m_ui->script().update(elapsed);

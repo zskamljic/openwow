@@ -219,6 +219,42 @@ std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode, st
     }
 }
 
+std::optional<ChatNoticeError> chatNoticeError(std::uint32_t opcode, std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    switch (opcode) {
+    case opcode::SMSG_CHAT_PLAYER_NOT_FOUND: {
+        auto name = r.cstring();
+        if (!name) {
+            return std::nullopt;
+        }
+        return ChatNoticeError{.key = "ERR_CHAT_PLAYER_NOT_FOUND_S", .arg = std::move(*name), .chatLine = true};
+    }
+    case opcode::SMSG_CHAT_WRONG_FACTION:
+        return ChatNoticeError{.key = "ERR_CHAT_WRONG_FACTION", .arg = {}, .chatLine = true};
+    case opcode::SMSG_CHAT_RESTRICTED: {
+        // Error 0x1EF + kind, whatever errors follow ERR_CHAT_RESTRICTED in the table (dumped from 0x00AC8AF0).
+        struct Entry {
+            std::string_view key;
+            bool chatLine;
+        };
+        static constexpr auto kErrors = std::to_array<Entry>({
+            {.key = "ERR_CHAT_RESTRICTED", .chatLine = true},
+            {.key = "ERR_CHAT_THROTTLED", .chatLine = true},
+            {.key = "ERR_MAIL_REACHED_CAP", .chatLine = false},
+            {.key = "ERR_INVALID_RAID_TARGET", .chatLine = false},
+            {.key = "ERR_RAID_LEADER_READY_CHECK_START_S", .chatLine = true},
+        });
+        const auto kind = r.get<std::uint8_t>();
+        if (!kind || *kind >= kErrors.size()) {
+            return std::nullopt;
+        }
+        const auto& error = kErrors[*kind];
+        return ChatNoticeError{.key = error.key, .arg = {}, .chatLine = error.chatLine};
+    }
+    default: return std::nullopt;
+    }
+}
+
 std::vector<std::uint8_t> buildChatMessage(const ChatRequest& request) {
     core::ByteWriter w;
     w.put(std::uint32_t{request.type});
@@ -261,10 +297,13 @@ std::optional<std::uint32_t> channelId(std::string_view name) { return findChann
 
 std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(std::string_view name,
                                                                        std::string_view password) {
-    const auto id = findChannelId(name);
-    if (!id) return std::unexpected(std::format("no such channel: {}", name));
+    // A ChatChannels.dbc channel goes with its id, any other name (a custom channel) with 0: the client's writer
+    // starts the id at 0 and only fills it from the row whose name matches (0x00507A80, T-0329).
+    if (name.empty()) {
+        return std::unexpected(std::string("no channel name"));
+    }
     core::ByteWriter w;
-    w.put(*id);
+    w.put(findChannelId(name).value_or(0));
     w.put(std::uint8_t{0}); // the client writes two zero bytes here (FUN_0047AFE0 twice)
     w.put(std::uint8_t{0});
     w.cstring(name);
@@ -273,10 +312,12 @@ std::expected<std::vector<std::uint8_t>, std::string> buildJoinChannel(std::stri
 }
 
 std::expected<std::vector<std::uint8_t>, std::string> buildLeaveChannel(std::string_view name) {
-    const auto id = findChannelId(name);
-    if (!id) return std::unexpected(std::format("no such channel: {}", name));
+    // The id is the slot's (+0x94: the ChatChannels id it was joined with, 0 for a custom channel; 0x005093F0).
+    if (name.empty()) {
+        return std::unexpected(std::string("no channel name"));
+    }
     core::ByteWriter w;
-    w.put(*id);
+    w.put(findChannelId(name).value_or(0));
     w.cstring(name);
     return std::move(w).data();
 }

@@ -238,8 +238,9 @@ private:
         float offset = 0.0f;    // pixels to start above the unit, so two numbers do not overlap
     };
     // The interim chat box: what has been said (the newest last, capped) and the line being typed.
-    // Enter opens it, Enter again sends, Escape closes it - the client's own chat frame is T-0114.
+    // Enter opens it, Enter again sends, Escape closes it (--interim-hud; else ChatFrame1, T-0329).
     static constexpr std::size_t kMaxChatLines = 40;
+    void takeChat(client::Session& session);
     // The longest line the box takes, in bytes (the client's chat edit box takes 255).
     static constexpr std::size_t kMaxChatInput = 250;
     std::vector<ChatEntry> m_chat;

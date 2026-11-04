@@ -180,6 +180,11 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
             ow::log::info("--press-key-after {}: nothing took it", key);
         }
     }
+    for (const auto& text : due.typed) { // --type-after, T-0329: as SDL's text input
+        if (frames == nullptr || !frames->typeText(text)) {
+            ow::log::info("--type-after {:?}: no edit box has the focus", text);
+        }
+    }
     if (due.petAction && o.petAction) { // Ctrl+N, T-0196
         hud.pressPetSlot(static_cast<std::size_t>(o.petAction->what - 1));
     }

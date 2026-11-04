@@ -95,12 +95,24 @@ public:
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
     // The session's spell events of this frame; call once a frame (the watcher does).
     [[nodiscard]] std::span<const ui::CastEvent> castEvents() const override;
+    // Chat (T-0329): the session's lines and channel table, its name cache, and Languages.dbc / ChrRaces.dbc.
+    [[nodiscard]] std::vector<ui::ChatLineView> takeChatLines() override;
+    [[nodiscard]] std::vector<ui::ChatChannelView> chatChannels() const override;
+    [[nodiscard]] std::string_view playerName(std::uint64_t guid) const override;
+    [[nodiscard]] std::string languageName(std::uint32_t id) const override;
+    [[nodiscard]] std::uint32_t defaultLanguage() const override;
+    [[nodiscard]] std::vector<std::uint32_t> languages() const override;
+    void sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) override;
+    bool joinChannel(std::string_view name, std::string_view password) override;
+    void leaveChannel(std::string_view name) override;
 
 private:
     client::Session* m_session;                      // never null; the name caches ask the server, so not const
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
+    const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
+    const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise
 };
 
 class GameUi {
@@ -132,6 +144,8 @@ public:
     // A key pressed and released (--press-key-after), named as the bindings name it ("1", "SHIFT-2"): the events SDL
     // would deliver, through handle(). True when the frames or a binding took it; false for a name we cannot type.
     bool pressKey(std::string_view name);
+    // Text typed (--type-after): the SDL text input event, through handle(). False when no edit box has the focus.
+    bool typeText(const std::string& text);
     // The world the unit functions read and the unit events come from (null: none, every unit missing); a
     // non-owning observer that must outlive the UI or be replaced first.
     void setWorld(ui::GameWorld* world);

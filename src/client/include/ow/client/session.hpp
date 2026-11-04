@@ -390,11 +390,25 @@ public:
              std::uint32_t languageId = net::language::kCommon);
     void whisper(const std::string& name, const std::string& text, std::uint32_t languageId = net::language::kCommon);
     void channel(const std::string& channelName, const std::string& text);
+    // Any type with its target (a whisper's name, a channel's name; empty for the rest), as SendChatMessage sends.
+    void sendChat(std::uint8_t type, std::uint32_t languageId, const std::string& target, const std::string& text);
     // Joining and leaving a channel (CMSG_JOIN_CHANNEL / CMSG_LEAVE_CHANNEL). The server answers
     // with a CHAT_MSG_CHANNEL_JOIN / LEAVE line carrying the channel name, which is what
     // joinedChannels() is built from - so a joined channel is only real once that line arrives.
-    bool joinChannel(const std::string& name);
+    bool joinChannel(const std::string& name, const std::string& password = {});
     void leaveChannel(const std::string& name);
+    // The client's channel table (orig: 0x00BCF094, 0xA8 a slot, at most 10; GetChannelName, SendChatMessage's
+    // channel number): a slot is taken when we ask to join (the lowest free one, number = slot + 1; orig
+    // 0x005076B0), active once the server says we joined (0x00507880), and freed when we leave or are refused
+    // (0x00507900, 0x00507A30). A channel the server joins us to without our asking has no slot, as in the client.
+    struct ChatChannel {
+        int number = 0;             // 1..10; 0: a free slot
+        std::string name;           // as joined ("General - Elwynn Forest", "General", a custom name)
+        std::uint32_t zoneId = 0;   // ChatChannels.dbc's id; 0 for a custom channel
+        std::uint8_t flags = 0;     // the YOU_JOINED notice's
+        std::uint32_t instance = 0; // the YOU_JOINED notice's last u32 (GetChannelName's third answer)
+        bool active = false;        // joined, not only asked for
+    };
     // Every line since the last call, oldest first: what people said, what the server said, and the
     // channel notices (joined/left). `at` is the client clock so a name over a head lines up.
     struct ChatLine {
@@ -403,10 +417,30 @@ public:
         std::string senderName, text; // a notification or a channel notice has no sender
         std::uint32_t at = 0;
         bool notification = false; // SMSG_NOTIFICATION (the server's line) or channel notice (join/leave/permission)
+        // What else the client's chat events carry (T-0329; ui::ChatWatch): the packet's language, receiver and
+        // channel, the GM tag and achievement, and where the line came from.
+        enum class Origin : std::uint8_t {
+            Chat,          // SMSG_MESSAGECHAT / SMSG_GM_MESSAGECHAT, or another player's channel join/leave
+            Motd,          // SMSG_MOTD (the client: CHAT_MSG_SYSTEM with "MOTD" for the flags)
+            Notification,  // SMSG_NOTIFICATION (the client: UI_ERROR_MESSAGE, orig 0x00401280 -> 0x00513290)
+            ChatError,     // a chat notice: the game error `notice` with `noticeArg` (orig 0x006E2E90)
+            ChannelNotice, // SMSG_CHANNEL_NOTIFY about us: `notice` is the client's word ("YOU_JOINED")
+            HudOnly,       // a line the client shows nothing for (somebody joined a channel it has no slot for)
+        };
+        Origin origin = Origin::Chat;
+        std::uint32_t language = 0;
+        std::uint64_t receiver = 0;
+        std::string receiverName, channelName;
+        std::uint8_t chatTag = 0;
+        std::uint32_t achievementId = 0;
+        std::string notice, noticeArg;
+        bool errorInChat = true;            // ChatError: a SYSTEM line (else UI_ERROR_MESSAGE)
+        std::optional<ChatChannel> channel; // ChannelNotice: our slot as the notice found it (before freeing it)
     };
     std::vector<ChatLine> takeChatLines();
     // The names of the channels we are in, by the server's own notices (joined/left).
     std::vector<std::string> joinedChannels() const { return m_channels; }
+    const std::vector<ChatChannel>& chatChannels() const { return m_chatChannels; }
     // The breath, fatigue and feign-death timers the server is running on us, by net::MirrorTimerType.
     const MirrorTimers& mirrorTimers() const { return m_mirrorTimers; }
     // What `attacker` is attacking, or 0.
@@ -554,6 +588,7 @@ private:
     // without saying so, so the only way to know is to ask (CMSG_CHANNEL_LIST), which is what the
     // client does once it is in the world.
     void askForChannels();
+    ChatChannel* channelSlot(std::uint32_t zoneId, std::string_view name);
     // Both SMSG_MESSAGECHAT and SMSG_GM_MESSAGECHAT: the same reader, told which it is.
     void readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage);
     // Compares our own health and PLAYER_FLAGS with what we last saw and queues a LifeEvent for
@@ -632,6 +667,8 @@ private:
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;
     std::vector<std::string> m_channels;
+    std::vector<ChatChannel> m_chatChannels;   // the client's channel table, grown to at most 10 slots
+    std::vector<std::string> m_channelQueries; // askForChannels' names whose answer is still out
     // Our own life: what we last saw (so a change is a change), the events for the app, and the
     // healer that wants us back.
     bool m_wasDead = false, m_wasGhost = false, m_loggedLife = false;

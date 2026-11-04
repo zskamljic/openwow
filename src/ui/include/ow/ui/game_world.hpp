@@ -24,8 +24,9 @@
 
 namespace ow::ui {
 
-/// One argument of an event: a string, or a number (orig: FrameScript_SignalEvent's "%d"/"%u" formats).
-using EventArg = std::variant<std::string, double>;
+/// One argument of an event: a string, a number or a boolean (orig: FrameScript_SignalEvent's "%s", "%d"/"%u"/"%f"
+/// and "%b" formats).
+using EventArg = std::variant<std::string, double, bool>;
 
 /// A spell as GetSpellInfo and the spellbook functions answer it (orig: 0x00540A30 and friends).
 struct SpellView {
@@ -94,6 +95,37 @@ struct CastEvent {
     std::uint8_t result = 0;    ///< Ended: the SpellCastResult
     bool endedCast = false;     ///< Go/Ended: it ended the unit's cast in progress (then UNIT_SPELLCAST_STOP)
     std::uint32_t castTime = 0; ///< Start: ms (0: an instant, which fires no START)
+};
+
+/// A slot of the client's channel table (orig: 0x00BCF094, 0xA8 each; client::Session::ChatChannel).
+struct ChatChannelView {
+    int number = 0;           ///< 1..10
+    std::string name;         ///< "General - Elwynn Forest"
+    std::uint32_t zoneId = 0; ///< ChatChannels.dbc's id, 0 for a custom channel
+    std::uint32_t instance = 0;
+    bool active = false; ///< joined (not only asked for)
+};
+
+/// A line of chat as the chat events read it (T-0329; client::Session::ChatLine in the world's words). `type` is
+/// the packet's net::ChatType.
+struct ChatLineView {
+    enum class Origin : std::uint8_t {
+        Chat,          ///< SMSG_MESSAGECHAT and friends: CHAT_MSG_<type>
+        Motd,          ///< a line of the message of the day: CHAT_MSG_SYSTEM with "MOTD" for the flags
+        Notification,  ///< SMSG_NOTIFICATION: UI_ERROR_MESSAGE
+        ChatError,     ///< a refused chat: the game error `notice` (a GlobalStrings key) with `noticeArg`
+        ChannelNotice, ///< our channel's notice: CHAT_MSG_CHANNEL_NOTICE with the word `notice`
+    };
+    Origin origin = Origin::Chat;
+    std::uint8_t type = 0;
+    std::uint32_t language = 0;
+    std::uint64_t sender = 0, receiver = 0;
+    std::string senderName, receiverName, channelName, text;
+    std::uint8_t chatTag = 0;
+    std::uint32_t achievementId = 0;
+    std::string notice, noticeArg;
+    bool errorInChat = true; ///< ChatError: a SYSTEM line (the error table's kind 0), else UI_ERROR_MESSAGE
+    std::optional<ChatChannelView> channel; ///< ChannelNotice: our slot as the notice found it
 };
 
 class GameWorld {
@@ -180,6 +212,25 @@ public:
     [[nodiscard]] virtual std::optional<UnitCastView> cast(std::uint64_t /*caster*/) const { return std::nullopt; }
     /// The cast events since the last frame (Session::spellEvents), for UNIT_SPELLCAST_*.
     [[nodiscard]] virtual std::span<const CastEvent> castEvents() const { return {}; }
+
+    // --- chat (T-0329; docs/re/chat-frame.md) ------------------------------------------------------------------
+    /// The chat lines since the last call (Session::takeChatLines): a call takes them.
+    [[nodiscard]] virtual std::vector<ChatLineView> takeChatLines() { return {}; }
+    /// The channel table, by slot.
+    [[nodiscard]] virtual std::vector<ChatChannelView> chatChannels() const { return {}; }
+    /// A player's name from the name cache (asking the server the first time); empty until known.
+    [[nodiscard]] virtual std::string_view playerName(std::uint64_t /*guid*/) const { return {}; }
+    /// Languages.dbc's name for `id` ("Common"); empty for none (Universal, 0, has no row).
+    [[nodiscard]] virtual std::string languageName(std::uint32_t /*id*/) const { return {}; }
+    /// The player's own language (ChrRaces.dbc's BaseLanguage; orig 0x006D5E70) and the ones it speaks.
+    [[nodiscard]] virtual std::uint32_t defaultLanguage() const { return 0; }
+    [[nodiscard]] virtual std::vector<std::uint32_t> languages() const { return {}; }
+    /// CMSG_MESSAGECHAT: `target` is the whisper's name or the channel's name.
+    virtual void sendChat(std::uint8_t /*type*/, std::uint32_t /*language*/, std::string_view /*target*/,
+                          std::string_view /*text*/) {}
+    /// CMSG_JOIN_CHANNEL (with a slot in the channel table) / CMSG_LEAVE_CHANNEL; false when nothing was sent.
+    virtual bool joinChannel(std::string_view /*name*/, std::string_view /*password*/) { return false; }
+    virtual void leaveChannel(std::string_view /*name*/) {}
 };
 
 /// What a unit token resolves to (orig: 0x0060ABF0). `valid` is false for text that is no token (nor a

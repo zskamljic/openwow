@@ -35,6 +35,7 @@ int usage() {
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
         "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT] [--click-after S X Y]\n"
+        "               [--press-key-after S KEY] [--type-after S TEXT]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
@@ -213,6 +214,9 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     } else if (a == "--press-key-after") { // a key pressed and released once (unattended; through the bindings)
         const float at = args.asFloat();
         o.keyPresses.push_back(Timed<std::string>{.after = at, .what = args.text()});
+    } else if (a == "--type-after") { // text typed once into the edit box with the focus (unattended chat, T-0329)
+        const float at = args.asFloat();
+        o.typed.push_back(Timed<std::string>{.after = at, .what = args.text()});
     } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
         const float at = args.asFloat();
         o.petAction = Timed<int>{.after = at, .what = std::clamp(args.asInt32(), 1, 10)};

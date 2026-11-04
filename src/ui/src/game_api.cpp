@@ -605,50 +605,6 @@ int getLFGQueuedList(lua_State* L) {
 }
 // BNGetNumFriends() (orig: 0x00534590): 0, 0 without Battle.net.
 // GetNumFriends() (orig: 0x006B4060): 0, 0 before the friend list arrives.
-// GetChatTypeIndex(type) (orig: 0x004FEEE0): the type's index in the chat type table, 0 for an unknown one.
-// The table (0x00B746E8) is filled at run time and not read yet.
-int getChatTypeIndex(lua_State* L) {
-    checkString(L, 1, "Usage: GetChatTypeIndex(type)");
-    return returnZero(L);
-}
-// The ten chat windows (orig: the table at 0x00BCF0B0, 0x100 bytes each), filled from chat-cache.txt.
-// GetChatWindowInfo(index) (orig: 0x004FBD90): name, font size, r, g, b, alpha, shown, locked, docked,
-// uninteractable. Nothing has been loaded, so the window is as the client's zeroed table has it.
-int getChatWindowInfo(lua_State* L) {
-    const int index = checkInt(L, 1, "Usage: GetChatWindowInfo(index)");
-    if (index < 1 || index > 10) {
-        return 0;
-    }
-    const auto& window = owner(L).environment.chatWindows[static_cast<std::size_t>(index - 1)];
-    lua_pushstring(L, window.name.c_str());
-    pushZeros(L, 5);
-    pushNils(L, 4);
-    return 10;
-}
-// SetChatWindowName(index, "name") (orig: 0x004FC330).
-int setChatWindowName(lua_State* L) {
-    const int index = checkInt(L, 1, R"(Usage: SetChatWindowName(index, "name"))");
-    if (index < 1 || index > 10) {
-        return 0;
-    }
-    const char* name = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
-    owner(L).environment.chatWindows[static_cast<std::size_t>(index - 1)].name = std::string(name).substr(0, 127);
-    return 0;
-}
-// GetChatWindowSavedDimensions(index) (orig: 0x004FC020): 0, 0 until saved.
-int getChatWindowSavedDimensions(lua_State* L) {
-    const int index = checkInt(L, 1, "Usage: GetChatWindowSavedDimensions(index)");
-    if (index < 1 || index > 10) {
-        return 0;
-    }
-    pushZeros(L, 2);
-    return 2;
-}
-// GetChatWindowSavedPosition(index) (orig: 0x004FBF60): nothing until saved.
-int getChatWindowSavedPosition(lua_State* L) {
-    checkInt(L, 1, "Usage: GetChatWindowSavedPosition(index)");
-    return 0;
-}
 // GetModifiedClick("action") (orig: 0x0055FC20): the modifier bound to the action (Bindings.xml's
 // <ModifiedClick>); none are loaded yet: nil.
 int getModifiedClick(lua_State* L) {
@@ -723,11 +679,6 @@ int unitStat(lua_State* L) {
 // GetChannelDisplayInfo(index) (orig: 0x004FF580): nothing past the channel list, which is empty.
 int getChannelDisplayInfo(lua_State* L) {
     checkInt(L, 1, "Usage: GetChannelDisplayInfo(index)");
-    return 0;
-}
-// GetLanguageByIndex(index) (orig: 0x00500810): nothing without the player.
-int getLanguageByIndex(lua_State* L) {
-    checkInt(L, 1, "Usage: GetLanguageByIndex(index)");
     return 0;
 }
 // GetMasterLootCandidate(index) (orig: 0x00588920): nil without a loot master.
@@ -1164,8 +1115,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "DropCursorMoney", .func = accept},    // orig: 0x00522950, no coins on the cursor
     {.name = "GetXPExhaustion", .func = returnNil}, // orig: 0x0051B960
     {.name = "GetRestState", .func = nils3},
-    {.name = "GetDefaultLanguage", .func = accept},  // orig: 0x00500910, nothing without the player
-    {.name = "GetNumLanguages", .func = returnZero}, // orig: 0x00500760
     {.name = "IsInGuild", .func = returnNil},        // orig: 0x0060DB20
     {.name = "OffhandHasWeapon", .func = returnNil}, // orig: 0x005EAC10
     // action bars, pets, totems
@@ -1245,17 +1194,12 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "BNGetMaxPlayersInConversation", .func = accept},      // orig: 0x00537A00, nothing offline
     {.name = "SetWhoToUI", .func = accept},                         // orig: 0x006B3430
     {.name = "GetGuildRosterShowOffline", .func = returnNil},       // orig: 0x005CA1E0, its CVar starts 0
-    {.name = "GetChatTypeIndex", .func = getChatTypeIndex},
-    {.name = "GetChatWindowInfo", .func = getChatWindowInfo},
-    {.name = "SetChatWindowName", .func = setChatWindowName},
-    {.name = "GetChatWindowSavedDimensions", .func = getChatWindowSavedDimensions},
-    {.name = "GetChatWindowSavedPosition", .func = getChatWindowSavedPosition},
-    {.name = "GetSelectedDisplayChannel", .func = returnNil},  // orig: 0x004FFA10
-    {.name = "GetNumDisplayChannels", .func = returnZero},     // orig: 0x00504E10
-    {.name = "GetActiveVoiceChannel", .func = returnNil},      // orig: 0x004FBD40
-    {.name = "GetNumVoiceSessions", .func = returnZero},       // orig: 0x007DB030
-    {.name = "IsVoiceChatEnabled", .func = returnNil},         // orig: 0x004FCBF0, voice is off
-    {.name = "IsVoiceChatAllowedByServer", .func = returnNil}, // orig: 0x004FCCB0
+    {.name = "GetSelectedDisplayChannel", .func = returnNil},       // orig: 0x004FFA10
+    {.name = "GetNumDisplayChannels", .func = returnZero},          // orig: 0x00504E10
+    {.name = "GetActiveVoiceChannel", .func = returnNil},           // orig: 0x004FBD40
+    {.name = "GetNumVoiceSessions", .func = returnZero},            // orig: 0x007DB030
+    {.name = "IsVoiceChatEnabled", .func = returnNil},              // orig: 0x004FCBF0, voice is off
+    {.name = "IsVoiceChatAllowedByServer", .func = returnNil},      // orig: 0x004FCCB0
     // the second round
     {.name = "CalendarGetDate", .func = calendarGetDate},
     {.name = "CanPartyLFGBackfill", .func = returnFalse}, // orig: 0x00553170, not in an LFG party
@@ -1265,7 +1209,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "CreateWorldMapArrowFrame", .func = createWorldMapArrowFrame},
     {.name = "GetChannelDisplayInfo", .func = getChannelDisplayInfo},
     {.name = "GetGMTicket", .func = accept}, // orig: 0x005AD070, asks the server; the answer is an event
-    {.name = "GetLanguageByIndex", .func = getLanguageByIndex},
     {.name = "GetMasterLootCandidate", .func = getMasterLootCandidate},
     {.name = "GetNumArenaOpponents", .func = returnZero}, // orig: 0x0054A2C0
     {.name = "GetPlayerTradeMoney", .func = returnZero},  // orig: 0x00586780, no trade open
@@ -1468,6 +1411,7 @@ void FrameScript::registerGameApi() {
     registerLootApi();
     registerInventoryApi();
     registerActionApi();
+    registerChatApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 

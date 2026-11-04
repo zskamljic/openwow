@@ -398,8 +398,21 @@ TEST_CASE("net: CMSG_JOIN_CHANNEL and CMSG_LEAVE_CHANNEL, as the client writes t
     CHECK(l.get<std::uint32_t>() == 2);
     CHECK(l.cstring() == "Trade");
     CHECK(l.remaining() == 0);
-    CHECK_FALSE(buildJoinChannel("Nonsense").has_value());
-    CHECK_FALSE(buildLeaveChannel("Nonsense").has_value());
+    // A custom channel goes out with id 0 (0x00507A80 starts the id at 0 and fills it only from a matching
+    // ChatChannels row; 0x005093F0 sends the slot's id, 0 for such a channel). T-0329 found the refusal wrong.
+    const auto custom = buildJoinChannel("OwChatTest", "pw");
+    REQUIRE(custom);
+    ow::core::ByteReader c(*custom);
+    CHECK(c.get<std::uint32_t>() == 0);
+    CHECK(c.get<std::uint8_t>() == 0);
+    CHECK(c.get<std::uint8_t>() == 0);
+    CHECK(c.cstring() == "OwChatTest");
+    CHECK(c.cstring() == "pw");
+    const auto customLeave = buildLeaveChannel("OwChatTest");
+    REQUIRE(customLeave);
+    ow::core::ByteReader cl(*customLeave);
+    CHECK(cl.get<std::uint32_t>() == 0);
+    CHECK(cl.cstring() == "OwChatTest");
 }
 
 TEST_CASE("net: CMSG_CHANNEL_LIST asks about one channel, and the answer says who is on it") {

@@ -1,5 +1,6 @@
 address	name	status	signature	reimpl	notes
 0x00401200	PatchTable_CompareDesc	understood	int __cdecl(const char* a, const char* b)		qsort comparator for the patch table: returns -FUN_0076E780(a,b,0x7fffffff), i.e. NEGATIVE of a case-insensitive string compare, so FUN_00405AB0's table ends up in REVERSE string order. '.',0x2E < '-',0x2D so patch.MPQ sorts above patch-N.MPQ. docs/re/vfs.md
+0x00401280	NetClient_HandleNotification	understood	int __cdecl()	ow::client::Session::onNotification	SMSG_NOTIFICATION 0x1CB: inline cstring (0x1000), a "DEBUGACTION: " prefix skipped; unless it starts with "~" it goes to 0x00513290(text, 1) = UI_ERROR_MESSAGE and the console. Not chat (T-0329, docs/re/chat-frame.md)
 0x00401390	Time_HandlePlayedTime	reimpl		ow::net::parsePlayedTime / ow::client::Session::onPlayedTime	SMSG_PLAYED_TIME (0x1CD): total seconds, level seconds and the show-in-chat byte. docs/protocol/world-state.md
 0x00403B70	World_LoadPending	guess	void __cdecl(int, int)		called only by the LOGIN_VERIFY_WORLD handler after it set the pending world (0x00B2F048 map, 0x00B2FA1C/20/24 position); starts loading it. Not decompiled in depth
 0x00403D10	NetClient_HandleNewWorld	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onNewWorld	SMSG_NEW_WORLD (0x03E) handler (opcode table); writes the pending-world globals like 0x00403DE0
@@ -582,13 +583,14 @@ address	name	status	signature	reimpl	notes
 0x004F7290	Player_DrunkFraction	guess	float __fastcall(void* playerFields)		max(PLAYER_BYTES_3 byte 1, client +0x2B8), at most 100, times 0x009F1968; Camera_Update and 0x006023D0 skip the cameraDive rule when non-zero (docs/re/camera.md, T-0237)
 0x004F8770	CGWorldFrame_UpdateGlow	named	void __cdecl(void)		per frame: SetParams(3,{mode, floor(DayNight+0x12C*255), drunk blur}) on the world EffectGlow *0x00B74364 (docs/re/glow.md, T-0104)
 0x004FABD0	CGWorldFrame_Constructor	named	CGWorldFrame* __thiscall(CGWorldFrame* this, CSimpleFrame* parent)		vtable 0x009F99D8; g_worldFrame 0x00B7436C; strata WORLD (0); EnableEvent(1|2|3, -1): keys, mouse, wheel - the world gets what no frame above takes. docs/re/ui.md "The world's input"
+0x004FBB20	Chat_TypeFromName	understood	int(const char* name, int* type)	ow::ui::sendableChatType	SendChatMessage's type names: SAY 1 PARTY 2 RAID 3 GUILD 4 OFFICER 5 YELL 6 WHISPER 7 EMOTE 0xA CHANNEL 0x11 AFK 0x17 DND 0x18 RAID_WARNING 0x28 BATTLEGROUND 0x2C BN 0x2F BN_WHISPER 0x35 BN_WHISPER_INFORM 0x36 BN_CONVERSATION 0x37, case-insensitive (T-0329)
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
 0x004FBD20	Script_LoggingCombat	named	void __cdecl(void* L)		Lua registration entry "LoggingCombat"; table 0x00ac7a58
 0x004FBD40	Script_GetActiveVoiceChannel	named	void __cdecl(void* L)		Lua registration entry "GetActiveVoiceChannel"; table 0x00ac7a58
-0x004FBD90	Script_GetChatWindowInfo	named	void __cdecl(void* L)		Lua registration entry "GetChatWindowInfo"; table 0x00ac7a58
-0x004FBF60	Script_GetChatWindowSavedPosition	named	void __cdecl(void* L)		Lua registration entry "GetChatWindowSavedPosition"; table 0x00ac7a58
-0x004FC020	Script_GetChatWindowSavedDimensions	named	void __cdecl(void* L)		Lua registration entry "GetChatWindowSavedDimensions"; table 0x00ac7a58
-0x004FC0C0	Script_GetChatWindowMessages	named	void __cdecl(void* L)		Lua registration entry "GetChatWindowMessages"; table 0x00ac7a58
+0x004FBD90	Script_GetChatWindowInfo	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChatWindowInfo"; table 0x00ac7a58 window+0xD0 font size, +0xD4..D7 b g r a (bytes /255), +0xE0 shown, +0xD8 locked, +0xDC docked (nil for 0), +0xE4 uninteractable; measured in the original (T-0329)
+0x004FBF60	Script_GetChatWindowSavedPosition	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChatWindowSavedPosition"; table 0x00ac7a58 point (+0xE8 through 0x00814F20), x +0xEC, y +0xF0 once +0xF4 is set; nothing before (T-0329)
+0x004FC020	Script_GetChatWindowSavedDimensions	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChatWindowSavedDimensions"; table 0x00ac7a58 +0xF8/+0xFC, 430 x 120 from 0x009FC414/0x009FC410 (T-0329)
+0x004FC0C0	Script_GetChatWindowMessages	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChatWindowMessages"; table 0x00ac7a58 the names of 0x009FB7C0 whose byte at window+0x80 is set (T-0329)
 0x004FC170	Script_AddChatWindowMessages	named	void __cdecl(void* L)		Lua registration entry "AddChatWindowMessages"; table 0x00ac7a58
 0x004FC250	Script_RemoveChatWindowMessages	named	void __cdecl(void* L)		Lua registration entry "RemoveChatWindowMessages"; table 0x00ac7a58
 0x004FC330	Script_SetChatWindowName	named	void __cdecl(void* L)		Lua registration entry "SetChatWindowName"; table 0x00ac7a58
@@ -607,12 +609,14 @@ address	name	status	signature	reimpl	notes
 0x004FCCB0	Script_IsVoiceChatAllowedByServer	named	void __cdecl(void* L)		Lua registration entry "IsVoiceChatAllowedByServer"; table 0x00ac7a58
 0x004FCCF0	Script_UnitIsSilenced	named	void __cdecl(void* L)		Lua registration entry "UnitIsSilenced"; table 0x00ac7a58
 0x004FCDF0	Script_GetMuteStatus	named	void __cdecl(void* L)		Lua registration entry "GetMuteStatus"; table 0x00ac7a58
+0x004FDBC0	Chat_SignalMessageEvent	understood	void(channel*, text, type, sender, channelString, target, flags, lineId, guid64, bnet*)	ow::ui::ChatState::lineEvents	fires the event 0x009FBE80[type] (type < 0x3E) "%s%s%s%s%s%s%d%d%s%d%d%s%u": text, sender, language name (0x00AD3FF4 by id, EAX), channel string, target, flags, zone channel id (+0x94), number (+0), name (+4), +0x98, line id, guid "0x%016X" (0x0074D0D0, player guids), bnet id (T-0329, docs/re/chat-frame.md)
+0x004FDFC0	ChannelTable_FindByName	understood	void* __cdecl(const char* name)	ow::client::Session::channelSlot	the slot of 0x00BCF094 (0xA8 each, count 0x00BCF090) whose name (+4) matches, case-insensitive; 0x004FE020 finds by the ChatChannels id at +0x94 (T-0329)
 0x004FE630	Script_ListChannelByName	named	void __cdecl(void* L)		Lua registration entry "ListChannelByName"; table 0x00ac7a58
-0x004FE650	Script_GetChannelList	named	void __cdecl(void* L)		Lua registration entry "GetChannelList"; table 0x00ac7a58
+0x004FE650	Script_GetChannelList	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChannelList"; table 0x00ac7a58 number, name per slot with a number and +0x9C 0; a zone channel by its ChatChannels name (T-0329)
 0x004FE720	Script_SetChannelPassword	named	void __cdecl(void* L)		Lua registration entry "SetChannelPassword"; table 0x00ac7a58
 0x004FE810	Script_SetChannelOwner	named	void __cdecl(void* L)		Lua registration entry "SetChannelOwner"; table 0x00ac7a58
 0x004FE830	Script_DisplayChannelOwner	named	void __cdecl(void* L)		Lua registration entry "DisplayChannelOwner"; table 0x00ac7a58
-0x004FE850	Script_GetChannelName	named	void __cdecl(void* L)		Lua registration entry "GetChannelName"; table 0x00ac7a58
+0x004FE850	Script_GetChannelName	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChannelName"; table 0x00ac7a58 by number (active slots) or name: number, name, +0x98; 0, nil, 0 for none (T-0329)
 0x004FE950	Script_ChannelModerator	named	void __cdecl(void* L)		Lua registration entry "ChannelModerator"; table 0x00ac7a58
 0x004FE970	Script_ChannelUnmoderator	named	void __cdecl(void* L)		Lua registration entry "ChannelUnmoderator"; table 0x00ac7a58
 0x004FE990	Script_ChannelMute	named	void __cdecl(void* L)		Lua registration entry "ChannelMute"; table 0x00ac7a58
@@ -629,8 +633,8 @@ address	name	status	signature	reimpl	notes
 0x004FEAF0	Script_ChangeChatColor	named	void __cdecl(void* L)		Lua registration entry "ChangeChatColor"; table 0x00ac7a58
 0x004FED10	Script_ResetChatColors	named	void __cdecl(void* L)		Lua registration entry "ResetChatColors"; table 0x00ac7a58
 0x004FEDC0	Script_SetChatColorNameByClass	named	void __cdecl(void* L)		Lua registration entry "SetChatColorNameByClass"; table 0x00ac7a58
-0x004FEEE0	Script_GetChatTypeIndex	named	void __cdecl(void* L)		Lua registration entry "GetChatTypeIndex"; table 0x00ac7a58
-0x004FEFF0	Script_GetChatWindowChannels	named	void __cdecl(void* L)		Lua registration entry "GetChatWindowChannels"; table 0x00ac7a58
+0x004FEEE0	Script_GetChatTypeIndex	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChatTypeIndex"; table 0x00ac7a58 position+1 in 0x00B746E8 (SAY 2, CHANNEL1 63), 0 for none; measured (T-0329)
+0x004FEFF0	Script_GetChatWindowChannels	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChatWindowChannels"; table 0x00ac7a58 name, id pairs from window+0xB4/+0xB8/+0xC8 (T-0329)
 0x004FF0D0	Script_RemoveChatWindowChannel	named	void __cdecl(void* L)		Lua registration entry "RemoveChatWindowChannel"; table 0x00ac7a58
 0x004FF200	Script_EnumerateServerChannels	named	void __cdecl(void* L)		Lua registration entry "EnumerateServerChannels"; table 0x00ac7a58
 0x004FF2C0	Script_GetSavedInstanceInfo	named	void __cdecl(void* L)		Lua registration entry "GetSavedInstanceInfo"; table 0x00ac7a58
@@ -643,9 +647,9 @@ address	name	status	signature	reimpl	notes
 0x004FFC50	Script_ClearChannelWatch	named	void __cdecl(void* L)		Lua registration entry "ClearChannelWatch"; table 0x00ac7a58
 0x004FFCC0	Script_DeclineInvite	named	void __cdecl(void* L)		Lua registration entry "DeclineInvite"; table 0x00ac7a58
 0x00500560	Script_SendAddonMessage	named	void __cdecl(void* L)		Lua registration entry "SendAddonMessage"; table 0x00ac7a58
-0x00500760	Script_GetNumLanguages	named	void __cdecl(void* L)		Lua registration entry "GetNumLanguages"; table 0x00ac7a58
-0x00500810	Script_GetLanguageByIndex	named	void __cdecl(void* L)		Lua registration entry "GetLanguageByIndex"; table 0x00ac7a58
-0x00500910	Script_GetDefaultLanguage	named	void __cdecl(void* L)		Lua registration entry "GetDefaultLanguage"; table 0x00ac7a58
+0x00500760	Script_GetNumLanguages	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetNumLanguages"; table 0x00ac7a58 Languages rows the player knows (0x006E0640); ours answers the race language only (T-0329)
+0x00500810	Script_GetLanguageByIndex	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetLanguageByIndex"; table 0x00ac7a58
+0x00500910	Script_GetDefaultLanguage	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetDefaultLanguage"; table 0x00ac7a58 Languages name of 0x006D5E70 (T-0329)
 0x00500980	Script_DoEmote	named	void __cdecl(void* L)		Lua registration entry "DoEmote"; table 0x00ac7a58
 0x00500AE0	Script_SetActiveVoiceChannel	named	void __cdecl(void* L)		Lua registration entry "SetActiveVoiceChannel"; table 0x00ac7a58
 0x00500BE0	Script_RequestRaidInfo	named	void __cdecl(void* L)		Lua registration entry "RequestRaidInfo"; table 0x00ac7a58
@@ -654,8 +658,9 @@ address	name	status	signature	reimpl	notes
 0x00501250	Script_ChannelSilenceAll	named	void __cdecl(void* L)		Lua registration entry "ChannelSilenceAll"; table 0x00ac7a58
 0x005012F0	Script_ChannelUnSilenceVoice	named	void __cdecl(void* L)		Lua registration entry "ChannelUnSilenceVoice"; table 0x00ac7a58
 0x00501400	Script_ChannelUnSilenceAll	named	void __cdecl(void* L)		Lua registration entry "ChannelUnSilenceAll"; table 0x00ac7a58
+0x00501800	ChatWindow_Clear	understood	void __fastcall(ChatWindow*)	ow::ui::ChatWindowSettings	one window's defaults: name "", font 0, colour 0x28000000, locked 1, docked/shown 0, +0xE8 6, saved size 0x009FC414/0x009FC410 (T-0329)
 0x00501DB0	Script_AddChatWindowChannel	named	void __cdecl(void* L)		Lua registration entry "AddChatWindowChannel"; table 0x00ac7a58
-0x00501F00	Script_ResetChatWindows	named	void __cdecl(void* L)		Lua registration entry "ResetChatWindows"; table 0x00ac7a58
+0x00501F00	Script_ResetChatWindows	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "ResetChatWindows"; table 0x00ac7a58 window 1 messages from the table byte (TARGETICONS off), window 2 groups 40..45, colours reset; UPDATE_CHAT_WINDOWS and every colour (T-0329)
 0x00504E10	Script_GetNumDisplayChannels	named	void __cdecl(void* L)		Lua registration entry "GetNumDisplayChannels"; table 0x00ac7a58
 0x00504E50	Script_SetSelectedDisplayChannel	named	void __cdecl(void* L)		Lua registration entry "SetSelectedDisplayChannel"; table 0x00ac7a58
 0x00504F30	Script_GetChannelRosterInfo	named	void __cdecl(void* L)		Lua registration entry "GetChannelRosterInfo"; table 0x00ac7a58
@@ -663,22 +668,30 @@ address	name	status	signature	reimpl	notes
 0x005052E0	Script_CollapseChannelHeader	named	void __cdecl(void* L)		Lua registration entry "CollapseChannelHeader"; table 0x00ac7a58
 0x00505360	Script_ExpandChannelHeader	named	void __cdecl(void* L)		Lua registration entry "ExpandChannelHeader"; table 0x00ac7a58
 0x00505DC0	ClientServices_HandleChannelList	reimpl	int __cdecl(void*)	ow::net::parseChannelList	SMSG_CHANNEL_LIST 0x09B reader: u8 type (nonzero goes elsewhere), inline cstring channel name (0x80), looks the channel up in the client's table, then u8 flags, u32 count and count * (u64 guid + u8 flags). Same as AzerothCore's Channel::List writer.
+0x005076B0	ChannelTable_Add	understood	int(const char* name, int id, char quiet, byte, byte permanent, uint slot)	ow::client::Session::joinChannel	none when the name or id has a slot; else the first slot with number 0 (number = slot+1), growing to 10 (error 0x1BA when full); +0x9C 1 (pending) until YOU_JOINED (T-0329)
+0x00507880	ChannelTable_Joined	understood	void(int id, const char* name, int instance, byte flags)	ow::client::Session::onChannelNotify	YOU_JOINED: +0x9C 0, the zone channel takes the server's name, +0x98 instance, +0x90 flags (T-0329)
+0x00507900	ChannelTable_Left	understood	void(int id, const char* name)	ow::client::Session::onChannelNotify	YOU_LEFT: +0x9C 1 (T-0329)
+0x00507A30	ChannelTable_Free	understood	void(int id, const char* name)	ow::client::Session::onChannelNotify	number 0, name "", +0x94 0: after YOU_LEFT, WRONG_PASSWORD, BANNED, NOT_IN_AREA, ... (T-0329)
 0x00507A80	ClientServices_SendJoinChannel	reimpl	void __cdecl(char* name, char* password, uint32 channelId, ...)	ow::net::buildJoinChannel	CMSG_JOIN_CHANNEL 0x097: PutUInt32(0x97), PutUInt32(channelId), two PutUInt8 zeros, PutCString(channelName), PutCString(password). The name comes from the client's own channel table (ChatChannels.dbc) and the id from the same row. AzerothCore's HandleJoinChannel reads exactly this. docs/protocol/chat.md
+0x00508320	Chat_LoadCache	understood	void(void*, int file)	ow::ui::Interface::enterWorld	chat-cache.txt reader; without one: the auto-join channels (ChatChannels flags & 1) into window 1 (0x00501A70), then UPDATE_CHAT_WINDOWS 0x182, UPDATE_CHAT_COLOR 0xBD and UPDATE_CHAT_COLOR_NAME_BY_CLASS 0x28E per type and CHANNEL1..10. Measured right after VARIABLES_LOADED (T-0329)
 0x005093F0	ClientServices_SendLeaveChannel	reimpl	void __cdecl(void)	ow::net::buildLeaveChannel	CMSG_LEAVE_CHANNEL 0x098: PutUInt32(0x98), PutUInt32(channelId at entry+0x94), PutCString(name at entry+4). AzerothCore's HandleLeaveChannel reads the id and the name.
-0x005096D0	Script_LeaveChannelByName	named	void __cdecl(void* L)		Lua registration entry "LeaveChannelByName"; table 0x00ac7a58
+0x005096D0	Script_LeaveChannelByName	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "LeaveChannelByName"; table 0x00ac7a58
 0x005098B0	ClientServices_SendAddonChatMessage	understood	void __cdecl(void)		LANG_ADDON path: PutUInt32(0x95), type, language, then two cstrings (prefix and payload) for the guild/whisper addon messages. We do not send these yet.
+0x00509DD0	Chat_AddLine	understood	void(text, type, sender, language, channel, target, flags, guid64, ..., receiver64, achievement, gm, bnet)	ow::ui::ChatState::lineEvents	every chat line: names from the caches, language -1 = CHAT_MSG_ADDON 0xBE, empty say/yell -> CHAT_SAY_UNKNOWN/CHAT_YELL_UNKNOWN emote, language 0 for 0xA/0x10/0/0x29, channel string "%d. %s", line id ++0x00BCF000, then 0x004FDBC0 (T-0329, docs/re/chat-frame.md)
 0x0050BE70	ClientServices_HandleChatMessage	reimpl	int __cdecl(void* packet, int gmMessage)	ow::net::parseChatMessage	SMSG_MESSAGECHAT (0x096, gmMessage 0) and SMSG_GM_MESSAGECHAT (0x3B3, gmMessage 1) reader. u8 type, u32 language, u64 sender, u32 flags, then per type: monster/battlenet types a sized sender name + u64 receiver (+ a receiver name unless the receiver is a player or a pet), whisper-foreign a sized sender name + u64, battleground types u64 (+ receiver name), achievements u64, everything else [sized sender name if gmMessage] [inline channel name if CHANNEL] u64 receiver. Then a sized text, u8 chatTag, and a u32 achievement id for the achievement types. Sized strings are u32 (length including the terminator) + the bytes with the terminator. docs/protocol/chat.md
 0x0050C720	NetClient_HandleLogXpGain	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onLogXpGain	'.\\ChatFrame.cpp': SMSG_LOG_XPGAIN (0x1D0): guid64 victim, u32 total, u8 type; only type 0 reads u32 base and f32 group rate (locals start 0 and 1.0f); then u8 RaF. Victim != active player -> 0x0050B300 (chat line), else 0x0050B660. docs/protocol/logs.md
-0x0050D170	Script_SendChatMessage	named	void __cdecl(void* L)		Lua registration entry "SendChatMessage"; table 0x00ac7a58
+0x0050D170	Script_SendChatMessage	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "SendChatMessage"; table 0x00ac7a58 SAY/YELL/EMOTE/WHISPER/CHANNEL (number -> slot name) sent; escapes || and |c..|r only (T-0329)
 0x0050D8A0	Script_SendSystemMessage	named	void __cdecl(void* L)		Lua registration entry "SendSystemMessage"; table 0x00ac7a58
-0x0050DAA0	Script_JoinChannelByName	named	void __cdecl(void* L)		Lua registration entry "JoinChannelByName"; also registered as "JoinTemporaryChannel"; table 0x00ac7a58
-0x0050DAC0	Script_JoinPermanentChannel	named	void __cdecl(void* L)		Lua registration entry "JoinPermanentChannel"; table 0x00ac7a58
+0x0050D900	Script_JoinChannel	understood	int(int permanent)	ow::ui chat_api.cpp	JoinChannelByName/JoinTemporaryChannel (0) and JoinPermanentChannel (1): no space, < 0x80 bytes; frame id-1 to 0x00507A80; answers the ChatChannels id and zone name (T-0329)
+0x0050DAA0	Script_JoinChannelByName	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "JoinChannelByName"; also registered as "JoinTemporaryChannel"; table 0x00ac7a58
+0x0050DAC0	Script_JoinPermanentChannel	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "JoinPermanentChannel"; table 0x00ac7a58
 0x0050DAE0	Script_ListChannels	named	void __cdecl(void* L)		Lua registration entry "ListChannels"; table 0x00ac7a58
 0x0050DC10	Script_SetSavedInstanceExtend	named	void __cdecl(void* L)		Lua registration entry "SetSavedInstanceExtend"; table 0x00ac7a58
 0x0050E120	ClientServices_HandleChannelNotify	reimpl	int __cdecl(void*)	ow::net::parseChannelNotice	SMSG_CHANNEL_NOTIFY 0x099 reader: u8 notice, inline cstring channel name (0x80), then per notice: 0x00/0x01 a guid (messages 0x12/0x13), 0x02 u8 flags + u32 channelId + u32, 0x03 u32 channelId + u8, 0x04 message 0x227 with the name, 0x05 NOT_MEMBER, 0x06 NOT_MODERATOR. Message ids YOU_JOINED/YOU_CHANGED/YOU_LEFT/SUSPENDED. docs/protocol/chat.md
 0x0050EBA0	ClientServices_HandleChatMessageOpcode	reimpl	void __cdecl(void* packet)	ow::client::Session::onChatMessage	the 0x096 handler: calls FUN_0050BE70(packet, 0).
 0x0050EBC0	ClientServices_HandleGmChatMessage	reimpl	void __cdecl(void* packet)	ow::client::Session::onGmChatMessage	the 0x3B3 handler: calls FUN_0050BE70(packet, 1) - the only difference from 0x096.
 0x0050ED00	Script_ComplainChat	named	void __cdecl(void* L)		Lua registration entry "ComplainChat"; table 0x00ac7a58
+0x0050EDD0	Chat_Initialize	understood	void __cdecl()	ow::ui::ChatState::ChatState	the type table from 0x009FA558, CHANNEL1..10, windows 0x00501800 (1: shown, docked 1, groups 0..39; 2: docked 2, shown, groups 40..45), the chat packet handlers (T-0329)
 0x0050F3F0	CGWorldFrame_Create	named	CSimpleFrame* __cdecl(CSimpleFrame* parent)		the WorldFrame frame type's factory (FrameXML_RegisterGameFrameTypes): allocates, then 0x004FABD0
 0x0050F420	WorldState_ReadUiTimerTime	reimpl		ow::net::parseWorldStateUiTimerUpdate / ow::client::Session::onWorldStateUiTimerUpdate	Called by the 0x00526530 SMSG_WORLD_STATE_UI_TIMER_UPDATE case; reads a u32 Unix timestamp. docs/protocol/world-state.md
 0x0050F7C0	CGGameUI_GetAspect	understood	float __cdecl(void)	ow::ui::Interface::enterWorld	widescreen CVar on: gxResolution's width / height (sscanf "%d%c%d"), else 4/3
@@ -765,6 +778,7 @@ address	name	status	signature	reimpl	notes
 0x00512B00	GameUI_OnUnitNameKnown	reimpl	void __cdecl(uint64_t* guid)	ow::ui::UnitEventWatch::poll	name query answered (0x00608370): fires UNIT_NAME_UPDATE (0x90) for the guid's tokens (T-0327)
 0x005131D0	GameUI_TabCandidateCompare	reimpl	int __cdecl(const TabCandidate* a, const TabCandidate* b)	ow::app::sortTabCandidates	qsort comparator of the Tab list (16-byte entries: guid, distSq, inFront): inFront first, then distSq ascending. docs/re/targeting.md
 0x00513240	CGGameUI_SetUiParentScale	understood	void __cdecl(float scale)	ow::ui::Interface::enterWorld	at least 0.64 (0x009FF0AC); UIParent (0x00BD0778) SetScale, then event 0x211 UPDATE_FLOATING_CHAT_WINDOWS
+0x00513290	UI_ShowMessage	understood	void(const char* text, int error)	ow::ui::ChatState::lineEvents	UI_INFO_MESSAGE 0xBC, or UI_ERROR_MESSAGE 0xBB with error (T-0329)
 0x00513700	GameUI_AutoLootThisClick	understood	bool __cdecl(void)	ow::app::Hud::rightClickLoot	autoLootDefault (0x00BD0914+0x30) flipped while IsModifiedClick("AUTOLOOTTOGGLE"); read by CGUnit_C_OnRightClick and the corpse/GO right-clicks (T-0331)
 0x00513EA0	MirrorTimer_StopAll	understood	void __cdecl(void)	ow::client::Session::onNewWorld	Fires MIRROR_TIMER_STOP (0x162) for types 0..2 and clears the slots at 0x00BD0B80 (type := 3). Called from 0x006E6020 when the object is the active player (docs/protocol/mirror-timer.md)
 0x00514050	CGUnit_C::IsFriendlyTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) >= 4, or flag 0x4000000 of this+0x964 +0xC. Used by CanAttack 0x00729740
@@ -1488,6 +1502,8 @@ address	name	status	signature	reimpl	notes
 0x00574180	Script_GetReadyCheckStatus	named	void __cdecl(void* L)		Lua registration entry "GetReadyCheckStatus"; table 0x00ace790
 0x00574A00	Script_ConvertToRaid	named	void __cdecl(void* L)		Lua registration entry "ConvertToRaid"; table 0x00ace790
 0x00574AB0	Script_SetRaidTarget	named	void __cdecl(void* L)		Lua registration entry "SetRaidTarget"; table 0x00ace790
+0x0057B3A0	Script_GetAutoCompleteResults	reimpl	int __cdecl(lua_State*)	ow::ui chat_api.cpp	usage check, then 0x0057B250 over the friends, guild, group and recent whisperers (0x0057B7C0); we keep none: no results (T-0329)
+0x0057B500	Script_GetAutoCompletePresenceID	reimpl	int __cdecl(lua_State*)	ow::ui chat_api.cpp	a Battle.net friend's presence id (0x0057B2C0); none (T-0329)
 0x0057B940	Script_BankButtonIDToInvSlotID	named	void __cdecl(void* L)		Lua registration entry "BankButtonIDToInvSlotID"; table 0x00aceb7c
 0x0057B9C0	Script_CloseBankFrame	named	void __cdecl(void* L)		Lua registration entry "CloseBankFrame"; table 0x00aceb7c
 0x0057BAB0	Script_GetNumBankSlots	named	void __cdecl(void* L)		Lua registration entry "GetNumBankSlots"; table 0x00aceb7c
@@ -3378,6 +3394,10 @@ address	name	status	signature	reimpl	notes
 0x00961720	CSimpleStatusBar_SetBarTexture	reimpl	void __thiscall(CSimpleStatusBar* this, CSimpleTexture* tex, int layer)	ow::ui setStatusBarTexture	pins the texture's four corners to the bar, marks it dirty (+0x29C |= 1), keeps it at +0x2AC (T-0327)
 0x00961E30	CSimpleStatusBar_LoadXML	reimpl	void __thiscall(CSimpleStatusBar* this, XMLNode* node, void* status)	ow::ui::FrameXmlLoader::loadBarTexture/loadStatusBarValues	drawLayer (ARTWORK), BarTexture, BarColor (vfunc +0xE8), minValue/maxValue within +-1e12 and < 1e12 apart, defaultValue (vfunc +0xE4), orientation (T-0327)
 0x00967290	CSimpleEditBox_LoadXML	understood	void __thiscall(CSimpleEditBox* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadInput	After CSimpleFrame_LoadXML: font=, letters, countInvisibleLetters, blinkSpeed, autoFocus, multiLine, numeric, password, ignoreArrows, historyLines (flags at +0x280: 1 autoFocus, 4 numeric, 8 password, 0x10 ignoreArrows, 0x20 countInvisibleLetters; letters +0x2a8); children FontString (bytes=), HighlightColor, TextInsets
+0x00968DA0	CSimpleMessageFrame_LoadXML	understood	void __thiscall(XmlNode*, Status*)		MessageFrame's XML: font, fade, displayDuration, fadeDuration, insertMode BOTTOM, <FontString>, <TextInsets> (T-0329)
+0x00969FA0	CSimpleMessageScrollFrame_Layout	understood	void __thiscall(int bottomSlot)	ow::ui::FrameScript::layoutMessageLog	a FontString per message from the bottom one up while it fits (the first always), anchored on the frame then on each other a PixelSpacing apart; +0x2CC lines shown, +0x2D0 all fit (AtTop), +0x2D4 at the bottom (T-0329)
+0x0096A9F0	CSimpleMessageScrollFrame_AddMessage	understood	void __thiscall(text, color*, typeId, backFill, accessId, extra)	ow::ui::FrameScript::addMessage	ring of +0x2C0 slots (0x20 each: text, colour, shown, times, ids), newest +0x2C4; at the bottom the view follows, else stays (T-0329)
+0x0096AC50	CSimpleMessageScrollFrame_LoadXML	reimpl	void __thiscall(XmlNode*, Status*)	ow::ui::FrameXmlLoader::loadMessageLog	font, fade, displayDuration, fadeDuration, maxLines, insertMode (TOP -> +0x324 0), <FontString> (the lines' font), <TextInsets> (T-0329)
 0x0096B920	CSimpleScrollFrame_LoadXML	reimpl	void __thiscall(CSimpleScrollFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	CSimpleFrame_LoadXML, then creates the first child of <ScrollChild> (before any <Frames> child) or warns "Frame %s: Scroll frame created without scroll child". docs/re/ui.md
 0x0096C820	CSimpleHTML_ctor	understood	CSimpleHTML* __thiscall(CSimpleHTML* this, CSimpleFrame* parent)	ow::ui::Frame::Html	four style fonts at +0x2D0 (P, H1, H2, H3), hyperlinkFormat +0x2E0 = "|H%s|h%s|h" (T-0244)
 0x0096C9E0	CSimpleHTML_AddImage	understood	void __fastcall(CSimpleHTML* this, XMLNode* img)	ow::ui (SimpleHTML Builder::image)	<IMG align= width= height= src=>: a texture anchored TOPLEFT/TOP/TOPRIGHT to the last text block's bottom (or the frame's top); align left/right floats (the flow does not move), else the next block goes below it (T-0244)
@@ -3455,7 +3475,7 @@ address	name	status	signature	reimpl	notes
 0x00972E00	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2cee0
 0x00972E60	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2cee0
 0x00972EC0	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2cee0
-0x00972F20	Script_AddMessage	named	void __cdecl(void* L)		Lua registration entry "AddMessage"; table 0x00b2cee0
+0x00972F20	Script_AddMessage	reimpl	void __cdecl(void* L)	ow::ui message_frame.cpp	Lua registration entry "AddMessage"; table 0x00b2cee0 ScrollingMessageFrame: (text, [r, g, b,] typeID, backFill, accessID, extraData); without r g b the font colour (T-0329)
 0x00973150	Script_GetMessageInfo	named	void __cdecl(void* L)		Lua registration entry "GetMessageInfo"; table 0x00b2cee0
 0x00973270	Script_RemoveMessagesByAccessID	named	void __cdecl(void* L)		Lua registration entry "RemoveMessagesByAccessID"; table 0x00b2cee0
 0x009732F0	Script_ScrollUp	named	void __cdecl(void* L)		Lua registration entry "ScrollUp"; table 0x00b2cee0
@@ -3593,7 +3613,7 @@ address	name	status	signature	reimpl	notes
 0x00976940	Script_IsInIMECompositionMode	named	void __cdecl(void* L)		Lua registration entry "IsInIMECompositionMode"; table 0x00b2d210
 0x009769A0	Script_SetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "SetCursorPosition"; table 0x00b2d210
 0x00976A20	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00b2d210
-0x00976A70	Script_GetUTF8CursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetUTF8CursorPosition"; table 0x00b2d210
+0x00976A70	Script_GetUTF8CursorPosition	reimpl	void __cdecl(void* L)	ow::ui frame_methods.cpp	Lua registration entry "GetUTF8CursorPosition"; table 0x00b2d210 UTF-8 characters before the cursor (0x0076EEE0) (T-0329)
 0x00976B40	Script_SetChecked	named	void __cdecl(void* L)		Lua registration entry "SetChecked"; table 0x00b2d3e4
 0x00976B90	Script_GetChecked	named	void __cdecl(void* L)		Lua registration entry "GetChecked"; table 0x00b2d3e4
 0x00976BF0	Script_GetCheckedTexture	named	void __cdecl(void* L)		Lua registration entry "GetCheckedTexture"; table 0x00b2d3e4
