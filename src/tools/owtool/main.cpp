@@ -285,7 +285,7 @@ int runPkt(const std::vector<std::string>& args) {
     for (const auto& p : capture->packets) {
         std::string name = "?";
         if (names) {
-            if (auto it = names->find(p.opcode); it != names->end()) name = it->second;
+            if (auto const it = names->find(p.opcode); it != names->end()) name = it->second;
         }
         std::println("{:>9.3f}s {} 0x{:03X} {:<40} {:>6} bytes", p.timeMs / 1000.0,
                      p.direction == ow::net::Direction::ClientToServer ? "C>S" : "S>C", p.opcode, name,
@@ -518,7 +518,7 @@ int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) { // NOLINT(misc-const-correctness) the standard fixes main's signature
     const char* clientEnv = std::getenv("OPENWOW_CLIENT_DIR"); // NOLINT(concurrency-mt-unsafe) before any thread
     std::string clientDir = clientEnv != nullptr ? clientEnv : "";
     std::vector<std::string> args;
