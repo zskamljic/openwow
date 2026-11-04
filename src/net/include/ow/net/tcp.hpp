@@ -25,17 +25,17 @@ public:
     TcpStream& operator=(const TcpStream&) = delete;
     ~TcpStream();
 
-    std::expected<void, std::string> sendAll(std::span<const std::uint8_t> data);
+    std::expected<void, std::string> sendAll(std::span<const std::uint8_t> data) const;
     // Reads exactly `n` bytes, or fails on timeout/disconnect.
-    std::expected<std::vector<std::uint8_t>, std::string> recvExact(std::size_t n);
+    std::expected<std::vector<std::uint8_t>, std::string> recvExact(std::size_t n) const;
     // Reads at least one byte (up to `max`), or fails on timeout/disconnect.
-    std::expected<std::vector<std::uint8_t>, std::string> recvSome(std::size_t max);
+    std::expected<std::vector<std::uint8_t>, std::string> recvSome(std::size_t max) const;
 
     bool isOpen() const { return m_fd >= 0; }
     void close();
     // Shuts both directions down without closing the descriptor, which wakes a thread blocked
     // in recv on this stream (it then fails with "connection closed by peer").
-    void shutdown();
+    void shutdown() const;
 
 private:
     explicit TcpStream(int fd) : m_fd(fd) {}

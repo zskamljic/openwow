@@ -117,13 +117,13 @@ WorldSession::~WorldSession() = default;
 std::expected<void, std::string> WorldSession::startCapture(const std::filesystem::path& path) {
     auto writer = CaptureFileWriter::create(path);
     if (!writer) return std::unexpected(writer.error());
-    std::scoped_lock lock(m_captureMutex);
+    std::scoped_lock const lock(m_captureMutex);
     m_capture.emplace(std::move(*writer));
     return {};
 }
 
 void WorldSession::record(Direction dir, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
-    std::scoped_lock lock(m_captureMutex);
+    std::scoped_lock const lock(m_captureMutex);
     if (m_capture) m_capture->append(dir, opcode, payload);
 }
 
@@ -237,7 +237,7 @@ std::expected<WorldPacket, std::string> WorldSession::receive() {
         return std::unexpected(first.error());
     }
     // From here on a failure leaves the cipher mid-header: the session cannot recover.
-    auto fail = [this](const std::string& what) {
+    auto const fail = [this](const std::string& what) {
         m_broken = true;
         return std::unexpected(what);
     };

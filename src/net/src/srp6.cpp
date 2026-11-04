@@ -82,22 +82,22 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
 std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, std::string_view password,
                                                      const SrpChallenge& challenge,
                                                      std::span<const std::uint8_t> privateA) {
-    BnCtx ctx(BN_CTX_new());
-    auto N = fromLe(challenge.N);
-    auto B = fromLe(challenge.B);
-    auto g = bnNew();
-    auto k = bnNew();
+    BnCtx const ctx(BN_CTX_new());
+    auto const N = fromLe(challenge.N);
+    auto const B = fromLe(challenge.B);
+    auto const g = bnNew();
+    auto const k = bnNew();
     BN_set_word(g.get(), challenge.g);
     BN_set_word(k.get(), 3);
 
-    auto bModN = bnNew();
+    auto const bModN = bnNew();
     BN_nnmod(bModN.get(), B.get(), N.get(), ctx.get());
     if (BN_is_zero(bModN.get()) != 0) {
         return std::unexpected("invalid server public key (B mod N == 0)");
     }
 
-    auto a = fromLe(privateA);
-    auto A = bnNew();
+    auto const a = fromLe(privateA);
+    auto const A = bnNew();
     BN_mod_exp(A.get(), g.get(), a.get(), N.get(), ctx.get());
 
     SrpProof proof;
@@ -106,12 +106,12 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
     // u = H(A | B)
     auto hAB = sha1({proof.A, challenge.B});
     if (!hAB) return std::unexpected(hAB.error());
-    auto u = fromLe(*hAB);
+    auto const u = fromLe(*hAB);
     auto x = computeX(username, password, challenge.salt);
     if (!x) return std::unexpected(x.error());
 
     // S = (B - k * g^x) ^ (a + u * x) mod N
-    auto gx = bnNew(), kgx = bnNew(), base = bnNew(), ux = bnNew(), exponent = bnNew(), S = bnNew();
+    auto const gx = bnNew(), kgx = bnNew(), base = bnNew(), ux = bnNew(), exponent = bnNew(), S = bnNew();
     BN_mod_exp(gx.get(), g.get(), x->get(), N.get(), ctx.get());
     BN_mod_mul(kgx.get(), k.get(), gx.get(), N.get(), ctx.get());
     BN_mod_sub(base.get(), B.get(), kgx.get(), N.get(), ctx.get());
@@ -146,12 +146,12 @@ std::expected<SrpProof, std::string> srp6ClientProof(std::string_view username, 
 
 std::expected<SrpKey, std::string> srp6Verifier(std::string_view username, std::string_view password,
                                                 const SrpKey& salt, std::uint8_t g, const SrpKey& N) {
-    BnCtx ctx(BN_CTX_new());
+    BnCtx const ctx(BN_CTX_new());
     auto x = computeX(username, password, salt);
     if (!x) return std::unexpected(x.error());
-    auto gBn = bnNew(), v = bnNew();
+    auto const gBn = bnNew(), v = bnNew();
     BN_set_word(gBn.get(), g);
-    auto n = fromLe(N);
+    auto const n = fromLe(N);
     BN_mod_exp(v.get(), gBn.get(), x->get(), n.get(), ctx.get());
     return toLe32(v.get());
 }

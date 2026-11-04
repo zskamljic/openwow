@@ -31,9 +31,9 @@ std::expected<TcpStream, std::string> TcpStream::connect(const std::string& host
     hints.ai_socktype = SOCK_STREAM;
     addrinfo* raw = nullptr;
     const auto portText = std::to_string(port);
-    if (int rc = getaddrinfo(host.c_str(), portText.c_str(), &hints, &raw); rc != 0)
+    if (int const rc = getaddrinfo(host.c_str(), portText.c_str(), &hints, &raw); rc != 0)
         return std::unexpected(std::format("resolve {}: {}", host, gai_strerror(rc)));
-    std::unique_ptr<addrinfo, AddrInfoFree> list(raw);
+    std::unique_ptr<addrinfo, AddrInfoFree> const list(raw);
 
     std::string lastError = "no addresses";
     for (const auto* ai = list.get(); ai != nullptr; ai = ai->ai_next) {
@@ -76,11 +76,11 @@ void TcpStream::close() {
     if (m_fd >= 0) ::close(std::exchange(m_fd, -1));
 }
 
-void TcpStream::shutdown() {
+void TcpStream::shutdown() const {
     if (m_fd >= 0) ::shutdown(m_fd, SHUT_RDWR);
 }
 
-std::expected<void, std::string> TcpStream::sendAll(std::span<const std::uint8_t> data) {
+std::expected<void, std::string> TcpStream::sendAll(std::span<const std::uint8_t> data) const {
     while (!data.empty()) {
         const auto n = ::send(m_fd, data.data(), data.size(), MSG_NOSIGNAL);
         if (n < 0) {
@@ -92,7 +92,7 @@ std::expected<void, std::string> TcpStream::sendAll(std::span<const std::uint8_t
     return {};
 }
 
-std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvExact(std::size_t n) {
+std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvExact(std::size_t n) const {
     std::vector<std::uint8_t> out(n);
     std::size_t got = 0;
     while (got < n) {
@@ -108,7 +108,7 @@ std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvExact(std::
     return out;
 }
 
-std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvSome(std::size_t max) {
+std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvSome(std::size_t max) const {
     std::vector<std::uint8_t> out(max);
     for (;;) {
         const auto r = ::recv(m_fd, out.data(), max, 0);

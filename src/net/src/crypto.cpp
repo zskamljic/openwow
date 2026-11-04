@@ -18,14 +18,14 @@ struct MdCtxFree {
 } // namespace
 
 std::expected<Sha1Digest, std::string> sha1(std::initializer_list<std::span<const std::uint8_t>> parts) {
-    std::unique_ptr<EVP_MD_CTX, MdCtxFree> ctx(EVP_MD_CTX_new());
+    std::unique_ptr<EVP_MD_CTX, MdCtxFree> const ctx(EVP_MD_CTX_new());
     Sha1Digest out{};
     unsigned int len = 0;
     if (!ctx) return std::unexpected("SHA1: EVP_MD_CTX_new failed");
     if (EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr) == 0) {
         return std::unexpected("SHA1: init failed");
     }
-    for (auto part : parts) EVP_DigestUpdate(ctx.get(), part.data(), part.size());
+    for (auto const part : parts) EVP_DigestUpdate(ctx.get(), part.data(), part.size());
     EVP_DigestFinal_ex(ctx.get(), out.data(), &len);
     return out;
 }
