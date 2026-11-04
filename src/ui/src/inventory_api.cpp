@@ -10,6 +10,7 @@
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -349,12 +350,35 @@ int getMoney(lua_State* L) {
 
 // --- the cursor ------------------------------------------------------------------------------------------
 
+/// GetCursorInfo for an action (orig: 0x00515200, cases 3 and 8): "spell", book index + 1, "spell"; "macro" and the
+/// macro's id (the client: its index + 1, 0x00564AB0; the UI has no macro list yet).
+int pushCursorAction(lua_State* L, std::uint32_t action) {
+    if ((action & 0xF0000000) == 0x40000000) {
+        lua_pushstring(L, "macro");
+        lua_pushnumber(L, action & 0x0FFFFFFF);
+        return 2;
+    }
+    std::size_t index = 0;
+    if (const GameWorld* world = worldOf(L); world != nullptr && world->spellBook() != nullptr) {
+        const auto& spells = world->spellBook()->spells;
+        const auto it = std::ranges::find(spells, action);
+        index = it == spells.end() ? 0 : static_cast<std::size_t>(it - spells.begin()) + 1;
+    }
+    lua_pushstring(L, "spell");
+    lua_pushnumber(L, static_cast<double>(index));
+    lua_pushstring(L, "spell");
+    return 3;
+}
+
 // CursorHasItem() (orig: 0x00515100) and GetCursorInfo() (orig: 0x00515200: "item", id, link).
 int cursorHasItem(lua_State* L) {
     lua::pushFlag(L, owner(L).environment.cursor.item.has_value());
     return 1;
 }
 int getCursorInfo(lua_State* L) {
+    if (const std::uint32_t action = owner(L).environment.cursor.action; action != 0) {
+        return pushCursorAction(L, action);
+    }
     const auto& cursor = owner(L).environment.cursor.item;
     const Held h = held(L, cursor);
     if (h.item == nullptr) {
@@ -365,10 +389,12 @@ int getCursorInfo(lua_State* L) {
     pushLink(L, h);
     return 3;
 }
-// ClearCursor() (orig: 0x0051A3B0): the item goes back where it was.
+// ClearCursor() (orig: 0x0051A3B0): the item goes back where it was; an action picked up is dropped.
 int clearCursor(lua_State* L) {
-    if (owner(L).environment.cursor.item.has_value()) {
-        owner(L).environment.cursor.item.reset();
+    auto& cursor = owner(L).environment.cursor;
+    if (cursor.item.has_value() || cursor.action != 0) {
+        cursor.item.reset();
+        cursor.action = 0;
         fire(L, "CURSOR_UPDATE");
     }
     return 0;

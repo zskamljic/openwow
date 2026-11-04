@@ -111,7 +111,11 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
             .w = (item.rect.right - item.rect.left) * pixelsPerUnit,
             .h = (item.rect.top - item.rect.bottom) * pixelsPerUnit,
         };
-        if (item.region->type() == "FontString") {
+        if (item.region == nullptr) {
+            std::array<glm::vec2, 7> fan{};
+            const std::size_t n = sweepFan(r.x, r.y, r.w, r.h, item.sweepFrom, item.sweepTo, fan);
+            m_draw->fan(std::span(fan.data(), n), {0.0f, 0.0f, 0.0f, item.alpha});
+        } else if (item.region->type() == "FontString") {
             drawText(item, r, pixelsPerUnit);
         } else {
             drawTexture(item, r);

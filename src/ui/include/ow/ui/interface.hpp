@@ -11,6 +11,7 @@
 //   const DrawList& list = (*ui)->layout();     // what to draw this frame
 
 #include "ow/core/cvar.hpp"
+#include "ow/ui/bindings.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"
 #include "ow/ui/frame_script.hpp"
@@ -83,6 +84,14 @@ public:
     std::string loadAddOn(std::string_view name);
     // What the add-ons loaded since the UI was (LoadAddOn) wrote to FrameXML.log, after the load's own block.
     [[nodiscard]] const LoadLog& addOnLog() const { return m_addOnLog; }
+    // The key bindings (bindings.hpp): Bindings.xml's commands and WTF\DefaultBindings.wtf's keys, as
+    // CGGameUI::Initialize loads them after FrameXML.toc. False when Bindings.xml is missing or no XML.
+    bool loadBindings();
+    // A key (named as bindings.hpp says) went down or up and no frame took it: runs the command it is bound to
+    // with `keystate` "down" or "up" (the up only for a runOnUp command), when `wanted` accepts the command's name.
+    // True when a command ran. orig: the WorldFrame's key handler -> the binding's script (RunBinding 0x0055FAD0).
+    bool runBinding(std::string_view key, bool down, bool (*wanted)(std::string_view command));
+    [[nodiscard]] const Bindings& bindings() const { return m_bindings; }
     // The game's CVars (InterfaceOptions::game): the client's, at their defaults.
     [[nodiscard]] core::CVarRegistry& cvars() { return m_cvars; }
 
@@ -108,6 +117,7 @@ private:
     std::unique_ptr<FrameScript> m_script;
     std::unique_ptr<FrameXmlLoader> m_loader;
     DrawList m_drawList;
+    Bindings m_bindings;
     LoadLog m_addOnLog;
     std::vector<std::string> m_loadedAddOns;
     int m_debugLevel = 0;

@@ -201,6 +201,11 @@ openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north
 `openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
 road, left of centre: crop and enlarge it. The window is clamped to the screen size.
 
+**Action keys through FrameXML (T-0328)**: `--press-key-after S KEY` presses and releases a key the way SDL
+delivers it (the frames, then Bindings.xml), e.g. `openwow -v --login owtest:owtest --char Owcastbar --tab-after 6
+--press-key-after 10 2 --frames 300 --shot-every 5 --screenshot out.ppm`. Owcastbar is a level-1 human mage made for
+this, with Fireball on `2` and Frost Armor on `3` (self-cast, so it shows the global-cooldown sweep without a target).
+
 **Macros (T-0195)**: Owbot (account openwow) has a character macro "OwTest" on slot 12 (`=`): `/say macro works`,
 `/cast Sinister Strike`. `openwow --login openwow:openwow --char Owbot --cast-every 6 --cast-slot 12 -v` logs
 `session: 1 character macro(s)`, `hud: running macro 16777217 "OwTest"` and the say. A new macro has to come from the

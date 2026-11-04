@@ -79,3 +79,79 @@ started it. `--set-action 11 128 6948` put the Hearthstone on button 12 (the nex
 it); pressing it sent spell 8690 from backpack slot 25, SPELL_START 10 s, SPELL_GO and the teleport home. Not ours
 yet: the hearthstone's cooldown - our client let a second press through and the server refused it (the client
 starts its own cooldowns on SPELL_GO, T-0265).
+
+## The Lua API (T-0328)
+
+FrameXML's action bars, spellbook and casting bar run on the client's own functions, which we answer through
+`ui::GameWorld`'s "spells and action bars" section (`src/ui/src/action_api.cpp`; the app's `HudWorld` answers from the
+HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0**, spells at **0x00ACCCE0**.
+
+- Action slots live at 0x00C1E358[slot] (144). The type is in the top nibble (0x005A8160): 0 spell, 4 macro, and an
+  item comes through 0x005A7890. `GetActionInfo` (0x005A8F10) returns "spell", the book index + 1, "spell" and the
+  id; "item" and the id; or "macro" and the macro's index + 1. We return the macro's id because the UI has no macro
+  list yet.
+- `IsUsableAction` (0x005A7E60) reads two per-slot caches, usable 0x00C1DED8 and no-mana 0x00C1DC98, and answers
+  `1, nil`, `nil, 1` (only the power is short) or `nil, nil`. `GetActionCount` reads 0x00C1E118 and gives 0 outside
+  0..143. `GetActionCooldown` (0x005A91C0) and `GetSpellCooldown` (0x00540E80) return start / 1000,
+  duration / 1000 and enable.
+- `IsCurrentAction` (0x005AA240): the spell being cast, or the attack spell while the swing is on (player +0xA20).
+  `IsAttackAction` (0x005A96D0): Effect[0] is ATTACK (78).
+- `PlaceAction` (0x005AB120) swaps the cursor's action with the slot's and leaves slots 120..131 alone. A passive
+  spell is refused with GameError 0xAC, which we don't show yet. `PickupAction` (0x005ABE70) takes the slot onto an
+  empty cursor.
+- `GetCursorInfo` (0x00515200): case 3 is "spell", book index + 1, "spell"; case 8 is "macro", index + 1.
+- The spellbook functions take `(index, "bookType")` (0x00540670): the index is 1-based (an FSUB of 1.0), at most
+  0x400, and "pet" selects the pet's book. A name such as "Fireball(Rank 2)" is looked up instead.
+  `GetSpellInfo` / `GetSpellCooldown` with one numeric argument take a spell id.
+- `UnitCastingInfo` (0x00611DF0) gives the start and end in ms and the castID (the cast-count byte, CGUnit_C+0xA5C).
+- `GetAttribute(prefix, name, suffix)` (0x0049F2D0) is the secure buttons' modifier lookup. It tries, in order,
+  prefix..name..suffix, `*`..name..suffix, prefix..name..`*`, `*`..name..`*` and then name.
+  `SecureActionButton_OnClick` reaches `UseAction` only through it.
+
+## The spellbook
+
+`SpellBook_AddSpell` (0x00542030) leaves a spell out of the book in these cases:
+- Attributes 0x80 (hidden) or 0x20 (trade skill);
+- AttributesEx4 0x8000;
+- companions and mounts (0x008009B0: Effect[0] SUMMON into SummonProperties slot 5, or aura MOUNTED).
+
+Its tab is the SkillLineAbility skill when SkillRaceClassInfo (0x00810ED0: race and class masks, 0 matches all) has
+a row without flag 0x80. Otherwise it goes to tab 0, General (GENERAL_SPELLS, `Interface\Icons\Ability_Kick`).
+
+The sort (0x0053CA70) puts General first, then the skill lines by name. Spells are ordered by tab, then name, then
+the number in the rank text, then the rank text. A second list holds only each name's highest rank (0x00BE5D88,
+count 0x00BE8D9C) and serves the book when ShowAllSpellRanks is off. `GetKnownSlotFromHighestRankSlot` (0x0053B650)
+maps between the two lists. `GetSpellTabInfo` (0x0053BE70) sums the earlier tabs' counts to get both offsets.
+`app::Spellbook::book` builds both lists. The data test pins a level-1 human mage's book.
+
+## Events
+
+`ui::ActionWatch` (action_watch.cpp) fires these once a frame from what the world answers:
+- ACTIONBAR_SLOT_CHANGED (slot + 1, or 0 when several slots changed), ACTIONBAR_PAGE_CHANGED (0xAF) and
+  UPDATE_BONUS_ACTIONBAR;
+- ACTIONBAR_UPDATE_COOLDOWN / SPELL_UPDATE_COOLDOWN, _USABLE and _STATE;
+- SPELLS_CHANGED (0xF2) and LEARNED_SPELL_IN_TAB (0x1C0, tab + 1, for spells new to an existing book).
+
+The UNIT_SPELLCAST_* events follow **0x007FECC0**, the cast-end function behind the GO, failure and cancel handlers:
+- START (0x144) is fired only for a cast that has a cast time.
+- At the end it fires SUCCEEDED (0x14A) for result 0xBB, FAILED_QUIET (0x147) for 0x18, 0x1B and 0x69,
+  INTERRUPTED (0x148) for 0x28 and 0x29, and FAILED (0x146) for any other result.
+- Then it fires STOP (0x145), but only if this was the unit's cast in progress.
+- The arguments are unit, name, rank and castID. The event ids come from FrameScript_InitGameEventNames 0x00608880
+  (table 0x00C24EB0).
+
+We don't track channels yet (MSG_CHANNEL_START/UPDATE), so UnitChannelInfo answers nothing.
+
+## Keys
+
+The action keys go the client's way. A key no frame took runs its Bindings.xml command with the global `keystate`
+("down", and "up" for runOnUp commands), for the keys WTF\DefaultBindings.wtf binds (`ui::Bindings`,
+`Interface::runBinding`). For now only the action commands do (ACTIONBUTTON*, MULTIACTIONBAR*, BONUSACTIONBUTTON*,
+SHAPESHIFTBUTTON*, ACTIONPAGE*, NEXT/PREVIOUSACTIONPAGE). T-0341 routes the rest.
+
+## Cooldown frames
+
+CGCooldown's methods (table 0x00AD13A4): SetCooldown (0x005ECE80 stores whole ms), SetReverse/GetReverse and
+SetDrawEdge/GetDrawEdge. The shading is black at alpha 0xA0 × the frame's alpha (0x005EC790). We draw it as a fan
+that clears clockwise from 12 o'clock (`ui::sweepFan`). The edge (`interface\cooldown\edge.blp`) and the finishing
+star (`star4.blp`) aren't drawn yet.

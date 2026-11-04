@@ -18,6 +18,7 @@ public:
         bool tab = false, attackNearest = false, castSlot = false, releaseSpirit = false, sitStand = false,
              speak = false, castSpell = false, petAction = false, loot = false, command = false;
         std::vector<glm::vec2> clicks; // --click-after: the ones due now, in the order given
+        std::vector<std::string> keys; // --press-key-after: likewise
     };
     // What is due `t` seconds after the HUD came up. Each one fires once, except --cast-every, which
     // fires every S seconds; --release-after counts from the same start as --attack-after; --sit-after
@@ -32,6 +33,7 @@ private:
     bool m_castSpell = false, m_petAction = false, m_looted = false, m_commanded = false;
     float m_nextCast = 0.0f;
     std::vector<bool> m_clicked; // per --click-after
+    std::vector<bool> m_keyed;   // per --press-key-after
 };
 
 } // namespace ow::app

@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -17,6 +18,10 @@ namespace ow::test {
 // Loaded with the glue frame types at debug level 1 unless told otherwise. The loader of the last
 // load() stays, as in a running UI, so CreateFrame works after it.
 struct UiFixture {
+    UiFixture() = default;
+    /// With other frame types than the glue screens' (ui::kGameFrameTypes: Cooldown, GameTooltip, ...).
+    explicit UiFixture(std::span<const std::string_view> types) : registry(types) {}
+
     std::map<std::string, std::string> files;
     ui::FrameRegistry registry{ui::kGlueFrameTypes};
     ui::ScriptVm vm = *ui::ScriptVm::create();

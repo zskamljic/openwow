@@ -139,6 +139,8 @@ public:
     void rect(Rect r, glm::vec4 color);
     // An outline of `thickness` pixels just inside `r`.
     void border(Rect r, float thickness, glm::vec4 color);
+    // A solid fan: `points[0]` joined to each neighbouring pair after it (a polygon seen whole from its first point).
+    void fan(std::span<const glm::vec2> points, glm::vec4 color);
     // A straight segment `thickness` pixels wide, centred on a..b.
     void line(glm::vec2 a, glm::vec2 b, float thickness, glm::vec4 color);
     // `x` is the left edge and `y` the top of the line.

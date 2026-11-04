@@ -99,6 +99,9 @@ struct Options {
     // middle, on the ground ahead): the targeting cursor without a mouse (T-0201). Given again, more clicks, each
     // once at its time (T-0332: open a bag, pick an item up, put it down).
     std::vector<Timed<glm::vec2>> clicks;
+    // --press-key-after S KEY: a key pressed and released once, as the keyboard would deliver it (the frames, then
+    // the bindings: "1", "SHIFT-2", "CTRL-F1"; T-0328). Given again, more presses.
+    std::vector<Timed<std::string>> keyPresses;
     std::optional<float> cameraPitch;    // --camera-pitch DEG: the player camera's pitch (negative looks down)
     std::optional<float> cameraDistance; // --camera-distance N: how far behind the head it wants to be
     std::optional<float> eyeHeight;      // --eye-height N: the camera's pivot above the feet (for comparisons)

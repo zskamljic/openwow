@@ -152,7 +152,7 @@ bool SpellBar::key(std::uint32_t keycode, bool shift, bool ctrl) {
     }
     const auto slot = slotOfKey(keycode);
     if (!slot) return false;
-    m_pressed = slot;
+    m_pressed = slotOf(*slot);
     m_faceTarget = false;
     return true;
 }
@@ -208,6 +208,29 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
             consider(it->second.start, it->second.duration);
     }
     return {left, whole};
+}
+
+std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldownWindow(const client::Session& session,
+                                                                 std::uint32_t spellId) const {
+    const std::uint32_t now = session.now();
+    const auto [left, whole] = cooldown(session, spellId, now);
+    if (left == 0) {
+        return {0, 0};
+    }
+    return {now - (whole - left), whole};
+}
+
+const ui::SpellBook& SpellBar::spellBook(const client::Session& session) const {
+    const auto& known = session.spells().known();
+    if (!m_spellBookBuilt || known != m_spellBookKnown) {
+        const auto* me = session.objects().find(session.playerGuid());
+        const auto race = me != nullptr ? me->byte(net::uf::UNIT_FIELD_BYTES_0, 0) : std::uint8_t{0};
+        const auto cls = me != nullptr ? me->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
+        m_spellBook = m_book.book(known, race, cls);
+        m_spellBookKnown = known;
+        m_spellBookBuilt = me != nullptr; // built again once the player's race and class are known
+    }
+    return m_spellBook;
 }
 
 // orig: 0x00808200's cases. 0x1D..0x1F name the item kind: ItemSubClassMask.dbc's row for exactly that class and
@@ -528,7 +551,7 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
             player->faceToward(static_cast<float>(std::atan2(at.y - me.y, at.x - me.x)));
         }
     } else if (m_pressed) {
-        const auto slot = session.spells().actionBar()[slotOf(*m_pressed)];
+        const auto slot = session.spells().actionBar()[*m_pressed];
         if (slot != 0 && net::actionType(slot) == net::action_type::Spell) {
             cast(session, player, net::actionId(slot), target);
         } else if (net::isMacroAction(slot)) {
@@ -574,10 +597,10 @@ void SpellBar::updateSlots(const client::Session& session, const world::PlayerCo
     const auto me = self(session, player);
     const auto other = castTarget(session, target);
     const auto& bar = session.spells().actionBar();
-    for (std::size_t i = 0; i < kSlots; ++i) {
+    for (std::size_t i = 0; i < bar.size(); ++i) {
         auto& state = m_slotState[i];
         state = {};
-        const auto slot = bar[slotOf(i)];
+        const auto slot = bar[i];
         const auto* info =
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         if (slot != 0 && net::actionType(slot) == net::action_type::Item) {
@@ -679,7 +702,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
             slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
         // A macro: its icon (an Interface\\Icons name) and its name under it, as ActionButton shows one.
         const client::Macro* macro = net::isMacroAction(slot) ? session.macro(net::macroId(slot)) : nullptr;
-        const auto& state = m_slotState[i];
+        const auto& state = m_slotState[slotOf(i)];
         const bool item = slot != 0 && net::actionType(slot) == net::action_type::Item;
         draw.rect(r, info != nullptr || macro != nullptr || item ? kSlot : kSlotEmpty);
         draw.border(r, 1.0f, kBorder);

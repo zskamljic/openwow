@@ -328,20 +328,11 @@ int unitZero(lua_State* L, const char* usage) {
 int unitXP(lua_State* L) { return unitZero(L, "Usage: UnitXP(\"unit\")"); }
 int unitXPMax(lua_State* L) { return unitZero(L, "Usage: UnitXPMax(\"unit\")"); }
 int unitPVPRank(lua_State* L) { return unitZero(L, "Usage: UnitPVPRank(\"unit\")"); }
-// UnitAura, UnitCastingInfo, UnitChannelInfo (orig: 0x00614D40, 0x00611DF0, 0x00612090): nothing without
-// the unit.
+// UnitAura (orig: 0x00614D40): nothing without the unit. UnitCastingInfo and UnitChannelInfo: action_api.cpp.
 int unitAura(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
         return lua::raise(L, R"(Usage: UnitAura("unit", [index] or ["name", "rank"][, "filter"]))");
     }
-    return 0;
-}
-int unitCastingInfo(lua_State* L) {
-    checkString(L, 1, "Usage: UnitCastingInfo(\"unit\")");
-    return 0;
-}
-int unitChannelInfo(lua_State* L) {
-    checkString(L, 1, "Usage: UnitChannelInfo(\"unit\")");
     return 0;
 }
 // SetPortraitTexture(texture, "unit") (orig: 0x006113E0): without the unit the texture is cleared and the
@@ -359,20 +350,13 @@ int setPortraitTexture(lua_State* L) {
 
 // --- action bars, pets, totems -------------------------------------------------------------------
 
-// GetActionBarPage() (orig: 0x005A7FD0): the page, 1-based; 1 while a bonus bar overrides it.
-int getActionBarPage(lua_State* L) {
-    lua_pushnumber(L, 1);
-    return 1;
-}
-// The action-slot queries (orig: HasAction 0x005A8220, GetActionTexture 0x005A9B30, GetActionText 0x005A7D90,
-// IsEquippedAction 0x005A8BC0, IsConsumableAction 0x005A9C80, IsStackableAction 0x005A8720): an empty slot
-// is nil. The action bar is not wired to the UI yet, so every slot is empty.
+// The item and macro action-slot queries (orig: GetActionText 0x005A7D90, IsEquippedAction 0x005A8BC0,
+// IsConsumableAction 0x005A9C80, IsStackableAction 0x005A8720): nil, as for an empty slot. They need the macros'
+// names and the items' flags, which the UI does not have yet; the rest of the action API is action_api.cpp.
 int emptyActionSlot(lua_State* L, const char* usage) {
     checkInt(L, 1, usage);
     return returnNil(L);
 }
-int hasAction(lua_State* L) { return emptyActionSlot(L, "Usage: HasAction(slot)"); }
-int getActionTexture(lua_State* L) { return emptyActionSlot(L, "Usage: GetActionTexture(slot)"); }
 int getActionText(lua_State* L) { return emptyActionSlot(L, "Usage: GetActionText(slot)"); }
 int isEquippedAction(lua_State* L) { return emptyActionSlot(L, "Usage: IsEquippedAction(slot)"); }
 int isConsumableAction(lua_State* L) { return emptyActionSlot(L, "Usage: IsConsumableAction(slot)"); }
@@ -425,13 +409,6 @@ int getRuneType(lua_State* L) {
 
 // --- spells, skills, inventory, quests -----------------------------------------------------------
 
-// GetSpellTabInfo(index) (orig: 0x0053BE70): a tab that does not exist is nil, nil, 0, 0, 0, 0.
-int getSpellTabInfo(lua_State* L) {
-    checkInt(L, 1, "Usage: GetSpellTabInfo(index)");
-    pushNils(L, 2);
-    pushZeros(L, 4);
-    return 6;
-}
 // HasPetSpells() (orig: 0x0053DD30): nil, nil without pet spells.
 int hasPetSpells(lua_State* L) {
     pushNils(L, 2);
@@ -1179,8 +1156,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitXPMax", .func = unitXPMax},
     {.name = "UnitPVPRank", .func = unitPVPRank},
     {.name = "UnitAura", .func = unitAura},
-    {.name = "UnitCastingInfo", .func = unitCastingInfo},
-    {.name = "UnitChannelInfo", .func = unitChannelInfo},
     {.name = "UnitIsPossessed", .func = returnNil},       // orig: 0x0060D860
     {.name = "UnitHasVehicleUI", .func = returnFalse},    // orig: 0x00613740
     {.name = "IsPossessBarVisible", .func = returnFalse}, // orig: 0x005A8820
@@ -1194,12 +1169,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsInGuild", .func = returnNil},        // orig: 0x0060DB20
     {.name = "OffhandHasWeapon", .func = returnNil}, // orig: 0x005EAC10
     // action bars, pets, totems
-    {.name = "GetActionBarPage", .func = getActionBarPage},
-    {.name = "GetBonusBarOffset", .func = returnZero}, // orig: 0x005A7F20
     {.name = "GetActionBarToggles", .func = getActionBarToggles},
     {.name = "SetActionBarToggles", .func = accept}, // orig: 0x005A8290, sent with the account data
-    {.name = "HasAction", .func = hasAction},
-    {.name = "GetActionTexture", .func = getActionTexture},
     {.name = "GetActionText", .func = getActionText},
     {.name = "IsEquippedAction", .func = isEquippedAction},
     {.name = "IsConsumableAction", .func = isConsumableAction},
@@ -1212,7 +1183,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetTotemInfo", .func = getTotemInfo},
     {.name = "GetRuneType", .func = getRuneType},
     // spells, skills, inventory, quests
-    {.name = "GetSpellTabInfo", .func = getSpellTabInfo},
     {.name = "HasPetSpells", .func = hasPetSpells},
     {.name = "GetCompanionInfo", .func = getCompanionInfo},
     {.name = "SetSelectedSkill", .func = setSelectedSkill},
@@ -1298,7 +1268,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetLanguageByIndex", .func = getLanguageByIndex},
     {.name = "GetMasterLootCandidate", .func = getMasterLootCandidate},
     {.name = "GetNumArenaOpponents", .func = returnZero}, // orig: 0x0054A2C0
-    {.name = "GetNumSpellTabs", .func = returnZero},      // orig: 0x0053B5C0
     {.name = "GetPlayerTradeMoney", .func = returnZero},  // orig: 0x00586780, no trade open
     {.name = "GetPossessInfo", .func = getPossessInfo},
     {.name = "GetPreviousArenaSeason", .func = returnZero},  // orig: 0x005A2A70, before the server says
@@ -1498,6 +1467,7 @@ void FrameScript::registerGameApi() {
     registerUnitApi();
     registerLootApi();
     registerInventoryApi();
+    registerActionApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 

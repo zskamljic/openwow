@@ -81,6 +81,7 @@ add_executable(ow_tests
     text_field_test.cpp
     utf8_test.cpp
     textures_test.cpp
+    ui_action_test.cpp
     ui_draw_test.cpp
     ui_font_test.cpp
     ui_game_api_test.cpp

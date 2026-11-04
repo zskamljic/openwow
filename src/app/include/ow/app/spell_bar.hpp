@@ -67,9 +67,18 @@ public:
     // frame later, after the turn's MSG_MOVE_SET_FACING (the server refuses a cast it sees us
     // facing away for).
     void pressSlot(std::size_t slot) {
-        m_pressed = slot;
+        m_pressed = slotOf(slot);
         m_faceTarget = true;
     }
+    // UseAction(slot) from FrameXML: action slot `slot` (0..143) is used at the next update(), as a key would.
+    void pressAction(std::size_t slot) {
+        m_pressed = slot;
+        m_faceTarget = false;
+    }
+    // The page (1..6; ChangeActionBarPage) and our form's bonus bar offset (GetBonusBarOffset), as of the last update.
+    [[nodiscard]] int page() const { return m_page; }
+    void setPage(int page) { m_page = page >= 1 && page <= kActionBarPages ? page : m_page; }
+    [[nodiscard]] int bonusOffset() const { return m_bonusOffset; }
     // A spell that is not on the bar, as a click on it in the spellbook casts it (--cast-spell-after).
     void pressSpell(std::uint32_t spellId) { m_pressedSpell = spellId; }
     // A pet bar slot (0..9) from the code (--pet-action-after); Ctrl+1..0 by hand.
@@ -118,6 +127,20 @@ public:
                     std::uint64_t target, float x, float y, float w) const;
 
     const Spellbook& book() const { return m_book; }
+    // The spellbook as FrameXML pages it (Spellbook::book), rebuilt when the known spells change.
+    const ui::SpellBook& spellBook(const client::Session& session) const;
+    // What the action functions read of a slot (0..143), as of the last update(): IsUsableAction's two answers
+    // (orig: the caches 0x00C1DED8 and 0x00C1DC98, refreshed by 0x005A9F50), IsActionInRange's, the item count.
+    struct SlotState {
+        std::optional<std::uint8_t> unusable;   // the refusal; NO_POWER: the blue "not enough mana"
+        std::optional<bool> inRange;            // nothing when the spell has no target to be in range of
+        std::optional<std::uint32_t> itemCount; // an item slot: how many are carried
+    };
+    [[nodiscard]] const SlotState& slotState(std::size_t slot) const { return m_slotState.at(slot); }
+    // A spell's cooldown as GetSpellCooldown answers it: when it started (the client clock) and how long it is, the
+    // longest of its own, its category's and the global one; {0, 0} for none.
+    [[nodiscard]] std::pair<std::uint32_t, std::uint32_t> cooldownWindow(const client::Session& session,
+                                                                         std::uint32_t spellId) const;
     // An attack spell's key was pressed since the last call: the HUD starts or stops the swing.
     bool takeAttackToggle() { return std::exchange(m_attackToggle, false); }
 
@@ -181,13 +204,12 @@ private:
     const std::string& itemIcon(std::uint32_t entry) const;
     mutable std::unordered_map<std::uint32_t, std::string> m_itemIcons;
     int m_page = 1, m_bonusOffset = 0;
-    // ActionButton_UpdateUsable and the range dot: per slot, from the last update().
-    struct SlotState {
-        std::optional<std::uint8_t> unusable;   // NO_POWER: the blue "not enough mana"
-        std::optional<bool> inRange;            // nothing when the spell has no target to be in range of
-        std::optional<std::uint32_t> itemCount; // an item slot: how many are carried
-    };
-    std::array<SlotState, kSlots> m_slotState{};
+    // ActionButton_UpdateUsable and the range dot: per action slot, from the last update().
+    std::array<SlotState, net::kActionButtons> m_slotState{};
+    // spellBook()'s cache and the known spells it was built from.
+    mutable ui::SpellBook m_spellBook;
+    mutable std::vector<std::uint32_t> m_spellBookKnown;
+    mutable bool m_spellBookBuilt = false;
     std::vector<std::uint32_t> m_selfAuras, m_targetAuras;
     bool m_faceTarget = false;
     bool m_attackToggle = false;

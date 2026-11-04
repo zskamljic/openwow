@@ -5,9 +5,12 @@
 // (Interface\FrameXML\GlobalStrings.lua). The session reports what the server said (ow/client/spells.hpp);
 // this turns ids into names, times and rules. Loaded on first use, one spell at a time.
 
+#include "ow/ui/game_world.hpp"
+
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -83,6 +86,9 @@ struct SpellInfo {
     // Auto Attack and its kind: the first effect is SPELL_EFFECT_ATTACK (78). The client does not cast
     // these, it starts or stops the melee swing (orig: Script_IsAttackSpell @ 0x00541420 tests Effect[0]).
     bool attack = false;
+    // A companion or a mount: the first effect summons into SummonProperties slot 5, or applies MOUNTED (78). The
+    // client keeps these in the companion lists, not the spellbook (orig: 0x008009B0).
+    bool companion = false;
 
     // What the client's own checks read (spell_rules.hpp, docs/re/spell-rules.md).
     std::array<std::uint32_t, 8> attributes{}; // Attributes, AttributesEx .. AttributesEx7
@@ -139,8 +145,17 @@ public:
     // TotemCategory.dbc's row `id` (type and mask), or nothing; and its name, as 0x82 TOTEM_CATEGORY says it.
     [[nodiscard]] std::optional<ToolCategory> toolCategory(std::uint32_t id) const;
     [[nodiscard]] std::string toolCategoryName(std::uint32_t id) const;
+    // The spellbook of a character of `race` and `cls` knowing `known`, as the client builds it (orig: 0x00542030
+    // per spell, sorted by 0x0053CA70; docs/re/action-bar.md "The spellbook").
+    [[nodiscard]] ui::SpellBook book(std::span<const std::uint32_t> known, std::uint8_t race, std::uint8_t cls) const;
 
 private:
+    // The spell's SkillLineAbility row indices (built on first use).
+    [[nodiscard]] std::vector<std::uint32_t> abilityRows(std::uint32_t spellId) const;
+    // The spellbook tab of `spellId`: its skill line when SkillRaceClassInfo has a row for (race, cls, skill) without
+    // flag 0x80, else 0, the General tab (orig: 0x00542030 with Unit_FindSkillLineAbility and 0x00810ED0).
+    [[nodiscard]] std::uint32_t tabSkill(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const;
+
     const db::Database& m_db;
     std::unordered_map<std::string, std::string> m_strings;
     mutable std::unordered_map<std::uint32_t, std::optional<SpellInfo>> m_spells;

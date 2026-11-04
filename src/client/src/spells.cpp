@@ -69,14 +69,19 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
         .result = 0,
         .ours = ours,
         .at = now,
+        .castCount = cast.castCount,
+        .endedCast = false,
     });
 }
 
 void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
     spendRunes(cast, now); // orig: 0x0080E1B0 -> 0x005EE240
     // Only the cast it ends: a unit may start another cast while its last one is still in flight.
-    if (const auto it = m_casts.find(cast.caster); it != m_casts.end() && it->second.spellId == cast.spellId)
+    bool ended = false;
+    if (const auto it = m_casts.find(cast.caster); it != m_casts.end() && it->second.spellId == cast.spellId) {
         m_casts.erase(it);
+        ended = true;
+    }
     m_events.push_back({
         .kind = SpellEvent::Kind::Go,
         .caster = cast.caster,
@@ -87,12 +92,17 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
         .result = 0,
         .ours = cast.caster == m_self,
         .at = now,
+        .castCount = cast.castCount,
+        .endedCast = ended,
     });
 }
 
 void SpellState::castFailed(const net::CastFailed& failed, std::uint32_t now) {
-    if (const auto it = m_casts.find(m_self); it != m_casts.end() && it->second.spellId == failed.spellId)
+    bool ended = false;
+    if (const auto it = m_casts.find(m_self); it != m_casts.end() && it->second.spellId == failed.spellId) {
         m_casts.erase(it);
+        ended = true;
+    }
     log::debug("spells: our {} refused: {}", failed.spellId, net::castResultName(failed.result));
     m_events.push_back({
         .kind = SpellEvent::Kind::Failed,
@@ -104,6 +114,8 @@ void SpellState::castFailed(const net::CastFailed& failed, std::uint32_t now) {
         .result = failed.result,
         .ours = true,
         .at = now,
+        .castCount = failed.castCount,
+        .endedCast = ended,
     });
 }
 
@@ -123,6 +135,8 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
         .result = failure.reason,
         .ours = failure.caster == m_self,
         .at = now,
+        .castCount = failure.castCount,
+        .endedCast = true,
     });
 }
 

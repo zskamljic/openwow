@@ -187,6 +187,14 @@ public:
     bool enabled = true;                         ///< buttons, edit boxes: Enable/Disable
     std::string text;                            ///< buttons and edit boxes: SetText (their own FontString is T-0114)
     float minValue = 0, maxValue = 0, value = 0; ///< sliders, status bars
+    /// A Cooldown frame's (orig: CGCooldown, SetCooldown 0x005ECE80 keeps ms at +0x29C/+0x2A0): when it started and
+    /// how long it is, in GetTime's seconds (duration 0: none), and SetReverse/SetDrawEdge.
+    struct CooldownState {
+        double start = 0.0, duration = 0.0;
+        bool reverse = false, drawEdge = false;
+    };
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) script state, like value
+    CooldownState cooldown;
     /// A status bar's colour (<BarColor>, SetStatusBarColor): its bar texture's vertex colour, kept for a
     /// texture set after it. None: the texture's own.
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts

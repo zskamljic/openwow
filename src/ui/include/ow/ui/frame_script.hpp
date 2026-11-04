@@ -71,6 +71,8 @@ public:
     void registerLootApi();
     /// The container, inventory and cursor functions (inventory_api.cpp), over the objects and environment.cursor.
     void registerInventoryApi();
+    /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
+    void registerActionApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).

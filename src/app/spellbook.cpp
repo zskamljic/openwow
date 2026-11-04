@@ -19,6 +19,9 @@ namespace schema = db::schema;
 
 constexpr std::uint32_t kAttrPassive = 0x40; // SPELL_ATTR0_PASSIVE: never on a bar, never cast
 constexpr std::uint32_t kEffectAttack = 78;  // SPELL_EFFECT_ATTACK
+constexpr std::uint32_t kEffectSummon = 28;  // SPELL_EFFECT_SUMMON
+constexpr std::uint32_t kAuraMounted = 78;   // SPELL_AURA_MOUNTED
+constexpr std::uint32_t kSummonSlotCompanion = 5;
 
 SpellTarget targetOf(std::uint32_t implicitTarget) {
     switch (implicitTarget) {
@@ -119,6 +122,13 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.visual = row->getUInt32(S::kSpellVisual0);
     info.passive = (row->getUInt32(S::kAttributes) & kAttrPassive) != 0;
     info.attack = row->getUInt32(S::kEffect0) == kEffectAttack;
+    if (row->getUInt32(S::kEffectApplyAuraName0) == kAuraMounted) {
+        info.companion = true;
+    } else if (row->getUInt32(S::kEffect0) == kEffectSummon) {
+        const auto properties = m_db.table<schema::SummonProperties>();
+        const auto p = properties ? properties->get().find(row->getUInt32(S::kEffectMiscValueB0)) : std::nullopt;
+        info.companion = p && p->getUInt32(schema::SummonProperties::kSlot) == kSummonSlotCompanion;
+    }
     for (std::uint32_t a = 0; a < info.attributes.size(); ++a)
         info.attributes[a] = row->getUInt32(S::kAttributes + a * 4);
     const auto u64 = [&](std::uint32_t offset) {
@@ -207,11 +217,71 @@ std::string Spellbook::withArgument(std::string text, std::string_view argument)
     return text;
 }
 
-std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
+namespace {
+
+// The masks have a bit per race and class id (1-based); an id outside them matches no restricted row.
+std::uint32_t idBit(std::uint8_t id) { return id != 0 && id <= 32 ? 1u << (id - 1) : 0u; }
+
+// A SkillLineAbility row's race or class mask with its exclusion: 0 is everyone.
+bool abilityMatches(std::uint32_t mask, std::uint32_t exclude, std::uint32_t bit) {
+    return (mask == 0 || (mask & bit) != 0) && (exclude & bit) == 0;
+}
+
+// The number in a rank's text ("Rank 12" -> 12; orig: 0x0053B540), 0 without one.
+std::uint32_t rankNumber(std::string_view rank) {
+    std::uint32_t n = 0;
+    for (const char c : rank) {
+        if (c >= '0' && c <= '9') {
+            n = n * 10 + static_cast<std::uint32_t>(c - '0');
+        }
+    }
+    return n;
+}
+
+// orig: 0x00542030 leaves out Attributes 0x80 (hidden) and 0x20 (trade skills), AttributesEx4 0x8000, and the
+// companions and mounts (0x008009B0).
+bool inBook(const SpellInfo& info) {
+    return (info.attributes[0] & 0xA0u) == 0 && (info.attributes[4] & 0x8000u) == 0 && !info.companion;
+}
+
+// The spells in a tab (orig: 0x0053C8B0): by name, the rank's number, the rank's text.
+bool spellBefore(const SpellInfo& a, const SpellInfo& b) {
+    if (!core::iequals(a.name, b.name)) {
+        return std::is_lt(core::icompare(a.name, b.name));
+    }
+    if (const auto ra = rankNumber(a.rank), rb = rankNumber(b.rank); ra != rb) {
+        return ra < rb;
+    }
+    return std::is_lt(core::icompare(a.rank, b.rank));
+}
+
+// The tabs (orig: 0x0053BA40): General (skill 0) first, then by the skill line's name.
+bool tabBefore(const std::pair<std::uint32_t, std::string>& a, const std::pair<std::uint32_t, std::string>& b) {
+    if ((a.first == 0) != (b.first == 0)) {
+        return a.first == 0;
+    }
+    return std::is_lt(core::icompare(a.second, b.second));
+}
+
+// A tab's icon (orig: 0x0053BE70): Ability_Kick for General, else its SkillLine's SpellIcon.
+std::string tabIcon(const db::Database& db, std::uint32_t skill) {
+    if (skill == 0) {
+        return "Interface\\Icons\\Ability_Kick";
+    }
+    const auto lines = db.table<schema::SkillLine>();
+    const auto row = lines ? lines->get().find(skill) : std::nullopt;
+    const auto icons = db.table<schema::SpellIcon>();
+    const auto icon = row && icons ? icons->get().find(row->getUInt32(schema::SkillLine::kSpellIcon)) : std::nullopt;
+    return icon ? std::string(icon->getString(schema::SpellIcon::kTextureFilename)) : std::string();
+}
+
+} // namespace
+
+std::vector<std::uint32_t> Spellbook::abilityRows(std::uint32_t spellId) const {
     using A = schema::SkillLineAbility;
     const auto abilities = m_db.table<A>();
     if (!abilities) {
-        return 0;
+        return {};
     }
     if (m_abilities.empty()) {
         std::uint32_t index = 0;
@@ -219,22 +289,123 @@ std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std:
             m_abilities.emplace(row.getUInt32(A::kSpell), index++);
         }
     }
-    // The masks have a bit per race and class id (1-based); an id outside them matches no restricted row.
-    const auto idBit = [](std::uint8_t id) { return id != 0 && id <= 32 ? 1u << (id - 1) : 0u; };
-    const std::uint32_t raceBit = idBit(race);
-    const std::uint32_t classBit = idBit(cls);
-    const auto matches = [](std::uint32_t mask, std::uint32_t exclude, std::uint32_t bit) {
-        return (mask == 0 || (mask & bit) != 0) && (exclude & bit) == 0;
-    };
+    std::vector<std::uint32_t> rows;
     const auto [first, last] = m_abilities.equal_range(spellId);
     for (auto it = first; it != last; ++it) {
-        const auto row = abilities->get().file()->record(it->second);
-        if (matches(row.getUInt32(A::kRaceMask), row.getUInt32(A::kExcludeRace), raceBit) &&
-            matches(row.getUInt32(A::kClassMask), row.getUInt32(A::kExcludeClass), classBit)) {
+        rows.push_back(it->second);
+    }
+    std::ranges::sort(rows); // the table's order
+    return rows;
+}
+
+std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
+    using A = schema::SkillLineAbility;
+    const auto abilities = m_db.table<A>();
+    if (!abilities) {
+        return 0;
+    }
+    const std::uint32_t raceBit = idBit(race);
+    const std::uint32_t classBit = idBit(cls);
+    for (const std::uint32_t index : abilityRows(spellId)) {
+        const auto row = abilities->get().file()->record(index);
+        if (abilityMatches(row.getUInt32(A::kRaceMask), row.getUInt32(A::kExcludeRace), raceBit) &&
+            abilityMatches(row.getUInt32(A::kClassMask), row.getUInt32(A::kExcludeClass), classBit)) {
             return row.getUInt32(A::kSupercededBySpell);
         }
     }
     return 0;
+}
+
+std::uint32_t Spellbook::tabSkill(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
+    using A = schema::SkillLineAbility;
+    using R = schema::SkillRaceClassInfo;
+    const auto abilities = m_db.table<A>();
+    const auto infos = m_db.table<R>();
+    if (!abilities || !infos) {
+        return 0;
+    }
+    // The spell's ability row for this race and class, else its first (Unit_FindSkillLineAbility).
+    const auto rows = abilityRows(spellId);
+    if (rows.empty()) {
+        return 0;
+    }
+    std::uint32_t chosen = rows.front();
+    for (const std::uint32_t index : rows) {
+        const auto row = abilities->get().file()->record(index);
+        if (abilityMatches(row.getUInt32(A::kRaceMask), row.getUInt32(A::kExcludeRace), idBit(race)) &&
+            abilityMatches(row.getUInt32(A::kClassMask), row.getUInt32(A::kExcludeClass), idBit(cls))) {
+            chosen = index;
+            break;
+        }
+    }
+    const std::uint32_t skill = abilities->get().file()->record(chosen).getUInt32(A::kSkillLine);
+    // orig: 0x00810ED0, the skill's first SkillRaceClassInfo row whose race and class masks (0: all) take us.
+    for (const auto row : infos->get()) {
+        if (row.getUInt32(R::kSkill) != skill) {
+            continue;
+        }
+        const std::uint32_t raceMask = row.getUInt32(R::kRaceMask);
+        const std::uint32_t classMask = row.getUInt32(R::kClassMask);
+        if ((raceMask == 0 || (raceMask & idBit(race)) != 0) && (classMask == 0 || (classMask & idBit(cls)) != 0)) {
+            return (row.getUInt32(R::kFlags) & 0x80) == 0 ? skill : 0;
+        }
+    }
+    return 0;
+}
+
+ui::SpellBook Spellbook::book(std::span<const std::uint32_t> known, std::uint8_t race, std::uint8_t cls) const {
+    struct Entry {
+        const SpellInfo* info;
+        std::uint32_t skill;
+    };
+    std::vector<Entry> entries;
+    for (const std::uint32_t id : known) {
+        if (const SpellInfo* info = find(id); info != nullptr && inBook(*info)) {
+            entries.push_back({.info = info, .skill = tabSkill(id, race, cls)});
+        }
+    }
+    using Tab = std::pair<std::uint32_t, std::string>; // skill, name
+    const auto skillLines = m_db.table<schema::SkillLine>();
+    std::vector<Tab> tabs;
+    for (const auto& e : entries) {
+        if (std::ranges::find(tabs, e.skill, &Tab::first) != tabs.end()) {
+            continue;
+        }
+        std::string name;
+        if (e.skill == 0) {
+            name = text("GENERAL_SPELLS");
+        } else if (const auto row = skillLines ? skillLines->get().find(e.skill) : std::nullopt) {
+            name = row->getLocString(schema::SkillLine::kDisplayName);
+        }
+        tabs.emplace_back(e.skill, std::move(name));
+    }
+    std::ranges::sort(tabs, tabBefore);
+    const auto tabOf = [&](std::uint32_t skill) {
+        return static_cast<std::size_t>(std::ranges::find(tabs, skill, &Tab::first) - tabs.begin());
+    };
+    std::ranges::stable_sort(entries, [&](const Entry& a, const Entry& b) {
+        const auto ta = tabOf(a.skill);
+        const auto tb = tabOf(b.skill);
+        return ta != tb ? ta < tb : spellBefore(*a.info, *b.info);
+    });
+    ui::SpellBook book;
+    for (const auto& [skill, name] : tabs) {
+        book.tabs.push_back({.name = name, .icon = tabIcon(m_db, skill), .count = 0, .highestCount = 0});
+    }
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto& e = entries[i];
+        auto& tab = book.tabs[tabOf(e.skill)];
+        book.spells.push_back(e.info->id);
+        ++tab.count;
+        // The highest-rank list keeps the last of each name in its tab.
+        const bool last = i + 1 == entries.size() || entries[i + 1].skill != e.skill ||
+                          !core::iequals(entries[i + 1].info->name, e.info->name);
+        if (last) {
+            book.highest.push_back(e.info->id);
+            ++tab.highestCount;
+        }
+    }
+    return book;
 }
 
 std::optional<ToolCategory> Spellbook::toolCategory(std::uint32_t id) const {

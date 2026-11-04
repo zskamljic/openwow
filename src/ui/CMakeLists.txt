@@ -1,7 +1,10 @@
 # ow_ui: the interface engine. FrameXML/GlueXML loading (TOC, XML, templates), the frame tree and the
 # Lua VM it runs in, plus the interim 2D layer the glue screens draw with (draw2d.hpp). See docs/re/ui.md.
 add_library(ow_ui STATIC
+    src/action_api.cpp
+    src/action_watch.cpp
     src/backdrop.cpp
+    src/bindings.cpp
     src/draw2d.cpp
     src/font.cpp
     src/frame_draw.cpp

@@ -1751,6 +1751,9 @@ struct SkillLine {
     static constexpr std::uint32_t kRecordSize = 224;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kCategory = 4;     // 7: a class's own (Frost, Fire, ...)
+    static constexpr std::uint32_t kDisplayName = 12; // enUS of 17 locale strings
+    static constexpr std::uint32_t kSpellIcon = 148;  // SpellIcon.dbc (the spellbook tab's icon; 0x0053BE70)
 };
 
 /// SkillLineAbility.dbc — 10219 records, 14 fields, 56 bytes/record.
@@ -1761,6 +1764,7 @@ struct SkillLineAbility {
     static constexpr std::uint32_t kRecordSize = 56;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSkillLine = 4;
     static constexpr std::uint32_t kSpell = 8;
     static constexpr std::uint32_t kRaceMask = 12; // 0: every race
     static constexpr std::uint32_t kClassMask = 16;
@@ -1787,6 +1791,10 @@ struct SkillRaceClassInfo {
     static constexpr std::uint32_t kRecordSize = 32;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSkill = 4;
+    static constexpr std::uint32_t kRaceMask = 8; // -1: every race
+    static constexpr std::uint32_t kClassMask = 12;
+    static constexpr std::uint32_t kFlags = 16; // 0x80: its spells go to the General tab (0x00542030)
 };
 
 /// SkillTiers.dbc — 26 records, 33 fields, 132 bytes/record.
@@ -2405,6 +2413,7 @@ struct SummonProperties {
     static constexpr std::uint32_t kRecordSize = 24;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSlot = 16; // 5: a companion (a critter; 0x008009B0)
 };
 
 /// Talent.dbc — 892 records, 23 fields, 92 bytes/record.

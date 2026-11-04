@@ -10,6 +10,8 @@
 #include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 
+#include "ow_lua.h"
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -254,6 +256,26 @@ void Interface::loadStartupAddOns() {
             loadAddOn(name);
         }
     }
+}
+
+bool Interface::loadBindings() {
+    if (const auto wtf = m_fs->read(R"(WTF\DefaultBindings.wtf)")) {
+        m_bindings.loadWtf(core::asChars(std::span<const std::uint8_t>(*wtf)));
+    }
+    const auto xml = m_fs->read(R"(Interface\FrameXML\Bindings.xml)");
+    return xml && m_bindings.loadXml(core::asChars(std::span<const std::uint8_t>(*xml)));
+}
+
+bool Interface::runBinding(std::string_view key, bool down, bool (*wanted)(std::string_view command)) {
+    const Bindings::Command* command = m_bindings.commandFor(key);
+    if (command == nullptr || !wanted(command->name) || (!down && !command->runOnUp)) {
+        return false;
+    }
+    lua_State* L = m_vm.state();
+    lua_pushstring(L, down ? "down" : "up");
+    lua_setglobal(L, "keystate");
+    m_vm.run(command->script, command->name);
+    return true;
 }
 
 void Interface::enterWorld() {

@@ -188,7 +188,7 @@ address	name	status	signature	reimpl	notes
 0x0049F160	Script_IsEventRegistered	named	void __cdecl(void* L)		Lua registration entry "IsEventRegistered"; table 0x00ac1550
 0x0049F210	Script_AllowAttributeChanges	named	void __cdecl(void* L)		Lua registration entry "AllowAttributeChanges"; table 0x00ac1550
 0x0049F260	Script_CanChangeAttribute	named	void __cdecl(void* L)		Lua registration entry "CanChangeAttribute"; table 0x00ac1550
-0x0049F2D0	Script_GetAttribute	named	void __cdecl(void* L)		Lua registration entry "GetAttribute"; table 0x00ac1550
+0x0049F2D0	Script_GetAttribute	reimpl	void __cdecl(void* L)	ow::ui (frame_methods.cpp getAttribute)	Lua registration entry "GetAttribute"; table 0x00ac1550; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0049F610	Script_SetAttribute	named	void __cdecl(void* L)		Lua registration entry "SetAttribute"; table 0x00ac1550
 0x0049F790	Script_GetEffectiveScale	named	void __cdecl(void* L)		Lua registration entry "GetEffectiveScale"; table 0x00ac1550
 0x0049F7D0	Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1550
@@ -788,8 +788,8 @@ address	name	status	signature	reimpl	notes
 0x00515010	Script_GetCVarAbsoluteMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMax"; table 0x00ac80b0
 0x005150E0	Script_Screenshot	named	void __cdecl(void* L)		Lua registration entry "Screenshot"; table 0x00ac80b0
 0x00515100	Script_CursorHasItem	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "CursorHasItem"; table 0x00ac80b0
-0x00515140	Script_CursorHasSpell	named	void __cdecl(void* L)		Lua registration entry "CursorHasSpell"; table 0x00ac80b0
-0x00515180	Script_CursorHasMacro	named	void __cdecl(void* L)		Lua registration entry "CursorHasMacro"; table 0x00ac80b0
+0x00515140	Script_CursorHasSpell	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CursorHasSpell"; table 0x00ac80b0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00515180	Script_CursorHasMacro	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CursorHasMacro"; table 0x00ac80b0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005151C0	Script_CursorHasMoney	named	void __cdecl(void* L)		Lua registration entry "CursorHasMoney"; table 0x00ac80b0
 0x00515200	Script_GetCursorInfo	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetCursorInfo"; table 0x00ac80b0
 0x00515560	Script_TargetDirectionFinished	named	void __cdecl(void* L)		Lua registration entry "TargetDirectionFinished"; table 0x00ac80b0
@@ -1096,10 +1096,10 @@ address	name	status	signature	reimpl	notes
 0x0053A300	Script_BNListConversation	named	void __cdecl(void* L)		Lua registration entry "BNListConversation"; table 0x00accae8
 0x0053A540	Script_BNGetBlockedInfo	named	void __cdecl(void* L)		Lua registration entry "BNGetBlockedInfo"; table 0x00accae8
 0x0053A660	Script_BNRequestFOFInfo	named	void __cdecl(void* L)		Lua registration entry "BNRequestFOFInfo"; table 0x00accae8
-0x0053B5C0	Script_GetNumSpellTabs	named	void __cdecl(void* L)		Lua registration entry "GetNumSpellTabs"; table 0x00accce0
-0x0053B650	Script_GetKnownSlotFromHighestRankSlot	named	void __cdecl(void* L)		Lua registration entry "GetKnownSlotFromHighestRankSlot"; table 0x00accce0
+0x0053B5C0	Script_GetNumSpellTabs	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetNumSpellTabs"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x0053B650	Script_GetKnownSlotFromHighestRankSlot	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetKnownSlotFromHighestRankSlot"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053B6C0	Script_FindSpellBookSlotByID	named	void __cdecl(void* L)		Lua registration entry "FindSpellBookSlotByID"; table 0x00accce0
-0x0053BE70	Script_GetSpellTabInfo	named	void __cdecl(void* L)		Lua registration entry "GetSpellTabInfo"; table 0x00accce0
+0x0053BE70	Script_GetSpellTabInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellTabInfo"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053C0B0	Script_GetNumShapeshiftForms	named	void __cdecl(void* L)		Lua registration entry "GetNumShapeshiftForms"; table 0x00accce0
 0x0053C0F0	Script_CastShapeshiftForm	named	void __cdecl(void* L)		Lua registration entry "CastShapeshiftForm"; table 0x00accce0
 0x0053C180	Script_GetShapeshiftFormCooldown	named	void __cdecl(void* L)		Lua registration entry "GetShapeshiftFormCooldown"; table 0x00accce0
@@ -1111,28 +1111,28 @@ address	name	status	signature	reimpl	notes
 0x0053DE10	Script_GetShapeshiftForm	named	void __cdecl(void* L)		Lua registration entry "GetShapeshiftForm"; table 0x00accce0
 0x0053DE60	Script_CancelShapeshiftForm	named	void __cdecl(void* L)		Lua registration entry "CancelShapeshiftForm"; table 0x00accce0
 0x0053DE90	Script_GetShapeshiftFormInfo	named	void __cdecl(void* L)		Lua registration entry "GetShapeshiftFormInfo"; table 0x00accce0
-0x0053E060	Script_CastSpellByID	named	void __cdecl(void* L)		Lua registration entry "CastSpellByID"; table 0x00accce0
+0x0053E060	Script_CastSpellByID	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CastSpellByID"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053E2C0	Script_GetCompanionInfo	named	void __cdecl(void* L)		Lua registration entry "GetCompanionInfo"; table 0x00accce0
 0x0053E490	Script_GetCompanionCooldown	named	void __cdecl(void* L)		Lua registration entry "GetCompanionCooldown"; table 0x00accce0
 0x0053E5E0	Script_CallCompanion	named	void __cdecl(void* L)		Lua registration entry "CallCompanion"; table 0x00accce0
 0x0053E6B0	Script_DismissCompanion	named	void __cdecl(void* L)		Lua registration entry "DismissCompanion"; table 0x00accce0
 0x0053E7E0	Script_SummonRandomCritter	named	void __cdecl(void* L)		Lua registration entry "SummonRandomCritter"; table 0x00accce0
-0x00540310	Script_CastSpellByName	named	void __cdecl(void* L)		Lua registration entry "CastSpellByName"; table 0x00accce0
-0x005407F0	Script_GetSpellName	named	void __cdecl(void* L)		Lua registration entry "GetSpellName"; table 0x00accce0
+0x00540310	Script_CastSpellByName	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CastSpellByName"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005407F0	Script_GetSpellName	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellName"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005408E0	Script_GetSpellLink	named	void __cdecl(void* L)		Lua registration entry "GetSpellLink"; table 0x00accce0
-0x00540A30	Script_GetSpellInfo	named	void __cdecl(void* L)		Lua registration entry "GetSpellInfo"; table 0x00accce0
-0x00540D70	Script_GetSpellTexture	named	void __cdecl(void* L)		Lua registration entry "GetSpellTexture"; table 0x00accce0
+0x00540A30	Script_GetSpellInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellInfo"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00540D70	Script_GetSpellTexture	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellTexture"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x00540DF0	Script_GetSpellCount	named	void __cdecl(void* L)		Lua registration entry "GetSpellCount"; table 0x00accce0
-0x00540E80	Script_GetSpellCooldown	named	void __cdecl(void* L)		Lua registration entry "GetSpellCooldown"; table 0x00accce0
-0x00541010	Script_GetSpellAutocast	named	void __cdecl(void* L)		Lua registration entry "GetSpellAutocast"; table 0x00accce0
+0x00540E80	Script_GetSpellCooldown	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellCooldown"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00541010	Script_GetSpellAutocast	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellAutocast"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005410E0	Script_ToggleSpellAutocast	named	void __cdecl(void* L)		Lua registration entry "ToggleSpellAutocast"; table 0x00accce0
 0x00541140	Script_EnableSpellAutocast	named	void __cdecl(void* L)		Lua registration entry "EnableSpellAutocast"; table 0x00accce0
 0x005411A0	Script_DisableSpellAutocast	named	void __cdecl(void* L)		Lua registration entry "DisableSpellAutocast"; table 0x00accce0
-0x00541200	Script_PickupSpell	named	void __cdecl(void* L)		Lua registration entry "PickupSpell"; table 0x00accce0
-0x00541250	Script_CastSpell	named	void __cdecl(void* L)		Lua registration entry "CastSpell"; table 0x00accce0
-0x005412C0	Script_IsSelectedSpell	named	void __cdecl(void* L)		Lua registration entry "IsSelectedSpell"; table 0x00accce0
-0x00541340	Script_IsPassiveSpell	named	void __cdecl(void* L)		Lua registration entry "IsPassiveSpell"; table 0x00accce0
-0x00541420	Script_IsAttackSpell	reimpl	void __cdecl(void* L)	ow::app::SpellInfo::attack	Lua registration entry "IsAttackSpell"; table 0x00accce0; returns true when the spell record's Effect[0] (in-memory +0x11C) is 78 SPELL_EFFECT_ATTACK (T-0126)
+0x00541200	Script_PickupSpell	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "PickupSpell"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00541250	Script_CastSpell	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CastSpell"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005412C0	Script_IsSelectedSpell	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsSelectedSpell"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00541340	Script_IsPassiveSpell	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsPassiveSpell"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00541420	Script_IsAttackSpell	reimpl	void __cdecl(void* L)	ow::app::SpellInfo::attack; ow::ui (action_api.cpp)	Lua registration entry "IsAttackSpell"; table 0x00accce0; returns true when the spell record's Effect[0] (in-memory +0x11C) is 78 SPELL_EFFECT_ATTACK (T-0126); T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x00541500	Script_IsCurrentSpell	named	void __cdecl(void* L)		Lua registration entry "IsCurrentSpell"; table 0x00accce0
 0x005415D0	Script_IsAutoRepeatSpell	named	void __cdecl(void* L)		Lua registration entry "IsAutoRepeatSpell"; table 0x00accce0
 0x00541680	Script_IsUsableSpell	named	void __cdecl(void* L)		Lua registration entry "IsUsableSpell"; table 0x00accce0
@@ -1141,6 +1141,7 @@ address	name	status	signature	reimpl	notes
 0x005419F0	Script_IsConsumableSpell	named	void __cdecl(void* L)		Lua registration entry "IsConsumableSpell"; table 0x00accce0
 0x00541AF0	Script_SpellHasRange	named	void __cdecl(void* L)		Lua registration entry "SpellHasRange"; table 0x00accce0
 0x00541C60	Script_IsSpellInRange	named	void __cdecl(void* L)		Lua registration entry "IsSpellInRange"; table 0x00accce0
+0x00542030	SpellBook_AddSpell	understood	void __cdecl(uint spellId, int announce, int replaces)	ow::app::Spellbook::book (spellbook.cpp)	Adds a learned spell: skipped from the book for Attributes 0x80 or 0x20 (trade skill: GameError 0x3D), AttributesEx4 0x8000, companions/mounts (0x008009B0); tab = SkillLineAbility skill when SkillRaceClassInfo (0x00810ED0) has it without flag 0x80, else 0 (General); appends to 0x00BE6D88 (count 0x00BE8D98), tabs 0x00BE8DD0 {skill, count, highestCount}; with announce fires LEARNED_SPELL_IN_TAB (0x1C0, tab+1). T-0328
 0x00543020	Script_GetNumMapLandmarks	named	void __cdecl(void* L)		Lua registration entry "GetNumMapLandmarks"; table 0x00accf18
 0x00543060	Script_GetNumMapOverlays	named	void __cdecl(void* L)		Lua registration entry "GetNumMapOverlays"; table 0x00accf18
 0x005430A0	Script_PositionWorldMapArrowFrame	named	void __cdecl(void* L)		Lua registration entry "PositionWorldMapArrowFrame"; table 0x00accf18
@@ -1818,13 +1819,13 @@ address	name	status	signature	reimpl	notes
 0x005A7110	Script_QueryGuildBankText	named	void __cdecl(void* L)		Lua registration entry "QueryGuildBankText"; table 0x00acf8d0
 0x005A7180	Script_SetGuildBankText	named	void __cdecl(void* L)		Lua registration entry "SetGuildBankText"; table 0x00acf8d0
 0x005A7C50	SpellShapeshiftForm_HasPresetSpells	reimpl	bool __cdecl(SpellShapeshiftFormRec* form)	ow::app::bonusBarOffset	any of the 8 preset spells (in-memory +0x2C, file +0x6C) set: the form shows the possess bar (5). docs/re/action-bar.md
-0x005A7D10	Script_GetActionCount	named	void __cdecl(void* L)		Lua registration entry "GetActionCount"; table 0x00acf9e0
+0x005A7D10	Script_GetActionCount	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionCount"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A7D90	Script_GetActionText	named	void __cdecl(void* L)		Lua registration entry "GetActionText"; table 0x00acf9e0
-0x005A7E60	Script_IsUsableAction	named	void __cdecl(void* L)		Lua registration entry "IsUsableAction"; table 0x00acf9e0
-0x005A7F20	Script_GetBonusBarOffset	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "GetBonusBarOffset"; table 0x00acf9e0; returns 0x00C1E59C (set by 0x005A83C0)
+0x005A7E60	Script_IsUsableAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsUsableAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A7F20	Script_GetBonusBarOffset	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp); ow::ui (action_api.cpp)	Lua registration entry "GetBonusBarOffset"; table 0x00acf9e0; returns 0x00C1E59C (set by 0x005A83C0); T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A7F60	Script_ChangeActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "ChangeActionBarPage"; table 0x00acf9e0; page 1..6 (luaL_error outside), stored 0-based in 0x00C1E598, fires ACTIONBAR_PAGE_CHANGED (0xAF)
-0x005A7FD0	Script_GetActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "GetActionBarPage"; table 0x00acf9e0
-0x005A8220	Script_HasAction	named	void __cdecl(void* L)		Lua registration entry "HasAction"; table 0x00acf9e0
+0x005A7FD0	Script_GetActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp); ow::ui (action_api.cpp)	Lua registration entry "GetActionBarPage"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A8220	Script_HasAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "HasAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A8290	Script_SetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "SetActionBarToggles"; table 0x00acf9e0
 0x005A8330	Script_GetMultiCastTotemSpells	named	void __cdecl(void* L)		Lua registration entry "GetMultiCastTotemSpells"; table 0x00acf9e0
 0x005A83C0	ActionBar_UpdateBonusBarOffset	reimpl	void __cdecl()	ow::app::bonusBarOffset	sets 0x00C1E59C (GetBonusBarOffset) from the active player's form (UNIT_FIELD_BYTES_2 byte 3, via 0x0071AF70) in SpellShapeshiftForm.dbc: preset spells -> 5, else BonusActionBar (+4); 0x00C1E5A0 (possess/vehicle) forces 5; fires UPDATE_BONUS_ACTIONBAR (0xB4), and ACTIONBAR_PAGE_CHANGED (0xAF) when leaving 5. docs/re/action-bar.md
@@ -1832,21 +1833,21 @@ address	name	status	signature	reimpl	notes
 0x005A8790	Script_GetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "GetActionBarToggles"; table 0x00acf9e0
 0x005A8820	Script_IsPossessBarVisible	named	void __cdecl(void* L)		Lua registration entry "IsPossessBarVisible"; table 0x00acf9e0
 0x005A8BC0	Script_IsEquippedAction	named	void __cdecl(void* L)		Lua registration entry "IsEquippedAction"; table 0x00acf9e0
-0x005A8F10	Script_GetActionInfo	named	void __cdecl(void* L)		Lua registration entry "GetActionInfo"; table 0x00acf9e0
-0x005A91C0	Script_GetActionCooldown	named	void __cdecl(void* L)		Lua registration entry "GetActionCooldown"; table 0x00acf9e0
+0x005A8F10	Script_GetActionInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionInfo"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A91C0	Script_GetActionCooldown	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionCooldown"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9290	Script_GetActionAutocast	named	void __cdecl(void* L)		Lua registration entry "GetActionAutocast"; table 0x00acf9e0
-0x005A9B30	Script_GetActionTexture	named	void __cdecl(void* L)		Lua registration entry "GetActionTexture"; table 0x00acf9e0
-0x005A9BA0	Script_IsAttackAction	named	void __cdecl(void* L)		Lua registration entry "IsAttackAction"; table 0x00acf9e0
-0x005A9C10	Script_IsAutoRepeatAction	named	void __cdecl(void* L)		Lua registration entry "IsAutoRepeatAction"; table 0x00acf9e0
+0x005A9B30	Script_GetActionTexture	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionTexture"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A9BA0	Script_IsAttackAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsAttackAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A9C10	Script_IsAutoRepeatAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsAutoRepeatAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9C80	Script_IsConsumableAction	named	void __cdecl(void* L)		Lua registration entry "IsConsumableAction"; table 0x00acf9e0
-0x005A9CF0	Script_ActionHasRange	named	void __cdecl(void* L)		Lua registration entry "ActionHasRange"; table 0x00acf9e0
-0x005A9D50	Script_IsActionInRange	named	void __cdecl(void* L)		Lua registration entry "IsActionInRange"; table 0x00acf9e0
-0x005AAD40	Script_IsCurrentAction	named	void __cdecl(void* L)		Lua registration entry "IsCurrentAction"; table 0x00acf9e0
-0x005AB840	Script_PlaceAction	named	void __cdecl(void* L)		Lua registration entry "PlaceAction"; table 0x00acf9e0
+0x005A9CF0	Script_ActionHasRange	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "ActionHasRange"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A9D50	Script_IsActionInRange	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsActionInRange"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005AAD40	Script_IsCurrentAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsCurrentAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005AB840	Script_PlaceAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "PlaceAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005AB8A0	Script_SetMultiCastSpell	named	void __cdecl(void* L)		Lua registration entry "SetMultiCastSpell"; table 0x00acf9e0
 0x005ABBC0	ActionBar_UseAction	understood	void __cdecl(uint slot, uint64* target, int self)	ow::app::SpellBar::update	UseAction's body: macro -> RunMacro; a spell -> Spell_C_CastSpellById; an item (0x005A7890): Item.dbc InventoryType 0 -> the first carried one (0x00754A20, flags 0x100/0x120) used through 0x00708C20; wearable -> used where worn (0x81/0xA1), else put on (0x006DFEE0). docs/re/action-bar.md
-0x005AC000	Script_UseAction	named	void __cdecl(void* L)		Lua registration entry "UseAction"; table 0x00acf9e0
-0x005AC090	Script_PickupAction	named	void __cdecl(void* L)		Lua registration entry "PickupAction"; table 0x00acf9e0
+0x005AC000	Script_UseAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "UseAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005AC090	Script_PickupAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "PickupAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005AC320	Script_RegisterStaticConstants	named	void __cdecl(void* L)		Lua registration entry "RegisterStaticConstants"; table 0x00acfaf8
 0x005AC390	Script_GMSurveyAnswerSubmit	named	void __cdecl(void* L)		Lua registration entry "GMSurveyAnswerSubmit"; table 0x00acfaf8
 0x005AC480	Script_GMSurveyCommentSubmit	named	void __cdecl(void* L)		Lua registration entry "GMSurveyCommentSubmit"; table 0x00acfaf8
@@ -2335,11 +2336,12 @@ address	name	status	signature	reimpl	notes
 0x005EAC90	Script_RequestInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "RequestInspectHonorData"; table 0x00ad1270
 0x005EACA0	Script_GetWeaponEnchantInfo	named	void __cdecl(void* L)		Lua registration entry "GetWeaponEnchantInfo"; table 0x00ad1270
 0x005EAE90	Script_HasWandEquipped	named	void __cdecl(void* L)		Lua registration entry "HasWandEquipped"; table 0x00ad1270
+0x005EC790	CGCooldown_UpdateColors	understood	void __fastcall(void* cooldown)	ow::ui::cooldownSweep (frame_draw.cpp)	Not reversed: the swipe black with alpha 0xA0 * the frame alpha; reversed: 0x50A0FF tint. T-0328
 0x005EC9A0	Script_SetReverse	named	void __cdecl(void* L)		Lua registration entry "SetReverse"; table 0x00ad13a4
 0x005EC9F0	Script_GetReverse	named	void __cdecl(void* L)		Lua registration entry "GetReverse"; table 0x00ad13a4
 0x005ECA30	Script_SetDrawEdge	named	void __cdecl(void* L)		Lua registration entry "SetDrawEdge"; table 0x00ad13a4
 0x005ECA80	Script_GetDrawEdge	named	void __cdecl(void* L)		Lua registration entry "GetDrawEdge"; table 0x00ad13a4
-0x005ECE80	Script_SetCooldown	named	void __cdecl(void* L)		Lua registration entry "SetCooldown"; table 0x00ad13a4
+0x005ECE80	Script_SetCooldown	reimpl	void __cdecl(void* L)	ow::ui (frame_methods.cpp setCooldown)	Lua registration entry "SetCooldown"; table 0x00ad13a4; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005EDEF0	Runes_Reset	reimpl	void __cdecl()	ow::client::RuneState::reset	types 0,0,1,1,2,2, all ready, 6 runes. docs/re/spell-rules.md "Runes"
 0x005EE020	Runes_SetType	reimpl	void __cdecl(int index, int type)	ow::client::RuneState::convert	SMSG_CONVERT_RUNE: u8 index, u8 type
 0x005EE050	Unit_GetPowerCostModifier	understood	int __thiscall(void* unit, uint32_t schoolMask)	ow::app::powerCost	smallest UNIT_FIELD_POWER_COST_MODIFIER (unit fields +0x1F4) among the mask's schools. docs/re/spell-rules.md
@@ -2565,8 +2567,8 @@ address	name	status	signature	reimpl	notes
 0x00611B80	Script_GetPVPLifetimeStats	named	void __cdecl(void* L)		Lua registration entry "GetPVPLifetimeStats"; table 0x00ad21d8
 0x00611C40	Script_UnitPVPRank	named	void __cdecl(void* L)		Lua registration entry "UnitPVPRank"; table 0x00ad21d8
 0x00611CB0	Script_GetPVPRankInfo	named	void __cdecl(void* L)		Lua registration entry "GetPVPRankInfo"; table 0x00ad21d8
-0x00611DF0	Script_UnitCastingInfo	named	void __cdecl(void* L)		Lua registration entry "UnitCastingInfo"; table 0x00ad21d8
-0x00612090	Script_UnitChannelInfo	named	void __cdecl(void* L)		Lua registration entry "UnitChannelInfo"; table 0x00ad21d8
+0x00611DF0	Script_UnitCastingInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "UnitCastingInfo"; table 0x00ad21d8; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x00612090	Script_UnitChannelInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "UnitChannelInfo"; table 0x00ad21d8; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x00612260	Script_IsFlyableArea	named	void __cdecl(void* L)		Lua registration entry "IsFlyableArea"; table 0x00ad21d8
 0x00612300	Script_IsIndoors	named	void __cdecl(void* L)		Lua registration entry "IsIndoors"; table 0x00ad21d8
 0x00612360	Script_IsOutdoors	named	void __cdecl(void* L)		Lua registration entry "IsOutdoors"; table 0x00ad21d8
@@ -3100,12 +3102,14 @@ address	name	status	signature	reimpl	notes
 0x007FDD60	Script_SpellCanTargetGlyph	named	void __cdecl(void* L)		Lua registration entry "SpellCanTargetGlyph"; table 0x00af51c8
 0x007FE520	Spell_C_WatermarkTrajectory	guess	void __cdecl(float* pitch, float* speed, float* src, float* dst)		CMSG_CAST_SPELL's trajectory form: a hash of the coordinates (and a counter 0x00D3F4EC) through 0x0076F340 rewrites low bits of pitch, speed, source and destination - anti-tamper, not the aim itself (T-0260)
 0x007FEA30	ItemSubClass_FindByMask	understood	ItemSubClassRec* __cdecl(int itemClass, uint32 subClassMask)	ow::app::SpellBar::itemRefusal	the first ItemSubClass.dbc row of the class whose subclass bit is in the mask (rows 0x34 bytes; DisplayName at +0x28)
+0x007FECC0	Spell_C_SignalCastEnd	understood	void __thiscall(void* unit, void* spellRec, int result)	ow::ui::ActionWatch (action_watch.cpp)	A cast ends: fires UNIT_SPELLCAST_SUCCEEDED (0x14A) for result 0xBB, FAILED_QUIET (0x147) for 0x18/0x1B/0x69, INTERRUPTED (0x148) for 0x28/0x29, else FAILED (0x146); then STOP (0x145) when the castID byte (+0x24 of the cast) and spell match the unit's current cast (CGUnit_C+0xA5C/+0xA6C). Callers: Spell_C_HandleSpellGo, _HandleSpellFailure, _HandleSpellFailedOther, _CancelCast. T-0328
 0x007FEF60	Spell_C_GetCategoryRecovery	reimpl	void __cdecl(int* ms, SpellRec* spell, int pet)	ow::app::categoryRecovery	SpellCategory flag 1: * the main hand's delay (inventory slot 15, ItemStats +0xF4) / 1000; a ranged attack (Attributes 0x2 without AttributesEx2 0x20000) adds UNIT_FIELD_RANGEDATTACKTIME (descriptor +0xE8); then op 11 unless AttributesEx6 0x80000000. docs/re/spell-rules.md
 0x007FF070	Spell_C_GetCasterSpellLevel	named	uint __cdecl(SpellRec* spell, int pet, int unit)		the caster's vtable +0x13C for the spell, / 5: the level SpellCastTimes' and the cost's per-level terms use
 0x007FF180	Spell_C_GetCastTime	reimpl	uint __cdecl(SpellRec* spell, int pet, int unit, int allowNegative)	ow::app::castTime	SpellCastTimes base + perLevel * (level - SpellLevel), at least the minimum; op 10; * UNIT_MOD_CAST_SPEED (unit +0x128) unless Attributes 0x30 or AttributesEx3 0x20000000; Attributes 0x2: +500, then (not a pet) * UNIT_FIELD_RANGEDATTACKTIME / the ranged slot's delay (ItemStats +0xF4), truncated (_ftol 0x0088B9C0); at least 0 unless allowNegative. docs/re/spell-rules.md
 0x007FF480	Spell_C_GetRange	reimpl	void __cdecl(void* caster, SpellRec* spell, float* min, float* max, int friendly, void* target)	ow::app::spellRange	on-next-swing -> 100; SpellRange flags 1 melee max(5, reaches+4/3), 2 ranged min += that; both reaches on max; +8/3 both moving; a player's Attributes 0x2: * the ranged slot's RangedModRange (ItemStats +0xFC) * 0.01; SPELLMOD_RANGE. docs/re/spell-rules.md
 0x007FFD60	Inventory_MatchAmmo	understood	bool __cdecl(CGItem_C* item, int* query)	ow::app::checkItems	inventory walk predicate for 0x008093D0's ammo: class 6 (PROJECTILE) with subclass query[0] and, when query[1] is set, that entry -> query[2] = the item; recurses into bags
 0x008007E0	Script_SpellTargetItem	named	void __cdecl(void* L)		Lua registration entry "SpellTargetItem"; table 0x00af51c8
+0x008009B0	Spell_IsCompanion	understood	bool __cdecl(const SpellRec* spell)	ow::app::Spellbook (SpellInfo::companion)	Effect[0] (+0x11C) SUMMON (28) into SummonProperties slot (+0x10) 5, or EffectApplyAuraName[0] (+0x17C) MOUNTED (78). T-0328
 0x00800D60	Spell_C_NoReagentNeeded	reimpl	bool __cdecl(CGUnit_C* caster, SpellRec* spell)	ow::app::checkItems	arena preparation (UNIT_FLAG 0x20) and AttributesEx5 0x2; or the spell's family (+0x240) is ours (0x00D397B4) and PLAYER_NO_REAGENT_COST_1..3 meet its family flags
 0x008012F0	Spell_C_GetPowerCost	understood	int __cdecl(SpellRec* spell, void* unit)	ow::app::powerCost	ManaCost + per level + Pct * base power; (+ school modifier) * multiplier, rounded; SPELLMOD_COST; creature level scaling; never negative. docs/re/spell-rules.md
 0x00801650	Spell_C_GetRangeFor	named	void __cdecl(void* caster, SpellRec* spell, float* min, float* max, void* target)		picks the friendly half by the target's reaction (or the spell's own kind 0x007FE1B0) and calls 0x007FF480. docs/re/spell-rules.md
@@ -3129,7 +3133,7 @@ address	name	status	signature	reimpl	notes
 0x00809AF0	Spell_C_HandleCastFailed	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseCastFailed	SMSG_CAST_FAILED: u8 castCount, u32 spell, u8 result, then u32, u32 each read only while bytes remain
 0x00809C70	Spell_C_HandleSpellFailure	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseSpellFailure	SMSG_SPELL_FAILURE: pguid caster, u8 castCount, u32 spell, u8 reason
 0x00809E30	Script_SpellStopTargeting	named	void __cdecl(void* L)		Lua registration entry "SpellStopTargeting"; table 0x00af51c8
-0x00809EA0	Script_SpellStopCasting	named	void __cdecl(void* L)		Lua registration entry "SpellStopCasting"; table 0x00af51c8
+0x00809EA0	Script_SpellStopCasting	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "SpellStopCasting"; table 0x00af51c8; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0080AC90	Spell_C_SendCastSpell	reimpl	void __cdecl(char)	ow::net::buildCastSpell	builds CMSG_CAST_SPELL (0x12E): u8 castCount, u32 spell, u8 flags (2 missile trajectory: +2 floats + move), targets (0x009AB8B0); 0x1F0 (CMSG_PET_CAST_SPELL) for a pet. Item branch: CMSG_USE_ITEM 0xAB = u8 bag (0x006D29F0 of the container guid; 0xFF backpack), u8 slot (0x00589C00), u8 castCount, u32 spell, u64 item guid, u32 glyph index, then the shared u8 flags + targets (docs/re/action-bar.md)
 0x0080B5D0	Spell_C_CanCast	understood	bool __cdecl(void* unit, SpellRec* spell, uint64_t* target, void* item, bool ignoreControl)	ow::app::checkUsable	Lua IsUsableSpell/IsUsableItem: dead, arena, control, form, stealth, combat, caster/target aura rules (target relation only then). docs/re/spell-rules.md
 0x0080BC80	Spell_C_ApplyPendingTarget	named	bool __cdecl(void* target, void* cast)		targeting-cursor completion: fills the pending cast's target from a unit by the pending mask, range-checks (0x00803850) and sends 0x0080AC90. docs/re/spell-rules.md
@@ -3141,6 +3145,7 @@ address	name	status	signature	reimpl	notes
 0x0080E1B0	Spell_C_HandleSpellGo	reimpl	void __fastcall(void* cast)	ow::net::parseSpellGo	go body: u32 time, u8 n hit u64 guids (full), u8 n miss (u64, u8 reason, u8 reflect when 11), targets, 0x800, 0x200000, 0x20000 (float,u32), 0x20, 0x80000; target-mask 0x40 adds u8 + 0x0080E100 block. 6.7 KB: also missiles and impacts
 0x0080FEE0	Spell_C_HandleSpellStartGo	reimpl	int __cdecl(int context, uint32_t opcode, void* a, CDataStore* packet)	ow::net::parseSpellStart/parseSpellGo	SMSG_SPELL_START/GO header: pguid castItem, pguid caster, u8 castCount, u32 spell, u32 castFlags; then 0x00806700 (start) or 0x0080E1B0 (go). docs/protocol/spell.md
 0x008100E0	Spell_C_RegisterHandlers	named	void __cdecl(void)		'.\\Spell_C.cpp' registrar: 0x131/0x132 -> 0x0080FEE0, 0x130 -> 0x00809AF0, 0x133 -> 0x00809C70, 0x2A6 -> 0x00806AD0, 0x134 -> 0x00806DD0, 0x135/0x1DE/0x491 -> 0x00804010, ... docs/protocol/spell.md
+0x00810ED0	SkillRaceClassInfo_Find	understood	void* __cdecl(char race, char cls, int skill)	ow::app::Spellbook::tabSkill (spellbook.cpp)	The skill's first SkillRaceClassInfo row whose race mask (+8) and class mask (+0xC) are 0 or have the bit. T-0328
 0x00812410	SkillLineAbility_Find	named	void* __cdecl(uint race, uint cls, int spell)	ow::app::Spellbook::nextRank	the 0x38-byte row whose spell, race and class masks match
 0x00812530	FrameXML_ParseFile	reimpl	XMLNode* __cdecl(const char* path, void* md5, void* log)	ow::ui::FrameXmlLoader::loadFile	opens the file ("Couldn't open %s", level 2) and parses it with Expat ("Couldn't parse XML in %s", level 2). docs/re/ui.md
 0x008125C0	FrameXML_SetDebugLevel	understood	void __cdecl(int level)		writes g_frameXmlDebugLevel 0x00D3F6BC; called by Script_FrameXML_Debug. docs/re/ui.md

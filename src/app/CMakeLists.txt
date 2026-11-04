@@ -4,7 +4,7 @@ add_library(ow_app STATIC action_bar.cpp hud_text.cpp look.cpp macro.cpp online_
     spell_visuals.cpp targeting.cpp)
 add_library(ow::app ALIAS ow_app)
 target_include_directories(ow_app PUBLIC include)
-target_link_libraries(ow_app PUBLIC ow::client ow::core ow::db ow::gx ow::net ow::object ow::world)
+target_link_libraries(ow_app PUBLIC ow::client ow::core ow::db ow::gx ow::net ow::object ow::ui ow::world)
 openwow_target_warnings(ow_app)
 
 add_executable(openwow main.cpp game_ui.cpp glue_model.cpp glue_screen.cpp hud.cpp icons.cpp input.cpp online.cpp preview.cpp scene.cpp screens.cpp

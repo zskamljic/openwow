@@ -50,6 +50,10 @@ struct SpellEvent {
     std::uint8_t result = 0;
     bool ours = false; // cast by us
     std::uint32_t at = 0;
+    std::uint8_t castCount = 0; // the cast's counter (the client's castID, CGUnit_C+0xA5C)
+    // Go, Failed, Interrupted: it ended the unit's cast in progress (the client then fires UNIT_SPELLCAST_STOP;
+    // orig 0x007FECC0 compares the castID and spell with CGUnit_C+0xA5C/+0xA6C).
+    bool endedCast = false;
 };
 
 // A cooldown on one of our spells. `duration` 0 means the spell's own (Spell.dbc's recovery time).

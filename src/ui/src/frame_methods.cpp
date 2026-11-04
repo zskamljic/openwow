@@ -927,8 +927,36 @@ int setAttribute(lua_State* L) {
     owner(L).run(frame, "OnAttributeChanged", 2);
     return 0;
 }
+// GetAttribute("name") or GetAttribute(prefix, "name", suffix) (orig: Script_GetAttribute 0x0049F2D0). The second
+// form is the secure buttons' modifier lookup: prefix..name..suffix, then "*"..name..suffix, prefix..name.."*",
+// "*"..name.."*" and name, the first one set (SecureButton_GetModifiedAttribute asks "alt-ctrl-", "type", "1").
 int getAttribute(lua_State* L) {
     Frame& frame = frameSelf(L);
+    if (lua_gettop(L) == 4 && lua_isstring(L, 3) != 0) {
+        const std::string_view prefix = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
+        const std::string_view name = lua_tostring(L, 3);
+        const std::string_view suffix = lua_isstring(L, 4) != 0 ? lua_tostring(L, 4) : "";
+        pushAttributes(L, frame);
+        for (const auto& [before, after] : {
+                 std::pair{prefix, suffix},
+                 std::pair{std::string_view("*"), suffix},
+                 std::pair{prefix, std::string_view("*")},
+                 std::pair{std::string_view("*"), std::string_view("*")},
+                 std::pair{std::string_view(), std::string_view()},
+             }) {
+            std::string key;
+            key.reserve(before.size() + name.size() + after.size());
+            key.append(before).append(name).append(after);
+            lua_pushlstring(L, key.data(), key.size());
+            lua_gettable(L, -2);
+            if (!lua_isnil(L, -1)) {
+                return 1;
+            }
+            lua_pop(L, 1);
+        }
+        lua_pushnil(L);
+        return 1;
+    }
     luaL_checkstring(L, 2);
     pushAttributes(L, frame);
     lua_pushvalue(L, 2);
@@ -1765,6 +1793,41 @@ int getScrollChild(lua_State* L) {
     return 1;
 }
 
+// Cooldown frames (orig: CGCooldown's methods, table 0x00AD13A4): the sweep DrawList draws over the frame.
+int setCooldown(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0 || lua_isnumber(L, 3) == 0) {
+        return lua::raise(L, "Usage: {}:SetCooldown(start, duration)", lua::displayName(frame));
+    }
+    // orig: 0x005ECE80 stores both as whole ms.
+    frame.cooldown.start = std::round(lua_tonumber(L, 2) * 1000.0) / 1000.0;
+    frame.cooldown.duration = std::round(lua_tonumber(L, 3) * 1000.0) / 1000.0;
+    return 0;
+}
+int setReverse(lua_State* L) {
+    frameSelf(L).cooldown.reverse = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int getReverse(lua_State* L) {
+    lua::pushFlag(L, frameSelf(L).cooldown.reverse);
+    return 1;
+}
+int setDrawEdge(lua_State* L) {
+    frameSelf(L).cooldown.drawEdge = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int getDrawEdge(lua_State* L) {
+    lua::pushFlag(L, frameSelf(L).cooldown.drawEdge);
+    return 1;
+}
+constexpr auto kCooldownMethods = std::to_array<luaL_Reg>({
+    {.name = "SetCooldown", .func = setCooldown},
+    {.name = "SetReverse", .func = setReverse},
+    {.name = "GetReverse", .func = getReverse},
+    {.name = "SetDrawEdge", .func = setDrawEdge},
+    {.name = "GetDrawEdge", .func = getDrawEdge},
+});
+
 constexpr luaL_Reg kScrollFrameMethods[] = {
     {.name = "SetScrollChild", .func = setScrollChild},     {.name = "GetScrollChild", .func = getScrollChild},
     {.name = "SetVerticalScroll", .func = accept},          {.name = "SetHorizontalScroll", .func = accept},
@@ -1959,7 +2022,7 @@ void FrameScript::installMethods() {
         {.type = "DressUpModel", .tables = {object, frame, model, lua::gameTypeMethods("DressUpModel")}},
         {.type = "TabardModel", .tables = {object, frame, model, lua::gameTypeMethods("TabardModel")}},
         {.type = "GameTooltip", .tables = {object, frame, lua::gameTypeMethods("GameTooltip")}},
-        {.type = "Cooldown", .tables = {object, frame}},
+        {.type = "Cooldown", .tables = {object, frame, kCooldownMethods}},
         {.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
         {.type = "WorldFrame", .tables = {object, frame}},
         {.type = "QuestPOIFrame", .tables = {object, frame, lua::gameTypeMethods("QuestPOIFrame")}},

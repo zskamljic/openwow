@@ -210,6 +210,9 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         const float at = args.asFloat();
         const float x = args.asFloat();
         o.clicks.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
+    } else if (a == "--press-key-after") { // a key pressed and released once (unattended; through the bindings)
+        const float at = args.asFloat();
+        o.keyPresses.push_back(Timed<std::string>{.after = at, .what = args.text()});
     } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
         const float at = args.asFloat();
         o.petAction = Timed<int>{.after = at, .what = std::clamp(args.asInt32(), 1, 10)};

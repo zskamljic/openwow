@@ -49,6 +49,9 @@ struct ItemPlace {
 /// (item +0x394 bit 0) until it is put down.
 struct Cursor {
     std::optional<ItemPlace> item;
+    /// An action picked up off a bar or out of the spellbook, as a slot holds it (a spell's id, a macro's
+    /// 0x40000000 | id; orig: the cursor's spell 0x005136C0, macro 0x00BD07E8); 0 for none (T-0328).
+    std::uint32_t action = 0;
 };
 
 /// The inventory events, from the player's and the bags' fields once a frame (as UnitEventWatch does for units):

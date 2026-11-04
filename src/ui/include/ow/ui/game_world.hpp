@@ -27,6 +27,75 @@ namespace ow::ui {
 /// One argument of an event: a string, or a number (orig: FrameScript_SignalEvent's "%d"/"%u" formats).
 using EventArg = std::variant<std::string, double>;
 
+/// A spell as GetSpellInfo and the spellbook functions answer it (orig: 0x00540A30 and friends).
+struct SpellView {
+    std::uint32_t id = 0;
+    std::string name, rank;
+    std::string icon; ///< "Interface\\Icons\\Spell_Fire_FlameBolt"; empty without one
+    std::uint32_t cost = 0;
+    std::int32_t powerType = 0;
+    std::uint32_t castTime = 0; ///< ms
+    float minRange = 0.0f, maxRange = 0.0f;
+    bool passive = false;    ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
+    bool attack = false;     ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
+    bool funnel = false;     ///< GetSpellInfo's isFunnel
+    bool tradeSkill = false; ///< Attributes 0x20
+};
+
+/// The spellbook (orig: built by 0x00542030): every known spell in book order (0x00BE6D88, count 0x00BE8D98), the
+/// same with only each spell's highest rank (0x00BE5D88, count 0x00BE8D9C; the book without ShowAllSpellRanks), and
+/// the tabs (0x00BE8DD0), each a run of both lists. Tab 0 is General (GENERAL_SPELLS, Ability_Kick); the others are
+/// skill lines (SkillLine.dbc's name and icon). GetSpellTabInfo sums the counts of the tabs before for the offsets.
+struct SpellBook {
+    struct Tab {
+        std::string name, icon;
+        std::size_t count = 0, highestCount = 0;
+    };
+    std::vector<std::uint32_t> spells, highest;
+    std::vector<Tab> tabs;
+};
+
+/// What the action functions read of a slot (orig: the per-slot caches usable 0x00C1DED8, no-mana 0x00C1DC98,
+/// count 0x00C1E118, filled by 0x005A9F50 each time the bar is updated).
+struct ActionState {
+    bool usable = false, noMana = false;
+    std::optional<bool> inRange;                        ///< nothing when the action has no target to be in range of
+    std::uint32_t count = 0;                            ///< an item slot's carried count; a spell's reagent count
+    double cooldownStart = 0.0, cooldownDuration = 0.0; ///< GetTime seconds; 0, 0 for none
+    bool current = false;    ///< IsCurrentAction: the spell being cast, or the swing that is on
+    bool autoRepeat = false; ///< IsAutoRepeatAction: Auto Shot that is shooting
+    bool attack = false;     ///< IsAttackAction: an attack spell (Auto Attack)
+};
+
+struct SpellCooldown {
+    double start = 0.0, duration = 0.0; ///< GetTime seconds
+    bool enabled = true;                ///< false while a cooldown waits on the spell's aura to end (flag 1)
+};
+
+/// A unit's cast as UnitCastingInfo answers it (orig: CGUnit_C+0xA6C spell, +0xA78/+0xA7C start and end ms).
+struct UnitCastView {
+    std::uint32_t spellId = 0;
+    double start = 0.0, end = 0.0; ///< GetTime seconds
+    std::uint8_t castId = 0;       ///< the cast's counter, as UNIT_SPELLCAST_* carry it
+    bool channel = false;
+};
+
+/// A cast event for the UNIT_SPELLCAST_* events (client::SpellEvent in the world's words).
+struct CastEvent {
+    enum class Kind : std::uint8_t {
+        Start, ///< SMSG_SPELL_START
+        Go,    ///< SMSG_SPELL_GO: the client's result 0xBB
+        Ended, ///< refused or interrupted with `result` (SMSG_CAST_FAILED, SMSG_SPELL_FAILURE)
+    };
+    Kind kind = Kind::Start;
+    std::uint64_t caster = 0;
+    std::uint32_t spellId = 0;
+    std::uint8_t castId = 0;    ///< the cast's counter (CGUnit_C+0xA5C)
+    std::uint8_t result = 0;    ///< Ended: the SpellCastResult
+    bool endedCast = false;     ///< Go/Ended: it ended the unit's cast in progress (then UNIT_SPELLCAST_STOP)
+    std::uint32_t castTime = 0; ///< Start: ms (0: an instant, which fires no START)
+};
+
 class GameWorld {
 public:
     GameWorld() = default;
@@ -82,6 +151,35 @@ public:
                           std::uint8_t /*srcSlot*/) {}
     virtual void autoEquipItem(std::uint8_t /*bag*/, std::uint8_t /*slot*/) {}
     virtual void autoStoreBagItem(std::uint8_t /*srcBag*/, std::uint8_t /*srcSlot*/, std::uint8_t /*dstBag*/) {}
+
+    // --- spells and action bars (T-0328; docs/re/action-bar.md "The Lua API") ---------------------------------
+    /// What the client's clock (Session::now, ms) is in GetTime's seconds; the cooldowns and casts are kept in it.
+    [[nodiscard]] virtual double seconds(std::uint32_t clockMs) const { return clockMs / 1000.0; }
+    /// A spell as the spell functions answer it (Spell.dbc and the tables it points at); nullopt for no such spell.
+    [[nodiscard]] virtual std::optional<SpellView> spell(std::uint32_t /*id*/) const { return std::nullopt; }
+    /// The spells the player knows (SMSG_INITIAL_SPELLS and the learns since), in the spellbook's tabs.
+    [[nodiscard]] virtual const SpellBook* spellBook() const { return nullptr; }
+    /// Action slot `slot`'s value (0..143; the server's: id in the low 24 bits, the type in the top byte); 0 empty.
+    [[nodiscard]] virtual std::uint32_t action(std::size_t /*slot*/) const { return 0; }
+    /// What the action functions read of a slot that holds something: usable, in range, count, cooldown.
+    [[nodiscard]] virtual ActionState actionState(std::size_t /*slot*/) const { return {}; }
+    /// A spell's cooldown (its own, its category's, the global one) as GetSpellCooldown answers it.
+    [[nodiscard]] virtual SpellCooldown spellCooldown(std::uint32_t /*spellId*/) const { return {}; }
+    /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.
+    [[nodiscard]] virtual int actionPage() const { return 1; }
+    [[nodiscard]] virtual int bonusBarOffset() const { return 0; }
+    virtual void setActionPage(int /*page*/) {}
+    /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.
+    virtual void useAction(std::size_t /*slot*/) {}
+    virtual void castSpell(std::uint32_t /*spellId*/) {}
+    /// SpellStopCasting: our cast in progress is cancelled; true when there was one.
+    virtual bool stopCasting() { return false; }
+    /// PlaceAction/PickupAction: the slot takes `value` (0 clears it), told to the server (CMSG_SET_ACTION_BUTTON).
+    virtual void setAction(std::size_t /*slot*/, std::uint32_t /*value*/) {}
+    /// A unit's cast in progress (SMSG_SPELL_START with a cast time, until its GO or failure); nullopt for none.
+    [[nodiscard]] virtual std::optional<UnitCastView> cast(std::uint64_t /*caster*/) const { return std::nullopt; }
+    /// The cast events since the last frame (Session::spellEvents), for UNIT_SPELLCAST_*.
+    [[nodiscard]] virtual std::span<const CastEvent> castEvents() const { return {}; }
 };
 
 /// What a unit token resolves to (orig: 0x0060ABF0). `valid` is false for text that is no token (nor a

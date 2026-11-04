@@ -12,6 +12,7 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/ui/actions.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/glue_renderer.hpp"
@@ -25,6 +26,7 @@
 #include <bitset>
 #include <cstddef>
 #include <expected>
+#include <flat_map>
 #include <memory>
 #include <string>
 
@@ -53,7 +55,7 @@ class Hud;
 class HudWorld final : public ui::GameWorld {
 public:
     // `db` gives the item icons (ItemDisplayInfo); null: none.
-    HudWorld(client::Session& session, const Hud& hud, const db::Database* db);
+    HudWorld(client::Session& session, Hud& hud, const db::Database* db);
 
     [[nodiscard]] const object::ObjectManager& objects() const override;
     [[nodiscard]] std::uint64_t player() const override;
@@ -76,10 +78,28 @@ public:
     void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) override;
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override;
     void autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) override;
+    // Spells and action bars (T-0328): the HUD's SpellBar (its checks, cooldowns and spellbook) and the session.
+    [[nodiscard]] double seconds(std::uint32_t clockMs) const override;
+    [[nodiscard]] std::optional<ui::SpellView> spell(std::uint32_t id) const override;
+    [[nodiscard]] const ui::SpellBook* spellBook() const override;
+    [[nodiscard]] std::uint32_t action(std::size_t slot) const override;
+    [[nodiscard]] ui::ActionState actionState(std::size_t slot) const override;
+    [[nodiscard]] ui::SpellCooldown spellCooldown(std::uint32_t spellId) const override;
+    [[nodiscard]] int actionPage() const override;
+    [[nodiscard]] int bonusBarOffset() const override;
+    void setActionPage(int page) override;
+    void useAction(std::size_t slot) override;
+    void castSpell(std::uint32_t spellId) override;
+    bool stopCasting() override;
+    void setAction(std::size_t slot, std::uint32_t value) override;
+    [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
+    // The session's spell events of this frame; call once a frame (the watcher does).
+    [[nodiscard]] std::span<const ui::CastEvent> castEvents() const override;
 
 private:
-    client::Session* m_session; // never null; the name caches ask the server, so not const
-    const Hud* m_hud;           // never null
+    client::Session* m_session;                      // never null; the name caches ask the server, so not const
+    Hud* m_hud;                                      // never null; UseAction presses its spell bar
+    mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
 };
 
@@ -109,6 +129,9 @@ public:
     // A left click at fractions of the window (--click-after): moved there, pressed and released, as SDL would
     // deliver them. True when a frame took it.
     bool clickAt(float x, float y);
+    // A key pressed and released (--press-key-after), named as the bindings name it ("1", "SHIFT-2"): the events SDL
+    // would deliver, through handle(). True when the frames or a binding took it; false for a name we cannot type.
+    bool pressKey(std::string_view name);
     // The world the unit functions read and the unit events come from (null: none, every unit missing); a
     // non-owning observer that must outlive the UI or be replaced first.
     void setWorld(ui::GameWorld* world);
@@ -135,14 +158,16 @@ private:
     ui::GlueRenderer m_renderer;
     ui::Screen m_screen; // the UI's size, which the input router reads
     ui::InputRouter m_input;
-    std::bitset<SDL_SCANCODE_COUNT> m_uiKeys; // presses the frames took, until released
-    SDL_MouseButtonFlags m_uiButtons = 0;     // likewise for the mouse buttons
-    SDL_MouseButtonFlags m_worldButtons = 0;  // the presses the world got: it has the mouse until released
-    bool m_textInput = false;                 // SDL text input is on (an edit box has the focus)
-    std::size_t m_errorsLogged = 0;           // the VM's Lua errors logged so far
-    ui::GameWorld* m_world = nullptr;         // see setWorld
+    std::bitset<SDL_SCANCODE_COUNT> m_uiKeys;             // presses the frames took, until released
+    SDL_MouseButtonFlags m_uiButtons = 0;                 // likewise for the mouse buttons
+    std::flat_map<SDL_Scancode, std::string> m_boundKeys; // presses a binding ran, by key: the up goes there too
+    SDL_MouseButtonFlags m_worldButtons = 0;              // the presses the world got: it has the mouse until released
+    bool m_textInput = false;                             // SDL text input is on (an edit box has the focus)
+    std::size_t m_errorsLogged = 0;                       // the VM's Lua errors logged so far
+    ui::GameWorld* m_world = nullptr;                     // see setWorld
     ui::UnitEventWatch m_unitEvents;
     ui::InventoryWatch m_inventoryEvents;
+    ui::ActionWatch m_actionEvents;
     std::uint64_t m_target = 0; // the target PLAYER_TARGET_CHANGED last told the frames about
 };
 

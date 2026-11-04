@@ -2,9 +2,11 @@
 
 #include "ow/app/game_ui.hpp"
 #include "ow/app/hud.hpp"
+#include "ow/app/spell_bar.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
@@ -14,6 +16,9 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 
+#include <charconv>
+#include <chrono>
+#include <format>
 #include <span>
 #include <utility>
 
@@ -23,10 +28,61 @@ namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
 
+// The commands the bindings run for now: the action bars' (T-0328). The world's own keys (movement, targeting,
+// the camera) still go to the HUD and the controller until T-0341 routes them through the bindings too.
+bool isActionCommand(std::string_view command) {
+    for (const std::string_view prefix :
+         {"ACTIONBUTTON", "MULTIACTIONBAR", "BONUSACTIONBUTTON", "SHAPESHIFTBUTTON", "ACTIONPAGE"}) {
+        if (command.starts_with(prefix)) {
+            return true;
+        }
+    }
+    return command == "NEXTACTIONPAGE" || command == "PREVIOUSACTIONPAGE";
+}
+
+// A key as the bindings name it (bindings.hpp): ALT-, CTRL-, SHIFT-, then the key's name; empty for a key the
+// client has no name for (a modifier alone). orig: the key names of the client's KEY_* table.
+std::string bindingKeyName(const SDL_KeyboardEvent& key) {
+    std::string name;
+    switch (key.key) {
+    case SDLK_UP: name = "UP"; break;
+    case SDLK_DOWN: name = "DOWN"; break;
+    case SDLK_LEFT: name = "LEFT"; break;
+    case SDLK_RIGHT: name = "RIGHT"; break;
+    case SDLK_SPACE: name = "SPACE"; break;
+    case SDLK_TAB: name = "TAB"; break;
+    case SDLK_RETURN: name = "ENTER"; break;
+    case SDLK_ESCAPE: name = "ESCAPE"; break;
+    case SDLK_BACKSPACE: name = "BACKSPACE"; break;
+    case SDLK_PAGEUP: name = "PAGEUP"; break;
+    case SDLK_PAGEDOWN: name = "PAGEDOWN"; break;
+    case SDLK_HOME: name = "HOME"; break;
+    case SDLK_END: name = "END"; break;
+    case SDLK_INSERT: name = "INSERT"; break;
+    case SDLK_DELETE: name = "DELETE"; break;
+    default:
+        if (key.key >= SDLK_F1 && key.key <= SDLK_F12) {
+            name = std::format("F{}", key.key - SDLK_F1 + 1);
+        } else if (key.key >= SDLK_KP_1 && key.key <= SDLK_KP_9) {
+            name = std::format("NUMPAD{}", key.key - SDLK_KP_1 + 1);
+        } else if (key.key == SDLK_KP_0) {
+            name = "NUMPAD0";
+        } else if (key.key > 0x20 && key.key < 0x7F) {
+            name = core::toUpperAscii(static_cast<char>(key.key));
+        }
+    }
+    if (name.empty()) {
+        return name;
+    }
+    const std::string_view shift = (key.mod & SDL_KMOD_SHIFT) != 0 ? "SHIFT-" : "";
+    const std::string_view ctrl = (key.mod & SDL_KMOD_CTRL) != 0 ? "CTRL-" : "";
+    const std::string_view alt = (key.mod & SDL_KMOD_ALT) != 0 ? "ALT-" : "";
+    return std::format("{}{}{}{}", alt, ctrl, shift, name);
+}
+
 } // namespace
 
-HudWorld::HudWorld(client::Session& session, const Hud& hud, const db::Database* db)
-    : m_session(&session), m_hud(&hud) {
+HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db) : m_session(&session), m_hud(&hud) {
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
             m_itemDisplays = &table->get();
@@ -80,6 +136,127 @@ void HudWorld::autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::
     m_session->autoStoreBagItem(srcBag, srcSlot, dstBag);
 }
 
+// GetTime's clock (steady_clock, game_api.cpp) from the session's (ms since its start, Session::now).
+double HudWorld::seconds(std::uint32_t clockMs) const {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const auto behind = static_cast<std::int32_t>(m_session->now() - clockMs);
+    return now - behind / 1000.0;
+}
+
+std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
+    const SpellInfo* info = m_hud->spellBar().book().find(id);
+    if (info == nullptr) {
+        return std::nullopt;
+    }
+    return ui::SpellView{
+        .id = id,
+        .name = info->name,
+        .rank = info->rank,
+        .icon = info->icon,
+        .cost = info->manaCost, // the base cost; ManaCostPercentage and the modifiers are not applied here yet
+        .powerType = info->powerType,
+        .castTime = info->castTime,
+        .minRange = info->minRange,
+        .maxRange = info->maxRange,
+        .passive = info->passive,
+        .attack = info->attack,
+        .funnel = false, // GetSpellInfo's isFunnel: which attribute the client reads is not looked up yet
+        .tradeSkill = (info->attributes[0] & 0x20u) != 0,
+    };
+}
+
+const ui::SpellBook* HudWorld::spellBook() const { return &m_hud->spellBar().spellBook(*m_session); }
+
+std::uint32_t HudWorld::action(std::size_t slot) const {
+    const auto& bar = m_session->spells().actionBar();
+    return slot < bar.size() ? bar[slot] : 0;
+}
+
+ui::ActionState HudWorld::actionState(std::size_t slot) const {
+    const std::uint32_t value = action(slot);
+    if (value == 0) {
+        return {};
+    }
+    const SpellBar& bar = m_hud->spellBar();
+    const SpellBar::SlotState& s = bar.slotState(slot);
+    ui::ActionState state{
+        .usable = !s.unusable || *s.unusable == net::cast_result::NoPower,
+        .noMana = s.unusable && *s.unusable == net::cast_result::NoPower,
+        .inRange = s.inRange,
+        .count = s.itemCount.value_or(0),
+    };
+    if (net::actionType(value) == net::action_type::Spell) {
+        const std::uint32_t spellId = net::actionId(value);
+        const ui::SpellCooldown cd = spellCooldown(spellId);
+        state.cooldownStart = cd.start;
+        state.cooldownDuration = cd.duration;
+        const SpellInfo* info = bar.book().find(spellId);
+        state.attack = info != nullptr && info->attack;
+        // orig: 0x005AA240: the spell we are casting, or the attack spell while the swing is on.
+        const auto* casting = m_session->spells().castOf(m_session->playerGuid());
+        state.current =
+            (casting != nullptr && casting->spellId == spellId) || (state.attack && m_hud->attackTarget() != 0);
+    }
+    return state;
+}
+
+ui::SpellCooldown HudWorld::spellCooldown(std::uint32_t spellId) const {
+    const auto [start, duration] = m_hud->spellBar().cooldownWindow(*m_session, spellId);
+    if (duration == 0) {
+        return {};
+    }
+    return {.start = seconds(start), .duration = duration / 1000.0, .enabled = true};
+}
+
+int HudWorld::actionPage() const { return m_hud->spellBar().page(); }
+int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
+void HudWorld::setActionPage(int page) { m_hud->spellBar().setPage(page); }
+void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot); }
+void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }
+bool HudWorld::stopCasting() { return m_hud->spellBar().cancel(*m_session); }
+void HudWorld::setAction(std::size_t slot, std::uint32_t value) {
+    if (slot < net::kActionButtons) {
+        m_session->setActionButton(static_cast<std::uint8_t>(slot), value);
+    }
+}
+
+std::optional<ui::UnitCastView> HudWorld::cast(std::uint64_t caster) const {
+    const auto* c = m_session->spells().castOf(caster);
+    if (c == nullptr) {
+        return std::nullopt;
+    }
+    return ui::UnitCastView{
+        .spellId = c->spellId,
+        .start = seconds(c->start),
+        .end = seconds(c->start + c->duration),
+        .castId = c->castCount,
+        .channel = false,
+    };
+}
+
+std::span<const ui::CastEvent> HudWorld::castEvents() const {
+    m_castEvents.clear();
+    for (const auto& e : m_session->spellEvents()) {
+        using K = client::SpellEvent::Kind;
+        ui::CastEvent::Kind kind = ui::CastEvent::Kind::Ended;
+        if (e.kind == K::Start) {
+            kind = ui::CastEvent::Kind::Start;
+        } else if (e.kind == K::Go) {
+            kind = ui::CastEvent::Kind::Go;
+        }
+        m_castEvents.push_back({
+            .kind = kind,
+            .caster = e.caster,
+            .spellId = e.spellId,
+            .castId = e.castCount,
+            .result = e.result,
+            .endedCast = e.endedCast,
+            .castTime = e.castTime,
+        });
+    }
+    return m_castEvents;
+}
+
 std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
                                                                    vk::Format colorFormat, const vfs::FileSystem& fs,
                                                                    const net::CharacterInfo& character,
@@ -114,6 +291,9 @@ std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* w
     ui::LoadLog loadLog;
     if (!(*interface)->load("Interface\\FrameXML\\FrameXML.toc", loadLog)) {
         return std::unexpected("game ui: cannot load Interface\\FrameXML\\FrameXML.toc");
+    }
+    if (!(*interface)->loadBindings()) {
+        log::warn("game ui: no Interface\\FrameXML\\Bindings.xml: the action keys stay with the HUD");
     }
     if (loadLog.problemCount() != 0) {
         log::warn("game ui: {} problem(s) loading FrameXML (FrameXML.log):\n{}", loadLog.problemCount(),
@@ -180,12 +360,21 @@ bool GameUi::handle(const SDL_Event& event) {
         return false;
     }
     case SDL_EVENT_KEY_DOWN:
-        if (event.key.repeat && m_uiKeys.test(event.key.scancode)) {
-            feedUi(m_input, m_window, m_screen, event); // a held key's repeat stays with the frame
+        if (event.key.repeat && (m_uiKeys.test(event.key.scancode) || m_boundKeys.contains(event.key.scancode))) {
+            if (m_uiKeys.test(event.key.scancode)) {
+                feedUi(m_input, m_window, m_screen, event); // a held key's repeat stays with the frame
+            }
             return true;
         }
         if (feedUi(m_input, m_window, m_screen, event)) {
             m_uiKeys.set(event.key.scancode);
+            return true;
+        }
+        // What no frame took goes to the bindings (the WorldFrame's key handler); the up goes to the same key
+        // name, whatever the modifiers are by then.
+        if (const std::string name = bindingKeyName(event.key);
+            !name.empty() && m_ui->runBinding(name, true, isActionCommand)) {
+            m_boundKeys.insert_or_assign(event.key.scancode, name);
             return true;
         }
         return false;
@@ -193,6 +382,11 @@ bool GameUi::handle(const SDL_Event& event) {
         if (m_uiKeys.test(event.key.scancode)) {
             m_uiKeys.reset(event.key.scancode);
             feedUi(m_input, m_window, m_screen, event);
+            return true;
+        }
+        if (const auto it = m_boundKeys.find(event.key.scancode); it != m_boundKeys.end()) {
+            m_ui->runBinding(it->second, false, isActionCommand);
+            m_boundKeys.erase(it);
             return true;
         }
         return false;
@@ -227,8 +421,56 @@ bool GameUi::clickAt(float x, float y) {
     return took;
 }
 
+bool GameUi::pressKey(std::string_view name) {
+    SDL_Keymod mod = SDL_KMOD_NONE;
+    for (const auto& [prefix, bit] : {
+             std::pair{std::string_view("ALT-"), SDL_KMOD_LALT},
+             std::pair{std::string_view("CTRL-"), SDL_KMOD_LCTRL},
+             std::pair{std::string_view("SHIFT-"), SDL_KMOD_LSHIFT},
+         }) {
+        if (name.starts_with(prefix) && name.size() > prefix.size()) {
+            mod = static_cast<SDL_Keymod>(mod | bit);
+            name.remove_prefix(prefix.size());
+        }
+    }
+    SDL_Keycode key = SDLK_UNKNOWN;
+    if (name.size() == 1) {
+        key = static_cast<SDL_Keycode>(static_cast<unsigned char>(core::toLowerAscii(name[0])));
+    } else if (name == "UP") {
+        key = SDLK_UP;
+    } else if (name == "DOWN") {
+        key = SDLK_DOWN;
+    } else if (name == "LEFT") {
+        key = SDLK_LEFT;
+    } else if (name == "RIGHT") {
+        key = SDLK_RIGHT;
+    } else if (name.starts_with('F') && name.size() <= 3) {
+        int n = 0;
+        const auto digits = name.substr(1);
+        const char* last = std::to_address(digits.end());
+        const auto [end, ec] = std::from_chars(std::to_address(digits.begin()), last, n);
+        const bool whole = ec == std::errc{} && end == last;
+        key = whole && n >= 1 && n <= 12 ? static_cast<SDL_Keycode>(SDLK_F1 + n - 1) : SDLK_UNKNOWN;
+    }
+    if (key == SDLK_UNKNOWN) {
+        return false;
+    }
+    SDL_Event e{};
+    e.key.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = key;
+    e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+    e.key.mod = mod;
+    e.key.down = true;
+    const bool took = handle(e);
+    e.key.type = SDL_EVENT_KEY_UP;
+    e.key.down = false;
+    handle(e);
+    return took;
+}
+
 bool GameUi::holdsKey(std::size_t key) const {
-    return m_ui->script().focus != nullptr || (key < m_uiKeys.size() && m_uiKeys.test(key));
+    return m_ui->script().focus != nullptr || (key < m_uiKeys.size() && m_uiKeys.test(key)) ||
+           m_boundKeys.contains(static_cast<SDL_Scancode>(key));
 }
 
 void GameUi::setWorld(ui::GameWorld* world) {
@@ -248,6 +490,9 @@ void GameUi::update(float elapsed) {
             script.fireEvent(e.name, std::span(&e.unit, 1));
         }
         for (const auto& e : m_inventoryEvents.poll(*m_world)) {
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        for (const auto& e : m_actionEvents.poll(*m_world)) {
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
         for (const auto& e : script.environment.loot.sync(*m_world)) {

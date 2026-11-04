@@ -427,6 +427,17 @@ void Draw2d::border(Rect r, float thickness, glm::vec4 color) {
     rect({.x = r.x + r.w - thickness, .y = r.y + thickness, .w = thickness, .h = r.h - 2 * thickness}, color);
 }
 
+void Draw2d::fan(std::span<const glm::vec2> points, glm::vec4 color) {
+    if (points.size() < 3) {
+        return;
+    }
+    use(0);
+    const std::uint32_t packed = pack(color);
+    for (std::size_t i = 1; i + 1 < points.size(); ++i) {
+        quad({points[0], points[i], points[i + 1], points[i + 1]}, packed); // a triangle: the last corner twice
+    }
+}
+
 void Draw2d::line(glm::vec2 a, glm::vec2 b, float thickness, glm::vec4 color) {
     const glm::vec2 along = b - a;
     const float length = glm::length(along);

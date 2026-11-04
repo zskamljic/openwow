@@ -4,6 +4,8 @@
 #include "ow/ui/widget.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <tuple>
 #include <utility>
 
@@ -44,7 +46,8 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
     const auto all = registry.frames();
     for (std::size_t i = 0; i < all.size(); ++i) {
         Frame& frame = *all[i];
-        if (frame.visible() && !frame.regions().empty()) {
+        // A Cooldown draws its sweep without a region of its own.
+        if (frame.visible() && (!frame.regions().empty() || frame.cooldown.duration > 0.0)) {
             m_frames.emplace_back(&frame, i);
         }
     }
@@ -61,6 +64,45 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
 
 // One frame's regions: its layers bottom up; in each, the textures, then the font strings (a button's text
 // is its first region, yet it shows over the button's textures: the original's login screen).
+CooldownSweep cooldownSweep(float elapsed, bool reverse, float frameAlpha) {
+    elapsed = std::clamp(elapsed, 0.0f, 1.0f);
+    const float alpha = frameAlpha * (160.0f / 255.0f);
+    return reverse ? CooldownSweep{.from = 0.0f, .to = elapsed, .alpha = alpha}
+                   : CooldownSweep{.from = elapsed, .to = 1.0f, .alpha = alpha};
+}
+
+std::size_t sweepFan(float x, float y, float w, float h, float from, float to, std::array<glm::vec2, 7>& out) {
+    constexpr float kTau = 6.28318530718f;
+    const glm::vec2 centre{x + (w * 0.5f), y + (h * 0.5f)};
+    const float hw = w * 0.5f;
+    const float hh = h * 0.5f;
+    // The point on the rect's edge `turns` clockwise from 12 o'clock (y grows down).
+    const auto edge = [&](float turns) {
+        const glm::vec2 d{std::sin(turns * kTau), -std::cos(turns * kTau)};
+        const float tx = d.x != 0.0f ? hw / std::abs(d.x) : 1e30f;
+        const float ty = d.y != 0.0f ? hh / std::abs(d.y) : 1e30f;
+        return centre + d * std::min(tx, ty);
+    };
+    std::size_t n = 0;
+    out[n++] = centre;
+    out[n++] = edge(from);
+    // The corners, clockwise from the top right, at their angles from 12 o'clock.
+    const float corner = std::atan2(hw, hh) / kTau;
+    const auto corners = std::to_array<std::pair<float, glm::vec2>>({
+        {corner, centre + glm::vec2{hw, -hh}},
+        {0.5f - corner, centre + glm::vec2{hw, hh}},
+        {0.5f + corner, centre + glm::vec2{-hw, hh}},
+        {1.0f - corner, centre + glm::vec2{-hw, -hh}},
+    });
+    for (const auto& [at, point] : corners) {
+        if (at > from && at < to) {
+            out[n++] = point;
+        }
+    }
+    out[n++] = edge(to);
+    return n;
+}
+
 void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* highlighted) {
     const float alpha = effectiveAlpha(frame);
     if (alpha <= 0.0f) {
@@ -91,6 +133,16 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
                     m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
                 }
             }
+        }
+    }
+    // A Cooldown's sweep, over its regions (it has none of its own in FrameXML), on GetTime's clock.
+    if (frame.cooldown.duration > 0.0 && frame.type() == "Cooldown") {
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const auto elapsed = static_cast<float>((now - frame.cooldown.start) / frame.cooldown.duration);
+        if (const auto rect = layout.rect(frame); rect && elapsed >= 0.0f && elapsed < 1.0f) {
+            const CooldownSweep sweep = cooldownSweep(elapsed, frame.cooldown.reverse, alpha);
+            m_items.push_back(
+                {.region = nullptr, .rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
         }
     }
 }

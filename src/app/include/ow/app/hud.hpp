@@ -132,6 +132,9 @@ public:
     void draw(const gx::FrameContext& frame, client::Session& session, const world::World& world,
               const ObjectPresenter& presenter, const world::Camera& camera);
 
+    // The action keys, casts and spellbook (FrameXML's action and spell functions go through it; game_ui.hpp).
+    [[nodiscard]] SpellBar& spellBar() { return *m_spellBar; }
+    [[nodiscard]] const SpellBar& spellBar() const { return *m_spellBar; }
     [[nodiscard]] std::uint64_t target() const { return m_target; }
     [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }
     [[nodiscard]] std::uint64_t mouseOver() const { return m_mouseOver; }

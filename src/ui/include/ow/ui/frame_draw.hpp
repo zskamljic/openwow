@@ -7,6 +7,9 @@
 
 #include "ow/ui/layout.hpp"
 
+#include <glm/vec2.hpp>
+
+#include <array>
 #include <cstddef>
 #include <span>
 #include <utility>
@@ -20,10 +23,26 @@ class Region;
 
 // One region to draw: where on the screen (UI units, y up from the bottom) and how opaque.
 struct DrawItem {
-    const Region* region = nullptr;
+    const Region* region = nullptr; ///< null: a Cooldown frame's sweep over `rect`
     UiRect rect;
     float alpha = 1.0f; // the region's alpha times its frame's and every ancestor's
+    /// A sweep: the shaded part runs clockwise from 12 o'clock, from `sweepFrom` to `sweepTo` turns (0..1).
+    float sweepFrom = 0.0f, sweepTo = 0.0f;
 };
+
+/// The shaded part of a cooldown (orig: CGCooldown, black at alpha 0xA0 times the frame's, 0x005EC790): the time
+/// gone so far is clear and the rest dark, the clear part growing clockwise from 12 o'clock; SetReverse swaps the
+/// two. `elapsed` is the part of the cooldown gone (0..1). The edge and the finishing star (edge.blp, star4.blp)
+/// are not drawn yet.
+struct CooldownSweep {
+    float from = 0.0f, to = 0.0f; ///< turns
+    float alpha = 0.0f;
+};
+[[nodiscard]] CooldownSweep cooldownSweep(float elapsed, bool reverse, float frameAlpha);
+
+/// A fan over `rect` (pixels, y down) from its centre covering the turns `from`..`to` clockwise from 12 o'clock,
+/// clipped to the rect: the centre, the two rays' ends and the corners between them. Returns how many points.
+std::size_t sweepFan(float x, float y, float w, float h, float from, float to, std::array<glm::vec2, 7>& out);
 
 // The regions to draw this frame. Kept between frames, so collecting allocates nothing once warm.
 class DrawList {

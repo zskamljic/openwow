@@ -11,6 +11,7 @@
 
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace ow::app;
 
@@ -135,4 +136,36 @@ TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::tes
     CHECK(Spellbook::withArgument("You already know %s.", "Fireball") == "You already know Fireball.");
     CHECK(Spellbook::withArgument("No argument", "x") == "No argument");
 }
+
+// orig: 0x00542030 places each spell, 0x0053CA70 sorts: General first (Attack, Shoot and the racials), then the skill
+// lines by name; the trade skills and the hidden spells stay out. The spells are a level-1 human mage's
+// (AzerothCore's playercreateinfo_spell) plus Fireball 2 and Frost Armor 2.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("spellbook: the book's tabs and order, as the client pages it" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    const Spellbook book(db, fs);
+    const std::vector<std::uint32_t> known{143, 133, 168, 7300, 6603, 5019, 668, 81, 20599, 20864, 59752, 2382, 3365};
+    const auto pages = book.book(known, 1, 8);
+    std::string out;
+    for (std::size_t t = 0, i = 0; t < pages.tabs.size(); ++t) {
+        out += pages.tabs[t].name + ":";
+        for (std::size_t n = 0; n < pages.tabs[t].count; ++n, ++i) {
+            const auto* info = book.find(pages.spells[i]);
+            out += " " + info->name + (info->rank.empty() ? "" : "(" + info->rank + ")");
+        }
+        out += " |";
+    }
+    CHECK(out == "General: Auto Attack Diplomacy(Racial Passive) Dodge(Passive) Every Man for Himself(Racial) "
+                 "Mace Specialization(Racial Passive) Shoot |Fire: Fireball(Rank 1) Fireball(Rank 2) |"
+                 "Frost: Frost Armor(Rank 1) Frost Armor(Rank 2) |");
+    // Language: Common, Generic and Opening are hidden (Attributes 0x80); each name's highest rank is in `highest`.
+    CHECK(pages.spells.size() == 10);
+    CHECK(pages.highest == std::vector<std::uint32_t>{6603, 20599, 81, 59752, 20864, 5019, 143, 7300});
+    CHECK(pages.tabs[0].icon == "Interface\\Icons\\Ability_Kick");
+    CHECK(pages.tabs[1].highestCount == 1);
+}
+// NOLINTEND(readability-function-cognitive-complexity)
 // NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

@@ -1,0 +1,146 @@
+/// @file action_watch.cpp
+/// ui::ActionWatch (actions.hpp): the action bar, spellbook and casting events. docs/re/action-bar.md "Events".
+
+#include "ow/ui/actions.hpp"
+
+#include <algorithm>
+#include <string>
+
+namespace ow::ui {
+
+namespace {
+
+/// The UNIT_SPELLCAST_* events a cast ends with (orig: 0x007FECC0): SUCCEEDED for a spell that went off (the
+/// result 0xBB the GO handler passes), FAILED_QUIET for 0x18, 0x1B and 0x69, INTERRUPTED for 0x28 and 0x29
+/// (SPELL_FAILED_INTERRUPTED, _INTERRUPTED_COMBAT), FAILED for the rest.
+const char* endEvent(const CastEvent& e) {
+    if (e.kind == CastEvent::Kind::Go) {
+        return "UNIT_SPELLCAST_SUCCEEDED";
+    }
+    switch (e.result) {
+    case 0x18:
+    case 0x1B:
+    case 0x69: return "UNIT_SPELLCAST_FAILED_QUIET";
+    case 0x28:
+    case 0x29: return "UNIT_SPELLCAST_INTERRUPTED";
+    default: return "UNIT_SPELLCAST_FAILED";
+    }
+}
+
+} // namespace
+
+std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
+    std::vector<Event> events;
+    castEvents(world, events);
+
+    if (const int page = world.actionPage(); page != m_page) {
+        m_page = page;
+        events.push_back({.name = "ACTIONBAR_PAGE_CHANGED", .args = {}});
+    }
+    if (const int bonus = world.bonusBarOffset(); bonus != m_bonus) {
+        m_bonus = bonus; // orig: 0x005A83C0 fires it when the offset changes
+        events.push_back({.name = "UPDATE_BONUS_ACTIONBAR", .args = {}});
+    }
+
+    std::size_t changed = 0;
+    std::size_t lastChanged = 0;
+    bool cooldown = false;
+    bool usable = false;
+    bool state = false;
+    for (std::size_t i = 0; i < kSlots; ++i) {
+        Slot now{.action = world.action(i)};
+        if (now.action != 0) {
+            const ActionState s = world.actionState(i);
+            now.usable = s.usable;
+            now.noMana = s.noMana;
+            now.current = s.current;
+            now.autoRepeat = s.autoRepeat;
+            now.cooldownStart = s.cooldownStart;
+            now.cooldownDuration = s.cooldownDuration;
+            now.count = s.count;
+        }
+        Slot& was = m_slots[i];
+        if (now.action != was.action) {
+            ++changed;
+            lastChanged = i;
+        } else {
+            cooldown |= now.cooldownStart != was.cooldownStart || now.cooldownDuration != was.cooldownDuration;
+            usable |= now.usable != was.usable || now.noMana != was.noMana || now.count != was.count;
+            state |= now.current != was.current || now.autoRepeat != was.autoRepeat;
+        }
+        was = now;
+    }
+    if (changed != 0) {
+        const double arg = changed == 1 ? static_cast<double>(lastChanged + 1) : 0.0;
+        events.push_back({.name = "ACTIONBAR_SLOT_CHANGED", .args = {arg}});
+    }
+    if (cooldown) {
+        events.push_back({.name = "ACTIONBAR_UPDATE_COOLDOWN", .args = {}});
+        events.push_back({.name = "SPELL_UPDATE_COOLDOWN", .args = {}});
+    }
+    if (usable) {
+        events.push_back({.name = "ACTIONBAR_UPDATE_USABLE", .args = {}});
+        events.push_back({.name = "SPELL_UPDATE_USABLE", .args = {}});
+    }
+    if (state) {
+        events.push_back({.name = "ACTIONBAR_UPDATE_STATE", .args = {}});
+    }
+    bookEvents(world, events);
+    return events;
+}
+
+// UNIT_SPELLCAST_START (unit, name, rank, castID) for a cast with a cast time; at its end SUCCEEDED/FAILED/... and
+// then STOP when it ended the unit's cast in progress (orig: 0x007FECC0 fires the end event, then 0x145). Each for
+// every token the caster has (unitTokens: player, pet, target, focus).
+void ActionWatch::castEvents(const GameWorld& world, std::vector<Event>& events) {
+    for (const CastEvent& e : world.castEvents()) {
+        const auto tokens = unitTokens(world, e.caster);
+        if (tokens.empty()) {
+            continue;
+        }
+        const auto spell = world.spell(e.spellId);
+        const std::string name = spell ? spell->name : std::string();
+        const std::string rank = spell ? spell->rank : std::string();
+        const auto fire = [&](const char* event) {
+            for (const auto& unit : tokens) {
+                events.push_back({.name = event, .args = {unit, name, rank, static_cast<double>(e.castId)}});
+            }
+        };
+        if (e.kind == CastEvent::Kind::Start) {
+            if (e.castTime != 0) {
+                fire("UNIT_SPELLCAST_START");
+            }
+            continue;
+        }
+        fire(endEvent(e));
+        if (e.endedCast) {
+            fire("UNIT_SPELLCAST_STOP");
+        }
+    }
+}
+
+// SPELLS_CHANGED when the book changed; LEARNED_SPELL_IN_TAB (tab + 1) for each spell new to it once there was one
+// (orig: 0x00542030 fires 0x1C0 per learned spell and 0xF2 after every rebuild).
+void ActionWatch::bookEvents(const GameWorld& world, std::vector<Event>& events) {
+    const SpellBook* book = world.spellBook();
+    if (book == nullptr || book->spells == m_book) {
+        return;
+    }
+    if (m_bookSeen) {
+        std::size_t first = 0;
+        for (std::size_t tab = 0; tab < book->tabs.size(); ++tab) {
+            const std::size_t end = first + book->tabs[tab].count;
+            for (std::size_t i = first; i < end && i < book->spells.size(); ++i) {
+                if (std::ranges::find(m_book, book->spells[i]) == m_book.end()) {
+                    events.push_back({.name = "LEARNED_SPELL_IN_TAB", .args = {static_cast<double>(tab + 1)}});
+                }
+            }
+            first = end;
+        }
+    }
+    m_book = book->spells;
+    m_bookSeen = !m_book.empty();
+    events.push_back({.name = "SPELLS_CHANGED", .args = {}});
+}
+
+} // namespace ow::ui
