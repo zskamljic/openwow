@@ -64,7 +64,7 @@ public:
         m_index.clear();
         m_index.reserve(m_file->recordCount());
         for (std::uint32_t i = 0; i < m_file->recordCount(); ++i) {
-            auto rec = m_file->record(i);
+            auto const rec = m_file->record(i);
             const auto id = rec.getUInt32(0);
             m_index.emplace(id, i);
         }
@@ -75,7 +75,7 @@ public:
     /// Look up a record by ID. Returns nullptr if not found.
     [[nodiscard]] std::optional<RecordView> find(std::uint32_t id) const noexcept {
         if (!m_file) return std::nullopt;
-        auto it = m_index.find(id);
+        auto const it = m_index.find(id);
         if (it == m_index.end()) return std::nullopt;
         return m_file->record(it->second);
     }

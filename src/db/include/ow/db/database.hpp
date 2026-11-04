@@ -58,7 +58,7 @@ public:
 
     template <typename Schema>
     std::expected<std::reference_wrapper<const DbcStore<Schema>>, std::string> table() const {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         auto [it, inserted] = m_tables.try_emplace(std::type_index(typeid(Schema)));
         Entry& entry = it->second;
         if (inserted) {
