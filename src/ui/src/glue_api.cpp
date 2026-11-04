@@ -22,7 +22,7 @@ using lua::accept, lua::owner, lua::returnNil, lua::returnOne, lua::returnZero;
 
 // CreateFrame(type[, name[, parent[, inherits]]])
 int createFrame(lua_State* L) {
-    FrameScript& script = owner(L);
+    FrameScript const& script = owner(L);
     const char* type = luaL_checkstring(L, 1);
     const char* name = luaL_optstring(L, 2, "");
     Frame* parent = nullptr;
@@ -85,7 +85,7 @@ int getScreenHeight(lua_State* L) {
 // GetCVar(name) (orig: 0x004DDD10): the value as a string; an unknown name is an error.
 int getCVar(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    core::CVarRegistry const* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
     if (!value) {
         log::warn("ui: MISSINGCVAR {}", name);
@@ -98,7 +98,7 @@ int getCVar(lua_State* L) {
 // GetCVarBool(name) (orig: 0x004DDD90): 1 or nil, and nil for an unknown name.
 int getCVarBool(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    core::CVarRegistry const* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getBool(name) : std::unexpected(std::string{});
     if (!value) log::warn("ui: MISSINGCVAR {}", name);
     if (value && *value)
@@ -120,7 +120,7 @@ int setCVar(lua_State* L) {
 // options panel shows as "default" - and nil for an unknown name.
 int getCVarDefault(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    core::CVarRegistry const* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
     if (!value) {
         log::warn("ui: MISSINGCVAR {}", name);
@@ -153,7 +153,7 @@ int getCVarMin(lua_State* L) { return cvarBound(L, false); }
 int getCVarMax(lua_State* L) { return cvarBound(L, true); }
 // GetSavedAccountName (orig: 0x004DD5D0): the accountName CVar.
 int getSavedAccountName(lua_State* L) {
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    core::CVarRegistry const* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getString("accountName") : std::unexpected(std::string{});
     lua_pushstring(L, value ? value->c_str() : "");
     return 1;

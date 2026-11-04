@@ -51,7 +51,7 @@ int isObjectType(lua_State* L) {
     return 1;
 }
 int getParent(lua_State* L) {
-    ScriptObject& object = self(L);
+    ScriptObject const& object = self(L);
     if (object.parent() == nullptr)
         lua_pushnil(L);
     else
@@ -854,7 +854,7 @@ int setScript(lua_State* L) {
     return 0;
 }
 int getScript(lua_State* L) {
-    Frame& frame = frameSelf(L);
+    Frame const& frame = frameSelf(L);
     const int ref = frame.script(luaL_checkstring(L, 2));
     if (ref == 0)
         lua_pushnil(L);
@@ -863,7 +863,7 @@ int getScript(lua_State* L) {
     return 1;
 }
 int hasScript(lua_State* L) {
-    Frame& frame = frameSelf(L);
+    Frame const& frame = frameSelf(L);
     lua_pushboolean(L, static_cast<int>(FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value()));
     return 1;
 }
@@ -937,16 +937,16 @@ int getAttribute(lua_State* L) {
 }
 
 int getChildren(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    FrameScript& script = owner(L);
+    Frame const& frame = frameSelf(L);
+    FrameScript const& script = owner(L);
     const auto children = frame.children();
     lua_checkstack(L, static_cast<int>(children.size()) + 1);
     for (Frame* child : children) script.push(*child);
     return static_cast<int>(children.size());
 }
 int getRegions(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    FrameScript& script = owner(L);
+    Frame const& frame = frameSelf(L);
+    FrameScript const& script = owner(L);
     const auto regions = frame.regions();
     lua_checkstack(L, static_cast<int>(regions.size()) + 1);
     for (Region* region : regions) script.push(*region);
@@ -1103,7 +1103,7 @@ int getNumRegions(lua_State* L) {
 // CreateTexture / CreateFontString([name[, layer[, inherits]]]). Region templates are T-0114's.
 int createRegion(lua_State* L, std::string_view type) {
     Frame& frame = frameSelf(L);
-    FrameScript& script = owner(L);
+    FrameScript const& script = owner(L);
     const std::string name = (lua_isstring(L, 2) != 0) ? resolveParentName(lua_tostring(L, 2), &frame) : std::string{};
     Region& region = script.registry().createRegion(type, name, frame);
     script.push(region);
@@ -1422,7 +1422,7 @@ int getChecked(lua_State* L) {
 
 // The part getters: GetNormalTexture, GetFontString, GetThumbTexture, ... (nil without that part).
 template <const char* Role> int getPart(lua_State* L) {
-    Frame& frame = frameSelf(L);
+    Frame const& frame = frameSelf(L);
     if (Region* region = frame.part(Role))
         owner(L).push(*region);
     else
@@ -1667,7 +1667,7 @@ int setMinMaxValues(lua_State* L) {
     return 0;
 }
 int getMinMaxValues(lua_State* L) {
-    Frame& frame = frameSelf(L);
+    Frame const& frame = frameSelf(L);
     lua_pushnumber(L, frame.minValue);
     lua_pushnumber(L, frame.maxValue);
     return 2;

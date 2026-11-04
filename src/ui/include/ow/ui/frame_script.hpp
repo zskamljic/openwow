@@ -74,11 +74,11 @@ public:
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
-    void bind(ScriptObject& object);
+    void bind(ScriptObject& object) const;
     /// Pushes the object's table (creating it first).
-    void push(ScriptObject& object);
+    void push(ScriptObject& object) const;
     /// parent[key] = object (orig: the region's LoadXML 0x00488670).
-    void setParentKey(ScriptObject& object, std::string_view key);
+    void setParentKey(ScriptObject& object, std::string_view key) const;
     /// The object behind the table at `index`, or nullptr when it is not one.
     [[nodiscard]] static ScriptObject* toObject(lua_State* L, int index);
 
@@ -92,13 +92,13 @@ public:
     std::expected<int, std::string> compileHandler(std::string_view script, std::string_view format,
                                                    std::string_view code);
     /// A registry reference to the global function `name`, or 0 when there is none.
-    int globalFunction(std::string_view name);
+    int globalFunction(std::string_view name) const;
     /// A new registry reference to the value `ref` refers to (0 stays 0): every frame owns the
     /// references in its handler list, even when one XML node made the function for many frames.
-    int copyRef(int ref);
+    int copyRef(int ref) const;
     /// Sets `frame`'s handler `script` to the reference `ref` (0 = none), which the frame takes
     /// over, and releases the one it had.
-    void setHandler(Frame& frame, std::string_view script, int ref);
+    void setHandler(Frame& frame, std::string_view script, int ref) const;
 
     /// Runs `frame`'s handler `script` with the `nargs` values on top of the stack (popped either way),
     /// as the client's FrameScript_RunScript (0x00819EA0): `this`, `event` (for OnEvent) and

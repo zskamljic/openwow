@@ -137,7 +137,7 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
 std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> ttf, float pixelSize,
                                                      FontOptions options) {
     if (ttf.empty()) return std::unexpected("draw2d: the font file is empty");
-    FtLibrary library;
+    FtLibrary const library;
     if (library.handle == nullptr) {
         return std::unexpected("draw2d: FT_Init_FreeType failed");
     }
@@ -529,7 +529,7 @@ void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) 
 void Draw2d::end() {
     if (!m_built || m_frame == nullptr || m_vertices.empty()) return;
     const gx::FrameContext& frame = *m_frame;
-    auto& buffer = m_buffers[frame.frameSlot];
+    auto const& buffer = m_buffers[frame.frameSlot];
     if (buffer.size() < m_vertices.size() * sizeof(Vertex)) return; // create() sizes it; never smaller
     std::memcpy(buffer.mapped().data(), m_vertices.data(), m_vertices.size() * sizeof(Vertex));
 

@@ -201,7 +201,7 @@ std::unique_ptr<FrameScript> FrameScript::create(ScriptVm& vm, FrameRegistry& re
 
 FrameScript::~FrameScript() = default;
 
-void FrameScript::bind(ScriptObject& object) {
+void FrameScript::bind(ScriptObject& object) const {
     lua_State* L = state();
     if (object.luaRef != 0) return;
     lua_newtable(L);
@@ -225,7 +225,7 @@ void FrameScript::bind(ScriptObject& object) {
     object.luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
 }
 
-void FrameScript::push(ScriptObject& object) {
+void FrameScript::push(ScriptObject& object) const {
     bind(object);
     lua_rawgeti(state(), LUA_REGISTRYINDEX, object.luaRef);
 }
@@ -243,7 +243,7 @@ void FrameScript::destroyRegion(Region& region) const {
     m_registry.destroyRegion(region);
 }
 
-void FrameScript::setParentKey(ScriptObject& object, std::string_view key) {
+void FrameScript::setParentKey(ScriptObject& object, std::string_view key) const {
     Frame* parent = object.parent();
     if (parent == nullptr || key.empty()) return;
     lua_State* L = state();
@@ -514,7 +514,7 @@ std::expected<int, std::string> FrameScript::compileHandler(std::string_view scr
     return luaL_ref(L, LUA_REGISTRYINDEX);
 }
 
-int FrameScript::globalFunction(std::string_view name) {
+int FrameScript::globalFunction(std::string_view name) const {
     lua_State* L = state();
     lua_getfield(L, LUA_GLOBALSINDEX, std::string(name).c_str());
     if (!lua_isfunction(L, -1)) {
@@ -524,14 +524,14 @@ int FrameScript::globalFunction(std::string_view name) {
     return luaL_ref(L, LUA_REGISTRYINDEX);
 }
 
-int FrameScript::copyRef(int ref) {
+int FrameScript::copyRef(int ref) const {
     if (ref == 0) return 0;
     lua_State* L = state();
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
     return luaL_ref(L, LUA_REGISTRYINDEX);
 }
 
-void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) {
+void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) const {
     const int old = frame.script(script);
     frame.setScript(script, ref);
     if (old != 0 && old != ref) luaL_unref(state(), LUA_REGISTRYINDEX, old);

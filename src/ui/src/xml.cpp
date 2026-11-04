@@ -41,12 +41,13 @@ struct Builder {
     std::vector<XmlNode*> open;
 };
 
+// NOLINTNEXTLINE(misc-const-correctness) expat's XML_StartElementHandler fixes the pointee type
 void XMLCALL onStart(void* user, const XML_Char* name, const XML_Char** attrs) {
     auto& b = *static_cast<Builder*>(user);
     XmlNode node;
     node.name = name;
     node.line = currentLine(b.parser);
-    for (const XML_Char** a = attrs; *a != nullptr; a += 2) node.attributes.emplace_back(a[0], a[1]);
+    for (const XML_Char* const* a = attrs; *a != nullptr; a += 2) node.attributes.emplace_back(a[0], a[1]);
     if (b.open.empty()) {
         b.root = std::move(node);
         b.haveRoot = true;
@@ -110,7 +111,7 @@ bool xmlTrue(const std::string* value) {
 }
 
 std::expected<XmlNode, XmlError> parseXml(std::string_view text) {
-    ExpatParser expat;
+    ExpatParser const expat;
     if (expat.parser == nullptr) {
         return std::unexpected(XmlError{.line = 0, .message = "out of memory"});
     }
