@@ -162,13 +162,13 @@ struct World::Streamer {
 
     void request(int tx, int ty) {
         {
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_requests.push_back({tx, ty});
         }
         m_wake.notify_one();
     }
     std::optional<Result> poll() {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         if (m_done.empty()) return std::nullopt;
         Result r = std::move(m_done.front());
         m_done.pop_front();
@@ -211,7 +211,7 @@ struct World::Streamer {
                 m_requests.pop_front();
             }
             auto result = load(m_fs, m_config, next.first, next.second, stop);
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_done.push_back(std::move(result));
         }
     }
@@ -306,7 +306,7 @@ struct World::ModelLoader {
     // True once the files of `key` (a lower-cased .m2 path) have been read; asks for them the first time.
     bool ready(const std::string& key) {
         {
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             if (m_done.contains(key)) return true;
             if (!m_asked.insert(key).second) return false;
             m_requests.push_back(key);
@@ -329,7 +329,7 @@ private:
                 m_requests.pop_front();
             }
             prefetchM2(m_fs, key, once);
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_done.insert(std::move(key));
         }
     }

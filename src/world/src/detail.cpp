@@ -56,7 +56,7 @@ std::expected<GroundEffects, std::string> GroundEffects::load(const db::Database
     if (!t) return std::unexpected(t.error());
     const auto& [textures, doodads] = *t;
     GroundEffects out;
-    for (auto row : textures) {
+    for (auto const row : textures) {
         Effect e;
         for (std::uint32_t i = 0; i < 4; ++i) {
             e.doodads[i] = row.getUInt32(T::kDoodad0 + i * 4);
@@ -67,7 +67,7 @@ std::expected<GroundEffects, std::string> GroundEffects::load(const db::Database
         if (e.density == 0) e.density = 8;
         out.effects.emplace(row.getUInt32(T::kId), e);
     }
-    for (auto row : doodads) {
+    for (auto const row : doodads) {
         const std::string name(row.getString(D::kModel));
         if (name.empty()) continue;
         out.doodads.emplace(row.getUInt32(D::kId), Doodad{
@@ -305,7 +305,7 @@ void DetailDoodadRenderer::setDensity(std::uint32_t density) {
 }
 
 const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doodadId, gx::Uploader& uploader) {
-    if (auto it = m_models.find(doodadId); it != m_models.end()) return it->second.get();
+    if (auto const it = m_models.find(doodadId); it != m_models.end()) return it->second.get();
     auto& slot = m_models[doodadId];
     const auto doodad = m_effects.doodads.find(doodadId);
     if (doodad == m_effects.doodads.end()) return nullptr;
@@ -326,7 +326,7 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
 
     std::vector<Vertex> vertices;
     vertices.reserve(skin->vertices.size());
-    for (auto vi : skin->vertices) {
+    for (auto const vi : skin->vertices) {
         if (vi >= m2->vertices.size()) return nullptr;
         const auto& v = m2->vertices[vi];
         vertices.push_back({.pos = {v.position[0], v.position[1], v.position[2]}, .uv = {v.uv0[0], v.uv0[1]}});
@@ -391,7 +391,7 @@ void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int t
             if (!seenEffects.insert(effectId).second) continue;
             const auto e = m_effects.effects.find(effectId);
             if (e == m_effects.effects.end()) continue;
-            for (auto d : e->second.doodads)
+            for (auto const d : e->second.doodads)
                 if (d != 0) model(d, uploader);
         }
         m_chunks.push_back(std::move(chunk));

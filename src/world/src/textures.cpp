@@ -195,7 +195,7 @@ std::expected<gx::Image, std::string> loadBlpImage(const gx::Device& device, con
 }
 
 const gx::Image* TextureCache::load(const std::string& key, gx::Uploader& uploader) {
-    if (auto it = m_images.find(key); it != m_images.end()) return it->second.image.get();
+    if (auto const it = m_images.find(key); it != m_images.end()) return it->second.image.get();
     // The streaming thread may have decoded it already (TileAssets); otherwise decode it here.
     auto decoded = (m_assets != nullptr) ? TileAssets::take(m_assets->textures, key) : std::nullopt;
     if (!decoded) {

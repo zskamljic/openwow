@@ -145,7 +145,7 @@ std::expected<std::string, std::string> CharacterLibrary::raceModel(std::uint8_t
 
 std::optional<CharacterLibrary::Section> CharacterLibrary::section(const CharacterAppearance& a, std::uint32_t type,
                                                                    std::uint32_t variation, std::uint32_t color) const {
-    for (auto rec : m_sections) {
+    for (auto const rec : m_sections) {
         if (rec.getUInt32(CharSections::kRaceId) != a.race || rec.getUInt32(CharSections::kSexId) != a.gender ||
             rec.getUInt32(CharSections::kBaseSection) != type ||
             rec.getUInt32(CharSections::kVariationIndex) != variation ||
@@ -211,7 +211,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     }
 
     GeosetSelection geosets = GeosetSelection::naked();
-    for (auto rec : m_hairGeosets) {
+    for (auto const rec : m_hairGeosets) {
         if (rec.getUInt32(CharHairGeosets::kRaceId) == a.race && rec.getUInt32(CharHairGeosets::kSexId) == a.gender &&
             rec.getUInt32(CharHairGeosets::kVariationId) == a.hairStyle) {
             const auto g = rec.getUInt32(CharHairGeosets::kGeosetId);
@@ -219,7 +219,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
             break;
         }
     }
-    for (auto rec : m_facialHair) {
+    for (auto const rec : m_facialHair) {
         if (rec.getUInt32(CharacterFacialHairStyles::kRaceId) == a.race &&
             rec.getUInt32(CharacterFacialHairStyles::kSexId) == a.gender &&
             rec.getUInt32(CharacterFacialHairStyles::kVariationId) == a.facialHair) {

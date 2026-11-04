@@ -177,13 +177,13 @@ struct M2Renderer::AnimReader {
 
     void request(Request r) {
         {
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_requests.push_back(std::move(r));
         }
         m_wake.notify_one();
     }
     std::vector<Result> poll() {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         return std::exchange(m_done, {});
     }
 
@@ -201,7 +201,7 @@ private:
             r.request = std::move(next);
             r.m2 = m_fs.read(r.request.model);
             r.anim = m_fs.read(r.request.animPath);
-            std::scoped_lock lock(m_mutex);
+            std::scoped_lock const lock(m_mutex);
             m_done.push_back(std::move(r));
         }
     }
@@ -387,7 +387,7 @@ bool M2Renderer::hasModel(const std::string& path) const { return m_models.conta
 
 M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uploader) {
     const auto key = m2Key(path);
-    if (auto it = m_models.find(key); it != m_models.end()) return it->second.get();
+    if (auto const it = m_models.find(key); it != m_models.end()) return it->second.get();
     auto& slot = m_models[key]; // a model that fails stays null: it is not retried
     const auto failed = [&] { return failModelLoad<Model>(m_resident, key); }; // nor prepared again by streaming
 
@@ -624,7 +624,7 @@ void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
     for (const auto child : it->second) {
         auto& attached = m_attached.at(child);
         const auto* point = parentInst.model->anim.findAttachment(attached.attachmentId);
-        auto c = m_units.find(child);
+        auto const c = m_units.find(child);
         if ((point == nullptr) || c == m_units.end() || point->bone >= m_boneScratch.size()) {
             continue;
         }

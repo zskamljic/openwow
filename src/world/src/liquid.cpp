@@ -62,7 +62,7 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
     auto store = db.table<T>();
     if (!store) return std::unexpected(store.error());
     LiquidTypes out;
-    for (auto row : store->get()) {
+    for (auto const row : store->get()) {
         Type t;
         t.flags = row.getUInt32(T::kFlags);
         t.kind = static_cast<Kind>(std::min<std::uint32_t>(row.getUInt32(T::kKind), 3));
@@ -88,7 +88,7 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
 }
 
 const LiquidTypes::Type& LiquidTypes::find(std::uint32_t id) const {
-    auto it = types.find(id);
+    auto const it = types.find(id);
     return it != types.end() ? it->second : defaultWater();
 }
 
@@ -221,7 +221,7 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
 LiquidRenderer::~LiquidRenderer() = default;
 
 const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId, gx::Uploader& uploader) {
-    if (auto it = m_animations.find(typeId); it != m_animations.end()) return it->second;
+    if (auto const it = m_animations.find(typeId); it != m_animations.end()) return it->second;
     const auto& type = m_types.find(typeId);
     Animation a;
     a.periodMs = std::max<std::uint32_t>(type.periodMs, 1);

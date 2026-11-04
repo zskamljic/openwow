@@ -98,11 +98,11 @@ struct TileAssets {
 class ResidentKeys {
 public:
     void add(const std::string& key) {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         m_keys.insert(key);
     }
     void remove(const std::string& key) {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         m_keys.erase(key);
     }
     void fail(const std::string& key) {
@@ -110,7 +110,7 @@ public:
         m_failed.insert(key);
     }
     [[nodiscard]] bool contains(const std::string& key) const {
-        std::scoped_lock lock(m_mutex);
+        std::scoped_lock const lock(m_mutex);
         return m_keys.contains(key);
     }
     [[nodiscard]] bool failed(const std::string& key) const {

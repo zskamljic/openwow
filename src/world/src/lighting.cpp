@@ -142,11 +142,11 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
     const auto& [lights, params, ints, floats, maps] = *t;
 
     LightSystem sys;
-    for (auto row : maps)
+    for (auto const row : maps)
         sys.m_mapIds[core::toLowerAscii(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
 
     using L = db::schema::Light;
-    for (auto row : lights) {
+    for (auto const row : lights) {
         Light l;
         l.id = row.getUInt32(L::kId);
         // Placement space (x, y = up, z) in 1/36 yards, like ADT placements.
@@ -159,7 +159,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
         sys.m_lights[row.getUInt32(L::kContinentId)].push_back(l);
     }
 
-    for (auto row : params) {
+    for (auto const row : params) {
         const std::uint32_t id = row.getUInt32(0);
         Params p;
         for (std::size_t b = 0; b < kLightColorCount; ++b) {
@@ -191,14 +191,14 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
 }
 
 std::optional<std::uint32_t> LightSystem::mapId(std::string_view directory) const {
-    auto it = m_mapIds.find(core::toLowerAscii(directory));
+    auto const it = m_mapIds.find(core::toLowerAscii(directory));
     if (it == m_mapIds.end()) return std::nullopt;
     return it->second;
 }
 
 LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now) const {
     LightState s;
-    auto it = m_params.find(paramsId);
+    auto const it = m_params.find(paramsId);
     if (it == m_params.end()) return s;
     const auto& p = it->second;
     for (std::size_t b = 0; b < kLightColorCount; ++b) {
@@ -207,7 +207,7 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now
         const auto l = keyframes(band.times, now);
         s.colors[b] = glm::mix(band.colors[l.a], band.colors[l.b], l.t);
     }
-    auto value = [&](LightFloat f, float fallback) {
+    auto const value = [&](LightFloat f, float fallback) {
         const auto& band = p.floats[static_cast<std::size_t>(f)];
         if (band.values.empty()) return fallback;
         const auto l = keyframes(band.times, now);
@@ -224,7 +224,7 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
                      kDayHalfMinutes;
-    auto it = m_lights.find(mapId);
+    auto const it = m_lights.find(mapId);
     std::uint32_t defaultParams = 12; // Azeroth's default, if a map has none
     // Weighted local lights: full weight inside the inner radius, fading to 0 at the outer one.
     std::vector<std::pair<std::uint32_t, float>> weighted;

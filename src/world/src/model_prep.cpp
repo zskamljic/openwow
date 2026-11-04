@@ -52,7 +52,7 @@ std::optional<std::vector<M2Vertex>> skinVertices(const formats::M2Model& m2, co
     std::vector<M2Vertex> vertices;
     vertices.reserve(skin.vertices.size());
     const std::size_t boneCount = m2.bones.size();
-    for (auto vi : skin.vertices) {
+    for (auto const vi : skin.vertices) {
         if (vi >= m2.vertices.size()) return std::nullopt;
         const auto& v = m2.vertices[vi];
         M2Vertex out{
