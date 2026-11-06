@@ -52,9 +52,13 @@ public:
         : m_argc(static_cast<int>(args.size()) + 1), m_i(1) {
         m_stringArgv.reserve(args.size() + 1);
         m_stringArgv.emplace_back(program);
-        for (const auto& a : args) m_stringArgv.emplace_back(a);
+        for (const auto& a : args) {
+            m_stringArgv.emplace_back(a);
+        }
         m_stringPtrs.reserve(m_stringArgv.size());
-        for (const auto& s : m_stringArgv) m_stringPtrs.push_back(s.c_str());
+        for (const auto& s : m_stringArgv) {
+            m_stringPtrs.push_back(s.c_str());
+        }
         m_argv = m_stringPtrs.data();
     }
 
@@ -66,7 +70,9 @@ public:
     // Advances to the next option. False once the arguments are exhausted. Options consumed as
     // values by text()/asUInt()/... are stepped over, so the loop only ever sees flags.
     bool next() noexcept {
-        if (m_i >= m_argc) return false;
+        if (m_i >= m_argc) {
+            return false;
+        }
         m_flag = m_argv[m_i++];
         return true;
     }
@@ -78,7 +84,9 @@ public:
     // --- values. Each records the first error and returns a fallback on failure. ---
 
     [[nodiscard]] std::string text(std::string_view fallback = {}) {
-        if (!hasValue()) return recordValueMissing("a value"), std::string(fallback);
+        if (!hasValue()) {
+            return recordValueMissing("a value"), std::string(fallback);
+        }
         return m_argv[m_i++];
     }
 
@@ -123,7 +131,9 @@ public:
     // 127.0.0.1:3724 or --server [::1]:3724; the port defaults to `defaultPort`.
     [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> asHostPort(std::uint16_t defaultPort) {
         auto parsed = parseHostPort(text(), defaultPort);
-        if (!parsed) record("expected HOST or HOST:PORT (port 1..65535)");
+        if (!parsed) {
+            record("expected HOST or HOST:PORT (port 1..65535)");
+        }
         return parsed;
     }
     // The same rule for text that is not an argument (the login screen's server field).
@@ -133,24 +143,40 @@ public:
         std::string_view portText;
         if (!sv.empty() && sv.front() == '[') {
             const auto close = sv.find(']');
-            if (close == std::string_view::npos) return std::nullopt;
+            if (close == std::string_view::npos) {
+                return std::nullopt;
+            }
             host = sv.substr(1, close - 1);
-            if (close + 1 == sv.size()) return std::pair{std::move(host), defaultPort}; // wrapped, no port
-            if (sv[close + 1] != ':') return std::nullopt;
+            if (close + 1 == sv.size()) {
+                return std::pair{std::move(host), defaultPort}; // wrapped, no port
+            }
+            if (sv[close + 1] != ':') {
+                return std::nullopt;
+            }
             portText = sv.substr(close + 2);
         } else {
-            if (sv.empty()) return std::nullopt;
+            if (sv.empty()) {
+                return std::nullopt;
+            }
             const auto colon = sv.rfind(':');
-            if (colon == std::string_view::npos) return std::pair{std::string(sv), defaultPort};
-            if (colon == 0) return std::nullopt;
+            if (colon == std::string_view::npos) {
+                return std::pair{std::string(sv), defaultPort};
+            }
+            if (colon == 0) {
+                return std::nullopt;
+            }
             // Several colons without brackets: a bare IPv6 literal such as "::1", where the last
             // colon belongs to the address rather than to a port.
-            if (sv.find(':') != colon) return std::pair{std::string(sv), defaultPort};
+            if (sv.find(':') != colon) {
+                return std::pair{std::string(sv), defaultPort};
+            }
             host = sv.substr(0, colon);
             portText = sv.substr(colon + 1);
         }
         const auto port = parsePort(portText);
-        if (!port) return std::nullopt;
+        if (!port) {
+            return std::nullopt;
+        }
         return std::pair{std::move(host), *port};
     }
 
@@ -185,7 +211,9 @@ public:
                 return std::nullopt;
             }
             out.push_back(v);
-            if (comma == std::string::npos) break;
+            if (comma == std::string::npos) {
+                break;
+            }
             start = comma + 1;
         }
         if (out.size() != count) {
@@ -207,7 +235,9 @@ public:
     // "<flag>: <message>", ready to print. The flag is the one that *caused* the error, not
     // whatever the loop happens to be looking at now.
     [[nodiscard]] std::string what() const {
-        if (!m_error) return {};
+        if (!m_error) {
+            return {};
+        }
         return m_errorFlag.empty() ? *m_error : std::string(m_errorFlag) + ": " + *m_error;
     }
 
@@ -217,18 +247,30 @@ private:
     // to reject 0 while asPort accepted it).
     [[nodiscard]] static std::expected<std::uint16_t, std::string> parsePort(std::string_view s) {
         std::uint32_t port = 0;
-        if (s.empty() || !parse(s, port)) return std::unexpected("expected a number, got '" + std::string(s) + "'");
-        if (port == 0) return std::unexpected("port must not be 0 (expected 1..65535)");
-        if (port > 65535) return std::unexpected("port out of range (maximum 65535)");
+        if (s.empty() || !parse(s, port)) {
+            return std::unexpected("expected a number, got '" + std::string(s) + "'");
+        }
+        if (port == 0) {
+            return std::unexpected("port must not be 0 (expected 1..65535)");
+        }
+        if (port > 65535) {
+            return std::unexpected("port out of range (maximum 65535)");
+        }
         return static_cast<std::uint16_t>(port);
     }
 
     template <typename T> static bool parse(std::string_view s, T& out) noexcept {
-        if (s.empty()) return false;
-        if (s.front() == '+') s.remove_prefix(1); // from_chars rejects a leading '+'; std::stoi took it
+        if (s.empty()) {
+            return false;
+        }
+        if (s.front() == '+') {
+            s.remove_prefix(1); // from_chars rejects a leading '+'; std::stoi took it
+        }
         T value{};
         const auto r = std::from_chars(s.data(), s.data() + s.size(), value);
-        if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) return false; // reject trailing junk
+        if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) {
+            return false; // reject trailing junk
+        }
         out = value;
         return true;
     }
@@ -265,7 +307,9 @@ private:
     void recordValueMissing(const char* expected) { record(std::string("missing value (expected ") + expected + ")"); }
 
     void record(std::string message) {
-        if (m_error) return;
+        if (m_error) {
+            return;
+        }
         m_errorFlag = m_flag; // snapshot: the loop moves on, the message must not
         m_error = std::move(message);
     }

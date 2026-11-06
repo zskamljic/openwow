@@ -16,8 +16,11 @@ struct Frustum {
 
     static Frustum fromViewProjection(const glm::mat4& viewProj); // Vulkan clip space (depth 0..1)
     bool intersectsSphere(const glm::vec3& centre, float radius) const {
-        for (const auto& p : planes)
-            if (glm::dot(glm::vec3(p), centre) + p.w < -radius) return false;
+        for (const auto& p : planes) {
+            if (glm::dot(glm::vec3(p), centre) + p.w < -radius) {
+                return false;
+            }
+        }
         return true;
     }
 };

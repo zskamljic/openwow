@@ -137,9 +137,15 @@ std::expected<Buffer, std::string> createStaticBuffer(const Device& device, Uplo
                                                       vk::BufferUsageFlags usage) {
     const vk::DeviceSize size = std::max<vk::DeviceSize>(data.size_bytes(), 4);
     auto buffer = Buffer::create(device, size, usage | vk::BufferUsageFlagBits::eTransferDst, false);
-    if (!buffer) return buffer;
-    if (!data.empty()) uploader.upload(*buffer, data);
-    if (!uploader.ok()) return std::unexpected(uploader.error());
+    if (!buffer) {
+        return buffer;
+    }
+    if (!data.empty()) {
+        uploader.upload(*buffer, data);
+    }
+    if (!uploader.ok()) {
+        return std::unexpected(uploader.error());
+    }
     return buffer;
 }
 
@@ -151,9 +157,13 @@ template <typename Vertex, typename Index>
 std::expected<MeshBuffers, std::string> createMesh(const Device& device, Uploader& uploader,
                                                    std::span<const Vertex> vertices, std::span<const Index> indices) {
     auto vb = createStaticBuffer(device, uploader, vertices, vk::BufferUsageFlagBits::eVertexBuffer);
-    if (!vb) return std::unexpected(std::format("vertex buffer: {}", vb.error()));
+    if (!vb) {
+        return std::unexpected(std::format("vertex buffer: {}", vb.error()));
+    }
     auto ib = createStaticBuffer(device, uploader, indices, vk::BufferUsageFlagBits::eIndexBuffer);
-    if (!ib) return std::unexpected(std::format("index buffer: {}", ib.error()));
+    if (!ib) {
+        return std::unexpected(std::format("index buffer: {}", ib.error()));
+    }
     return MeshBuffers{std::move(*vb), std::move(*ib)};
 }
 

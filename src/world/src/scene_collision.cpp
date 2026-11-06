@@ -13,16 +13,16 @@
 
 namespace ow::world {
 
-Placement placementToWorld(const std::array<float, 3>& p, const std::array<float, 3>& rotDeg) {
+Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees) {
     // Placement space: (x, y = up, z), origin at the map corner, axes flipped relative to the
     // world. Rotation: R = Rz(rot.y + 180°) * Ry(rot.x) * Rx(rot.z) (the 180° accounts for the
     // x/y flip). Reference: AzerothCore's vmap extractor (read, not copied); docs/formats/wmo.md.
     Placement out;
-    out.position = {32.0 * formats::kTileSize - p[2], 32.0 * formats::kTileSize - p[0], p[1]};
+    out.position = {32.0 * formats::kTileSize - position[2], 32.0 * formats::kTileSize - position[0], position[1]};
     glm::mat4 r(1.0f);
-    r = glm::rotate(r, glm::radians(rotDeg[1] + 180.0f), glm::vec3(0, 0, 1));
-    r = glm::rotate(r, glm::radians(rotDeg[0]), glm::vec3(0, 1, 0));
-    r = glm::rotate(r, glm::radians(rotDeg[2]), glm::vec3(1, 0, 0));
+    r = glm::rotate(r, glm::radians(rotationDegrees[1] + 180.0f), glm::vec3(0, 0, 1));
+    r = glm::rotate(r, glm::radians(rotationDegrees[0]), glm::vec3(0, 1, 0));
+    r = glm::rotate(r, glm::radians(rotationDegrees[2]), glm::vec3(1, 0, 0));
     out.rotation = glm::mat3(r);
     return out;
 }

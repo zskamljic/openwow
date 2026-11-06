@@ -44,18 +44,24 @@ public:
     /// Load the DBC from raw file data.
     [[nodiscard]] std::expected<void, StoreError> load(std::vector<std::uint8_t> data) {
         auto result = DbcFile::load(std::move(data));
-        if (!result) return std::unexpected(StoreError::LoadFailed);
+        if (!result) {
+            return std::unexpected(StoreError::LoadFailed);
+        }
 
         auto& file = *result;
 
         // Validate field count if the schema specifies one.
         if constexpr (Schema::kFieldCount != 0) {
-            if (file.fieldCount() != Schema::kFieldCount) return std::unexpected(StoreError::FieldCountMismatch);
+            if (file.fieldCount() != Schema::kFieldCount) {
+                return std::unexpected(StoreError::FieldCountMismatch);
+            }
         }
 
         // Validate record size if the schema specifies one.
         if constexpr (Schema::kRecordSize != 0) {
-            if (file.recordSize() != Schema::kRecordSize) return std::unexpected(StoreError::RecordSizeMismatch);
+            if (file.recordSize() != Schema::kRecordSize) {
+                return std::unexpected(StoreError::RecordSizeMismatch);
+            }
         }
 
         m_file = std::move(file);
@@ -74,9 +80,13 @@ public:
 
     /// Look up a record by ID. Returns nullptr if not found.
     [[nodiscard]] std::optional<RecordView> find(std::uint32_t id) const noexcept {
-        if (!m_file) return std::nullopt;
+        if (!m_file) {
+            return std::nullopt;
+        }
         auto const it = m_index.find(id);
-        if (it == m_index.end()) return std::nullopt;
+        if (it == m_index.end()) {
+            return std::nullopt;
+        }
         return m_file->record(it->second);
     }
 

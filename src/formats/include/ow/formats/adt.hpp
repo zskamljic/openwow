@@ -220,8 +220,8 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
                                              std::uint32_t mapId = 0);
 
 // MPQ path of a map's WDT / ADT tile.
-std::string wdtPath(std::string_view mapDirectory);
-std::string adtPath(std::string_view mapDirectory, int tx, int ty);
+std::string wdtPath(std::string_view dir);
+std::string adtPath(std::string_view dir, int tx, int ty);
 
 // Tile containing world position (x, y).
 

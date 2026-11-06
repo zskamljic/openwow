@@ -28,7 +28,9 @@ struct UnitCast {
     std::uint8_t castCount = 0;
 
     [[nodiscard]] float progress(std::uint32_t now) const {
-        if (duration == 0) return 1.0f;
+        if (duration == 0) {
+            return 1.0f;
+        }
         const auto done = static_cast<float>(now - start) / static_cast<float>(duration);
         return done < 0.0f ? 0.0f : done > 1.0f ? 1.0f : done;
     }
@@ -69,7 +71,9 @@ struct Aura {
     [[nodiscard]] bool timed() const { return (slot.flags & net::aura_flag::Duration) != 0 && slot.duration != 0; }
     // ms left at `now`; 0 for an aura without a duration.
     [[nodiscard]] std::uint32_t left(std::uint32_t now) const {
-        if (!timed()) return 0;
+        if (!timed()) {
+            return 0;
+        }
         const auto gone = now - at;
         return gone >= slot.remaining ? 0 : slot.remaining - gone;
     }

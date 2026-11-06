@@ -498,30 +498,30 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
 
 } // namespace
 
-std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> d) {
-    if (d.size() < 0x130 || core::readAt<std::uint32_t>(d, 0) != 0x3032444D) // "MD20"
+std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes) {
+    if (bytes.size() < 0x130 || core::readAt<std::uint32_t>(bytes, 0) != 0x3032444D) // "MD20"
         return std::unexpected("not an M2 (MD20) file");
     M2Model m;
-    m.version = core::readAt<std::uint32_t>(d, 0x04);
+    m.version = core::readAt<std::uint32_t>(bytes, 0x04);
     if (m.version != 264) return std::unexpected(std::format("unsupported M2 version {}", m.version));
 
-    const auto name = arrayAt(d, 0x08);
-    if (fits(d, name, 1) && name.count > 0) m.name = stringAt(d.subspan(name.offset, name.count), 0);
-    m.globalFlags = core::readAt<std::uint32_t>(d, 0x10);
-    if (auto r = readVertices(m, d); !r) return std::unexpected(r.error());
-    m.skinCount = core::readAt<std::uint32_t>(d, 0x44);
-    if (auto r = readTexturesAndMaterials(m, d); !r) return std::unexpected(r.error());
-    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = core::readAt<float>(d, 0xA0 + k * 4);
-    m.boundsRadius = core::readAt<float>(d, 0xB8);
-    readCollision(m, d);
-    readAttachments(m, d);
+    const auto name = arrayAt(bytes, 0x08);
+    if (fits(bytes, name, 1) && name.count > 0) m.name = stringAt(bytes.subspan(name.offset, name.count), 0);
+    m.globalFlags = core::readAt<std::uint32_t>(bytes, 0x10);
+    if (auto r = readVertices(m, bytes); !r) return std::unexpected(r.error());
+    m.skinCount = core::readAt<std::uint32_t>(bytes, 0x44);
+    if (auto r = readTexturesAndMaterials(m, bytes); !r) return std::unexpected(r.error());
+    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = core::readAt<float>(bytes, 0xA0 + k * 4);
+    m.boundsRadius = core::readAt<float>(bytes, 0xB8);
+    readCollision(m, bytes);
+    readAttachments(m, bytes);
 
-    if (auto r = readSequences(m, d); !r) return std::unexpected(r.error());
-    m.texCoordLookup = readArray<std::int16_t>(d, arrayAt(d, 0x88));
-    m.transparencyLookup = readArray<std::int16_t>(d, arrayAt(d, 0x90));
-    m.textureTransformLookup = readArray<std::int16_t>(d, arrayAt(d, 0x98));
-    TrackReader tracks(d, m.sequences);
-    if (auto r = readAnimated(m, d, tracks); !r) return std::unexpected(r.error());
+    if (auto r = readSequences(m, bytes); !r) return std::unexpected(r.error());
+    m.texCoordLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x88));
+    m.transparencyLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x90));
+    m.textureTransformLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x98));
+    TrackReader tracks(bytes, m.sequences);
+    if (auto r = readAnimated(m, bytes, tracks); !r) return std::unexpected(r.error());
     return m;
 }
 
@@ -532,30 +532,31 @@ std::expected<void, std::string> loadM2Anim(M2Model& model, std::span<const std:
     return readAnimated(model, m2Bytes, tracks);
 }
 
-std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> d) {
-    if (d.size() < 48 || core::readAt<std::uint32_t>(d, 0) != 0x4E494B53) // "SKIN"
+std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> bytes) {
+    if (bytes.size() < 48 || core::readAt<std::uint32_t>(bytes, 0) != 0x4E494B53) // "SKIN"
         return std::unexpected("not an M2 skin (SKIN) file");
     M2Skin s;
-    const auto vertices = arrayAt(d, 0x04);
-    const auto indices = arrayAt(d, 0x0C);
-    const auto sections = arrayAt(d, 0x1C);
-    const auto batches = arrayAt(d, 0x24);
-    if (!fits(d, vertices, 2) || !fits(d, indices, 2) || !fits(d, sections, 48) || !fits(d, batches, 24))
+    const auto vertices = arrayAt(bytes, 0x04);
+    const auto indices = arrayAt(bytes, 0x0C);
+    const auto sections = arrayAt(bytes, 0x1C);
+    const auto batches = arrayAt(bytes, 0x24);
+    if (!fits(bytes, vertices, 2) || !fits(bytes, indices, 2) || !fits(bytes, sections, 48) ||
+        !fits(bytes, batches, 24))
         return std::unexpected("M2 skin array out of range");
 
     s.vertices.resize(vertices.count);
-    std::memcpy(s.vertices.data(), d.data() + vertices.offset, s.vertices.size() * 2);
+    std::memcpy(s.vertices.data(), bytes.data() + vertices.offset, s.vertices.size() * 2);
     s.indices.resize(indices.count);
-    std::memcpy(s.indices.data(), d.data() + indices.offset, s.indices.size() * 2);
+    std::memcpy(s.indices.data(), bytes.data() + indices.offset, s.indices.size() * 2);
     for (std::uint32_t i = 0; i < sections.count; ++i) {
         const std::size_t o = sections.offset + std::size_t(i) * 48;
         M2SkinSection sec;
-        sec.id = core::readAt<std::uint16_t>(d, o);
-        const std::uint32_t level = core::readAt<std::uint16_t>(d, o + 2); // high bits of the 16-bit starts
-        sec.vertexStart = core::readAt<std::uint16_t>(d, o + 4) + (level << 16);
-        sec.vertexCount = core::readAt<std::uint16_t>(d, o + 6);
-        sec.indexStart = core::readAt<std::uint16_t>(d, o + 8) + (level << 16);
-        sec.indexCount = core::readAt<std::uint16_t>(d, o + 10);
+        sec.id = core::readAt<std::uint16_t>(bytes, o);
+        const std::uint32_t level = core::readAt<std::uint16_t>(bytes, o + 2); // high bits of the 16-bit starts
+        sec.vertexStart = core::readAt<std::uint16_t>(bytes, o + 4) + (level << 16);
+        sec.vertexCount = core::readAt<std::uint16_t>(bytes, o + 6);
+        sec.indexStart = core::readAt<std::uint16_t>(bytes, o + 8) + (level << 16);
+        sec.indexCount = core::readAt<std::uint16_t>(bytes, o + 10);
         if (static_cast<std::uint64_t>(sec.indexStart) + sec.indexCount > s.indices.size())
             return std::unexpected("M2 skin section indexes past the index list");
         s.sections.push_back(sec);
@@ -563,19 +564,19 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> d) 
     for (std::uint32_t i = 0; i < batches.count; ++i) {
         const std::size_t o = batches.offset + std::size_t(i) * 24;
         M2Batch b;
-        b.flags = core::readAt<std::uint8_t>(d, o);
-        b.priorityPlane = core::readAt<std::int8_t>(d, o + 1);
-        b.shaderId = core::readAt<std::uint16_t>(d, o + 2);
-        b.skinSectionIndex = core::readAt<std::uint16_t>(d, o + 4);
-        b.geosetIndex = core::readAt<std::uint16_t>(d, o + 6);
-        b.colorIndex = core::readAt<std::int16_t>(d, o + 8);
-        b.materialIndex = core::readAt<std::uint16_t>(d, o + 10);
-        b.materialLayer = core::readAt<std::uint16_t>(d, o + 12);
-        b.textureCount = core::readAt<std::uint16_t>(d, o + 14);
-        b.textureComboIndex = core::readAt<std::uint16_t>(d, o + 16);
-        b.textureCoordComboIndex = core::readAt<std::uint16_t>(d, o + 18);
-        b.transparencyComboIndex = core::readAt<std::uint16_t>(d, o + 20);
-        b.textureTransformComboIndex = core::readAt<std::uint16_t>(d, o + 22);
+        b.flags = core::readAt<std::uint8_t>(bytes, o);
+        b.priorityPlane = core::readAt<std::int8_t>(bytes, o + 1);
+        b.shaderId = core::readAt<std::uint16_t>(bytes, o + 2);
+        b.skinSectionIndex = core::readAt<std::uint16_t>(bytes, o + 4);
+        b.geosetIndex = core::readAt<std::uint16_t>(bytes, o + 6);
+        b.colorIndex = core::readAt<std::int16_t>(bytes, o + 8);
+        b.materialIndex = core::readAt<std::uint16_t>(bytes, o + 10);
+        b.materialLayer = core::readAt<std::uint16_t>(bytes, o + 12);
+        b.textureCount = core::readAt<std::uint16_t>(bytes, o + 14);
+        b.textureComboIndex = core::readAt<std::uint16_t>(bytes, o + 16);
+        b.textureCoordComboIndex = core::readAt<std::uint16_t>(bytes, o + 18);
+        b.transparencyComboIndex = core::readAt<std::uint16_t>(bytes, o + 20);
+        b.textureTransformComboIndex = core::readAt<std::uint16_t>(bytes, o + 22);
         s.batches.push_back(b);
     }
     return s;

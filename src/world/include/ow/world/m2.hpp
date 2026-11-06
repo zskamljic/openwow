@@ -96,7 +96,7 @@ public:
 
     // Units (characters, creatures): movable instances with their own appearance. Returns 0 if the
     // model fails to load.
-    UnitId addUnit(const std::string& model, std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
+    UnitId addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
     // `orientation` in radians (WoW: 0 = facing +x, counter-clockwise from above).
     void setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     // Full rotation (gameobjects: their packed rotation can tilt as well as turn).
@@ -106,7 +106,7 @@ public:
     // Attaches a model to a unit's attachment point (M2 attachment `attachmentId`: 1/2 hands, 5/6
     // shoulders, 11 helm, ...): it follows that bone every frame. Returns 0 if the parent's model has
     // no such point or the model fails to load. Remove it with removeUnit (or with its parent).
-    UnitId attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& model,
+    UnitId attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,
                       std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
     // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
     // cross-fading from the current one over the new sequence's blend time. Loads its .anim file on

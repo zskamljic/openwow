@@ -430,10 +430,10 @@ void Session::parseError(const net::WorldPacket& p, std::string_view what, std::
     log::warn("session: {} ({:#x}): {}", what, p.opcode, error);
 }
 
-void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
     if (!blocks) return parseError(p, "update object", blocks.error());
-    m_objects.apply(*blocks, t);
+    m_objects.apply(*blocks, now);
     for (const auto& b : *blocks) {
         // An item the server shows us (ours: worn, carried, in the bank) - the original client asks for its record
         // as the object is made, so the spell checks and tooltips have it before anyone looks.
@@ -476,16 +476,16 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t t) {
     }
 }
 
-void Session::onMove(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onMove(const net::WorldPacket& p, std::uint32_t now) {
     auto move = net::parseMove(p.payload);
     if (!move) return parseError(p, "move", move.error());
-    m_objects.applyMove(move->guid, move->movement, t);
+    m_objects.applyMove(move->guid, move->movement, now);
 }
 
-void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t now) {
     auto move = net::parseMonsterMove(p.payload, p.opcode == opcode::SMSG_MONSTER_MOVE_TRANSPORT);
     if (!move) return parseError(p, "monster move", move.error());
-    m_objects.applyMonsterMove(*move, t);
+    m_objects.applyMonsterMove(*move, now);
     if (move->guid == playerGuid()) m_selfSpline = move->splineId; // a later one replaces it (Charge sends two)
 }
 
@@ -841,14 +841,14 @@ void Session::onObjectSound(const net::WorldPacket& p, std::uint32_t) {
     m_objectSounds.push_back(*sound);
 }
 
-void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t now) {
     core::ByteReader r(p.payload);
     core::ByteWriter w;
-    w.put(r.getOr<std::uint32_t>(0)).put(t); // counter, client ticks
+    w.put(r.getOr<std::uint32_t>(0)).put(now); // counter, client ticks
     send(opcode::CMSG_TIME_SYNC_RESP, w.data());
 }
 
-void Session::onTeleport(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onTeleport(const net::WorldPacket& p, std::uint32_t now) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!forced || !forced->movement) return parseError(p, "teleport", forced ? "no movement" : forced.error());
     m_teleport = Teleport{
@@ -857,7 +857,7 @@ void Session::onTeleport(const net::WorldPacket& p, std::uint32_t t) {
         .orientation = forced->movement->orientation,
         .newMap = false,
     };
-    send(opcode::MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, t));
+    send(opcode::MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, now));
 }
 
 void Session::onLogoutResponse(const net::WorldPacket& p, std::uint32_t) {
@@ -887,16 +887,16 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_mirrorTimers = {}; // our player object goes too, and with it the timers (see onDestroyObject)
 }
 
-void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!forced || !forced->speed) return parseError(p, "speed change", forced ? "no speed" : forced.error());
     // A forced speed change for us: apply it, then acknowledge.
     if (const auto field = speedChange(p.opcode)) m_moverSpeeds.*(*field) = *forced->speed;
     send(speedAckOpcode(p.opcode),
-         net::buildSpeedChangeAck(forced->guid, forced->counter, moverInfo(t), *forced->speed));
+         net::buildSpeedChangeAck(forced->guid, forced->counter, moverInfo(now), *forced->speed));
 }
 
-void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t now) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!forced) return parseError(p, "root", forced.error());
     const bool rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
@@ -905,7 +905,7 @@ void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t t) {
     core::ByteWriter w;
     net::writePackedGuid(w, forced->guid);
     w.put(forced->counter);
-    net::writeMovementInfo(w, moverInfo(t));
+    net::writeMovementInfo(w, moverInfo(now));
     send(rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
 }
 
@@ -1078,7 +1078,7 @@ void Session::onAttackStop(const net::WorldPacket& p, std::uint32_t) {
     log::debug("session: {:#x} stops attacking {:#x}", stop->attacker, stop->target);
 }
 
-void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now) {
     auto swing = net::parseAttackerStateUpdate(p.payload);
     if (!swing) return parseError(p, "attacker state update", swing.error());
     // The swing tells us who is swinging, so the animation follows even without an attack start
@@ -1091,7 +1091,7 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t t) 
         .damage = swing->damage,
         .victimState = swing->victimState,
         .crit = swing->crit(),
-        .at = t,
+        .at = now,
     });
 }
 
@@ -1255,7 +1255,7 @@ void Session::cancelCast() {
     send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
 }
 
-void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t now) {
     auto d = net::parseSpellDamage(p.payload);
     if (!d) return parseError(p, "spell damage", d.error());
     CombatEvent e{
@@ -1264,14 +1264,14 @@ void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t t) {
         .damage = d->damage,
         .victimState = 0,
         .crit = d->crit(),
-        .at = t,
+        .at = now,
     };
     e.spellId = d->spellId;
     e.school = d->schoolMask;
     m_combatEvents.push_back(e);
 }
 
-void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t now) {
     auto log = net::parsePeriodicLog(p.payload);
     if (!log) return parseError(p, "periodic aura log", log.error());
     for (const auto& tick : log->ticks) {
@@ -1282,7 +1282,7 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t t) {
             .damage = tick.amount,
             .victimState = 0,
             .crit = tick.crit,
-            .at = t,
+            .at = now,
         };
         e.spellId = log->spellId;
         e.school = tick.schoolMask;
@@ -1688,7 +1688,7 @@ void Session::onPreResurrect(const net::WorldPacket& p, std::uint32_t) {
 
 // orig: NetClient_HandleMirrorTimer @ 0x00519A50. The client keeps only types 0..2 and ignores the
 // rest after logging them; the tutorial it triggers for the first fatigue/breath bar is not ours.
-void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
     const auto start = net::parseStartMirrorTimer(p.payload);
     if (!start) return parseError(p, "start mirror timer", start.error());
     log::debug("session: mirror timer {} started at {}/{} ms, scale {}{}", start->type, start->value, start->max,
@@ -1699,12 +1699,12 @@ void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
                                               .scale = start->scale,
                                               .paused = start->paused != 0,
                                               .spellId = start->spellId,
-                                              .startedAt = t};
+                                              .startedAt = now};
 }
 
 // The client hands a pause to the UI only; its MirrorTimerFrame then stops moving the bar, which
 // MirrorTimer::progressAt does by holding the value reached now.
-void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
+void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
     const auto pause = net::parsePauseMirrorTimer(p.payload);
     if (!pause) return parseError(p, "pause mirror timer", pause.error());
     log::debug("session: mirror timer {} {}", pause->type, (pause->paused != 0) ? "paused" : "resumed");
@@ -1719,8 +1719,8 @@ void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t t) {
     const bool paused = pause->paused != 0;
     if (paused == timer.paused) return;
     // Rebase on the value now, so it holds there (pausing) or runs on from there (resuming).
-    timer.value = static_cast<std::uint32_t>(std::clamp<std::int64_t>(timer.progressAt(t), 0, timer.max));
-    timer.startedAt = t;
+    timer.value = static_cast<std::uint32_t>(std::clamp<std::int64_t>(timer.progressAt(now), 0, timer.max));
+    timer.startedAt = now;
     timer.paused = paused;
 }
 

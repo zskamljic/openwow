@@ -197,7 +197,7 @@ std::optional<std::uint32_t> LightSystem::mapId(std::string_view directory) cons
     return it->second;
 }
 
-LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now) const {
+LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t halfMinutes) const {
     LightState s;
     auto const it = m_params.find(paramsId);
     if (it == m_params.end()) return s;
@@ -205,13 +205,13 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t now
     for (std::size_t b = 0; b < kLightColorCount; ++b) {
         const auto& band = p.colors[b];
         if (band.colors.empty()) continue;
-        const auto l = keyframes(band.times, now);
+        const auto l = keyframes(band.times, halfMinutes);
         s.colors[b] = glm::mix(band.colors[l.a], band.colors[l.b], l.t);
     }
     auto const value = [&](LightFloat f, float fallback) {
         const auto& band = p.floats[static_cast<std::size_t>(f)];
         if (band.values.empty()) return fallback;
-        const auto l = keyframes(band.times, now);
+        const auto l = keyframes(band.times, halfMinutes);
         return std::lerp(band.values[l.a], band.values[l.b], l.t);
     };
     s.fogEnd = value(LightFloat::FogEnd, 18000.0f) / static_cast<float>(kUnitsPerYard);

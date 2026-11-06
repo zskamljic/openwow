@@ -46,7 +46,9 @@ struct GeosetSelection {
 
     bool visible(std::uint16_t sectionId) const {
         const auto group = sectionId / 100u, value = sectionId % 100u;
-        if (group == 0) return value == 0 || value == hair;
+        if (group == 0) {
+            return value == 0 || value == hair;
+        }
         return group < values.size() && values[group] != 0 && value == values[group];
     }
     // Naked character: no gloves/boots/sleeves/..., ears shown (702), legs 1301, no cape.

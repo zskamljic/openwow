@@ -580,10 +580,10 @@ void World::update(const glm::dvec3& position) {
     if (auto r = m_streamer->poll()) {
         const int key = tileKey(r->tx, r->ty);
         m_streamer->pending.erase(key);
-        if (!r->adt)
+        if (!r->adt) {
             log::warn("world: {}", r->adt.error());
-        else if (!m_tiles.contains(key) &&
-                 wanted({.tx = r->tx, .ty = r->ty}, position, m_streamDistance + kUnloadMargin)) {
+        } else if (!m_tiles.contains(key) &&
+                   wanted({.tx = r->tx, .ty = r->ty}, position, m_streamDistance + kUnloadMargin)) {
             const auto t0 = std::chrono::steady_clock::now();
             addTile(r->tx, r->ty, *r->adt, r->assets, r->terrain ? &*r->terrain : nullptr, &r->details);
             log::debug("world: streamed in tile {}_{} in {:.1f} ms ({} tiles)", r->tx, r->ty,

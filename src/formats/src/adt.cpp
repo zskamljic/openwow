@@ -99,9 +99,9 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
     WdtFile wdt;
     bool sawMain = false;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MPHD"))
+        if (c.magic == fourcc("MPHD")) {
             wdt.flags = core::readAt<std::uint32_t>(c.data, 0);
-        else if (c.magic == fourcc("MAIN")) {
+        } else if (c.magic == fourcc("MAIN")) {
             if (c.data.size() < 64UZ * 64 * 8) {
                 return std::unexpected("WDT MAIN chunk too small");
             }
@@ -428,23 +428,23 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
     std::span<const std::uint8_t> mwmo, mwid, modf, mmdx, mmid, mddf, mh2o;
     std::vector<AdtLiquid> mclq;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MMDX"))
+        if (c.magic == fourcc("MMDX")) {
             mmdx = c.data;
-        else if (c.magic == fourcc("MMID"))
+        } else if (c.magic == fourcc("MMID")) {
             mmid = c.data;
-        else if (c.magic == fourcc("MDDF"))
+        } else if (c.magic == fourcc("MDDF")) {
             mddf = c.data;
-        else if (c.magic == fourcc("MWMO"))
+        } else if (c.magic == fourcc("MWMO")) {
             mwmo = c.data;
-        else if (c.magic == fourcc("MWID"))
+        } else if (c.magic == fourcc("MWID")) {
             mwid = c.data;
-        else if (c.magic == fourcc("MODF"))
+        } else if (c.magic == fourcc("MODF")) {
             modf = c.data;
-        else if (c.magic == fourcc("MH2O"))
+        } else if (c.magic == fourcc("MH2O")) {
             mh2o = c.data;
-        else if (c.magic == fourcc("MTEX"))
+        } else if (c.magic == fourcc("MTEX")) {
             adt.textures = splitStrings(c.data);
-        else if (c.magic == fourcc("MCNK")) {
+        } else if (c.magic == fourcc("MCNK")) {
             auto chunk = parseMcnk(bytes, c, bigAlpha, static_cast<std::uint32_t>(adt.chunks.size()), mapId, mclq);
             if (!chunk) return std::unexpected(chunk.error());
             adt.chunks.push_back(std::move(*chunk));

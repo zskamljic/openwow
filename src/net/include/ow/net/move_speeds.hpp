@@ -33,7 +33,9 @@ struct MoveSpeeds {
     // behaviour even though the fields sit next to each other (clang-analyzer ArrayBound, T-0251).
     [[nodiscard]] float at(std::size_t index) const noexcept { return index < kCount ? this->*kFields[index] : 0.0f; }
     void setAt(std::size_t index, float value) noexcept {
-        if (index >= kCount) return;
+        if (index >= kCount) {
+            return;
+        }
         this->*kFields[index] = value;
     }
 

@@ -126,7 +126,9 @@ struct MirrorTimer {
     // elapsed, not clamped (the status bar clamps). A paused timer holds the value it paused at, as
     // MirrorTimerFrame's OnUpdate stops reading while paused.
     std::int64_t progressAt(std::uint32_t now) const {
-        if (paused) return value;
+        if (paused) {
+            return value;
+        }
         return value + std::int64_t{scale} * static_cast<std::int32_t>(now - startedAt);
     }
 };
@@ -476,7 +478,7 @@ public:
 private:
     Session(std::unique_ptr<Transport> transport, std::chrono::milliseconds timeout)
         : m_timeout(timeout), m_world(std::move(transport)) {}
-    std::expected<net::WorldPacket, std::string> receiveUntil(std::uint32_t opcode,
+    std::expected<net::WorldPacket, std::string> receiveUntil(std::uint32_t wanted,
                                                               std::vector<net::WorldPacket>* others = nullptr);
     void startReceiving();
     void receiveLoop();

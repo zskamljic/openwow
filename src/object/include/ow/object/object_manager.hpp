@@ -110,7 +110,9 @@ public:
     // `now` is our clock in milliseconds (for extrapolating movement).
     void apply(const net::UpdateBlock& block, std::uint32_t now = 0);
     void apply(std::span<const net::UpdateBlock> blocks, std::uint32_t now = 0) {
-        for (const auto& b : blocks) apply(b, now);
+        for (const auto& b : blocks) {
+            apply(b, now);
+        }
     }
     void destroy(std::uint64_t guid);
 
@@ -130,7 +132,9 @@ public:
     const Stats& stats() const { return m_stats; }
 
     template <typename Fn> void forEach(Fn&& fn) const {
-        for (const auto& [guid, obj] : m_objects) fn(*obj);
+        for (const auto& [guid, obj] : m_objects) {
+            fn(*obj);
+        }
     }
 
 private:

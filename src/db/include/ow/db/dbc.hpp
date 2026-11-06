@@ -77,7 +77,9 @@ public:
     /// tell a packed record from a wrong constant).
     [[nodiscard]] std::uint32_t getUInt32(std::size_t offset) const noexcept {
         std::uint32_t v = 0;
-        if (offset + sizeof(v) > m_record.size()) return v;
+        if (offset + sizeof(v) > m_record.size()) {
+            return v;
+        }
         std::memcpy(&v, m_record.data() + offset, sizeof(v));
         return v;
     }
@@ -85,7 +87,9 @@ public:
     /// Read a signed int32 field at the given byte offset (see getUInt32 for the bounds).
     [[nodiscard]] std::int32_t getInt32(std::size_t offset) const noexcept {
         std::int32_t v = 0;
-        if (offset + sizeof(v) > m_record.size()) return v;
+        if (offset + sizeof(v) > m_record.size()) {
+            return v;
+        }
         std::memcpy(&v, m_record.data() + offset, sizeof(v));
         return v;
     }
@@ -93,7 +97,9 @@ public:
     /// Read a float field at the given byte offset (see getUInt32 for the bounds).
     [[nodiscard]] float getFloat(std::size_t offset) const noexcept {
         float v = 0.0f;
-        if (offset + sizeof(v) > m_record.size()) return v;
+        if (offset + sizeof(v) > m_record.size()) {
+            return v;
+        }
         std::memcpy(&v, m_record.data() + offset, sizeof(v));
         return v;
     }
@@ -129,7 +135,9 @@ private:
     // The string at `strOff` in the block, up to its terminator or the block's end, whichever comes
     // first. Empty when the offset is outside the block.
     [[nodiscard]] std::string_view atString(std::uint32_t strOff) const noexcept {
-        if (strOff >= m_stringBlock.size()) return {};
+        if (strOff >= m_stringBlock.size()) {
+            return {};
+        }
         const std::string_view rest(m_stringBlock.data() + strOff, m_stringBlock.size() - strOff);
         const auto nul = rest.find('\0');
         return nul == std::string_view::npos ? rest : rest.substr(0, nul);

@@ -97,7 +97,9 @@ private:
 // Moves the elements of `container` that match `pred` into the device's retire queue.
 template <typename Container, typename Pred> void retireIf(const Device& device, Container& container, Pred pred) {
     const auto gone = std::ranges::stable_partition(container, [&](const auto& e) { return !pred(e); });
-    for (auto& e : gone) device.retire(std::move(e));
+    for (auto& e : gone) {
+        device.retire(std::move(e));
+    }
     container.erase(gone.begin(), gone.end());
 }
 

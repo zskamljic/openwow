@@ -63,41 +63,42 @@ std::expected<Args, std::string> parseArgs(int argc, char* const* argv) {
     ow::core::ArgParser args(argc, argv);
     while (args.next()) {
         const auto k = args.flag();
-        if (k == "--host")
+        if (k == "--host") {
             a.host = args.text();
-        else if (k == "--port")
+        } else if (k == "--port") {
             a.port = args.asPort(a.port);
-        else if (k == "--user")
+        } else if (k == "--user") {
             a.user = args.text();
-        else if (k == "--pass")
+        } else if (k == "--pass") {
             a.pass = args.text();
-        else if (k == "--realm")
+        } else if (k == "--realm") {
             a.realm = args.text();
-        else if (k == "--enter")
+        } else if (k == "--enter") {
             a.enter = args.text();
-        else if (k == "--create")
+        } else if (k == "--create") {
             a.create = args.text();
-        else if (k == "--race")
+        } else if (k == "--race") {
             a.race = static_cast<std::uint8_t>(args.asInt32(a.race));
-        else if (k == "--class")
+        } else if (k == "--class") {
             a.cls = static_cast<std::uint8_t>(args.asInt32(a.cls));
-        else if (k == "--seconds")
+        } else if (k == "--seconds") {
             a.seconds = args.asInt32(a.seconds);
-        else if (k == "--capture")
+        } else if (k == "--capture") {
             a.capture = args.text();
-        else if (k == "--say") // chat, so two clients can be made to talk to each other
+        } else if (k == "--say") { // chat, so two clients can be made to talk to each other
             a.say = args.text();
-        else if (k == "--whisper") {
+        } else if (k == "--whisper") {
             a.whisperTo.first = args.text();
             a.whisperTo.second = args.text();
         } else if (k == "--loot") {
             a.loot = args.asInt32(a.loot);
-        } else if (k == "-q")
+        } else if (k == "-q") {
             a.quiet = true;
-        else if (k == "-v")
+        } else if (k == "-v") {
             ow::log::setLevel(ow::log::Level::Debug);
-        else
+        } else {
             args.fail("unknown option");
+        }
     }
     if (args.failed()) return std::unexpected(args.what());
     return a;

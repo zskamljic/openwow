@@ -98,7 +98,9 @@ public:
     template <typename T>
         requires std::is_arithmetic_v<T> || std::is_enum_v<T>
     std::optional<T> get() {
-        if (!need(sizeof(T))) return std::nullopt;
+        if (!need(sizeof(T))) {
+            return std::nullopt;
+        }
         T value;
         std::memcpy(&value, m_data.data() + m_pos, sizeof(T));
         m_pos += sizeof(T);
@@ -108,7 +110,9 @@ public:
     template <typename T> T getOr(T fallback) { return get<T>().value_or(fallback); }
 
     std::optional<std::span<const std::uint8_t>> bytes(std::size_t n) {
-        if (!need(n)) return std::nullopt;
+        if (!need(n)) {
+            return std::nullopt;
+        }
         auto out = m_data.subspan(m_pos, n);
         m_pos += n;
         return out;
@@ -116,16 +120,22 @@ public:
 
     template <std::size_t N> bool copyTo(std::array<std::uint8_t, N>& out) {
         auto b = bytes(N);
-        if (!b) return false;
+        if (!b) {
+            return false;
+        }
         std::memcpy(out.data(), b->data(), N);
         return true;
     }
 
     std::optional<std::string> cstring() {
-        if (!m_ok) return std::nullopt;
+        if (!m_ok) {
+            return std::nullopt;
+        }
         // memchr's arguments must be valid even for length 0, and a reader sitting at the end of an
         // empty span has a null data() (UBSan flagged it from a packet parser).
-        if (m_pos >= m_data.size()) return std::nullopt;
+        if (m_pos >= m_data.size()) {
+            return std::nullopt;
+        }
         const auto* begin = m_data.data() + m_pos;
         const auto* end = static_cast<const std::uint8_t*>(std::memchr(begin, 0, m_data.size() - m_pos));
         if (end == nullptr) {
@@ -145,11 +155,17 @@ public:
     // empty string, not an error: the client's reader (CDataStore::GetDataInSitu) accepts it.
     std::optional<std::string> sizedString() {
         const auto length = get<std::uint32_t>();
-        if (!length) return std::nullopt;
+        if (!length) {
+            return std::nullopt;
+        }
         const auto data = bytes(*length);
-        if (!data) return std::nullopt;
+        if (!data) {
+            return std::nullopt;
+        }
         std::string s(asChars(*data));
-        if (!s.empty() && s.back() == '\0') s.pop_back(); // the length covers the terminator
+        if (!s.empty() && s.back() == '\0') {
+            s.pop_back(); // the length covers the terminator
+        }
         return s;
     }
 
@@ -163,7 +179,9 @@ public:
 
 private:
     bool need(std::size_t n) {
-        if (!m_ok || m_data.size() - m_pos < n) m_ok = false;
+        if (!m_ok || m_data.size() - m_pos < n) {
+            m_ok = false;
+        }
         return m_ok;
     }
 
