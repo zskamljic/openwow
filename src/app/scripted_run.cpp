@@ -46,6 +46,13 @@ ScriptedRun::Due ScriptedRun::due(float t) {
             due.typed.push_back(o.typed[i].what);
         }
     }
+    m_luaRan.resize(o.luaRuns.size(), false);
+    for (std::size_t i = 0; i < o.luaRuns.size(); ++i) {
+        if (!m_luaRan[i] && t >= o.luaRuns[i].after) {
+            m_luaRan[i] = true;
+            due.lua.push_back(o.luaRuns[i].what);
+        }
+    }
     due.loot = once(o.lootAfter, t, m_looted);
     due.command = o.commandAfter && once(o.commandAfter->after, t, m_commanded);
     const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty() || o.setAction;

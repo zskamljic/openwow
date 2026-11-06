@@ -84,7 +84,8 @@ std::string bindingKeyName(const SDL_KeyboardEvent& key) {
 
 } // namespace
 
-HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db) : m_session(&session), m_hud(&hud) {
+HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
+    : m_session(&session), m_hud(&hud), m_db(db) {
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
             m_itemDisplays = &table->get();
@@ -354,6 +355,81 @@ bool HudWorld::joinChannel(std::string_view name, std::string_view password) {
     return m_session->joinChannel(std::string(name), std::string(password));
 }
 void HudWorld::leaveChannel(std::string_view name) { m_session->leaveChannel(std::string(name)); }
+
+// --- tooltips (T-0333) ------------------------------------------------------------------------------------------
+
+// The spell rules the casting uses, for the player now: cost (rage and runic power shown in tens: 0x007FDE00's
+// divisor), the spell's own hostile range (measured: Fireball's "35 yd range", no combat reach added), cast time, and
+// the longer of its recovery and its category's.
+std::optional<ui::SpellNumbers> HudWorld::spellNumbers(std::uint32_t id) const {
+    SpellBar& bar = m_hud->spellBar();
+    const SpellInfo* info = bar.book().find(id);
+    if (info == nullptr) {
+        return std::nullopt;
+    }
+    UnitState me = bar.caster(*m_session);
+    const std::int32_t divisor = info->powerType == 1 || info->powerType == 6 ? 10 : 1;
+    // The tooltip's range asks with no target and without the caster's reach (measured: "35 yd range", and a ranged
+    // spell's 5 yard minimum), its cast time without a ranged attack's extra half second ("Instant cast").
+    me.combatReach = 0.0f;
+    const RangeLimits range = spellRange(*info, me, CastTarget{});
+    SpellInfo unranged = *info;
+    unranged.attributes[0] &= ~0x2u;
+    return ui::SpellNumbers{
+        .powerType = info->powerType,
+        .cost = powerCost(*info, me) / divisor,
+        .costPerSecond = 0, // ManaPerSecond is not read into SpellInfo yet
+        .minRange = range.min,
+        .maxRange = range.max,
+        .castMs = static_cast<std::int32_t>(castTime(unranged, me)),
+        .cooldownMs = static_cast<std::int32_t>(std::max(recovery(*info, me), categoryRecovery(*info, me))),
+    };
+}
+
+// The player's numbers the description formulas read: level, sex, home zone, attack powers, armor, and the worn main
+// hand's damage and speed from the item cache.
+ui::SpellTextContext HudWorld::spellTextContext() const {
+    ui::SpellTextContext c;
+    const auto* me = m_session->objects().find(m_session->playerGuid());
+    if (me == nullptr) {
+        return c;
+    }
+    c.level = static_cast<int>(me->u32(net::uf::UNIT_FIELD_LEVEL));
+    c.female = me->byte(net::uf::UNIT_FIELD_BYTES_0, 2) == 1;
+    c.attackPower = static_cast<double>(me->u32(net::uf::UNIT_FIELD_ATTACK_POWER));
+    c.rangedAttackPower = static_cast<double>(me->u32(net::uf::UNIT_FIELD_RANGED_ATTACK_POWER));
+    c.armor = static_cast<double>(me->u32(net::uf::UNIT_FIELD_RESISTANCES));
+    if (const auto& bind = m_session->bindPoint(); bind && m_db != nullptr) {
+        if (const auto areas = m_db->table<db::schema::AreaTable>()) {
+            if (const auto row = areas->get().find(bind->area)) {
+                c.home = std::string(row->getLocString(db::schema::AreaTable::kAreaName));
+            }
+        }
+    }
+    const auto weapon = me->u32(static_cast<std::uint16_t>(net::uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + 2 * 15));
+    if (const auto* stats = weapon != 0 ? m_session->itemStats(weapon) : nullptr) {
+        c.weaponMin = stats->damage[0].min;
+        c.weaponMax = stats->damage[0].max;
+        c.weaponSpeed = stats->delay / 1000.0;
+    }
+    return c;
+}
+
+bool HudWorld::wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const {
+    const auto* me = m_session->objects().find(m_session->playerGuid());
+    if (me == nullptr) {
+        return false;
+    }
+    for (std::size_t slot = 0; slot < 19; ++slot) {
+        const auto entry = me->u32(static_cast<std::uint16_t>(net::uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + 2 * slot));
+        const auto* stats = entry != 0 ? m_session->itemStats(entry) : nullptr;
+        if (stats != nullptr && std::cmp_equal(stats->itemClass, itemClass) && stats->subClass < 32 &&
+            (subClassMask & (1u << stats->subClass)) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
                                                                    vk::Format colorFormat, const vfs::FileSystem& fs,

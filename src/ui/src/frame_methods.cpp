@@ -80,10 +80,8 @@ void setShown(lua_State* L, bool shown) {
         object.shown = shown;
         return;
     }
-    auto& frame = static_cast<Frame&>(object);
-    const bool wasVisible = frame.visible();
-    frame.shown = shown;
-    if (frame.visible() != wasVisible) visibilityChanged(owner(L), frame, !wasVisible);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast) guarded by isFrame()
+    owner(L).setShown(static_cast<Frame&>(object), shown);
 }
 int show(lua_State* L) {
     setShown(L, true);
@@ -740,11 +738,11 @@ int setTextHeight(lua_State* L) {
     return 0;
 }
 // GetStringWidth / GetStringHeight: the text's own size, whatever size the FontString has (orig:
-// 0x0048DE90 -> 0x00483E80, 0x0048DF00 -> 0x00483FA0).
+// 0x0048DE90 -> 0x00483E80, 0x0048DF00 -> 0x00483FA0). The width is the text's on one line even when the FontString
+// wraps it (measured, T-0333: a tooltip description wrapped to 230 answered 561).
 int getStringWidth(lua_State* L) {
     const Region& region = regionSelf(L);
-    const auto size =
-        owner(L).textSize ? owner(L).textSize(region.font, region.text, region.layout.width) : std::nullopt;
+    const auto size = owner(L).textSize ? owner(L).textSize(region.font, region.text, 0.0f) : std::nullopt;
     lua_pushnumber(L, size ? size->first : 0.0f);
     return 1;
 }
@@ -2055,11 +2053,20 @@ struct TypeMethods {
 
 } // namespace
 
+void FrameScript::setShown(Frame& frame, bool shown) {
+    const bool wasVisible = frame.visible();
+    frame.shown = shown;
+    if (frame.visible() != wasVisible) {
+        visibilityChanged(*this, frame, !wasVisible);
+    }
+}
+
 void FrameScript::installMethods() {
     lua_State* L = state();
     const std::span<const luaL_Reg> object = kObjectMethods, frame = kFrameMethods, button = kButtonMethods,
                                     value = kValueMethods, message = kMessageFrameMethods, model = kModelMethods;
-    const std::span<const luaL_Reg> messageLog = lua::messageLogMethods(); // named to keep its row one line
+    const std::span<const luaL_Reg> messageLog = lua::messageLogMethods();  // named to keep its row one line
+    const std::span<const luaL_Reg> tooltip = lua::tooltipContentMethods(); // likewise
     const std::array<TypeMethods, 25> types{
         TypeMethods{.type = "Texture", .tables = {object, kRegionMethods, kTextureMethods}},
         TypeMethods{.type = "FontString", .tables = {object, kRegionMethods, kFontStringMethods}},
@@ -2081,7 +2088,7 @@ void FrameScript::installMethods() {
         TypeMethods{.type = "PlayerModel", .tables = {object, frame, model, lua::gameTypeMethods("PlayerModel")}},
         TypeMethods{.type = "DressUpModel", .tables = {object, frame, model, lua::gameTypeMethods("DressUpModel")}},
         TypeMethods{.type = "TabardModel", .tables = {object, frame, model, lua::gameTypeMethods("TabardModel")}},
-        TypeMethods{.type = "GameTooltip", .tables = {object, frame, lua::gameTypeMethods("GameTooltip")}},
+        TypeMethods{.type = "GameTooltip", .tables = {object, frame, lua::gameTypeMethods("GameTooltip"), tooltip}},
         TypeMethods{.type = "Cooldown", .tables = {object, frame, kCooldownMethods}},
         TypeMethods{.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
         TypeMethods{.type = "WorldFrame", .tables = {object, frame}},

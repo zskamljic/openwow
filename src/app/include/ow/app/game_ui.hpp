@@ -105,6 +105,11 @@ public:
     void sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) override;
     bool joinChannel(std::string_view name, std::string_view password) override;
     void leaveChannel(std::string_view name) override;
+    // Tooltips (T-0333): the database, the spell rules' numbers and the player's stats.
+    [[nodiscard]] const db::Database* database() const override { return m_db; }
+    [[nodiscard]] std::optional<ui::SpellNumbers> spellNumbers(std::uint32_t id) const override;
+    [[nodiscard]] ui::SpellTextContext spellTextContext() const override;
+    [[nodiscard]] bool wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const override;
 
 private:
     client::Session* m_session;                      // never null; the name caches ask the server, so not const
@@ -113,6 +118,7 @@ private:
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise
+    const db::Database* m_db = nullptr;                                        // null: none
 };
 
 class GameUi {

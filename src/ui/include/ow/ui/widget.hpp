@@ -266,12 +266,28 @@ public:
         float glow = 0.0f;   ///< glow=, SetGlow
         float facing = 0.0f; ///< PlayerModel:SetRotation, radians
     } model;
-    /// GameTooltip: SetOwner's frame (a non-owning observer), its anchor and offsets, SetPadding.
+    /// GameTooltip (orig: CGTooltip, docs/re/tooltip.md): SetOwner's frame (a non-owning observer), its anchor
+    /// and offsets, SetPadding, and its lines: the TextLeftN/TextRightN FontStrings it found after its XML (orig:
+    /// 0x0061FB30) or made since, the first numLines in use.
     struct Tooltip {
         Frame* owner = nullptr;
         std::string anchor = "ANCHOR_LEFT";
         float offsetX = 0.0f, offsetY = 0.0f;
         float padding = 0.0f;
+        float minWidth = 0.0f; ///< SetMinimumWidth
+        struct Line {
+            Region* left = nullptr; ///< the registry owns both
+            Region* right = nullptr;
+            bool wrap = false; ///< wraps at the tooltip's width (AddLine's wrap; a double line never does)
+        };
+        std::vector<Line> lines;
+        bool linesBound = false;
+        std::size_t numLines = 0;
+        /// What the content setters showed, for GetUnit/GetItem/GetSpell: none is 0 / empty.
+        std::uint64_t unit = 0;
+        std::string unitToken;
+        std::string itemName, itemLink;
+        std::uint32_t spellId = 0;
     } tooltip;
     /// A ScrollingMessageFrame's own state (orig: CSimpleMessageScrollFrame; its XML 0x0096AC50, its Lua table
     /// 0x00B2CEE0, AddMessage 0x0096A9F0, the line layout 0x00969FA0). The defaults are the original's (measured,

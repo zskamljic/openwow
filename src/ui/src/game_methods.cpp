@@ -6,6 +6,8 @@
 
 #include "lua_helpers.hpp"
 
+#include <glm/vec4.hpp>
+
 #include <array>
 #include <string>
 #include <string_view>
@@ -33,8 +35,9 @@ Frame& frameArgument(lua_State* L, int index, const char* method) {
 
 // --- GameTooltip ---------------------------------------------------------------------------------
 
-// SetOwner(frame[, anchor[, x, y]]) (orig: 0x0061EB40): the anchor is one of the ANCHOR_ names, x and y
-// its offsets; a tooltip cannot own itself.
+// SetOwner(frame[, anchor[, x, y]]) (orig: 0x0061EB40 -> 0x0061EA00): hidden and emptied, then placed on the frame
+// by the anchor (one of the ANCHOR_ names, ANCHOR_LEFT for another or none) and the offsets; a tooltip cannot own
+// itself.
 int setOwner(lua_State* L) {
     Frame& tooltip = frameSelf(L);
     if (lua_type(L, 2) != LUA_TTABLE) {
@@ -44,10 +47,10 @@ int setOwner(lua_State* L) {
     if (&frame == &tooltip) {
         return lua::raise(L, "{}:SetOwner(): Can't set owner to self", displayName(tooltip));
     }
-    tooltip.tooltip.owner = &frame;
-    tooltip.tooltip.anchor = lua_isstring(L, 3) != 0 ? lua_tostring(L, 3) : "ANCHOR_LEFT";
-    tooltip.tooltip.offsetX = lua_isnumber(L, 4) != 0 ? static_cast<float>(lua_tonumber(L, 4)) : 0.0f;
-    tooltip.tooltip.offsetY = lua_isnumber(L, 5) != 0 ? static_cast<float>(lua_tonumber(L, 5)) : 0.0f;
+    const std::string_view anchor = lua_isstring(L, 3) != 0 ? lua_tostring(L, 3) : "ANCHOR_LEFT";
+    const float x = lua_isnumber(L, 4) != 0 ? static_cast<float>(lua_tonumber(L, 4)) : 0.0f;
+    const float y = lua_isnumber(L, 5) != 0 ? static_cast<float>(lua_tonumber(L, 5)) : 0.0f;
+    owner(L).setTooltipOwner(tooltip, &frame, anchor, x, y);
     return 0;
 }
 // GetOwner() (orig: 0x0061D350): the owner's table, else nil.
@@ -88,6 +91,128 @@ int getPadding(lua_State* L) {
     return 1;
 }
 
+// A colour from three numbers at `first` (orig: 0x0061BE50), else `fallback`.
+glm::vec4 colorAt(lua_State* L, int first, glm::vec4 fallback) {
+    if (lua_isnumber(L, first) == 0) {
+        return fallback;
+    }
+    return {static_cast<float>(lua_tonumber(L, first)), static_cast<float>(lua_tonumber(L, first + 1)),
+            static_cast<float>(lua_tonumber(L, first + 2)), 1.0f};
+}
+// The tooltip's default text colour (orig: 0x00AD2D2C, 0xFFFFD200).
+constexpr glm::vec4 kTooltipGold{1.0f, 210.0f / 255.0f, 0.0f, 1.0f};
+
+const char* stringAt(lua_State* L, int index) { return lua_isstring(L, index) != 0 ? lua_tostring(L, index) : ""; }
+
+// AddLine(text[, r, g, b[, wrap]]) (orig: 0x00620340).
+int addLine(lua_State* L) {
+    owner(L).addTooltipLine(frameSelf(L), stringAt(L, 2), {}, colorAt(L, 3, kTooltipGold), kTooltipGold,
+                            lua_toboolean(L, 6) != 0);
+    return 0;
+}
+// AddDoubleLine(left, right[, lr, lg, lb[, rr, rg, rb]]) (orig: 0x006203F0); its 10th argument is a wrap that a line
+// with a right text drops.
+int addDoubleLine(lua_State* L) {
+    owner(L).addTooltipLine(frameSelf(L), stringAt(L, 2), stringAt(L, 3), colorAt(L, 4, kTooltipGold),
+                            colorAt(L, 7, kTooltipGold), lua_toboolean(L, 10) != 0);
+    return 0;
+}
+// SetText(text[, r, g, b[, a[, wrap]]]) (orig: 0x006204E0): the lines cleared, this one added, then Show.
+int setText(lua_State* L) {
+    Frame& tooltip = frameSelf(L);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, R"(Usage: {}:SetText("text" [, color]))", displayName(tooltip));
+    }
+    glm::vec4 color = colorAt(L, 3, kTooltipGold);
+    if (lua_isnumber(L, 6) != 0) {
+        color.a = static_cast<float>(lua_tonumber(L, 6));
+    }
+    FrameScript& script = owner(L);
+    script.clearTooltip(tooltip);
+    script.addTooltipLine(tooltip, lua_tostring(L, 2), {}, color, color, lua_toboolean(L, 7) != 0);
+    script.showTooltip(tooltip);
+    return 0;
+}
+// AppendText(text) (orig: 0x0061EE90 -> 0x0061EAB0): onto the first line's left text (measured: "ab" + "cd").
+int appendText(lua_State* L) {
+    Frame& tooltip = frameSelf(L);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, R"(Usage: {}:AppendText("text"))", displayName(tooltip));
+    }
+    FrameScript& script = owner(L);
+    FrameScript::bindTooltipLines(tooltip);
+    auto& tip = tooltip.tooltip;
+    if (tip.numLines != 0) {
+        tip.lines.front().left->text += lua_tostring(L, 2);
+        script.updateTextSize(*tip.lines.front().left);
+        script.showTooltip(tooltip);
+    }
+    return 0;
+}
+int clearLines(lua_State* L) {
+    owner(L).clearTooltip(frameSelf(L));
+    return 0;
+}
+int numLines(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(frameSelf(L).tooltip.numLines));
+    return 1;
+}
+// Show (the tooltip's own: 0x0061CFF0): laid out first; hidden without an owner or a line.
+int showTooltip(lua_State* L) {
+    owner(L).showTooltip(frameSelf(L));
+    return 0;
+}
+int setMinimumWidth(lua_State* L) {
+    frameSelf(L).tooltip.minWidth = static_cast<float>(luaL_checknumber(L, 2));
+    return 0;
+}
+int getMinimumWidth(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).tooltip.minWidth);
+    return 1;
+}
+// SetAnchorType(anchor[, x, y]) (orig: 0x0061D3D0): the anchor kept, the owner kept.
+int setAnchorType(lua_State* L) {
+    Frame& tooltip = frameSelf(L);
+    const auto& tip = tooltip.tooltip;
+    owner(L).setTooltipOwner(tooltip, tip.owner, stringAt(L, 2),
+                             lua_isnumber(L, 3) != 0 ? static_cast<float>(lua_tonumber(L, 3)) : 0.0f,
+                             lua_isnumber(L, 4) != 0 ? static_cast<float>(lua_tonumber(L, 4)) : 0.0f);
+    return 0;
+}
+// AddFontStrings(left, right) (orig: 0x006201F0 -> 0x0061FE30): a pair of FontStrings for the next lines.
+int addFontStrings(lua_State* L) {
+    Frame& tooltip = frameSelf(L);
+    std::array<Region*, 2> pair{};
+    for (int i = 0; i < 2; ++i) {
+        if (lua_type(L, 2 + i) != LUA_TTABLE) {
+            return lua::raise(L, "Usage: {}:AddFontStrings(leftstring, rightstring)", displayName(tooltip));
+        }
+        auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 2 + i));
+        if (region == nullptr || region->type() != "FontString") {
+            return lua::raise(L, "{}:AddFontStrings(): Wrong object type, expected fontstring", displayName(tooltip));
+        }
+        pair[static_cast<std::size_t>(i)] = region;
+    }
+    FrameScript::bindTooltipLines(tooltip);
+    tooltip.tooltip.lines.push_back({.left = pair[0], .right = pair[1], .wrap = false});
+    return 0;
+}
+// GetItem() (orig: 0x0061EF10): the item's name and link; nothing for none.
+int getItem(lua_State* L) {
+    const auto& tip = frameSelf(L).tooltip;
+    if (tip.itemLink.empty()) {
+        return 0;
+    }
+    lua_pushstring(L, tip.itemName.c_str());
+    lua_pushstring(L, tip.itemLink.c_str());
+    return 2;
+}
+// FadeOut() (orig: 0x0061D940): fades over a second (not done: hidden at once).
+int fadeOut(lua_State* L) {
+    owner(L).setShown(frameSelf(L), false);
+    return 0;
+}
+
 constexpr auto kGameTooltipMethods = std::to_array<luaL_Reg>({
     {.name = "SetOwner", .func = setOwner},
     {.name = "GetOwner", .func = getOwner},
@@ -95,10 +220,20 @@ constexpr auto kGameTooltipMethods = std::to_array<luaL_Reg>({
     {.name = "GetAnchorType", .func = getAnchorType},
     {.name = "SetPadding", .func = setPadding},
     {.name = "GetPadding", .func = getPadding},
-    {.name = "NumLines", .func = returnZero}, // no lines are added yet
-    {.name = "ClearLines", .func = accept},
-    {.name = "SetMinimumWidth", .func = accept},
-    {.name = "GetMinimumWidth", .func = returnZero},
+    {.name = "NumLines", .func = numLines},
+    {.name = "ClearLines", .func = clearLines},
+    {.name = "SetMinimumWidth", .func = setMinimumWidth},
+    {.name = "GetMinimumWidth", .func = getMinimumWidth},
+    {.name = "SetAnchorType", .func = setAnchorType},
+    {.name = "AddLine", .func = addLine},
+    {.name = "AddDoubleLine", .func = addDoubleLine},
+    {.name = "SetText", .func = setText},
+    {.name = "AppendText", .func = appendText},
+    {.name = "AddFontStrings", .func = addFontStrings},
+    {.name = "AddTexture", .func = accept}, // orig: 0x0061D810; a line's icon (not drawn yet)
+    {.name = "FadeOut", .func = fadeOut},
+    {.name = "Show", .func = showTooltip},
+    {.name = "GetItem", .func = getItem},
 });
 
 // --- Minimap -------------------------------------------------------------------------------------

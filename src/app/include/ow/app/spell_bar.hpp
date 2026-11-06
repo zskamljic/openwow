@@ -144,6 +144,9 @@ public:
     // An attack spell's key was pressed since the last call: the HUD starts or stops the swing.
     bool takeAttackToggle() { return std::exchange(m_attackToggle, false); }
 
+    // We as the rules see us, without the controller (no position or movement): the tooltips' costs and times.
+    UnitState caster(const client::Session& session) { return self(session, nullptr); }
+
 private:
     // The pet's bar above ours, when we have a pet: spells by icon, commands and modes by their icons, the
     // pet's current mode and stay/follow outlined (PetActionBarFrame). Part of draw().

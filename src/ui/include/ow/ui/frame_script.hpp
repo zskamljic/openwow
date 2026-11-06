@@ -133,6 +133,24 @@ public:
     /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer. Change it with
     /// setFocus.
     Frame* focus = nullptr;
+    /// Show/Hide: OnShow/OnHide on the frame and its children whose visibility changes.
+    void setShown(Frame& frame, bool shown);
+
+    /// GameTooltip (tooltip.cpp, T-0333; docs/re/tooltip.md): its TextLeftN/TextRightN lines, found once.
+    static void bindTooltipLines(Frame& tooltip);
+    /// ClearLines: every line emptied and hidden, OnTooltipCleared when there were any.
+    void clearTooltip(Frame& tooltip);
+    /// AddLine/AddDoubleLine: the next line (made when the spare one is taken); nothing when both texts are empty.
+    void addTooltipLine(Frame& tooltip, std::string_view left, std::string_view right, glm::vec4 leftColor,
+                        glm::vec4 rightColor, bool wrap);
+    /// The tooltip's size for its lines and its place on its owner (Show runs it).
+    void layoutTooltip(Frame& tooltip);
+    /// Show: laid out and shown with an owner and a line, else hidden.
+    void showTooltip(Frame& tooltip);
+    /// SetOwner: hidden, emptied, then placed on `owner` by `anchor` ("ANCHOR_LEFT", ...) and the offsets.
+    void setTooltipOwner(Frame& tooltip, Frame* owner, std::string_view anchor, float x, float y);
+    /// The tooltip's point on its owner for its anchor; `owning` from SetOwner (ANCHOR_NONE clears the points then).
+    static void anchorTooltip(Frame& tooltip, bool owning);
     /// SetFocus (`edit`) or ClearFocus (null): OnEditFocusLost on the edit box that had it, then
     /// OnEditFocusGained on the new one; both show or hide their cursor.
     void setFocus(Frame* edit);

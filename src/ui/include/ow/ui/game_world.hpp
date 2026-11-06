@@ -12,6 +12,7 @@
 #include "ow/net/loot.hpp"
 #include "ow/net/query.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/ui/spell_text.hpp"
 
 #include <array>
 #include <cstdint>
@@ -21,6 +22,10 @@
 #include <string_view>
 #include <variant>
 #include <vector>
+
+namespace ow::db {
+class Database;
+}
 
 namespace ow::ui {
 
@@ -128,6 +133,16 @@ struct ChatLineView {
     std::optional<ChatChannelView> channel; ///< ChannelNotice: our slot as the notice found it
 };
 
+/// A spell's numbers for the player as its tooltip shows them (T-0333; orig: the tooltip builder 0x006238A0 asks
+/// Spell_C_GetPowerCost 0x008012F0, Spell_C_GetRange 0x007FF480, Spell_C_GetCastTime 0x007FF180 and the recovery
+/// with the player's modifiers): cost in display units (rage and runic power already divided by ten).
+struct SpellNumbers {
+    std::int32_t powerType = 0;
+    std::int32_t cost = 0, costPerSecond = 0;
+    float minRange = 0.0f, maxRange = 0.0f; ///< the hostile ranges
+    std::int32_t castMs = 0, cooldownMs = 0;
+};
+
 class GameWorld {
 public:
     GameWorld() = default;
@@ -231,6 +246,19 @@ public:
     /// CMSG_JOIN_CHANNEL (with a slot in the channel table) / CMSG_LEAVE_CHANNEL; false when nothing was sent.
     virtual bool joinChannel(std::string_view /*name*/, std::string_view /*password*/) { return false; }
     virtual void leaveChannel(std::string_view /*name*/) {}
+
+    // --- tooltips (T-0333; docs/re/tooltip.md) -------------------------------------------------------------
+    /// The client's tables (Spell.dbc and the rest the tooltips read); null without them.
+    [[nodiscard]] virtual const db::Database* database() const { return nullptr; }
+    /// A spell's cost, reach, cast time and cooldown for the player, its rules applied; nullopt for no such spell.
+    [[nodiscard]] virtual std::optional<SpellNumbers> spellNumbers(std::uint32_t /*id*/) const { return std::nullopt; }
+    /// What the spell descriptions' formulas read of the player: level, sex, home, attack power, weapon, ...
+    [[nodiscard]] virtual SpellTextContext spellTextContext() const { return {}; }
+    /// Whether the player wears an item of `itemClass` whose subclass is in `subClassMask` (a spell's
+    /// "Requires Melee Weapon"; orig: CGPlayer_C_FindEquippedForSpell).
+    [[nodiscard]] virtual bool wearsItemFor(std::int32_t /*itemClass*/, std::uint32_t /*subClassMask*/) const {
+        return false;
+    }
 };
 
 /// What a unit token resolves to (orig: 0x0060ABF0). `valid` is false for text that is no token (nor a

@@ -180,6 +180,11 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
             ow::log::info("--press-key-after {}: nothing took it", key);
         }
     }
+    for (const auto& code : due.lua) { // --lua-after, T-0333
+        if (frames == nullptr || !frames->interface().vm().run(code, "--lua-after")) {
+            ow::log::warn("--lua-after: did not run (no game UI, or a Lua error)");
+        }
+    }
     for (const auto& text : due.typed) { // --type-after, T-0329: as SDL's text input
         if (frames == nullptr || !frames->typeText(text)) {
             ow::log::info("--type-after {:?}: no edit box has the focus", text);

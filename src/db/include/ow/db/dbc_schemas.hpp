@@ -2071,6 +2071,7 @@ struct SpellDescriptionVariables {
     static constexpr std::uint32_t kRecordSize = 8;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kVariables = 4; // string: "$name=definition" lines
 };
 
 /// SpellDifficulty.dbc — 581 records, 5 fields, 20 bytes/record.
@@ -2101,6 +2102,9 @@ struct SpellDuration {
     static constexpr std::uint32_t kRecordSize = 16;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kDuration = 4; // ms (i32; -1 for none)
+    static constexpr std::uint32_t kDurationPerLevel = 8;
+    static constexpr std::uint32_t kMaxDuration = 12;
 };
 
 /// SpellEffectCameraShakes.dbc — 30 records, 4 fields, 16 bytes/record.
@@ -2192,6 +2196,9 @@ struct SpellRadius {
     static constexpr std::uint32_t kRecordSize = 16;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kRadius = 4; // yards (float)
+    static constexpr std::uint32_t kRadiusPerLevel = 8;
+    static constexpr std::uint32_t kRadiusMax = 12;
 };
 
 /// SpellRange.dbc — 64 records, 40 fields, 160 bytes/record.
@@ -2236,6 +2243,7 @@ struct SpellShapeshiftForm {
     // The bonus action bar the form shows (1..4; 0 none). Read by 0x005A83C0 at the in-memory record's +4.
     // Checked 2026-10-28 (T-0229): Cat 1, Tree of Life 2, Bear 3, Moonkin 4, Stealth 1, the stances 1..3.
     static constexpr std::uint32_t kBonusActionBar = 4;
+    static constexpr std::uint32_t kName = 8; // locstring ("Battle Stance")
     // After the name locstring (8..0x4C): 0x400 casts nothing but its own stance spells, 0x100 no auto-unshift.
     static constexpr std::uint32_t kFlags = 76;
     // 8 x u32 preset spells (a possess-style bar); after the name locstring (8..0x4C), flags, creature type,
