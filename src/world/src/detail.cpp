@@ -32,11 +32,14 @@ constexpr float kFadeStart = 0.85f;                          // fade over the la
 constexpr std::uint32_t kMaxEffectDensity = 256;
 constexpr double kChunkRadius = formats::kChunkSize * 0.70710678;
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays) ground-clutter vertex layout: the arrays are
+// the floats detail.vert reads, pinned by the sizeof static_assert.
 struct Vertex {
     float pos[3];
     float uv[2];
 };
 static_assert(sizeof(Vertex) == 20);
+// NOLINTEND(cppcoreguidelines-avoid-c-arrays)
 
 struct PushConstants {
     glm::ivec4 params; // x: texture slot

@@ -24,6 +24,8 @@ class FileSystem;
 
 namespace ow::world {
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays) GPU vertex layouts: the arrays are the stride
+// floats the shaders read (m2.vert/wmo.vert), pinned by the sizeof static_asserts below.
 // The vertex layout of m2.vert.
 struct M2Vertex {
     float pos[3];
@@ -42,6 +44,7 @@ struct WmoVertex {
     std::uint32_t color; // MOCV BGRA (B8G8R8A8_UNORM attribute); white when absent
 };
 static_assert(sizeof(WmoVertex) == 36);
+// NOLINTEND(cppcoreguidelines-avoid-c-arrays)
 
 // The cache key of an M2: its .m2 path (an .mdx/.mdl name mapped), lower-cased.
 std::string m2Key(std::string_view path);

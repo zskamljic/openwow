@@ -34,7 +34,7 @@ struct Rgb888 {
 // compared in the "c0 <= c1" order and colour 3 becomes transparent black, leaving only
 // three usable colours. BC2 and BC3 store alpha separately and always use the plain
 // four-colour ramp, so callers pass punchThrough = true unconditionally there.
-void buildPalette(const std::uint8_t* colour8, Rgb888 (&pal)[4], bool punchThrough) {
+void buildPalette(const std::uint8_t* colour8, std::array<Rgb888, 4>& pal, bool punchThrough) {
     const Rgb888 c0 = unpack565(read16(colour8));
     const Rgb888 c1 = unpack565(read16(colour8 + 2));
     pal[0] = c0;
@@ -106,7 +106,7 @@ void decodeAlphaIndices(const std::uint8_t* alpha8, std::uint8_t* out16) {
 void decodeBc1Block(const std::uint8_t* colour8, std::uint8_t* out16) {
     const std::uint16_t c0 = read16(colour8);
     const std::uint16_t c1 = read16(colour8 + 2);
-    Rgb888 pal[4];
+    std::array<Rgb888, 4> pal;
     buildPalette(colour8, pal, /*punchThrough=*/c0 > c1);
     const std::uint32_t code = colourIndices(colour8);
     const bool threeColours = c0 <= c1;
@@ -118,7 +118,7 @@ void decodeBc1Block(const std::uint8_t* colour8, std::uint8_t* out16) {
 }
 
 void decodeBc2Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std::uint8_t* out16) {
-    Rgb888 pal[4];
+    std::array<Rgb888, 4> pal;
     buildPalette(colour8, pal, /*punchThrough=*/true);
     const std::uint32_t code = colourIndices(colour8);
     for (int i = 0; i < 16; ++i) {
@@ -136,11 +136,11 @@ void decodeBc2Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std
 }
 
 void decodeBc3Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std::uint8_t* out16) {
-    Rgb888 pal[4];
+    std::array<Rgb888, 4> pal;
     buildPalette(colour8, pal, /*punchThrough=*/true);
     const std::uint32_t code = colourIndices(colour8);
-    std::uint8_t alpha[16]{};
-    decodeAlphaIndices(alpha8, alpha);
+    std::array<std::uint8_t, 16> alpha{};
+    decodeAlphaIndices(alpha8, alpha.data());
     for (int i = 0; i < 16; ++i) {
         writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[(code >> (i * 2)) & 0x3], alpha[i]);
     }
@@ -149,8 +149,8 @@ void decodeBc3Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std
 // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
 void decodeBc4Block(const std::uint8_t* alpha8, std::uint8_t* out16) {
-    std::uint8_t alpha[16]{};
-    decodeAlphaIndices(alpha8, alpha);
+    std::array<std::uint8_t, 16> alpha{};
+    decodeAlphaIndices(alpha8, alpha.data());
     for (int i = 0; i < 16; ++i) {
         out16[i * 4 + 0] = alpha[i];
         out16[i * 4 + 1] = alpha[i];

@@ -5,6 +5,7 @@
 #include "ow/object/unit.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <iterator>
 
@@ -28,7 +29,8 @@ constexpr vec4 kOurs{1.0f, 1.0f, 1.0f, 1.0f};
 constexpr vec4 kWhisper{0.75f, 0.6f, 1.0f, 1.0f};
 constexpr vec4 kChannel{0.65f, 0.9f, 0.65f, 1.0f};
 // MirrorTimer.lua's MirrorTimerColors, by type.
-constexpr vec4 kMirrorTimerColors[] = {{1.0f, 0.9f, 0.0f, 1.0f}, {0.0f, 0.5f, 1.0f, 1.0f}, {1.0f, 0.7f, 0.0f, 1.0f}};
+constexpr std::array kMirrorTimerColors{vec4{1.0f, 0.9f, 0.0f, 1.0f}, vec4{0.0f, 0.5f, 1.0f, 1.0f},
+                                        vec4{1.0f, 0.7f, 0.0f, 1.0f}};
 static_assert(std::size(kMirrorTimerColors) == net::kMirrorTimerTypes);
 
 } // namespace

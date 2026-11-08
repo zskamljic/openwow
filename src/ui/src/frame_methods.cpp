@@ -385,7 +385,7 @@ int getSize(lua_State* L) {
     return 2;
 }
 
-constexpr luaL_Reg kObjectMethods[] = {
+constexpr std::array<luaL_Reg, 33> kObjectMethods{{
     {.name = "SetSize", .func = setSize},
     {.name = "GetSize", .func = getSize},
     {.name = "StopAnimating", .func = accept}, // no animation groups yet
@@ -419,7 +419,7 @@ constexpr luaL_Reg kObjectMethods[] = {
     {.name = "GetRect", .func = getRect},
     {.name = "GetNumPoints", .func = getNumPoints},
     {.name = "GetPoint", .func = getPoint},
-};
+}};
 
 // --- frame scale -------------------------------------------------------------------------------
 
@@ -756,11 +756,11 @@ int getStringHeight(lua_State* L) {
     return 1;
 }
 
-constexpr luaL_Reg kRegionMethods[] = {
+constexpr std::array<luaL_Reg, 3> kRegionMethods{{
     {.name = "SetDrawLayer", .func = setDrawLayer},
     {.name = "GetDrawLayer", .func = getDrawLayer},
     {.name = "SetVertexColor", .func = setVertexColor},
-};
+}};
 // SetRotation(angle[, cx, cy]) (orig: 0x0048C860): turns the texture coordinates about (cx, cy), the
 // middle by default. Kept in Region::rotation; the drawing does not turn them yet.
 int setTextureRotation(lua_State* L) {
@@ -772,15 +772,21 @@ int setTextureRotation(lua_State* L) {
     return 0;
 }
 
-constexpr luaL_Reg kTextureMethods[] = {
-    {.name = "SetRotation", .func = setTextureRotation}, {.name = "SetTexture", .func = setTexture},
-    {.name = "GetTexture", .func = getTexture},          {.name = "SetTexCoord", .func = setTexCoord},
-    {.name = "GetTexCoord", .func = getTexCoord},        {.name = "SetBlendMode", .func = setBlendMode},
-    {.name = "GetBlendMode", .func = getBlendMode},      {.name = "GetVertexColor", .func = getVertexColor},
-    {.name = "SetDesaturated", .func = accept},          {.name = "SetGradient", .func = accept},
-    {.name = "SetGradientAlpha", .func = accept},        {.name = "SetTexCoordModifiesRect", .func = accept},
-};
-constexpr luaL_Reg kFontStringMethods[] = {
+constexpr std::array<luaL_Reg, 12> kTextureMethods{{
+    {.name = "SetRotation", .func = setTextureRotation},
+    {.name = "SetTexture", .func = setTexture},
+    {.name = "GetTexture", .func = getTexture},
+    {.name = "SetTexCoord", .func = setTexCoord},
+    {.name = "GetTexCoord", .func = getTexCoord},
+    {.name = "SetBlendMode", .func = setBlendMode},
+    {.name = "GetBlendMode", .func = getBlendMode},
+    {.name = "GetVertexColor", .func = getVertexColor},
+    {.name = "SetDesaturated", .func = accept},
+    {.name = "SetGradient", .func = accept},
+    {.name = "SetGradientAlpha", .func = accept},
+    {.name = "SetTexCoordModifiesRect", .func = accept},
+}};
+constexpr std::array<luaL_Reg, 23> kFontStringMethods{{
     {.name = "SetText", .func = setRegionText},
     {.name = "GetText", .func = getRegionText},
     {.name = "SetFormattedText", .func = setRegionFormattedText},
@@ -804,7 +810,7 @@ constexpr luaL_Reg kFontStringMethods[] = {
     {.name = "SetTextHeight", .func = setTextHeight},
     {.name = "GetStringWidth", .func = getStringWidth},
     {.name = "GetStringHeight", .func = getStringHeight},
-};
+}};
 // A <Font> object's own (orig: the CSimpleFont table): the font settings, without a place or a text.
 constexpr std::array kFontMethods{
     luaL_Reg{.name = "GetName", .func = getName},
@@ -1242,7 +1248,7 @@ int getDepth(lua_State* L) {
     return 1;
 }
 
-constexpr luaL_Reg kFrameMethods[] = {
+constexpr std::array<luaL_Reg, 63> kFrameMethods{{
     {.name = "SetClampRectInsets", .func = setClampRectInsets},
     {.name = "GetClampRectInsets", .func = getClampRectInsets},
     {.name = "IgnoreDepth", .func = ignoreDepth},
@@ -1307,7 +1313,7 @@ constexpr luaL_Reg kFrameMethods[] = {
     {.name = "SetUserPlaced", .func = accept},
     {.name = "SetMinResize", .func = accept},
     {.name = "SetMaxResize", .func = accept},
-};
+}};
 
 // --- buttons -----------------------------------------------------------------------------------
 
@@ -1427,9 +1433,13 @@ int registerForClicks(lua_State* L) {
     Frame& frame = frameSelf(L);
     frame.clickUp = 0;
     frame.clickDown = 0;
-    constexpr std::array<std::string_view, 5> kButtons{
-        "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5",
-    };
+    constexpr std::array<std::string_view, 5> kButtons{{
+        "LeftButton",
+        "RightButton",
+        "MiddleButton",
+        "Button4",
+        "Button5",
+    }};
     for (int i = 2; i <= lua_gettop(L); ++i) {
         const std::string_view name = luaL_checkstring(L, i);
         const bool up = name.ends_with("Up");
@@ -1511,12 +1521,16 @@ template <const char* Role, DrawLayer Layer> int setPart(lua_State* L) {
     return 0;
 }
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays) these are the frame part names, and they are
+// non-type template arguments (getPart<kNormalTexture>): a std::string_view is not a structural
+// type, so the character arrays stay.
 constexpr char kNormalTexture[] = "NormalTexture", kPushedTexture[] = "PushedTexture",
                kDisabledTexture[] = "DisabledTexture", kHighlightTexture[] = "HighlightTexture",
                kCheckedTexture[] = "CheckedTexture", kDisabledCheckedTexture[] = "DisabledCheckedTexture",
                kButtonText[] = "ButtonText", kThumbTexture[] = "ThumbTexture", kBarTexture[] = "BarTexture";
+// NOLINTEND(cppcoreguidelines-avoid-c-arrays)
 
-constexpr luaL_Reg kButtonMethods[] = {
+constexpr std::array<luaL_Reg, 27> kButtonMethods{{
     {.name = "GetNormalTexture", .func = getPart<kNormalTexture>},
     {.name = "GetPushedTexture", .func = getPart<kPushedTexture>},
     {.name = "GetDisabledTexture", .func = getPart<kDisabledTexture>},
@@ -1544,15 +1558,15 @@ constexpr luaL_Reg kButtonMethods[] = {
     {.name = "LockHighlight", .func = lockHighlight<true>},
     {.name = "UnlockHighlight", .func = lockHighlight<false>},
     {.name = "SetFontString", .func = accept},
-};
-constexpr luaL_Reg kCheckButtonMethods[] = {
+}};
+constexpr std::array<luaL_Reg, 6> kCheckButtonMethods{{
     {.name = "SetChecked", .func = setChecked},
     {.name = "GetChecked", .func = getChecked},
     {.name = "SetCheckedTexture", .func = accept},
     {.name = "SetDisabledCheckedTexture", .func = accept},
     {.name = "GetCheckedTexture", .func = getPart<kCheckedTexture>},
     {.name = "GetDisabledCheckedTexture", .func = getPart<kDisabledCheckedTexture>},
-};
+}};
 
 // --- edit boxes --------------------------------------------------------------------------------
 
@@ -1667,7 +1681,7 @@ int getInputLanguage(lua_State* L) {
     return 1;
 }
 
-constexpr luaL_Reg kEditBoxMethods[] = {
+constexpr std::array<luaL_Reg, 31> kEditBoxMethods{{
     {.name = "GetInputLanguage", .func = getInputLanguage},
     {.name = "SetText", .func = setEditText},
     {.name = "GetText", .func = getEditText},
@@ -1700,7 +1714,7 @@ constexpr luaL_Reg kEditBoxMethods[] = {
     {.name = "SetFontObject", .func = accept},
     {.name = "SetMultiLine", .func = accept},
     {.name = "SetBlinkSpeed", .func = accept},
-};
+}};
 
 // --- sliders and status bars -------------------------------------------------------------------
 
@@ -1775,7 +1789,7 @@ int setStatusBarTexture(lua_State* L) {
     return 0;
 }
 
-constexpr luaL_Reg kValueMethods[] = {
+constexpr std::array<luaL_Reg, 12> kValueMethods{{
     {.name = "SetMinMaxValues", .func = setMinMaxValues},
     {.name = "GetMinMaxValues", .func = getMinMaxValues},
     {.name = "SetValue", .func = setValue},
@@ -1788,7 +1802,7 @@ constexpr luaL_Reg kValueMethods[] = {
     {.name = "SetThumbTexture", .func = accept},
     {.name = "GetThumbTexture", .func = getPart<kThumbTexture>},
     {.name = "GetStatusBarTexture", .func = getPart<kBarTexture>},
-};
+}};
 
 // A slider can be disabled too (a status bar cannot; checked live, T-0239).
 constexpr std::array kSliderMethods{
@@ -1853,13 +1867,17 @@ constexpr auto kCooldownMethods = std::to_array<luaL_Reg>({
     {.name = "GetDrawEdge", .func = getDrawEdge},
 });
 
-constexpr luaL_Reg kScrollFrameMethods[] = {
-    {.name = "SetScrollChild", .func = setScrollChild},     {.name = "GetScrollChild", .func = getScrollChild},
-    {.name = "SetVerticalScroll", .func = accept},          {.name = "SetHorizontalScroll", .func = accept},
-    {.name = "GetVerticalScroll", .func = returnZero},      {.name = "GetHorizontalScroll", .func = returnZero},
-    {.name = "GetVerticalScrollRange", .func = returnZero}, {.name = "GetHorizontalScrollRange", .func = returnZero},
+constexpr std::array<luaL_Reg, 9> kScrollFrameMethods{{
+    {.name = "SetScrollChild", .func = setScrollChild},
+    {.name = "GetScrollChild", .func = getScrollChild},
+    {.name = "SetVerticalScroll", .func = accept},
+    {.name = "SetHorizontalScroll", .func = accept},
+    {.name = "GetVerticalScroll", .func = returnZero},
+    {.name = "GetHorizontalScroll", .func = returnZero},
+    {.name = "GetVerticalScrollRange", .func = returnZero},
+    {.name = "GetHorizontalScrollRange", .func = returnZero},
     {.name = "UpdateScrollChildRect", .func = accept},
-};
+}};
 // Model frames (orig: CSimpleModel's methods, table 0x00B2CB10). The host draws the scene from Frame::model.
 
 // SetModel("file") (orig: 0x00960530): a file that is no model is the client's error, and the frame has none.
@@ -1957,7 +1975,7 @@ int setGlow(lua_State* L) {
     return 0;
 }
 
-constexpr luaL_Reg kModelMethods[] = {
+constexpr std::array<luaL_Reg, 21> kModelMethods{{
     {.name = "SetModel", .func = setModel},
     {.name = "GetModel", .func = getModel},
     {.name = "ClearModel", .func = clearModel},
@@ -1979,7 +1997,7 @@ constexpr luaL_Reg kModelMethods[] = {
     {.name = "GetModelScale", .func = getModelScale},
     {.name = "AdvanceTime", .func = accept},
     {.name = "SetGlow", .func = setGlow},
-};
+}};
 // SimpleHTML (orig: its table, 0x00974A10..0x009751E0). SetText takes anything (orig: 0x009750D0, no usage
 // check; nil is no text).
 int setHtmlText(lua_State* L) {
@@ -2004,14 +2022,19 @@ constexpr std::array kHtmlMethods{
     luaL_Reg{.name = "GetHyperlinkFormat", .func = getHyperlinkFormat},
 };
 
-constexpr luaL_Reg kMessageFrameMethods[] = {
-    {.name = "AddMessage", .func = accept},     {.name = "Clear", .func = accept},
-    {.name = "SetFading", .func = accept},      {.name = "SetMaxLines", .func = accept},
-    {.name = "SetTimeVisible", .func = accept}, {.name = "ScrollUp", .func = accept},
-    {.name = "ScrollDown", .func = accept},     {.name = "ScrollToTop", .func = accept},
-    {.name = "ScrollToBottom", .func = accept}, {.name = "SetInsertMode", .func = accept},
+constexpr std::array<luaL_Reg, 11> kMessageFrameMethods{{
+    {.name = "AddMessage", .func = accept},
+    {.name = "Clear", .func = accept},
+    {.name = "SetFading", .func = accept},
+    {.name = "SetMaxLines", .func = accept},
+    {.name = "SetTimeVisible", .func = accept},
+    {.name = "ScrollUp", .func = accept},
+    {.name = "ScrollDown", .func = accept},
+    {.name = "ScrollToTop", .func = accept},
+    {.name = "ScrollToBottom", .func = accept},
+    {.name = "SetInsertMode", .func = accept},
     {.name = "SetFontObject", .func = accept},
-};
+}};
 
 // A ScrollingMessageFrame's font methods (orig: table 0x00B2CEE0, its first sixteen): its lines' font.
 constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
@@ -2045,7 +2068,7 @@ void FrameScript::installMethods() {
     lua_State* L = state();
     const std::span<const luaL_Reg> object = kObjectMethods, frame = kFrameMethods, button = kButtonMethods,
                                     value = kValueMethods, message = kMessageFrameMethods, model = kModelMethods;
-    const TypeMethods types[] = {
+    const std::array<TypeMethods, 25> types{{
         {.type = "Texture", .tables = {object, kRegionMethods, kTextureMethods}},
         {.type = "FontString", .tables = {object, kRegionMethods, kFontStringMethods}},
         {.type = "Font", .tables = {kFontMethods}},
@@ -2071,7 +2094,7 @@ void FrameScript::installMethods() {
         {.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
         {.type = "WorldFrame", .tables = {object, frame}},
         {.type = "QuestPOIFrame", .tables = {object, frame, lua::gameTypeMethods("QuestPOIFrame")}},
-    };
+    }};
     for (const auto& t : types) {
         lua_newtable(L); // the metatable
         lua_newtable(L); // its __index: the methods

@@ -512,6 +512,8 @@ TEST_CASE("move: a living update block with a spline keeps the spline") {
 TEST_CASE("move: the spline flag decides which facing it carries") {
     // 0x00008000 final point, 0x00010000 final target guid, 0x00020000 final angle: exactly one
     // facing field is read, and the spline flags say which.
+    // An anonymous struct type cannot be named for std::array; the table is three cases used once.
+    // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) anonymous struct: std::array cannot name it
     const struct {
         std::uint32_t flags;
         float angle;

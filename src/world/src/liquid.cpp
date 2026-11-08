@@ -125,12 +125,15 @@ WmoLiquidLook wmoLiquidLook(const LiquidTypes& types, std::uint32_t type, std::u
     return {.type = water ? kInteriorWater : type, .interior = true, .color = materialColor};
 }
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays) liquid vertex layout: the arrays are the floats
+// liquid.vert reads, in the order the mesh is built in.
 struct LiquidRenderer::Vertex {
     float pos[3]; // relative to the mesh origin
     float uv[2];
     float depth;         // MH2O depth byte / MLIQ data byte 0 (0..255)
     std::uint32_t color; // BGRA: white, or an interior WMO liquid's material colour
 };
+// NOLINTEND(cppcoreguidelines-avoid-c-arrays)
 
 namespace detail {
 

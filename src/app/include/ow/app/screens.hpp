@@ -100,7 +100,7 @@ private:
     // The layout of the login screen: shared by the drawing and the hit tests.
     struct LoginLayout {
         ui::Rect panel{};
-        ui::Rect fields[3]{};
+        std::array<ui::Rect, 3> fields{};
         ui::Rect button{};
     };
     [[nodiscard]] LoginLayout loginLayout(float w, float h) const;

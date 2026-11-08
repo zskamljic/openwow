@@ -23,6 +23,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -47,9 +48,10 @@ constexpr vec4 kChatPanel{0.0f, 0.0f, 0.0f, 0.35f};
 
 // The power bar colours by UNIT_FIELD_BYTES_0 byte 3 (FrameXML's PowerBarColor): mana, rage, focus,
 // energy, happiness, runes, runic power.
-constexpr vec4 kPowerColors[] = {{0.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 0.5f, 0.25f, 1.0f},
-                                 {1.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 1.0f, 1.0f}, {0.5f, 0.5f, 0.5f, 1.0f},
-                                 {0.0f, 0.82f, 1.0f, 1.0f}};
+constexpr std::array kPowerColors{vec4{0.0f, 0.0f, 1.0f, 1.0f},  vec4{1.0f, 0.0f, 0.0f, 1.0f},
+                                  vec4{1.0f, 0.5f, 0.25f, 1.0f}, vec4{1.0f, 1.0f, 0.0f, 1.0f},
+                                  vec4{0.0f, 1.0f, 1.0f, 1.0f},  vec4{0.5f, 0.5f, 0.5f, 1.0f},
+                                  vec4{0.0f, 0.82f, 1.0f, 1.0f}};
 static_assert(std::size(kPowerColors) == kPowerTypes);
 
 constexpr float kFrameW = 232, kFrameH = 64, kMargin = 16;

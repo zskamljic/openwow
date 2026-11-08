@@ -22,7 +22,7 @@ struct Alias {
     const char* library;
     const char* function;
 };
-constexpr Alias kAliases[] = {
+constexpr std::array<Alias, 35> kAliases{{
     {.global = "foreach", .library = "table", .function = "foreach"},
     {.global = "foreachi", .library = "table", .function = "foreachi"},
     {.global = "getn", .library = "table", .function = "getn"},
@@ -58,14 +58,14 @@ constexpr Alias kAliases[] = {
     {.global = "strrev", .library = "string", .function = "reverse"},
     {.global = "strsub", .library = "string", .function = "sub"},
     {.global = "strupper", .library = "string", .function = "upper"},
-};
+}};
 // The other direction: string-library entries for the client's global string helpers.
-constexpr Alias kStringMethods[] = {
+constexpr std::array<Alias, 4> kStringMethods{{
     {.global = "trim", .library = "_G", .function = "strtrim"},
     {.global = "split", .library = "_G", .function = "strsplit"},
     {.global = "join", .library = "_G", .function = "strjoin"},
     {.global = "replace", .library = "_G", .function = "strreplace"},
-};
+}};
 
 constexpr double kDegPerRad = 180.0 / std::numbers::pi;
 
@@ -89,12 +89,15 @@ double asinD(double x) { return std::asin(x); }
 double acosD(double x) { return std::acos(x); }
 double atanD(double x) { return std::atan(x); }
 
-constexpr luaL_Reg kDegreeFunctions[] = {
-    {.name = "sin", .func = degreesIn<sinD>},    {.name = "cos", .func = degreesIn<cosD>},
-    {.name = "tan", .func = degreesIn<tanD>},    {.name = "asin", .func = degreesOut<asinD>},
-    {.name = "acos", .func = degreesOut<acosD>}, {.name = "atan", .func = degreesOut<atanD>},
+constexpr std::array<luaL_Reg, 7> kDegreeFunctions{{
+    {.name = "sin", .func = degreesIn<sinD>},
+    {.name = "cos", .func = degreesIn<cosD>},
+    {.name = "tan", .func = degreesIn<tanD>},
+    {.name = "asin", .func = degreesOut<asinD>},
+    {.name = "acos", .func = degreesOut<acosD>},
+    {.name = "atan", .func = degreesOut<atanD>},
     {.name = "atan2", .func = atan2Degrees},
-};
+}};
 
 // target[alias.global] = _G[alias.library][alias.function]; `target` is an absolute stack index or
 // LUA_GLOBALSINDEX (a pseudo-index, which pushes do not shift).
@@ -196,7 +199,7 @@ int debugstack(lua_State* L) {
     return 1;
 }
 
-constexpr luaL_Reg kBaseGlobals[] = {
+constexpr std::array<luaL_Reg, 16> kBaseGlobals{{
     {.name = "setglobal", .func = setglobal},
     {.name = "getglobal", .func = getglobal},
     {.name = "seterrorhandler", .func = seterrorhandler},
@@ -213,7 +216,7 @@ constexpr luaL_Reg kBaseGlobals[] = {
     {.name = "debugprofilestop", .func = debugprofilestop},
     {.name = "scrub", .func = scrub},
     {.name = "debugstack", .func = debugstack},
-};
+}};
 
 void openBaseGlobals(lua_State* L) {
     for (const auto& fn : kBaseGlobals) {

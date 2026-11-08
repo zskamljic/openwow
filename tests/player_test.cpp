@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
@@ -632,7 +633,7 @@ TEST_CASE("player: a silly attack time cannot make the swings jitter or stop") {
 
 TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
     ow::net::MoveSpeeds s;
-    const float values[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    const std::array values{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f};
     for (std::size_t i = 0; i < 9; ++i) s.setAt(i, values[i]);
     CHECK(s.walk == 1);
     CHECK(s.run == 2);

@@ -345,7 +345,7 @@ constexpr auto kOptionsGlobals = std::to_array<luaL_Reg>({
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
 // openwow's glue screens are wired to the network (T-0114 onwards) they answer as the client does
 // before it has connected: no characters, no realms, not a trial, no saved data.
-constexpr luaL_Reg kGlueGlobals[] = {
+constexpr std::array<luaL_Reg, 51> kGlueGlobals{{
     {.name = "GetBuildInfo", .func = getBuildInfo},
     {.name = "GetLocale", .func = getLocale},
     {.name = "GetClientExpansionLevel", .func = getClientExpansionLevel},
@@ -405,7 +405,7 @@ constexpr luaL_Reg kGlueGlobals[] = {
     {.name = "CancelLogin", .func = cancelLogin},
     {.name = "QuitGame", .func = quitGame},
     {.name = "StatusDialogClick", .func = cancelLogin},
-};
+}};
 
 } // namespace
 

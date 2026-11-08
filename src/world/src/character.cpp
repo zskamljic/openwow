@@ -65,7 +65,7 @@ void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
             const auto x0 = std::min(static_cast<std::uint32_t>(sx), src.width - 1);
             const auto x1 = std::min(x0 + 1, src.width - 1);
             const float fx = sx - static_cast<float>(x0);
-            float c[4];
+            std::array<float, 4> c{};
             // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) RGBA pixels from Image::pixel()
             for (int k = 0; k < 4; ++k) {
                 const float top = (static_cast<float>(src.pixel(x0, y0)[k]) * (1 - fx)) +

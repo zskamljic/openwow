@@ -130,7 +130,7 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         std::string_view type;
         std::span<const Handler> handlers;
     };
-    static const TypeHandlers kTable[] = {
+    static const std::array<TypeHandlers, 17> kTable{{
         {.type = "Button", .handlers = kButtonHandlers},
         {.type = "CheckButton", .handlers = kButtonHandlers},
         {.type = "EditBox", .handlers = kEditBoxHandlers},
@@ -148,7 +148,7 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         {.type = "PlayerModel", .handlers = kModelHandlers},
         {.type = "DressUpModel", .handlers = kModelHandlers},
         {.type = "TabardModel", .handlers = kModelHandlers},
-    };
+    }};
     for (const auto& entry : kTable)
         if (core::iequals(entry.type, type)) return entry.handlers;
     return {};
@@ -164,13 +164,13 @@ std::optional<std::string_view> find(std::span<const Handler> handlers, std::str
 class ArgName {
 public:
     const char* operator()(int n) {
-        const auto [end, ec] = std::to_chars(m_text + 3, std::end(m_text) - 1, n);
-        *(ec == std::errc{} ? end : m_text + 3) = '\0';
-        return m_text;
+        const auto [end, ec] = std::to_chars(m_text.data() + 3, m_text.data() + m_text.size() - 1, n);
+        *(ec == std::errc{} ? end : m_text.data() + 3) = '\0';
+        return m_text.data();
     }
 
 private:
-    char m_text[16] = "arg";
+    std::array<char, 16> m_text{"arg"};
 };
 
 void restoreGlobal(lua_State* L, const char* name, int savedIndex) {

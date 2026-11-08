@@ -6,6 +6,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
+#include <array>
 #include <format>
 #include <iterator>
 
@@ -70,7 +71,7 @@ std::string zoneName(const db::Database& db, std::uint32_t area) {
 }
 
 std::string realmDetail(const net::Realm& realm) {
-    static constexpr const char* kTypes[] = {"normal", "PvP", "RP", "RP-PvP"};
+    static constexpr std::array<const char*, 4> kTypes{"normal", "PvP", "RP", "RP-PvP"};
     const std::string type = realm.type < std::size(kTypes) ? kTypes[realm.type] : "?";
     return std::format("{} · population {} · {} character{}", type, populationName(realm.population), realm.characters,
                        realm.characters == 1 ? "" : "s");

@@ -14,6 +14,9 @@ namespace ow::formats {
 inline namespace chunksDetail {
 
 // IFF-style chunk: u32 magic (stored byte-reversed, e.g. "REVM" for MVER), u32 size, data.
+// The reference binds a 4-character string literal, so the call site stays fourcc("MVER") with
+// no length taken.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) a string-literal reference, see the comment above
 inline constexpr std::uint32_t fourcc(const char (&s)[5]) {
     return (std::uint32_t(s[0]) << 24) | (std::uint32_t(s[1]) << 16) | (std::uint32_t(s[2]) << 8) | std::uint32_t(s[3]);
 }

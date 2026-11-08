@@ -25,6 +25,9 @@ struct TestSchema {
 std::vector<std::uint8_t> createSyntheticDbc() {
     // 2 records, 3 fields (uint32 id, float value, uint32 strOff), recordSize = 12
     // Strings: "\0TestString\0Second\0" (size = 19)
+    // The literal's embedded NULs and its terminator are the string block's payload, and sizeof
+    // is its size.
+    // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) the payload is counted with sizeof(strings)
     const char strings[] = "\0TestString\0Second\0";
     const std::uint32_t stringBlockSize = sizeof(strings);
 

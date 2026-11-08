@@ -38,6 +38,9 @@ void put32(std::vector<std::uint8_t>& out, std::uint32_t v) {
     out.push_back(static_cast<std::uint8_t>(v));
 }
 
+// Like fourcc: the reference binds the 4-character chunk type at the call site ("IHDR", ...) and
+// keeps its length known.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) a string-literal reference, see the comment above
 void writeChunk(std::vector<std::uint8_t>& out, const char (&type)[5], std::span<const std::uint8_t> data,
                 const std::array<std::uint32_t, 256>& table) {
     put32(out, static_cast<std::uint32_t>(data.size()));
@@ -57,8 +60,8 @@ std::expected<void, std::string> writePng(std::span<const std::uint8_t> rgba, st
 
     const auto table = makeCrcTable();
     std::vector<std::uint8_t> png;
-    static constexpr std::uint8_t kSignature[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-    png.insert(png.end(), kSignature, kSignature + 8);
+    static constexpr std::array<std::uint8_t, 8> kSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    png.insert(png.end(), kSignature.begin(), kSignature.end());
 
     std::vector<std::uint8_t> ihdr;
     put32(ihdr, width);

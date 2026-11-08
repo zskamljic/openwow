@@ -255,7 +255,7 @@ TEST_CASE("blp: 4-bit alpha is one nibble per pixel, low nibble first") {
     REQUIRE(blp.has_value());
     const auto img = decodeImage(*blp);
     REQUIRE(img.has_value());
-    const int expected[8] = {15 * 17, 0, 0, 15 * 17, 15 * 17, 0, 0, 15 * 17};
+    const std::array expected{15 * 17, 0, 0, 15 * 17, 15 * 17, 0, 0, 15 * 17};
     for (int i = 0; i < 8; ++i) CHECK(img->pixel(static_cast<std::size_t>(i), 0)[3] == expected[i]);
 }
 
@@ -488,7 +488,7 @@ TEST_CASE("blp: decodes shipped textures from the real client archives" * doctes
         BlpEncoding encoding;
         BlpPixelFormat format;
     };
-    const Expectation expectations[] = {
+    const std::array<Expectation, 5> expectations{{
         {
             .path = R"(Interface\GLUES\CREDITS\Illidan7.blp)",
             .encoding = BlpEncoding::Dxt,
@@ -514,7 +514,7 @@ TEST_CASE("blp: decodes shipped textures from the real client archives" * doctes
             .encoding = BlpEncoding::Dxt,
             .format = BlpPixelFormat::Dxt1,
         },
-    };
+    }};
 
     std::size_t seen = 0;
     for (const auto& e : expectations) {

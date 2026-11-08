@@ -403,9 +403,9 @@ int dbcInfo(const ow::vfs::FileSystem& fs, std::string_view name) {
     std::memcpy(&fCount, data->data() + 8, 4);
     std::memcpy(&rSize, data->data() + 12, 4);
     std::memcpy(&strSize, data->data() + 16, 4);
-    char magicStr[5] = {0};
-    std::memcpy(magicStr, &magic, 4);
-    std::println("  magic: '{}' (0x{:08x})", magicStr, magic);
+    std::array<char, 5> magicStr{};
+    std::memcpy(magicStr.data(), &magic, 4);
+    std::println("  magic: '{}' (0x{:08x})", magicStr.data(), magic);
     std::println("  records: {}", recCount);
     std::println("  fields: {}", fCount);
     std::println("  record_size: {}", rSize);

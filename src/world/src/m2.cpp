@@ -312,7 +312,7 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
             .offset = offsetof(Vertex, weights),
         },
     };
-    const gx::BlendKind kinds[3] = {gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
+    const std::array kinds{gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
     for (std::size_t i = 0; i < 3; ++i) {
         m_pipelines[i] = gx::createMeshPipeline(device.device(), {.vertexShader = kM2Vert,
                                                                   .fragmentShader = kM2Frag,

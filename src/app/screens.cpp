@@ -13,6 +13,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -51,7 +52,7 @@ constexpr std::size_t kFieldCount = 3;    // account, password, server
 
 // The client's Fonts\FRIZQT__.TTF comes from the archives; when there are none (a login screen
 // without client data), any installed sans-serif will do.
-constexpr const char* kSystemFonts[] = {
+constexpr std::array<const char*, 4> kSystemFonts{
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
@@ -597,7 +598,7 @@ void FrontEnd::drawLogin(float w, float h) {
     m_draw->rect(layout.panel, kPanel);
     m_draw->border(layout.panel, 1.0f, kBorder);
 
-    static constexpr const char* kLabels[kFieldCount] = {"Account", "Password", "Server"};
+    static constexpr std::array<const char*, kFieldCount> kLabels{"Account", "Password", "Server"};
     for (std::size_t i = 0; i < kFieldCount; ++i) {
         const ui::Rect field = layout.fields[i];
         m_draw->text(m_body, field.x + 2, field.y - 22.0f, kLabels[i], kDim, 0.85f);
