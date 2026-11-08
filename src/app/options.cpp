@@ -175,7 +175,25 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.creatureDisplay = static_cast<std::uint32_t>(args.asUInt());
     } else if (a == "--player") {
         o.playerMode = true;
-    } else if (a == "--autorun") {
+    } else if (a == "--face") { // point the character somewhere once, degrees
+        o.face = args.asFloat();
+    } else if (a == "--unit-at") { // x y z orientation(deg)
+        glm::dvec4 at;
+        for (int k = 0; k < 4; ++k) {
+            at[k] = args.asDouble();
+        }
+        o.unitAt = at;
+    } else if (a == "--unit-anim") {
+        o.unitAnimation = static_cast<std::uint16_t>(args.asUInt());
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// The unattended-run script: what the character does on its own, and when.
+bool scriptOption(std::string_view a, core::ArgParser& args, Options& o) {
+    if (a == "--autorun") {
         o.autorun = true;
     } else if (a == "--autojump") {
         o.autojump = true;
@@ -195,13 +213,25 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.attackAfter = args.asFloat();
     } else if (a == "--loot-after") { // right-click the nearest lootable corpse once (unattended)
         o.lootAfter = args.asFloat();
-    } else if (a == "--command-after") { // say a line once after S seconds (a GM command in a scripted test)
-        const float at = args.asFloat();
-        o.commandAfter = Timed<std::string>{.after = at, .what = args.text()};
     } else if (a == "--cast-every") { // press an action key every S seconds, facing the target (unattended)
         o.castEvery = args.asFloat();
     } else if (a == "--cast-slot") {
         o.castSlot = std::clamp(args.asInt32(), 1, 12);
+    } else if (a == "--sit-after") { // sit down after S seconds (the X key, unattended)
+        o.sitAfter = args.asFloat();
+    } else if (a == "--release-after") { // release the spirit after S seconds (the R key, unattended)
+        o.releaseAfter = args.asFloat();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// The one-shot scripted actions, each with the time it happens at.
+bool actionOption(std::string_view a, core::ArgParser& args, Options& o) {
+    if (a == "--command-after") { // say a line once after S seconds (a GM command in a scripted test)
+        const float at = args.asFloat();
+        o.commandAfter = Timed<std::string>{.after = at, .what = args.text()};
     } else if (a == "--cast-spell-after") { // cast a spell once that is not on the bar (the spellbook, unattended)
         const float at = args.asFloat();
         o.castSpell = Timed<std::uint32_t>{.after = at, .what = static_cast<std::uint32_t>(args.asUInt())};
@@ -218,12 +248,6 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
         const float at = args.asFloat();
         o.petAction = Timed<int>{.after = at, .what = std::clamp(args.asInt32(), 1, 10)};
-    } else if (a == "--sit-after") { // sit down after S seconds (the X key, unattended)
-        o.sitAfter = args.asFloat();
-    } else if (a == "--release-after") { // release the spirit after S seconds (the R key, unattended)
-        o.releaseAfter = args.asFloat();
-    } else if (a == "--face") { // point the character somewhere once, degrees
-        o.face = args.asFloat();
     } else if (a == "--set-action") {
         const auto slot = static_cast<std::uint8_t>(std::min<std::uint64_t>(args.asUInt(), 143));
         const auto type = static_cast<std::uint32_t>(args.asUInt() & 0xFFu);
@@ -236,14 +260,6 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     } else if (a == "--whisper") {
         o.whisperTo.first = args.text();
         o.whisperTo.second = args.text();
-    } else if (a == "--unit-at") { // x y z orientation(deg)
-        glm::dvec4 at;
-        for (int k = 0; k < 4; ++k) {
-            at[k] = args.asDouble();
-        }
-        o.unitAt = at;
-    } else if (a == "--unit-anim") {
-        o.unitAnimation = static_cast<std::uint16_t>(args.asUInt());
     } else {
         return false;
     }
@@ -325,7 +341,8 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     while (args.next() && !args.failed()) {
         const auto a = args.flag();
         if (!windowOption(a, args, o) && !worldOption(a, args, o) && !cameraOption(a, args, o) &&
-            !unitOption(a, args, o) && !loginOption(a, args, o)) {
+            !unitOption(a, args, o) && !scriptOption(a, args, o) && !actionOption(a, args, o) &&
+            !loginOption(a, args, o)) {
             args.fail("unknown option");
         }
     }
