@@ -313,8 +313,9 @@ std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_vie
         }
         KeyEvent e;
         // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) from_chars takes the end, no terminator needed
-        const auto [end, ec] = std::from_chars(w.data(), w.data() + sign, e.time);
-        if (ec != std::errc{} || end != w.data() + sign || e.time < 0.0f) {
+        const std::string_view time = w.substr(0, sign);
+        const auto [end, ec] = std::from_chars(time.begin(), time.end(), e.time);
+        if (ec != std::errc{} || end != time.end() || e.time < 0.0f) {
             return std::unexpected(std::format("--keys: bad time in '{}'", w));
         }
         e.down = w[sign] == '+';

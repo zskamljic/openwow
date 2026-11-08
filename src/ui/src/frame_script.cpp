@@ -13,6 +13,7 @@
 #include <array>
 #include <charconv>
 #include <format>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -130,25 +131,25 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         std::string_view type;
         std::span<const Handler> handlers;
     };
-    static const std::array<TypeHandlers, 17> kTable{{
-        {.type = "Button", .handlers = kButtonHandlers},
-        {.type = "CheckButton", .handlers = kButtonHandlers},
-        {.type = "EditBox", .handlers = kEditBoxHandlers},
-        {.type = "Slider", .handlers = kValueHandlers},
-        {.type = "StatusBar", .handlers = kValueHandlers},
-        {.type = "ScrollFrame", .handlers = kScrollFrameHandlers},
-        {.type = "ColorSelect", .handlers = kColorSelectHandlers},
-        {.type = "SimpleHTML", .handlers = kHyperlinkHandlers},
-        {.type = "MessageFrame", .handlers = kHyperlinkHandlers},
-        {.type = "ScrollingMessageFrame", .handlers = kHyperlinkHandlers},
-        {.type = "GameTooltip", .handlers = kTooltipHandlers},
-        {.type = "MovieFrame", .handlers = kMovieHandlers},
-        {.type = "Model", .handlers = kModelHandlers},
-        {.type = "ModelFFX", .handlers = kModelHandlers},
-        {.type = "PlayerModel", .handlers = kModelHandlers},
-        {.type = "DressUpModel", .handlers = kModelHandlers},
-        {.type = "TabardModel", .handlers = kModelHandlers},
-    }};
+    static const std::array<TypeHandlers, 17> kTable{
+        TypeHandlers{.type = "Button", .handlers = kButtonHandlers},
+        TypeHandlers{.type = "CheckButton", .handlers = kButtonHandlers},
+        TypeHandlers{.type = "EditBox", .handlers = kEditBoxHandlers},
+        TypeHandlers{.type = "Slider", .handlers = kValueHandlers},
+        TypeHandlers{.type = "StatusBar", .handlers = kValueHandlers},
+        TypeHandlers{.type = "ScrollFrame", .handlers = kScrollFrameHandlers},
+        TypeHandlers{.type = "ColorSelect", .handlers = kColorSelectHandlers},
+        TypeHandlers{.type = "SimpleHTML", .handlers = kHyperlinkHandlers},
+        TypeHandlers{.type = "MessageFrame", .handlers = kHyperlinkHandlers},
+        TypeHandlers{.type = "ScrollingMessageFrame", .handlers = kHyperlinkHandlers},
+        TypeHandlers{.type = "GameTooltip", .handlers = kTooltipHandlers},
+        TypeHandlers{.type = "MovieFrame", .handlers = kMovieHandlers},
+        TypeHandlers{.type = "Model", .handlers = kModelHandlers},
+        TypeHandlers{.type = "ModelFFX", .handlers = kModelHandlers},
+        TypeHandlers{.type = "PlayerModel", .handlers = kModelHandlers},
+        TypeHandlers{.type = "DressUpModel", .handlers = kModelHandlers},
+        TypeHandlers{.type = "TabardModel", .handlers = kModelHandlers},
+    };
     for (const auto& entry : kTable)
         if (core::iequals(entry.type, type)) return entry.handlers;
     return {};
@@ -164,8 +165,10 @@ std::optional<std::string_view> find(std::span<const Handler> handlers, std::str
 class ArgName {
 public:
     const char* operator()(int n) {
-        const auto [end, ec] = std::to_chars(m_text.data() + 3, m_text.data() + m_text.size() - 1, n);
-        *(ec == std::errc{} ? end : m_text.data() + 3) = '\0';
+        const std::span<char> digits = std::span(m_text).subspan(3, m_text.size() - 4);
+        char* const first = std::to_address(digits.begin());
+        const auto [end, ec] = std::to_chars(first, std::to_address(digits.end()), n);
+        *(ec == std::errc{} ? end : first) = '\0';
         return m_text.data();
     }
 

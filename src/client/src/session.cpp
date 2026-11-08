@@ -430,24 +430,31 @@ void Session::parseError(const net::WorldPacket& p, std::string_view what, std::
     log::warn("session: {} ({:#x}): {}", what, p.opcode, error);
 }
 
+void Session::askForCreatedObject(const net::UpdateBlock& block) {
+    const auto* object = m_objects.find(block.guid);
+    if (object == nullptr) {
+        return;
+    }
+    // An item the server shows us (ours: worn, carried, in the bank) - the original client asks for its record
+    // as the object is made, so the spell checks and tooltips have it before anyone looks.
+    if (object->type() == net::ObjectTypeId::Item || object->type() == net::ObjectTypeId::Container) {
+        itemStats(object->u32(net::uf::OBJECT_FIELD_ENTRY));
+    }
+    // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
+    // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.
+    // The original first skips givers hostile to us; AzerothCore answers those with status 0 (T-0276).
+    if (block.guid != playerGuid() && object::isQuestGiver(*object)) {
+        send(opcode::CMSG_QUESTGIVER_STATUS_QUERY, net::buildQuestGiverStatusQuery(block.guid));
+    }
+}
+
 void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
     if (!blocks) return parseError(p, "update object", blocks.error());
     m_objects.apply(*blocks, now);
     for (const auto& b : *blocks) {
-        // An item the server shows us (ours: worn, carried, in the bank) - the original client asks for its record
-        // as the object is made, so the spell checks and tooltips have it before anyone looks.
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
-            const auto* o = m_objects.find(b.guid);
-            if (o != nullptr && (o->type() == net::ObjectTypeId::Item || o->type() == net::ObjectTypeId::Container)) {
-                itemStats(o->u32(net::uf::OBJECT_FIELD_ENTRY));
-            }
-            // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
-            // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.
-            // The original first skips givers hostile to us; AzerothCore answers those with status 0 (T-0276).
-            if (o != nullptr && b.guid != playerGuid() && object::isQuestGiver(*o)) {
-                send(opcode::CMSG_QUESTGIVER_STATUS_QUERY, net::buildQuestGiverStatusQuery(b.guid));
-            }
+            askForCreatedObject(b);
         }
         if (b.guid != playerGuid() || !b.movement || !b.movement->movement) continue;
         // Our own LIVING block carries the speeds the server wants us to move at.
@@ -1694,12 +1701,14 @@ void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
     log::debug("session: mirror timer {} started at {}/{} ms, scale {}{}", start->type, start->value, start->max,
                start->scale, (start->paused != 0) ? " (paused)" : "");
     if (start->type >= m_mirrorTimers.size()) return;
-    m_mirrorTimers[start->type] = MirrorTimer{.value = start->value,
-                                              .max = start->max,
-                                              .scale = start->scale,
-                                              .paused = start->paused != 0,
-                                              .spellId = start->spellId,
-                                              .startedAt = now};
+    m_mirrorTimers[start->type] = MirrorTimer{
+        .value = start->value,
+        .max = start->max,
+        .scale = start->scale,
+        .paused = start->paused != 0,
+        .spellId = start->spellId,
+        .startedAt = now,
+    };
 }
 
 // The client hands a pause to the UI only; its MirrorTimerFrame then stops moving the bar, which

@@ -385,41 +385,41 @@ int getSize(lua_State* L) {
     return 2;
 }
 
-constexpr std::array<luaL_Reg, 33> kObjectMethods{{
-    {.name = "SetSize", .func = setSize},
-    {.name = "GetSize", .func = getSize},
-    {.name = "StopAnimating", .func = accept}, // no animation groups yet
-    {.name = "IsDragging", .func = returnNil},
-    {.name = "GetName", .func = getName},
-    {.name = "GetObjectType", .func = getObjectType},
-    {.name = "IsObjectType", .func = isObjectType},
-    {.name = "GetParent", .func = getParent},
-    {.name = "IsForbidden", .func = returnFalse},
-    {.name = "Show", .func = show},
-    {.name = "Hide", .func = hide},
-    {.name = "IsShown", .func = isShown},
-    {.name = "IsVisible", .func = isVisible},
-    {.name = "SetAlpha", .func = setAlpha},
-    {.name = "GetAlpha", .func = getAlpha},
-    {.name = "SetParent", .func = setParent},
-    {.name = "IsProtected", .func = returnFalse},
-    {.name = "CanChangeProtectedState", .func = returnTrue},
-    {.name = "SetPoint", .func = setPoint},
-    {.name = "ClearAllPoints", .func = clearAllPoints},
-    {.name = "SetAllPoints", .func = setAllPoints},
-    {.name = "SetWidth", .func = setWidth},
-    {.name = "SetHeight", .func = setHeight},
-    {.name = "GetWidth", .func = getWidth},
-    {.name = "GetHeight", .func = getHeight},
-    {.name = "GetLeft", .func = getEdge<&UiRect::left>},
-    {.name = "GetRight", .func = getEdge<&UiRect::right>},
-    {.name = "GetTop", .func = getEdge<&UiRect::top>},
-    {.name = "GetBottom", .func = getEdge<&UiRect::bottom>},
-    {.name = "GetCenter", .func = getCenter},
-    {.name = "GetRect", .func = getRect},
-    {.name = "GetNumPoints", .func = getNumPoints},
-    {.name = "GetPoint", .func = getPoint},
-}};
+constexpr std::array<luaL_Reg, 33> kObjectMethods{
+    luaL_Reg{.name = "SetSize", .func = setSize},
+    luaL_Reg{.name = "GetSize", .func = getSize},
+    luaL_Reg{.name = "StopAnimating", .func = accept}, // no animation groups yet
+    luaL_Reg{.name = "IsDragging", .func = returnNil},
+    luaL_Reg{.name = "GetName", .func = getName},
+    luaL_Reg{.name = "GetObjectType", .func = getObjectType},
+    luaL_Reg{.name = "IsObjectType", .func = isObjectType},
+    luaL_Reg{.name = "GetParent", .func = getParent},
+    luaL_Reg{.name = "IsForbidden", .func = returnFalse},
+    luaL_Reg{.name = "Show", .func = show},
+    luaL_Reg{.name = "Hide", .func = hide},
+    luaL_Reg{.name = "IsShown", .func = isShown},
+    luaL_Reg{.name = "IsVisible", .func = isVisible},
+    luaL_Reg{.name = "SetAlpha", .func = setAlpha},
+    luaL_Reg{.name = "GetAlpha", .func = getAlpha},
+    luaL_Reg{.name = "SetParent", .func = setParent},
+    luaL_Reg{.name = "IsProtected", .func = returnFalse},
+    luaL_Reg{.name = "CanChangeProtectedState", .func = returnTrue},
+    luaL_Reg{.name = "SetPoint", .func = setPoint},
+    luaL_Reg{.name = "ClearAllPoints", .func = clearAllPoints},
+    luaL_Reg{.name = "SetAllPoints", .func = setAllPoints},
+    luaL_Reg{.name = "SetWidth", .func = setWidth},
+    luaL_Reg{.name = "SetHeight", .func = setHeight},
+    luaL_Reg{.name = "GetWidth", .func = getWidth},
+    luaL_Reg{.name = "GetHeight", .func = getHeight},
+    luaL_Reg{.name = "GetLeft", .func = getEdge<&UiRect::left>},
+    luaL_Reg{.name = "GetRight", .func = getEdge<&UiRect::right>},
+    luaL_Reg{.name = "GetTop", .func = getEdge<&UiRect::top>},
+    luaL_Reg{.name = "GetBottom", .func = getEdge<&UiRect::bottom>},
+    luaL_Reg{.name = "GetCenter", .func = getCenter},
+    luaL_Reg{.name = "GetRect", .func = getRect},
+    luaL_Reg{.name = "GetNumPoints", .func = getNumPoints},
+    luaL_Reg{.name = "GetPoint", .func = getPoint},
+};
 
 // --- frame scale -------------------------------------------------------------------------------
 
@@ -756,11 +756,11 @@ int getStringHeight(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 3> kRegionMethods{{
-    {.name = "SetDrawLayer", .func = setDrawLayer},
-    {.name = "GetDrawLayer", .func = getDrawLayer},
-    {.name = "SetVertexColor", .func = setVertexColor},
-}};
+constexpr std::array<luaL_Reg, 3> kRegionMethods{
+    luaL_Reg{.name = "SetDrawLayer", .func = setDrawLayer},
+    luaL_Reg{.name = "GetDrawLayer", .func = getDrawLayer},
+    luaL_Reg{.name = "SetVertexColor", .func = setVertexColor},
+};
 // SetRotation(angle[, cx, cy]) (orig: 0x0048C860): turns the texture coordinates about (cx, cy), the
 // middle by default. Kept in Region::rotation; the drawing does not turn them yet.
 int setTextureRotation(lua_State* L) {
@@ -772,45 +772,45 @@ int setTextureRotation(lua_State* L) {
     return 0;
 }
 
-constexpr std::array<luaL_Reg, 12> kTextureMethods{{
-    {.name = "SetRotation", .func = setTextureRotation},
-    {.name = "SetTexture", .func = setTexture},
-    {.name = "GetTexture", .func = getTexture},
-    {.name = "SetTexCoord", .func = setTexCoord},
-    {.name = "GetTexCoord", .func = getTexCoord},
-    {.name = "SetBlendMode", .func = setBlendMode},
-    {.name = "GetBlendMode", .func = getBlendMode},
-    {.name = "GetVertexColor", .func = getVertexColor},
-    {.name = "SetDesaturated", .func = accept},
-    {.name = "SetGradient", .func = accept},
-    {.name = "SetGradientAlpha", .func = accept},
-    {.name = "SetTexCoordModifiesRect", .func = accept},
-}};
-constexpr std::array<luaL_Reg, 23> kFontStringMethods{{
-    {.name = "SetText", .func = setRegionText},
-    {.name = "GetText", .func = getRegionText},
-    {.name = "SetFormattedText", .func = setRegionFormattedText},
-    {.name = "SetTextColor", .func = setTextColor},
-    {.name = "GetTextColor", .func = getTextColor},
-    {.name = "SetFontObject", .func = setFontObject},
-    {.name = "GetFontObject", .func = getFontObject},
-    {.name = "SetFont", .func = setFont},
-    {.name = "GetFont", .func = getFont},
-    {.name = "SetJustifyH", .func = setJustifyH},
-    {.name = "SetJustifyV", .func = setJustifyV},
-    {.name = "GetJustifyH", .func = getJustifyH},
-    {.name = "GetJustifyV", .func = getJustifyV},
-    {.name = "SetNonSpaceWrap", .func = accept},
-    {.name = "SetShadowColor", .func = setShadowColor},
-    {.name = "GetShadowColor", .func = getShadowColor},
-    {.name = "SetShadowOffset", .func = setShadowOffset},
-    {.name = "GetShadowOffset", .func = getShadowOffset},
-    {.name = "SetSpacing", .func = setSpacing},
-    {.name = "GetSpacing", .func = getSpacing},
-    {.name = "SetTextHeight", .func = setTextHeight},
-    {.name = "GetStringWidth", .func = getStringWidth},
-    {.name = "GetStringHeight", .func = getStringHeight},
-}};
+constexpr std::array<luaL_Reg, 12> kTextureMethods{
+    luaL_Reg{.name = "SetRotation", .func = setTextureRotation},
+    luaL_Reg{.name = "SetTexture", .func = setTexture},
+    luaL_Reg{.name = "GetTexture", .func = getTexture},
+    luaL_Reg{.name = "SetTexCoord", .func = setTexCoord},
+    luaL_Reg{.name = "GetTexCoord", .func = getTexCoord},
+    luaL_Reg{.name = "SetBlendMode", .func = setBlendMode},
+    luaL_Reg{.name = "GetBlendMode", .func = getBlendMode},
+    luaL_Reg{.name = "GetVertexColor", .func = getVertexColor},
+    luaL_Reg{.name = "SetDesaturated", .func = accept},
+    luaL_Reg{.name = "SetGradient", .func = accept},
+    luaL_Reg{.name = "SetGradientAlpha", .func = accept},
+    luaL_Reg{.name = "SetTexCoordModifiesRect", .func = accept},
+};
+constexpr std::array<luaL_Reg, 23> kFontStringMethods{
+    luaL_Reg{.name = "SetText", .func = setRegionText},
+    luaL_Reg{.name = "GetText", .func = getRegionText},
+    luaL_Reg{.name = "SetFormattedText", .func = setRegionFormattedText},
+    luaL_Reg{.name = "SetTextColor", .func = setTextColor},
+    luaL_Reg{.name = "GetTextColor", .func = getTextColor},
+    luaL_Reg{.name = "SetFontObject", .func = setFontObject},
+    luaL_Reg{.name = "GetFontObject", .func = getFontObject},
+    luaL_Reg{.name = "SetFont", .func = setFont},
+    luaL_Reg{.name = "GetFont", .func = getFont},
+    luaL_Reg{.name = "SetJustifyH", .func = setJustifyH},
+    luaL_Reg{.name = "SetJustifyV", .func = setJustifyV},
+    luaL_Reg{.name = "GetJustifyH", .func = getJustifyH},
+    luaL_Reg{.name = "GetJustifyV", .func = getJustifyV},
+    luaL_Reg{.name = "SetNonSpaceWrap", .func = accept},
+    luaL_Reg{.name = "SetShadowColor", .func = setShadowColor},
+    luaL_Reg{.name = "GetShadowColor", .func = getShadowColor},
+    luaL_Reg{.name = "SetShadowOffset", .func = setShadowOffset},
+    luaL_Reg{.name = "GetShadowOffset", .func = getShadowOffset},
+    luaL_Reg{.name = "SetSpacing", .func = setSpacing},
+    luaL_Reg{.name = "GetSpacing", .func = getSpacing},
+    luaL_Reg{.name = "SetTextHeight", .func = setTextHeight},
+    luaL_Reg{.name = "GetStringWidth", .func = getStringWidth},
+    luaL_Reg{.name = "GetStringHeight", .func = getStringHeight},
+};
 // A <Font> object's own (orig: the CSimpleFont table): the font settings, without a place or a text.
 constexpr std::array kFontMethods{
     luaL_Reg{.name = "GetName", .func = getName},
@@ -1248,72 +1248,72 @@ int getDepth(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 63> kFrameMethods{{
-    {.name = "SetClampRectInsets", .func = setClampRectInsets},
-    {.name = "GetClampRectInsets", .func = getClampRectInsets},
-    {.name = "IgnoreDepth", .func = ignoreDepth},
-    {.name = "IsIgnoringDepth", .func = isIgnoringDepth},
-    {.name = "SetDepth", .func = setDepth},
-    {.name = "GetDepth", .func = getDepth},
-    {.name = "GetEffectiveDepth", .func = getDepth}, // no parent adds depth: nothing is drawn in stereo
-    {.name = "EnableDrawLayer", .func = accept},     // every layer draws
-    {.name = "DisableDrawLayer", .func = accept},
-    {.name = "GetBoundsRect", .func = getBoundsRect},
-    {.name = "RegisterEvent", .func = registerEvent},
-    {.name = "UnregisterEvent", .func = unregisterEvent},
-    {.name = "UnregisterAllEvents", .func = unregisterAllEvents},
-    {.name = "IsEventRegistered", .func = isEventRegistered},
-    {.name = "SetScript", .func = setScript},
-    {.name = "GetScript", .func = getScript},
-    {.name = "HasScript", .func = hasScript},
-    {.name = "HookScript", .func = hookScript},
-    {.name = "SetID", .func = setId},
-    {.name = "GetID", .func = getId},
-    {.name = "SetAttribute", .func = setAttribute},
-    {.name = "GetAttribute", .func = getAttribute},
-    {.name = "GetChildren", .func = getChildren},
-    {.name = "GetRegions", .func = getRegions},
-    {.name = "GetNumChildren", .func = getNumChildren},
-    {.name = "GetNumRegions", .func = getNumRegions},
-    {.name = "CreateTexture", .func = createTexture},
-    {.name = "CreateFontString", .func = createFontString},
-    {.name = "IsMouseOver", .func = isMouseOver},
-    {.name = "GetScale", .func = getScale},
-    {.name = "GetEffectiveScale", .func = getEffectiveScale},
-    {.name = "GetFrameLevel", .func = getFrameLevel},
-    {.name = "GetFrameStrata", .func = getFrameStrata},
-    {.name = "IsMouseEnabled", .func = getFrameFlag<&Frame::mouseEnabled>},
-    {.name = "IsKeyboardEnabled", .func = getFrameFlag<&Frame::keyboardEnabled>},
-    {.name = "IsUserPlaced", .func = returnFalse},
+constexpr std::array<luaL_Reg, 63> kFrameMethods{
+    luaL_Reg{.name = "SetClampRectInsets", .func = setClampRectInsets},
+    luaL_Reg{.name = "GetClampRectInsets", .func = getClampRectInsets},
+    luaL_Reg{.name = "IgnoreDepth", .func = ignoreDepth},
+    luaL_Reg{.name = "IsIgnoringDepth", .func = isIgnoringDepth},
+    luaL_Reg{.name = "SetDepth", .func = setDepth},
+    luaL_Reg{.name = "GetDepth", .func = getDepth},
+    luaL_Reg{.name = "GetEffectiveDepth", .func = getDepth}, // no parent adds depth: nothing is drawn in stereo
+    luaL_Reg{.name = "EnableDrawLayer", .func = accept},     // every layer draws
+    luaL_Reg{.name = "DisableDrawLayer", .func = accept},
+    luaL_Reg{.name = "GetBoundsRect", .func = getBoundsRect},
+    luaL_Reg{.name = "RegisterEvent", .func = registerEvent},
+    luaL_Reg{.name = "UnregisterEvent", .func = unregisterEvent},
+    luaL_Reg{.name = "UnregisterAllEvents", .func = unregisterAllEvents},
+    luaL_Reg{.name = "IsEventRegistered", .func = isEventRegistered},
+    luaL_Reg{.name = "SetScript", .func = setScript},
+    luaL_Reg{.name = "GetScript", .func = getScript},
+    luaL_Reg{.name = "HasScript", .func = hasScript},
+    luaL_Reg{.name = "HookScript", .func = hookScript},
+    luaL_Reg{.name = "SetID", .func = setId},
+    luaL_Reg{.name = "GetID", .func = getId},
+    luaL_Reg{.name = "SetAttribute", .func = setAttribute},
+    luaL_Reg{.name = "GetAttribute", .func = getAttribute},
+    luaL_Reg{.name = "GetChildren", .func = getChildren},
+    luaL_Reg{.name = "GetRegions", .func = getRegions},
+    luaL_Reg{.name = "GetNumChildren", .func = getNumChildren},
+    luaL_Reg{.name = "GetNumRegions", .func = getNumRegions},
+    luaL_Reg{.name = "CreateTexture", .func = createTexture},
+    luaL_Reg{.name = "CreateFontString", .func = createFontString},
+    luaL_Reg{.name = "IsMouseOver", .func = isMouseOver},
+    luaL_Reg{.name = "GetScale", .func = getScale},
+    luaL_Reg{.name = "GetEffectiveScale", .func = getEffectiveScale},
+    luaL_Reg{.name = "GetFrameLevel", .func = getFrameLevel},
+    luaL_Reg{.name = "GetFrameStrata", .func = getFrameStrata},
+    luaL_Reg{.name = "IsMouseEnabled", .func = getFrameFlag<&Frame::mouseEnabled>},
+    luaL_Reg{.name = "IsKeyboardEnabled", .func = getFrameFlag<&Frame::keyboardEnabled>},
+    luaL_Reg{.name = "IsUserPlaced", .func = returnFalse},
     // Stacking, input and backdrop; moving and sizing are accepted and do nothing yet.
-    {.name = "SetFrameLevel", .func = setFrameLevel},
-    {.name = "SetFrameStrata", .func = setFrameStrata},
-    {.name = "SetScale", .func = setScale},
-    {.name = "EnableMouse", .func = setFrameFlag<&Frame::mouseEnabled>},
-    {.name = "EnableKeyboard", .func = setFrameFlag<&Frame::keyboardEnabled>},
-    {.name = "EnableMouseWheel", .func = accept},
-    {.name = "SetBackdrop", .func = setBackdrop},
-    {.name = "SetBackdropColor", .func = setBackdropColor<false>},
-    {.name = "GetBackdropColor", .func = getBackdropColor<false>},
-    {.name = "SetBackdropBorderColor", .func = setBackdropColor<true>},
-    {.name = "GetBackdropBorderColor", .func = getBackdropColor<true>},
-    {.name = "SetMovable", .func = accept},
-    {.name = "SetResizable", .func = accept},
-    {.name = "RegisterForDrag", .func = accept},
-    {.name = "SetToplevel", .func = setToplevel},
-    {.name = "IsToplevel", .func = isToplevel},
-    {.name = "Raise", .func = accept},
-    {.name = "Lower", .func = accept},
-    {.name = "SetClampedToScreen", .func = setClampedToScreen},
-    {.name = "IsClampedToScreen", .func = isClampedToScreen},
-    {.name = "SetHitRectInsets", .func = setHitRectInsets},
-    {.name = "GetHitRectInsets", .func = getHitRectInsets},
-    {.name = "StartMoving", .func = accept},
-    {.name = "StopMovingOrSizing", .func = accept},
-    {.name = "SetUserPlaced", .func = accept},
-    {.name = "SetMinResize", .func = accept},
-    {.name = "SetMaxResize", .func = accept},
-}};
+    luaL_Reg{.name = "SetFrameLevel", .func = setFrameLevel},
+    luaL_Reg{.name = "SetFrameStrata", .func = setFrameStrata},
+    luaL_Reg{.name = "SetScale", .func = setScale},
+    luaL_Reg{.name = "EnableMouse", .func = setFrameFlag<&Frame::mouseEnabled>},
+    luaL_Reg{.name = "EnableKeyboard", .func = setFrameFlag<&Frame::keyboardEnabled>},
+    luaL_Reg{.name = "EnableMouseWheel", .func = accept},
+    luaL_Reg{.name = "SetBackdrop", .func = setBackdrop},
+    luaL_Reg{.name = "SetBackdropColor", .func = setBackdropColor<false>},
+    luaL_Reg{.name = "GetBackdropColor", .func = getBackdropColor<false>},
+    luaL_Reg{.name = "SetBackdropBorderColor", .func = setBackdropColor<true>},
+    luaL_Reg{.name = "GetBackdropBorderColor", .func = getBackdropColor<true>},
+    luaL_Reg{.name = "SetMovable", .func = accept},
+    luaL_Reg{.name = "SetResizable", .func = accept},
+    luaL_Reg{.name = "RegisterForDrag", .func = accept},
+    luaL_Reg{.name = "SetToplevel", .func = setToplevel},
+    luaL_Reg{.name = "IsToplevel", .func = isToplevel},
+    luaL_Reg{.name = "Raise", .func = accept},
+    luaL_Reg{.name = "Lower", .func = accept},
+    luaL_Reg{.name = "SetClampedToScreen", .func = setClampedToScreen},
+    luaL_Reg{.name = "IsClampedToScreen", .func = isClampedToScreen},
+    luaL_Reg{.name = "SetHitRectInsets", .func = setHitRectInsets},
+    luaL_Reg{.name = "GetHitRectInsets", .func = getHitRectInsets},
+    luaL_Reg{.name = "StartMoving", .func = accept},
+    luaL_Reg{.name = "StopMovingOrSizing", .func = accept},
+    luaL_Reg{.name = "SetUserPlaced", .func = accept},
+    luaL_Reg{.name = "SetMinResize", .func = accept},
+    luaL_Reg{.name = "SetMaxResize", .func = accept},
+};
 
 // --- buttons -----------------------------------------------------------------------------------
 
@@ -1433,13 +1433,9 @@ int registerForClicks(lua_State* L) {
     Frame& frame = frameSelf(L);
     frame.clickUp = 0;
     frame.clickDown = 0;
-    constexpr std::array<std::string_view, 5> kButtons{{
-        "LeftButton",
-        "RightButton",
-        "MiddleButton",
-        "Button4",
-        "Button5",
-    }};
+    constexpr std::array<std::string_view, 5> kButtons{
+        "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5",
+    };
     for (int i = 2; i <= lua_gettop(L); ++i) {
         const std::string_view name = luaL_checkstring(L, i);
         const bool up = name.ends_with("Up");
@@ -1530,43 +1526,43 @@ constexpr char kNormalTexture[] = "NormalTexture", kPushedTexture[] = "PushedTex
                kButtonText[] = "ButtonText", kThumbTexture[] = "ThumbTexture", kBarTexture[] = "BarTexture";
 // NOLINTEND(cppcoreguidelines-avoid-c-arrays)
 
-constexpr std::array<luaL_Reg, 27> kButtonMethods{{
-    {.name = "GetNormalTexture", .func = getPart<kNormalTexture>},
-    {.name = "GetPushedTexture", .func = getPart<kPushedTexture>},
-    {.name = "GetDisabledTexture", .func = getPart<kDisabledTexture>},
-    {.name = "GetHighlightTexture", .func = getPart<kHighlightTexture>},
-    {.name = "GetFontString", .func = getPart<kButtonText>},
-    {.name = "SetText", .func = setFrameText},
-    {.name = "GetText", .func = getFrameText},
-    {.name = "SetFormattedText", .func = setFrameFormattedText},
-    {.name = "Enable", .func = enable},
-    {.name = "Disable", .func = disable},
-    {.name = "IsEnabled", .func = isEnabled},
-    {.name = "Click", .func = click},
-    {.name = "GetTextWidth", .func = getButtonTextWidth},
-    {.name = "GetTextHeight", .func = getButtonTextHeight},
-    {.name = "GetButtonState", .func = getButtonState},
-    {.name = "RegisterForClicks", .func = registerForClicks},
-    {.name = "SetNormalTexture", .func = setPart<kNormalTexture, DrawLayer::Artwork>},
-    {.name = "SetPushedTexture", .func = setPart<kPushedTexture, DrawLayer::Artwork>},
-    {.name = "SetHighlightTexture", .func = setPart<kHighlightTexture, DrawLayer::Highlight>},
-    {.name = "SetDisabledTexture", .func = setPart<kDisabledTexture, DrawLayer::Artwork>},
-    {.name = "SetNormalFontObject", .func = setButtonFontObject<&Frame::normalFont>},
-    {.name = "SetHighlightFontObject", .func = setButtonFontObject<&Frame::highlightFont>},
-    {.name = "SetDisabledFontObject", .func = setButtonFontObject<&Frame::disabledFont>},
-    {.name = "SetButtonState", .func = setButtonState},
-    {.name = "LockHighlight", .func = lockHighlight<true>},
-    {.name = "UnlockHighlight", .func = lockHighlight<false>},
-    {.name = "SetFontString", .func = accept},
-}};
-constexpr std::array<luaL_Reg, 6> kCheckButtonMethods{{
-    {.name = "SetChecked", .func = setChecked},
-    {.name = "GetChecked", .func = getChecked},
-    {.name = "SetCheckedTexture", .func = accept},
-    {.name = "SetDisabledCheckedTexture", .func = accept},
-    {.name = "GetCheckedTexture", .func = getPart<kCheckedTexture>},
-    {.name = "GetDisabledCheckedTexture", .func = getPart<kDisabledCheckedTexture>},
-}};
+constexpr std::array<luaL_Reg, 27> kButtonMethods{
+    luaL_Reg{.name = "GetNormalTexture", .func = getPart<kNormalTexture>},
+    luaL_Reg{.name = "GetPushedTexture", .func = getPart<kPushedTexture>},
+    luaL_Reg{.name = "GetDisabledTexture", .func = getPart<kDisabledTexture>},
+    luaL_Reg{.name = "GetHighlightTexture", .func = getPart<kHighlightTexture>},
+    luaL_Reg{.name = "GetFontString", .func = getPart<kButtonText>},
+    luaL_Reg{.name = "SetText", .func = setFrameText},
+    luaL_Reg{.name = "GetText", .func = getFrameText},
+    luaL_Reg{.name = "SetFormattedText", .func = setFrameFormattedText},
+    luaL_Reg{.name = "Enable", .func = enable},
+    luaL_Reg{.name = "Disable", .func = disable},
+    luaL_Reg{.name = "IsEnabled", .func = isEnabled},
+    luaL_Reg{.name = "Click", .func = click},
+    luaL_Reg{.name = "GetTextWidth", .func = getButtonTextWidth},
+    luaL_Reg{.name = "GetTextHeight", .func = getButtonTextHeight},
+    luaL_Reg{.name = "GetButtonState", .func = getButtonState},
+    luaL_Reg{.name = "RegisterForClicks", .func = registerForClicks},
+    luaL_Reg{.name = "SetNormalTexture", .func = setPart<kNormalTexture, DrawLayer::Artwork>},
+    luaL_Reg{.name = "SetPushedTexture", .func = setPart<kPushedTexture, DrawLayer::Artwork>},
+    luaL_Reg{.name = "SetHighlightTexture", .func = setPart<kHighlightTexture, DrawLayer::Highlight>},
+    luaL_Reg{.name = "SetDisabledTexture", .func = setPart<kDisabledTexture, DrawLayer::Artwork>},
+    luaL_Reg{.name = "SetNormalFontObject", .func = setButtonFontObject<&Frame::normalFont>},
+    luaL_Reg{.name = "SetHighlightFontObject", .func = setButtonFontObject<&Frame::highlightFont>},
+    luaL_Reg{.name = "SetDisabledFontObject", .func = setButtonFontObject<&Frame::disabledFont>},
+    luaL_Reg{.name = "SetButtonState", .func = setButtonState},
+    luaL_Reg{.name = "LockHighlight", .func = lockHighlight<true>},
+    luaL_Reg{.name = "UnlockHighlight", .func = lockHighlight<false>},
+    luaL_Reg{.name = "SetFontString", .func = accept},
+};
+constexpr std::array<luaL_Reg, 6> kCheckButtonMethods{
+    luaL_Reg{.name = "SetChecked", .func = setChecked},
+    luaL_Reg{.name = "GetChecked", .func = getChecked},
+    luaL_Reg{.name = "SetCheckedTexture", .func = accept},
+    luaL_Reg{.name = "SetDisabledCheckedTexture", .func = accept},
+    luaL_Reg{.name = "GetCheckedTexture", .func = getPart<kCheckedTexture>},
+    luaL_Reg{.name = "GetDisabledCheckedTexture", .func = getPart<kDisabledCheckedTexture>},
+};
 
 // --- edit boxes --------------------------------------------------------------------------------
 
@@ -1681,40 +1677,40 @@ int getInputLanguage(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 31> kEditBoxMethods{{
-    {.name = "GetInputLanguage", .func = getInputLanguage},
-    {.name = "SetText", .func = setEditText},
-    {.name = "GetText", .func = getEditText},
-    {.name = "Insert", .func = insertText},
-    {.name = "SetFocus", .func = setFocus},
-    {.name = "ClearFocus", .func = clearFocus},
-    {.name = "HasFocus", .func = hasFocus},
-    {.name = "GetNumLetters", .func = getNumLetters},
-    {.name = "GetNumber", .func = getNumber},
-    {.name = "SetMaxLetters", .func = setEditLimit<&Frame::EditBox::maxLetters>},
-    {.name = "GetMaxLetters", .func = getEditLimit<&Frame::EditBox::maxLetters>},
-    {.name = "SetMaxBytes", .func = setEditLimit<&Frame::EditBox::maxBytes>},
-    {.name = "GetMaxBytes", .func = getEditLimit<&Frame::EditBox::maxBytes>},
-    {.name = "SetNumeric", .func = setEditFlag<&Frame::EditBox::numeric>},
-    {.name = "IsNumeric", .func = getEditFlag<&Frame::EditBox::numeric>},
-    {.name = "SetPassword", .func = setEditFlag<&Frame::EditBox::password>},
-    {.name = "IsPassword", .func = getEditFlag<&Frame::EditBox::password>},
-    {.name = "SetAutoFocus", .func = setEditFlag<&Frame::EditBox::autoFocus>},
-    {.name = "IsAutoFocus", .func = getEditFlag<&Frame::EditBox::autoFocus>},
-    {.name = "SetCursorPosition", .func = setCursorPosition},
-    {.name = "GetCursorPosition", .func = getCursorPosition},
-    {.name = "GetUTF8CursorPosition", .func = getUtf8CursorPosition},
-    {.name = "SetTextInsets", .func = setTextInsets},
-    {.name = "GetTextInsets", .func = getTextInsets},
+constexpr std::array<luaL_Reg, 31> kEditBoxMethods{
+    luaL_Reg{.name = "GetInputLanguage", .func = getInputLanguage},
+    luaL_Reg{.name = "SetText", .func = setEditText},
+    luaL_Reg{.name = "GetText", .func = getEditText},
+    luaL_Reg{.name = "Insert", .func = insertText},
+    luaL_Reg{.name = "SetFocus", .func = setFocus},
+    luaL_Reg{.name = "ClearFocus", .func = clearFocus},
+    luaL_Reg{.name = "HasFocus", .func = hasFocus},
+    luaL_Reg{.name = "GetNumLetters", .func = getNumLetters},
+    luaL_Reg{.name = "GetNumber", .func = getNumber},
+    luaL_Reg{.name = "SetMaxLetters", .func = setEditLimit<&Frame::EditBox::maxLetters>},
+    luaL_Reg{.name = "GetMaxLetters", .func = getEditLimit<&Frame::EditBox::maxLetters>},
+    luaL_Reg{.name = "SetMaxBytes", .func = setEditLimit<&Frame::EditBox::maxBytes>},
+    luaL_Reg{.name = "GetMaxBytes", .func = getEditLimit<&Frame::EditBox::maxBytes>},
+    luaL_Reg{.name = "SetNumeric", .func = setEditFlag<&Frame::EditBox::numeric>},
+    luaL_Reg{.name = "IsNumeric", .func = getEditFlag<&Frame::EditBox::numeric>},
+    luaL_Reg{.name = "SetPassword", .func = setEditFlag<&Frame::EditBox::password>},
+    luaL_Reg{.name = "IsPassword", .func = getEditFlag<&Frame::EditBox::password>},
+    luaL_Reg{.name = "SetAutoFocus", .func = setEditFlag<&Frame::EditBox::autoFocus>},
+    luaL_Reg{.name = "IsAutoFocus", .func = getEditFlag<&Frame::EditBox::autoFocus>},
+    luaL_Reg{.name = "SetCursorPosition", .func = setCursorPosition},
+    luaL_Reg{.name = "GetCursorPosition", .func = getCursorPosition},
+    luaL_Reg{.name = "GetUTF8CursorPosition", .func = getUtf8CursorPosition},
+    luaL_Reg{.name = "SetTextInsets", .func = setTextInsets},
+    luaL_Reg{.name = "GetTextInsets", .func = getTextInsets},
     // The selection is not drawn yet, nor are history lines kept.
-    {.name = "HighlightText", .func = accept},
-    {.name = "SetHistoryLines", .func = accept},
-    {.name = "AddHistoryLine", .func = accept},
-    {.name = "SetTextColor", .func = accept},
-    {.name = "SetFontObject", .func = accept},
-    {.name = "SetMultiLine", .func = accept},
-    {.name = "SetBlinkSpeed", .func = accept},
-}};
+    luaL_Reg{.name = "HighlightText", .func = accept},
+    luaL_Reg{.name = "SetHistoryLines", .func = accept},
+    luaL_Reg{.name = "AddHistoryLine", .func = accept},
+    luaL_Reg{.name = "SetTextColor", .func = accept},
+    luaL_Reg{.name = "SetFontObject", .func = accept},
+    luaL_Reg{.name = "SetMultiLine", .func = accept},
+    luaL_Reg{.name = "SetBlinkSpeed", .func = accept},
+};
 
 // --- sliders and status bars -------------------------------------------------------------------
 
@@ -1789,20 +1785,20 @@ int setStatusBarTexture(lua_State* L) {
     return 0;
 }
 
-constexpr std::array<luaL_Reg, 12> kValueMethods{{
-    {.name = "SetMinMaxValues", .func = setMinMaxValues},
-    {.name = "GetMinMaxValues", .func = getMinMaxValues},
-    {.name = "SetValue", .func = setValue},
-    {.name = "GetValue", .func = getValue},
-    {.name = "SetValueStep", .func = accept},
-    {.name = "SetOrientation", .func = accept},
-    {.name = "SetStatusBarColor", .func = setStatusBarColor},
-    {.name = "GetStatusBarColor", .func = getStatusBarColor},
-    {.name = "SetStatusBarTexture", .func = setStatusBarTexture},
-    {.name = "SetThumbTexture", .func = accept},
-    {.name = "GetThumbTexture", .func = getPart<kThumbTexture>},
-    {.name = "GetStatusBarTexture", .func = getPart<kBarTexture>},
-}};
+constexpr std::array<luaL_Reg, 12> kValueMethods{
+    luaL_Reg{.name = "SetMinMaxValues", .func = setMinMaxValues},
+    luaL_Reg{.name = "GetMinMaxValues", .func = getMinMaxValues},
+    luaL_Reg{.name = "SetValue", .func = setValue},
+    luaL_Reg{.name = "GetValue", .func = getValue},
+    luaL_Reg{.name = "SetValueStep", .func = accept},
+    luaL_Reg{.name = "SetOrientation", .func = accept},
+    luaL_Reg{.name = "SetStatusBarColor", .func = setStatusBarColor},
+    luaL_Reg{.name = "GetStatusBarColor", .func = getStatusBarColor},
+    luaL_Reg{.name = "SetStatusBarTexture", .func = setStatusBarTexture},
+    luaL_Reg{.name = "SetThumbTexture", .func = accept},
+    luaL_Reg{.name = "GetThumbTexture", .func = getPart<kThumbTexture>},
+    luaL_Reg{.name = "GetStatusBarTexture", .func = getPart<kBarTexture>},
+};
 
 // A slider can be disabled too (a status bar cannot; checked live, T-0239).
 constexpr std::array kSliderMethods{
@@ -1867,17 +1863,17 @@ constexpr auto kCooldownMethods = std::to_array<luaL_Reg>({
     {.name = "GetDrawEdge", .func = getDrawEdge},
 });
 
-constexpr std::array<luaL_Reg, 9> kScrollFrameMethods{{
-    {.name = "SetScrollChild", .func = setScrollChild},
-    {.name = "GetScrollChild", .func = getScrollChild},
-    {.name = "SetVerticalScroll", .func = accept},
-    {.name = "SetHorizontalScroll", .func = accept},
-    {.name = "GetVerticalScroll", .func = returnZero},
-    {.name = "GetHorizontalScroll", .func = returnZero},
-    {.name = "GetVerticalScrollRange", .func = returnZero},
-    {.name = "GetHorizontalScrollRange", .func = returnZero},
-    {.name = "UpdateScrollChildRect", .func = accept},
-}};
+constexpr std::array<luaL_Reg, 9> kScrollFrameMethods{
+    luaL_Reg{.name = "SetScrollChild", .func = setScrollChild},
+    luaL_Reg{.name = "GetScrollChild", .func = getScrollChild},
+    luaL_Reg{.name = "SetVerticalScroll", .func = accept},
+    luaL_Reg{.name = "SetHorizontalScroll", .func = accept},
+    luaL_Reg{.name = "GetVerticalScroll", .func = returnZero},
+    luaL_Reg{.name = "GetHorizontalScroll", .func = returnZero},
+    luaL_Reg{.name = "GetVerticalScrollRange", .func = returnZero},
+    luaL_Reg{.name = "GetHorizontalScrollRange", .func = returnZero},
+    luaL_Reg{.name = "UpdateScrollChildRect", .func = accept},
+};
 // Model frames (orig: CSimpleModel's methods, table 0x00B2CB10). The host draws the scene from Frame::model.
 
 // SetModel("file") (orig: 0x00960530): a file that is no model is the client's error, and the frame has none.
@@ -1975,29 +1971,29 @@ int setGlow(lua_State* L) {
     return 0;
 }
 
-constexpr std::array<luaL_Reg, 21> kModelMethods{{
-    {.name = "SetModel", .func = setModel},
-    {.name = "GetModel", .func = getModel},
-    {.name = "ClearModel", .func = clearModel},
-    {.name = "SetCamera", .func = setCamera},
-    {.name = "SetSequence", .func = setSequence},
-    {.name = "SetSequenceTime", .func = accept},
-    {.name = "SetPosition", .func = accept},
-    {.name = "SetFacing", .func = accept},
-    {.name = "GetFacing", .func = returnZero},
-    {.name = "SetLight", .func = accept},
-    {.name = "SetFogColor", .func = setFogColor},
-    {.name = "GetFogColor", .func = getFogColor},
-    {.name = "SetFogNear", .func = setFogNear},
-    {.name = "GetFogNear", .func = getFogNear},
-    {.name = "SetFogFar", .func = setFogFar},
-    {.name = "GetFogFar", .func = getFogFar},
-    {.name = "ClearFog", .func = clearFog},
-    {.name = "SetModelScale", .func = setModelScale},
-    {.name = "GetModelScale", .func = getModelScale},
-    {.name = "AdvanceTime", .func = accept},
-    {.name = "SetGlow", .func = setGlow},
-}};
+constexpr std::array<luaL_Reg, 21> kModelMethods{
+    luaL_Reg{.name = "SetModel", .func = setModel},
+    luaL_Reg{.name = "GetModel", .func = getModel},
+    luaL_Reg{.name = "ClearModel", .func = clearModel},
+    luaL_Reg{.name = "SetCamera", .func = setCamera},
+    luaL_Reg{.name = "SetSequence", .func = setSequence},
+    luaL_Reg{.name = "SetSequenceTime", .func = accept},
+    luaL_Reg{.name = "SetPosition", .func = accept},
+    luaL_Reg{.name = "SetFacing", .func = accept},
+    luaL_Reg{.name = "GetFacing", .func = returnZero},
+    luaL_Reg{.name = "SetLight", .func = accept},
+    luaL_Reg{.name = "SetFogColor", .func = setFogColor},
+    luaL_Reg{.name = "GetFogColor", .func = getFogColor},
+    luaL_Reg{.name = "SetFogNear", .func = setFogNear},
+    luaL_Reg{.name = "GetFogNear", .func = getFogNear},
+    luaL_Reg{.name = "SetFogFar", .func = setFogFar},
+    luaL_Reg{.name = "GetFogFar", .func = getFogFar},
+    luaL_Reg{.name = "ClearFog", .func = clearFog},
+    luaL_Reg{.name = "SetModelScale", .func = setModelScale},
+    luaL_Reg{.name = "GetModelScale", .func = getModelScale},
+    luaL_Reg{.name = "AdvanceTime", .func = accept},
+    luaL_Reg{.name = "SetGlow", .func = setGlow},
+};
 // SimpleHTML (orig: its table, 0x00974A10..0x009751E0). SetText takes anything (orig: 0x009750D0, no usage
 // check; nil is no text).
 int setHtmlText(lua_State* L) {
@@ -2022,19 +2018,14 @@ constexpr std::array kHtmlMethods{
     luaL_Reg{.name = "GetHyperlinkFormat", .func = getHyperlinkFormat},
 };
 
-constexpr std::array<luaL_Reg, 11> kMessageFrameMethods{{
-    {.name = "AddMessage", .func = accept},
-    {.name = "Clear", .func = accept},
-    {.name = "SetFading", .func = accept},
-    {.name = "SetMaxLines", .func = accept},
-    {.name = "SetTimeVisible", .func = accept},
-    {.name = "ScrollUp", .func = accept},
-    {.name = "ScrollDown", .func = accept},
-    {.name = "ScrollToTop", .func = accept},
-    {.name = "ScrollToBottom", .func = accept},
-    {.name = "SetInsertMode", .func = accept},
-    {.name = "SetFontObject", .func = accept},
-}};
+constexpr std::array<luaL_Reg, 11> kMessageFrameMethods{
+    luaL_Reg{.name = "AddMessage", .func = accept},     luaL_Reg{.name = "Clear", .func = accept},
+    luaL_Reg{.name = "SetFading", .func = accept},      luaL_Reg{.name = "SetMaxLines", .func = accept},
+    luaL_Reg{.name = "SetTimeVisible", .func = accept}, luaL_Reg{.name = "ScrollUp", .func = accept},
+    luaL_Reg{.name = "ScrollDown", .func = accept},     luaL_Reg{.name = "ScrollToTop", .func = accept},
+    luaL_Reg{.name = "ScrollToBottom", .func = accept}, luaL_Reg{.name = "SetInsertMode", .func = accept},
+    luaL_Reg{.name = "SetFontObject", .func = accept},
+};
 
 // A ScrollingMessageFrame's font methods (orig: table 0x00B2CEE0, its first sixteen): its lines' font.
 constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
@@ -2068,33 +2059,34 @@ void FrameScript::installMethods() {
     lua_State* L = state();
     const std::span<const luaL_Reg> object = kObjectMethods, frame = kFrameMethods, button = kButtonMethods,
                                     value = kValueMethods, message = kMessageFrameMethods, model = kModelMethods;
-    const std::array<TypeMethods, 25> types{{
-        {.type = "Texture", .tables = {object, kRegionMethods, kTextureMethods}},
-        {.type = "FontString", .tables = {object, kRegionMethods, kFontStringMethods}},
-        {.type = "Font", .tables = {kFontMethods}},
-        {.type = "Frame", .tables = {object, frame}},
-        {.type = "Button", .tables = {object, frame, button}},
-        {.type = "CheckButton", .tables = {object, frame, button, kCheckButtonMethods}},
-        {.type = "EditBox", .tables = {object, frame, kEditBoxMethods}},
-        {.type = "Slider", .tables = {object, frame, value, kSliderMethods}},
-        {.type = "StatusBar", .tables = {object, frame, value}},
-        {.type = "ScrollFrame", .tables = {object, frame, kScrollFrameMethods}},
-        {.type = "MessageFrame", .tables = {object, frame, message}},
-        {.type = "ScrollingMessageFrame", .tables = {object, frame, kMessageFontMethods, lua::messageLogMethods()}},
-        {.type = "SimpleHTML", .tables = {object, frame, kHtmlMethods}},
-        {.type = "ColorSelect", .tables = {object, frame}},
-        {.type = "MovieFrame", .tables = {object, frame}},
-        {.type = "Model", .tables = {object, frame, model}},
-        {.type = "ModelFFX", .tables = {object, frame, model}},
-        {.type = "PlayerModel", .tables = {object, frame, model, lua::gameTypeMethods("PlayerModel")}},
-        {.type = "DressUpModel", .tables = {object, frame, model, lua::gameTypeMethods("DressUpModel")}},
-        {.type = "TabardModel", .tables = {object, frame, model, lua::gameTypeMethods("TabardModel")}},
-        {.type = "GameTooltip", .tables = {object, frame, lua::gameTypeMethods("GameTooltip")}},
-        {.type = "Cooldown", .tables = {object, frame, kCooldownMethods}},
-        {.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
-        {.type = "WorldFrame", .tables = {object, frame}},
-        {.type = "QuestPOIFrame", .tables = {object, frame, lua::gameTypeMethods("QuestPOIFrame")}},
-    }};
+    const std::span<const luaL_Reg> messageLog = lua::messageLogMethods(); // named to keep its row one line
+    const std::array<TypeMethods, 25> types{
+        TypeMethods{.type = "Texture", .tables = {object, kRegionMethods, kTextureMethods}},
+        TypeMethods{.type = "FontString", .tables = {object, kRegionMethods, kFontStringMethods}},
+        TypeMethods{.type = "Font", .tables = {kFontMethods}},
+        TypeMethods{.type = "Frame", .tables = {object, frame}},
+        TypeMethods{.type = "Button", .tables = {object, frame, button}},
+        TypeMethods{.type = "CheckButton", .tables = {object, frame, button, kCheckButtonMethods}},
+        TypeMethods{.type = "EditBox", .tables = {object, frame, kEditBoxMethods}},
+        TypeMethods{.type = "Slider", .tables = {object, frame, value, kSliderMethods}},
+        TypeMethods{.type = "StatusBar", .tables = {object, frame, value}},
+        TypeMethods{.type = "ScrollFrame", .tables = {object, frame, kScrollFrameMethods}},
+        TypeMethods{.type = "MessageFrame", .tables = {object, frame, message}},
+        TypeMethods{.type = "ScrollingMessageFrame", .tables = {object, frame, kMessageFontMethods, messageLog}},
+        TypeMethods{.type = "SimpleHTML", .tables = {object, frame, kHtmlMethods}},
+        TypeMethods{.type = "ColorSelect", .tables = {object, frame}},
+        TypeMethods{.type = "MovieFrame", .tables = {object, frame}},
+        TypeMethods{.type = "Model", .tables = {object, frame, model}},
+        TypeMethods{.type = "ModelFFX", .tables = {object, frame, model}},
+        TypeMethods{.type = "PlayerModel", .tables = {object, frame, model, lua::gameTypeMethods("PlayerModel")}},
+        TypeMethods{.type = "DressUpModel", .tables = {object, frame, model, lua::gameTypeMethods("DressUpModel")}},
+        TypeMethods{.type = "TabardModel", .tables = {object, frame, model, lua::gameTypeMethods("TabardModel")}},
+        TypeMethods{.type = "GameTooltip", .tables = {object, frame, lua::gameTypeMethods("GameTooltip")}},
+        TypeMethods{.type = "Cooldown", .tables = {object, frame, kCooldownMethods}},
+        TypeMethods{.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
+        TypeMethods{.type = "WorldFrame", .tables = {object, frame}},
+        TypeMethods{.type = "QuestPOIFrame", .tables = {object, frame, lua::gameTypeMethods("QuestPOIFrame")}},
+    };
     for (const auto& t : types) {
         lua_newtable(L); // the metatable
         lua_newtable(L); // its __index: the methods

@@ -345,67 +345,69 @@ constexpr auto kOptionsGlobals = std::to_array<luaL_Reg>({
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
 // openwow's glue screens are wired to the network (T-0114 onwards) they answer as the client does
 // before it has connected: no characters, no realms, not a trial, no saved data.
-constexpr std::array<luaL_Reg, 51> kGlueGlobals{{
-    {.name = "GetBuildInfo", .func = getBuildInfo},
-    {.name = "GetLocale", .func = getLocale},
-    {.name = "GetClientExpansionLevel", .func = getClientExpansionLevel},
-    {.name = "GetAccountExpansionLevel", .func = getAccountExpansionLevel},
-    {
+constexpr std::array<luaL_Reg, 51> kGlueGlobals{
+    luaL_Reg{.name = "GetBuildInfo", .func = getBuildInfo},
+    luaL_Reg{.name = "GetLocale", .func = getLocale},
+    luaL_Reg{.name = "GetClientExpansionLevel", .func = getClientExpansionLevel},
+    luaL_Reg{.name = "GetAccountExpansionLevel", .func = getAccountExpansionLevel},
+    luaL_Reg{
         .name = "IsWindowsClient",
         .func = returnOne,
     }, // what the Windows client answers (0x004DCE40); the Mac/Linux ones say nil
-    {.name = "IsMacClient", .func = returnNil},
-    {.name = "IsLinuxClient", .func = returnNil},
-    {.name = "GetScreenWidth", .func = getScreenWidth},
-    {.name = "GetScreenHeight", .func = getScreenHeight},
-    {.name = "GetCVar", .func = getCVar},
-    {.name = "GetCVarBool", .func = getCVarBool},
-    {.name = "SetCVar", .func = setCVar},
-    {.name = "GetSavedAccountName", .func = getSavedAccountName},
-    {.name = "GetCVarDefault", .func = getCVarDefault},
-    {.name = "GetCVarMin", .func = getCVarMin},
-    {.name = "GetCVarMax", .func = getCVarMax},
-    {.name = "IsShiftKeyDown", .func = returnNil},
-    {.name = "IsStreamingMode", .func = returnNil},
-    {.name = "IsStreamingTrial", .func = returnNil},
-    {.name = "IsTrialAccount", .func = returnNil},
-    {.name = "IsConsoleActive", .func = returnNil},
-    {.name = "IsConnectedToServer", .func = returnNil},
-    {.name = "GetNumCharacters", .func = returnZero},
-    {.name = "SetCharSelectModelFrame", .func = accept},
-    {.name = "SetCharCustomizeFrame", .func = accept},
-    {.name = "SetCurrentScreen", .func = setCurrentScreen},
-    {.name = "PlayGlueMusic", .func = playGlueMusic},
+    luaL_Reg{.name = "IsMacClient", .func = returnNil},
+    luaL_Reg{.name = "IsLinuxClient", .func = returnNil},
+    luaL_Reg{.name = "GetScreenWidth", .func = getScreenWidth},
+    luaL_Reg{.name = "GetScreenHeight", .func = getScreenHeight},
+    luaL_Reg{.name = "GetCVar", .func = getCVar},
+    luaL_Reg{.name = "GetCVarBool", .func = getCVarBool},
+    luaL_Reg{.name = "SetCVar", .func = setCVar},
+    luaL_Reg{.name = "GetSavedAccountName", .func = getSavedAccountName},
+    luaL_Reg{.name = "GetCVarDefault", .func = getCVarDefault},
+    luaL_Reg{.name = "GetCVarMin", .func = getCVarMin},
+    luaL_Reg{.name = "GetCVarMax", .func = getCVarMax},
+    luaL_Reg{.name = "IsShiftKeyDown", .func = returnNil},
+    luaL_Reg{.name = "IsStreamingMode", .func = returnNil},
+    luaL_Reg{.name = "IsStreamingTrial", .func = returnNil},
+    luaL_Reg{.name = "IsTrialAccount", .func = returnNil},
+    luaL_Reg{.name = "IsConsoleActive", .func = returnNil},
+    luaL_Reg{.name = "IsConnectedToServer", .func = returnNil},
+    luaL_Reg{.name = "GetNumCharacters", .func = returnZero},
+    luaL_Reg{.name = "SetCharSelectModelFrame", .func = accept},
+    luaL_Reg{.name = "SetCharCustomizeFrame", .func = accept},
+    luaL_Reg{.name = "SetCurrentScreen", .func = setCurrentScreen},
+    luaL_Reg{.name = "PlayGlueMusic", .func = playGlueMusic},
     // Nothing changed that needs a restart (the original answers nil and, with that, nothing; checked
     // live, T-0239; orig: 0x004DCF30, 0x004DE1F0).
-    {.name = "ShowChangedOptionWarnings", .func = returnNil},
-    {.name = "GetChangedOptionWarnings", .func = accept},
-    {.name = "IsSystemSupported", .func = returnOne}, // orig: 0x004DD540 (SSE present)
-    {.name = "PlayGlueAmbience", .func = playGlueAmbience},
-    {.name = "StopGlueAmbience", .func = accept},
+    luaL_Reg{.name = "ShowChangedOptionWarnings", .func = returnNil},
+    luaL_Reg{.name = "GetChangedOptionWarnings", .func = accept},
+    luaL_Reg{.name = "IsSystemSupported", .func = returnOne}, // orig: 0x004DD540 (SSE present)
+    luaL_Reg{.name = "PlayGlueAmbience", .func = playGlueAmbience},
+    luaL_Reg{.name = "StopGlueAmbience", .func = accept},
     // The agreements (the client keeps them in the readEULA, readTOS, ... CVars). openwow shows none
     // of Blizzard's, so all are answered as the original answers once they were accepted: EULA and TOS
     // 1, the three the 3.3.5a glue only shows behind a flag nil (checked live, T-0239).
-    {.name = "EULAAccepted", .func = returnOne},
-    {.name = "TOSAccepted", .func = returnOne},
-    {.name = "TerminationWithoutNoticeAccepted", .func = returnNil},
-    {.name = "ScanningAccepted", .func = returnNil},
-    {.name = "ContestAccepted", .func = returnNil},
-    {.name = "IsScanDLLFinished", .func = returnOne}, // the original's answer: no scan DLL to wait for
-    {.name = "GetServerName", .func = getServerName},
-    {.name = "DefaultServerLogin", .func = defaultServerLogin},
-    {.name = "SetSavedAccountName", .func = setSavedAccountName},
-    {.name = "SetUsesToken", .func = setUsesToken},
-    {.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
-    {.name = "PlaySound", .func = playSound},
-    {.name = "SetSavedAccountList", .func = accept},      // the Battle.net account list (WoWAccountSelect): none kept
-    {.name = "GetNumAddOns", .func = returnZero},         // no addons are loaded yet
-    {.name = "StopAllSFX", .func = accept},               // StopAllSFX(fade seconds): there is no sound yet
-    {.name = "ReadyForAccountDataTimes", .func = accept}, // asks the realm for the account data times; none kept
-    {.name = "CancelLogin", .func = cancelLogin},
-    {.name = "QuitGame", .func = quitGame},
-    {.name = "StatusDialogClick", .func = cancelLogin},
-}};
+    luaL_Reg{.name = "EULAAccepted", .func = returnOne},
+    luaL_Reg{.name = "TOSAccepted", .func = returnOne},
+    luaL_Reg{.name = "TerminationWithoutNoticeAccepted", .func = returnNil},
+    luaL_Reg{.name = "ScanningAccepted", .func = returnNil},
+    luaL_Reg{.name = "ContestAccepted", .func = returnNil},
+    luaL_Reg{.name = "IsScanDLLFinished", .func = returnOne}, // the original's answer: no scan DLL to wait for
+    luaL_Reg{.name = "GetServerName", .func = getServerName},
+    luaL_Reg{.name = "DefaultServerLogin", .func = defaultServerLogin},
+    luaL_Reg{.name = "SetSavedAccountName", .func = setSavedAccountName},
+    luaL_Reg{.name = "SetUsesToken", .func = setUsesToken},
+    luaL_Reg{.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
+    luaL_Reg{.name = "PlaySound", .func = playSound},
+    // the Battle.net account list (WoWAccountSelect): none kept
+    luaL_Reg{.name = "SetSavedAccountList", .func = accept},
+    luaL_Reg{.name = "GetNumAddOns", .func = returnZero}, // no addons are loaded yet
+    luaL_Reg{.name = "StopAllSFX", .func = accept},       // StopAllSFX(fade seconds): there is no sound yet
+    // asks the realm for the account data times; none kept
+    luaL_Reg{.name = "ReadyForAccountDataTimes", .func = accept},
+    luaL_Reg{.name = "CancelLogin", .func = cancelLogin},
+    luaL_Reg{.name = "QuitGame", .func = quitGame},
+    luaL_Reg{.name = "StatusDialogClick", .func = cancelLogin},
+};
 
 } // namespace
 

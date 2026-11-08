@@ -499,29 +499,44 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
 } // namespace
 
 std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes) {
-    if (bytes.size() < 0x130 || core::readAt<std::uint32_t>(bytes, 0) != 0x3032444D) // "MD20"
+    if (bytes.size() < 0x130 || core::readAt<std::uint32_t>(bytes, 0) != 0x3032444D) { // "MD20"
         return std::unexpected("not an M2 (MD20) file");
+    }
     M2Model m;
     m.version = core::readAt<std::uint32_t>(bytes, 0x04);
-    if (m.version != 264) return std::unexpected(std::format("unsupported M2 version {}", m.version));
+    if (m.version != 264) {
+        return std::unexpected(std::format("unsupported M2 version {}", m.version));
+    }
 
     const auto name = arrayAt(bytes, 0x08);
-    if (fits(bytes, name, 1) && name.count > 0) m.name = stringAt(bytes.subspan(name.offset, name.count), 0);
+    if (fits(bytes, name, 1) && name.count > 0) {
+        m.name = stringAt(bytes.subspan(name.offset, name.count), 0);
+    }
     m.globalFlags = core::readAt<std::uint32_t>(bytes, 0x10);
-    if (auto r = readVertices(m, bytes); !r) return std::unexpected(r.error());
+    if (auto r = readVertices(m, bytes); !r) {
+        return std::unexpected(r.error());
+    }
     m.skinCount = core::readAt<std::uint32_t>(bytes, 0x44);
-    if (auto r = readTexturesAndMaterials(m, bytes); !r) return std::unexpected(r.error());
-    for (std::size_t k = 0; k < 6; ++k) m.bounds[k] = core::readAt<float>(bytes, 0xA0 + k * 4);
+    if (auto r = readTexturesAndMaterials(m, bytes); !r) {
+        return std::unexpected(r.error());
+    }
+    for (std::size_t k = 0; k < 6; ++k) {
+        m.bounds[k] = core::readAt<float>(bytes, 0xA0 + k * 4);
+    }
     m.boundsRadius = core::readAt<float>(bytes, 0xB8);
     readCollision(m, bytes);
     readAttachments(m, bytes);
 
-    if (auto r = readSequences(m, bytes); !r) return std::unexpected(r.error());
+    if (auto r = readSequences(m, bytes); !r) {
+        return std::unexpected(r.error());
+    }
     m.texCoordLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x88));
     m.transparencyLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x90));
     m.textureTransformLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x98));
     TrackReader tracks(bytes, m.sequences);
-    if (auto r = readAnimated(m, bytes, tracks); !r) return std::unexpected(r.error());
+    if (auto r = readAnimated(m, bytes, tracks); !r) {
+        return std::unexpected(r.error());
+    }
     return m;
 }
 
@@ -533,21 +548,25 @@ std::expected<void, std::string> loadM2Anim(M2Model& model, std::span<const std:
 }
 
 std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> bytes) {
-    if (bytes.size() < 48 || core::readAt<std::uint32_t>(bytes, 0) != 0x4E494B53) // "SKIN"
+    if (bytes.size() < 48 || core::readAt<std::uint32_t>(bytes, 0) != 0x4E494B53) { // "SKIN"
         return std::unexpected("not an M2 skin (SKIN) file");
+    }
     M2Skin s;
     const auto vertices = arrayAt(bytes, 0x04);
     const auto indices = arrayAt(bytes, 0x0C);
     const auto sections = arrayAt(bytes, 0x1C);
     const auto batches = arrayAt(bytes, 0x24);
     if (!fits(bytes, vertices, 2) || !fits(bytes, indices, 2) || !fits(bytes, sections, 48) ||
-        !fits(bytes, batches, 24))
+        !fits(bytes, batches, 24)) {
         return std::unexpected("M2 skin array out of range");
+    }
 
     s.vertices.resize(vertices.count);
-    std::memcpy(s.vertices.data(), bytes.data() + vertices.offset, s.vertices.size() * 2);
+    const auto vertexBytes = bytes.subspan(vertices.offset, s.vertices.size() * 2);
+    std::memcpy(s.vertices.data(), vertexBytes.data(), vertexBytes.size());
     s.indices.resize(indices.count);
-    std::memcpy(s.indices.data(), bytes.data() + indices.offset, s.indices.size() * 2);
+    const auto indexBytes = bytes.subspan(indices.offset, s.indices.size() * 2);
+    std::memcpy(s.indices.data(), indexBytes.data(), indexBytes.size());
     for (std::uint32_t i = 0; i < sections.count; ++i) {
         const std::size_t o = sections.offset + std::size_t(i) * 48;
         M2SkinSection sec;

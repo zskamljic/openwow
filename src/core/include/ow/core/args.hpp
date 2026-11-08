@@ -267,8 +267,8 @@ private:
             s.remove_prefix(1); // from_chars rejects a leading '+'; std::stoi took it
         }
         T value{};
-        const auto r = std::from_chars(s.data(), s.data() + s.size(), value);
-        if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) {
+        const auto r = std::from_chars(s.begin(), s.end(), value);
+        if (r.ec != std::errc{} || r.ptr != s.end()) {
             return false; // reject trailing junk
         }
         out = value;
@@ -296,8 +296,8 @@ private:
         }
         const std::string_view s = m_argv[m_i++];
         double value = 0.0;
-        const auto r = std::from_chars(s.data(), s.data() + s.size(), value);
-        if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) {
+        const auto r = std::from_chars(s.begin(), s.end(), value);
+        if (r.ec != std::errc{} || r.ptr != s.end()) {
             record("expected a number, got '" + std::string(s) + "'");
             return fallback;
         }

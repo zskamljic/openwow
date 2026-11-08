@@ -29,12 +29,14 @@ namespace ow::ui {
 inline constexpr std::array<std::string_view, 13> kBaseFrameTypes{
     "Button",      "CheckButton",           "EditBox", "Frame",      "MessageFrame", "Model",
     "ScrollFrame", "ScrollingMessageFrame", "Slider",  "SimpleHTML", "StatusBar",    "ColorSelect",
-    "MovieFrame"};
+    "MovieFrame",
+};
 /// Added by the glue screens (orig: 0x004DB9F0).
 inline constexpr std::array<std::string_view, 1> kGlueFrameTypes{"ModelFFX"};
 /// Added in the game (orig: 0x00521040).
 inline constexpr std::array<std::string_view, 8> kGameFrameTypes{
-    "WorldFrame", "GameTooltip", "Cooldown", "Minimap", "PlayerModel", "DressUpModel", "TabardModel", "QuestPOIFrame"};
+    "WorldFrame", "GameTooltip", "Cooldown", "Minimap", "PlayerModel", "DressUpModel", "TabardModel", "QuestPOIFrame",
+};
 
 class Frame;
 

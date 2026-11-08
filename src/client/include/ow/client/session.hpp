@@ -493,6 +493,8 @@ private:
     void handle(const net::WorldPacket& packet);
     void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
+    // The record an object the server just created makes us ask for (item stats, a quest giver's status).
+    void askForCreatedObject(const net::UpdateBlock& block);
     void onMove(const net::WorldPacket& p, std::uint32_t now);
     void onMonsterMove(const net::WorldPacket& p, std::uint32_t now);
     void onDestroyObject(const net::WorldPacket& p, std::uint32_t now);
