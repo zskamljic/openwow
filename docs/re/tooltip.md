@@ -125,6 +125,12 @@ primary stats with `+`/`−` sign prefix.
 **Not done yet** (from code comment): sockets, sets, random enchants, class/race/skill/reputation requirements,
 charges, cooldowns left, "Item Level", red when requirement not met.
 
+**Layout metrics differ slightly** (T-0333 check, 2026-11-09, release build, Owcastbar, script and original capture in
+`.re-cache/T-0333/`): every line's text, colour and count match the original, but line heights come out ~0.35 px
+shorter (14.22 → 13.87 for the title, 12.09 → 11.73 for the body), string widths differ by up to ~5 px either way,
+and the blank `" "` line ends at width 0.00 where the original measures 3.56 (a trailing space counted by its
+advance). These are font-metric differences in `FontString` (GetStringWidth/GetHeight), not the tooltip layout.
+
 ## Unit tooltip (orig: `0x006259E0` → `0x00621070`)
 
 Lines: name (gold), creature sub-name `<…>`, level + race/class/type text, PvP flag.

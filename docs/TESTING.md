@@ -221,6 +221,20 @@ openwow -v --login openwow:openwow --char Owshield \
 #   SendChatMessage("orig in channel", "CHANNEL", nil, tostring((GetChannelName("OwChatTest"))))'
 ```
 
+**Lua in the game UI (T-0333)**: `--lua-after S CODE` runs CODE once in FrameXML's VM S seconds after the UI loaded.
+`print` there does not reach stdout, but a Lua error is logged whole (`game ui: lua: ...`), so a dump collects its
+lines and raises them. The tooltip check (docs/re/tooltip.md), compared with the original's `tt-orig.txt` from
+`tools/orig-lua.sh` running the same script:
+
+```sh
+S=.re-cache/T-0333
+CODE="local B={} OwPrint=function(...) local t={} for i=1,select('#',...) do t[#t+1]=tostring((select(i,...))) end B[#B+1]=table.concat(t,'\t') end $(cat $S/ttdump.lua)
+error('\nTTDUMP\n'..table.concat(B,'\n')..'\nTTEND', 0)"
+timeout 90 build/release/src/app/openwow --login owtest:owtest --char Owcastbar --lua-after 5 "$CODE" --frames 20000 \
+  2>err.txt >/dev/null
+sed -n '/^TTDUMP/,/^TTEND/p' err.txt | sed '1d;$d' > tt-ours.txt   # then diff with $S/tt-orig.txt
+```
+
 ChatFrame1 showed the MOTD lines in the system colour, `[Owshield] says: hello from framexml`, `To [Owtwo]: psst
 from framexml`, `Joined Channel: [1. OwChatTest]`, `[1. OwChatTest] [Owshield]: channel line`, the whisper and the
 channel line from the original; the original's trace had Owshield's whisper, channel join and channel line. The
