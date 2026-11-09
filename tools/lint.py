@@ -280,6 +280,8 @@ STRUCTURAL_WHY = (
                         "them (see T-0280)"),
     ("client-dir-skip", "a test that reads the client data must skip itself when it is missing: declare the "
                         "TEST_CASE with * doctest::skip(!ow::test::clientDir()) (see T-0222)"),
+    ("array-count", "a std::array<T, N> with fewer initializers than N zero-fills the rest and no compiler warns: "
+                    "spell out every entry (a zeroed luaL_Reg is a null func and segfaults, see T-0210)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -292,6 +294,78 @@ OPTIONAL_CHECKED = (r"!\s*{n}\b|{n}\.has_value\(\)|\bif\s*\(\s*{n}\b|\b{n}\s*&&|
                     r"\bwhile\s*\(\s*{n}\b|\breturn\s+{n}\b")
 OPTIONAL_DEREF = re.compile(r"\*\s*{n}\b")
 
+# `std::array<T, N> x{ a, b, c }` with fewer than N entries compiles everywhere and zero-fills the rest;
+# neither clang nor gcc has a warning for it. T-0210 found one this way only after lua_setfield crashed on
+# the null `func` of a zeroed luaL_Reg. Both spellings are counted: `x{ {a, b} }` (the inner braces are
+# std::array's own) and the flat `x{ a, b }`.
+ARRAY_DECL = re.compile(r"\bstd::array\s*<\s*(?P<type>.+?)\s*,\s*(?P<count>\d+)\s*>\s*(?P<name>\w+)\s*(?:=\s*)?\{")
+# A scalar element type: each bare entry is one element.
+ARRAY_SCALAR = re.compile(r"^(?:const\s+)?(?:unsigned\s+|signed\s+)?"
+                          r"(?:char|short|int|long|bool|float|double|size_t|u?int\w*_t|std::u?int\w*_t|char\w*_t|"
+                          r"std::string_view|const char ?\*)\s*(?:\*+|&)?$")
+
+
+def array_entries(text: str, start: int, end: int) -> list[str]:
+    """The top-level comma-separated entries of the braced content text[start:end]."""
+    entries, current, depth = [], [], 0
+    for c in text[start:end]:
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+        if c == "," and depth == 0:
+            entries.append("".join(current).strip())
+            current = []
+        else:
+            current.append(c)
+    entries.append("".join(current).strip())
+    if entries[-1] == "":
+        entries.pop()
+    return entries
+
+
+def array_findings(rel: str, lines: list[str]) -> list[Finding]:
+    code, in_block = [], False
+    for line in lines:
+        stripped, _, in_block = strip_line(line, in_block)
+        code.append(stripped)
+    text = "\n".join(code)
+    out: list[Finding] = []
+    for m in ARRAY_DECL.finditer(text):
+        element = " ".join(m.group("type").split())
+        count = int(m.group("count"))
+        opening = m.end() - 1
+        end = _match(text, opening, "{", "}")
+        # An unbalanced brace (broken or partial input) says nothing about the count.
+        if end - 1 >= len(text) or text[end - 1] != "}":
+            continue
+        content = text[opening + 1 : end - 1]
+        # A preprocessor branch or a pack expansion makes the written count meaningless.
+        if "#" in content or "..." in content:
+            continue
+        # A char array from a string literal is the one initializer that is meant to be short.
+        if element in {"char", "unsigned char", "signed char", "std::uint8_t"} and '"' in content:
+            continue
+        start, stop = opening + 1, end - 1
+        first = start + len(text[start:stop]) - len(text[start:stop].lstrip())
+        if text[first : first + 1] == "{":
+            group = _match(text, first, "{", "}")
+            if group > 0 and text[group:stop].strip(" \t\n,") == "":
+                start, stop = first + 1, group - 1
+        entries = array_entries(text, start, stop)
+        if not entries:
+            continue
+        # An entry is one element when it is braced (`{...}` or `T{...}`), or when the element type is a
+        # scalar; anything else may be brace elision across fields, where a top-level count says nothing.
+        typed = all(e.startswith("{") or re.match(r"^[\w:]+(?:<[^()]*>)?\s*\{", e) for e in entries)
+        if not (typed or ARRAY_SCALAR.match(element)):
+            continue
+        if len(entries) != count:
+            out.append(Finding("array-count", rel, text.count("\n", 0, m.start()) + 1,
+                               f"{m.group('name')}: {len(entries)} initializer(s) for {count} element(s); "
+                               "the rest zero-fills"))
+    return out
+
 
 def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]:
     out: list[Finding] = []
@@ -300,6 +374,7 @@ def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]
             if length > kLongFunction:
                 out.append(Finding("long-function", rel, line, f"{name}: {length} lines (split it; see T-0129)",
                                    key=f"{rel}:{name}", weight=length))
+        out += array_findings(rel, lines)
     # A data-backed test (it reads OPENWOW_CLIENT_DIR through test::clientDir) must skip itself when the
     # data is missing: `if (!dir) return;` inside the case reports a pass with zero assertions, while a
     # `* doctest::skip(...)` declaration reports the case as skipped (24 tests did it right when this
