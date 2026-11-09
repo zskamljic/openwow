@@ -24,6 +24,13 @@ float lootRange(const object::Object& self, const object::Object& target) {
 
 float npcInteractRange(const object::Object& target) { return target.f32(uf::UNIT_FIELD_COMBATREACH) + kNpcRangeBonus; }
 
+bool canInteractAsNpc(const object::Object& target, bool talkable) {
+    // orig: 0x00729530 - an NPC (any npc flag) without the no-interact flag, friendly enough or one that allows
+    // enemies.
+    return target.u32(uf::UNIT_NPC_FLAGS) != 0 && (target.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagNoNpcInteract) == 0 &&
+           (talkable || (target.u32(uf::UNIT_FIELD_FLAGS_2) & kUnitFlag2AllowEnemyInteract) != 0);
+}
+
 Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
                             std::uint8_t questStatus) {
     (void)self; // the loot delay and our own life state are the parts we skip (interact.hpp)
@@ -43,12 +50,8 @@ Interaction unitInteraction(const object::Object& self, const object::Object& ta
         return Interaction::None;
     }
 
-    // 0x00729530: an NPC (any npc flag) without the no-interact flag, friendly enough or one that
-    // allows enemies.
     const std::uint32_t npcFlags = target.u32(uf::UNIT_NPC_FLAGS);
-    const bool npc = npcFlags != 0 && (unitFlags & kUnitFlagNoNpcInteract) == 0 &&
-                     (talkable || (target.u32(uf::UNIT_FIELD_FLAGS_2) & kUnitFlag2AllowEnemyInteract) != 0);
-    if (!npc) {
+    if (!canInteractAsNpc(target, talkable)) {
         return Interaction::Attack;
     }
     // 0x006DDBB0, in its order.

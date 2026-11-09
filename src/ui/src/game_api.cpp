@@ -1409,6 +1409,7 @@ void FrameScript::registerGameApi() {
     lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGameGlobals);
     registerUnitApi();
     registerLootApi();
+    registerGossipApi();
     registerInventoryApi();
     registerActionApi();
     registerChatApi();

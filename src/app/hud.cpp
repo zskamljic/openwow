@@ -725,9 +725,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         }
         rightClick(session, player, press);
     }
-    if (std::exchange(m_lootNearest, false) || (m_lootRetryAt != 0 && session.now() >= m_lootRetryAt)) {
-        lootNearest(session, player);
-    }
+    updateInteractions(session, player);
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
     if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
     m_clearPressed = m_tabPressed = m_tabReverse = false;
@@ -825,13 +823,25 @@ net::Vec3 ourPosition(const client::Session& session, const world::PlayerControl
 
 void Hud::rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press) {
     if (const auto* o = session.objects().find(press)) {
-        if (m_attackPressed == 0 && rightClickLoot(session, player, *o)) {
-            // looted (or walking there is the client's; we do nothing out of range)
+        if (m_attackPressed == 0 && rightClickInteract(session, player, *o)) {
+            // looted or talking (or walking there is the client's; we do nothing out of range)
         } else if (canAttack(*o, session)) {
             attack(session, player, *o);
         } else {
             setTarget(session, press); // friendly: the client targets it and swings at nothing
         }
+    }
+}
+
+void Hud::updateInteractions(client::Session& session, const world::PlayerController* player) {
+    if (const auto* self = session.objects().find(session.playerGuid())) {
+        m_selfPosition = ourPosition(session, player, *self);
+    }
+    if (!m_interactName.empty() && session.now() >= m_interactRetryAt) {
+        interactNamed(session, player);
+    }
+    if (std::exchange(m_lootNearest, false) || (m_lootRetryAt != 0 && session.now() >= m_lootRetryAt)) {
+        lootNearest(session, player);
     }
 }
 
@@ -870,11 +880,52 @@ void Hud::lootNearest(client::Session& session, const world::PlayerController* p
     }
     m_lootRetryAt = 0;
     log::info("hud: --loot-after: right-click on {:#x}", best->guid());
-    rightClickLoot(session, player, *best);
+    rightClickInteract(session, player, *best);
 }
 
-bool Hud::rightClickLoot(client::Session& session, const world::PlayerController* player,
-                         const object::Object& target) {
+void Hud::interactNamed(client::Session& session, const world::PlayerController* player) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (self == nullptr) {
+        return;
+    }
+    const auto at = ourPosition(session, player, *self);
+    const object::Object* best = nullptr;
+    float bestSq = 0.0f;
+    session.objects().forEach([&](const object::Object& o) {
+        if (o.type() != net::ObjectTypeId::Unit || nameOf(o, session) != m_interactName) {
+            return;
+        }
+        const auto p = o.estimatedPosition(session.now());
+        const float d = ((p.x - at.x) * (p.x - at.x)) + ((p.y - at.y) * (p.y - at.y)) + ((p.z - at.z) * (p.z - at.z));
+        if (best == nullptr || d < bestSq) {
+            best = &o;
+            bestSq = d;
+        }
+    });
+    if (best == nullptr) {
+        // The names come from the creature cache: try again a second later, at most for a while.
+        if (m_interactRetryAt == 0) { // once
+            log::info("hud: --interact-after: no unit named \"{}\" yet", m_interactName);
+        }
+        m_interactRetryAt = session.now() + 1000;
+        return;
+    }
+    const auto p = best->estimatedPosition(session.now());
+    if (std::sqrt(bestSq) > client::npcInteractRange(*best) && !m_interactTeleported) {
+        log::info("hud: --interact-after: {:#x} is out of reach, going there", best->guid());
+        session.say(std::format(".go xyz {:.2f} {:.2f} {:.2f}", p.x, p.y, p.z));
+        m_interactTeleported = true;
+        m_interactRetryAt = session.now() + 2000;
+        return;
+    }
+    log::info("hud: --interact-after: right-click on {:#x} ({})", best->guid(), m_interactName);
+    rightClickInteract(session, player, *best);
+    m_interactName.clear();
+    m_interactTeleported = false;
+}
+
+bool Hud::rightClickInteract(client::Session& session, const world::PlayerController* player,
+                             const object::Object& target) {
     const auto* self = session.objects().find(session.playerGuid());
     if (self == nullptr || !isUnit(target)) {
         return false;
@@ -882,12 +933,22 @@ bool Hud::rightClickLoot(client::Session& session, const world::PlayerController
     // The client's talk test (0x00729530): both at least neutral to each other.
     const bool talkable =
         reactionOf(target, session) >= kReactionNeutral && reaction(target, *self, session) >= kReactionNeutral;
-    if (client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid())) !=
-        client::Interaction::Loot) {
-        return false;
-    }
+    const auto what = client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid()));
     const auto a = ourPosition(session, player, *self);
     const auto b = target.estimatedPosition(session.now());
+    if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver) {
+        // orig: InteractUnit 0x005277B0 targets it, then the NPC chooser 0x006DDBB0 asks within its reach + 4.
+        setTarget(session, target.guid());
+        if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::npcInteractRange(target)) {
+            log::debug("hud: {:#x} is out of reach (the client walks there or says error 0x2C9)", target.guid());
+            return true;
+        }
+        session.interact(target.guid(), what);
+        return true;
+    }
+    if (what != client::Interaction::Loot) {
+        return false;
+    }
     if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::lootRange(*self, target)) {
         log::debug("hud: {:#x} is out of loot range (the client walks there first)", target.guid());
         return true;

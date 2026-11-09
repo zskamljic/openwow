@@ -74,6 +74,16 @@ public:
     bool lootMoney() override;
     bool lootItem(std::uint8_t slot) override;
     void closeLoot() override;
+    // Gossip (T-0334): the session's packets, npccache and sends; the "npc" unit; the reach check of 0x0051FDE0.
+    [[nodiscard]] std::vector<std::optional<net::GossipMessage>> takeGossip() override;
+    [[nodiscard]] NpcTextLookup npcText(std::uint32_t id, std::uint64_t npc) override;
+    void selectGossipOption(std::uint64_t npc, std::uint32_t menuId, std::uint32_t optionId,
+                            const std::optional<std::string>& code) override;
+    void questGiverQueryQuest(std::uint64_t npc, std::uint32_t quest) override;
+    void questGiverCompleteQuest(std::uint64_t npc, std::uint32_t quest) override;
+    [[nodiscard]] std::uint64_t npcUnit() const override { return m_npcUnit; }
+    void setNpcUnit(std::uint64_t guid) override { m_npcUnit = guid; }
+    [[nodiscard]] bool npcInteractionHolds(std::uint64_t npc) const override;
     void swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot) override;
     void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) override;
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override;
@@ -115,6 +125,7 @@ private:
     client::Session* m_session;                      // never null; the name caches ask the server, so not const
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
+    std::uint64_t m_npcUnit = 0;                     // g_npcGuid 0x00BD07A8
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise

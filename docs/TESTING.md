@@ -221,6 +221,22 @@ openwow -v --login openwow:openwow --char Owshield \
 #   SendChatMessage("orig in channel", "CHANNEL", nil, tostring((GetChannelName("OwChatTest"))))'
 ```
 
+**Gossip (T-0334)**: `--interact-after S NAME` right-clicks the nearest unit with that name once (teleporting next to
+it first with `.go xyz` when it is out of reach, so a GM account). The check against the original (docs/re/gossip.md):
+
+```sh
+S=.re-cache/T-0334   # our-setup.lua records the GOSSIP_* events into OwG; DUMP prints them and the state
+openwow --login owtest:owtest --char Owcastbar --command-after 3 ".tele goldshire" --lua-after 8 "$(cat $S/our-setup.lua)" \
+  --interact-after 20 "Innkeeper Farley" --lua-after 40 "$DUMP" --lua-after 42 "SelectGossipOption(2)" \
+  --lua-after 55 "$DUMP" --lua-after 57 "SendChatMessage('.go xyz -9459 45 57', 'SAY')" --lua-after 75 "$DUMP" --frames 330
+# the original, Owcastbar in the inn: tools/orig-lua.sh -f $S/oracle-setup.lua, then
+#   tools/orig-lua.sh 'TargetUnit("Innkeeper Farley") InteractUnit("target")' and tools/orig-lua.sh -f $S/oracle-dump.lua
+```
+
+(DUMP is the `--lua-after` error-dump of the tooltip check below with `GetGossipText()`, `GetGossipOptions()` and the
+recorded events.) Both showed GOSSIP_SHOW with Farley's text and three options, `GOSSIP_CONFIRM_CANCEL GOSSIP_SHOW`
+after option 2, and one GOSSIP_CLOSED after the teleport (debug build, 2026-11-09).
+
 **Lua in the game UI (T-0333)**: `--lua-after S CODE` runs CODE once in FrameXML's VM S seconds after the UI loaded.
 `print` there does not reach stdout, but a Lua error is logged whole (`game ui: lua: ...`), so a dump collects its
 lines and raises them. The tooltip check (docs/re/tooltip.md), compared with the original's `tt-orig.txt` from

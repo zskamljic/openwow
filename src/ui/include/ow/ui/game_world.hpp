@@ -9,6 +9,7 @@
 /// ("player", "target", "party1pet", "targettarget", a name; orig 0x0060ABF0) and the field events it fires
 /// for the units it watches (orig 0x00614190; docs/re/ui.md "Units").
 
+#include "ow/net/gossip.hpp"
 #include "ow/net/loot.hpp"
 #include "ow/net/query.hpp"
 #include "ow/object/object_manager.hpp"
@@ -191,6 +192,31 @@ public:
     virtual bool lootMoney() { return false; }
     virtual bool lootItem(std::uint8_t /*slot*/) { return false; }
     virtual void closeLoot() {}
+
+    // --- gossip (T-0334): the menus the server sent, the npccache, and what the gossip functions send ----------
+    /// The gossip packets since the last call (client::Session::takeGossip): a menu, or nullopt for
+    /// SMSG_GOSSIP_COMPLETE.
+    [[nodiscard]] virtual std::vector<std::optional<net::GossipMessage>> takeGossip() { return {}; }
+    /// The npccache (client::Session::npcText): the first call asks the server for `id` on behalf of `npc`.
+    struct NpcTextLookup {
+        bool answered = false;              ///< the server answered (or there is nothing to ask)
+        const net::NpcText* text = nullptr; ///< null when answered: the server has no such text
+    };
+    [[nodiscard]] virtual NpcTextLookup npcText(std::uint32_t /*id*/, std::uint64_t /*npc*/) {
+        return {.answered = true};
+    }
+    virtual void selectGossipOption(std::uint64_t /*npc*/, std::uint32_t /*menuId*/, std::uint32_t /*optionId*/,
+                                    const std::optional<std::string>& /*code*/) {}
+    virtual void questGiverQueryQuest(std::uint64_t /*npc*/, std::uint32_t /*quest*/) {}
+    virtual void questGiverCompleteQuest(std::uint64_t /*npc*/, std::uint32_t /*quest*/) {}
+    /// The "npc" unit token (g_npcGuid 0x00BD07A8): the NPC whose window is open, which the window sets
+    /// (0x0051FCE0) and clears (0x00512E60); 0 for none. Only the gossip sets it yet.
+    [[nodiscard]] virtual std::uint64_t npcUnit() const { return 0; }
+    virtual void setNpcUnit(std::uint64_t /*guid*/) {}
+    /// Whether the conversation with `npc` holds (orig: 0x0051FDE0, each frame): the object exists and, for a
+    /// creature, we may still talk to it (CGUnit_C_CanInteractAsNpc) and it is within its combat reach + 4
+    /// yards. The default answers whether the object exists.
+    [[nodiscard]] virtual bool npcInteractionHolds(std::uint64_t npc) const { return objects().find(npc) != nullptr; }
 
     // --- items (T-0332): what PickupContainerItem and friends send (Session::swapInvItem, swapItem, autoEquipItem)
     virtual void swapInvItem(std::uint8_t /*dstSlot*/, std::uint8_t /*srcSlot*/) {}

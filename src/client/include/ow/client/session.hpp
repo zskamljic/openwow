@@ -21,6 +21,7 @@
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
+#include "ow/net/gossip.hpp"
 #include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
 #include "ow/net/loot.hpp"
@@ -342,6 +343,27 @@ public:
     void closeLoot();
     // SMSG_LOOT_MONEY_NOTIFY since the last call, oldest first, cleared by it (the chat line "You loot ...").
     std::vector<net::LootMoneyNotify> takeLootMoneyNotices() { return std::exchange(m_lootMoneyNotices, {}); }
+
+    // --- Gossip (docs/protocol/gossip.md) ---
+    // The gossip packets since the last call, oldest first: a menu (SMSG_GOSSIP_MESSAGE), or nullopt for
+    // SMSG_GOSSIP_COMPLETE. The client's GossipInfo.cpp state (the menu, its text, the events) is
+    // ui::GossipFrame's; the session only hands the packets over and sends what the frame asks for.
+    std::vector<std::optional<net::GossipMessage>> takeGossip() { return std::exchange(m_gossip, {}); }
+    // CMSG_GOSSIP_SELECT_OPTION (0x0058AF10): the code goes with a coded option only.
+    void selectGossipOption(std::uint64_t npc, std::uint32_t menuId, std::uint32_t optionId,
+                            const std::optional<std::string>& code);
+    // A quest picked from a gossip list: CMSG_QUESTGIVER_QUERY_QUEST (0x006D4C10) or
+    // CMSG_QUESTGIVER_COMPLETE_QUEST (0x006D4D40). The answers are the quest dialogs' (T-0335).
+    void questGiverQueryQuest(std::uint64_t npc, std::uint32_t quest);
+    void questGiverCompleteQuest(std::uint64_t npc, std::uint32_t quest);
+    // The npccache (DBCache<NPCText>): the first call for an id asks the server (CMSG_NPC_TEXT_QUERY with
+    // `npc`, the guid of the first one waiting); `answered` once SMSG_NPC_TEXT_UPDATE came, with `text` null
+    // when the server said it has none (the id's high bit).
+    struct NpcTextLookup {
+        bool answered = false;
+        const net::NpcText* text = nullptr;
+    };
+    NpcTextLookup npcText(std::uint32_t id, std::uint64_t npc);
     [[nodiscard]] const std::optional<net::QueryTimeResponse>& queryTimeResponse() const { return m_queryTimeResponse; }
     [[nodiscard]] const std::optional<net::PlayedTime>& playedTime() const { return m_playedTime; }
     [[nodiscard]] const std::optional<net::InstanceDifficulty>& instanceDifficulty() const {
@@ -588,6 +610,11 @@ private:
     void onLootSlotChanged(const net::WorldPacket& p, std::uint32_t now);
     void onLootLogOnly(const net::WorldPacket& p, std::uint32_t now);
     [[nodiscard]] bool lootLeft() const;
+    static void addNpcHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    void onGossipMessage(const net::WorldPacket& p, std::uint32_t now);
+    void onGossipComplete(const net::WorldPacket& p, std::uint32_t now);
+    void onGossipPoi(const net::WorldPacket& p, std::uint32_t now);
+    void onNpcTextUpdate(const net::WorldPacket& p, std::uint32_t now);
     // Which of ChatChannels.dbc's channels we are on. The server puts us into the "initial" ones
     // without saying so, so the only way to know is to ask (CMSG_CHANNEL_LIST), which is what the
     // client does once it is in the world.
@@ -693,6 +720,10 @@ private:
     bool m_autoLoot = false;         // player +0x18E8
     std::optional<LootWindow> m_lootWindow;
     std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
+    std::vector<std::optional<net::GossipMessage>> m_gossip;
+    // The npccache: an entry without a value is a query in flight; a value without a text is "the server has
+    // none".
+    std::unordered_map<std::uint32_t, std::optional<std::optional<net::NpcText>>> m_npcTexts;
 
     // Network thread -> main thread.
     std::mutex m_inboxMutex;

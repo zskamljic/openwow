@@ -6,6 +6,7 @@
 
 #include "ow/core/strings.hpp"
 #include "ow/ui/chat.hpp"
+#include "ow/ui/gossip_frame.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
 #include "ow/ui/script_vm.hpp"
@@ -70,6 +71,8 @@ public:
     void registerUnitApi();
     /// The loot functions (GetLootSlotInfo, LootSlot, ...; loot_api.cpp), over environment.loot.
     void registerLootApi();
+    /// The gossip functions (GetGossipText, SelectGossipOption, ...; gossip_api.cpp), over environment.gossip.
+    void registerGossipApi();
     /// The container, inventory and cursor functions (inventory_api.cpp), over the objects and environment.cursor.
     void registerInventoryApi();
     /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
@@ -286,6 +289,8 @@ public:
         GameWorld* world = nullptr;
         /// The loot window LootFrame reads (loot_frame.hpp), kept in step with `world` by the host.
         LootFrame loot;
+        /// The gossip state GossipFrame reads (gossip_frame.hpp), kept in step with `world` by the host.
+        GossipFrame gossip;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.

@@ -21,6 +21,7 @@ address	name	status	type	notes
 0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
 0x00A02D20	kTabConeHalfAngle	understood	float	pi/6: Tab's front cone half-angle (copied to 0x00BD0CBC on first use)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
+0x00A12FD0	g_questGreyLevelDiff	understood	int[20]	levels under ours a quest turns grey, by our level / 5: 4,4,5,5,6,6,7,7,8... (0x0058ABA0) (T-0334)
 0x00A1C4A0	kQuestGreenRange	understood	int[20]	GetQuestGreenRange by level/5 (0x005E2860) (T-0327)
 0x00A1E310	kCameraMaxFov	understood	float	3.1241393: CCamera_GetFov's upper clamp
 0x00A1E324	kCameraMinHeight	understood	float	5/6: the camera pivot never drops below this above the target (Camera_Collide)
@@ -254,6 +255,7 @@ address	name	status	type	notes
 0x00ACECA0	typeid_OBJINFO	named	struct TypeDescriptor	RTTI type descriptor .?AUOBJINFO@@
 0x00ACECC4	typeid_NTempest_C2Vector	named	class TypeDescriptor	RTTI type descriptor .?AVC2Vector@NTempest@@
 0x00ACEE24	g_lootConfirmRow	understood	int	the row LOOT_BIND_CONFIRM asked about, -1 none (T-0331)
+0x00ACEF20	g_gossipIconNames	understood	char*[22]	gossip option icons: gossip, vendor, taxi, trainer, healer, binder, banker, petition, tabard, battlemaster, auctioneer, gossip x3, null x2, gossip x5, null (T-0334)
 0x00ACF1F4	typeid_CGQuestLog_QUESTPOI	named	struct TypeDescriptor	RTTI type descriptor .?AUQUESTPOI@CGQuestLog@@
 0x00ACF218	typeid_CGQuestPOIFrame_QuestPOIRenderData	named	struct TypeDescriptor	RTTI type descriptor .?AUQuestPOIRenderData@CGQuestPOIFrame@@
 0x00ACF2C8	typeid_TaxiWaypoint	named	class TypeDescriptor	RTTI type descriptor .?AVTaxiWaypoint@@
@@ -671,8 +673,9 @@ address	name	status	type	notes
 0x00BCF090	g_channelCount	understood	uint	slots in the channel table, at most 10 (T-0329)
 0x00BCF094	g_channels	understood	Channel*	0xA8 each: +0 number, +4 name[0x80], +0x90 flags, +0x94 ChatChannels id, +0x98 instance, +0x9C inactive, +0xA0, +0xA4/+0xA5 (T-0329)
 0x00BCF0B0	g_chatWindows	understood	ChatWindow[10]	0x100 each: name[0x80], +0x80 message groups (46 bytes), +0xB4/+0xB8 channels, +0xC8 their ids, +0xD0 font size, +0xD4 colour, +0xD8 locked, +0xDC docked, +0xE0 shown, +0xE4 uninteractable, +0xE8.. saved position, +0xF8/+0xFC saved size (T-0329)
+0x00BD0798	g_npcInteractRangeSq	understood	float	(combat reach + 4)^2 of g_npcGuid (0x0051FCE0), read by 0x0051FDE0 (T-0334)
 0x00BD07A0	g_mouseoverGuid	understood	uint64	the unit under the mouse ("mouseover", 0x0060ABF0) (T-0327)
-0x00BD07A8	g_npcGuid	understood	uint64	the interaction unit ("npc" token) (T-0327)
+0x00BD07A8	g_npcGuid	understood	uint64	the interaction unit ("npc" token) (T-0327); set by the gossip (0x0051FCE0), ow::ui::GameWorld::npcUnit (T-0334)
 0x00BD07B0	g_targetGuid	understood	uint64	the player's target (GameUI_SetTarget 0x00524BF0)
 0x00BD07B8	g_lastTargetGuid	understood	uint64	the previous target
 0x00BD07D0	g_focusGuid	understood	uint64	the focus (0x0051FF20 sets it, fires PLAYER_FOCUS_CHANGED 0x9E) (T-0327)
@@ -690,6 +693,13 @@ address	name	status	type	notes
 0x00BFA690	g_lootFrameRows	understood	LootFrameRow[18]	32-byte rows packed to the front: pending(0xFB = changed) +0, itemId +4, displayId +8, count +0xC, suffix +0x10, propId +0x14, table slot +0x18 (byte), slot type +0x1C (T-0331)
 0x00BFA8D0	g_lootFrameMoney	understood	int	the open loot window's money in copper; -1 once taken (LootFrame, T-0330)
 0x00BFA8D8	g_lootFrameGuid	understood	uint64	guid of the object whose loot window is open, 0 when closed (LootFrame_Open 0x005896B0, T-0330)
+0x00BFC968	g_gossipQuests	understood	GossipQuest[32] (0x214 each)	id +0, level +4, flags +8, repeatable +0xC, icon +0x10, title +0x14 (0x200) (T-0334)
+0x00C00BE8	g_gossipTextPending	understood	int	1 while the menu's NPC text is not cached: SelectGossipOption refused (T-0334)
+0x00C00BF0	g_gossipOptions	understood	GossipOption[32] (0x18 each)	text +0, box text +4, id +8 (-1 empty), coded +0xC, box money +0x10, icon +0x14 (T-0334)
+0x00C00EF0	g_gossipText	understood	char[0x800]	GetGossipText (T-0334)
+0x00C016F0	g_gossipNpcGuid	understood	uint64	the gossip NPC (T-0334)
+0x00C016F8	g_gossipMenuId	understood	uint32	sent back in CMSG_GOSSIP_SELECT_OPTION (T-0334)
+0x00C016FC	g_gossipOptionCount	understood	int	GetNumGossipOptions (T-0334)
 0x00C23540	g_bagGuids	understood	uint64[11]	the bag items of containers 1..11 (0x005D6F20) (T-0332)
 0x00C24304	g_runeType	understood	int[8]	the runes' current types (0 blood, 1 unholy, 2 frost, 3 death); +0x20 their base types
 0x00C24344	g_runeReadyTime	understood	int[8]	ms; see Runes_SetReadyTime

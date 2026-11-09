@@ -35,7 +35,8 @@ int usage() {
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
         "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT] [--click-after S X Y]\n"
-        "               [--press-key-after S KEY] [--type-after S TEXT] [--lua-after S CODE]\n"
+        "               [--press-key-after S KEY] [--type-after S TEXT] [--lua-after S CODE] [--interact-after S "
+        "NAME]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
@@ -211,6 +212,9 @@ bool scriptOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.tabAfter = args.asFloat();
     } else if (a == "--attack-after") {
         o.attackAfter = args.asFloat();
+    } else if (a == "--interact-after") { // right-click the nearest unit with that name once (talk to an NPC, T-0334)
+        const float at = args.asFloat();
+        o.interactAfter = Timed<std::string>{.after = at, .what = args.text()};
     } else if (a == "--loot-after") { // right-click the nearest lootable corpse once (unattended)
         o.lootAfter = args.asFloat();
     } else if (a == "--cast-every") { // press an action key every S seconds, facing the target (unattended)

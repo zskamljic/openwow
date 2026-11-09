@@ -4,6 +4,7 @@
 #include "ow/app/hud.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/ui_input.hpp"
+#include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -27,6 +28,34 @@ namespace ow::app {
 namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
+
+// The player as the gossip and quest texts' codes name it ($N, $C, $R, $G): the character's name, and its class and
+// race in its sex (ChrClasses/ChrRaces through the environment, as UnitClass("player") answers).
+// A ChrClasses/ChrRaces name in a sex: the female or male form when the row has one, else the plain name.
+std::string sexedName(bool female, const std::string& femaleName, const std::string& maleName,
+                      const std::string& name) {
+    if (female && !femaleName.empty()) {
+        return femaleName;
+    }
+    return !maleName.empty() ? maleName : name;
+}
+
+ui::QuestTextSubject questTextSubject(const ui::FrameScript::Environment& env) {
+    const auto& who = env.character;
+    const bool female = who.sex == 1;
+    ui::QuestTextSubject out{.name = who.name, .className = {}, .raceName = {}, .sex = who.sex};
+    for (const auto& c : env.classes) {
+        if (c.id == who.classId) {
+            out.className = sexedName(female, c.female, c.male, c.name);
+        }
+    }
+    for (const auto& r : env.races) {
+        if (r.id == who.race) {
+            out.raceName = sexedName(female, r.female, r.male, r.name);
+        }
+    }
+    return out;
+}
 
 // The commands the bindings run for now: the action bars' (T-0328) and opening the chat edit box (T-0329). The
 // world's own keys (movement, targeting, the camera) still go to the HUD and the controller until T-0341 routes
@@ -140,6 +169,46 @@ std::string HudWorld::itemIcon(std::uint32_t displayId) const {
 bool HudWorld::lootMoney() { return m_session->lootMoney(); }
 bool HudWorld::lootItem(std::uint8_t slot) { return m_session->lootItem(slot); }
 void HudWorld::closeLoot() { m_session->closeLoot(); }
+std::vector<std::optional<net::GossipMessage>> HudWorld::takeGossip() { return m_session->takeGossip(); }
+ui::GameWorld::NpcTextLookup HudWorld::npcText(std::uint32_t id, std::uint64_t npc) {
+    const auto found = m_session->npcText(id, npc);
+    return {.answered = found.answered, .text = found.text};
+}
+void HudWorld::selectGossipOption(std::uint64_t npc, std::uint32_t menuId, std::uint32_t optionId,
+                                  const std::optional<std::string>& code) {
+    m_session->selectGossipOption(npc, menuId, optionId, code);
+}
+void HudWorld::questGiverQueryQuest(std::uint64_t npc, std::uint32_t quest) {
+    m_session->questGiverQueryQuest(npc, quest);
+}
+void HudWorld::questGiverCompleteQuest(std::uint64_t npc, std::uint32_t quest) {
+    m_session->questGiverCompleteQuest(npc, quest);
+}
+// orig: 0x0051FDE0. A creature must still be one we may talk to (0x00729530: an NPC without the no-interact flag,
+// both at least neutral or one that allows enemies) and within its combat reach + 4 yards of us. What we skip: a
+// player (the client keeps a trade-like window open at any distance unless it is not us and 0x00729B30 says no)
+// and a game object (0x0071F8B0 / 0x0070BA30) only need to exist here.
+bool HudWorld::npcInteractionHolds(std::uint64_t npc) const {
+    const auto* o = m_session->objects().find(npc);
+    if (o == nullptr) {
+        return false;
+    }
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    if (self == nullptr || o->type() != net::ObjectTypeId::Unit) {
+        return true; // the client does not check without the player (0x004038F0) or for a non-creature
+    }
+    const bool talkable = reaction(*o, *self) >= 3 && reaction(*self, *o) >= 3;
+    if (!client::canInteractAsNpc(*o, talkable)) {
+        return false;
+    }
+    const auto at = m_hud->selfPosition().value_or(self->estimatedPosition(m_session->now()));
+    const auto p = o->estimatedPosition(m_session->now());
+    const float dx = p.x - at.x;
+    const float dy = p.y - at.y;
+    const float dz = p.z - at.z;
+    const float range = client::npcInteractRange(*o);
+    return (dx * dx) + (dy * dy) + (dz * dz) <= range * range;
+}
 void HudWorld::swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot) { m_session->swapInvItem(dstSlot, srcSlot); }
 void HudWorld::swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) {
     m_session->swapItem(dstBag, dstSlot, srcBag, srcSlot);
@@ -684,6 +753,11 @@ void GameUi::update(float elapsed) {
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
         for (const auto& e : script.environment.loot.sync(*m_world)) {
+            log::debug("game ui: {}", e.name);
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        const auto subject = [&script] { return questTextSubject(script.environment); };
+        for (const auto& e : script.environment.gossip.sync(*m_world, subject)) {
             log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }

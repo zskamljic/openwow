@@ -96,6 +96,8 @@ public:
     void pressAttackNearest() { m_attackNearest = true; }
     // --loot-after: a right-click on the nearest corpse we may loot (rightClickLoot), as a player would.
     void pressLootNearest() { m_lootNearest = true; }
+    // --interact-after: a right-click on the nearest unit named `name` (talking to an NPC), as a player would.
+    void pressInteract(std::string name) { m_interactName = std::move(name); }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
     // Shift+mouse wheel: the action bar's previous (-1, wheel up) or next (+1) page.
     void stepActionPage(int direction) { m_spellBar->stepPage(direction); }
@@ -136,6 +138,8 @@ public:
     [[nodiscard]] SpellBar& spellBar() { return *m_spellBar; }
     [[nodiscard]] const SpellBar& spellBar() const { return *m_spellBar; }
     [[nodiscard]] std::uint64_t target() const { return m_target; }
+    // Where we were at the last update (the controller's position, else our object's); none before that.
+    [[nodiscard]] const std::optional<net::Vec3>& selfPosition() const { return m_selfPosition; }
     [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }
     [[nodiscard]] std::uint64_t mouseOver() const { return m_mouseOver; }
     // True when we may swing at `o`: the client's CanAttack, without duels and the finer PvP rules.
@@ -170,13 +174,21 @@ private:
     void stopAttack(client::Session& session);
     // Asks for the swing again while the server refuses it (we are still walking into reach).
     void retryAttack(client::Session& session, world::PlayerController* player);
-    // A right-click on a corpse we may loot (client::unitInteraction says Loot): CMSG_LOOT within loot range, with
-    // the auto-loot flag. False when the click is not a loot (the attack/target path then takes it).
-    bool rightClickLoot(client::Session& session, const world::PlayerController* player, const object::Object& target);
-    // A right-click (or the attack key) on `press`: loot a corpse, else attack, else target it.
+    // A right-click on a corpse we may loot or an NPC we may talk to (client::unitInteraction says Loot, Gossip or
+    // QuestGiver): CMSG_LOOT within loot range, with the auto-loot flag; the NPC is targeted and asked
+    // (CMSG_GOSSIP_HELLO / CMSG_QUESTGIVER_HELLO) within its reach + 4 yards. False when the click is none of
+    // these (the attack/target path then takes it).
+    bool rightClickInteract(client::Session& session, const world::PlayerController* player,
+                            const object::Object& target);
+    // A right-click (or the attack key) on `press`: loot a corpse or talk to an NPC, else attack, else target it.
     void rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press);
+    // Each update: our position for the NPC reach check (selfPosition), and the --interact-after / --loot-after
+    // right-clicks when due.
+    void updateInteractions(client::Session& session, const world::PlayerController* player);
     // pressLootNearest's right-click: the nearest unit whose right-click is a loot.
     void lootNearest(client::Session& session, const world::PlayerController* player);
+    // pressInteract's right-click: the nearest unit with that name (a GM teleport first when it is out of reach).
+    void interactNamed(client::Session& session, const world::PlayerController* player);
     // Gives up on the current target: the server will not let us hit it.
     void refuseTarget(client::Session& session);
     // The damage text over `guid` (ours when 0) and over us, from the session's swings.
@@ -206,7 +218,11 @@ private:
     std::unique_ptr<SpellBar> m_spellBar;                // the action keys, cast bars, auras (T-0126)
     bool m_casting = false, m_cancelCastPressed = false; // Escape stops a cast before it clears the target
     bool m_targetNearest = false;
-    bool m_lootNearest = false;      // pressLootNearest
+    bool m_lootNearest = false; // pressLootNearest
+    std::optional<net::Vec3> m_selfPosition;
+    std::string m_interactName;          // pressInteract; cleared once done
+    std::uint32_t m_interactRetryAt = 0; // the next try (session clock): the name cache, or after the teleport
+    bool m_interactTeleported = false;
     std::uint32_t m_lootRetryAt = 0; // its second try, after teleporting next to the corpse (session clock) //
                                      // pressSlot: something to cast at
     ui::Font m_body;

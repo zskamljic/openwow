@@ -340,6 +340,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
         addMovementStateHandlers(t);
         addLootHandlers(t);
+        addNpcHandlers(t);
         t.emplace(opcode::SMSG_INVENTORY_CHANGE_FAILURE, &Session::onInventoryChangeFailure);
         for (const auto op : {MSG_MOVE_SET_WALK_SPEED, MSG_MOVE_SET_RUN_SPEED, MSG_MOVE_SET_RUN_BACK_SPEED,
                               MSG_MOVE_SET_SWIM_SPEED, MSG_MOVE_SET_SWIM_BACK_SPEED, MSG_MOVE_SET_TURN_RATE,
@@ -352,8 +353,6 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_GAMEOBJECT_QUERY_RESPONSE, &Session::onGameObjectQueryResponse);
         t.emplace(SMSG_GUILD_QUERY_RESPONSE, &Session::onGuildQueryResponse);
         t.emplace(SMSG_PET_NAME_QUERY_RESPONSE, &Session::onPetNameQueryResponse);
-        t.emplace(SMSG_QUESTGIVER_STATUS, &Session::onQuestGiverStatus);
-        t.emplace(SMSG_QUESTGIVER_STATUS_MULTIPLE, &Session::onQuestGiverStatusMultiple);
         t.emplace(SMSG_ATTACKSTART, &Session::onAttackStart);
         t.emplace(SMSG_THREAT_UPDATE, &Session::onThreatUpdate);
         t.emplace(SMSG_HIGHEST_THREAT_UPDATE, &Session::onThreatUpdate);

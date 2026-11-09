@@ -47,6 +47,10 @@ inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
 // (click-to-move action 5) or, without click-to-move, says "You are too far away" (error 0x2C9).
 [[nodiscard]] float npcInteractRange(const object::Object& target);
 
+// CGUnit_C_CanInteractAsNpc (0x00729530): `target` has an npc flag, not UNIT_FIELD_FLAGS 0x02000000, and is
+// `talkable` (both at least neutral) or allows enemies (UNIT_FIELD_FLAGS_2 0x4000).
+[[nodiscard]] bool canInteractAsNpc(const object::Object& target, bool talkable);
+
 // What right-clicking `target` (a creature or a player) does, from `self`'s side. `talkable` is the
 // client's reaction test in 0x00729530: both units at least neutral to each other (reaction > 2);
 // the caller has the faction tables (app::Factions). `questStatus` is Session::questGiverStatus.

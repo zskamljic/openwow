@@ -44,6 +44,7 @@ add_executable(ow_tests
     death_test.cpp
     mirror_timer_test.cpp
     logs_test.cpp
+    gossip_test.cpp
     loot_test.cpp
     login_state_test.cpp
     detail_test.cpp
@@ -91,6 +92,7 @@ add_executable(ow_tests
     ui_inventory_test.cpp
     ui_test.cpp
     ui_layout_test.cpp
+    ui_gossip_test.cpp
     ui_loot_test.cpp
     ui_unit_api_test.cpp
     unit_animator_test.cpp

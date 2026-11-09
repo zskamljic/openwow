@@ -54,6 +54,7 @@ ScriptedRun::Due ScriptedRun::due(float t) {
         }
     }
     due.loot = once(o.lootAfter, t, m_looted);
+    due.interact = o.interactAfter && once(o.interactAfter->after, t, m_interacted);
     due.command = o.commandAfter && once(o.commandAfter->after, t, m_commanded);
     const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty() || o.setAction;
     due.speak = anythingToSay && once(o.autoDelay, t, m_spoken);

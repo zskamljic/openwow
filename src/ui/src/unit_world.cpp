@@ -190,7 +190,7 @@ std::optional<std::uint64_t> base(const GameWorld& world, std::string_view& text
     // "npc", "questnpc" and "none" compare the whole rest (length 0x7FFFFFFF): a suffix is not taken.
     if (core::iequals(text, "npc")) {
         text = {};
-        return 0; // the gossip/vendor unit (0x00BD07A8): not kept yet
+        return world.npcUnit(); // g_npcGuid 0x00BD07A8
     }
     if (core::iequals(text, "questnpc")) {
         text = {};

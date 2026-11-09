@@ -157,6 +157,9 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.loot) {
         hud.pressLootNearest();
     }
+    if (due.interact && o.interactAfter.has_value()) { // --interact-after, T-0334
+        hud.pressInteract(o.interactAfter->what);
+    }
     if (due.command && o.commandAfter.has_value()) {
         hud.say(session, o.commandAfter->what);
     }

@@ -776,6 +776,7 @@ address	name	status	signature	reimpl	notes
 0x00512090	Script_ConsoleAddMessage	named	void __cdecl(void* L)		Lua registration entry "ConsoleAddMessage"; table 0x00ac80b0
 0x00512A30	Unit_IsSelfOrGroupMember	named	bool __cdecl(uint64_t* guid)		True for the active player, its charm/summon or a party member (0x0052D310), else a raid member (0x00573200). Script_UnitIsDead uses it to see through Feign Death.
 0x00512B00	GameUI_OnUnitNameKnown	reimpl	void __cdecl(uint64_t* guid)	ow::ui::UnitEventWatch::poll	name query answered (0x00608370): fires UNIT_NAME_UPDATE (0x90) for the guid's tokens (T-0327)
+0x00512E60	GameUI_CloseNpcWindows	understood	void __cdecl()		g_npcGuid = 0, then closes the one window whose npc guid it was: loot 0x00BFA658, 0x00BFC948, gossip 0x00C016F0 (SetGossipNpc(0)), quest 0x00C0D648, ... banker, ... (T-0334)
 0x005131D0	GameUI_TabCandidateCompare	reimpl	int __cdecl(const TabCandidate* a, const TabCandidate* b)	ow::app::sortTabCandidates	qsort comparator of the Tab list (16-byte entries: guid, distSq, inFront): inFront first, then distSq ascending. docs/re/targeting.md
 0x00513240	CGGameUI_SetUiParentScale	understood	void __cdecl(float scale)	ow::ui::Interface::enterWorld	at least 0.64 (0x009FF0AC); UIParent (0x00BD0778) SetScale, then event 0x211 UPDATE_FLOATING_CHAT_WINDOWS
 0x00513290	UI_ShowMessage	understood	void(const char* text, int error)	ow::ui::ChatState::lineEvents	UI_INFO_MESSAGE 0xBC, or UI_ERROR_MESSAGE 0xBB with error (T-0329)
@@ -869,6 +870,7 @@ address	name	status	signature	reimpl	notes
 0x00517D30	Script_IsThreatWarningEnabled	named	void __cdecl(void* L)		Lua registration entry "IsThreatWarningEnabled"; table 0x00ac80b0
 0x00517D70	Script_CanMapChangeDifficulty	named	void __cdecl(void* L)		Lua registration entry "CanMapChangeDifficulty"; table 0x00ac80b0
 0x00518B60	CVar_uiScale_Changed	named	int __cdecl(CVar* cvar, char* old, char* value, void* arg)		with useUiScale on: the new uiScale, narrowed to aspect*0.75 when aspect*3 < 4, into 0x00513240
+0x00518D50	GameUI_ReleaseNpcUnit	understood	void __cdecl(uint64* guid, char keepAnim)		only when guid == g_npcGuid: anim reset, then 0x00512E60 (T-0334)
 0x00518E40	GameUI_TabFilter	named	int __fastcall(CGUnit_C* mover, CGUnit_C* unit) /* mode in EAX */		Tab candidate filter by mode: 1 enemy = CanAttack && !IsDead(vfunc+0x128) && !(UNIT_DYNAMIC_FLAGS & 0x20) && vfunc+0x138 != 7; 2 = enemy player; 3 friend (0x007293D0); 4 friend player; 5/6 party/raid. docs/re/targeting.md
 0x005199A0	MirrorTimer_GetLabel	understood	const char* __cdecl(uint32_t type, uint32_t spellId)	ow::app::Hud::drawMirrorTimers	The spell's name when Spell.dbc has spellId, else the global string "<TYPE>_LABEL" (BREATH_LABEL, ...)
 0x00519A50	NetClient_HandleMirrorTimer	understood	int __cdecl(void* param, uint32_t opcode)	ow::net::parseStartMirrorTimer	SMSG_START/PAUSE/STOP_MIRROR_TIMER (0x1D9..0x1DB); stores START in the 28-byte slot per type at 0x00BD0B80, fires MIRROR_TIMER_START/PAUSE/STOP (0x160..0x162). docs/protocol/mirror-timer.md
@@ -948,6 +950,8 @@ address	name	status	signature	reimpl	notes
 0x0051D5A0	Script_GetAllowLowLevelRaid	named	void __cdecl(void* L)		Lua registration entry "GetAllowLowLevelRaid"; table 0x00ac80b0
 0x0051D600	Script_SetAllowLowLevelRaid	named	void __cdecl(void* L)		Lua registration entry "SetAllowLowLevelRaid"; table 0x00ac80b0
 0x0051FB80	CGGameUI_UpdateUiScaleAuto	understood	void __cdecl(int width, int height, int force)	ow::ui::gameUiScale	the window size in pixels: 1 up to 768 high, else 768 / height (0x00A02A38); narrowed to aspect*0.75 when aspect*3 < 4; at least 0.9 (0x00A02A34) and 0.64; UIParent SetScale and event 0x211; keeps the aspect at 0x00BD07F8. docs/re/ui.md "The UI's scale"
+0x0051FCE0	GameUI_SetNpcUnit	understood	void __cdecl(uint64* guid)	ow::ui::GameWorld::setNpcUnit	g_npcGuid = guid after releasing the old one (0x00518D50(&g_npcGuid, guid != 0)); a unit's range sq (combat reach + 4)^2 into 0x00BD0798 (players: a huge constant), plays its talk animation (T-0334)
+0x0051FDE0	GameUI_CheckNpcInteraction	reimpl	void __cdecl()	ow::app::HudWorld::npcInteractionHolds	per frame (0x004FA040): g_npcGuid gone, a creature no longer CanInteractAsNpc, or distSq > 0x00BD0798 -> 0x00518D50 (one GOSSIP_CLOSED; observed in the original) (T-0334)
 0x00521040	FrameXML_RegisterGameFrameTypes	reimpl	int __cdecl()	ow::ui::kGameFrameTypes	registers WorldFrame (flag 1), GameTooltip, Cooldown, Minimap, PlayerModel, DressUpModel, TabardModel, QuestPOIFrame. docs/re/ui.md
 0x005216F0	GameError_Show	named	void __cdecl(int error, ...)		the game error table 0x00AC8AF0 (0x14 per entry, its first field the GlobalStrings key: 0x36 ERR_SPELL_ALREADY_KNOWN_S, 0x37 ERR_PET_SPELL_ALREADY_KNOWN_S)
 0x005222E0	Script_ReloadUI	named	void __cdecl(void* L)		Lua registration entry "ReloadUI"; table 0x00ac80b0
@@ -1502,6 +1506,9 @@ address	name	status	signature	reimpl	notes
 0x00574180	Script_GetReadyCheckStatus	named	void __cdecl(void* L)		Lua registration entry "GetReadyCheckStatus"; table 0x00ace790
 0x00574A00	Script_ConvertToRaid	named	void __cdecl(void* L)		Lua registration entry "ConvertToRaid"; table 0x00ace790
 0x00574AB0	Script_SetRaidTarget	named	void __cdecl(void* L)		Lua registration entry "SetRaidTarget"; table 0x00ace790
+0x00576CD0	QuestTextParser_ChooseSexed	reimpl	void __cdecl(char* out, uint cap, int sex, ...)	ow::ui::expandQuestText	$G/$T body: "male:female;" (a 3rd part chosen by class/race selector C/R) (T-0334)
+0x00578F20	QuestTextParser_ExpandCode	reimpl	uint __cdecl(char* out, uint cap, ...)	ow::ui::expandQuestText	one $ code: digits, then A D E K W (numbers/durations), B newline, C/c class, G/g sexed, N/n name, R/r race, T/t PvP rank or sexed; unknown -> false (caller appends "$") (T-0334)
+0x00579590	QuestTextParser_Parse	reimpl	bool __cdecl(char* text, char* out, uint cap, uint64* subject, ...)	ow::ui::expandQuestText	copies text, expanding each $ code for the subject (the active player in gossip) (T-0334)
 0x0057B3A0	Script_GetAutoCompleteResults	reimpl	int __cdecl(lua_State*)	ow::ui chat_api.cpp	usage check, then 0x0057B250 over the friends, guild, group and recent whisperers (0x0057B7C0); we keep none: no results (T-0329)
 0x0057B500	Script_GetAutoCompletePresenceID	reimpl	int __cdecl(lua_State*)	ow::ui chat_api.cpp	a Battle.net friend's presence id (0x0057B2C0); none (T-0329)
 0x0057B940	Script_BankButtonIDToInvSlotID	named	void __cdecl(void* L)		Lua registration entry "BankButtonIDToInvSlotID"; table 0x00aceb7c
@@ -1604,18 +1611,33 @@ address	name	status	signature	reimpl	notes
 0x0058A150	Script_ItemTextNextPage	named	void __cdecl(void* L)		Lua registration entry "ItemTextNextPage"; table 0x00aceec0
 0x0058A400	Script_CloseItemText	named	void __cdecl(void* L)		Lua registration entry "CloseItemText"; table 0x00aceec0
 0x0058A480	Script_ItemTextGetCreator	named	void __cdecl(void* L)		Lua registration entry "ItemTextGetCreator"; table 0x00aceec0
-0x0058A900	Script_GetGossipText	named	void __cdecl(void* L)		Lua registration entry "GetGossipText"; table 0x00acef78
-0x0058A920	Script_GetNumGossipOptions	named	void __cdecl(void* L)		Lua registration entry "GetNumGossipOptions"; table 0x00acef78
-0x0058A960	Script_GetNumGossipAvailableQuests	named	void __cdecl(void* L)		Lua registration entry "GetNumGossipAvailableQuests"; table 0x00acef78
-0x0058A9A0	Script_GetNumGossipActiveQuests	named	void __cdecl(void* L)		Lua registration entry "GetNumGossipActiveQuests"; table 0x00acef78
-0x0058A9E0	Script_GetGossipOptions	named	void __cdecl(void* L)		Lua registration entry "GetGossipOptions"; table 0x00acef78
-0x0058AA40	Script_CloseGossip	named	void __cdecl(void* L)		Lua registration entry "CloseGossip"; table 0x00acef78
-0x0058AB50	Script_ForceGossip	named	void __cdecl(void* L)		Lua registration entry "ForceGossip"; table 0x00acef78
-0x0058B3A0	Script_GetGossipAvailableQuests	named	void __cdecl(void* L)		Lua registration entry "GetGossipAvailableQuests"; table 0x00acef78
-0x0058B490	Script_GetGossipActiveQuests	named	void __cdecl(void* L)		Lua registration entry "GetGossipActiveQuests"; table 0x00acef78
-0x0058B590	Script_SelectGossipOption	named	void __cdecl(void* L)		Lua registration entry "SelectGossipOption"; table 0x00acef78
-0x0058B600	Script_SelectGossipAvailableQuest	named	void __cdecl(void* L)		Lua registration entry "SelectGossipAvailableQuest"; table 0x00acef78
-0x0058B670	Script_SelectGossipActiveQuest	named	void __cdecl(void* L)		Lua registration entry "SelectGossipActiveQuest"; table 0x00acef78
+0x0058A550	GossipInfo_SetNpc	reimpl	void __cdecl(uint64* guid)	ow::ui::GossipFrame::setNpc	same guid: nothing; 0: (no quest npc 0x00C0D648) 0x00518D50 -> 0x00512E60 closes us first, then clear + GOSSIP_CLOSED (twice in all; observed in the original); else 0x0051FCE0 (T-0334)
+0x0058A5D0	GossipInfo_CountAvailableQuests	reimpl	int __cdecl()	ow::ui::GossipFrame::quests	quest rows (0x214, 0x00BFC968) up to the first id 0 whose icon is not 3 or 4 (T-0334)
+0x0058A660	GossipInfo_GetAvailableQuest	reimpl	void* __cdecl(int index)	ow::ui::GossipFrame::quests	the index-th available quest row (T-0334)
+0x0058A6C0	GossipInfo_CountActiveQuests	reimpl	int __cdecl()	ow::ui::GossipFrame::quests	icon 3 or 4 (T-0334)
+0x0058A750	GossipInfo_GetActiveQuest	reimpl	void* __cdecl(int index)	ow::ui::GossipFrame::quests	the index-th active quest row (T-0334)
+0x0058A7B0	GossipInfo_ClearMenu	reimpl	void __cdecl()	ow::ui::GossipFrame::clearMenu	option count 0, texts freed, ids -1; quest ids 0 (T-0334)
+0x0058A840	NetClient_HandleGossipComplete	reimpl	int __cdecl(...)	ow::client::Session::onGossipComplete	SMSG_GOSSIP_COMPLETE: SetGossipNpc(0) (T-0334)
+0x0058A870	NetClient_HandleGossipPoi	understood	int __cdecl(...)	ow::client::Session::onGossipPoi	SMSG_GOSSIP_POI: u32 flags, f32 x, f32 y, u32 icon, u32 data, name(0x40) -> world map 0x007F4870 (logged only) (T-0334)
+0x0058A900	Script_GetGossipText	verified	void __cdecl(void* L)	ow::ui gossip_api.cpp GetGossipText	Lua registration entry "GetGossipText"; table 0x00acef78; matched in the original under the hook (Innkeeper Farley) (T-0334)
+0x0058A920	Script_GetNumGossipOptions	verified	void __cdecl(void* L)	ow::ui gossip_api.cpp GetNumGossipOptions	Lua registration entry "GetNumGossipOptions"; table 0x00acef78; matched in the original under the hook (Innkeeper Farley) (T-0334)
+0x0058A960	Script_GetNumGossipAvailableQuests	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp GetNumGossipAvailableQuests	Lua registration entry "GetNumGossipAvailableQuests"; table 0x00acef78; (T-0334)
+0x0058A9A0	Script_GetNumGossipActiveQuests	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp GetNumGossipActiveQuests	Lua registration entry "GetNumGossipActiveQuests"; table 0x00acef78; (T-0334)
+0x0058A9E0	Script_GetGossipOptions	verified	void __cdecl(void* L)	ow::ui gossip_api.cpp GetGossipOptions	Lua registration entry "GetGossipOptions"; table 0x00acef78; matched in the original under the hook (Innkeeper Farley) (T-0334)
+0x0058AA40	Script_CloseGossip	verified	void __cdecl(void* L)	ow::ui gossip_api.cpp CloseGossip	Lua registration entry "CloseGossip"; table 0x00acef78; matched in the original under the hook (Innkeeper Farley) (T-0334)
+0x0058AAE0	GossipInfo_OnNpcText	reimpl	void __cdecl(uint id, ..., char found)	ow::ui::GossipFrame::sync	npccache callback: found -> 0x0058AC30(id), else SetGossipNpc(0) (T-0334)
+0x0058AB50	Script_ForceGossip	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp ForceGossip	Lua registration entry "ForceGossip"; table 0x00acef78; (T-0334)
+0x0058ABA0	Quest_IsTrivialLevel	reimpl	bool __cdecl(int questLevel)	ow::ui gossip_api.cpp isTrivial	level != -1 and level + greyDiff[playerLevel/5] (0x00A12FD0, 8 past 19) < playerLevel (T-0334)
+0x0058AC30	GossipInfo_Show	reimpl	void __cdecl(uint textId)	ow::ui::GossipFrame::show	npccache lookup (pending: 0x00C00BE8 = 1); text by npc sex and probability (r in [1,2), first cum >= (2-r)*sum), "Missing gossip text!" closes; emotes 0x007207C0; QuestTextParser; language 0x00505930 into 0x00C00EF0; GOSSIP_SHOW (T-0334)
+0x0058AF10	GossipInfo_SelectOption	reimpl	void __cdecl(uint index, char* code, int confirmed)	ow::ui::GossipFrame::selectOption	refused while text pending/empty row; box text unconfirmed -> GOSSIP_CONFIRM(i+1, box, money); coded without code -> GOSSIP_ENTER_CODE; money < box money -> error 0x28; CMSG_GOSSIP_SELECT_OPTION (0x17C) guid, menu, id[, code]; clear; GOSSIP_CONFIRM_CANCEL (observed) (T-0334)
+0x0058B070	GossipInfo_SelectAvailableQuest	reimpl	void __cdecl(int index)	ow::ui::GossipFrame::selectQuest	icon 0 -> 0x006D4D40 (0x18A), else 0x006D4C10 (0x186) (T-0334)
+0x0058B120	GossipInfo_SelectActiveQuest	reimpl	void __cdecl(int index)	ow::ui::GossipFrame::selectQuest	0x006D4D40 (0x18A) (T-0334)
+0x0058B1B0	NetClient_HandleGossipMessage	reimpl	int __cdecl(...)	ow::net::parseGossipMessage + ow::ui::GossipFrame	SMSG_GOSSIP_MESSAGE: guid -> SetGossipNpc, clear, menu, text id, options (count clamped 32), quests (count NOT clamped, 32 rows), then 0x0058AC30 (T-0334)
+0x0058B3A0	Script_GetGossipAvailableQuests	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp GetGossipAvailableQuests	Lua registration entry "GetGossipAvailableQuests"; table 0x00acef78; (T-0334)
+0x0058B490	Script_GetGossipActiveQuests	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp GetGossipActiveQuests	Lua registration entry "GetGossipActiveQuests"; table 0x00acef78; (T-0334)
+0x0058B590	Script_SelectGossipOption	verified	void __cdecl(void* L)	ow::ui gossip_api.cpp SelectGossipOption	Lua registration entry "SelectGossipOption"; table 0x00acef78; matched in the original under the hook (Innkeeper Farley) (T-0334)
+0x0058B600	Script_SelectGossipAvailableQuest	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp SelectGossipAvailableQuest	Lua registration entry "SelectGossipAvailableQuest"; table 0x00acef78; (T-0334)
+0x0058B670	Script_SelectGossipActiveQuest	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp SelectGossipActiveQuest	Lua registration entry "SelectGossipActiveQuest"; table 0x00acef78; (T-0334)
 0x0058BD10	Script_GetTitleText	named	void __cdecl(void* L)		Lua registration entry "GetTitleText"; table 0x00acef78
 0x0058BD30	Script_GetGreetingText	named	void __cdecl(void* L)		Lua registration entry "GetGreetingText"; table 0x00acef78
 0x0058BD50	Script_GetQuestText	named	void __cdecl(void* L)		Lua registration entry "GetQuestText"; table 0x00acef78
@@ -2718,13 +2740,17 @@ address	name	status	signature	reimpl	notes
 0x00632B50	NetClient::Send	named	void __thiscall(NetClient* this, CDataStore* msg)		sends [read,size) when state(+0x534)==5; counters 0x00C5D628/0x00C5D62C; ret 4. Hooked by packets.cpp
 0x00635190	NetClient_HandleCreatureQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onCreatureQueryResponse	SMSG_CREATURE_QUERY_RESPONSE: hands the packet to the creature DBCache reader 0x0067B840
 0x006351B0	NetClient_HandleGameObjectQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onGameObjectQueryResponse	SMSG_GAMEOBJECT_QUERY_RESPONSE; reads GameObjectStats through reader 0x0098D750
+0x00635210	NetClient_HandleNpcTextUpdate	reimpl	int __cdecl(...)	ow::client::Session::onNpcTextUpdate	SMSG_NPC_TEXT_UPDATE -> DBCache<NPCText> 0x0067D270 (T-0334)
 0x006352C0	NetClient_HandlePetNameQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onPetNameQueryResponse	SMSG_PET_NAME_QUERY_RESPONSE: pet number, name, timestamp, declined flag and optional five names
 0x006354D0	NetClient_HandleItemQueryResponse	reimpl	int __cdecl(void* param, uint32_t opcode, uint32_t time, CDataStore* msg)	ow::client::Session::onItemQueryResponse	SMSG_ITEM_QUERY_SINGLE_RESPONSE into the item cache. docs/protocol/items.md
 0x006357D0	NetClient_HandleNameQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::net::parseNameQueryResponse	SMSG_NAME_QUERY_RESPONSE: packed guid, u8 status (0 found; 2, 3 special), name <= 0x30, realm <= 0x100, u8 race, gender, class, u8 declined + 5 x 0x40 names
 0x006359E0	NetClient_HandleGuildQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onGuildQueryResponse	SMSG_GUILD_QUERY_RESPONSE; reads guild information through reader 0x0075B3E0
 0x00637C50	WowClientDB_AreaTable_Load	understood	void __thiscall(WowClientDB* this, const char* srcFile, int srcLine)		checks magic WDBC, column count 0x24 and row size 0x90 (fatal 0x85100079 on mismatch), allocates the string table, calls vtable+0xC (0x006593F0) for the records, then reads the strings. One generated copy per DB class. docs/formats/dbc.md
 0x006593F0	WowClientDB_AreaTable_LoadRecords	understood	void __thiscall(WowClientDB* this, void* file, const char* srcFile, int srcLine)		allocates recordCount x 0x50-byte in-memory records, reads each with AreaTableRec_Read (0x008A9C60), tracks min/max id and builds the id-indexed pointer table (WowClientDB.h:0x1C7). docs/formats/dbc.md
+0x00668C30	DBCache_SendQuery	understood	void __thiscall(DBCache* this, Entry* e)	ow::net::buildNpcTextQuery	opcode (+0x3C), id, and (+0x44 set) the first waiter's guid (T-0334)
 0x0067B840	DBCache_Creature_HandleResponse	guess	void __thiscall(DBCache* this, CDataStore* msg, char single)		reads u32 entry (bit 31 = unknown), finds/creates the record, reads it with 0x0098D4C0, runs the waiting callbacks
+0x0067D0D0	DBCache_GetRecord	understood	void* __thiscall(DBCache* this, int id, uint64* guid, cb, arg, char)	ow::client::Session::npcText	id 0: null; missing: queue a query with the callback; cached (+0x15C): record (+0x18) (T-0334)
+0x0067D270	DBCache_HandleUpdate	understood	void __thiscall(DBCache* this, CDataStore* ds, char count)	ow::client::Session::onNpcTextUpdate	per record: u32 id (high bit: drop it, callbacks with 0), else read (vtable) and callbacks with 1 (T-0334)
 0x00681770	GxDevice_SetMaxFps	understood	void __cdecl(uint32_t fps)		stores the maxFPS cap in 0x00C5DF7C; only caller the maxFPS CVar handler. docs/re/frame-rate.md
 0x00681780	GxDevice_GetMaxFps	understood	uint32_t __cdecl(void)		returns 0x00C5DF7C. docs/re/frame-rate.md
 0x00681790	GxDevice_SetMaxFpsBk	understood	void __cdecl(uint32_t fps)		stores the maxFPSBk cap in 0x00C5DF74. docs/re/frame-rate.md
@@ -2799,6 +2825,8 @@ address	name	status	signature	reimpl	notes
 0x006D3DF0	SpellLog_HandleEnergize	reimpl	int __cdecl(int)	ow::net::parseEnergizeLog	SMSG_SPELLENERGIZELOG body: pguid target, pguid caster, u32 spell, u32 power type, u32 amount; combat log + floating text via 0x00752040. docs/protocol/logs.md
 0x006D3EF0	NetClient_HandleSpellEnergizeLog	reimpl	int __cdecl(void)	ow::client::Session::onEnergizeLog	SMSG_SPELLENERGIZELOG (0x151) handler: 0x006D3DF0(0). docs/protocol/logs.md
 0x006D4B90	CGPlayer_C_SendLootMoney	reimpl	void __fastcall(CGPlayer_C* self)	ow::net::buildLootMoney	CMSG_LOOT_MONEY (no payload), only while +0x18E0 (the loot guid) is set (T-0330)
+0x006D4C10	NetClient_SendQuestGiverQueryQuest	reimpl	void __cdecl(uint64* npc, uint quest)	ow::net::buildQuestGiverQueryQuest	CMSG_QUESTGIVER_QUERY_QUEST (0x186): guid, quest, u8 1 (T-0334)
+0x006D4D40	NetClient_SendQuestGiverCompleteQuest	reimpl	void __cdecl(uint64* npc, uint quest)	ow::net::buildQuestGiverCompleteQuest	CMSG_QUESTGIVER_COMPLETE_QUEST (0x18A): guid, quest (T-0334)
 0x006D5000	NetClient_SendQuestGiverStatusQuery	reimpl	void __cdecl(uint64* guid)	ow::net::buildQuestGiverStatusQuery	Sends CMSG_QUESTGIVER_STATUS_QUERY: PutUInt32(0x182), PutUInt64(guid). Only caller 0x006D5080 (the object's guid at +8), reached from vtable +0x50 (0x00729F40, 0x007111A0). docs/protocol/quests.md
 0x006D50C0	NetClient_SendQuestGiverStatusMultipleQuery	named	void __cdecl(void)		Sends CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY: PutUInt32(0x417), no payload. Seven callers on event paths (0x006DF370, 0x006D9F20, 0x006DA4A0, 0x006DA070, 0x005E5840, 0x005E1250, 0x005E57E0), none at world entry; T-0276. docs/protocol/quests.md
 0x006D53B0	CGPlayer_C_HandleLootResponse	reimpl	int __thiscall(CGPlayer_C* self, int opcode, CDataStore* ds)	ow::net::parseLootResponse + ow::client::Session::onLootResponse	SMSG_LOOT_RESPONSE: u64 guid, u8 type; accepted for +0x18E0 or (none asked) types 2,3,4,6,7,8; type 0 = error byte (optional); else u32 money, u8 count (<=18), rows {u8 slot, itemId, count, displayId, suffix, propId, u8 slotType} into 0x00C9D340 (T-0330)
@@ -2850,6 +2878,7 @@ address	name	status	signature	reimpl	notes
 0x00715440	FactionTemplate_Reaction	reimpl	int __cdecl(const FactionTemplateRec* a, const FactionTemplateRec* b)	ow::app::factionReaction	a.enemyGroup & b.group or b.faction in a.enemies -> 1; a.friendGroup & b.group, a.friends, b.friendGroup & a.group, b.friends -> 4; else a.flags & 0x1000 ? 1 : 3. docs/re/targeting.md
 0x007158C0	CGUnit_C_AddUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		unit+0xA90 |= role; the first role installs the watchers (0x00614190). Roles: 1 self, 2 pet, 0x10/0x20 party/pet, 0x100/0x200 raid/pet, 0x1000 target, 0x2000 focus, 0x4000 arena (T-0327)
 0x00715900	CGUnit_C_RemoveUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		clears role bits; the last one removes the watchers (T-0327)
+0x00715E10	CGUnit_C_ForceGossip	reimpl	bool __fastcall(CGUnit_C* unit)	ow::ui gossip_api.cpp forceGossip	creature record (+0x964) type flags (+0xC) bit 0x08000000 (T-0334)
 0x00716510	AuraSlot_Read	reimpl	void __thiscall(void* aura, void* unit, int now, CDataStore*)	ow::net::parseAuraUpdate	u32 spell; !=0: u8 flags, u8 level, u8 stack, pguid caster unless flags&8, flags&0x20: u32 duration, u32 remaining
 0x00716710	CGUnit_C_IsLocallyControlled	guess	bool __fastcall(CGUnit_C* this)		selects the player-only collision values (walkable cos 50 vs cos 80, step height)
 0x007169A0	NetClient_ProcessMessageLoginPathA	guess	int __fastcall(NetClient* self)		one of only three callers of NetClient::ProcessMessage; the other two are HandleData and FUN_00714AD0. Since HandleData gates dispatch on state(+0x534)==5, one of this pair must be the pre-login path that delivers SMSG_AUTH_CHALLENGE. Decompilation is unreliable here (fastcall/in_EAX) - read the disassembly. docs/re/network.md
@@ -2858,6 +2887,7 @@ address	name	status	signature	reimpl	notes
 0x00716FA0	Unit_IsNotRunning	understood	bool __fastcall(CGUnit_C* unit)	ow::app::UnitState::runningLeeway	current speed (0x00987570(0)) <= 2 * walk speed (+0x818); Spell_C_GetRange adds the 8/3 moving leeway only when it is false for both units. docs/re/spell-rules.md
 0x00717B60	CGUnit_C_CanBeLooted	reimpl	bool __thiscall(CGUnit_C* unit, int now)	ow::client::unitInteraction	health < 1, the per-unit loot delay (+0xAC0) passed, UNIT_DYNAMIC_FLAGS & 1 (T-0330)
 0x007192C0	CGUnit_C_IsQuestGiver	reimpl	bool __thiscall(CGUnit_C* unit)	ow::object::isQuestGiver	unit and player vtable +0x4C: UNIT_NPC_FLAGS (+0xD0 -> +0x130) bit 0x2. docs/protocol/quests.md
+0x0071A0B0	CGUnit_C_OnNpcFlagsChanged	understood	void __thiscall(CGUnit_C* this, uint oldFlags)	ow::ui::GossipFrame::sync	UNIT_NPC_FLAGS change: gossip bit lost on the gossip npc -> SetGossipNpc(0); quest giver bit lost on the quest npc -> 0x0058CA70 (T-0334)
 0x0071A670	Unit_FindSkillLineAbility	named	void* __thiscall(CGUnit_C* this, int spell)		the SkillLineAbility row of a spell for the unit's race and class (0x00812410)
 0x0071AF90	CGUnit_C_HasAttackTarget	understood	bool __fastcall(CGUnit_C* this)		True when the unit's attack target guid (+0xA20/+0xA24) is non-zero.
 0x0071B130	Unit_CanAutoUnshift	understood	bool __fastcall(CGUnit_C* unit)	ow::app::checkCast	not on a taxi (UNIT_FLAGS 0x100000), the active player, CVar autoUnshift (0x00BD0904), flying (move flag 0x2000000) also needs 0x00BD0900; false when the form's SpellShapeshiftForm flags (+0xC) have 0x100. docs/re/spell-rules.md
@@ -3722,6 +3752,7 @@ address	name	status	signature	reimpl	notes
 0x0098D4C0	CreatureStats_Read	reimpl	void __thiscall(CreatureStats* this, CDataStore* msg)	ow::net::parseCreatureQueryResponse	4 names (<= 0x400), subname, icon, then u32 typeFlags, type, family, rank, killCredit x2, displayId x4, f32 hp/power mods, u8 racialLeader, 6 quest items, movementId
 0x0098D750	GameObjectStats_Read	reimpl	void __thiscall(GameObjectStats* this, CDataStore* msg)	ow::net::parseGameObjectQueryResponse	4 names, icon, cast-bar caption, unused string, 24 data values, size and six quest items
 0x0098D910	ItemStats::Read	reimpl	void __thiscall(ItemStats* this, CDataStore* msg)	ow::net::parseItemQueryResponse	the item record; reads as many stats as the count says into room for ten. docs/protocol/items.md
+0x0098E2C0	NPCText_Read	reimpl	void __fastcall(NPCText* rec)	ow::net::parseNpcTextUpdate	8 x {f32 prob (+4i), str text0 (+0x20+8i), str text1, u32 lang (+0x60+4i), 3 x (u32 delay +0x80+12i, u32 emote +0xE0+12i)}, strings 3000 (T-0334)
 0x009AB8B0	SpellCastTargets_Write	reimpl	void __thiscall(void* targets, CDataStore* packet)	ow::net::writeSpellTargets	the writer twin of 0x009AB9C0
 0x009AB9C0	SpellCastTargets_Read	reimpl	void __thiscall(void* targets, CDataStore* packet)	ow::net::readSpellTargets	u32 mask; 0x18A02 pguid unit; 0x1010 pguid item; 0x20 pguid+3 floats src; 0x40 pguid+3 floats dst; 0x2000 128 bytes
 0x009C8F30	CCharacterComponent_InitRegionTable	reimpl	void __cdecl(void)	ow::world::kBodyRegions	static initialiser: 10 rects {x, y, w, h} of the 512x512 body texture into 0x00B6B928 (docs/re/character.md)
