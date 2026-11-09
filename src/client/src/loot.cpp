@@ -113,9 +113,7 @@ void Session::closeLoot() {
 void Session::onLootResponse(const net::WorldPacket& p, std::uint32_t) {
     auto response = net::parseLootResponse(p.payload);
     if (!response) {
-        {
-            parseError(p, "loot response", response.error());
-        }
+        parseError(p, "loot response", response.error());
         return;
     }
     // orig: 0x006D53B0. The answer is ours when it is for the guid we asked for, or - with nothing asked
@@ -168,9 +166,7 @@ void Session::onLootResponse(const net::WorldPacket& p, std::uint32_t) {
 void Session::onLootReleaseResponse(const net::WorldPacket& p, std::uint32_t) {
     auto release = net::parseLootReleaseResponse(p.payload);
     if (!release) {
-        {
-            parseError(p, "loot release response", release.error());
-        }
+        parseError(p, "loot release response", release.error());
         return;
     }
     log::debug("session: loot release response for {:#x} (closed {})", release->guid, release->closed);
@@ -185,9 +181,7 @@ void Session::onLootReleaseResponse(const net::WorldPacket& p, std::uint32_t) {
 void Session::onLootRemoved(const net::WorldPacket& p, std::uint32_t) {
     auto slot = net::parseLootRemoved(p.payload);
     if (!slot) {
-        {
-            parseError(p, "loot removed", slot.error());
-        }
+        parseError(p, "loot removed", slot.error());
         return;
     }
     // orig: 0x006D5860 - cleared only while the loot object exists; the slot is not bounds-checked there.
@@ -204,9 +198,7 @@ void Session::onLootRemoved(const net::WorldPacket& p, std::uint32_t) {
 void Session::onLootMoneyNotify(const net::WorldPacket& p, std::uint32_t) {
     auto notify = net::parseLootMoneyNotify(p.payload);
     if (!notify) {
-        {
-            parseError(p, "loot money notify", notify.error());
-        }
+        parseError(p, "loot money notify", notify.error());
         return;
     }
     if (notify->amount == 0) {
@@ -229,9 +221,7 @@ void Session::onLootClearMoney(const net::WorldPacket&, std::uint32_t) {
 void Session::onLootSlotChanged(const net::WorldPacket& p, std::uint32_t) {
     auto changed = net::parseLootSlotChanged(p.payload);
     if (!changed) {
-        {
-            parseError(p, "loot slot changed", changed.error());
-        }
+        parseError(p, "loot slot changed", changed.error());
         return;
     }
     // orig: 0x006D58D0 - only for the loot we have open (and whose object exists); the slot type stays.
@@ -239,9 +229,7 @@ void Session::onLootSlotChanged(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     if (!changed->item) {
-        {
-            parseError(p, "loot slot changed", "truncated item");
-        }
+        parseError(p, "loot slot changed", "truncated item");
         return;
     }
     if (changed->slot >= net::kMaxLootSlots) {
