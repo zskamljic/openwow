@@ -2045,10 +2045,12 @@ constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
     {.name = "GetJustifyV", .func = getJustifyV},
 });
 
-// The method tables a type gets, from the most general to its own (later ones win a name).
+// The method tables a type gets, from the most general to its own (later ones win a name); unused ones stay empty.
+// Held by value: an initializer_list member's backing array need not outlive a `TypeMethods{...}` element of the
+// table in installMethods, and the release build crashed in lua_setfield reading it (T-0333).
 struct TypeMethods {
     std::string_view type;
-    std::initializer_list<std::span<const luaL_Reg>> tables;
+    std::array<std::span<const luaL_Reg>, 4> tables;
 };
 
 } // namespace
