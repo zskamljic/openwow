@@ -119,8 +119,8 @@ int getGossipAvailableQuests(lua_State* L) {
     return pushed;
 }
 
-// GetGossipActiveQuests() (orig: 0x0058B490): title, level, trivial, complete. The client's "complete" reads the
-// quest log (0x005DEEB0, 0x005E0EA0, 0x005E10B0), which is T-0335's: nil until then.
+// GetGossipActiveQuests() (orig: 0x0058B490): title, level, trivial, complete - the quest log's (0x005DEEB0,
+// 0x005E0EA0, 0x005E10B0).
 int getGossipActiveQuests(lua_State* L) {
     int pushed = 0;
     for (const auto* q : gossipOf(L).quests(true)) {
@@ -128,7 +128,8 @@ int getGossipActiveQuests(lua_State* L) {
         lua_pushlstring(L, q->title.data(), q->title.size());
         lua_pushnumber(L, q->level);
         lua::pushFlag(L, isTrivial(L, q->level));
-        lua_pushnil(L);
+        GameWorld* world = owner(L).environment.world;
+        lua::pushFlag(L, world != nullptr && owner(L).environment.questLog.readyToHandIn(*world, q->id));
         pushed += 4;
     }
     return pushed;

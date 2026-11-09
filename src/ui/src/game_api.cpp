@@ -426,11 +426,6 @@ int setSelectedSkill(lua_State* L) {
     checkInt(L, 1, "Usage: SetSelectedSkill(index)");
     return 0;
 }
-// SelectQuestLogEntry(index) (orig: 0x005E02F0).
-int selectQuestLogEntry(lua_State* L) {
-    checkInt(L, 1, "Usage: SelectQuestLogEntry(index)");
-    return 0;
-}
 // GetInventoryAlertStatus(index) (orig: 0x005E7FA0): 0, nothing is damaged.
 int getInventoryAlertStatus(lua_State* L) {
     checkInt(L, 1, "Usage: GetInventoryAlertStatus(index)");
@@ -974,7 +969,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "AcceptTrade", .orig = 0x005866E0},
     {.name = "AddMute", .orig = 0x006B6C30},
     {.name = "AddOrDelIgnore", .orig = 0x006B6BA0},
-    {.name = "AddQuestWatch", .orig = 0x005E67C0},
     {.name = "BNSetToonBlocked", .orig = 0x00536B60},
     {.name = "CancelSkillUps", .orig = 0x005CD820},
     {.name = "ChannelBan", .orig = 0x004FEA10},
@@ -992,7 +986,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "EquipmentManagerClearIgnoredSlotsForSave", .orig = 0x005AD820},
     {.name = "EquipmentManagerIgnoreSlotForSave", .orig = 0x005AD770},
     {.name = "EquipmentManagerUnignoreSlotForSave", .orig = 0x005AD830},
-    {.name = "ExpandQuestHeader", .orig = 0x005E5150},
     {.name = "FocusUnit", .orig = 0x00522480},
     {.name = "FollowUnit", .orig = 0x005224C0},
     {.name = "GrantLevel", .orig = 0x00523160},
@@ -1012,7 +1005,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "QuestPOIUpdateIcons", .orig = 0x005E5740},
     {.name = "RefreshLFGList", .orig = 0x0055D280},
     {.name = "RemoveFriend", .orig = 0x006B7BD0},
-    {.name = "RemoveQuestWatch", .orig = 0x005DF700},
     {.name = "RemoveTrackedAchievement", .orig = 0x005B48D0},
     {.name = "ReportPlayerIsPVPAFK", .orig = 0x00612D50},
     {.name = "RequestBattlefieldPositions", .orig = 0x0054DCB0},
@@ -1033,7 +1025,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "SetRaidDifficulty", .orig = 0x005261A0},
     {.name = "SetRaidTarget", .orig = 0x00574AB0},
     {.name = "SetupFullscreenScale", .orig = 0x0054ED80},
-    {.name = "ShiftQuestWatches", .orig = 0x005DFBA0},
     {.name = "ShowWorldMapArrowFrame", .orig = 0x005434E0},
     {.name = "SignPetition", .orig = 0x005CF140},
     {.name = "SocketInventoryItem", .orig = 0x005EA6A0},
@@ -1137,11 +1128,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "SetSelectedSkill", .func = setSelectedSkill},
     {.name = "GetNumSkillLines", .func = returnZero},       // orig: 0x005CD1B0
     {.name = "GetAdjustedSkillPoints", .func = returnZero}, // orig: 0x005CE540
-    {.name = "SelectQuestLogEntry", .func = selectQuestLogEntry},
-    {.name = "SetAbandonQuest", .func = accept},          // orig: 0x005DF0D0
-    {.name = "GetQuestLogSelection", .func = returnZero}, // orig: 0x005DF0A0, none selected (-1) plus one
-    {.name = "GetAbandonQuestName", .func = returnNil},   // orig: 0x005DF0E0
-    {.name = "GetQuestLogPushable", .func = accept},      // orig: 0x005DF520, nothing without a selection
     {.name = "GetInventoryAlertStatus", .func = getInventoryAlertStatus},
     {.name = "GetNumBankSlots", .func = getNumBankSlots},
     {.name = "GetTabardCreationCost", .func = returnZero}, // orig: 0x00598DD0, before the server says
@@ -1316,7 +1302,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "HasWandEquipped", .func = returnNil},
     {.name = "InRepairMode", .func = returnNil},
     {.name = "IsModifiedClick", .func = returnNil},
-    {.name = "IsQuestWatched", .func = returnNil},
     {.name = "CursorCanGoInSlot", .func = returnNil},
     {.name = "GetArmorPenetration", .func = returnZero},
     {.name = "GetBlockChance", .func = returnZero},
@@ -1329,7 +1314,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetSpellPenetration", .func = returnZero},
     {.name = "GetSpellCritChanceFromIntellect", .func = returnZero},
     {.name = "GetUnitManaRegenRateFromSpirit", .func = returnZero},
-    {.name = "GetQuestLogRequiredMoney", .func = returnZero},
     {.name = "QuestMapUpdateAllQuests", .func = returnZero},
     {.name = "GetCurrentMapAreaID", .func = returnZero},
     {.name = "GetCurrentMapZone", .func = returnZero},
@@ -1342,8 +1326,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumMapLandmarks", .func = returnZero},
     {.name = "GetNumMapOverlays", .func = returnZero},
     {.name = "GetNumQuestItemDrops", .func = returnZero},
-    {.name = "GetNumQuestLeaderBoards", .func = returnZero},
-    {.name = "GetNumQuestWatches", .func = returnZero},
     {.name = "GetCombatRatingBonus", .func = returnZero},
     {.name = "GetBattlefieldVehicleInfo", .func = accept},
     {.name = "GetEquipmentSetInfo", .func = accept},
@@ -1355,7 +1337,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "QuestPOIGetIconInfo", .func = accept},
     {.name = "QuestPOIGetQuestIDByVisibleIndex", .func = accept},
     {.name = "SetMapByID", .func = accept},
-    {.name = "GetQuestLogCompletionText", .func = accept},
     {.name = "HasDebugZoneMap", .func = accept},
     {.name = "GetMapContinents", .func = accept},
     {.name = "GetMapZones", .func = accept},
@@ -1381,23 +1362,15 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetMapLandmarkInfo", .func = getMapLandmarkInfo},
     {.name = "GetMapOverlayInfo", .func = getMapOverlayInfo},
     {.name = "UpdateMapHighlight", .func = updateMapHighlight},
-    {.name = "GetQuestLogLeaderBoard", .func = nils3Checked},
     {.name = "GetQuestLogItemDrop", .func = nils3Checked},
     {.name = "GetQuestPOILeaderBoard", .func = nils3Checked},
     {.name = "GetMacroIconInfo", .func = getMacroIconInfo},
     {.name = "IsZoomOutAvailable", .func = lua::returnTrue},     // orig: 0x00545050, true while 0x00ACCF04 is not -2
     {.name = "HasCompletedAnyAchievement", .func = returnFalse}, // orig: 0x005B1EC0, the list starts empty
-    {.name = "GetQuestTimers", .func = accept}, // orig: 0x005E6240, one value per running quest timer: none
     // the tenth round: WatchFrame, with an empty quest log and no tracked achievements
-    {.name = "GetNumQuestLogEntries", .func = zeros2},           // orig: 0x005DF010
-    {.name = "GetQuestIndexForTimer", .func = returnNil},        // orig: 0x005E4FB0
-    {.name = "GetQuestIndexForWatch", .func = returnNil},        // orig: 0x005DF780
-    {.name = "GetQuestLink", .func = returnNil},                 // orig: 0x005E51D0
     {.name = "IsQuestLogSpecialItemInRange", .func = returnNil}, // orig: 0x005E54C0
     {.name = "GetQuestSortIndex", .func = returnZero},           // orig: 0x005DFA10, -1 plus one
-    {.name = "SortQuestWatches", .func = returnFalse},           // orig: 0x005E64B0, nothing moved
     {.name = "GetTrackedAchievements", .func = accept},          // orig: 0x005B2040, one id per tracked one: none
-    {.name = "GetQuestWatchIndex", .func = accept},              // orig: 0x005DFC40
     {.name = "GetQuestLogSpecialItemInfo", .func = accept},      // orig: 0x005E52D0
     {.name = "GetQuestLogSpecialItemCooldown", .func = accept},  // orig: 0x005E53D0
 });
@@ -1410,6 +1383,8 @@ void FrameScript::registerGameApi() {
     registerUnitApi();
     registerLootApi();
     registerGossipApi();
+    registerQuestApi();
+    registerQuestLogApi();
     registerInventoryApi();
     registerActionApi();
     registerChatApi();

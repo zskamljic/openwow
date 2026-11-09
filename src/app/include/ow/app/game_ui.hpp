@@ -84,6 +84,23 @@ public:
     [[nodiscard]] std::uint64_t npcUnit() const override { return m_npcUnit; }
     void setNpcUnit(std::uint64_t guid) override { m_npcUnit = guid; }
     [[nodiscard]] bool npcInteractionHolds(std::uint64_t npc) const override;
+    // Quests (T-0335): the session's packets, questcache and sends; the "questnpc" unit; game errors made here.
+    [[nodiscard]] std::vector<net::QuestGiverPacket> takeQuestGiver() override;
+    [[nodiscard]] std::vector<net::QuestUpdate> takeQuestUpdates() override;
+    [[nodiscard]] QuestLookup quest(std::uint32_t id) override;
+    void questGiverAcceptQuest(std::uint64_t guid, std::uint32_t quest, std::uint32_t autoAccept) override;
+    void questGiverRequestReward(std::uint64_t npc, std::uint32_t quest) override;
+    void questGiverChooseReward(std::uint64_t npc, std::uint32_t quest, std::uint32_t choice) override;
+    void questLogRemoveQuest(std::uint8_t slot) override;
+    void questGiverHello(std::uint64_t npc) override;
+    void gossipHello(std::uint64_t npc) override;
+    [[nodiscard]] std::uint32_t itemCount(std::uint32_t entry) const override;
+    [[nodiscard]] std::string_view creatureName(std::uint32_t entry) const override;
+    [[nodiscard]] std::string_view gameObjectName(std::uint32_t entry) const override;
+    void postChatLine(const ui::ChatLineView& line) override { m_postedLines.push_back(line); }
+    [[nodiscard]] std::int64_t unixTime() const override;
+    [[nodiscard]] std::uint64_t questNpcUnit() const override { return m_questNpcUnit; }
+    void setQuestNpcUnit(std::uint64_t guid) override { m_questNpcUnit = guid; }
     void swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot) override;
     void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) override;
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override;
@@ -126,6 +143,8 @@ private:
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
     std::uint64_t m_npcUnit = 0;                     // g_npcGuid 0x00BD07A8
+    std::uint64_t m_questNpcUnit = 0;                // the quest dialog's giver 0x00C0D648
+    std::vector<ui::ChatLineView> m_postedLines;     // postChatLine's, out with the next takeChatLines
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise

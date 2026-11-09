@@ -3,6 +3,7 @@
 #include "ow/app/game_ui.hpp"
 #include "ow/app/hud.hpp"
 #include "ow/app/spell_bar.hpp"
+#include "ow/app/spell_rules.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
@@ -19,6 +20,7 @@
 
 #include <charconv>
 #include <chrono>
+#include <ctime>
 #include <format>
 #include <span>
 #include <utility>
@@ -28,34 +30,6 @@ namespace ow::app {
 namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
-
-// The player as the gossip and quest texts' codes name it ($N, $C, $R, $G): the character's name, and its class and
-// race in its sex (ChrClasses/ChrRaces through the environment, as UnitClass("player") answers).
-// A ChrClasses/ChrRaces name in a sex: the female or male form when the row has one, else the plain name.
-std::string sexedName(bool female, const std::string& femaleName, const std::string& maleName,
-                      const std::string& name) {
-    if (female && !femaleName.empty()) {
-        return femaleName;
-    }
-    return !maleName.empty() ? maleName : name;
-}
-
-ui::QuestTextSubject questTextSubject(const ui::FrameScript::Environment& env) {
-    const auto& who = env.character;
-    const bool female = who.sex == 1;
-    ui::QuestTextSubject out{.name = who.name, .className = {}, .raceName = {}, .sex = who.sex};
-    for (const auto& c : env.classes) {
-        if (c.id == who.classId) {
-            out.className = sexedName(female, c.female, c.male, c.name);
-        }
-    }
-    for (const auto& r : env.races) {
-        if (r.id == who.race) {
-            out.raceName = sexedName(female, r.female, r.male, r.name);
-        }
-    }
-    return out;
-}
 
 // The commands the bindings run for now: the action bars' (T-0328) and opening the chat edit box (T-0329). The
 // world's own keys (movement, targeting, the camera) still go to the HUD and the controller until T-0341 routes
@@ -209,6 +183,39 @@ bool HudWorld::npcInteractionHolds(std::uint64_t npc) const {
     const float range = client::npcInteractRange(*o);
     return (dx * dx) + (dy * dy) + (dz * dz) <= range * range;
 }
+std::vector<net::QuestGiverPacket> HudWorld::takeQuestGiver() { return m_session->takeQuestGiver(); }
+std::vector<net::QuestUpdate> HudWorld::takeQuestUpdates() { return m_session->takeQuestUpdates(); }
+ui::GameWorld::QuestLookup HudWorld::quest(std::uint32_t id) {
+    const auto found = m_session->quest(id);
+    return {.answered = found.answered, .record = found.record};
+}
+void HudWorld::questGiverAcceptQuest(std::uint64_t guid, std::uint32_t quest, std::uint32_t autoAccept) {
+    m_session->questGiverAcceptQuest(guid, quest, autoAccept);
+}
+void HudWorld::questGiverRequestReward(std::uint64_t npc, std::uint32_t quest) {
+    m_session->questGiverRequestReward(npc, quest);
+}
+void HudWorld::questGiverChooseReward(std::uint64_t npc, std::uint32_t quest, std::uint32_t choice) {
+    m_session->questGiverChooseReward(npc, quest, choice);
+}
+void HudWorld::questLogRemoveQuest(std::uint8_t slot) { m_session->questLogRemoveQuest(slot); }
+void HudWorld::questGiverHello(std::uint64_t npc) { m_session->questGiverHello(npc); }
+void HudWorld::gossipHello(std::uint64_t npc) { m_session->gossipHello(npc); }
+// orig: 0x00754D00 with flag 8 also counts the bank; the bags are what openwow reads (the bank is not kept yet).
+std::uint32_t HudWorld::itemCount(std::uint32_t entry) const {
+    return carriedCount(m_session->objects(), m_session->playerGuid(), entry);
+}
+std::string_view HudWorld::creatureName(std::uint32_t entry) const {
+    const auto* found = m_session->creatureName(entry, 0);
+    return found != nullptr ? std::string_view(found->name) : std::string_view{};
+}
+std::string_view HudWorld::gameObjectName(std::uint32_t entry) const {
+    const auto* found = m_session->gameObjectStats(entry, 0);
+    return found != nullptr && found->found ? std::string_view(found->names[0]) : std::string_view{};
+}
+// The quest timers and watches count in time() seconds; the client corrects the timers by the server's clock
+// (SMSG_QUERY_TIME_RESPONSE, 0x005DFF40), which we take to be ours.
+std::int64_t HudWorld::unixTime() const { return static_cast<std::int64_t>(std::time(nullptr)); }
 void HudWorld::swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot) { m_session->swapInvItem(dstSlot, srcSlot); }
 void HudWorld::swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) {
     m_session->swapItem(dstBag, dstSlot, srcBag, srcSlot);
@@ -342,7 +349,7 @@ std::span<const ui::CastEvent> HudWorld::castEvents() const {
 // --- chat (T-0329) -------------------------------------------------------------------------------------------
 
 std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
-    std::vector<ui::ChatLineView> out;
+    std::vector<ui::ChatLineView> out = std::exchange(m_postedLines, {});
     for (auto& line : m_session->takeChatLines()) {
         using O = client::Session::ChatLine::Origin;
         using V = ui::ChatLineView::Origin;
@@ -379,7 +386,9 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
             .achievementId = line.achievementId,
             .notice = std::move(line.notice),
             .noticeArg = std::move(line.noticeArg),
+            .noticeArgs = {},
             .errorInChat = line.errorInChat,
+            .infoMessage = false,
             .channel = std::move(channel),
         });
     }
@@ -756,9 +765,19 @@ void GameUi::update(float elapsed) {
             log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
-        const auto subject = [&script] { return questTextSubject(script.environment); };
+        const auto subject = [&script] { return ui::questTextSubject(script.environment); };
         for (const auto& e : script.environment.gossip.sync(*m_world, subject)) {
             log::debug("game ui: {}", e.name);
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        // Quests (T-0335): the dialog's packets, then the log's slots and updates.
+        auto& env = script.environment;
+        const ui::QuestFrame::GlobalText text = [&script](std::string_view key) { return script.globalText(key); };
+        for (const auto& e : env.quest.sync(*m_world, env.gossip, env.questLog, subject, text)) {
+            log::debug("game ui: {}", e.name);
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        for (const auto& e : env.questLog.sync(*m_world)) {
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
         // Chat (T-0329): each line's events, as the client fires them while it reads the packet.

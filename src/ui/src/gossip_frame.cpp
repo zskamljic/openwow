@@ -39,8 +39,14 @@ GossipFrame::GossipFrame(Random random) : m_random(std::move(random)) {
 std::vector<GossipFrame::Event> GossipFrame::sync(GameWorld& world, Subject who) {
     std::vector<Event> events;
     step(world, who, events);
-    // The "npc" unit is the gossip's NPC while one is open (0x0051FCE0 sets it, the close releases it).
-    world.setNpcUnit(m_npc);
+    // The "npc" unit is the gossip's NPC while one is open (0x0051FCE0 sets it, the close releases it - unless
+    // another window, the quest dialog, holds it by then).
+    if (m_npc != 0) {
+        world.setNpcUnit(m_npc);
+    } else if (m_held != 0 && world.npcUnit() == m_held) {
+        world.setNpcUnit(0);
+    }
+    m_held = m_npc;
     return events;
 }
 
@@ -244,8 +250,23 @@ void GossipFrame::selectQuest(GameWorld& world, int index, bool active) const {
 
 std::vector<GossipFrame::Event> GossipFrame::close(GameWorld& world) {
     std::vector<Event> events;
+    if (m_npc == 0) {
+        return events; // SetGossipNpc(0) with none: nothing (the quest dialog's NPC stays the "npc" unit)
+    }
     setNpc(0, events);
     world.setNpcUnit(0);
+    m_held = 0;
+    return events;
+}
+
+std::vector<GossipFrame::Event> GossipFrame::released() {
+    std::vector<Event> events;
+    if (m_npc != 0) {
+        m_npc = 0;
+        m_menuId = 0;
+        m_held = 0;
+        events.push_back(event("GOSSIP_CLOSED"));
+    }
     return events;
 }
 

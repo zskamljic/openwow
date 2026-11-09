@@ -209,12 +209,12 @@ bool scriptOption(std::string_view a, core::ArgParser& args, Options& o) {
             args.fail(script.error());
         }
     } else if (a == "--tab-after") {
-        o.tabAfter = args.asFloat();
+        o.tabs.push_back(args.asFloat());
     } else if (a == "--attack-after") {
-        o.attackAfter = args.asFloat();
+        o.attacks.push_back(args.asFloat());
     } else if (a == "--interact-after") { // right-click the nearest unit with that name once (talk to an NPC, T-0334)
         const float at = args.asFloat();
-        o.interactAfter = Timed<std::string>{.after = at, .what = args.text()};
+        o.interacts.push_back(Timed<std::string>{.after = at, .what = args.text()});
     } else if (a == "--loot-after") { // right-click the nearest lootable corpse once (unattended)
         o.lootAfter = args.asFloat();
     } else if (a == "--cast-every") { // press an action key every S seconds, facing the target (unattended)

@@ -81,6 +81,15 @@ std::array<std::uint32_t, 38> visibleItems(const object::Object& unit) {
     return out;
 }
 
+/// A player's quest log (25 slots of 5 fields), the range UNIT_QUEST_LOG_CHANGED watches.
+std::array<std::uint32_t, 125> questLogFields(const object::Object& unit) {
+    std::array<std::uint32_t, 125> out{};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        out[i] = unit.u32(static_cast<std::uint16_t>(uf::PLAYER_QUEST_LOG_1_1 + i));
+    }
+    return out;
+}
+
 /// How many fields the watcher at `id` covers (orig: the size switch in 0x00614190, in bytes / 4): the
 /// GUIDs two, the power-regen arrays seven, everything else one.
 constexpr std::size_t watchedWords(std::size_t id) {
@@ -194,7 +203,7 @@ std::optional<std::uint64_t> base(const GameWorld& world, std::string_view& text
     }
     if (core::iequals(text, "questnpc")) {
         text = {};
-        return 0;
+        return world.questNpcUnit(); // the quest dialog's giver, 0x00C0D648
     }
     if (core::iequals(text, "none")) {
         text = {};
@@ -310,6 +319,20 @@ void UnitEventWatch::compare(const GameWorld& world, const object::Object& unit,
         }
     }
     was.old.assign(watched.begin(), watched.end());
+    // A player's quest log (orig: the player watcher in 0x00614190 over PLAYER_QUEST_LOG, 0x1F4 bytes from +0x28,
+    // -> 0x0060C280): UNIT_QUEST_LOG_CHANGED once for the whole range.
+    if (unit.type() == net::ObjectTypeId::Player) {
+        const auto quests = questLogFields(unit);
+        if (quests != was.questLog) {
+            was.questLog = quests;
+            if (tokens.empty()) {
+                tokens = unitTokens(world, unit.guid());
+            }
+            for (const auto& token : tokens) {
+                events.push_back({.name = "UNIT_QUEST_LOG_CHANGED", .unit = token});
+            }
+        }
+    }
     // A player's equipment as others see it (orig: the player watcher in 0x00614190 over PLAYER_VISIBLE_ITEM, 0x98
     // bytes, -> 0x0060C260): UNIT_INVENTORY_CHANGED once for the whole range.
     if (unit.type() == net::ObjectTypeId::Player) {
@@ -356,6 +379,8 @@ std::vector<UnitEventWatch::Event> UnitEventWatch::poll(const GameWorld& world) 
             .old = {watched.begin(), watched.end()},
             .visible =
                 unit->type() == net::ObjectTypeId::Player ? visibleItems(*unit) : std::array<std::uint32_t, 38>{},
+            .questLog =
+                unit->type() == net::ObjectTypeId::Player ? questLogFields(*unit) : std::array<std::uint32_t, 125>{},
         });
     }
     return events;

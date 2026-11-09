@@ -8,7 +8,8 @@ namespace ow::app {
 
 ui::ImageId IconCache::get(std::string_view path) {
     if (path.empty()) return 0;
-    if (core::iendsWith(path, ".blp")) {
+    // The client loads the BLP for a ".tga" too (FrameXML's QuestPOI and WatchFrame name "....tga" files).
+    if (core::iendsWith(path, ".blp") || core::iendsWith(path, ".tga")) {
         path.remove_suffix(4);
     }
     if (const auto it = m_ids.find(path); it != m_ids.end()) {

@@ -1,5 +1,7 @@
 #include "ow/net/gossip.hpp"
 
+#include "lenient_reader.hpp"
+
 #include "ow/core/bytes.hpp"
 
 #include <algorithm>
@@ -7,42 +9,6 @@
 #include <string_view>
 
 namespace ow::net {
-
-namespace {
-
-// The client's reads past a packet's end (or past a string longer than its buffer, 0x0047B480) give zeros and
-// empty strings; the packet is still taken. `past` says it happened, for the log.
-class LenientReader {
-public:
-    explicit LenientReader(std::span<const std::uint8_t> payload) : m_r(payload) {}
-
-    template <class T> T read() {
-        if (m_past) {
-            return T{};
-        }
-        const auto v = m_r.get<T>();
-        m_past = !v.has_value();
-        return v.value_or(T{});
-    }
-    std::string string(std::size_t cap) {
-        if (m_past) {
-            return {};
-        }
-        auto s = m_r.cstring();
-        if (!s || s->size() >= cap) {
-            m_past = true; // no room for the terminator: the reader is past the end from here on
-            return {};
-        }
-        return std::move(*s);
-    }
-    [[nodiscard]] bool past() const { return m_past; }
-
-private:
-    core::ByteReader m_r;
-    bool m_past = false;
-};
-
-} // namespace
 
 std::expected<GossipMessage, std::string> parseGossipMessage(std::span<const std::uint8_t> payload) {
     LenientReader r(payload);

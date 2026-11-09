@@ -237,6 +237,31 @@ openwow --login owtest:owtest --char Owcastbar --command-after 3 ".tele goldshir
 recorded events.) Both showed GOSSIP_SHOW with Farley's text and three options, `GOSSIP_CONFIRM_CANCEL GOSSIP_SHOW`
 after option 2, and one GOSSIP_CLOSED after the teleport (debug build, 2026-11-09).
 
+**Quests (T-0335)**: `--interact-after`, `--tab-after` and `--attack-after` can be given more than once. The live
+check of docs/re/quests.md, with a recorder of the quest events (`setup.lua`: a frame registered for QUEST_*,
+GOSSIP_*, UI_INFO_MESSAGE and CHAT_MSG_SYSTEM appending to a global) and a dump that raises the dialog's and the log's
+answers as one Lua error (`dump.lua`, read back with `sed -n '/QDUMP/,/QEND/p'`), debug build:
+
+```sh
+export OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal
+O="build/debug/src/app/openwow --login owtest:owtest --char Owcastbar"
+# take A Threat Within from Deputy Willem
+$O --command-after 3 ".tele northshire" --lua-after 6 "$(cat setup.lua)" --interact-after 15 "Deputy Willem" \
+  --lua-after 30 "SelectGossipAvailableQuest(1)" --lua-after 38 "$(cat dump.lua)" --lua-after 40 "AcceptQuest()" \
+  --lua-after 50 "$(cat dump.lua)" --frames 800 2>run.err
+# hand it in at Marshal McBride (the chain shows Kobold Camp Cleanup's details next)
+$O --command-after 3 ".tele northshire" --lua-after 6 "$(cat setup.lua)" --interact-after 15 "Marshal McBride" \
+  --lua-after 30 "if GossipFrame:IsShown() then SelectGossipActiveQuest(1) else SelectActiveQuest(1) end" \
+  --lua-after 40 "GetQuestReward()" --lua-after 50 "$(cat dump.lua)" --frames 900 2>run.err
+# (accept Kobold Camp Cleanup the same way) one kill at the kobold camp: "Kobold Vermin slain: 1/10"
+$O --command-after 3 ".go xyz -8772 -112 85" --lua-after 6 "$(cat setup.lua)" --attack-after 14 \
+  --lua-after 17 "SendChatMessage('.damage 100000', 'SAY')" --lua-after 40 "$(cat dump.lua)" --frames 700 2>run.err
+```
+
+Then `.quest complete 7`, `.quest add 18`, `.quest complete 18` (GM chat), McBride's hand-in, and Brotherhood of
+Thieves at Deputy Willem with `CompleteQuest()` on its progress page and `GetQuestReward(2)`: "Received item:
+[Militia Hammer]", the log empty.
+
 **Lua in the game UI (T-0333)**: `--lua-after S CODE` runs CODE once in FrameXML's VM S seconds after the UI loaded.
 `print` there does not reach stdout, but a Lua error is logged whole (`game ui: lua: ...`), so a dump collects its
 lines and raises them. The tooltip check (docs/re/tooltip.md), compared with the original's `tt-orig.txt` from

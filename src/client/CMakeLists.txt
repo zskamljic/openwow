@@ -3,6 +3,7 @@ add_library(ow_client STATIC
     src/logon.cpp
     src/inventory.cpp
     src/gossip.cpp
+    src/quest.cpp
     src/loot.cpp
     src/macros.cpp
     src/movement_sender.cpp

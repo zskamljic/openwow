@@ -364,6 +364,29 @@ public:
         const net::NpcText* text = nullptr;
     };
     NpcTextLookup npcText(std::uint32_t id, std::uint64_t npc);
+
+    // --- Quests (docs/protocol/quests.md) ---
+    // The quest-giver dialog's packets since the last call, oldest first (the dispatcher 0x006D7F10's): the
+    // client's QuestFrame.cpp state (ui::QuestFrame) does the rest, as with the gossip.
+    std::vector<net::QuestGiverPacket> takeQuestGiver() { return std::exchange(m_questGiver, {}); }
+    // SMSG_QUESTUPDATE_* since the last call (0x006D8030): the quest log's (ui::QuestLog) messages and events.
+    std::vector<net::QuestUpdate> takeQuestUpdates() { return std::exchange(m_questUpdates, {}); }
+    // The questcache (DBCache<QuestCache>): the first call for an id asks the server (CMSG_QUEST_QUERY);
+    // `answered` once SMSG_QUEST_QUERY_RESPONSE came, with `record` null for "no such quest" (an empty title).
+    struct QuestLookup {
+        bool answered = false;
+        const net::QuestRecord* record = nullptr;
+    };
+    QuestLookup quest(std::uint32_t id);
+    // The dialog's buttons: CMSG_QUESTGIVER_ACCEPT_QUEST / _REQUEST_REWARD / _CHOOSE_REWARD, and abandoning a quest
+    // in the log (CMSG_QUESTLOG_REMOVE_QUEST with its slot).
+    void questGiverAcceptQuest(std::uint64_t guid, std::uint32_t quest, std::uint32_t autoAccept);
+    void questGiverRequestReward(std::uint64_t npc, std::uint32_t quest);
+    void questGiverChooseReward(std::uint64_t npc, std::uint32_t quest, std::uint32_t choice);
+    void questLogRemoveQuest(std::uint8_t slot);
+    // CMSG_QUESTGIVER_HELLO / CMSG_GOSSIP_HELLO without the interaction checks (DeclineQuest goes back to them).
+    void questGiverHello(std::uint64_t npc);
+    void gossipHello(std::uint64_t npc);
     [[nodiscard]] const std::optional<net::QueryTimeResponse>& queryTimeResponse() const { return m_queryTimeResponse; }
     [[nodiscard]] const std::optional<net::PlayedTime>& playedTime() const { return m_playedTime; }
     [[nodiscard]] const std::optional<net::InstanceDifficulty>& instanceDifficulty() const {
@@ -615,6 +638,10 @@ private:
     void onGossipComplete(const net::WorldPacket& p, std::uint32_t now);
     void onGossipPoi(const net::WorldPacket& p, std::uint32_t now);
     void onNpcTextUpdate(const net::WorldPacket& p, std::uint32_t now);
+    static void addQuestHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    void onQuestGiverPacket(const net::WorldPacket& p, std::uint32_t now);
+    void onQuestUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onQuestQueryResponse(const net::WorldPacket& p, std::uint32_t now);
     // Which of ChatChannels.dbc's channels we are on. The server puts us into the "initial" ones
     // without saying so, so the only way to know is to ask (CMSG_CHANNEL_LIST), which is what the
     // client does once it is in the world.
@@ -721,6 +748,10 @@ private:
     std::optional<LootWindow> m_lootWindow;
     std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
     std::vector<std::optional<net::GossipMessage>> m_gossip;
+    std::vector<net::QuestGiverPacket> m_questGiver;
+    std::vector<net::QuestUpdate> m_questUpdates;
+    // The questcache: nullopt while asked, then the record or nullopt for "no such quest".
+    std::unordered_map<std::uint32_t, std::optional<std::optional<net::QuestRecord>>> m_quests;
     // The npccache: an entry without a value is a query in flight; a value without a text is "the server has
     // none".
     std::unordered_map<std::uint32_t, std::optional<std::optional<net::NpcText>>> m_npcTexts;

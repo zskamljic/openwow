@@ -12,6 +12,7 @@
 #include "ow/net/gossip.hpp"
 #include "ow/net/loot.hpp"
 #include "ow/net/query.hpp"
+#include "ow/net/quest.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/ui/spell_text.hpp"
 
@@ -130,7 +131,9 @@ struct ChatLineView {
     std::uint8_t chatTag = 0;
     std::uint32_t achievementId = 0;
     std::string notice, noticeArg;
-    bool errorInChat = true; ///< ChatError: a SYSTEM line (the error table's kind 0), else UI_ERROR_MESSAGE
+    std::vector<std::string> noticeArgs; ///< ChatError: the arguments in order (%s, %d) when more than noticeArg
+    bool errorInChat = true;             ///< ChatError: a SYSTEM line (the error table's kind 0), else UI_ERROR_MESSAGE
+    bool infoMessage = false; ///< ChatError, not in chat: UI_INFO_MESSAGE (kind 1) instead of UI_ERROR_MESSAGE
     std::optional<ChatChannelView> channel; ///< ChannelNotice: our slot as the notice found it
 };
 
@@ -213,10 +216,39 @@ public:
     /// (0x0051FCE0) and clears (0x00512E60); 0 for none. Only the gossip sets it yet.
     [[nodiscard]] virtual std::uint64_t npcUnit() const { return 0; }
     virtual void setNpcUnit(std::uint64_t /*guid*/) {}
+    /// The "questnpc" unit token: the quest dialog's giver (0x00C0D648), set by ui::QuestFrame; 0 for none.
+    [[nodiscard]] virtual std::uint64_t questNpcUnit() const { return 0; }
+    virtual void setQuestNpcUnit(std::uint64_t /*guid*/) {}
     /// Whether the conversation with `npc` holds (orig: 0x0051FDE0, each frame): the object exists and, for a
     /// creature, we may still talk to it (CGUnit_C_CanInteractAsNpc) and it is within its combat reach + 4
     /// yards. The default answers whether the object exists.
     [[nodiscard]] virtual bool npcInteractionHolds(std::uint64_t npc) const { return objects().find(npc) != nullptr; }
+
+    // --- quests (T-0335; docs/re/quests.md): the dialog's packets, the questcache and what the quest functions send
+    [[nodiscard]] virtual std::vector<net::QuestGiverPacket> takeQuestGiver() { return {}; }
+    [[nodiscard]] virtual std::vector<net::QuestUpdate> takeQuestUpdates() { return {}; }
+    /// The questcache (client::Session::quest): the first call asks the server for `id`.
+    struct QuestLookup {
+        bool answered = false;                    ///< the server answered (or there is nothing to ask)
+        const net::QuestRecord* record = nullptr; ///< null when answered: no such quest
+    };
+    [[nodiscard]] virtual QuestLookup quest(std::uint32_t /*id*/) { return {.answered = true}; }
+    virtual void questGiverAcceptQuest(std::uint64_t /*guid*/, std::uint32_t /*quest*/, std::uint32_t /*autoAccept*/) {}
+    virtual void questGiverRequestReward(std::uint64_t /*npc*/, std::uint32_t /*quest*/) {}
+    virtual void questGiverChooseReward(std::uint64_t /*npc*/, std::uint32_t /*quest*/, std::uint32_t /*choice*/) {}
+    virtual void questLogRemoveQuest(std::uint8_t /*slot*/) {}
+    virtual void questGiverHello(std::uint64_t /*npc*/) {}
+    virtual void gossipHello(std::uint64_t /*npc*/) {}
+    /// How many of item `entry` the player carries (orig: 0x00754D00; the client's flag 8 also counts the bank).
+    [[nodiscard]] virtual std::uint32_t itemCount(std::uint32_t /*entry*/) const { return 0; }
+    /// A creature's or a game object's name by its entry from the caches (asking the first time); empty until known.
+    [[nodiscard]] virtual std::string_view creatureName(std::uint32_t /*entry*/) const { return {}; }
+    [[nodiscard]] virtual std::string_view gameObjectName(std::uint32_t /*entry*/) const { return {}; }
+    /// A line for the chat events the client makes itself (a game error: GameError_Show 0x005216F0); it comes back
+    /// out of takeChatLines.
+    virtual void postChatLine(const ChatLineView& /*line*/) {}
+    /// The server's time of day as the quest timers count it (the client's time(), seconds).
+    [[nodiscard]] virtual std::int64_t unixTime() const { return 0; }
 
     // --- items (T-0332): what PickupContainerItem and friends send (Session::swapInvItem, swapItem, autoEquipItem)
     virtual void swapInvItem(std::uint8_t /*dstSlot*/, std::uint8_t /*srcSlot*/) {}
@@ -332,10 +364,11 @@ public:
 private:
     struct Watched {
         std::uint64_t guid = 0;
-        std::uint32_t version = 0;               ///< Object::valuesVersion when last compared
-        bool named = false;                      ///< its name was known (UNIT_NAME_UPDATE when it becomes so)
-        std::vector<std::uint32_t> old;          ///< the unit fields as last seen
-        std::array<std::uint32_t, 38> visible{}; ///< a player's PLAYER_VISIBLE_ITEM fields as last seen
+        std::uint32_t version = 0;                 ///< Object::valuesVersion when last compared
+        bool named = false;                        ///< its name was known (UNIT_NAME_UPDATE when it becomes so)
+        std::vector<std::uint32_t> old;            ///< the unit fields as last seen
+        std::array<std::uint32_t, 38> visible{};   ///< a player's PLAYER_VISIBLE_ITEM fields as last seen
+        std::array<std::uint32_t, 125> questLog{}; ///< a player's PLAYER_QUEST_LOG fields as last seen
     };
     /// One watched unit against its last values: UNIT_NAME_UPDATE, then a field event per changed range.
     static void compare(const GameWorld& world, const object::Object& unit, Watched& was,

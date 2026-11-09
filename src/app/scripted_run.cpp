@@ -15,8 +15,20 @@ bool once(const std::optional<float>& at, float t, bool& done) {
 ScriptedRun::Due ScriptedRun::due(float t) {
     const Options& o = *m_options;
     Due due;
-    due.tab = once(o.tabAfter, t, m_tabbed);
-    due.attackNearest = once(o.attackAfter, t, m_attacked);
+    m_tabbed.resize(o.tabs.size(), false);
+    for (std::size_t i = 0; i < o.tabs.size(); ++i) {
+        if (!m_tabbed[i] && t >= o.tabs[i]) {
+            m_tabbed[i] = true;
+            due.tab = true;
+        }
+    }
+    m_attacked.resize(o.attacks.size(), false);
+    for (std::size_t i = 0; i < o.attacks.size(); ++i) {
+        if (!m_attacked[i] && t >= o.attacks[i]) {
+            m_attacked[i] = true;
+            due.attackNearest = true;
+        }
+    }
     if (o.castEvery && t >= *o.castEvery && t >= m_nextCast) {
         due.castSlot = true;
         m_nextCast = t + *o.castEvery;
@@ -54,7 +66,13 @@ ScriptedRun::Due ScriptedRun::due(float t) {
         }
     }
     due.loot = once(o.lootAfter, t, m_looted);
-    due.interact = o.interactAfter && once(o.interactAfter->after, t, m_interacted);
+    m_interacted.resize(o.interacts.size(), false);
+    for (std::size_t i = 0; i < o.interacts.size(); ++i) {
+        if (!m_interacted[i] && t >= o.interacts[i].after) {
+            m_interacted[i] = true;
+            due.interacts.push_back(o.interacts[i].what);
+        }
+    }
     due.command = o.commandAfter && once(o.commandAfter->after, t, m_commanded);
     const bool anythingToSay = o.sayText || o.yellText || !o.whisperTo.first.empty() || o.setAction;
     due.speak = anythingToSay && once(o.autoDelay, t, m_spoken);

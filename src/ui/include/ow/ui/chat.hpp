@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -95,6 +96,10 @@ private:
 /// CHAT_MSG_<name> for a chat type (orig: the event ids 0x009FBE80[type]; 7 and 8 both WHISPER, BATTLENET has
 /// none); empty for a type with none or past the table.
 [[nodiscard]] std::string chatEventName(std::uint8_t type);
+
+/// A GlobalStrings value filled the way the client's formatter (0x0076F0A0) fills it, with arguments already made
+/// text: %s, %d, %i and %u take the next argument (%n$s the n-th), %% is a percent sign.
+[[nodiscard]] std::string fillFormat(std::string_view format, std::span<const std::string> args);
 
 /// SendChatMessage's chat type names (orig: 0x004FBB20): "SAY" 1 ... "BN_CONVERSATION" 0x37; nullopt for another.
 [[nodiscard]] std::optional<std::uint8_t> sendableChatType(std::string_view name);

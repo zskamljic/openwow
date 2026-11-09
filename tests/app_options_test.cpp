@@ -44,8 +44,8 @@ TEST_CASE("options: the unattended run's timings") {
     const auto o = parse({"--login", "a:b", "--tab-after", "2", "--attack-after", "3.5", "--cast-every", "4",
                           "--cast-slot", "20", "--say", "hello", "--whisper", "Owtwo", "psst"});
     REQUIRE(o);
-    CHECK(o->tabAfter == 2.0f);
-    CHECK(o->attackAfter == 3.5f);
+    CHECK(o->tabs == std::vector<float>{2.0f});
+    CHECK(o->attacks == std::vector<float>{3.5f});
     CHECK(o->castEvery == 4.0f);
     CHECK(o->castSlot == 12); // clamped to the bar
     CHECK(o->sayText == "hello");

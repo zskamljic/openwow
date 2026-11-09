@@ -218,6 +218,55 @@ std::string fillPercentS(std::string_view format, std::string_view arg) {
     return out;
 }
 
+} // namespace
+
+// The client's formatter (0x0076F0A0) over arguments already made text: %s, %d, %i and %u take the next one (or the
+// n-th for %n$s), %% is a percent sign. A missing argument is empty.
+std::string fillFormat(std::string_view format, std::span<const std::string> args) {
+    std::string out;
+    out.reserve(format.size());
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < format.size(); ++i) {
+        if (format[i] != '%' || i + 1 >= format.size()) {
+            out += format[i];
+            continue;
+        }
+        std::size_t j = i + 1;
+        if (format[j] == '%') {
+            out += '%';
+            i = j;
+            continue;
+        }
+        // A position: digits and '$' (%0$s, or one past the arguments, gives nothing).
+        std::size_t position = 0;
+        std::size_t k = j;
+        while (k < format.size() && format[k] >= '0' && format[k] <= '9' && position <= args.size()) {
+            position = (position * 10) + static_cast<std::size_t>(format[k] - '0');
+            ++k;
+        }
+        const bool positional = k > j && k < format.size() && format[k] == '$';
+        std::size_t which = next;
+        if (positional) {
+            which = position == 0 ? args.size() : position - 1;
+            j = k + 1;
+        }
+        if (j < format.size() && (format[j] == 's' || format[j] == 'd' || format[j] == 'i' || format[j] == 'u')) {
+            if (which < args.size()) {
+                out += args[which];
+            }
+            if (!positional) {
+                ++next;
+            }
+            i = j;
+            continue;
+        }
+        out += format[i];
+    }
+    return out;
+}
+
+namespace {
+
 // The flags string from the chat tag (orig: the reader 0x0050BE70, for the ordinary types only: not the monster,
 // boss, battleground, Battle.net and achievement types).
 std::string_view tagFlags(std::uint8_t type, std::uint8_t chatTag) {
@@ -402,9 +451,11 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
     std::string flags;
     if (line.origin == Origin::ChatError) {
         // orig: GameError_Show 0x005216F0: the error's GlobalStrings text, as a SYSTEM line or a UI error.
-        text = fillPercentS(globalText(line.notice), line.noticeArg);
+        text = line.noticeArgs.empty() ? fillPercentS(globalText(line.notice), line.noticeArg)
+                                       : fillFormat(globalText(line.notice), line.noticeArgs);
         if (!line.errorInChat) {
-            out.push_back({.name = "UI_ERROR_MESSAGE", .args = {text}});
+            // kind 1 is UI_INFO_MESSAGE (0xBC), kind 2 UI_ERROR_MESSAGE (0xBB)
+            out.push_back({.name = line.infoMessage ? "UI_INFO_MESSAGE" : "UI_ERROR_MESSAGE", .args = {text}});
             return out;
         }
         type = kSystem;

@@ -133,8 +133,8 @@ TEST_CASE("hud: mirror timers run from their start, clamp and hold while paused"
 
 TEST_CASE("hud: the unattended run fires each key once, --cast-every again and again") {
     Options o;
-    o.tabAfter = 2.0f;
-    o.attackAfter = 3.0f;
+    o.tabs = {2.0f};
+    o.attacks = {3.0f};
     o.castEvery = 4.0f;
     o.sayText = "hello";
     o.autoDelay = 1.0f;

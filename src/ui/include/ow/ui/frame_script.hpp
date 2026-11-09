@@ -9,6 +9,8 @@
 #include "ow/ui/gossip_frame.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
+#include "ow/ui/quest_frame.hpp"
+#include "ow/ui/quest_log.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/widget.hpp"
 
@@ -73,6 +75,9 @@ public:
     void registerLootApi();
     /// The gossip functions (GetGossipText, SelectGossipOption, ...; gossip_api.cpp), over environment.gossip.
     void registerGossipApi();
+    /// The quest dialog's and the quest log's functions (quest_api.cpp, quest_log_api.cpp, T-0335).
+    void registerQuestApi();
+    void registerQuestLogApi();
     /// The container, inventory and cursor functions (inventory_api.cpp), over the objects and environment.cursor.
     void registerInventoryApi();
     /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
@@ -291,6 +296,10 @@ public:
         LootFrame loot;
         /// The gossip state GossipFrame reads (gossip_frame.hpp), kept in step with `world` by the host.
         GossipFrame gossip;
+        /// The quest dialog QuestFrame reads and the quest log QuestLogFrame and WatchFrame read (quest_frame.hpp,
+        /// quest_log.hpp), kept in step with `world` by the host.
+        QuestFrame quest;
+        QuestLog questLog;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.
@@ -327,5 +336,9 @@ private:
 /// IsObjectType: a frame is also a "Frame" (a CheckButton also a "Button", the model types a "Model"),
 /// a Texture or FontString also a "Region".
 [[nodiscard]] bool isObjectType(std::string_view type, std::string_view query);
+
+/// The player as the gossip and quest texts' codes name it ($N, $C, $R, $G): the character's name, and its class and
+/// race in its sex (ChrClasses/ChrRaces through the environment, as UnitClass("player") answers).
+[[nodiscard]] QuestTextSubject questTextSubject(const FrameScript::Environment& env);
 
 } // namespace ow::ui

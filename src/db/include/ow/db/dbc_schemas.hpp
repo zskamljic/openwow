@@ -1642,6 +1642,7 @@ struct QuestInfo {
     static constexpr std::uint32_t kRecordSize = 72;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kInfoName = 4; // locstring (68 bytes); GetQuestLogTitle's tag (0x005E0070 reads +4)
 };
 
 /// QuestSort.dbc — 41 records, 18 fields, 72 bytes/record.
@@ -1652,6 +1653,7 @@ struct QuestSort {
     static constexpr std::uint32_t kRecordSize = 72;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSortName = 4; // locstring (68 bytes); the quest log's header (0x005E0000 reads +4)
 };
 
 /// QuestXP.dbc — 100 records, 11 fields, 44 bytes/record.

@@ -72,3 +72,44 @@ own when a giver's status changes (creature 0xF130000337000325 got status 8 that
 - T-0276: the event-driven `0x417` and the hostile-giver filter of the per-object query.
 - The quest dialogs (`0x185` gossip list, `0x188` details, ...) - the other opcodes on the dispatcher,
   still in `docs/protocol/pending.md`.
+
+## The dialog
+
+The quest-giver dispatcher `0x006D7F10` also takes the dialog's packets; their state is the client's QuestFrame.cpp
+(docs/re/quests.md). Strings are read into fixed buffers (0x0047B480): titles 0x200, the greeting 0x800, other texts
+3000. openwow: `net::parseQuestList` and friends, `client::Session::takeQuestGiver`.
+
+| Opcode | Handler | Layout |
+|---|---|---|
+| `0x185` SMSG_QUESTGIVER_QUEST_LIST | `0x006D0240` | guid, greeting, u32 emote delay, u32 emote, **u8** count, count x (u32 id, u32 icon, i32 level, u32 flags, u8 repeatable, title) |
+| `0x188` SMSG_QUESTGIVER_QUEST_DETAILS | `0x006D0460` | guid, guid informer, u32 quest, title, details, objectives, u8 activate accept, u32 flags, u32 suggested players, u8 (sent back with the accept), u32 n + n x (item, count, display), u32 n + rows, i32 money, u32 xp, u32 honor, f32, u32 spell, i32 spell cast, u32 title, u32 talents, u32 arena, u32 reputation mask, 5 factions, 5 values, 5 overrides, u32 n + n x (emote, delay) |
+| `0x18B` SMSG_QUESTGIVER_REQUEST_ITEMS | `0x006D08F0` | guid, u32 quest, title, text, u32 emote delay, u32 emote, u32 close on cancel, u32 flags, u32 suggested, i32 money, u32 n + n x (item, count, display), 4 x u32 (all non-zero: completable) |
+| `0x18D` SMSG_QUESTGIVER_OFFER_REWARD | `0x006D0AB0` | guid, u32 quest, title, text, u8 enable next, u32 flags, u32 suggested, u32 n + n x (**delay, emote**), choices, rewards, i32 money, u32 xp, u32 honor, f32, **u32 unused**, then spell .. overrides as in the details |
+| `0x18F` SMSG_QUESTGIVER_QUEST_INVALID | `0x006CD7C0` | u32 reason -> game error |
+| `0x191` SMSG_QUESTGIVER_QUEST_COMPLETE | `0x006D1110` | u32 quest, u32 xp, u32 money, u32 honor, u32 talents, u32 arena |
+| `0x192` SMSG_QUESTGIVER_QUEST_FAILED | `0x006CDA70` | u32 quest, u32 reason |
+| `0x195` SMSG_QUESTLOG_FULL | `0x006D7F10` | nothing: game error 0xA6 |
+| `0x189` CMSG_QUESTGIVER_ACCEPT_QUEST | `0x006D4CA0` | guid, u32 quest, u32 the details' byte |
+| `0x18C` CMSG_QUESTGIVER_REQUEST_REWARD | `0x006D4DD0` | guid, u32 quest |
+| `0x18E` CMSG_QUESTGIVER_CHOOSE_REWARD | `0x006D4E60` | guid, u32 quest, u32 choice |
+| `0x194` CMSG_QUESTLOG_REMOVE_QUEST | `0x006D4F80` | u8 log slot |
+
+**Leniency.** The counts are not bounded by the client: the list's 32 rows, the details' and offer's six choices
+and four rewards (stack arrays), REQUEST_ITEMS' six items are all overrun by larger counts. openwow reads every
+counted row (so the rest of the packet lines up as in the client) and keeps the ones the client has room for. The
+emote count takes count x 8 bytes off the client's stack; openwow reads no more than the payload holds.
+
+## Progress
+
+`0x006D8030` handles SMSG_QUESTUPDATE_FAILED (0x196), _FAILEDTIMER (0x197), _COMPLETE (0x198), _ADD_KILL (0x199:
+u32 quest, i32 entry (negative: a game object), u32 count, u32 needed, guid) and _ADD_PVP_KILL (0x46F: u32 quest, u32
+count). They only show messages and fire QUEST_WATCH_UPDATE; the counts themselves come with the player's
+PLAYER_QUEST_LOG fields (AzerothCore sends them in the next update). openwow: `net::parseQuestUpdate`,
+`client::Session::takeQuestUpdates`.
+
+## The questcache
+
+CMSG_QUEST_QUERY (0x5C): u32 quest (the layout AzerothCore reads; the client's DBCache query was not decompiled).
+SMSG_QUEST_QUERY_RESPONSE (0x5D, `0x00635230` -> record reader `0x007F70E0`): the record whose offsets
+`net::QuestRecord` lists; an empty title is "no such quest" (`0x0067A660` drops it). The completed text and the four
+objective texts are read without a bound into 0x800 / 0x100 buffers.

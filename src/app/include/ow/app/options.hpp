@@ -86,9 +86,10 @@ struct Options {
     float autoDelay = 0.0f;                              // --autorun-delay: seconds before --autorun/--autojump start
     std::vector<KeyEvent> keyScript;                     // --keys: movement keys pressed and released on a schedule
     std::optional<client::LoginOptions> login;           // --login: play online
-    std::optional<float> tabAfter;                       // --tab-after: press Tab once after S seconds in the world
-    std::optional<float> attackAfter;                    // --attack-after: attack the nearest hostile after S seconds
-    std::optional<Timed<std::string>> interactAfter; // --interact-after S NAME: right-click the nearest unit so named
+    std::vector<float> tabs;                             // --tab-after (repeatable): press Tab once after S seconds
+    std::vector<float> attacks;                          // --attack-after (repeatable): attack the nearest hostile
+    std::vector<Timed<std::string>>
+        interacts;                  // --interact-after S NAME (repeatable): right-click the nearest unit so named
     std::optional<float> lootAfter; // --loot-after: right-click the nearest corpse we may loot, after S seconds
     std::optional<Timed<std::string>> commandAfter; // --command-after S TEXT: say TEXT (a GM command) once, later
     std::optional<float> castEvery;                 // --cast-every S: press an action key every S seconds (T-0126)

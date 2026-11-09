@@ -1638,53 +1638,74 @@ address	name	status	signature	reimpl	notes
 0x0058B590	Script_SelectGossipOption	verified	void __cdecl(void* L)	ow::ui gossip_api.cpp SelectGossipOption	Lua registration entry "SelectGossipOption"; table 0x00acef78; matched in the original under the hook (Innkeeper Farley) (T-0334)
 0x0058B600	Script_SelectGossipAvailableQuest	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp SelectGossipAvailableQuest	Lua registration entry "SelectGossipAvailableQuest"; table 0x00acef78; (T-0334)
 0x0058B670	Script_SelectGossipActiveQuest	reimpl	void __cdecl(void* L)	ow::ui gossip_api.cpp SelectGossipActiveQuest	Lua registration entry "SelectGossipActiveQuest"; table 0x00acef78; (T-0334)
-0x0058BD10	Script_GetTitleText	named	void __cdecl(void* L)		Lua registration entry "GetTitleText"; table 0x00acef78
-0x0058BD30	Script_GetGreetingText	named	void __cdecl(void* L)		Lua registration entry "GetGreetingText"; table 0x00acef78
-0x0058BD50	Script_GetQuestText	named	void __cdecl(void* L)		Lua registration entry "GetQuestText"; table 0x00acef78
-0x0058BD70	Script_GetObjectiveText	named	void __cdecl(void* L)		Lua registration entry "GetObjectiveText"; table 0x00acef78
-0x0058BD90	Script_GetProgressText	named	void __cdecl(void* L)		Lua registration entry "GetProgressText"; table 0x00acef78
-0x0058BDB0	Script_GetRewardText	named	void __cdecl(void* L)		Lua registration entry "GetRewardText"; table 0x00acef78
-0x0058BDD0	Script_GetNumAvailableQuests	named	void __cdecl(void* L)		Lua registration entry "GetNumAvailableQuests"; table 0x00acef78
-0x0058BE00	Script_GetNumActiveQuests	named	void __cdecl(void* L)		Lua registration entry "GetNumActiveQuests"; table 0x00acef78
-0x0058BE30	Script_GetAvailableTitle	named	void __cdecl(void* L)		Lua registration entry "GetAvailableTitle"; table 0x00acef78
-0x0058BED0	Script_GetActiveTitle	named	void __cdecl(void* L)		Lua registration entry "GetActiveTitle"; table 0x00acef78
-0x0058BF70	Script_GetAvailableLevel	named	void __cdecl(void* L)		Lua registration entry "GetAvailableLevel"; table 0x00acef78
-0x0058C010	Script_GetActiveLevel	named	void __cdecl(void* L)		Lua registration entry "GetActiveLevel"; table 0x00acef78
-0x0058C0B0	Script_GetRewardMoney	named	void __cdecl(void* L)		Lua registration entry "GetRewardMoney"; table 0x00acef78
-0x0058C0E0	Script_GetRewardXP	named	void __cdecl(void* L)		Lua registration entry "GetRewardXP"; table 0x00acef78
-0x0058C110	Script_GetRewardHonor	named	void __cdecl(void* L)		Lua registration entry "GetRewardHonor"; table 0x00acef78
-0x0058C140	Script_GetRewardTalents	named	void __cdecl(void* L)		Lua registration entry "GetRewardTalents"; table 0x00acef78
-0x0058C160	Script_GetQuestMoneyToGet	named	void __cdecl(void* L)		Lua registration entry "GetQuestMoneyToGet"; table 0x00acef78
-0x0058C190	Script_GetNumQuestRewards	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestRewards"; table 0x00acef78
-0x0058C1F0	Script_GetNumQuestChoices	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestChoices"; table 0x00acef78
-0x0058C250	Script_GetNumQuestItems	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestItems"; table 0x00acef78
-0x0058C2B0	Script_GetQuestItemLink	named	void __cdecl(void* L)		Lua registration entry "GetQuestItemLink"; table 0x00acef78
-0x0058C3A0	Script_QuestChooseRewardError	named	void __cdecl(void* L)		Lua registration entry "QuestChooseRewardError"; table 0x00acef78
-0x0058C3B0	Script_GetSuggestedGroupNum	named	void __cdecl(void* L)		Lua registration entry "GetSuggestedGroupNum"; table 0x00acef78
-0x0058C3E0	Script_QuestFlagsPVP	named	void __cdecl(void* L)		Lua registration entry "QuestFlagsPVP"; table 0x00acef78
-0x0058C430	Script_QuestGetAutoAccept	named	void __cdecl(void* L)		Lua registration entry "QuestGetAutoAccept"; table 0x00acef78
-0x0058C470	Script_GetMaxDailyQuests	named	void __cdecl(void* L)		Lua registration entry "GetMaxDailyQuests"; table 0x00acef78
-0x0058C4A0	Script_GetRewardArenaPoints	named	void __cdecl(void* L)		Lua registration entry "GetRewardArenaPoints"; table 0x00acef78
-0x0058C4D0	Script_QuestIsDaily	named	void __cdecl(void* L)		Lua registration entry "QuestIsDaily"; table 0x00acef78
-0x0058C510	Script_QuestIsWeekly	named	void __cdecl(void* L)		Lua registration entry "QuestIsWeekly"; table 0x00acef78
-0x0058C910	Script_ConfirmAcceptQuest	named	void __cdecl(void* L)		Lua registration entry "ConfirmAcceptQuest"; table 0x00acef78
-0x0058C990	Script_GetQuestBackgroundMaterial	named	void __cdecl(void* L)		Lua registration entry "GetQuestBackgroundMaterial"; table 0x00acef78
-0x0058D350	Script_CloseQuest	named	void __cdecl(void* L)		Lua registration entry "CloseQuest"; table 0x00acef78
-0x0058D370	Script_IsAvailableQuestTrivial	named	void __cdecl(void* L)		Lua registration entry "IsAvailableQuestTrivial"; table 0x00acef78
-0x0058D420	Script_IsActiveQuestTrivial	named	void __cdecl(void* L)		Lua registration entry "IsActiveQuestTrivial"; table 0x00acef78
-0x0058D4D0	Script_SelectAvailableQuest	named	void __cdecl(void* L)		Lua registration entry "SelectAvailableQuest"; table 0x00acef78
-0x0058D540	Script_SelectActiveQuest	named	void __cdecl(void* L)		Lua registration entry "SelectActiveQuest"; table 0x00acef78
-0x0058D5B0	Script_AcceptQuest	named	void __cdecl(void* L)		Lua registration entry "AcceptQuest"; table 0x00acef78
-0x0058D5C0	Script_DeclineQuest	named	void __cdecl(void* L)		Lua registration entry "DeclineQuest"; table 0x00acef78
-0x0058D5D0	Script_IsQuestCompletable	named	void __cdecl(void* L)		Lua registration entry "IsQuestCompletable"; table 0x00acef78
-0x0058D610	Script_CompleteQuest	named	void __cdecl(void* L)		Lua registration entry "CompleteQuest"; table 0x00acef78
-0x0058D620	Script_GetQuestReward	named	void __cdecl(void* L)		Lua registration entry "GetQuestReward"; table 0x00acef78
-0x0058D670	Script_GetRewardSpell	named	void __cdecl(void* L)		Lua registration entry "GetRewardSpell"; table 0x00acef78
-0x0058D810	Script_GetRewardTitle	named	void __cdecl(void* L)		Lua registration entry "GetRewardTitle"; table 0x00acef78
-0x0058D980	Script_GetQuestItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetQuestItemInfo"; table 0x00acef78
-0x0058DAB0	Script_GetQuestSpellLink	named	void __cdecl(void* L)		Lua registration entry "GetQuestSpellLink"; table 0x00acef78
-0x0058DB30	Script_GetDailyQuestsCompleted	named	void __cdecl(void* L)		Lua registration entry "GetDailyQuestsCompleted"; table 0x00acef78
-0x0058DBC0	Script_GetAvailableQuestInfo	named	void __cdecl(void* L)		Lua registration entry "GetAvailableQuestInfo"; table 0x00acef78
+0x0058B720	QuestFrame_ClearLists	understood	void __cdecl()	ow::ui::QuestFrame::open	a greeting clears both lists (32 rows of 0x214 each) and every text (T-0335)
+0x0058B7D0	QuestFrame_ClearItemRows	understood	void __cdecl()	ow::ui::QuestFrame::setRewards	zeroes the six reward/choice/required rows at 0x00C01740 (T-0335)
+0x0058B990	QuestFrame_AddAvailableQuest	reimpl	void __cdecl(int id, char* title, int level, uint flags, int handIn, int repeatable)	ow::ui::QuestFrame (QUEST_LIST)	row at 0x00C05AE8 + 0x214 * count 0x00C0D69C (T-0335)
+0x0058BA00	QuestFrame_AddActiveQuest	reimpl	void __cdecl(int id, char* title, int level, uint flags, int repeatable)	ow::ui::QuestFrame (QUEST_LIST)	row at 0x00C01868; +0x20C = 0 (T-0335)
+0x0058BA70	QuestFrame_SignalGreeting	reimpl	void __cdecl()	ow::ui::QuestFrame	QUEST_GREETING (0x11D) (T-0335)
+0x0058BA80	QuestFrame_SetProgress	reimpl	void __thiscall(char* title, int* items, int* counts, int* displays, int n, int money, int completable, int closeOnCancel, int suggested, uint flags)	ow::ui::QuestFrame (REQUEST_ITEMS)	required rows (count 1 when empty), title (" " when empty), money to get, completable 0x00C0D660; QUEST_PROGRESS (0x11F) (T-0335)
+0x0058BBC0	QuestFrame_ItemOfRow	reimpl	int __cdecl(char* type, uint index)	ow::ui::QuestFrame::row	"reward", "choice", "required" (case ignored); index > 6 -> 0 (T-0335)
+0x0058BCB0	QuestFrame_IsActiveQuestDone	reimpl	int __cdecl(uint index)	ow::ui::QuestLog::readyToHandIn	GetActiveTitle second value: quest log 0x005E0EA0(strict) or 0x005E10B0 (T-0335)
+0x0058BD10	Script_GetTitleText	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetTitleText	Lua registration entry "GetTitleText"; table 0x00acef78; (T-0335)
+0x0058BD30	Script_GetGreetingText	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetGreetingText	Lua registration entry "GetGreetingText"; table 0x00acef78; (T-0335)
+0x0058BD50	Script_GetQuestText	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestText	Lua registration entry "GetQuestText"; table 0x00acef78; (T-0335)
+0x0058BD70	Script_GetObjectiveText	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetObjectiveText	Lua registration entry "GetObjectiveText"; table 0x00acef78; (T-0335)
+0x0058BD90	Script_GetProgressText	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetProgressText	Lua registration entry "GetProgressText"; table 0x00acef78; (T-0335)
+0x0058BDB0	Script_GetRewardText	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardText	Lua registration entry "GetRewardText"; table 0x00acef78; (T-0335)
+0x0058BDD0	Script_GetNumAvailableQuests	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetNumAvailableQuests	Lua registration entry "GetNumAvailableQuests"; table 0x00acef78; (T-0335)
+0x0058BE00	Script_GetNumActiveQuests	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetNumActiveQuests	Lua registration entry "GetNumActiveQuests"; table 0x00acef78; (T-0335)
+0x0058BE30	Script_GetAvailableTitle	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetAvailableTitle	Lua registration entry "GetAvailableTitle"; table 0x00acef78; (T-0335)
+0x0058BED0	Script_GetActiveTitle	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetActiveTitle	Lua registration entry "GetActiveTitle"; table 0x00acef78; (T-0335)
+0x0058BF70	Script_GetAvailableLevel	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetAvailableLevel	Lua registration entry "GetAvailableLevel"; table 0x00acef78; (T-0335)
+0x0058C010	Script_GetActiveLevel	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetActiveLevel	Lua registration entry "GetActiveLevel"; table 0x00acef78; (T-0335)
+0x0058C0B0	Script_GetRewardMoney	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardMoney	Lua registration entry "GetRewardMoney"; table 0x00acef78; (T-0335)
+0x0058C0E0	Script_GetRewardXP	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardXP	Lua registration entry "GetRewardXP"; table 0x00acef78; (T-0335)
+0x0058C110	Script_GetRewardHonor	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardHonor	Lua registration entry "GetRewardHonor"; table 0x00acef78; (T-0335)
+0x0058C140	Script_GetRewardTalents	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardTalents	Lua registration entry "GetRewardTalents"; table 0x00acef78; (T-0335)
+0x0058C160	Script_GetQuestMoneyToGet	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestMoneyToGet	Lua registration entry "GetQuestMoneyToGet"; table 0x00acef78; (T-0335)
+0x0058C190	Script_GetNumQuestRewards	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetNumQuestRewards	Lua registration entry "GetNumQuestRewards"; table 0x00acef78; (T-0335)
+0x0058C1F0	Script_GetNumQuestChoices	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetNumQuestChoices	Lua registration entry "GetNumQuestChoices"; table 0x00acef78; (T-0335)
+0x0058C250	Script_GetNumQuestItems	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetNumQuestItems	Lua registration entry "GetNumQuestItems"; table 0x00acef78; (T-0335)
+0x0058C2B0	Script_GetQuestItemLink	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestItemLink	Lua registration entry "GetQuestItemLink"; table 0x00acef78; (T-0335)
+0x0058C3A0	Script_QuestChooseRewardError	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp QuestChooseRewardError	Lua registration entry "QuestChooseRewardError"; table 0x00acef78; (T-0335)
+0x0058C3B0	Script_GetSuggestedGroupNum	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetSuggestedGroupNum	Lua registration entry "GetSuggestedGroupNum"; table 0x00acef78; (T-0335)
+0x0058C3E0	Script_QuestFlagsPVP	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp QuestFlagsPVP	Lua registration entry "QuestFlagsPVP"; table 0x00acef78; (T-0335)
+0x0058C430	Script_QuestGetAutoAccept	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp QuestGetAutoAccept	Lua registration entry "QuestGetAutoAccept"; table 0x00acef78; (T-0335)
+0x0058C470	Script_GetMaxDailyQuests	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetMaxDailyQuests	Lua registration entry "GetMaxDailyQuests"; table 0x00acef78; (T-0335)
+0x0058C4A0	Script_GetRewardArenaPoints	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardArenaPoints	Lua registration entry "GetRewardArenaPoints"; table 0x00acef78; (T-0335)
+0x0058C4D0	Script_QuestIsDaily	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp QuestIsDaily	Lua registration entry "QuestIsDaily"; table 0x00acef78; (T-0335)
+0x0058C510	Script_QuestIsWeekly	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp QuestIsWeekly	Lua registration entry "QuestIsWeekly"; table 0x00acef78; (T-0335)
+0x0058C5A0	QuestFrame_Open	reimpl	void __cdecl(uint64 npc, uint64 informer, int dialog, char* text, int quest, int autoAccept)	ow::ui::QuestFrame::open	giver must be item/unit/GO; text through QuestTextParser (empty -> " "); GameUI_SetNpcUnit unless the same GO; clears request-out (T-0335)
+0x0058C720	QuestFrame_SetObjectives	reimpl	void __cdecl(char* text)	ow::ui::QuestFrame (DETAILS)	objectives through QuestTextParser into 0x00C0B4D8 (T-0335)
+0x0058C910	Script_ConfirmAcceptQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp ConfirmAcceptQuest	Lua registration entry "ConfirmAcceptQuest"; table 0x00acef78; (T-0335)
+0x0058C990	Script_GetQuestBackgroundMaterial	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestBackgroundMaterial	Lua registration entry "GetQuestBackgroundMaterial"; table 0x00acef78; (T-0335)
+0x0058CA70	QuestFrame_Close	reimpl	void __cdecl(int keep, int quest, int sendDecline)	ow::ui::QuestFrame::finish	MSG_QUEST_PUSH_RESULT 3 to a sharing player (not done); unless keep: clear giver, release npc unit without a gossip, QUEST_FINISHED (0x121) (T-0335)
+0x0058CBB0	QuestFrame_IsCompletable	reimpl	int __cdecl()	ow::ui::QuestFrame::completable	0x00C0D660 and each required item carried (0x00754D00 flag 8) (T-0335)
+0x0058CC20	QuestFrame_SelectAvailable	reimpl	void __cdecl(uint index)	ow::ui::QuestFrame::selectQuest	index <= count (one past sends quest 0); hand-in -> COMPLETE_QUEST else QUERY_QUEST; request-out (T-0335)
+0x0058CCB0	QuestFrame_SelectActive	reimpl	void __cdecl(uint index)	ow::ui::QuestFrame::selectQuest	COMPLETE_QUEST; sound 0x21 (T-0335)
+0x0058CD20	QuestFrame_Accept	reimpl	void __cdecl()	ow::ui::QuestFrame::accept	detail only: ACCEPT_QUEST to informer or giver, then close (T-0335)
+0x0058CE00	QuestFrame_Decline	reimpl	void __cdecl()	ow::ui::QuestFrame::decline	gossip NPC: GOSSIP_HELLO; player/item/close-on-cancel: close; GO: use again; else QUESTGIVER_HELLO (T-0335)
+0x0058CF40	QuestFrame_Complete	reimpl	void __cdecl()	ow::ui::QuestFrame::complete	progress only: REQUEST_REWARD (T-0335)
+0x0058CFA0	QuestFrame_ChooseReward	reimpl	int __cdecl(int choice)	ow::ui::QuestFrame::getReward	reward only; choice must be in range when there are choices; CHOOSE_REWARD (T-0335)
+0x0058D050	QuestFrame_SetReputationRows	named	void __cdecl()		the reward reputation rows from Faction/QuestFactionReward (not read by openwow yet) (T-0335)
+0x0058D190	QuestFrame_GetItemInfo	reimpl	int __cdecl(char* type, uint index, ...)	ow::ui quest_api.cpp getQuestItemInfo	name, Interface\Icons\ + display icon, count, quality, usable (0x006DC3F0) (T-0335)
+0x0058D350	Script_CloseQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp CloseQuest	Lua registration entry "CloseQuest"; table 0x00acef78; (T-0335)
+0x0058D370	Script_IsAvailableQuestTrivial	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp IsAvailableQuestTrivial	Lua registration entry "IsAvailableQuestTrivial"; table 0x00acef78; (T-0335)
+0x0058D420	Script_IsActiveQuestTrivial	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp IsActiveQuestTrivial	Lua registration entry "IsActiveQuestTrivial"; table 0x00acef78; (T-0335)
+0x0058D4D0	Script_SelectAvailableQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp SelectAvailableQuest	Lua registration entry "SelectAvailableQuest"; table 0x00acef78; (T-0335)
+0x0058D540	Script_SelectActiveQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp SelectActiveQuest	Lua registration entry "SelectActiveQuest"; table 0x00acef78; (T-0335)
+0x0058D5B0	Script_AcceptQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp AcceptQuest	Lua registration entry "AcceptQuest"; table 0x00acef78; (T-0335)
+0x0058D5C0	Script_DeclineQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp DeclineQuest	Lua registration entry "DeclineQuest"; table 0x00acef78; (T-0335)
+0x0058D5D0	Script_IsQuestCompletable	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp IsQuestCompletable	Lua registration entry "IsQuestCompletable"; table 0x00acef78; (T-0335)
+0x0058D610	Script_CompleteQuest	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp CompleteQuest	Lua registration entry "CompleteQuest"; table 0x00acef78; (T-0335)
+0x0058D620	Script_GetQuestReward	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestReward	Lua registration entry "GetQuestReward"; table 0x00acef78; (T-0335)
+0x0058D670	Script_GetRewardSpell	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardSpell	Lua registration entry "GetRewardSpell"; table 0x00acef78; (T-0335)
+0x0058D810	Script_GetRewardTitle	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetRewardTitle	Lua registration entry "GetRewardTitle"; table 0x00acef78; (T-0335)
+0x0058D980	Script_GetQuestItemInfo	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestItemInfo	Lua registration entry "GetQuestItemInfo"; table 0x00acef78; (T-0335)
+0x0058DAB0	Script_GetQuestSpellLink	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetQuestSpellLink	Lua registration entry "GetQuestSpellLink"; table 0x00acef78; (T-0335)
+0x0058DB30	Script_GetDailyQuestsCompleted	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetDailyQuestsCompleted	Lua registration entry "GetDailyQuestsCompleted"; table 0x00acef78; (T-0335)
+0x0058DBC0	Script_GetAvailableQuestInfo	reimpl	void __cdecl(void* L)	ow::ui quest_api.cpp GetAvailableQuestInfo	Lua registration entry "GetAvailableQuestInfo"; table 0x00acef78; (T-0335)
+0x0058DD50	QuestFrame_SetRewards	reimpl	void __cdecl(...)	ow::ui::QuestFrame::setRewards	choice/reward rows, title, money sign, xp below the level cap, rewards; QUEST_DETAIL (0x11E) or QUEST_COMPLETE (0x120) (T-0335)
 0x0058E660	Script_SetFillAlpha	named	void __cdecl(void* L)		Lua registration entry "SetFillAlpha"; table 0x00acf180
 0x0058E6F0	Script_SetBorderAlpha	named	void __cdecl(void* L)		Lua registration entry "SetBorderAlpha"; table 0x00acf180
 0x0058E780	Script_SetBorderScalar	named	void __cdecl(void* L)		Lua registration entry "SetBorderScalar"; table 0x00acf180
@@ -2272,22 +2293,31 @@ address	name	status	signature	reimpl	notes
 0x005DD500	Script_ExpandTradeSkillSubClass	named	void __cdecl(void* L)		Lua registration entry "ExpandTradeSkillSubClass"; table 0x00ad0e80
 0x005DE400	Script_GetTradeSkillReagentInfo	named	void __cdecl(void* L)		Lua registration entry "GetTradeSkillReagentInfo"; table 0x00ad0e80
 0x005DE620	Script_GetTradeSkillTools	named	void __cdecl(void* L)		Lua registration entry "GetTradeSkillTools"; table 0x00ad0e80
-0x005DF010	Script_GetNumQuestLogEntries	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestLogEntries"; table 0x00ad1020
-0x005DF0A0	Script_GetQuestLogSelection	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogSelection"; table 0x00ad1020
-0x005DF0D0	Script_SetAbandonQuest	named	void __cdecl(void* L)		Lua registration entry "SetAbandonQuest"; table 0x00ad1020
-0x005DF0E0	Script_GetAbandonQuestName	named	void __cdecl(void* L)		Lua registration entry "GetAbandonQuestName"; table 0x00ad1020
-0x005DF150	Script_GetNumQuestLogRewards	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestLogRewards"; table 0x00ad1020
-0x005DF1D0	Script_GetNumQuestLogChoices	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestLogChoices"; table 0x00ad1020
-0x005DF250	Script_GetQuestLogItemLink	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogItemLink"; table 0x00ad1020
-0x005DF3A0	Script_GetQuestLogRewardTalents	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardTalents"; table 0x00ad1020
-0x005DF400	Script_GetQuestLogRewardArenaPoints	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardArenaPoints"; table 0x00ad1020
-0x005DF460	Script_GetQuestLogRequiredMoney	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRequiredMoney"; table 0x00ad1020
-0x005DF520	Script_GetQuestLogPushable	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogPushable"; table 0x00ad1020
-0x005DF5D0	Script_GetNumQuestWatches	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestWatches"; table 0x00ad1020
-0x005DF610	Script_IsQuestWatched	named	void __cdecl(void* L)		Lua registration entry "IsQuestWatched"; table 0x00ad1020
-0x005DF700	Script_RemoveQuestWatch	named	void __cdecl(void* L)		Lua registration entry "RemoveQuestWatch"; table 0x00ad1020
-0x005DF780	Script_GetQuestIndexForWatch	named	void __cdecl(void* L)		Lua registration entry "GetQuestIndexForWatch"; table 0x00ad1020
-0x005DF870	Script_GetQuestLogGroupNum	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogGroupNum"; table 0x00ad1020
+0x005DE8F0	QuestLog_OnRecordForBuild	reimpl	void __cdecl(...)	ow::ui::QuestLog::sync	questcache callback: the last pending record rebuilds the log (T-0335)
+0x005DE930	QuestLog_OnRecord	reimpl	void __cdecl(...)	ow::ui::QuestLog::sync	questcache callback: QUEST_LOG_UPDATE, or "Invalid quest log entry" (T-0335)
+0x005DEA60	QuestLog_RemoveWatch	reimpl	void __cdecl(int quest)	ow::ui::QuestLog::removeWatch	(T-0335)
+0x005DEAE0	QuestLog_HeaderIndex	reimpl	uint __cdecl(uint row)	ow::ui::QuestLog::headerIndex	(T-0335)
+0x005DEBD0	QuestLog_SelectedRow	reimpl	uint __cdecl()	ow::ui::QuestLog::selectedIndex	(T-0335)
+0x005DEE30	QuestLog_IsRowFailed	reimpl	int __cdecl(uint row)	ow::ui::QuestLog::isFailed	the row flag +0xC (T-0335)
+0x005DEE60	QuestLog_IsQuestFailed	reimpl	int __cdecl(int quest)	ow::ui::QuestLog::isQuestFailed	(T-0335)
+0x005DEEB0	QuestLog_IndexOf	reimpl	int __cdecl(int quest)	ow::ui::QuestLog::indexOf	1-based, 0 for none (T-0335)
+0x005DEF60	QuestLog_ShiftWatch	reimpl	void __cdecl(uint from, uint to)	ow::ui::QuestLog::shiftWatch	(T-0335)
+0x005DF010	Script_GetNumQuestLogEntries	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetNumQuestLogEntries	Lua registration entry "GetNumQuestLogEntries"; table 0x00ad1020; (T-0335)
+0x005DF0A0	Script_GetQuestLogSelection	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogSelection	Lua registration entry "GetQuestLogSelection"; table 0x00ad1020; (T-0335)
+0x005DF0D0	Script_SetAbandonQuest	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp SetAbandonQuest	Lua registration entry "SetAbandonQuest"; table 0x00ad1020; (T-0335)
+0x005DF0E0	Script_GetAbandonQuestName	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetAbandonQuestName	Lua registration entry "GetAbandonQuestName"; table 0x00ad1020; (T-0335)
+0x005DF150	Script_GetNumQuestLogRewards	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetNumQuestLogRewards	Lua registration entry "GetNumQuestLogRewards"; table 0x00ad1020; (T-0335)
+0x005DF1D0	Script_GetNumQuestLogChoices	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetNumQuestLogChoices	Lua registration entry "GetNumQuestLogChoices"; table 0x00ad1020; (T-0335)
+0x005DF250	Script_GetQuestLogItemLink	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogItemLink	Lua registration entry "GetQuestLogItemLink"; table 0x00ad1020; (T-0335)
+0x005DF3A0	Script_GetQuestLogRewardTalents	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardTalents	Lua registration entry "GetQuestLogRewardTalents"; table 0x00ad1020; (T-0335)
+0x005DF400	Script_GetQuestLogRewardArenaPoints	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardArenaPoints	Lua registration entry "GetQuestLogRewardArenaPoints"; table 0x00ad1020; (T-0335)
+0x005DF460	Script_GetQuestLogRequiredMoney	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRequiredMoney	Lua registration entry "GetQuestLogRequiredMoney"; table 0x00ad1020; (T-0335)
+0x005DF520	Script_GetQuestLogPushable	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogPushable	Lua registration entry "GetQuestLogPushable"; table 0x00ad1020; (T-0335)
+0x005DF5D0	Script_GetNumQuestWatches	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetNumQuestWatches	Lua registration entry "GetNumQuestWatches"; table 0x00ad1020; (T-0335)
+0x005DF610	Script_IsQuestWatched	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp IsQuestWatched	Lua registration entry "IsQuestWatched"; table 0x00ad1020; (T-0335)
+0x005DF700	Script_RemoveQuestWatch	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp RemoveQuestWatch	Lua registration entry "RemoveQuestWatch"; table 0x00ad1020; (T-0335)
+0x005DF780	Script_GetQuestIndexForWatch	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestIndexForWatch	Lua registration entry "GetQuestIndexForWatch"; table 0x00ad1020; (T-0335)
+0x005DF870	Script_GetQuestLogGroupNum	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogGroupNum	Lua registration entry "GetQuestLogGroupNum"; table 0x00ad1020; (T-0335)
 0x005DF8A0	Script_ProcessQuestLogRewardFactions	named	void __cdecl(void* L)		Lua registration entry "ProcessQuestLogRewardFactions"; table 0x00ad1020
 0x005DF910	Script_GetNumQuestLogRewardFactions	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestLogRewardFactions"; table 0x00ad1020
 0x005DF940	Script_GetQuestLogRewardFactionInfo	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardFactionInfo"; table 0x00ad1020
@@ -2295,35 +2325,48 @@ address	name	status	signature	reimpl	notes
 0x005DFA80	Script_QuestPOIGetQuestIDByIndex	named	void __cdecl(void* L)		Lua registration entry "QuestPOIGetQuestIDByIndex"; table 0x00ad1020
 0x005DFB00	Script_SetPOIIconOverlapDistance	named	void __cdecl(void* L)		Lua registration entry "SetPOIIconOverlapDistance"; table 0x00ad1020
 0x005DFB40	Script_SetPOIIconOverlapPushDistance	named	void __cdecl(void* L)		Lua registration entry "SetPOIIconOverlapPushDistance"; table 0x00ad1020
-0x005DFBA0	Script_ShiftQuestWatches	named	void __cdecl(void* L)		Lua registration entry "ShiftQuestWatches"; table 0x00ad1020
-0x005DFC40	Script_GetQuestWatchIndex	named	void __cdecl(void* L)		Lua registration entry "GetQuestWatchIndex"; table 0x00ad1020
-0x005E02F0	Script_SelectQuestLogEntry	named	void __cdecl(void* L)		Lua registration entry "SelectQuestLogEntry"; table 0x00ad1020
-0x005E0340	Script_GetQuestLogQuestText	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogQuestText"; table 0x00ad1020
+0x005DFBA0	Script_ShiftQuestWatches	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp ShiftQuestWatches	Lua registration entry "ShiftQuestWatches"; table 0x00ad1020; (T-0335)
+0x005DFC40	Script_GetQuestWatchIndex	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestWatchIndex	Lua registration entry "GetQuestWatchIndex"; table 0x00ad1020; (T-0335)
+0x005DFDC0	QuestLog_CompareHeaders	reimpl	int __cdecl(int* a, int* b)	ow::ui::QuestLog::rebuild	0 first; AreaTable / QuestSort names, 0x0076EC80 (T-0335)
+0x005DFEF0	QuestLog_ExpireWatches	reimpl	void __cdecl()	ow::ui::QuestLog::sync	from CGGameUI_UpdateTimers (T-0335)
+0x005DFFA0	QuestLog_Select	reimpl	void __cdecl(int row)	ow::ui::QuestLog::select	(T-0335)
+0x005E0000	QuestLog_RowTitle	reimpl	char* __cdecl(int row)	ow::ui quest_log_api.cpp getQuestLogTitle	quest title; header: AreaTable +0x2C / QuestSort +4 / "Missing header! (quest designers)" (T-0335)
+0x005E02F0	Script_SelectQuestLogEntry	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp SelectQuestLogEntry	Lua registration entry "SelectQuestLogEntry"; table 0x00ad1020; (T-0335)
+0x005E0340	Script_GetQuestLogQuestText	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogQuestText	Lua registration entry "GetQuestLogQuestText"; table 0x00ad1020; (T-0335)
 0x005E0590	Script_QuestPOIGetIconInfo	named	void __cdecl(void* L)		Lua registration entry "QuestPOIGetIconInfo"; table 0x00ad1020
-0x005E06D0	Script_GetQuestLogCompletionText	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogCompletionText"; table 0x00ad1020
+0x005E06D0	Script_GetQuestLogCompletionText	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogCompletionText	Lua registration entry "GetQuestLogCompletionText"; table 0x00ad1020; (T-0335)
 0x005E08A0	Time_HandleQueryResponse	reimpl		ow::net::parseQueryTimeResponse / ow::client::Session::onQueryTimeResponse	SMSG_QUERY_TIME_RESPONSE (0x1CF): Unix server time and seconds until the daily reset. docs/protocol/world-state.md
+0x005E08F0	QuestLog_CompareRows	reimpl	int __cdecl(int* a, int* b)	ow::ui::QuestLog::sortRows	collapsed last, header index, header first, level, title (T-0335)
+0x005E0B80	QuestLog_Sort	reimpl	void __cdecl()	ow::ui::QuestLog::sortRows	and the shown count 0x00C23AE4 (T-0335)
+0x005E0C00	QuestLog_SetCollapsed	reimpl	void __cdecl(uint row, int collapse)	ow::ui::QuestLog::setCollapsed	a non-header row: all headers (T-0335)
+0x005E0CC0	QuestLog_Abandon	reimpl	void __cdecl()	ow::ui::QuestLog::abandon	CMSG_QUESTLOG_REMOVE_QUEST with the slot (T-0335)
+0x005E0D20	QuestLog_Level	reimpl	int __cdecl(int quest)	ow::ui quest_log_api.cpp getQuestLogTitle	-1: the player level (T-0335)
+0x005E0EA0	QuestLog_IsComplete	reimpl	bool __cdecl(uint row, char strict)	ow::ui::QuestLog::isComplete	reputation objectives not kept by openwow (T-0335)
+0x005E10B0	QuestLog_NothingToDo	reimpl	bool __cdecl(uint row)	ow::ui::QuestLog::nothingToDo	(T-0335)
+0x005E1300	QuestLog_ObjectiveCount	reimpl	int __cdecl(int quest, ...)	ow::ui::QuestLog::objectiveCount	(T-0335)
+0x005E1460	QuestLog_Objective	reimpl	int __cdecl(int quest, int* ctx)	ow::ui::QuestLog::objective	reputation objective not done (T-0335)
 0x005E2860	Quest_GetGreenRange	reimpl	int __cdecl(void)	ow::ui getQuestGreenRange	table 0x00A1C4A0 [player level / 5, capped 19]: 4 4 5 5 6 6 7 7 8...; 0 without the player (T-0327)
-0x005E3D60	Script_GetAbandonQuestItems	named	void __cdecl(void* L)		Lua registration entry "GetAbandonQuestItems"; table 0x00ad1020
-0x005E4060	Script_AbandonQuest	named	void __cdecl(void* L)		Lua registration entry "AbandonQuest"; table 0x00ad1020
-0x005E4070	Script_IsUnitOnQuest	named	void __cdecl(void* L)		Lua registration entry "IsUnitOnQuest"; table 0x00ad1020
-0x005E41A0	Script_GetNumQuestLeaderBoards	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestLeaderBoards"; table 0x00ad1020
+0x005E3D60	Script_GetAbandonQuestItems	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetAbandonQuestItems	Lua registration entry "GetAbandonQuestItems"; table 0x00ad1020; (T-0335)
+0x005E4060	Script_AbandonQuest	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp AbandonQuest	Lua registration entry "AbandonQuest"; table 0x00ad1020; (T-0335)
+0x005E4070	Script_IsUnitOnQuest	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp IsUnitOnQuest	Lua registration entry "IsUnitOnQuest"; table 0x00ad1020; (T-0335)
+0x005E41A0	Script_GetNumQuestLeaderBoards	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetNumQuestLeaderBoards	Lua registration entry "GetNumQuestLeaderBoards"; table 0x00ad1020; (T-0335)
 0x005E4260	Script_GetNumQuestItemDrops	named	void __cdecl(void* L)		Lua registration entry "GetNumQuestItemDrops"; table 0x00ad1020
-0x005E4320	Script_GetQuestLogTimeLeft	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogTimeLeft"; table 0x00ad1020
-0x005E43F0	Script_IsCurrentQuestFailed	named	void __cdecl(void* L)		Lua registration entry "IsCurrentQuestFailed"; table 0x00ad1020
-0x005E4490	Script_GetQuestLogRewardInfo	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardInfo"; table 0x00ad1020
-0x005E4660	Script_GetQuestLogChoiceInfo	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogChoiceInfo"; table 0x00ad1020
-0x005E4840	Script_GetQuestLogSpellLink	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogSpellLink"; table 0x00ad1020
-0x005E48F0	Script_GetQuestLogRewardMoney	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardMoney"; table 0x00ad1020
-0x005E49B0	Script_GetQuestLogRewardXP	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardXP"; table 0x00ad1020
-0x005E4B70	Script_GetQuestLogRewardHonor	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardHonor"; table 0x00ad1020
-0x005E4C10	Script_GetQuestLogRewardTitle	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardTitle"; table 0x00ad1020
-0x005E4D10	Script_GetQuestLogRewardSpell	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogRewardSpell"; table 0x00ad1020
+0x005E4320	Script_GetQuestLogTimeLeft	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogTimeLeft	Lua registration entry "GetQuestLogTimeLeft"; table 0x00ad1020; (T-0335)
+0x005E43F0	Script_IsCurrentQuestFailed	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp IsCurrentQuestFailed	Lua registration entry "IsCurrentQuestFailed"; table 0x00ad1020; (T-0335)
+0x005E4490	Script_GetQuestLogRewardInfo	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardInfo	Lua registration entry "GetQuestLogRewardInfo"; table 0x00ad1020; (T-0335)
+0x005E4660	Script_GetQuestLogChoiceInfo	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogChoiceInfo	Lua registration entry "GetQuestLogChoiceInfo"; table 0x00ad1020; (T-0335)
+0x005E4840	Script_GetQuestLogSpellLink	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogSpellLink	Lua registration entry "GetQuestLogSpellLink"; table 0x00ad1020; (T-0335)
+0x005E48F0	Script_GetQuestLogRewardMoney	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardMoney	Lua registration entry "GetQuestLogRewardMoney"; table 0x00ad1020; (T-0335)
+0x005E49B0	Script_GetQuestLogRewardXP	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardXP	Lua registration entry "GetQuestLogRewardXP"; table 0x00ad1020; (T-0335)
+0x005E4B70	Script_GetQuestLogRewardHonor	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardHonor	Lua registration entry "GetQuestLogRewardHonor"; table 0x00ad1020; (T-0335)
+0x005E4C10	Script_GetQuestLogRewardTitle	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardTitle	Lua registration entry "GetQuestLogRewardTitle"; table 0x00ad1020; (T-0335)
+0x005E4D10	Script_GetQuestLogRewardSpell	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogRewardSpell	Lua registration entry "GetQuestLogRewardSpell"; table 0x00ad1020; (T-0335)
 0x005E4ED0	Script_QuestLogPushQuest	named	void __cdecl(void* L)		Lua registration entry "QuestLogPushQuest"; table 0x00ad1020
-0x005E4FB0	Script_GetQuestIndexForTimer	named	void __cdecl(void* L)		Lua registration entry "GetQuestIndexForTimer"; table 0x00ad1020
-0x005E5100	Script_CollapseQuestHeader	named	void __cdecl(void* L)		Lua registration entry "CollapseQuestHeader"; table 0x00ad1020
-0x005E5150	Script_ExpandQuestHeader	named	void __cdecl(void* L)		Lua registration entry "ExpandQuestHeader"; table 0x00ad1020
+0x005E4FB0	Script_GetQuestIndexForTimer	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestIndexForTimer	Lua registration entry "GetQuestIndexForTimer"; table 0x00ad1020; (T-0335)
+0x005E5100	Script_CollapseQuestHeader	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp CollapseQuestHeader	Lua registration entry "CollapseQuestHeader"; table 0x00ad1020; (T-0335)
+0x005E5150	Script_ExpandQuestHeader	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp ExpandQuestHeader	Lua registration entry "ExpandQuestHeader"; table 0x00ad1020; (T-0335)
 0x005E51A0	Script_GetQuestGreenRange	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "GetQuestGreenRange"; table 0x00ad1020
-0x005E51D0	Script_GetQuestLink	named	void __cdecl(void* L)		Lua registration entry "GetQuestLink"; table 0x00ad1020
+0x005E51D0	Script_GetQuestLink	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLink	Lua registration entry "GetQuestLink"; table 0x00ad1020; (T-0335)
 0x005E52D0	Script_GetQuestLogSpecialItemInfo	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogSpecialItemInfo"; table 0x00ad1020
 0x005E53D0	Script_GetQuestLogSpecialItemCooldown	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogSpecialItemCooldown"; table 0x00ad1020
 0x005E54C0	Script_IsQuestLogSpecialItemInRange	named	void __cdecl(void* L)		Lua registration entry "IsQuestLogSpecialItemInRange"; table 0x00ad1020
@@ -2331,15 +2374,21 @@ address	name	status	signature	reimpl	notes
 0x005E56C0	Script_GetQuestWorldMapAreaID	named	void __cdecl(void* L)		Lua registration entry "GetQuestWorldMapAreaID"; table 0x00ad1020
 0x005E5740	Script_QuestPOIUpdateIcons	named	void __cdecl(void* L)		Lua registration entry "QuestPOIUpdateIcons"; table 0x00ad1020
 0x005E5750	Script_QuestPOIGetQuestIDByVisibleIndex	named	void __cdecl(void* L)		Lua registration entry "QuestPOIGetQuestIDByVisibleIndex"; table 0x00ad1020
-0x005E5CC0	Script_GetQuestLogTitle	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogTitle"; table 0x00ad1020
-0x005E5F60	Script_GetQuestLogLeaderBoard	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogLeaderBoard"; table 0x00ad1020
+0x005E57E0	QuestLog_TimerFailed	reimpl	int __cdecl(uint row)	ow::ui::QuestLog::rebuild	(T-0335)
+0x005E5840	QuestLog_FailedTimer	reimpl	int __cdecl(int quest)	ow::ui::QuestLog (SMSG_QUESTUPDATE_FAILEDTIMER)	(T-0335)
+0x005E5CC0	Script_GetQuestLogTitle	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogTitle	Lua registration entry "GetQuestLogTitle"; table 0x00ad1020; (T-0335)
+0x005E5F60	Script_GetQuestLogLeaderBoard	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestLogLeaderBoard	Lua registration entry "GetQuestLogLeaderBoard"; table 0x00ad1020; (T-0335)
 0x005E60D0	Script_GetQuestLogItemDrop	named	void __cdecl(void* L)		Lua registration entry "GetQuestLogItemDrop"; table 0x00ad1020
-0x005E6240	Script_GetQuestTimers	named	void __cdecl(void* L)		Lua registration entry "GetQuestTimers"; table 0x00ad1020
+0x005E6240	Script_GetQuestTimers	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp GetQuestTimers	Lua registration entry "GetQuestTimers"; table 0x00ad1020; (T-0335)
 0x005E63D0	Script_QuestMapUpdateAllQuests	named	void __cdecl(void* L)		Lua registration entry "QuestMapUpdateAllQuests"; table 0x00ad1020
-0x005E64B0	Script_SortQuestWatches	named	void __cdecl(void* L)		Lua registration entry "SortQuestWatches"; table 0x00ad1020
+0x005E64B0	Script_SortQuestWatches	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp SortQuestWatches	Lua registration entry "SortQuestWatches"; table 0x00ad1020; (T-0335)
+0x005E64D0	QuestLog_AddWatch	reimpl	void __cdecl(int quest, int seconds)	ow::ui::QuestLog::addWatch	25 at most; the distance sort 0x005E5C10 not done (T-0335)
+0x005E65B0	QuestLog_RestoreWatches	named	void __cdecl()		the trackedQuests cvar at the first build (not done) (T-0335)
 0x005E6650	Script_GetQuestPOILeaderBoard	named	void __cdecl(void* L)		Lua registration entry "GetQuestPOILeaderBoard"; table 0x00ad1020
-0x005E67C0	Script_AddQuestWatch	named	void __cdecl(void* L)		Lua registration entry "AddQuestWatch"; table 0x00ad1020
+0x005E67C0	Script_AddQuestWatch	reimpl	void __cdecl(void* L)	ow::ui quest_log_api.cpp AddQuestWatch	Lua registration entry "AddQuestWatch"; table 0x00ad1020; (T-0335)
+0x005E6940	QuestLog_Rebuild	reimpl	void __cdecl(int rebuild)	ow::ui::QuestLog::rebuild	POI query 0x1E3 and the daily reset query not done (T-0335)
 0x005E6DE0	Script_GetQuestResetTime	named	void __cdecl(void* L)		Lua registration entry "GetQuestResetTime"; table 0x00ad1020
+0x005E71A0	QuestLog_Init	named	void __cdecl()		clears the log; SMSG_QUERY_TIME_RESPONSE handler; POIShiftComplete cvar; UpdatePOI command (T-0335)
 0x005E7700	Script_KeyRingButtonIDToInvSlotID	named	void __cdecl(void* L)		Lua registration entry "KeyRingButtonIDToInvSlotID"; table 0x00ad1270
 0x005E7780	Script_HasInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "HasInspectHonorData"; table 0x00ad1270
 0x005E77C0	Script_GetInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "GetInspectHonorData"; table 0x00ad1270
@@ -2741,6 +2790,7 @@ address	name	status	signature	reimpl	notes
 0x00635190	NetClient_HandleCreatureQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onCreatureQueryResponse	SMSG_CREATURE_QUERY_RESPONSE: hands the packet to the creature DBCache reader 0x0067B840
 0x006351B0	NetClient_HandleGameObjectQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onGameObjectQueryResponse	SMSG_GAMEOBJECT_QUERY_RESPONSE; reads GameObjectStats through reader 0x0098D750
 0x00635210	NetClient_HandleNpcTextUpdate	reimpl	int __cdecl(...)	ow::client::Session::onNpcTextUpdate	SMSG_NPC_TEXT_UPDATE -> DBCache<NPCText> 0x0067D270 (T-0334)
+0x00635230	NetClient_HandleQuestQueryResponse	reimpl	int __cdecl(...)	ow::client::Session::onQuestQueryResponse	empty title: no such quest (T-0335)
 0x006352C0	NetClient_HandlePetNameQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onPetNameQueryResponse	SMSG_PET_NAME_QUERY_RESPONSE: pet number, name, timestamp, declined flag and optional five names
 0x006354D0	NetClient_HandleItemQueryResponse	reimpl	int __cdecl(void* param, uint32_t opcode, uint32_t time, CDataStore* msg)	ow::client::Session::onItemQueryResponse	SMSG_ITEM_QUERY_SINGLE_RESPONSE into the item cache. docs/protocol/items.md
 0x006357D0	NetClient_HandleNameQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::net::parseNameQueryResponse	SMSG_NAME_QUERY_RESPONSE: packed guid, u8 status (0 found; 2, 3 special), name <= 0x30, realm <= 0x100, u8 race, gender, class, u8 declined + 5 x 0x40 names
@@ -2807,12 +2857,20 @@ address	name	status	signature	reimpl	notes
 0x006CB5F0	Sha1_Init	understood	void __fastcall(Sha1* self, void* edx)		SHA-1 initial state: 0x67452301 0xEFCDAB89 0x98BADCFE 0x10325476 0xC3D2E1F0, bit counters at +0x14/+0x18 zeroed, 64-byte buffer at +0x1C. Struct is 0x5C bytes.
 0x006CB630	Sha1_Update	reimpl	void __thiscall(Sha1* self, const void* data, uint32_t size)	ow::net::sha1	buffers into +0x1C, running Sha1_TransformBlock for each full 64-byte block and carrying the partial.
 0x006CB6F0	Sha1_Final	reimpl	void __fastcall(void* out20, void* edx, Sha1* ctx)	ow::net::sha1	appends 0x80, pads to 56 mod 64 with DAT_00A318D8 (0x00), appends the 64-bit big-endian bit count, then writes 20 bytes big-endian. Produces the CMSG_AUTH_SESSION digest.
+0x006CD7C0	NetClient_HandleQuestGiverInvalid	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestInvalid + ow::ui::QuestFrame	reason -> game error (net::questInvalidError), close (T-0335)
+0x006CDA70	NetClient_HandleQuestGiverFailed	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestFailed + ow::ui::QuestFrame	(T-0335)
 0x006CDEB0	NetClient_HandleSetProficiency	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseSetProficiency + ow::client::Session::onSetProficiency	SMSG_SET_PROFICIENCY (0x127): u8 item class and u32 subclass mask, stored in the array at 0x00C9D4F0. docs/protocol/login-state.md
 0x006CECA0	NetClient_HandleLootMoneyNotify	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseLootMoneyNotify	SMSG_LOOT_MONEY_NOTIFY: u32 copper, u8 sole; YOU_LOOT_MONEY / LOOT_MONEY_SPLIT into chat type 0x1C; nothing for 0 (T-0330)
 0x006CED80	NetClient_HandleLootItemNotify	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseLootItemNotify	SMSG_LOOT_ITEM_NOTIFY: reads u64, u8, u8, u32 and does nothing (T-0330)
 0x006CEE70	Combat_ShowSwingError	reimpl	void __cdecl(int message)	ow::client::Session::onSwingError	Shows the message for a refused swing (1 = out of range, 2 = wrong facing); the four SMSG_ATTACKSWING_* opcodes that carry no payload. docs/protocol/combat.md
 0x006CEEC0	NetClient_HandleBindPointUpdate	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseBindPointUpdate + ow::client::Session::onBindPointUpdate	SMSG_BINDPOINTUPDATE (0x155): f32 x/y/z, u32 map, u32 area. docs/protocol/login-state.md
 0x006CFE70	NetClient_HandleEmote	reimpl	int __fastcall(CDataStore* msg)	ow::net::parseEmote / ow::client::Session::onEmote	SMSG_EMOTE (0x103): u32 Emotes.dbc id, full u64 unit. docs/protocol/combat.md
+0x006D0240	NetClient_HandleQuestGiverQuestList	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestList + ow::ui::QuestFrame	u8 count unbounded (32 rows) (T-0335)
+0x006D0460	NetClient_HandleQuestGiverDetails	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestDetails + ow::ui::QuestFrame	6 choices, 4 rewards on the stack (T-0335)
+0x006D08F0	NetClient_HandleQuestGiverRequestItems	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestRequestItems + ow::ui::QuestFrame	(T-0335)
+0x006D0AB0	NetClient_HandleQuestGiverOfferReward	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestOfferReward + ow::ui::QuestFrame	(T-0335)
+0x006D0E10	QuestFrame_OnQuestComplete	reimpl	void __cdecl(int quest, uint64*, int* rewards, char ok)	ow::ui::QuestFrame::completed	the completion messages, close unless a chained quest (T-0335)
+0x006D1110	NetClient_HandleQuestGiverQuestComplete	reimpl	int __cdecl(CDataStore*)	ow::net::parseQuestComplete + ow::ui::QuestFrame	(T-0335)
 0x006D11C0	NetClient_HandleQuestGiverStatus	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseQuestGiverStatus + ow::client::Session::onQuestGiverStatus	SMSG_QUESTGIVER_STATUS (0x183), a branch of NetClient_HandleQuestGiver (0x006D7F10): GetGuid64, GetUInt8 status, ObjectManager_FindByGuid, vtable +0x4C (is a quest giver: 0x007192C0 units, 0x0070F7B0 game objects), then CGObject_C_SetQuestGiverStatus (0x00744400). An unknown guid or a non-giver is dropped. docs/protocol/quests.md
 0x006D1230	NetClient_HandleQuestGiverStatusMultiple	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseQuestGiverStatusMultiple + ow::client::Session::onQuestGiverStatusMultiple	SMSG_QUESTGIVER_STATUS_MULTIPLE (0x418), a branch of NetClient_HandleQuestGiver (0x006D7F10): GetUInt32 count, loop count x (GetGuid64, GetUInt8 status), each stored like 0x183; unknown guids are dropped. docs/protocol/quests.md
 0x006D1D30	ClientServices_SendResurrectResponse	reimpl	void __cdecl(int accept)	ow::net::buildResurrectResponse + ow::client::Session::answerResurrect	Sends CMSG_RESURRECT_RESPONSE: CDataStore::PutUInt32(0x15C), CDataStore::PutUInt64(DAT_00C9EAB8, DAT_00C9EABC) - the healer's guid as a full u64, exactly as SMSG_RESURRECT_REQUEST stored it - then FUN_0047AFE0(status) (1 accepts) and clears the stored guid. Callers: Script_RetrieveCorpse (0x0051B800) and two more. docs/protocol/death.md
@@ -2826,7 +2884,11 @@ address	name	status	signature	reimpl	notes
 0x006D3EF0	NetClient_HandleSpellEnergizeLog	reimpl	int __cdecl(void)	ow::client::Session::onEnergizeLog	SMSG_SPELLENERGIZELOG (0x151) handler: 0x006D3DF0(0). docs/protocol/logs.md
 0x006D4B90	CGPlayer_C_SendLootMoney	reimpl	void __fastcall(CGPlayer_C* self)	ow::net::buildLootMoney	CMSG_LOOT_MONEY (no payload), only while +0x18E0 (the loot guid) is set (T-0330)
 0x006D4C10	NetClient_SendQuestGiverQueryQuest	reimpl	void __cdecl(uint64* npc, uint quest)	ow::net::buildQuestGiverQueryQuest	CMSG_QUESTGIVER_QUERY_QUEST (0x186): guid, quest, u8 1 (T-0334)
+0x006D4CA0	NetClient_SendQuestGiverAcceptQuest	reimpl	void __cdecl(uint64* guid, uint quest, uint autoAccept)	ow::net::buildQuestGiverAcceptQuest	0x189 (T-0335)
 0x006D4D40	NetClient_SendQuestGiverCompleteQuest	reimpl	void __cdecl(uint64* npc, uint quest)	ow::net::buildQuestGiverCompleteQuest	CMSG_QUESTGIVER_COMPLETE_QUEST (0x18A): guid, quest (T-0334)
+0x006D4DD0	NetClient_SendQuestGiverRequestReward	reimpl	void __cdecl(uint64* guid, uint quest)	ow::net::buildQuestGiverRequestReward	0x18C (T-0335)
+0x006D4E60	NetClient_SendQuestGiverChooseReward	reimpl	void __cdecl(uint64* guid, uint quest, uint choice)	ow::net::buildQuestGiverChooseReward	0x18E (T-0335)
+0x006D4F80	NetClient_SendQuestLogRemoveQuest	reimpl	void __cdecl(uint8 slot)	ow::net::buildQuestLogRemoveQuest	0x194 (T-0335)
 0x006D5000	NetClient_SendQuestGiverStatusQuery	reimpl	void __cdecl(uint64* guid)	ow::net::buildQuestGiverStatusQuery	Sends CMSG_QUESTGIVER_STATUS_QUERY: PutUInt32(0x182), PutUInt64(guid). Only caller 0x006D5080 (the object's guid at +8), reached from vtable +0x50 (0x00729F40, 0x007111A0). docs/protocol/quests.md
 0x006D50C0	NetClient_SendQuestGiverStatusMultipleQuery	named	void __cdecl(void)		Sends CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY: PutUInt32(0x417), no payload. Seven callers on event paths (0x006DF370, 0x006D9F20, 0x006DA4A0, 0x006DA070, 0x005E5840, 0x005E1250, 0x005E57E0), none at world entry; T-0276. docs/protocol/quests.md
 0x006D53B0	CGPlayer_C_HandleLootResponse	reimpl	int __thiscall(CGPlayer_C* self, int opcode, CDataStore* ds)	ow::net::parseLootResponse + ow::client::Session::onLootResponse	SMSG_LOOT_RESPONSE: u64 guid, u8 type; accepted for +0x18E0 or (none asked) types 2,3,4,6,7,8; type 0 = error byte (optional); else u32 money, u8 count (<=18), rows {u8 slot, itemId, count, displayId, suffix, propId, u8 slotType} into 0x00C9D340 (T-0330)
@@ -2835,6 +2897,7 @@ address	name	status	signature	reimpl	notes
 0x006D59E0	CGPlayer_C_HandleLootReleaseResponse	reimpl	int __thiscall(CGPlayer_C* self, CDataStore* ds)	ow::client::Session::onLootReleaseResponse	SMSG_LOOT_RELEASE_RESPONSE: u64 guid, u8; non-zero for +0x18E0 clears it and closes the window without a release (T-0330)
 0x006D78C0	CGUnit_C_UpdateCollisionBox	reimpl	int __thiscall(CGUnit_C* this, int, int)	ow::world::CharacterLook::collision	CreatureModelData collision width @0x38 and height @0x3C ('NOCOLLISIONBOX' when either is 0), times the model scale, to FUN_006E9570
 0x006D7F10	NetClient_HandleQuestGiver	understood	int __cdecl(void* ctx, int opcode, void* a, CDataStore* ds)		the quest-giver dispatcher registered for 0x183, 0x185, 0x188, 0x18B, 0x18D, 0x18F, 0x191, 0x192 and 0x418: refuses everything unless the active player object exists (FUN_004D3790 -> ObjectManager_FindByGuid of the player), then branches - 0x183 -> 0x006D11C0, 0x418 -> 0x006D1230, the quest dialogs -> 0x006D0240/0x006D0460/0x006D08F0/0x006D0AB0. docs/protocol/quests.md
+0x006D8030	NetClient_HandleQuestUpdate	reimpl	int __cdecl(void*, int opcode, ...)	ow::net::parseQuestUpdate + ow::ui::QuestLog	0x196..0x199, 0x46F: messages (kind 1 UI_INFO_MESSAGE) and QUEST_WATCH_UPDATE (T-0335)
 0x006D84F0	NetClient_HandleLoot	understood	int __cdecl(void* ctx, int opcode, uint time, CDataStore* ds)	ow::client::Session::addLootHandlers	dispatcher for every loot packet (0x160..0x165, 0x295, 0x29E..0x2A4, 0x4FD); drops them with no active player (T-0330)
 0x006D8750	Player_C_HandleActionButtons	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseActionButtons	SMSG_ACTION_BUTTONS: u8 state; 0/1: 144 u32 into 0x00AD9F6C (action | type<<24); 2 clears
 0x006DA070	Player_OnCoinageChanged	reimpl	int __cdecl(void)	ow::ui::InventoryWatch	PLAYER_MONEY 0xA3, coin sound, quest giver statuses (T-0332)
@@ -2847,6 +2910,7 @@ address	name	status	signature	reimpl	notes
 0x006DE230	CGPlayer_C_FindEquippedForSpell	reimpl	CGItem_C* __thiscall(CGPlayer_C* self, SpellRec* spell, uint32 slotMask)	ow::app::checkItems	the first item in the slots of slotMask (0..22) that is not in a disarmed hand (UNIT_FLAG_DISARMED main, FLAGS_2 0x80 off, 0x400 ranged), not broken, of the spell's EquippedItemClass with its subclass bit in the mask. docs/re/spell-rules.md
 0x006DEDD0	Player_OnInventorySlotChanged	reimpl	int __thiscall(..., int fieldOffset, ..., uint64* oldGuid)	ow::ui::InventoryWatch	PLAYER_EQUIPMENT_CHANGED 0x27A (slot+1[, 1]) for equipment, PLAYERBANKSLOTS_CHANGED 0x152 for bank slots (T-0332)
 0x006DF050	Player_C_HandleInitialSpells	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseInitialSpells	SMSG_INITIAL_SPELLS: u8, u16 n (u32 spell, u16), u16 n (u32 spell, u16 item, u16 category, u32 cd, u32 catcd; bit31 split off); reads all n cooldowns unchecked: past the end FetchRead fails and the locals keep the last entry (AzerothCore over-counts, T-0204)
+0x006DF370	Player_OnQuestSlotChanged	reimpl	int __cdecl(uint64 guid, int, int offset, int, int* old)	ow::ui::QuestLog::onSlotChanged	rebuild, "Quest accepted" 0x92 + QUEST_ACCEPTED, auto-complete flag 0x10000 (T-0335)
 0x006DF890	Player_DropItem	reimpl	void __thiscall(CGPlayer_C* this, uint64 srcContainer, int srcSlot, uint64 dstContainer, int dstSlot, int noConfirm)	ow::ui inventory_api drop	both containers the player: CMSG_SWAP_INV_ITEM 0x10D (dst, src); else CMSG_SWAP_ITEM 0x10C (dstBag, dstSlot, srcBag, srcSlot); BoE into equipment: EQUIP_BIND_CONFIRM 0x10F (T-0332)
 0x006E1660	CGPlayer_C_OnCancelCombat	understood	void __fastcall(CGPlayer_C* this)	ow::client::Session::onCancelCombat	SMSG_CANCEL_COMBAT on the active player: if it has an attack target (0x0071AF90) or a swing timer (+0xA28) it sends CMSG_ATTACKSTOP (0x007559E0) and cancels on-next-swing spells (0x00806480); then clears auto-repeat, flags +0x1858 &= ~0xE, fires leave-combat tutorial events. docs/protocol/combat.md
 0x006E2210	NetClient_HandleCancelCombat	understood	int __cdecl(int context, uint32_t opcode, uint32_t time, CDataStore* packet)	ow::client::Session::onCancelCombat	Handler for SMSG_CANCEL_COMBAT (0x14E), registered by 0x006E83B0. Ignores the payload, finds the active player (0x004D3790, ObjectManager_FindByGuid type 0x10) and calls 0x006E1660. docs/protocol/combat.md
@@ -3135,6 +3199,7 @@ address	name	status	signature	reimpl	notes
 0x007EECC0	Sky_UpdateSunMoonPosition	verified	void __cdecl(void)	ow::world::skyBodies	sun/moon/second moon at camera + 12*dir; dir = (cos t sin p, sin t sin p, cos p) from keyframed tables (sun 0x00D391E0/0x00D391C8, moon 0x00D391A0/0x00D39188, moon2 0x00D39160/0x00D39148, sizes 0x00D39128/0x00D39108). Verified against live memory (T-0039, docs/re/lighting.md)
 0x007F16F0	DayNight_UpdateFog	named	void __cdecl(void)	ow::world::World::draw	Outdoor fog, then lerped toward the WMO fog by clamp(depth * 0.04); the branches after 0x0077FB90 test the flags (+8) of the LiquidType the camera is in (0x00780620, row from 0x00AD4084): 0x100 or 0x20 (with the fog word's 0x10 / 0x100 clear) keep the day/night fog, 0x40 swaps in the saved one. docs/formats/wmo.md#fog
 0x007F2790	Sky_Init	reimpl	void __cdecl(void* renderer)	ow::world::SkyRenderer::SkyRenderer	sky/sun/moon init; sole caller is FUN_007BFCE0. Loads Textures\sunCenter.blp (0x00A41B90) and Textures\moon.blp, sets the sun/moon size globals. Not the per-frame update - that is Sky_UpdateSunMoonPosition
+0x007F70E0	QuestCache_ReadRecord	reimpl	void __fastcall(void* record)	ow::net::parseQuestQueryResponse	net::QuestRecord offsets (T-0335)
 0x007FA2E0	Spell_C_PlayPrecastKit	named	void __cdecl(void* unit, void* targets, void* spell)		looks up the spell's SpellVisual (unit vtable +0xBC), its PrecastKit (+4), and plays it with kind 4 through 0x006CF240/0x00745230
 0x007FCCA0	Spell_GetCastResultString	reimpl	const char* __usercall(int result@eax)	ow::net::castResultName	SpellCastResult -> 'SPELL_FAILED_*' GlobalStrings key, 187 cases (0..186), default SPELL_FAILED_UNKNOWN
 0x007FD750	Spell_C_PendingWantsLocation	understood	bool __cdecl(void)	ow::app::SpellInfo::wantsLocation	pending mask & 0x60

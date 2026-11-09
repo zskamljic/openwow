@@ -1,0 +1,311 @@
+/// @file ui_quest_test.cpp
+/// The quest dialog (QuestFrame.cpp) and the quest log (QuestLog.cpp) as FrameXML reads them (T-0335): the giver's
+/// packets and buttons, the log built from the player's fields and the questcache, the objectives, the watches and
+/// the events. docs/re/quests.md.
+#include "ui_fixture.hpp"
+
+#include "ow/net/opcodes.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/ui/game_world.hpp"
+#include "ow/ui/quest_text.hpp"
+
+#include <doctest/doctest.h>
+
+#include <format>
+#include <map>
+#include <string>
+#include <vector>
+
+using ow::test::UiFixture;
+namespace uf = ow::net::uf;
+
+namespace {
+
+constexpr std::uint64_t kPlayer = 0x11;
+constexpr std::uint64_t kNpc = 0xF130000337000325ull;
+
+ow::net::QuestRecord kobolds() {
+    ow::net::QuestRecord q;
+    q.id = 7;
+    q.level = 2;
+    q.zoneOrSort = 9; // Northshire Valley
+    q.title = "Kobold Camp Cleanup";
+    q.objectives = "Kill 10 Kobold Vermin, $N.";
+    q.requiredNpcOrGo[0] = 6;
+    q.requiredNpcOrGoCount[0] = 10;
+    return q;
+}
+
+ow::net::QuestRecord bandanas() {
+    ow::net::QuestRecord q;
+    q.id = 18;
+    q.level = 4;
+    q.zoneOrSort = 9;
+    q.title = "Brotherhood of Thieves";
+    q.requiredItems[0] = 752;
+    q.requiredItemCounts[0] = 12;
+    return q;
+}
+
+struct QuestWorld : ow::ui::GameWorld {
+    ow::object::ObjectManager manager;
+    std::vector<ow::net::QuestGiverPacket> inbox;
+    std::vector<ow::net::QuestUpdate> updates;
+    std::map<std::uint32_t, ow::net::QuestRecord> records;
+    std::map<std::uint32_t, std::uint32_t> carried;
+    std::vector<std::string> sent;
+    std::vector<ow::ui::ChatLineView> posted;
+    std::uint64_t npcGuid = 0, questNpc = 0;
+
+    QuestWorld() {
+        for (const auto& [guid, type] : {
+                 std::pair{kPlayer, ow::net::ObjectTypeId::Player},
+                 std::pair{kNpc, ow::net::ObjectTypeId::Unit},
+             }) {
+            ow::net::UpdateBlock create;
+            create.type = ow::net::UpdateType::CreateObject2;
+            create.guid = guid;
+            create.objectType = type;
+            manager.apply(create);
+        }
+        manager.find(kPlayer)->setField(uf::UNIT_FIELD_LEVEL, 3);
+        manager.find(kPlayer)->setField(uf::PLAYER_FIELD_MAX_LEVEL, 80);
+        manager.find(kNpc)->setField(uf::UNIT_NPC_FLAGS, 0x2); // a quest giver, no gossip
+        records[7] = kobolds();
+        records[18] = bandanas();
+    }
+    void slot(std::size_t s, std::uint32_t quest, std::uint32_t state = 0, std::uint32_t counts = 0) {
+        auto* p = manager.find(kPlayer);
+        p->setField(static_cast<std::uint16_t>(uf::PLAYER_QUEST_LOG_1_1 + s * 5), quest);
+        p->setField(static_cast<std::uint16_t>(uf::PLAYER_QUEST_LOG_1_1 + s * 5 + 1), state);
+        p->setField(static_cast<std::uint16_t>(uf::PLAYER_QUEST_LOG_1_1 + s * 5 + 2), counts);
+    }
+
+    const ow::object::ObjectManager& objects() const override { return manager; }
+    std::uint64_t player() const override { return kPlayer; }
+    std::uint64_t target() const override { return 0; }
+    std::uint64_t focus() const override { return 0; }
+    std::uint64_t mouseover() const override { return 0; }
+    std::string_view name(const ow::object::Object& /*unit*/) const override { return {}; }
+    int reaction(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override { return 4; }
+    bool canAttack(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override {
+        return false;
+    }
+    const ow::net::CreatureName* creature(const ow::object::Object& /*unit*/) const override { return nullptr; }
+    std::vector<ow::net::QuestGiverPacket> takeQuestGiver() override { return std::exchange(inbox, {}); }
+    std::vector<ow::net::QuestUpdate> takeQuestUpdates() override { return std::exchange(updates, {}); }
+    QuestLookup quest(std::uint32_t id) override {
+        const auto it = records.find(id);
+        return {.answered = true, .record = it == records.end() ? nullptr : &it->second};
+    }
+    void questGiverQueryQuest(std::uint64_t /*npc*/, std::uint32_t quest) override {
+        sent.push_back(std::format("query {}", quest));
+    }
+    void questGiverCompleteQuest(std::uint64_t /*npc*/, std::uint32_t quest) override {
+        sent.push_back(std::format("complete {}", quest));
+    }
+    void questGiverAcceptQuest(std::uint64_t guid, std::uint32_t quest, std::uint32_t autoAccept) override {
+        sent.push_back(std::format("accept {:#x} {} {}", guid, quest, autoAccept));
+    }
+    void questGiverRequestReward(std::uint64_t /*npc*/, std::uint32_t quest) override {
+        sent.push_back(std::format("request {}", quest));
+    }
+    void questGiverChooseReward(std::uint64_t /*npc*/, std::uint32_t quest, std::uint32_t choice) override {
+        sent.push_back(std::format("choose {} {}", quest, choice));
+    }
+    void questLogRemoveQuest(std::uint8_t slot) override { sent.push_back(std::format("remove {}", slot)); }
+    void questGiverHello(std::uint64_t /*npc*/) override { sent.emplace_back("hello"); }
+    std::uint32_t itemCount(std::uint32_t entry) const override {
+        const auto it = carried.find(entry);
+        return it == carried.end() ? 0 : it->second;
+    }
+    const ow::net::ItemStats* item(std::uint32_t entry) const override { return entry == 752 ? &bandana : nullptr; }
+    ow::net::ItemStats bandana = [] {
+        ow::net::ItemStats s;
+        s.name = "Red Burlap Bandana";
+        return s;
+    }();
+    std::string_view creatureName(std::uint32_t entry) const override {
+        return entry == 6 ? std::string_view("Kobold Vermin") : std::string_view{};
+    }
+    void postChatLine(const ow::ui::ChatLineView& line) override { posted.push_back(line); }
+    std::uint64_t npcUnit() const override { return npcGuid; }
+    void setNpcUnit(std::uint64_t guid) override { npcGuid = guid; }
+    std::uint64_t questNpcUnit() const override { return questNpc; }
+    void setQuestNpcUnit(std::uint64_t guid) override { questNpc = guid; }
+};
+
+struct QuestUi : UiFixture {
+    QuestWorld world;
+    QuestUi() {
+        script->registerGameApi();
+        script->environment.world = &world;
+        files["T.toc"] = "A.lua\n";
+        files["A.lua"] = R"(
+QUEST_MONSTERS_KILLED = "%s slain: %d/%d"
+QUEST_ITEMS_NEEDED = "%s: %d/%d"
+seen = ""
+local f = CreateFrame("Frame")
+for _, e in ipairs({"QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_FINISHED",
+                    "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_WATCH_UPDATE", "GOSSIP_CLOSED"}) do
+    f:RegisterEvent(e)
+end
+f:SetScript("OnEvent", function(self, event, ...)
+    seen = seen .. event
+    for i = 1, select("#", ...) do seen = seen .. ":" .. tostring((select(i, ...))) end
+    seen = seen .. " "
+end)
+)";
+        load("T.toc");
+        CHECK(vm.errors().empty());
+    }
+    std::string sync() {
+        auto& env = script->environment;
+        const auto who = [] {
+            return ow::ui::QuestTextSubject{.name = "Owcastbar", .className = "Mage", .raceName = "Human", .sex = 0};
+        };
+        const ow::ui::QuestFrame::GlobalText text = [](std::string_view key) { return std::string(key); };
+        for (const auto& e : env.quest.sync(world, env.gossip, env.questLog, who, text)) {
+            script->fireEvent(e.name, std::span<const ow::ui::EventArg>(e.args));
+        }
+        for (const auto& e : env.questLog.sync(world)) {
+            script->fireEvent(e.name, std::span<const ow::ui::EventArg>(e.args));
+        }
+        std::string seen = global("seen");
+        CHECK(vm.run("seen = ''", "reset"));
+        return seen;
+    }
+    std::string eval(const std::string& code) {
+        if (!vm.run(code, "test")) {
+            return "error: " + vm.errors().back();
+        }
+        return global("out");
+    }
+};
+
+ow::net::QuestList greeting() {
+    ow::net::QuestList list;
+    list.npc = kNpc;
+    list.greeting = "Hail, $N.";
+    list.quests.push_back({.id = 7, .icon = 8, .level = 2, .flags = 0, .repeatable = false, .title = "Kobolds"});
+    list.quests.push_back({.id = 33, .icon = 0, .level = 2, .flags = 0, .repeatable = false, .title = "Done one"});
+    list.quests.push_back({.id = 18, .icon = 4, .level = 4, .flags = 0, .repeatable = false, .title = "Bandanas"});
+    return list;
+}
+
+} // namespace
+
+TEST_CASE("quest dialog: a greeting lists the quests; a pick goes out once until the next packet") {
+    QuestUi ui;
+    ui.world.inbox.emplace_back(greeting());
+    CHECK(ui.sync() == "QUEST_GREETING QUEST_LOG_UPDATE "); // the dialog, then the log's first build
+    CHECK(ui.eval("out = GetGreetingText() .. '|' .. GetNumAvailableQuests() .. GetNumActiveQuests()") ==
+          "Hail, Owcastbar.|21");
+    CHECK(ui.eval("out = GetAvailableTitle(2) .. GetAvailableLevel(1) .. tostring(GetAvailableTitle(3))") ==
+          "Done one2nil");
+    CHECK(ui.eval("out = UnitExists('questnpc') and UnitExists('npc') and 'yes' or 'no'") == "yes");
+    CHECK(ui.eval("SelectAvailableQuest(2) SelectAvailableQuest(1) out = ''").empty());
+    CHECK(ui.world.sent == std::vector<std::string>{"complete 33"}); // icon 0 hands it in; the second waits
+}
+
+TEST_CASE("quest dialog: details, accept, and the giver released") {
+    QuestUi ui;
+    ow::net::QuestDetails d;
+    d.npc = kNpc;
+    d.quest = 7;
+    d.title = "Kobold Camp Cleanup";
+    d.details = "Details for $N.";
+    d.objectives = "Kill 10 Kobold Vermin, $N.";
+    d.autoAccept = 1;
+    d.rewards.money = 25;
+    d.rewards.xp = 170;
+    d.rewards.choices.push_back({.item = 2224, .count = 1, .displayId = 0});
+    ui.world.inbox.emplace_back(d);
+    CHECK(ui.sync() == "QUEST_DETAIL QUEST_LOG_UPDATE ");
+    CHECK(ui.eval("out = GetTitleText() .. '|' .. GetQuestText() .. '|' .. GetObjectiveText()") ==
+          "Kobold Camp Cleanup|Details for Owcastbar.|Kill 10 Kobold Vermin, Owcastbar.");
+    CHECK(ui.eval("out = GetNumQuestChoices() .. GetNumQuestRewards() .. GetRewardMoney() .. GetRewardXP()") ==
+          "1025170");
+    CHECK(ui.eval("AcceptQuest() out = seen seen = ''") == "QUEST_FINISHED ");
+    CHECK(ui.world.sent == std::vector<std::string>{"accept 0xf130000337000325 7 1"});
+    CHECK(ui.world.npcGuid == 0);
+}
+
+TEST_CASE("quest log: a new quest in a slot is announced, listed under its header, counted") {
+    QuestUi ui;
+    CHECK(ui.sync() == "QUEST_LOG_UPDATE ");
+    ui.world.slot(0, 7, 0, 3); // three kobolds
+    CHECK(ui.sync() == "QUEST_ACCEPTED:2 QUEST_LOG_UPDATE ");
+    REQUIRE(ui.world.posted.size() == 1);
+    CHECK(ui.world.posted[0].notice == "ERR_QUEST_ACCEPTED_S");
+    CHECK(ui.world.posted[0].noticeArg == "Kobold Camp Cleanup");
+    CHECK(ui.eval("out = table.concat({GetNumQuestLogEntries()}, ',')") == "2,1");
+    // title, level, tag, group, header, collapsed, complete, daily, id
+    CHECK(ui.eval("local t = {GetQuestLogTitle(2)} for i = 1, 9 do t[i] = tostring(t[i]) end "
+                  "out = table.concat(t, ',')") == "Kobold Camp Cleanup,2,nil,0,nil,nil,nil,nil,7");
+    CHECK(ui.eval("out = tostring(select(5, GetQuestLogTitle(1)))") == "1");
+    CHECK(ui.eval("out = GetNumQuestLeaderBoards(2) .. '|' .. table.concat({GetQuestLogLeaderBoard(1, 2)}, '|')") ==
+          "1|Kobold Vermin slain: 3/10|monster");
+    ui.world.slot(0, 7, 0, 10);
+    CHECK(ui.eval("local t = {GetQuestLogTitle(2)} out = tostring(t[7]) .. tostring(select(3, "
+                  "GetQuestLogLeaderBoard(1, 2)))") == "11");
+    CHECK(ui.eval("CollapseQuestHeader(1) out = table.concat({GetNumQuestLogEntries()}, ',') .. "
+                  "tostring(select(6, GetQuestLogTitle(1)))") == "1,11");
+    CHECK(ui.sync() == "QUEST_LOG_UPDATE "); // the collapse's, deferred
+}
+
+TEST_CASE("quest log: items count from the bags; watches; abandon sends the slot") {
+    QuestUi ui;
+    ui.world.slot(3, 18);
+    ui.world.carried[752] = 5;
+    ui.sync();
+    CHECK(ui.eval("out = table.concat({GetQuestLogLeaderBoard(1, 2)}, '|')") == "Red Burlap Bandana: 5/12|item");
+    CHECK(
+        ui.eval(
+            "AddQuestWatch(2) out = GetNumQuestWatches() .. GetQuestIndexForWatch(1) .. tostring(IsQuestWatched(2))") ==
+        "121");
+    CHECK(ui.eval("RemoveQuestWatch(2) out = GetNumQuestWatches()") == "0");
+    CHECK(ui.eval("SelectQuestLogEntry(2) SetAbandonQuest() out = GetAbandonQuestName() AbandonQuest()") ==
+          "Brotherhood of Thieves");
+    CHECK(ui.world.sent == std::vector<std::string>{"remove 3"});
+}
+
+TEST_CASE("quest log: a kill update shows its message and asks the watch to update") {
+    QuestUi ui;
+    ui.world.slot(0, 7);
+    ui.sync();
+    ui.world.posted.clear();
+    ui.world.updates.push_back({
+        .opcode = ow::net::opcode::SMSG_QUESTUPDATE_ADD_KILL,
+        .quest = 7,
+        .entry = 6,
+        .count = 4,
+        .needed = 10,
+        .guid = 0,
+    });
+    CHECK(ui.sync() == "QUEST_WATCH_UPDATE:2 ");
+    REQUIRE(ui.world.posted.size() == 1);
+    CHECK(ui.world.posted[0].notice == "ERR_QUEST_ADD_KILL_SII");
+    CHECK(ui.world.posted[0].infoMessage);
+    CHECK(ui.world.posted[0].noticeArgs == std::vector<std::string>{"Kobold Vermin", "4", "10"});
+}
+
+TEST_CASE("quest dialog: a reward choice is required; the completion's messages, then the dialog closes") {
+    QuestUi ui;
+    ow::net::QuestOfferReward o;
+    o.npc = kNpc;
+    o.quest = 18;
+    o.title = "Brotherhood of Thieves";
+    o.rewards.choices = {{.item = 2224, .count = 1, .displayId = 1}, {.item = 5580, .count = 1, .displayId = 2}};
+    ui.world.inbox.emplace_back(o);
+    CHECK(ui.sync() == "QUEST_COMPLETE QUEST_LOG_UPDATE ");
+    CHECK(ui.eval("GetQuestReward(9)").starts_with("error: "));
+    CHECK(ui.eval("GetQuestReward(2) out = ''").empty());
+    CHECK(ui.world.sent == std::vector<std::string>{"choose 18 1"});
+    ui.world.inbox.emplace_back(ow::net::QuestComplete{.quest = 18, .xp = 355, .money = 0});
+    CHECK(ui.sync() == "QUEST_FINISHED ");
+    REQUIRE(ui.world.posted.size() >= 2);
+    CHECK(ui.world.posted[0].notice == "ERR_QUEST_COMPLETE_S");
+    CHECK(ui.world.posted[1].notice == "ERR_QUEST_REWARD_EXP_I");
+    CHECK(ui.world.posted[1].noticeArgs == std::vector<std::string>{"355"});
+}

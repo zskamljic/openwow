@@ -60,6 +60,9 @@ public:
     void selectQuest(GameWorld& world, int index, bool active) const;
     /// CloseGossip, SMSG_GOSSIP_COMPLETE (orig: 0x0058A550 with 0).
     std::vector<Event> close(GameWorld& world);
+    /// Another window took the "npc" unit (0x0051FCE0 -> 0x00512E60 -> SetGossipNpc(0) with g_npcGuid already
+    /// cleared): GOSSIP_CLOSED once, the unit left to the new window.
+    std::vector<Event> released();
 
 private:
     void step(GameWorld& world, Subject who, std::vector<Event>& events);
@@ -79,6 +82,7 @@ private:
     std::array<std::optional<net::GossipOption>, net::kMaxGossipOptions> m_options{};
     std::vector<net::GossipQuest> m_quests;
     std::string m_text;
+    std::uint64_t m_held = 0;     ///< the "npc" unit the gossip set, to release when it closes
     std::uint32_t m_npcFlags = 0; ///< the NPC's UNIT_NPC_FLAGS last frame (0x0071A0B0 compares old and new)
 };
 
