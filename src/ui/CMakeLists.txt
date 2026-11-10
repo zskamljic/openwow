@@ -31,12 +31,17 @@ add_library(ow_ui STATIC
     src/loot_api.cpp
     src/message_frame.cpp
     src/loot_frame.cpp
+    src/merchant_api.cpp
+    src/merchant_frame.cpp
     src/script_vm.cpp
     src/quest_text.cpp
     src/spell_text.cpp
     src/simple_html.cpp
     src/text_field.cpp
     src/toc.cpp
+    src/trainer_api.cpp
+    src/trainer_frame.cpp
+    src/trainer_rules.cpp
     src/tooltip.cpp
     src/tooltip_content.cpp
     src/unit_api.cpp

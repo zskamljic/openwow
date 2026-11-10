@@ -25,6 +25,7 @@
 #include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
 #include "ow/net/loot.hpp"
+#include "ow/net/merchant.hpp"
 #include "ow/net/mirror_timer.hpp"
 #include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
@@ -387,6 +388,26 @@ public:
     // CMSG_QUESTGIVER_HELLO / CMSG_GOSSIP_HELLO without the interaction checks (DeclineQuest goes back to them).
     void questGiverHello(std::uint64_t npc);
     void gossipHello(std::uint64_t npc);
+
+    // --- Vendors and trainers (docs/protocol/merchant.md) ---
+    // The vendor packets since the last call (the dispatcher 0x006DEFA0's) and the trainer packets (0x006D8410's),
+    // oldest first: the client's MerchantFrame.cpp and ClassTrainerFrame.cpp state is ui::MerchantFrame's and
+    // ui::TrainerFrame's, as with the gossip.
+    std::vector<net::MerchantPacket> takeMerchant() { return std::exchange(m_merchant, {}); }
+    std::vector<net::TrainerPacket> takeTrainer() { return std::exchange(m_trainer, {}); }
+    // CMSG_LIST_INVENTORY (0x006DAF60), CMSG_BUY_ITEM, CMSG_SELL_ITEM, CMSG_BUYBACK_ITEM, CMSG_REPAIR_ITEM.
+    void listInventory(std::uint64_t vendor);
+    void buyItem(std::uint64_t vendor, std::uint32_t item, std::uint32_t slot, std::uint32_t count);
+    void sellItem(std::uint64_t vendor, std::uint64_t item, std::uint32_t count);
+    void buybackItem(std::uint64_t vendor, std::uint32_t slot);
+    void repairItem(std::uint64_t vendor, std::uint64_t item, bool guildBank);
+    // CMSG_TRAINER_LIST (0x006D1F20): the trainer asked for (0x00C9EAD8) is remembered, and the list is taken only
+    // from it or from the gossip's NPC; each ask counts once in trainerAsks() (the client closes its open trainer).
+    void trainerList(std::uint64_t trainer);
+    [[nodiscard]] std::uint64_t trainerAsked() const { return m_trainerAsked; }
+    [[nodiscard]] std::uint32_t trainerAsks() const { return m_trainerAsks; }
+    // CMSG_TRAINER_BUY_SPELL (0x00594DA0).
+    void trainerBuySpell(std::uint64_t trainer, std::uint32_t spell);
     [[nodiscard]] const std::optional<net::QueryTimeResponse>& queryTimeResponse() const { return m_queryTimeResponse; }
     [[nodiscard]] const std::optional<net::PlayedTime>& playedTime() const { return m_playedTime; }
     [[nodiscard]] const std::optional<net::InstanceDifficulty>& instanceDifficulty() const {
@@ -642,6 +663,11 @@ private:
     void onQuestGiverPacket(const net::WorldPacket& p, std::uint32_t now);
     void onQuestUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onQuestQueryResponse(const net::WorldPacket& p, std::uint32_t now);
+    // Vendors and trainers (merchant.cpp).
+    static void addMerchantHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    void onMerchantPacket(const net::WorldPacket& p, std::uint32_t now);
+    void onTrainerPacket(const net::WorldPacket& p, std::uint32_t now);
+    void onSpellChange(const net::WorldPacket& p, std::uint32_t now);
     // Which of ChatChannels.dbc's channels we are on. The server puts us into the "initial" ones
     // without saying so, so the only way to know is to ask (CMSG_CHANNEL_LIST), which is what the
     // client does once it is in the world.
@@ -749,6 +775,10 @@ private:
     std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
     std::vector<std::optional<net::GossipMessage>> m_gossip;
     std::vector<net::QuestGiverPacket> m_questGiver;
+    std::vector<net::MerchantPacket> m_merchant;
+    std::vector<net::TrainerPacket> m_trainer;
+    std::uint64_t m_trainerAsked = 0; // 0x00C9EAD8
+    std::uint32_t m_trainerAsks = 0;
     std::vector<net::QuestUpdate> m_questUpdates;
     // The questcache: nullopt while asked, then the record or nullopt for "no such quest".
     std::unordered_map<std::uint32_t, std::optional<std::optional<net::QuestRecord>>> m_quests;

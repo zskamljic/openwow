@@ -5,6 +5,7 @@
 
 #include "ow/core/strings.hpp"
 
+#include <algorithm>
 #include <cctype>
 
 namespace ow::ui {
@@ -104,6 +105,25 @@ std::string expandQuestText(std::string_view text, const QuestTextSubject& who) 
         out.resize(kBuffer - 1);
     }
     return out;
+}
+
+int compareText(std::string_view a, std::string_view b) {
+    int caseDiff = 0;
+    const std::size_t n = std::min(a.size(), b.size());
+    for (std::size_t i = 0; i < n; ++i) {
+        const int la = std::tolower(static_cast<unsigned char>(a[i]));
+        const int lb = std::tolower(static_cast<unsigned char>(b[i]));
+        if (la != lb) {
+            return la - lb;
+        }
+        if (caseDiff == 0) {
+            caseDiff = static_cast<unsigned char>(a[i]) - static_cast<unsigned char>(b[i]);
+        }
+    }
+    if (a.size() != b.size()) {
+        return a.size() < b.size() ? -1 : 1;
+    }
+    return caseDiff;
 }
 
 } // namespace ow::ui

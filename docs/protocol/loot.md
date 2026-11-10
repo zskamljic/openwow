@@ -32,8 +32,9 @@ their `+0x4C` slot (`CGUnit_C_IsQuestGiver 0x007192C0`).
    wins: `0x1` gossip (`CMSG_GOSSIP_HELLO`, u64 guid, `0x006D1E20`); a quest giver whose status is not 0 or 1
    (`CMSG_QUESTGIVER_HELLO`, u64 guid, `0x006D1EA0`); then `0x2000` taxi, `0x80` vendor, `0x10` trainer,
    `0x4000`, `0x8000`, `0x10000`, `0x20000`, petition/tabard/battlemaster/auctioneer/stable (`0x40000` ..
-   `0x400000`), `0x800000`, and two vtable tests. `Interaction::OtherNpc` stands for all of those until their
-   tasks (T-0334..T-0336).
+   `0x400000`), `0x800000`, and two vtable tests. The vendor (`CMSG_LIST_INVENTORY`) and the trainer
+   (`CMSG_TRAINER_LIST`) are `Interaction::Vendor` / `Trainer` (T-0336, docs/protocol/merchant.md);
+   `Interaction::OtherNpc` stands for the rest until their tasks.
 3. Anything else: a melee attack when the client can attack it.
 
 **Ranges.** `CMSG_LOOT` for a creature: within the melee range `max(5, our combat reach + its combat reach +

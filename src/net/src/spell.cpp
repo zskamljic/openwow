@@ -431,6 +431,29 @@ std::expected<CooldownEvent, std::string> parseCooldownEvent(std::span<const std
     return finishPacket(r, out, "cooldown event");
 }
 
+std::expected<SpellChange, std::string> parseLearnedSpell(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto spell = r.get<std::uint32_t>();
+    if (!spell) {
+        return std::unexpected("truncated learned spell");
+    }
+    return SpellChange{.spell = *spell, .replaced = 0};
+}
+
+std::expected<SpellChange, std::string> parseSupercededSpell(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto old = r.get<std::uint32_t>();
+    const auto spell = r.get<std::uint32_t>();
+    if (!old || !spell) {
+        return std::unexpected("truncated superceded spell");
+    }
+    return SpellChange{.spell = *spell, .replaced = *old};
+}
+
+std::expected<SpellChange, std::string> parseRemovedSpell(std::span<const std::uint8_t> payload) {
+    return parseLearnedSpell(payload);
+}
+
 std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     InitialSpells out;

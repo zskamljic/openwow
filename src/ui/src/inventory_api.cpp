@@ -9,6 +9,7 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
+#include "ow/ui/merchant_frame.hpp"
 
 #include <algorithm>
 #include <array>
@@ -421,8 +422,32 @@ void drop(lua_State* L, ItemPlace to) {
     fire(L, "CURSOR_UPDATE");
 }
 
+/// The repair cursor's click on an item (orig: in UseContainerItem 0x005D8650 and PickupContainerItem 0x005D7FF0):
+/// at a vendor that repairs, CMSG_REPAIR_ITEM for it, or game error 0x28 when its cost is more than our money. False
+/// when the cursor is not the repair cursor or the vendor does not repair (the click goes on as usual).
+bool repairClick(lua_State* L, const object::Object& item) {
+    GameWorld* world = worldOf(L);
+    const std::uint64_t vendor = owner(L).environment.merchant.vendor();
+    if (!owner(L).environment.cursor.repair || !canRepair(*world, vendor)) {
+        return false;
+    }
+    const auto* self = world->objects().find(world->player());
+    if (self == nullptr || self->u32(uf::PLAYER_FIELD_COINAGE) < repairCost(*world, vendor, item)) {
+        ChatLineView line;
+        line.origin = ChatLineView::Origin::ChatError;
+        line.notice = "ERR_NOT_ENOUGH_MONEY";
+        line.noticeArgs.emplace_back();
+        line.errorInChat = false;
+        world->postChatLine(line);
+        return true;
+    }
+    world->repairItem(vendor, item.guid(), false); // the ITEM_REPAIR sound is not played (no sounds yet)
+    return true;
+}
+
 /// A click on a slot with the cursor (orig: PickupContainerItem 0x005D7FF0, PickupInventoryItem 0x005EA5F0): an
-/// empty cursor takes the slot's item, a full one is put down there. The bank's slots need an open bank (none yet).
+/// empty cursor takes the slot's item (or repairs it, with the repair cursor), a full one is put down there. The
+/// bank's slots need an open bank (none yet).
 void pickup(lua_State* L, std::optional<ItemPlace> place) {
     if (!place || worldOf(L) == nullptr) {
         return;
@@ -437,7 +462,10 @@ void pickup(lua_State* L, std::optional<ItemPlace> place) {
         drop(L, *place);
         return;
     }
-    if (itemAt(*worldOf(L), *place) != nullptr) {
+    if (const auto* item = itemAt(*worldOf(L), *place); item != nullptr) {
+        if (repairClick(L, *item)) {
+            return;
+        }
         cursor = place;
         fire(L, "CURSOR_UPDATE");
     }
@@ -472,11 +500,20 @@ int autoEquipCursorItem(lua_State* L) {
     }
     return 0;
 }
-// UseContainerItem(bag, slot) (orig: 0x005D8650): an item that goes in an equipment slot (or bag slot) is put on
-// (CMSG_AUTOEQUIP_ITEM). Using one (its spell, CMSG_USE_ITEM), selling it at a vendor and the rest are not done yet.
+// UseContainerItem(bag, slot) (orig: 0x005D8650): with the repair cursor the item is repaired; with a vendor open it
+// is sold (CMSG_SELL_ITEM, the whole stack; the client also locks it until the answer); an item that goes in an
+// equipment slot (or bag slot) is put on (CMSG_AUTOEQUIP_ITEM). Using one (its spell, CMSG_USE_ITEM), the bank, the
+// trade window and the rest are not done yet.
 int useContainerItem(lua_State* L) {
     const auto place = containerArgs(L, "Usage: UseContainerItem(index, slot)");
     const Held h = held(L, place);
+    if (h.item != nullptr && repairClick(L, *h.item)) {
+        return 0;
+    }
+    if (const std::uint64_t vendor = owner(L).environment.merchant.vendor(); h.item != nullptr && vendor != 0) {
+        worldOf(L)->sellItem(vendor, h.item->guid(), 0);
+        return 0;
+    }
     if (h.item == nullptr || h.stats == nullptr) {
         return 0;
     }

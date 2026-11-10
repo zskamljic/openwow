@@ -9,7 +9,8 @@ namespace ow::client {
 
 namespace opcode = net::opcode;
 
-// The gossip packets, and the quest givers' status (their markers; docs/protocol/quests.md).
+// The gossip packets, the quest givers' status (their markers; docs/protocol/quests.md), and the vendors' and
+// trainers'.
 void Session::addNpcHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     using namespace opcode;
     handlers.emplace(SMSG_QUESTGIVER_STATUS, &Session::onQuestGiverStatus);
@@ -18,6 +19,7 @@ void Session::addNpcHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     handlers.emplace(SMSG_GOSSIP_COMPLETE, &Session::onGossipComplete);
     handlers.emplace(SMSG_GOSSIP_POI, &Session::onGossipPoi);
     handlers.emplace(SMSG_NPC_TEXT_UPDATE, &Session::onNpcTextUpdate);
+    addMerchantHandlers(handlers); // the other NPC windows: vendors and trainers (merchant.cpp)
 }
 
 void Session::selectGossipOption(std::uint64_t npc, std::uint32_t menuId, std::uint32_t optionId,

@@ -628,7 +628,9 @@ struct DurabilityCosts {
     static constexpr std::uint32_t kFieldCount = 30;
     static constexpr std::uint32_t kRecordSize = 120;
 
-    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kId = 0;      // the item level
+    static constexpr std::uint32_t kWeapon0 = 4; // by weapon subclass 0..21 (0x00708540 reads +4 + 4 * subclass)
+    static constexpr std::uint32_t kArmor0 = 88; // by armor subclass 0..8 (+0x58 + 4 * subclass; 8 is past the row)
 };
 
 /// DurabilityQuality.dbc — 16 records, 2 fields, 8 bytes/record.
@@ -638,7 +640,8 @@ struct DurabilityQuality {
     static constexpr std::uint32_t kFieldCount = 2;
     static constexpr std::uint32_t kRecordSize = 8;
 
-    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kId = 0;         // (quality + 1) * 2 (the client takes row quality * 2 + 1)
+    static constexpr std::uint32_t kMultiplier = 4; // float
 };
 
 /// Emotes.dbc — 175 records, 7 fields, 28 bytes/record.
@@ -709,6 +712,7 @@ struct Faction {
     static constexpr std::uint32_t kRecordSize = 228;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kReputationIndex = 4; // -1: no reputation with it
 };
 
 /// FactionGroup.dbc — 4 records, 20 fields, 80 bytes/record.
@@ -1050,6 +1054,12 @@ struct ItemExtendedCost {
     static constexpr std::uint32_t kRecordSize = 64;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kHonor = 4;
+    static constexpr std::uint32_t kArenaPoints = 8;
+    static constexpr std::uint32_t kArenaBracket = 12;
+    static constexpr std::uint32_t kItem0 = 16;      // 5 items
+    static constexpr std::uint32_t kItemCount0 = 36; // 5 counts
+    static constexpr std::uint32_t kArenaRating = 56;
 };
 
 /// ItemGroupSounds.dbc — 24 records, 5 fields, 20 bytes/record.

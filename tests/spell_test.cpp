@@ -342,6 +342,30 @@ TEST_CASE("spell state: SMSG_INITIAL_SPELLS sorts what we know and starts the ru
     CHECK(s.known() == std::vector<std::uint32_t>{116});
 }
 
+TEST_CASE("spell state: SMSG_LEARNED_SPELL, SMSG_SUPERCEDED_SPELL and SMSG_REMOVED_SPELL change the known spells") {
+    SpellState s;
+    InitialSpells spells;
+    spells.spells = {6603, 133};
+    s.initialSpells(spells, 0);
+    ow::core::ByteWriter learned;
+    learned.put(std::uint32_t{1459}).put(std::uint16_t{0});
+    const auto l = ow::net::parseLearnedSpell(std::move(learned).data());
+    REQUIRE(l);
+    s.learnSpell(*l);
+    s.learnSpell(*l); // twice is still once
+    CHECK(s.known() == std::vector<std::uint32_t>{133, 1459, 6603});
+    ow::core::ByteWriter superceded;
+    superceded.put(std::uint32_t{133}).put(std::uint32_t{143});
+    const auto r = ow::net::parseSupercededSpell(std::move(superceded).data());
+    REQUIRE(r);
+    CHECK(r->replaced == 133);
+    s.supersedeSpell(*r);
+    CHECK(s.known() == std::vector<std::uint32_t>{143, 1459, 6603});
+    s.removeSpell({.spell = 1459, .replaced = 0});
+    CHECK(s.known() == std::vector<std::uint32_t>{143, 6603});
+    CHECK(!ow::net::parseRemovedSpell({}));
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell state: SMSG_ACTION_BUTTONS fills the bars; state 2 clears them") {
     SpellState s;

@@ -1300,7 +1300,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitInParty", .func = returnNil},
     {.name = "UnitHasRelicSlot", .func = returnNil},
     {.name = "HasWandEquipped", .func = returnNil},
-    {.name = "InRepairMode", .func = returnNil},
     {.name = "IsModifiedClick", .func = returnNil},
     {.name = "CursorCanGoInSlot", .func = returnNil},
     {.name = "GetArmorPenetration", .func = returnZero},
@@ -1385,6 +1384,8 @@ void FrameScript::registerGameApi() {
     registerGossipApi();
     registerQuestApi();
     registerQuestLogApi();
+    registerMerchantApi();
+    registerTrainerApi();
     registerInventoryApi();
     registerActionApi();
     registerChatApi();

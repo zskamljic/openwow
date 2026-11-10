@@ -237,6 +237,16 @@ struct InitialSpells {
 };
 [[nodiscard]] std::expected<InitialSpells, std::string> parseInitialSpells(std::span<const std::uint8_t> payload);
 
+// SMSG_LEARNED_SPELL (u32 spell, u16 the client passes on; orig 0x006E7D60), SMSG_SUPERCEDED_SPELL (u32 the old rank,
+// u32 the new; 0x006E7E00) and SMSG_REMOVED_SPELL (u32; 0x006E7840): `replaced` is 0 but for the superseding.
+struct SpellChange {
+    std::uint32_t spell = 0;
+    std::uint32_t replaced = 0;
+};
+[[nodiscard]] std::expected<SpellChange, std::string> parseLearnedSpell(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<SpellChange, std::string> parseSupercededSpell(std::span<const std::uint8_t> payload);
+[[nodiscard]] std::expected<SpellChange, std::string> parseRemovedSpell(std::span<const std::uint8_t> payload);
+
 // SMSG_ACTION_BUTTONS: the 144 action bar slots (orig: FUN_006D8750). Each is an action id in the
 // low 24 bits and its type in the top byte; type 0 is a spell. State 2 clears the bars and carries no
 // slots.

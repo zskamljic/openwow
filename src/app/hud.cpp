@@ -936,7 +936,8 @@ bool Hud::rightClickInteract(client::Session& session, const world::PlayerContro
     const auto what = client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid()));
     const auto a = ourPosition(session, player, *self);
     const auto b = target.estimatedPosition(session.now());
-    if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver) {
+    if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver ||
+        what == client::Interaction::Vendor || what == client::Interaction::Trainer) {
         // orig: InteractUnit 0x005277B0 targets it, then the NPC chooser 0x006DDBB0 asks within its reach + 4.
         setTarget(session, target.guid());
         if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::npcInteractRange(target)) {

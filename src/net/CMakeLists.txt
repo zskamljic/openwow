@@ -16,6 +16,7 @@ add_library(ow_net STATIC
     src/inventory.cpp
     src/gossip.cpp
     src/loot.cpp
+    src/merchant.cpp
     src/mirror_timer.cpp
     src/srp6.cpp
     src/stand_state.cpp

@@ -47,6 +47,10 @@ bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
     case Interaction::Gossip: send(opcode::CMSG_GOSSIP_HELLO, net::buildGossipHello(guid)); return true;
     case Interaction::QuestGiver: send(opcode::CMSG_QUESTGIVER_HELLO, net::buildQuestGiverHello(guid)); return true;
     case Interaction::UseGameObject: send(opcode::CMSG_GAMEOBJ_USE, net::buildGameObjUse(guid)); return true;
+    // orig: 0x006DAF60 - with an item on the cursor the client sells it instead (CMSG_SELL_ITEM); the cursor is
+    // the UI's, so a right-click with one only lists the goods here.
+    case Interaction::Vendor: listInventory(guid); return true;
+    case Interaction::Trainer: trainerList(guid); return true;
     case Interaction::None:
     case Interaction::Skin:
     case Interaction::OtherNpc:

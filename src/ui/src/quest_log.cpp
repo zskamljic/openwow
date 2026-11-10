@@ -7,6 +7,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/ui/quest_text.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -25,27 +26,6 @@ constexpr std::uint32_t kFlagAutoComplete = 0x10000; // 0x006DF370 hands it in i
 
 QuestLog::Event event(std::string name, std::vector<EventArg> args = {}) {
     return {.name = std::move(name), .args = std::move(args)};
-}
-
-/// The client's string compare for the log's order (0x0076EC80): letters compared without case, the first case
-/// difference deciding between otherwise equal strings.
-int compareText(std::string_view a, std::string_view b) {
-    int caseDiff = 0;
-    const std::size_t n = std::min(a.size(), b.size());
-    for (std::size_t i = 0; i < n; ++i) {
-        const int la = std::tolower(static_cast<unsigned char>(a[i]));
-        const int lb = std::tolower(static_cast<unsigned char>(b[i]));
-        if (la != lb) {
-            return la - lb;
-        }
-        if (caseDiff == 0) {
-            caseDiff = static_cast<unsigned char>(a[i]) - static_cast<unsigned char>(b[i]);
-        }
-    }
-    if (a.size() != b.size()) {
-        return a.size() < b.size() ? -1 : 1;
-    }
-    return caseDiff;
 }
 
 const object::Object* playerOf(const GameWorld& world) { return world.objects().find(world.player()); }

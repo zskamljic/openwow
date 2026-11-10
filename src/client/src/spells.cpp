@@ -39,6 +39,26 @@ void SpellState::actionButtons(const net::ActionButtons& buttons) {
 
 bool SpellState::knows(std::uint32_t spellId) const { return std::ranges::binary_search(m_known, spellId); }
 
+void SpellState::learnSpell(const net::SpellChange& change) {
+    const auto it = std::ranges::lower_bound(m_known, change.spell);
+    if (it == m_known.end() || *it != change.spell) {
+        m_known.insert(it, change.spell);
+    }
+    log::debug("spells: learned {}", change.spell);
+}
+
+void SpellState::supersedeSpell(const net::SpellChange& change) {
+    removeSpell({.spell = change.replaced, .replaced = 0});
+    learnSpell({.spell = change.spell, .replaced = 0});
+}
+
+void SpellState::removeSpell(const net::SpellChange& change) {
+    if (const auto it = std::ranges::lower_bound(m_known, change.spell); it != m_known.end() && *it == change.spell) {
+        m_known.erase(it);
+    }
+    log::debug("spells: removed {}", change.spell);
+}
+
 void SpellState::spendRunes(const net::SpellCast& cast, std::uint32_t now) {
     if (cast.caster != m_self || !cast.runes) {
         return;

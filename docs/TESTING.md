@@ -262,6 +262,38 @@ Then `.quest complete 7`, `.quest add 18`, `.quest complete 18` (GM chat), McBri
 Thieves at Deputy Willem with `CompleteQuest()` on its progress page and `GetQuestReward(2)`: "Received item:
 [Militia Hammer]", the log empty.
 
+**Vendors and trainers (T-0336)**: only the last `--command-after` is kept, so further GM commands go through
+`--lua-after S "SendChatMessage('.cmd', 'SAY')"`. The scripts are in `.re-cache/T-0336` (local): `setup.lua` records the
+MERCHANT_*, TRAINER_*, GOSSIP_*, UI_ERROR_MESSAGE, PLAYER_MONEY and LEARNED_SPELL_IN_TAB events into `OwSeen`, `dump.lua`
+(the vendor: money, rows, buyback, repair cost, durabilities, bags) and `tdump.lua` (the trainer: services, filters, the
+spellbook's size) raise the state as one Lua error, read back with `sed -n '/MDUMP/,/MEND/p'`; `train.lua` buys the first
+available service. Debug build, Owcastbar at Northshire:
+
+```sh
+export OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal
+R=.re-cache/T-0336; D="$(cat $R/dump.lua)"; O="build/debug/src/app/openwow --login owtest:owtest --char Owcastbar"
+# buy row 3 at Godric Rothgar (35c), sell it from the bags (+7c, one buyback row), buy it back (-7c)
+$O --command-after 10 ".modify money 1000" --lua-after 6 "$(cat $R/setup.lua)" --interact-after 15 "Godric Rothgar" \
+  --lua-after 30 "$D" --lua-after 32 "BuyMerchantItem(3)" --lua-after 40 "$D" \
+  --lua-after 42 "local want = GetMerchantItemLink(3):match('item:(%d+)') for b=0,4 do for s=1,GetContainerNumSlots(b) do local l=GetContainerItemLink(b,s) if l and l:match('item:(%d+)')==want then UseContainerItem(b,s) return end end end" \
+  --lua-after 50 "$D" --lua-after 52 "BuybackItem(1)" --lua-after 60 "$D" --frames 1300 2>run.err
+# wear the gear down (spell 45317, 10% durability), repair the robe with the repair cursor, then everything
+$O --command-after 3 ".tele northshire" --lua-after 6 "$(cat $R/setup.lua)" --lua-after 9 "SendChatMessage('.cast self 45317', 'SAY')" \
+  --interact-after 15 "Godric Rothgar" --lua-after 30 "$D" \
+  --lua-after 32 "ShowRepairCursor() PickupInventoryItem(5) HideRepairCursor()" --lua-after 40 "$D" \
+  --lua-after 42 "RepairAllItems()" --lua-after 50 "$D" --frames 1000 2>run.err
+# learn Arcane Intellect at Khelden Bremen through his gossip (unlearned first), then show the used services, close
+$O --command-after 3 ".tele northshire" --lua-after 6 "$(cat $R/setup.lua)" --lua-after 8 "SendChatMessage('.unlearn 1459', 'SAY')" \
+  --interact-after 15 "Khelden Bremen" \
+  --lua-after 28 "local o={GetGossipOptions()} for i=1,#o,2 do if o[i+1]=='trainer' then SelectGossipOption((i+1)/2) return end end" \
+  --lua-after 40 "$(cat $R/tdump.lua)" --lua-after 42 "$(cat $R/train.lua)" --lua-after 52 "$(cat $R/tdump.lua)" \
+  --lua-after 54 "SetTrainerServiceTypeFilter('used', 1)" --lua-after 58 "$(cat $R/tdump.lua)" \
+  --lua-after 60 "CloseTrainer()" --lua-after 64 "$(cat $R/tdump.lua)" --frames 1100 2>run.err
+```
+
+The money after each step matched the characters table (`mariadb ... acore_characters`, read-only), and the spell was in
+character_spell. The repair cost the client shows is higher than AzerothCore charges (docs/re/server-quirks.md).
+
 **Lua in the game UI (T-0333)**: `--lua-after S CODE` runs CODE once in FrameXML's VM S seconds after the UI loaded.
 `print` there does not reach stdout, but a Lua error is logged whole (`game ui: lua: ...`), so a dump collects its
 lines and raises them. The tooltip check (docs/re/tooltip.md), compared with the original's `tt-orig.txt` from

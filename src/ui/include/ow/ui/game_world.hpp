@@ -11,6 +11,7 @@
 
 #include "ow/net/gossip.hpp"
 #include "ow/net/loot.hpp"
+#include "ow/net/merchant.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/quest.hpp"
 #include "ow/object/object_manager.hpp"
@@ -239,6 +240,29 @@ public:
     virtual void questLogRemoveQuest(std::uint8_t /*slot*/) {}
     virtual void questGiverHello(std::uint64_t /*npc*/) {}
     virtual void gossipHello(std::uint64_t /*npc*/) {}
+    /// The vendor packets since the last call (client::Session::takeMerchant) and the vendor's requests: the goods
+    /// (CMSG_LIST_INVENTORY), buying a row's item, selling (count 0: the stack), buying back (inventory slot
+    /// 74..85) and repairing (item 0: everything).
+    [[nodiscard]] virtual std::vector<net::MerchantPacket> takeMerchant() { return {}; }
+    virtual void listInventory(std::uint64_t /*vendor*/) {}
+    virtual void buyItem(std::uint64_t /*vendor*/, std::uint32_t /*item*/, std::uint32_t /*slot*/,
+                         std::uint32_t /*count*/) {}
+    virtual void sellItem(std::uint64_t /*vendor*/, std::uint64_t /*item*/, std::uint32_t /*count*/) {}
+    virtual void buybackItem(std::uint64_t /*vendor*/, std::uint32_t /*slot*/) {}
+    virtual void repairItem(std::uint64_t /*vendor*/, std::uint64_t /*item*/, bool /*guildBank*/) {}
+    /// The trainer packets since the last call (client::Session::takeTrainer); asking a trainer for its list
+    /// (CMSG_TRAINER_LIST: the one asked and how many asks so far, client::Session::trainerAsked); learning a
+    /// service (CMSG_TRAINER_BUY_SPELL).
+    [[nodiscard]] virtual std::vector<net::TrainerPacket> takeTrainer() { return {}; }
+    virtual void trainerList(std::uint64_t /*trainer*/) {}
+    [[nodiscard]] virtual std::uint64_t trainerAsked() const { return 0; }
+    [[nodiscard]] virtual std::uint32_t trainerAsks() const { return 0; }
+    virtual void trainerBuySpell(std::uint64_t /*trainer*/, std::uint32_t /*spell*/) {}
+    /// Whether the player knows `spell` (Player_KnowsSpell 0x007260E0) or, with `orHigherRank`, a rank above it
+    /// (Player_KnowsHigherRank 0x00726160).
+    [[nodiscard]] virtual bool knowsSpell(std::uint32_t /*spell*/, bool /*orHigherRank*/) const { return false; }
+    /// The skill line SkillLineAbility.dbc gives `spell` for the player's race and class (0x0071A700); 0 for none.
+    [[nodiscard]] virtual std::uint32_t spellSkillLine(std::uint32_t /*spell*/) const { return 0; }
     /// How many of item `entry` the player carries (orig: 0x00754D00; the client's flag 8 also counts the bank).
     [[nodiscard]] virtual std::uint32_t itemCount(std::uint32_t /*entry*/) const { return 0; }
     /// A creature's or a game object's name by its entry from the caches (asking the first time); empty until known.

@@ -27,4 +27,8 @@ struct QuestTextSubject {
 /// The result is cut at the client's 3000-byte buffer.
 [[nodiscard]] std::string expandQuestText(std::string_view text, const QuestTextSubject& who);
 
+/// The client's string compare for its sorted lists (0x0076EC80: the quest log, the trainer's services): letters
+/// compared without case, the first case difference deciding between otherwise equal strings.
+[[nodiscard]] int compareText(std::string_view a, std::string_view b);
+
 } // namespace ow::ui

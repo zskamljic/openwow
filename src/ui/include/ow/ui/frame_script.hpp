@@ -9,9 +9,11 @@
 #include "ow/ui/gossip_frame.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
+#include "ow/ui/merchant_frame.hpp"
 #include "ow/ui/quest_frame.hpp"
 #include "ow/ui/quest_log.hpp"
 #include "ow/ui/script_vm.hpp"
+#include "ow/ui/trainer_frame.hpp"
 #include "ow/ui/widget.hpp"
 
 #include <array>
@@ -78,6 +80,9 @@ public:
     /// The quest dialog's and the quest log's functions (quest_api.cpp, quest_log_api.cpp, T-0335).
     void registerQuestApi();
     void registerQuestLogApi();
+    /// The vendor and trainer functions (merchant_api.cpp, trainer_api.cpp), over environment.merchant/.trainer.
+    void registerMerchantApi();
+    void registerTrainerApi();
     /// The container, inventory and cursor functions (inventory_api.cpp), over the objects and environment.cursor.
     void registerInventoryApi();
     /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
@@ -300,6 +305,10 @@ public:
         /// quest_log.hpp), kept in step with `world` by the host.
         QuestFrame quest;
         QuestLog questLog;
+        /// The vendor window MerchantFrame reads and the trainer Blizzard_TrainerUI reads (merchant_frame.hpp,
+        /// trainer_frame.hpp), kept in step with `world` by the host.
+        MerchantFrame merchant;
+        TrainerFrame trainer;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.

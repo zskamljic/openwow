@@ -6,6 +6,7 @@ add_executable(ow_tests
     item_use_test.cpp
     item_query_test.cpp
     query_cache_test.cpp
+    merchant_test.cpp
     quest_test.cpp
     macro_test.cpp
     action_bar_test.cpp
@@ -94,6 +95,7 @@ add_executable(ow_tests
     ui_test.cpp
     ui_layout_test.cpp
     ui_gossip_test.cpp
+    ui_merchant_test.cpp
     ui_quest_test.cpp
     ui_loot_test.cpp
     ui_unit_api_test.cpp

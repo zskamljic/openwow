@@ -110,6 +110,15 @@ inline void setFunctions(lua_State* L, int table, FrameScript& script, std::span
     }
 }
 
+/// A number argument as lua_isnumber accepts it, else `usage` is raised; truncated as the client's 0x0088B9C0 (or a
+/// FISTP with the truncating control word) does.
+inline int truncatedArg(lua_State* L, int arg, const char* usage) {
+    if (lua_isnumber(L, arg) == 0) {
+        raise(L, "{}", usage);
+    }
+    return static_cast<int>(lua_tonumber(L, arg));
+}
+
 /// 1 or nil, the client's usual boolean.
 inline void pushFlag(lua_State* L, bool value) {
     if (value) {

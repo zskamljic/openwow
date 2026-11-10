@@ -7,6 +7,7 @@
 #include "ow/app/ui_input.hpp"
 #include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
+#include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
@@ -201,6 +202,67 @@ void HudWorld::questGiverChooseReward(std::uint64_t npc, std::uint32_t quest, st
 void HudWorld::questLogRemoveQuest(std::uint8_t slot) { m_session->questLogRemoveQuest(slot); }
 void HudWorld::questGiverHello(std::uint64_t npc) { m_session->questGiverHello(npc); }
 void HudWorld::gossipHello(std::uint64_t npc) { m_session->gossipHello(npc); }
+std::vector<net::MerchantPacket> HudWorld::takeMerchant() { return m_session->takeMerchant(); }
+void HudWorld::listInventory(std::uint64_t vendor) { m_session->listInventory(vendor); }
+void HudWorld::buyItem(std::uint64_t vendor, std::uint32_t item, std::uint32_t slot, std::uint32_t count) {
+    m_session->buyItem(vendor, item, slot, count);
+}
+void HudWorld::sellItem(std::uint64_t vendor, std::uint64_t item, std::uint32_t count) {
+    m_session->sellItem(vendor, item, count);
+}
+void HudWorld::buybackItem(std::uint64_t vendor, std::uint32_t slot) { m_session->buybackItem(vendor, slot); }
+void HudWorld::repairItem(std::uint64_t vendor, std::uint64_t item, bool guildBank) {
+    m_session->repairItem(vendor, item, guildBank);
+}
+std::vector<net::TrainerPacket> HudWorld::takeTrainer() { return m_session->takeTrainer(); }
+void HudWorld::trainerList(std::uint64_t trainer) { m_session->trainerList(trainer); }
+std::uint64_t HudWorld::trainerAsked() const { return m_session->trainerAsked(); }
+std::uint32_t HudWorld::trainerAsks() const { return m_session->trainerAsks(); }
+void HudWorld::trainerBuySpell(std::uint64_t trainer, std::uint32_t spell) {
+    m_session->trainerBuySpell(trainer, spell);
+}
+
+namespace {
+
+std::pair<std::uint8_t, std::uint8_t> raceAndClass(const client::Session& session) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (self == nullptr) {
+        return {0, 0};
+    }
+    return {self->byte(net::uf::UNIT_FIELD_BYTES_0, 0), self->byte(net::uf::UNIT_FIELD_BYTES_0, 1)};
+}
+
+} // namespace
+
+// orig: Player_KnowsSpell 0x007260E0, Player_KnowsHigherRank 0x00726160 (the ranks above through SkillLineAbility's
+// SupercededBySpell).
+bool HudWorld::knowsSpell(std::uint32_t spell, bool orHigherRank) const {
+    if (m_session->spells().knows(spell)) {
+        return true;
+    }
+    if (!orHigherRank) {
+        return false;
+    }
+    const auto [race, cls] = raceAndClass(*m_session);
+    const auto& book = m_hud->spellBar().book();
+    constexpr int kMaxRanks = 32; // a rank chain longer than any in the data: a loop in it stops here
+    std::uint32_t rank = spell;
+    for (int i = 0; i < kMaxRanks; ++i) {
+        rank = book.nextRank(rank, race, cls);
+        if (rank == 0) {
+            return false;
+        }
+        if (m_session->spells().knows(rank)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::uint32_t HudWorld::spellSkillLine(std::uint32_t spell) const {
+    const auto [race, cls] = raceAndClass(*m_session);
+    return m_hud->spellBar().book().skillLine(spell, race, cls);
+}
 // orig: 0x00754D00 with flag 8 also counts the bank; the bags are what openwow reads (the bank is not kept yet).
 std::uint32_t HudWorld::itemCount(std::uint32_t entry) const {
     return carriedCount(m_session->objects(), m_session->playerGuid(), entry);
@@ -778,6 +840,17 @@ void GameUi::update(float elapsed) {
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
         for (const auto& e : env.questLog.sync(*m_world)) {
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        // Vendors and trainers (T-0336).
+        for (const auto& e : env.merchant.sync(*m_world, env.gossip)) {
+            log::debug("game ui: {}", e.name);
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        const core::CVar* filter = env.cvars != nullptr ? env.cvars->find("serviceTypeFilter") : nullptr;
+        const auto typeFilter = filter != nullptr ? static_cast<std::uint32_t>(filter->getInt()) : 3U;
+        for (const auto& e : env.trainer.sync(*m_world, env.gossip, subject, typeFilter)) {
+            log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
         // Chat (T-0329): each line's events, as the client fires them while it reads the packet.

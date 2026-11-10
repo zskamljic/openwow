@@ -52,6 +52,9 @@ struct Cursor {
     /// An action picked up off a bar or out of the spellbook, as a slot holds it (a spell's id, a macro's
     /// 0x40000000 | id; orig: the cursor's spell 0x005136C0, macro 0x00BD07E8); 0 for none (T-0328).
     std::uint32_t action = 0;
+    /// The repair cursor (cursor mode 0x11: ShowRepairCursor 0x00584A60, InRepairMode 0x005843B0): a click on an item
+    /// repairs it at the open vendor.
+    bool repair = false;
 };
 
 /// The inventory events, from the player's and the bags' fields once a frame (as UnitEventWatch does for units):

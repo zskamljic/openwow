@@ -688,6 +688,11 @@ address	name	status	type	notes
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
 0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)
+0x00BF90F8	g_merchantBuyback	reimpl	int[12]	buyback inventory slots by sale time; count 0x00BFA3F4 (T-0336)
+0x00BF9128	g_merchantRows	reimpl	MerchantRow[150]	0x20 each: slot, item, display, stock, price, durability, buy count, extended cost (T-0336)
+0x00BFA3E8	g_merchantVendor	reimpl	uint64	the open vendor (T-0336)
+0x00BFA3F0	g_merchantCount	reimpl	int	GetMerchantNumItems (T-0336)
+0x00BFA3F8	g_merchantLookups	reimpl	int	item lookups out (T-0336)
 0x00BFA688	g_lootFramePending	understood	int	rows waiting for the item cache; LOOT_OPENED when 0 (T-0331)
 0x00BFA68C	g_lootFrameType	understood	int	the loot type of the open window (3 fishing: IsFishingLoot) (T-0331)
 0x00BFA690	g_lootFrameRows	understood	LootFrameRow[18]	32-byte rows packed to the front: pending(0xFB = changed) +0, itemId +4, displayId +8, count +0xC, suffix +0x10, propId +0x14, table slot +0x18 (byte), slot type +0x1C (T-0331)
@@ -703,6 +708,9 @@ address	name	status	type	notes
 0x00C01740	g_questItemRows	understood	struct[6] (0x24 bytes)	reward, choice, required (item, display, count) (T-0335)
 0x00C0D648	g_questNpcGuid	understood	uint64	the quest dialog giver; "questnpc" (T-0335)
 0x00C0D658	g_questDialogType	understood	int	0 greeting, 1 detail, 2 progress, 3 reward (T-0335)
+0x00C0DC90	g_trainerGreeting	reimpl	char[0x800]	GetTrainerGreetingText (T-0336)
+0x00C0E490	g_trainerGuid	reimpl	uint64	the open trainer; type 0x00C0E498 (T-0336)
+0x00C0E4BC	g_trainerRows	reimpl	TrainerRow**	0x38 each, count 0x00C0E4A0, visible 0x00C0E4A8; groups 0x00C0E4CC (0x28, count 0x00C0E4A4); filter 0x00C0E4AC, expanded 0x00C0E4B0, selection 0x00C0E49C (T-0336)
 0x00C23540	g_bagGuids	understood	uint64[11]	the bag items of containers 1..11 (0x005D6F20) (T-0332)
 0x00C23618	g_questLogHeaders	understood	int[25]	zoneOrSort sorted by name; count 0x00C23AD4 (T-0335)
 0x00C23680	g_questWatches	understood	struct[25] (0xC bytes)	quest, expiry, distance; count 0x00C23AE0 (T-0335)
@@ -732,6 +740,8 @@ address	name	status	type	notes
 0x00C60308	g_nextFrameMs	understood	uint32_t	OsGetAsyncTimeMs time the next frame may start; GxDevice_LimitFrameRate. docs/re/frame-rate.md
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00C9D340	g_lootTable	understood	LootRow[18]	SMSG_LOOT_RESPONSE rows, 24 bytes: itemId +0, displayId +4, count +8, suffix +0xC, propId +0x10, slotType +0x14 (T-0330)
+0x00C9EA90	g_merchantListVendor	reimpl	uint64	the last SMSG_LIST_INVENTORY's vendor; its rows 0x00C9D7D0 (T-0336)
+0x00C9EAD8	g_trainerAsked	reimpl	uint64	the trainer CMSG_TRAINER_LIST asked (T-0336)
 0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
 0x00CA11F4	g_clickToMoveAction	guess	int	the click-to-move action, 0xD = none; set in 0x007272C0 / CGUnit_C_OnMoveStart (T-0237)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)

@@ -177,8 +177,16 @@ TEST_CASE("client: right-clicking a unit decides as 0x00731260 does") {
     f.setValues(kNpc, {{uf::UNIT_NPC_FLAGS, 0x2}});
     CHECK(client::unitInteraction(self, npc, true, 2) == client::Interaction::QuestGiver);
     CHECK(client::unitInteraction(self, npc, true, 1) == client::Interaction::OtherNpc); // unavailable
+    // The vendor branch (0x80, CMSG_LIST_INVENTORY), even for an enemy that allows it.
     f.setValues(kNpc, {{uf::UNIT_NPC_FLAGS, 0x80}, {uf::UNIT_FIELD_FLAGS_2, client::kUnitFlag2AllowEnemyInteract}});
-    CHECK(client::unitInteraction(self, npc, false, 0) == client::Interaction::OtherNpc);
+    CHECK(client::unitInteraction(self, npc, false, 0) == client::Interaction::Vendor);
+    // 0x006DDBB0's order: the flight master (0x2000) before the vendor, the vendor before the trainer (0x10).
+    f.setValues(kNpc, {{uf::UNIT_NPC_FLAGS, 0x2090}});
+    CHECK(client::unitInteraction(self, npc, true, 0) == client::Interaction::OtherNpc);
+    f.setValues(kNpc, {{uf::UNIT_NPC_FLAGS, 0x90}});
+    CHECK(client::unitInteraction(self, npc, true, 0) == client::Interaction::Vendor);
+    f.setValues(kNpc, {{uf::UNIT_NPC_FLAGS, 0x10}});
+    CHECK(client::unitInteraction(self, npc, true, 0) == client::Interaction::Trainer);
 }
 
 TEST_CASE("client: loot range is the melee range, the NPC range combat reach + 4") {

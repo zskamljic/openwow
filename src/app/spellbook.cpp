@@ -298,6 +298,24 @@ std::vector<std::uint32_t> Spellbook::abilityRows(std::uint32_t spellId) const {
     return rows;
 }
 
+std::uint32_t Spellbook::skillLine(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
+    using A = schema::SkillLineAbility;
+    const auto abilities = m_db.table<A>();
+    if (!abilities) {
+        return 0;
+    }
+    const std::uint32_t raceBit = idBit(race);
+    const std::uint32_t classBit = idBit(cls);
+    for (const std::uint32_t index : abilityRows(spellId)) {
+        const auto row = abilities->get().file()->record(index);
+        if (abilityMatches(row.getUInt32(A::kRaceMask), row.getUInt32(A::kExcludeRace), raceBit) &&
+            abilityMatches(row.getUInt32(A::kClassMask), row.getUInt32(A::kExcludeClass), classBit)) {
+            return row.getUInt32(A::kSkillLine);
+        }
+    }
+    return 0;
+}
+
 std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
     using A = schema::SkillLineAbility;
     const auto abilities = m_db.table<A>();

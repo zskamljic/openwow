@@ -139,6 +139,9 @@ public:
     static std::string withArgument(std::string text, std::string_view argument);
     // The message the client shows for a refused cast (a SpellCastResult).
     std::string castError(std::uint8_t result) const;
+    // The skill line of `spellId`'s SkillLineAbility row for a character of `race` and `cls` (orig:
+    // SkillLineAbility_Find 0x00812410, through 0x0071A700); 0 for none.
+    std::uint32_t skillLine(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const;
     // The rank after `spellId` for a character of `race` and `cls`: its SkillLineAbility row's SupercededBySpell
     // (orig: 0x0071A670 -> 0x00812410, rows by spell and the race/class masks); 0 for none.
     std::uint32_t nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const;

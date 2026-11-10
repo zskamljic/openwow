@@ -61,6 +61,15 @@ Interaction unitInteraction(const object::Object& self, const object::Object& ta
     if (object::isQuestGiver(target) && questStatus != kQuestStatusNone && questStatus != kQuestStatusUnavailable) {
         return Interaction::QuestGiver;
     }
+    if ((npcFlags & kNpcFlagFlightMaster) != 0) {
+        return Interaction::OtherNpc;
+    }
+    if ((npcFlags & kNpcFlagVendor) != 0) {
+        return Interaction::Vendor;
+    }
+    if ((npcFlags & kNpcFlagTrainer) != 0) {
+        return Interaction::Trainer;
+    }
     return Interaction::OtherNpc;
 }
 

@@ -19,7 +19,9 @@ enum class Interaction : std::uint8_t {
     Skin,          // dead, not lootable, UNIT_FLAG_SKINNABLE: the client casts its skinning spell
     Gossip,        // UNIT_NPC_FLAGS 0x1: CMSG_GOSSIP_HELLO
     QuestGiver,    // a quest giver with a status other than none/unavailable: CMSG_QUESTGIVER_HELLO
-    OtherNpc,      // the client's other NPC branches (taxi, vendor, trainer, banker...): later tasks
+    Vendor,        // UNIT_NPC_FLAGS 0x80: CMSG_LIST_INVENTORY (0x006DAF60)
+    Trainer,       // UNIT_NPC_FLAGS 0x10: CMSG_TRAINER_LIST (0x006D1F20)
+    OtherNpc,      // the client's other NPC branches (taxi, banker, ...): later tasks
     Attack,        // not an NPC we can talk to: the client starts a melee attack if it can
     UseGameObject, // CMSG_GAMEOBJ_USE
 };
@@ -33,8 +35,12 @@ inline constexpr std::uint32_t kUnitFlagNoNpcInteract = 0x02000000;
 // UNIT_FIELD_FLAGS_2 0x4000: an NPC that talks to us whatever its reaction (AzerothCore's
 // UNIT_FLAG2_ALLOW_ENEMY_INTERACT).
 inline constexpr std::uint32_t kUnitFlag2AllowEnemyInteract = 0x4000;
-// UNIT_NPC_FLAGS 0x1: gossip.
+// UNIT_NPC_FLAGS 0x1: gossip; 0x10 trainer, 0x80 vendor, 0x2000 flight master (the chooser asks the flight
+// master before the vendor).
 inline constexpr std::uint32_t kNpcFlagGossip = 0x1;
+inline constexpr std::uint32_t kNpcFlagTrainer = 0x10;
+inline constexpr std::uint32_t kNpcFlagVendor = 0x80;
+inline constexpr std::uint32_t kNpcFlagFlightMaster = 0x2000;
 // SMSG_QUESTGIVER_STATUS values the client does not open a quest dialog for (0x006D1DE0): none and
 // unavailable.
 inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
