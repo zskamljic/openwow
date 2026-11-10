@@ -235,6 +235,13 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
             }
         }
     }
+    // A knockback throws us, and the ack carries the jump it started.
+    if (auto kb = session.takeKnockBack()) {
+        if (auto* player = scene.player()) {
+            player->knockBack({kb->cosAngle, kb->sinAngle}, kb->horizontalSpeed, kb->verticalSpeed);
+            session.finishKnockBack(moverState(*player));
+        }
+    }
     if (auto* player = scene.player()) {
         // The server's speeds for us; PlayerController's own defaults are the client's.
         const auto& speeds = session.moverSpeeds();

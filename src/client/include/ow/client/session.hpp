@@ -27,6 +27,7 @@
 #include "ow/net/loot.hpp"
 #include "ow/net/merchant.hpp"
 #include "ow/net/mirror_timer.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/quest.hpp"
@@ -196,6 +197,12 @@ public:
     // The app has put us at the spline's end: CMSG_MOVE_SPLINE_DONE and MSG_MOVE_STOP from `state` (falling,
     // as the client starts a fall there), and the movement stream resumes from it.
     void finishServerSpline(const MoverState& state);
+    // SMSG_MOVE_KNOCK_BACK for our mover, waiting for the app: throw the player (PlayerController::knockBack),
+    // then call finishKnockBack with the result. Taking it does not answer it.
+    [[nodiscard]] std::optional<net::KnockBack> takeKnockBack() { return std::exchange(m_knockBack, std::nullopt); }
+    // CMSG_MOVE_KNOCK_BACK_ACK from `state` (airborne with the knockback's jump block), and the movement stream
+    // resumes from it: the original sends no MSG_MOVE_JUMP for a knockback.
+    void finishKnockBack(const MoverState& state);
     // Imposed by the server on our mover (SMSG_FORCE_*_SPEED_CHANGE, root/unroot).
     const net::MoveSpeeds& moverSpeeds() const { return m_moverSpeeds; }
     bool moverRooted() const { return (m_moverFlags & net::movement_flag::Root) != 0; }
@@ -591,6 +598,7 @@ private:
     void onNewWorld(const net::WorldPacket& p, std::uint32_t now);
     void onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now);
     void onForcedRoot(const net::WorldPacket& p, std::uint32_t now);
+    void onKnockBack(const net::WorldPacket& p, std::uint32_t now);
     void onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now);
     void onSplineMoveState(const net::WorldPacket& p, std::uint32_t now);
     void onDismount(const net::WorldPacket& p, std::uint32_t now);
@@ -701,7 +709,9 @@ private:
     // after a map change (docs/protocol/movement.md). Merged into every packet our mover sends.
     std::uint32_t m_moverFlags = 0;
     std::optional<Teleport> m_teleport;
-    std::optional<std::uint32_t> m_selfSpline; // the id of the server spline moving us
+    std::optional<std::uint32_t> m_selfSpline;       // the id of the server spline moving us
+    std::optional<net::KnockBack> m_knockBack;       // SMSG_MOVE_KNOCK_BACK not yet taken by the app
+    std::optional<std::uint32_t> m_knockBackCounter; // its counter, until finishKnockBack acks it
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;

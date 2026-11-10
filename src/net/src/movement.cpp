@@ -10,11 +10,27 @@
 
 namespace ow::net {
 
-std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload) {
+namespace {
+
+KnockBack readKnockBack(core::ByteReader& r) {
+    return KnockBack{
+        .cosAngle = r.getOr<float>(1),
+        .sinAngle = r.getOr<float>(0),
+        .horizontalSpeed = r.getOr<float>(0),
+        .verticalSpeed = r.getOr<float>(0),
+    };
+}
+
+} // namespace
+
+std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload, std::uint32_t op) {
     core::ByteReader r(payload);
     MovePacket out;
     out.guid = readPackedGuid(r);
     out.movement = readMovementInfo(r);
+    if (op == opcode::MSG_MOVE_KNOCK_BACK) {
+        out.knockBack = readKnockBack(r);
+    }
     // ok() catches a payload that ran out - without it a truncated packet parses into silently
     // zeroed fields. remaining() catches the opposite: bytes the layout does not account for,
     // which is what a wrong layout looks like. The client checks neither, because it seeks to
@@ -139,6 +155,7 @@ std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::sp
     case opcode::SMSG_FORCE_RUN_BACK_SPEED_CHANGE:
     case opcode::SMSG_FORCE_SWIM_SPEED_CHANGE:
     case opcode::SMSG_FORCE_WALK_SPEED_CHANGE: f.speed = r.getOr<float>(0); break;
+    case opcode::SMSG_MOVE_KNOCK_BACK: f.knockBack = readKnockBack(r); break;
     default: break;
     }
     if (!r.ok()) return std::unexpected("truncated forced move");
@@ -303,6 +320,14 @@ std::vector<std::uint8_t> buildSplineDone(std::uint64_t guid, const MovementInfo
     writePackedGuid(w, guid);
     writeMovementInfo(w, movement);
     w.put(splineId);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildMoveAck(std::uint64_t guid, std::uint32_t counter, const MovementInfo& movement) {
+    core::ByteWriter w;
+    writePackedGuid(w, guid);
+    w.put(counter);
+    writeMovementInfo(w, movement);
     return std::move(w).data();
 }
 

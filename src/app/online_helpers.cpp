@@ -84,6 +84,14 @@ client::MoverState moverState(const world::PlayerController& player) {
     s.airTimeMs = static_cast<std::uint32_t>(m.airTime * 1000.0f);
     s.takeoffAngle = m.takeoffAngle;
     s.takeoffSpeed = std::hypot(m.takeoffVelocity.x, m.takeoffVelocity.y);
+    if (m.launch) {
+        s.launch = net::MovementInfo::Jump{
+            .zSpeed = m.launch->zSpeed,
+            .cosAngle = m.launch->cosAngle,
+            .sinAngle = m.launch->sinAngle,
+            .xySpeed = m.launch->xySpeed,
+        };
+    }
     s.motionForward = m.motion.forward;
     s.motionBackward = m.motion.backward;
     s.motionStrafeLeft = m.motion.strafeLeft;

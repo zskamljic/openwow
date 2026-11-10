@@ -10,6 +10,7 @@
 #include "ow/net/update_object.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace ow::client {
@@ -34,6 +35,9 @@ struct MoverState {
     std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
     float takeoffAngle = 0;      // direction of horizontal motion at take-off
     float takeoffSpeed = 0;      // horizontal speed at take-off (0 for a standing jump)
+    // A knockback's jump block (SMSG_MOVE_KNOCK_BACK) as the server sent it, which every packet of that jump
+    // carries; empty for our own jump (MovementSender::kJumpZSpeed and the take-off above).
+    std::optional<net::MovementInfo::Jump> launch;
     // In the air, the directions that move us (the take-off's), which the flags carry instead of the
     // keys; key changes against them are sent as pending bits (movementInfo).
     bool motionForward = false, motionBackward = false, motionStrafeLeft = false, motionStrafeRight = false;

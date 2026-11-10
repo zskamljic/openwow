@@ -237,6 +237,48 @@ the end `endServerPath` starts the fall and `Session::finishServerSpline` sends 
 live (2026-10-21, our client as Owshield): the same packets, sizes and flags. Our `FALL_LAND` fall time counts
 the landing frame (100 ms at the debug build's 10 fps; the original sent 0).
 
+### Knockback (T-0205)
+
+`SMSG_MOVE_KNOCK_BACK` 0x0EF goes through the forced-move dispatcher (`Unit_HandleForcedMove` 0x007307A0) to
+`CGUnit_HandleKnockBack` 0x0072D1B0: `packedGuid, u32 counter, f32 cos, f32 sin, f32 horizontal speed, f32 vertical
+speed` (the jump block's sign: AzerothCore sends `-speedZ`, so up is negative). Before reading it the client stops
+click-to-move (0x007272C0) and, while looting, closes the loot window with the release (`LootFrame_Close(1, 1, 0)`).
+It queues move event 0x22 (0x006ECC80); the event loop (0x006EF860) drops it while the mover has flag 0x200, but
+not while rooted, and runs `CMovement_KnockBack` 0x006E9FF0:
+
+- swimming stops (`CMovement_StopSwim`), else flying stops (`CMovement_StopFlying`);
+- Root becomes PendingRoot (rooted again on landing: 0x006E9A60 -> 0x0098B540 sets Root and clears the keys);
+- CanFly 0x01000000 is cleared (AzerothCore sends `SMSG_MOVE_SET_CAN_FLY` again for a unit with a flying aura);
+- `CMovement_StartJump(vertical speed)`, the direction of travel = (cos, sin), the air speed = the horizontal
+  speed, flags `&= ~Backward`, `|= Forward | PendingStop`.
+
+Then `CMSG_MOVE_KNOCK_BACK_ACK` 0x0F0, `packedGuid, u32 counter, MovementInfo`, in the same frame. Captured from the
+original (`captures/2026-11-10-095148.owpk`, Owshield, `.cast self 55473` "Jump!", xy 50 z 25):
+
+```
+30.829 S>C SMSG_MOVE_KNOCK_BACK      ctr 1  cos -0.9996 sin -0.0288 xy 50 z -25
+30.829 C>S CMSG_MOVE_KNOCK_BACK_ACK  ctr 1  flags 0x5001 (Forward|PendingStop|Falling), the position before, fall time 0,
+                                     jump block = the packet's four floats as sent (53 bytes)
+31.341 C>S MSG_MOVE_HEARTBEAT        0x5001, 25.0 yards on, z +10.09, fall time 500 (every 500 ms after)
+33.031 C>S MSG_MOVE_FALL_LAND        flags 0 (the pending stop applied), fall time 2198
+```
+
+No `MSG_MOVE_JUMP`. The server relays the ack to everyone else as `MSG_MOVE_KNOCK_BACK` 0x0F1: the MovementInfo and
+the same four floats, which the client reads (0x007187F0) and queues as the same event on that unit (0x006F0E30).
+
+**Ours.** `Session` handles 0x0EF for our guid: it closes the loot window, moves Root to PendingRoot, drops CanFly
+and holds the knockback; the app throws the player (`PlayerController::knockBack`: a jump with the packet's speeds
+along its direction, Forward as the air motion) and `Session::finishKnockBack` sends the ack from that state and
+resumes the movement stream without a jump packet. The jump block carries the packet's floats unchanged
+(`MoveState::launch`). Landing with PendingRoot sets Root. For `MSG_MOVE_KNOCK_BACK` we place the unit from its
+MovementInfo, which already carries the jump. Compared live (2026-11-10, Owcastbar, same spell): the same ack (53
+bytes, 0x5001, the server's floats), heartbeats with 0x5001 and the jump block, 20.0 yards and z +8.46 at fall
+time 400 (as the original's 50 yd/s, 25 up, gravity 19.29), FALL_LAND flags 0. Not done: a knockback for a unit
+we do not control (the client makes it the active mover first, 0x00729010: vehicles); the forced pending stop
+while forward is held (ours keeps running on landing, the client's stops; untested on the original); the click-to-
+move stop (we have none). The fall restart the original showed against a wall (FallingFar, zSpeed 0, xySpeed 0)
+is T-0319; ours stalling against the abbey's side wall is T-0354.
+
 ## Placing remote units between packets
 
 The client doesn't wait for packets to move things (`ow::object::Object::estimate`):
@@ -357,5 +399,5 @@ openwow: `PlayerController::updateFlight` (canFly from the session, the flight a
 - Swimming and flying are in (see above). Left: the jump out at the surface and the flying animations (T-0318);
   the swim animation choice and the surface bob against the original's frames, the 0.59 yards the original's
   descent stopped above the ground (ours touches it), and what the fall step's restart is for (T-0319).
-- Transports, vehicles and knockback (`SMSG_MOVE_KNOCK_BACK`) for our own mover (T-0205).
-  Our own mover following a server spline (Charge, a flight path) is in (above).
+- Transports and vehicles for our own mover (T-0355). Knockback and our own mover following a server spline
+  (Charge, a flight path) are in (above).

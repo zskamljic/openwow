@@ -29,15 +29,25 @@
 
 namespace ow::net {
 
+// A knockback (orig FUN_0072D1B0 for SMSG_MOVE_KNOCK_BACK, FUN_007187F0 for MSG_MOVE_KNOCK_BACK): f32 cos, f32 sin
+// of the direction to fly in, f32 horizontal speed, f32 vertical speed (the jump block's sign: negative is up).
+struct KnockBack {
+    float cosAngle = 1, sinAngle = 0;
+    float horizontalSpeed = 0, verticalSpeed = 0;
+};
+
 struct MovePacket {
     std::uint64_t guid = 0;
     MovementInfo movement;
+    std::optional<KnockBack> knockBack; // MSG_MOVE_KNOCK_BACK only
 };
 
 // Parses a MSG_MOVE_* payload: packed GUID then MovementInfo, which must consume the packet
 // exactly. The client tolerates a trailing byte; we do not, so a layout mismatch shows up as an
-// error instead of as a position that is quietly wrong.
-[[nodiscard]] std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload);
+// error instead of as a position that is quietly wrong. MSG_MOVE_KNOCK_BACK (another unit thrown; AzerothCore relays
+// the unit's ack) has a KnockBack after the MovementInfo (orig Unit_ApplyMove 0x00740D30 case 0xF1 -> FUN_007187F0).
+[[nodiscard]] std::expected<MovePacket, std::string> parseMove(std::span<const std::uint8_t> payload,
+                                                               std::uint32_t opcode = 0);
 
 // SMSG_MONSTER_MOVE(_TRANSPORT): a server-driven spline for a unit (creature paths, charges,
 // knockbacks, the player's own flight paths). Not a MovementInfo: the layout is read by
@@ -97,12 +107,13 @@ struct PathPosition {
 
 // Server messages to our own mover that must be acknowledged (handler 0x00732450 ->
 // FUN_007307A0): packed GUID, u32 counter, then per opcode a MovementInfo (MSG_MOVE_TELEPORT_ACK),
-// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first) or nothing.
+// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first), a knockback or nothing.
 struct ForcedMove {
     std::uint64_t guid = 0;
     std::uint32_t counter = 0;
     std::optional<MovementInfo> movement; // MSG_MOVE_TELEPORT_ACK
     std::optional<float> speed;           // the speed changes
+    std::optional<KnockBack> knockBack;   // SMSG_MOVE_KNOCK_BACK
 };
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
                                                                      std::span<const std::uint8_t> payload);
@@ -172,6 +183,11 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 // the end of a Charge, captures/2026-10-21-203621.owpk; docs/protocol/movement.md).
 [[nodiscard]] std::vector<std::uint8_t> buildSplineDone(std::uint64_t guid, const MovementInfo& movement,
                                                         std::uint32_t splineId);
+// The acks that carry nothing after the MovementInfo: CMSG_FORCE_MOVE_ROOT_ACK / UNROOT_ACK (0x0E9 / 0x0EB),
+// CMSG_MOVE_KNOCK_BACK_ACK (0x0F0; orig FUN_006EF860 case 0x22 -> FUN_007413F0): packed guid, u32 counter,
+// MovementInfo.
+[[nodiscard]] std::vector<std::uint8_t> buildMoveAck(std::uint64_t guid, std::uint32_t counter,
+                                                     const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
                                                             const MovementInfo& movement, float speed);

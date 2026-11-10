@@ -289,8 +289,12 @@ void Session::addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handl
     handlers.emplace(SMSG_TRIGGER_CINEMATIC, &Session::onTriggerCinematic);
 }
 
-// The rest of the movement states the server imposes on us, and the ones it sets on any unit.
+// The movement states the server imposes on us (root, knockback and the rest; the speeds are separate), and the
+// ones it sets on any unit.
 void Session::addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    handlers.emplace(opcode::SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
+    handlers.emplace(opcode::SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
+    handlers.emplace(opcode::SMSG_MOVE_KNOCK_BACK, &Session::onKnockBack);
     for (const auto op : net::kForcedFlagOpcodes) {
         handlers.emplace(op, &Session::onForcedFlagChange);
     }
@@ -336,8 +340,6 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_SET_FLAT_SPELL_MODIFIER, &Session::onSpellModifier);
         t.emplace(SMSG_SET_PCT_SPELL_MODIFIER, &Session::onSpellModifier);
         t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
-        t.emplace(SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
-        t.emplace(SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
         addMovementStateHandlers(t);
         addLootHandlers(t);
         addNpcHandlers(t);
@@ -484,8 +486,11 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
 }
 
 void Session::onMove(const net::WorldPacket& p, std::uint32_t now) {
-    auto move = net::parseMove(p.payload);
+    auto move = net::parseMove(p.payload, p.opcode);
     if (!move) return parseError(p, "move", move.error());
+    // MSG_MOVE_KNOCK_BACK: the client also queues the knockback on that unit (FUN_006F0E30, move event 0x22, the
+    // same FUN_006E9FF0 as ours); its MovementInfo, the unit's ack, already carries the jump that starts, so the
+    // MovementInfo alone places it.
     m_objects.applyMove(move->guid, move->movement, now);
 }
 
@@ -909,11 +914,37 @@ void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t now) {
     const bool rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
     m_moverFlags = rooted ? (m_moverFlags | net::movement_flag::Root) : (m_moverFlags & ~net::movement_flag::Root);
     log::debug("session: server {} our mover", rooted ? "rooted" : "unrooted");
-    core::ByteWriter w;
-    net::writePackedGuid(w, forced->guid);
-    w.put(forced->counter);
-    net::writeMovementInfo(w, moverInfo(now));
-    send(rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK, w.data());
+    send(rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK,
+         net::buildMoveAck(forced->guid, forced->counter, moverInfo(now)));
+}
+
+void Session::onKnockBack(const net::WorldPacket& p, std::uint32_t) {
+    auto forced = net::parseForcedMove(p.opcode, p.payload);
+    if (!forced || !forced->knockBack) {
+        parseError(p, "knockback", forced ? "no knockback" : forced.error());
+        return;
+    }
+    if (forced->guid != playerGuid()) {
+        // orig FUN_0072D1B0 makes that unit the active mover first (FUN_00729010): a vehicle or a controlled unit,
+        // which we do not have yet (T-0205).
+        log::warn("session: knockback for {:#x}, not our mover; ignored", forced->guid);
+        return;
+    }
+    // orig FUN_0072D1B0: a knockback closes the loot window (LootFrame_Close(1, 1, 0), sending the release) and
+    // stops click-to-move (FUN_007272C0; we have no click-to-move). The motion is queued (move event 0x22) and the
+    // ack goes out once it is applied (FUN_006EF860): here, when the app has thrown the player (finishKnockBack).
+    closeLoot();
+    // orig FUN_006E9FF0: a rooted mover is unrooted until it lands (Root -> PendingRoot), and CanFly goes
+    // (AzerothCore sends SMSG_MOVE_SET_CAN_FLY again after a knockback for a unit with a flying aura).
+    using namespace net::movement_flag;
+    if ((m_moverFlags & Root) != 0) {
+        m_moverFlags = (m_moverFlags & ~Root) | PendingRoot;
+    }
+    m_moverFlags &= ~CanFly;
+    m_knockBack = forced->knockBack;
+    m_knockBackCounter = forced->counter;
+    log::debug("session: knocked back (xy {:.2f}, z {:.2f})", forced->knockBack->horizontalSpeed,
+               forced->knockBack->verticalSpeed);
 }
 
 void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now) {
@@ -1903,6 +1934,11 @@ void Session::updateMover(const MoverState& state) {
         m_moverState = state;
         requestStandState(0);
     }
+    // orig FUN_0071C930 -> FUN_006E9A60 -> FUN_0098B540: landing with PendingRoot (rooted in the air, or a
+    // knockback while rooted) sets Root then. Which of the landing's packets carries it first is not captured.
+    if (m_moverState.airborne && !state.airborne && (m_moverFlags & net::movement_flag::PendingRoot) != 0) {
+        m_moverFlags = (m_moverFlags & ~net::movement_flag::PendingRoot) | net::movement_flag::Root;
+    }
     m_moverState = state;
     // What the server imposed on our mover rides along in every MovementInfo we send (moverInfo).
     m_moverState.serverFlags = m_moverFlags;
@@ -1919,6 +1955,16 @@ void Session::resetMover(const MoverState& state) {
     m_moverState = state;
     m_moverState.serverFlags = m_moverFlags;
     m_mover.reset(m_moverState, now());
+}
+
+void Session::finishKnockBack(const MoverState& state) {
+    if (!m_knockBackCounter) {
+        return;
+    }
+    m_moverState = state;
+    send(opcode::CMSG_MOVE_KNOCK_BACK_ACK, net::buildMoveAck(playerGuid(), *m_knockBackCounter, moverInfo(now())));
+    m_knockBackCounter.reset();
+    resetMover(state);
 }
 
 void Session::finishServerSpline(const MoverState& state) {

@@ -100,6 +100,12 @@ struct MoveState {
     float airTime = 0.0f;        // seconds since leaving the ground; after landing, the last fall's duration
     glm::vec2 takeoffVelocity{}; // horizontal world velocity (yards/s) when the jump/fall started
     float takeoffAngle = 0.0f;   // direction of takeoffVelocity (the facing for a standing jump)
+    // A knockback's jump block as the server sent it (zSpeed in the packets' sign, negative is up; the direction's
+    // cos and sin; the horizontal speed), which the packets carry unchanged; empty for our own jump or fall.
+    struct Launch {
+        float zSpeed = 0, cosAngle = 1, sinAngle = 0, xySpeed = 0;
+    };
+    std::optional<Launch> launch;
     // What moves us, which in the air is not what the keys say: the client keeps the take-off's
     // direction and speed while falling (CMovement_UpdateDirection 0x00987EF0 is skipped) and only
     // notes key changes as pending, applied on landing (0x006EB3B0). On the ground it equals the keys.
@@ -169,6 +175,12 @@ public:
     // as the client does (CMSG_MOVE_SPLINE_DONE carries Falling; the landing follows on the next frame).
     void followServerPath(const glm::dvec3& position, float orientation);
     void endServerPath();
+    // Server-driven: SMSG_MOVE_KNOCK_BACK throws us (orig CMovement knockback FUN_006E9FF0): swimming or flying
+    // stops, and we jump with `verticalSpeed` (the packet's sign, negative is up), flying along `direction`
+    // (cos, sin) at `horizontalSpeed` with Forward as the motion, whatever the keys say. The client also marks a
+    // pending stop (Forward | PendingStop); ours follows from the keys against that motion (MovementSender), so
+    // with forward held the landing keeps running where the client's would stop.
+    void knockBack(glm::vec2 direction, float horizontalSpeed, float verticalSpeed);
     [[nodiscard]] bool onServerPath() const { return m_onServerPath; }
 
     // Turn the character to `angle` (as orientation(), radians) and leave the camera where it is:

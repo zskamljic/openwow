@@ -45,6 +45,36 @@ void PlayerController::endServerPath() {
     m_move.motion = {};
 }
 
+void PlayerController::knockBack(glm::vec2 direction, float horizontalSpeed, float verticalSpeed) {
+    // orig FUN_006E9FF0: CMovement_StopSwim / CMovement_StopFlying, then CMovement_StartJump(verticalSpeed) with
+    // the packet's direction (+0x70/+0x74) and speed (+0x8C), and Forward set, Backward cleared.
+    if (m_swim == SwimState::Surface || m_swim == SwimState::Under) {
+        m_swim = SwimState::Land;
+    }
+    m_flying = false;
+    m_onServerPath = false;
+    m_airborne = m_jumped = true;
+    m_verticalSpeed = -verticalSpeed; // ours is upward positive
+    m_stateTime = 0.0f;
+    m_airVelocity = direction * horizontalSpeed;
+    m_airMotion = MoveState::Motion{.forward = true};
+    m_fallStartZ = m_position.z;
+    m_move.airborne = m_move.jumped = true;
+    m_move.swimming = m_move.flying = false;
+    m_move.rising = m_move.sinking = false;
+    m_move.fallingFar = false;
+    m_move.takeoffVelocity = m_airVelocity;
+    m_move.takeoffAngle = std::atan2(direction.y, direction.x);
+    m_move.launch = MoveState::Launch{
+        .zSpeed = verticalSpeed,
+        .cosAngle = direction.x,
+        .sinAngle = direction.y,
+        .xySpeed = horizontalSpeed,
+    };
+    m_move.airTime = 0.0f;
+    m_move.motion = m_airMotion;
+}
+
 void PlayerController::faceToward(float angle) { m_orientation = angle; }
 
 std::optional<StandAnimation> standAnimation(std::uint8_t state, std::uint8_t previous) {
@@ -264,6 +294,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_airborne = m_jumped = true;
         m_verticalSpeed = kJumpVelocity;
         m_stateTime = 0.0f;
+        m_move.launch.reset();
     }
     // Wading slows the step itself, so the slower move still goes through the collision sweep.
     glm::vec2 velocity = groundVelocity(fwd, side, in.walk);

@@ -80,6 +80,10 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
             .sinAngle = std::sin(s.takeoffAngle),
             .xySpeed = s.takeoffSpeed,
         };
+        // orig FUN_006E9FF0: a knockback's direction and speeds are stored as the packet gave them.
+        if (s.jumped && s.launch) {
+            m.jump = *s.launch;
+        }
     }
     return m;
 }
