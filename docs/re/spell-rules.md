@@ -28,7 +28,9 @@ cast spell stops) → 0x0080DA40 → **0x0080CCE0**, which refuses in this order
 3. dead (unit vtable +0x128) unless `Attributes & 0x800000`: `CASTER_DEAD`.
 4. `Effect[0] == ATTACK (78)`: starts the swing instead.
 5. a cast in progress: `SPELL_IN_PROGRESS`.
-6. on cooldown (0x00805F60): "not ready".
+6. on cooldown: `Spell_C_CheckCast` (0x00739650) asks the cooldown list (0x00809000; through an item, the
+   item's: 0x008090C0) and refuses with `NOT_READY` (`ITEM_NOT_READY`); 0x00805F60 only stops a second attempt of
+   a cast still being tried, with the error sound.
 7. reagents, totems, equipped items (0x008091D0, 0x008093D0) — **not done by us**.
 8. `Spell_C_CheckTargetAndRange` (0x00809610) with report on: when the target is one the spell takes and
    is out of reach, `OUT_OF_RANGE` (too far) or `TOO_CLOSE`.
@@ -172,10 +174,49 @@ Ours: `ow::app::recovery`, `categoryRecovery`, `globalCooldown`, used by the spe
 
 ## Cooldowns
 
-The cooldown list walk (0x00807980, behind 0x00809000) matches an entry by spell, by **category** (the
-entry carries its spell's `Category` and `CategoryRecoveryTime`; a SpellCategory with flag 2 matches
-too) and by global-cooldown category (`StartRecoveryCategory`). So one spell's category cooldown holds
-every spell of that category; our `SpellBar::cooldown` does the same.
+The client keeps its cooldowns in a list (ours at 0x00D3F5B0; added through 0x00805230). An entry is 0x30 bytes:
++8 spell, +0xC item entry, +0x10 start, +0x14 recovery, +0x18 category, +0x1C category start, +0x20 category
+recovery, +0x24 "starts on its event", +0x28 global-cooldown category, +0x2C global cooldown.
+
+**Who adds them** (T-0265). The server sends SMSG_SPELL_COOLDOWN only in special cases (AzerothCore's
+`needsCooldownPacket`); for an ordinary cast the client starts the cooldowns itself in `Spell_C_HandleSpellGo`
+(0x0080E1B0), for our own cast (the caster is the active player, 0x0080F5EC):
+- **No item** (the cast item guid is the caster's, 0x0080F86D): recovery = RecoveryTime with op 11, category =
+  `Category`, category recovery = 0x007FEF60 (above). Both starts are the time of the GO.
+- **Through an item** (0x0080FA4A): only when the item's use spell (`Item_GetUseSpell`) is this one. 0x00707E90
+  gives the item's cooldown, category cooldown and category: an on-use enchantment's spell first (0x00706EC0, its
+  raw values), else the first on-use ItemStats spell (0x00706C50). A negative cooldown or category cooldown is the
+  spell's raw RecoveryTime / CategoryRecoveryTime (no modifiers), a category below 1 the spell's. An item not in the
+  cache yet waits for its record (0x0080E060).
+- **On its event** (0x00801220): through an item whose use slot's category is a SpellCategory with flag 4, else
+  `Attributes & 0x02000000`. Such an entry blocks the spell until SMSG_COOLDOWN_EVENT starts it.
+- Nothing is added when recovery, category recovery and the event flag are all 0.
+- Our charm's or summon's cast (0x0080FC4C) goes through 0x00805230 with the global cooldown (op 21, the haste rule
+  as in 0x00805D70): not done by us (no pet cooldowns yet).
+
+**SMSG_COOLDOWN_EVENT** (0x00802970): every entry of the spell waiting for its event starts now (both starts) with
+no GCD; an entry not waiting is left alone, and nothing is added. **SMSG_CLEAR_COOLDOWN** removes every entry of
+the spell.
+
+**The walk** (0x00807980, behind 0x00809000 and 0x008090C0) matches an entry by (spell, item) when it has a
+recovery or waits for its event; by **category** when it has a category recovery and its category is the asked
+spell's (the item's own category for that spell when it gives one above 0) or a SpellCategory with flag 2; and by
+global-cooldown category (`StartRecoveryCategory`). So one spell's category cooldown holds every spell of that
+category. An entry waiting for its event counts from now + 1 and reports a start of now and a duration of 1. The
+latest end wins.
+
+**The refusal's text** (0x00807F10, the game error 0x00808200 shows): NOT_READY and ITEM_NOT_READY by the spell's
+Category - 4 and 9 `ERR_POTION_COOLDOWN`, 10 and 11 `ERR_FOOD_COOLDOWN` - else ITEM_NOT_READY `ERR_ITEM_COOLDOWN`
+("Item is not ready yet.") and NOT_READY `ERR_ABILITY_COOLDOWN` with `Attributes & 0x10` or `ERR_SPELL_COOLDOWN`
+("Spell is not ready yet."). The server's NOT_READY for a spell the client thinks ready also clears its entries
+(0x00807DA0 -> 0x00802970): not done.
+
+Ours: `client::SpellState` keeps the server's (`cooldowns()`) and the ones we started (`startedCooldowns()`,
+`client::StartedCooldown`); `app::SpellBar::startCooldown` fills the latter on our GO and `SpellBar::cooldown` walks
+both. Checked live (2026-11-10, Owcastbar): Frost Nova's 25 s category cooldown, the second press refused with
+"Spell is not ready yet." and nothing sent; Food's 1 s ("You are too full to eat more now."); the Hearthstone's
+30 minutes on `GetActionCooldown` and "Item is not ready yet.". Not done: the bag and inventory item cooldowns
+(`GetContainerItemCooldown`, `GetInventoryItemCooldown`).
 
 ## Facing
 

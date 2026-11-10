@@ -95,6 +95,15 @@ Spellbook::Spellbook(const db::Database& db, const vfs::FileSystem& fs) : m_db(d
 
 Spellbook::~Spellbook() = default;
 
+std::uint32_t Spellbook::categoryFlags(std::uint32_t category) const {
+    if (const auto categories = m_db.table<schema::SpellCategory>()) {
+        if (const auto c = categories->get().find(category)) {
+            return c->getUInt32(schema::SpellCategory::kFlags);
+        }
+    }
+    return 0;
+}
+
 const SpellInfo* Spellbook::find(std::uint32_t id) const {
     if (const auto it = m_spells.find(id); it != m_spells.end()) return it->second ? &*it->second : nullptr;
     auto& slot = m_spells[id];
@@ -111,11 +120,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.recovery = row->getUInt32(S::kRecoveryTime);
     info.categoryRecovery = row->getUInt32(S::kCategoryRecoveryTime);
     info.category = row->getUInt32(S::kCategory);
-    if (const auto categories = m_db.table<schema::SpellCategory>()) {
-        if (const auto c = categories->get().find(info.category)) {
-            info.categoryFlags = c->getUInt32(schema::SpellCategory::kFlags);
-        }
-    }
+    info.categoryFlags = categoryFlags(info.category);
     info.gcdCategory = row->getUInt32(S::kStartRecoveryCategory);
     info.gcd = row->getUInt32(S::kStartRecoveryTime);
     info.schoolMask = row->getUInt32(S::kSchoolMask);

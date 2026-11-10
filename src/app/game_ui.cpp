@@ -357,6 +357,16 @@ ui::ActionState HudWorld::actionState(std::size_t slot) const {
         const auto* casting = m_session->spells().castOf(m_session->playerGuid());
         state.current =
             (casting != nullptr && casting->spellId == spellId) || (state.attack && m_hud->attackTarget() != 0);
+    } else if (net::actionType(value) == net::action_type::Item) {
+        // An item's cooldown is its use spell's, matched with the item (GetActionCooldown -> 0x00807980).
+        const std::uint32_t entry = net::actionId(value);
+        if (const auto* stats = m_session->cachedItemStats(entry)) {
+            const auto [start, duration] = m_hud->spellBar().cooldownWindow(*m_session, useSpell(*stats), entry);
+            if (duration != 0) {
+                state.cooldownStart = seconds(start);
+                state.cooldownDuration = duration / 1000.0;
+            }
+        }
     }
     return state;
 }

@@ -107,6 +107,7 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
         .caster = cast.caster,
         .target = cast.targets.unit,
         .spellId = cast.spellId,
+        .casterItem = cast.casterItem,
         .castTime = 0,
         .hits = cast.hits,
         .result = 0,
@@ -171,20 +172,27 @@ void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t
     }
 }
 
+// orig: Spell_C_HandleCooldownEvent @ 0x00804010 -> 0x00802970: every entry of the spell waiting for its event
+// starts now; the others are left alone. SMSG_CLEAR_COOLDOWN removes every entry of the spell.
 void SpellState::cooldownEvent(const net::CooldownEvent& event, std::uint32_t now) {
-    if (event.guid != m_self) return;
-    std::uint32_t duration = 0;
+    if (event.guid != m_self) {
+        return;
+    }
     if (const auto it = m_deferred.find(event.spellId); it != m_deferred.end()) {
-        duration = it->second;
+        m_cooldowns[event.spellId] = {.start = now, .duration = it->second};
         m_deferred.erase(it);
     }
-    m_cooldowns[event.spellId] = {.start = now, .duration = duration};
+    if (const auto it = m_started.find(event.spellId); it != m_started.end() && it->second.onEvent) {
+        it->second.start = now;
+        it->second.onEvent = false;
+    }
 }
 
 void SpellState::clearCooldown(const net::CooldownEvent& event) {
     if (event.guid != m_self) return;
     m_cooldowns.erase(event.spellId);
     m_deferred.erase(event.spellId);
+    m_started.erase(event.spellId);
 }
 
 void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {

@@ -172,14 +172,22 @@ void SpellBar::error(std::string text, std::uint32_t now) {
 }
 
 std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session& session, std::uint32_t spellId,
-                                                           std::uint32_t now) const {
-    std::uint32_t left = 0, whole = 0;
+                                                           std::uint32_t now, std::uint32_t item) const {
+    // `end`: ms until it is over, which decides; `left` and `whole`: what is reported.
+    std::uint32_t end = 0;
+    std::uint32_t left = 0;
+    std::uint32_t whole = 0;
+    const auto report = [&](std::uint32_t until, std::uint32_t shownLeft, std::uint32_t shownWhole) {
+        if (until > end) {
+            end = until;
+            left = shownLeft;
+            whole = shownWhole;
+        }
+    };
     const auto consider = [&](std::uint32_t start, std::uint32_t duration) {
         const auto gone = now - start;
-        if (gone >= duration) return;
-        if (duration - gone > left) {
-            left = duration - gone;
-            whole = duration;
+        if (gone < duration) {
+            report(duration - gone, duration - gone, duration);
         }
     };
     const auto* info = m_book.find(spellId);
@@ -203,6 +211,40 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
             }
         }
     }
+    // The ones we started (orig: the same walk, 0x00807980): the spell's own by spell and item; the category's by
+    // the category (an item's own when it gives one for this spell) or a SpellCategory with flag 2. One waiting for
+    // its event counts from now + 1 and reports a duration of 1.
+    if (!session.spells().startedCooldowns().empty()) {
+        std::uint32_t category = info != nullptr ? info->category : 0;
+        if (item != 0) {
+            if (const auto* stats = session.cachedItemStats(item)) {
+                for (const auto& s : stats->spells) {
+                    if (s.id == spellId && static_cast<std::int32_t>(s.category) > 0) {
+                        category = s.category;
+                    }
+                }
+            }
+        }
+        constexpr std::uint32_t kCategoryMatchesAll = 2;
+        for (const auto& [other, c] : session.spells().startedCooldowns()) {
+            const auto start = c.onEvent ? now + 1 : c.start;
+            const auto at = [&](std::uint32_t duration) {
+                const auto gone = now - start;
+                if (static_cast<std::int32_t>(gone) < 0) { // waiting for the event
+                    report(duration + 1, 1, 1);
+                } else if (gone < duration) {
+                    report(duration - gone, duration - gone, duration);
+                }
+            };
+            if (other == spellId && c.item == item && (c.recovery != 0 || c.onEvent)) {
+                at(c.recovery);
+            }
+            if (c.categoryRecovery != 0 && c.category != 0 &&
+                (c.category == category || (m_book.categoryFlags(c.category) & kCategoryMatchesAll) != 0)) {
+                at(c.categoryRecovery);
+            }
+        }
+    }
     if ((info != nullptr) && info->gcd != 0) {
         if (const auto it = m_gcd.find(info->gcdCategory); it != m_gcd.end())
             consider(it->second.start, it->second.duration);
@@ -210,10 +252,62 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
     return {left, whole};
 }
 
-std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldownWindow(const client::Session& session,
-                                                                 std::uint32_t spellId) const {
+// orig: Spell_C_HandleSpellGo @ 0x0080E1B0, for our own cast (0x0080F86D..0x0080FC2F). Without an item (its guid is
+// the caster's): the recovery with op 11 and the category's through 0x007FEF60. Through an item (0x0080FA4A): only
+// when the item's use spell is this one, with the item's ItemStats cooldown, category cooldown and category for its
+// first on-use spell (0x00706C50), each falling back to the spell's raw value when negative (the category when
+// below 1). The client takes an on-use enchantment's spell first (0x00706EC0); we do not read enchantments yet. An
+// item not in the cache yet waits for it there (0x0080E060); we skip the cooldown. Nothing is kept when all three
+// are 0.
+void SpellBar::startCooldown(client::Session& session, const SpellInfo& info, const client::SpellEvent& go) {
+    client::StartedCooldown c{.start = go.at};
+    // orig: 0x00801220: an item's spell category with flag 4, else Attributes 0x02000000.
+    constexpr std::uint32_t kCategoryOnEvent = 4;
+    c.onEvent = (info.attributes[0] & kAttr0CooldownOnEvent) != 0;
+    if (go.casterItem != go.caster) {
+        const auto* object = session.objects().find(go.casterItem);
+        c.item = object != nullptr ? object->u32(net::uf::OBJECT_FIELD_ENTRY) : 0;
+        if (c.item == 0) {
+            return;
+        }
+        const auto* stats = session.itemStats(c.item);
+        if (stats == nullptr) {
+            log::debug("spellbar: item {} is not in the item cache: no cooldown for spell {}", c.item, info.id);
+            return;
+        }
+        if (useSpell(*stats) != info.id) {
+            return;
+        }
+        const auto* const use =
+            std::ranges::find_if(stats->spells, [](const auto& s) { return s.id != 0 && s.trigger == 0; });
+        if (use == stats->spells.end()) {
+            return;
+        }
+        if ((m_book.categoryFlags(use->category) & kCategoryOnEvent) != 0) {
+            c.onEvent = true;
+        }
+        c.recovery = use->cooldown < 0 ? info.recovery : static_cast<std::uint32_t>(use->cooldown);
+        c.category = static_cast<std::int32_t>(use->category) < 1 ? info.category : use->category;
+        c.categoryRecovery =
+            use->categoryCooldown < 0 ? info.categoryRecovery : static_cast<std::uint32_t>(use->categoryCooldown);
+    } else {
+        const UnitState me = modifierCaster(session);
+        c.recovery = recovery(info, me);
+        c.category = info.category;
+        c.categoryRecovery = categoryRecovery(info, me);
+    }
+    if (c.recovery == 0 && c.categoryRecovery == 0 && !c.onEvent) {
+        return;
+    }
+    log::debug("spellbar: {} cooldown {} ms, category {} {} ms{}", info.name, c.recovery, c.category,
+               c.categoryRecovery, c.onEvent ? ", from its event" : "");
+    session.startCooldown(info.id, c);
+}
+
+std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldownWindow(const client::Session& session, std::uint32_t spellId,
+                                                                 std::uint32_t item) const {
     const std::uint32_t now = session.now();
-    const auto [left, whole] = cooldown(session, spellId, now);
+    const auto [left, whole] = cooldown(session, spellId, now, item);
     if (left == 0) {
         return {0, 0};
     }
@@ -272,7 +366,26 @@ std::string SpellBar::itemRefusal(const ItemRefusal& r, client::Session& session
 }
 
 std::string SpellBar::refusal(std::uint8_t result, const SpellInfo& spell) const {
-    if (result == net::cast_result::NoPower) return m_book.text(noPowerError(spell.powerType));
+    namespace cr = net::cast_result;
+    if (result == cr::NoPower) {
+        return m_book.text(noPowerError(spell.powerType));
+    }
+    // orig: 0x00807F10 (the game error a refusal shows): what is not ready, by the spell's Category (4 and 9 a
+    // potion, 10 and 11 food), else an item or, for NOT_READY, an ability (Attributes 0x10) or a spell.
+    if (result == cr::NotReady || result == cr::ItemNotReady) {
+        constexpr std::uint32_t kAttr0Ability = 0x10;
+        switch (spell.category) {
+        case 4:
+        case 9: return m_book.text("ERR_POTION_COOLDOWN");
+        case 10:
+        case 11: return m_book.text("ERR_FOOD_COOLDOWN");
+        default: break;
+        }
+        if (result == cr::ItemNotReady) {
+            return m_book.text("ERR_ITEM_COOLDOWN");
+        }
+        return m_book.text((spell.attributes[0] & kAttr0Ability) != 0 ? "ERR_ABILITY_COOLDOWN" : "ERR_SPELL_COOLDOWN");
+    }
     return m_book.castError(result);
 }
 
@@ -395,7 +508,11 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         error(m_book.castError(cr::SpellInProgress), now);
         return;
     }
-    if (cooldown(session, spellId, now).first > 0) return error(m_book.castError(cr::NotReady), now);
+    // orig: Spell_C_CheckCast @ 0x00739650: NOT_READY, or through an item ITEM_NOT_READY (its cooldown, 0x008090C0).
+    if (cooldown(session, spellId, now, item ? item->entry : 0).first > 0) {
+        error(refusal(item ? cr::ItemNotReady : cr::NotReady, *info), now);
+        return;
+    }
 
     const auto other = castTarget(session, target);
     const CastTarget mine{.unit = me, .self = true, .canAttack = false, .friendly = true, .groupMember = true};
@@ -518,7 +635,7 @@ void SpellBar::useItem(client::Session& session, world::PlayerController* player
         return;
     }
     cast(session, player, spellId, target,
-         ItemCast{.place = *place, .flags = stats->flags, .learns = learnedSpell(*stats)});
+         ItemCast{.place = *place, .flags = stats->flags, .learns = learnedSpell(*stats), .entry = entry});
 }
 
 void SpellBar::update(client::Session& session, world::PlayerController* player, const Target& target) {
@@ -574,12 +691,15 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
             break;
         case client::SpellEvent::Kind::Go:
             m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = true, .text = {}};
+            if (info != nullptr) {
+                startCooldown(session, *info, e);
+            }
             break;
         case client::SpellEvent::Kind::Failed:
             if (e.spellId == m_lastCast && (info != nullptr) && e.at - m_lastCastAt < kRefusalWindowMs) {
                 m_gcd.erase(info->gcdCategory);
             }
-            error(m_book.castError(e.result), e.at);
+            error(info != nullptr ? refusal(e.result, *info) : m_book.castError(e.result), e.at);
             m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("FAILED")};
             break;
         case client::SpellEvent::Kind::Interrupted:

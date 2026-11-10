@@ -419,6 +419,49 @@ TEST_CASE("session: cooldowns set, deferred, event-started and cleared (ours onl
     CHECK(s.spells().cooldownOf(543) == nullptr);
 }
 
+namespace {
+
+// Two cooldowns as our own SPELL_GO starts them: Counterspell's at once, Presence of Mind's at its event.
+void startTwoCooldowns(ow::client::Session& s) {
+    s.startCooldown(2139, {.item = 0, .start = 1000000000, .recovery = 24000, .category = 0, .categoryRecovery = 0});
+    s.startCooldown(
+        12043,
+        {.item = 0, .start = 1000000000, .recovery = 120000, .category = 0, .categoryRecovery = 0, .onEvent = true});
+}
+
+void cooldownPacket(SessionFixture& f, std::uint16_t op, std::uint32_t spell) {
+    ow::core::ByteWriter w; // u32 spell, u64 guid
+    w.put(spell).put(SessionFixture::kSelf);
+    f.deliver(op, std::move(w).data());
+}
+
+} // namespace
+
+// orig 0x00802970: an event starts only the entries waiting for it, and starts nothing for a spell without one.
+TEST_CASE("session: SMSG_COOLDOWN_EVENT starts only the cooldowns we started that wait for it") {
+    SessionFixture f;
+    startTwoCooldowns(f.session());
+    cooldownPacket(f, opcode::SMSG_COOLDOWN_EVENT, 2139);  // not waiting for an event: untouched
+    cooldownPacket(f, opcode::SMSG_COOLDOWN_EVENT, 12043); // starts now
+    cooldownPacket(f, opcode::SMSG_COOLDOWN_EVENT, 7);     // nothing of ours: nothing starts
+    const auto& started = f.session().spells().startedCooldowns();
+    REQUIRE(started.size() == 2);
+    CHECK(started.at(2139).start == 1000000000);
+    CHECK_FALSE(started.at(12043).onEvent);
+    CHECK(started.at(12043).start != 1000000000);
+    CHECK(f.session().spells().cooldownOf(7) == nullptr);
+}
+
+// orig 0x00802970 with its clear flag: every entry of the spell goes.
+TEST_CASE("session: SMSG_CLEAR_COOLDOWN removes a cooldown we started") {
+    SessionFixture f;
+    startTwoCooldowns(f.session());
+    cooldownPacket(f, opcode::SMSG_CLEAR_COOLDOWN, 2139);
+    const auto& started = f.session().spells().startedCooldowns();
+    CHECK_FALSE(started.contains(2139));
+    CHECK(started.contains(12043));
+}
+
 TEST_CASE("session: SMSG_AURA_UPDATE gives a unit's aura a slot") {
     SessionFixture f;
     f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});

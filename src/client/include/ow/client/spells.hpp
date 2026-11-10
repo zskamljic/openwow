@@ -47,6 +47,7 @@ struct SpellEvent {
     Kind kind = Kind::Start;
     std::uint64_t caster = 0, target = 0;
     std::uint32_t spellId = 0;
+    std::uint64_t casterItem = 0; // Go: the item it was cast from, or the caster again (net::SpellCast)
     std::uint32_t castTime = 0;
     std::vector<std::uint64_t> hits;
     std::uint8_t result = 0;
@@ -61,6 +62,19 @@ struct SpellEvent {
 // A cooldown on one of our spells. `duration` 0 means the spell's own (Spell.dbc's recovery time).
 struct Cooldown {
     std::uint32_t start = 0, duration = 0; // client clock, ms
+};
+
+// A cooldown our client started itself when our own cast went off: the server sends none for an ordinary cast. One
+// entry of the client's cooldown list (0x00D3F5B0, 0x30 bytes: +8 spell, +0xC item entry, +0x10 start, +0x14
+// recovery, +0x18 category, +0x1C category start, +0x20 category recovery, +0x24 on event; docs/re/spell-rules.md
+// "Cooldowns"). orig: Spell_C_HandleSpellGo @ 0x0080E1B0 (0x0080F86D..0x0080FC2F).
+struct StartedCooldown {
+    std::uint32_t item = 0;  // the entry of the item it was cast from, or 0
+    std::uint32_t start = 0; // client clock, ms
+    std::uint32_t recovery = 0, category = 0, categoryRecovery = 0;
+    // It starts at SMSG_COOLDOWN_EVENT (Attributes 0x02000000, or an item's SpellCategory flag 4): until then the
+    // spell is not ready, however long that takes.
+    bool onEvent = false;
 };
 
 // An aura slot on a unit, with the client clock it was received at so the time left can be counted.
@@ -107,6 +121,8 @@ public:
     void spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now);
     void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
     void clearCooldown(const net::CooldownEvent& event);
+    // Our own cast went off (SpellBar works the values out from Spell.dbc and the item; one entry per spell).
+    void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) { m_started[spellId] = cooldown; }
     void auraUpdate(const net::AuraUpdate& update, std::uint32_t now);
     // A death knight's runes (runes.hpp): the rune packets, and our casts' rune lists in spellStart/spellGo. The
     // regeneration rates are PLAYER_RUNE_REGEN_1..4, which the session hands over before the packets.
@@ -137,6 +153,10 @@ public:
     [[nodiscard]] const Cooldown* cooldownOf(std::uint32_t spellId) const;
     // All of them, by spell id: a spell's category cooldown also holds the others of its category.
     [[nodiscard]] const std::unordered_map<std::uint32_t, Cooldown>& cooldowns() const { return m_cooldowns; }
+    // The ones we started ourselves (startCooldown), by spell id.
+    [[nodiscard]] const std::unordered_map<std::uint32_t, StartedCooldown>& startedCooldowns() const {
+        return m_started;
+    }
     // The auras on `unit` by slot (empty slots are left out).
     [[nodiscard]] const std::flat_map<std::uint8_t, Aura>* aurasOf(std::uint64_t unit) const;
 
@@ -155,6 +175,7 @@ private:
     std::unordered_map<std::uint32_t, Cooldown> m_cooldowns;
     // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.
     std::unordered_map<std::uint32_t, std::uint32_t> m_deferred;
+    std::unordered_map<std::uint32_t, StartedCooldown> m_started;
     std::unordered_map<std::uint64_t, std::flat_map<std::uint8_t, Aura>> m_auras;
     std::vector<SpellEvent> m_events;
     std::uint8_t m_castCount = 0;

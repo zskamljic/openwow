@@ -76,9 +76,9 @@ u32 action; the server keeps it and says nothing (`Session::setActionButton`, `-
 **Checked on the server** (2026-10-27, Owdwarf, a level-10 dwarf hunter): its starting bar has Refreshing Spring Water
 and Tough Jerky on buttons 11/12; pressing 12 sent CMSG_USE_ITEM (bag 0xFF, slot 24) for 433 Food and the server
 started it. `--set-action 11 128 6948` put the Hearthstone on button 12 (the next login's SMSG_ACTION_BUTTONS had
-it); pressing it sent spell 8690 from backpack slot 25, SPELL_START 10 s, SPELL_GO and the teleport home. Not ours
-yet: the hearthstone's cooldown - our client let a second press through and the server refused it (the client
-starts its own cooldowns on SPELL_GO, T-0265).
+it); pressing it sent spell 8690 from backpack slot 25, SPELL_START 10 s, SPELL_GO and the teleport home. Its
+cooldown: the client starts it itself on SPELL_GO (T-0265, spell-rules.md "Cooldowns"); a second press is refused
+with "Item is not ready yet." and nothing is sent.
 
 ## The Lua API (T-0328)
 

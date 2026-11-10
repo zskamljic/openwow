@@ -44,6 +44,7 @@ constexpr std::uint32_t kAttr0NotShapeshift = 0x00010000;
 constexpr std::uint32_t kAttr0OnlyStealthed = 0x00020000;
 constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
 constexpr std::uint32_t kAttr0CastableWhileMounted = 0x01000000;
+constexpr std::uint32_t kAttr0CooldownOnEvent = 0x02000000; // 0x00801220
 constexpr std::uint32_t kAttr0CastableWhileSitting = 0x08000000;
 constexpr std::uint32_t kAttr0NotInCombat = 0x10000000;
 constexpr std::uint32_t kAttr1DismissPet = 0x00000001;
@@ -132,6 +133,8 @@ public:
 
     // Null for an id Spell.dbc does not have.
     const SpellInfo* find(std::uint32_t id) const;
+    // SpellCategory.dbc's flags for `category`; 0 for one it does not have.
+    std::uint32_t categoryFlags(std::uint32_t category) const;
     // The client's text for a GlobalStrings key ("SPELL_FAILED_OUT_OF_RANGE"); the key itself when
     // the file does not have it.
     std::string text(std::string_view key) const;

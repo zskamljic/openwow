@@ -139,8 +139,9 @@ public:
     [[nodiscard]] const SlotState& slotState(std::size_t slot) const { return m_slotState.at(slot); }
     // A spell's cooldown as GetSpellCooldown answers it: when it started (the client clock) and how long it is, the
     // longest of its own, its category's and the global one; {0, 0} for none.
-    [[nodiscard]] std::pair<std::uint32_t, std::uint32_t> cooldownWindow(const client::Session& session,
-                                                                         std::uint32_t spellId) const;
+    // `item`: the entry of the item it is used through (an item's cooldown is its own), or 0.
+    [[nodiscard]] std::pair<std::uint32_t, std::uint32_t>
+    cooldownWindow(const client::Session& session, std::uint32_t spellId, std::uint32_t item = 0) const;
     // An attack spell's key was pressed since the last call: the HUD starts or stops the swing.
     bool takeAttackToggle() { return std::exchange(m_attackToggle, false); }
 
@@ -157,6 +158,7 @@ private:
     struct ItemCast {
         net::ItemPlace place;
         std::uint32_t flags = 0, learns = 0;
+        std::uint32_t entry = 0;
     };
     void cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId, const Target& target,
               const std::optional<ItemCast>& item = std::nullopt);
@@ -177,9 +179,12 @@ private:
     UnitState modifierCaster(const client::Session& session) const;
     std::optional<CastTarget> castTarget(const client::Session& session, const Target& target);
     void updateSlots(const client::Session& session, const world::PlayerController* player, const Target& target);
-    // ms of cooldown left on `spellId` (its own, its category's, the global one), and the whole of it.
+    // ms of cooldown left on `spellId` used through `item` (an entry, or 0) - its own, its category's, the global
+    // one - and the whole of it. One waiting for its SMSG_COOLDOWN_EVENT is {1, 1}, as the client reports it.
     std::pair<std::uint32_t, std::uint32_t> cooldown(const client::Session& session, std::uint32_t spellId,
-                                                     std::uint32_t now) const;
+                                                     std::uint32_t now, std::uint32_t item = 0) const;
+    // Our cast went off: the cooldowns the client starts itself (client::StartedCooldown).
+    void startCooldown(client::Session& session, const SpellInfo& info, const client::SpellEvent& go);
     // What fits in a slot for this spell, cached: the name never changes, and the font is the HUD's one.
     const std::string& label(const ui::Font& font, const SpellInfo& info) const;
     // A unit's auras as rows of icons from (x, y) down, `perRow` to a row, left-aligned or (alignRight)

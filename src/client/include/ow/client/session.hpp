@@ -454,6 +454,10 @@ public:
     // Stops our cast in progress (CMSG_CANCEL_CAST); nothing to do when we are not casting.
     void cancelCast();
     const SpellState& spells() const { return m_spells; }
+    // A cooldown our own cast started (SpellState::startCooldown).
+    void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) {
+        m_spells.startCooldown(spellId, cooldown);
+    }
     // What happened to casts during the last update(), oldest first. Every reader of the frame sees
     // the same list (the HUD's cast bar and the visuals both need it); the next update() replaces it.
     const std::vector<SpellEvent>& spellEvents() const { return m_spellEvents; }
