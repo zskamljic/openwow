@@ -10,7 +10,10 @@
 #include <doctest/doctest.h>
 
 #include <map>
+#include <optional>
+#include <span>
 #include <string>
+#include <vector>
 
 using ow::test::UiFixture;
 namespace uf = ow::net::uf;
@@ -78,6 +81,42 @@ struct FakeWorld : ow::ui::GameWorld {
     bool canAttack(const ow::object::Object& unit, const ow::object::Object& other) const override {
         return unit.guid() == kPlayer && other.guid() == kWolf;
     }
+    // The auras: the wolf has one buff and one debuff, found by index or name; the query is kept to look at.
+    mutable ow::ui::AuraQuery asked;
+    mutable std::string askedName, askedRank;
+    std::vector<std::uint64_t> auraPackets;
+    std::optional<ow::ui::AuraView> aura(const ow::object::Object& unit,
+                                         const ow::ui::AuraQuery& query) const override {
+        asked = query;
+        askedName = query.name.value_or("<none>");
+        askedRank = query.rank.value_or("<none>");
+        if (unit.guid() != kWolf) {
+            return std::nullopt;
+        }
+        ow::ui::AuraView view;
+        if ((query.filter & ow::ui::AuraQuery::Harmful) != 0 && (query.index == 0 || query.name == "Frost Nova")) {
+            view.spellId = 122;
+            view.name = "Frost Nova";
+            view.rank = "Rank 1";
+            view.icon = "Interface\\Icons\\Spell_Frost_FrostNova";
+            view.debuffType = "Magic";
+            view.duration = 8.0;
+            view.expiration = 108.5;
+            view.caster = kPlayer;
+            return view;
+        }
+        if ((query.filter & ow::ui::AuraQuery::Helpful) != 0 && query.index == 0) {
+            view.spellId = 6947;
+            view.name = "Curse of the Bleakheart";
+            view.count = 3;
+            view.caster = kPet; // no token: the pet is not ours here
+            view.stealable = true;
+            view.consolidate = true;
+            return view;
+        }
+        return std::nullopt;
+    }
+    std::span<const std::uint64_t> auraUpdates() const override { return auraPackets; }
     const ow::net::CreatureName* creature(const ow::object::Object& unit) const override {
         return unit.guid() == kWolf ? &wolfRecord : nullptr;
     }
@@ -225,3 +264,101 @@ TEST_CASE("unit events: a player's visible items changing is UNIT_INVENTORY_CHAN
     CHECK(events[0].name == "UNIT_INVENTORY_CHANGED");
     CHECK(events[0].unit == "player");
 }
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("UnitAura, UnitBuff, UnitDebuff: the arguments 0x00608390 reads and the eleven answers") {
+    UnitUi ui;
+    ui.world.targetGuid = kWolf;
+    const std::string all = "local function show(...) local t = {} for i = 1, select('#', ...) do "
+                            "t[i] = tostring((select(i, ...))) end out = #t .. ':' .. table.concat(t, ',') end ";
+    CHECK(ui.eval(all + "show(UnitDebuff('target', 1))") ==
+          "11:Frost Nova,Rank 1,Interface\\Icons\\Spell_Frost_FrostNova,0,Magic,8,108.5,player,nil,nil,122");
+    CHECK(ui.world.asked.filter == ow::ui::AuraQuery::Harmful);
+    CHECK(ui.world.asked.index == 0);
+    // No icon, type or caster token: nils; a rank-less spell's rank is the empty string.
+    CHECK(ui.eval(all + "show(UnitBuff('target', '1'))") == "11:Curse of the Bleakheart,,nil,3,nil,0,0,nil,1,1,6947");
+    CHECK(ui.eval(all + "show(UnitAura('target', 2))") == "0:");
+    CHECK(ui.eval(all + "show(UnitAura('player', 1))") == "0:");
+    CHECK(ui.eval(all + "show(UnitAura('party3', 1))") == "0:"); // no such unit
+    CHECK(ui.eval(all + "show(UnitAura('target', 0))") == "0:");
+    CHECK(ui.world.asked.index == -1);
+
+    // By name: the rank is the third argument, the filter the fourth.
+    CHECK(ui.eval(all + "show(UnitAura('target', 'Frost Nova', nil, 'HARMFUL'))") ==
+          "11:Frost Nova,Rank 1,Interface\\Icons\\Spell_Frost_FrostNova,0,Magic,8,108.5,player,nil,nil,122");
+    CHECK(ui.world.askedName == "Frost Nova");
+    CHECK(ui.world.askedRank == "<none>");
+    CHECK(ui.world.asked.index == -1);
+    ui.eval("UnitAura('target', 'Frost Nova', 'Rank 1', 'PLAYER')");
+    CHECK(ui.world.askedRank == "Rank 1");
+    using Q = ow::ui::AuraQuery;
+    CHECK(ui.world.asked.filter == (Q::Helpful | Q::Player));
+
+    // The filter words: split at spaces and '|', any case; HELPFUL and HARMFUL replace each other, the last
+    // wins; UnitBuff and UnitDebuff then force theirs; an unknown word is skipped.
+    const auto filter = [&](const std::string& call) {
+        ui.eval(call);
+        return ui.world.asked.filter;
+    };
+    CHECK(filter("UnitAura('target', 1)") == Q::Helpful);
+    CHECK(filter("UnitAura('target', 1, 'HARMFUL')") == Q::Harmful);
+    CHECK(filter("UnitAura('target', 1, 'HARMFUL|HELPFUL')") == Q::Helpful);
+    CHECK(filter("UnitAura('target', 1, 'harmful raid|Player')") == (Q::Harmful | Q::Raid | Q::Player));
+    CHECK(filter("UnitAura('target', 1, ' | CANCELABLE  NOT_CANCELABLE bogus')") ==
+          (Q::Helpful | Q::Cancelable | Q::NotCancelable));
+    CHECK(filter("UnitBuff('target', 1, 'HARMFUL|RAID')") == (Q::Helpful | Q::Raid));
+    CHECK(filter("UnitDebuff('target', 1, 'PLAYER')") == (Q::Harmful | Q::Player));
+    CHECK(filter("UnitAura('target', 1, 5)") == Q::Helpful); // a number is a string to Lua: one unknown word
+
+    CHECK(ui.eval("UnitAura('target')") ==
+          "error: [string \"test\"]:1: Usage: UnitAura(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
+    CHECK(ui.eval("UnitBuff({}, 1)") ==
+          "error: [string \"test\"]:1: Usage: UnitBuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
+    CHECK(ui.eval("UnitDebuff('target', true)") ==
+          "error: [string \"test\"]:1: Usage: UnitDebuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
+}
+
+TEST_CASE("the one token a GUID is named by (0x0060B420), through its owner too") {
+    FakeWorld w;
+    using ow::ui::unitTokenOf;
+    CHECK(unitTokenOf(w, kPlayer) == "player");
+    CHECK(unitTokenOf(w, kWolf).empty());
+    CHECK(unitTokenOf(w, 0).empty());
+    w.mouseoverGuid = kWolf;
+    CHECK(unitTokenOf(w, kWolf) == "mouseover");
+    w.targetGuid = kWolf;
+    CHECK(unitTokenOf(w, kWolf) == "target"); // the target before the mouseover
+    // A totem of ours answers "player"; a unit the target made answers "target"; a stranger's nothing.
+    w.add(kPet, ow::net::ObjectTypeId::Unit);
+    CHECK(unitTokenOf(w, kPet).empty());
+    w.set(kPet, uf::UNIT_FIELD_CREATEDBY, static_cast<std::uint32_t>(kWolf));
+    w.set(kPet, uf::UNIT_FIELD_CREATEDBY + 1, static_cast<std::uint32_t>(kWolf >> 32));
+    CHECK(unitTokenOf(w, kPet) == "target");
+    w.set(kPet, uf::UNIT_FIELD_CHARMEDBY, static_cast<std::uint32_t>(kPlayer)); // the charmer before the creator
+    CHECK(unitTokenOf(w, kPet) == "player");
+    w.set(kPlayer, uf::UNIT_FIELD_SUMMON, static_cast<std::uint32_t>(kPet));
+    w.set(kPlayer, uf::UNIT_FIELD_SUMMON + 1, static_cast<std::uint32_t>(kPet >> 32));
+    CHECK(unitTokenOf(w, kPet) == "pet");
+}
+
+TEST_CASE("unit events: UNIT_AURA once a frame for each unit with an aura packet, under each of its tokens") {
+    FakeWorld w;
+    w.targetGuid = kPlayer;
+    ow::ui::UnitEventWatch watch;
+    CHECK(watch.poll(w).empty());
+    w.auraPackets = {kPlayer, kWolf, kPlayer}; // the wolf has no token; the player's second packet adds nothing
+    auto events = watch.poll(w);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].name == "UNIT_AURA");
+    CHECK(events[0].unit == "player");
+    CHECK(events[1].name == "UNIT_AURA");
+    CHECK(events[1].unit == "target");
+    w.targetGuid = kWolf;
+    w.auraPackets = {kWolf, kWolf, kPlayer};
+    events = watch.poll(w);
+    std::erase_if(events, [](const auto& e) { return e.name != "UNIT_AURA"; }); // the new target's field events aside
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].unit == "target");
+    CHECK(events[1].unit == "player");
+}
+// NOLINTEND(readability-function-cognitive-complexity)

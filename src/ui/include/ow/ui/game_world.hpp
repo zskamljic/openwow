@@ -105,6 +105,33 @@ struct CastEvent {
     std::uint32_t castTime = 0; ///< Start: ms (0: an instant, which fires no START)
 };
 
+/// What UnitAura asks for (orig: the arguments 0x00608390 parses into +8 index, +0xC name, +0x10 rank, +0x14 the
+/// filter byte): the `index`th aura the filter lets through (from 0), or the first with `name` (and `rank`, when
+/// given).
+struct AuraQuery {
+    // NOLINTBEGIN(readability-identifier-naming) the filter words' bits, as the client's byte has them
+    static constexpr std::uint8_t Helpful = 0x01, Harmful = 0x02, Player = 0x04, Raid = 0x08;
+    static constexpr std::uint8_t Cancelable = 0x10, NotCancelable = 0x20;
+    // NOLINTEND(readability-identifier-naming)
+    int index = -1; ///< below 0: by name
+    std::optional<std::string_view> name, rank;
+    std::uint8_t filter = Helpful;
+};
+
+/// An aura as UnitAura answers it (orig: 0x006147C0).
+struct AuraView {
+    std::uint32_t spellId = 0;
+    std::string name, rank;
+    std::string icon; ///< empty without one
+    std::uint32_t count = 0;
+    /// "Magic", "Curse", "Disease", "Poison"; nothing for a spell without a dispel type an immunity can cover -
+    /// and the empty string for Enrage, which is such a type without a name.
+    std::optional<std::string> debuffType;
+    double duration = 0.0, expiration = 0.0; ///< seconds, GetTime seconds; 0, 0 for an aura without a duration
+    std::uint64_t caster = 0;
+    bool stealable = false, consolidate = false;
+};
+
 /// A slot of the client's channel table (orig: 0x00BCF094, 0xA8 each; client::Session::ChatChannel).
 struct ChatChannelView {
     int number = 0;           ///< 1..10
@@ -317,6 +344,14 @@ public:
     [[nodiscard]] virtual std::optional<UnitCastView> cast(std::uint64_t /*caster*/) const { return std::nullopt; }
     /// The cast events since the last frame (Session::spellEvents), for UNIT_SPELLCAST_*.
     [[nodiscard]] virtual std::span<const CastEvent> castEvents() const { return {}; }
+    /// The aura of `unit` that `query` names, as the client lists and filters them (0x0072C9B0); nullopt for none.
+    [[nodiscard]] virtual std::optional<AuraView> aura(const object::Object& /*unit*/,
+                                                       const AuraQuery& /*query*/) const {
+        return std::nullopt;
+    }
+    /// The units whose auras the server updated since the last frame, one entry per packet (for UNIT_AURA, which
+    /// fires once per unit).
+    [[nodiscard]] virtual std::span<const std::uint64_t> auraUpdates() const { return {}; }
 
     // --- chat (T-0329; docs/re/chat-frame.md) ------------------------------------------------------------------
     /// The chat lines since the last call (Session::takeChatLines): a call takes them.
@@ -370,6 +405,11 @@ inline constexpr std::uint64_t kNoUnit = 0xFFFFFFFFFFFFFFFEull;
 /// The tokens the client fires a unit event with for `guid`, in its order (orig: 0x0060BB70): "player",
 /// "pet", "target", "focus" (and the group's, once there is one). Mouseover is not one of them.
 [[nodiscard]] std::vector<std::string> unitTokens(const GameWorld& world, std::uint64_t guid);
+
+/// The one token the client names `guid` by (orig: 0x0060B420; UnitAura's caster): "player", "pet", "target",
+/// "focus", "npc", "mouseover" (and "vehicle" and the group's, once there are any), else the same for the unit that
+/// controls it or that it controls - a totem's caster answers "player". Empty for none.
+[[nodiscard]] std::string unitTokenOf(const GameWorld& world, std::uint64_t guid);
 
 /// The unit-field events (orig: the name table 0x00C24EB0, filled by 0x00608880): an id below 0x8E is the
 /// field's index counted from the unit fields (UNIT_FIELD_HEALTH 0x18 - 6 = 18 = UNIT_HEALTH). Null for a

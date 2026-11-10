@@ -596,7 +596,10 @@ address	name	status	signature	reimpl	notes
 0x004F5F40	CGUnit_C_GetMeleeRange	understood	float __thiscall(void* unitFields, void** otherFields)	ow::client::lootRange	max(5.0 (0x009EBF34), our UNIT_FIELD_COMBATREACH + theirs + 4/3 (0x009F987C)); the loot range of 0x006DAD90 (T-0330)
 0x004F66C0	WorldFrame_UpdateSpellTargetCursor	named	void __cdecl(void* worldHit)		While a spell waits for a place: range-checks the point under the mouse (0x00803EE0), cursor 2 or 0x1c, the ground circle radius. docs/re/spell-rules.md "The targeting cursor"
 0x004F7290	Player_DrunkFraction	guess	float __fastcall(void* playerFields)		max(PLAYER_BYTES_3 byte 1, client +0x2B8), at most 100, times 0x009F1968; Camera_Update and 0x006023D0 skip the cameraDive rule when non-zero (docs/re/camera.md, T-0237)
+0x004F72E0	Player_HasAuraVision	reimpl	bool __thiscall(void* playerFields, char n)	ow::app::auraShown	bit n-1 of PLAYER_FIELD_BYTES2 byte 3 (T-0345, docs/re/unit-auras.md)
 0x004F8770	CGWorldFrame_UpdateGlow	named	void __cdecl(void)		per frame: SetParams(3,{mode, floor(DayNight+0x12C*255), drunk blur}) on the world EffectGlow *0x00B74364 (docs/re/glow.md, T-0104)
+0x004F8850	CGUnit_C_AuraSlotCount	understood	int __fastcall(CGUnit_C* self)		+0xDD0, or +0xC54 when that is -1 (heap array at +0xC58)
+0x004F8870	CGUnit_C_AuraSpellAt	understood	uint __thiscall(CGUnit_C* self, int slot)		spell id of aura slot (0x18 each from +0xC50)
 0x004FABD0	CGWorldFrame_Constructor	named	CGWorldFrame* __thiscall(CGWorldFrame* this, CSimpleFrame* parent)		vtable 0x009F99D8; g_worldFrame 0x00B7436C; strata WORLD (0); EnableEvent(1|2|3, -1): keys, mouse, wheel - the world gets what no frame above takes. docs/re/ui.md "The world's input"
 0x004FBB20	Chat_TypeFromName	understood	int(const char* name, int* type)	ow::ui::sendableChatType	SendChatMessage's type names: SAY 1 PARTY 2 RAID 3 GUILD 4 OFFICER 5 YELL 6 WHISPER 7 EMOTE 0xA CHANNEL 0x11 AFK 0x17 DND 0x18 RAID_WARNING 0x28 BATTLEGROUND 0x2C BN 0x2F BN_WHISPER 0x35 BN_WHISPER_INFORM 0x36 BN_CONVERSATION 0x37, case-insensitive (T-0329)
 0x004FBD00	Script_LoggingChat	named	void __cdecl(void* L)		Lua registration entry "LoggingChat"; table 0x00ac7a58
@@ -1137,6 +1140,8 @@ address	name	status	signature	reimpl	notes
 0x0053B5C0	Script_GetNumSpellTabs	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetNumSpellTabs"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053B650	Script_GetKnownSlotFromHighestRankSlot	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetKnownSlotFromHighestRankSlot"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053B6C0	Script_FindSpellBookSlotByID	named	void __cdecl(void* L)		Lua registration entry "FindSpellBookSlotByID"; table 0x00accce0
+0x0053BD70	SpellBook_IsAuraMine	reimpl	bool __cdecl(uint64_t player, void* aura)	ow::app::auraMine	caster == player, or the caster unit's CHARM/SUMMON or CHARMEDBY/CREATEDBY is; the PLAYER filter (T-0345, docs/re/unit-auras.md)
+0x0053BDF0	SpellBook_CanDispelType	reimpl	bool __cdecl(int dispelType)	ow::app::auraForRaid	in the list 0x00BE8E3C (T-0345, docs/re/unit-auras.md)
 0x0053BE70	Script_GetSpellTabInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellTabInfo"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053C0B0	Script_GetNumShapeshiftForms	named	void __cdecl(void* L)		Lua registration entry "GetNumShapeshiftForms"; table 0x00accce0
 0x0053C0F0	Script_CastShapeshiftForm	named	void __cdecl(void* L)		Lua registration entry "CastShapeshiftForm"; table 0x00accce0
@@ -1144,6 +1149,10 @@ address	name	status	signature	reimpl	notes
 0x0053C2A0	Script_GetNumCompanions	named	void __cdecl(void* L)		Lua registration entry "GetNumCompanions"; table 0x00accce0
 0x0053C310	Script_PickupCompanion	named	void __cdecl(void* L)		Lua registration entry "PickupCompanion"; table 0x00accce0
 0x0053C3A0	Script_IsSpellKnown	named	void __cdecl(void* L)		Lua registration entry "IsSpellKnown"; table 0x00accce0
+0x0053D580	SpellBook_IsAuraShown	reimpl	bool __cdecl(SpellRec* spell, void* aura, char selfCast)	ow::app::auraShown	Attr 0x80, AttrEx 0x10000000, passive without area aura, AttrEx5 0x08000000/0x10000000 by selfCast, AttrEx6 0x100000 caster only, RequiredAuraVision (T-0345, docs/re/unit-auras.md)
+0x0053D680	SpellBook_IsAuraStealable	reimpl	bool __cdecl(CGUnit_C* unit, void* aura, SpellRec* spell)	ow::app::auraStealable	steal mask 0x00BE5D68, CanAttack, helpful, not passive, no applied area aura, AttrEx 0x44 and AttrEx4 0x40 clear (T-0345, docs/re/unit-auras.md)
+0x0053D750	SpellBook_IsAuraOurs	reimpl	bool __cdecl(void* aura)	ow::app::auraOurs	known (or pet-book) spell with an aura effect (0x0076BD50), or cast by an owned creature whose entry is in 0x00BE8E4C (T-0345, docs/re/unit-auras.md)
+0x0053D8A0	SpellBook_IsRaidBuff	reimpl	bool __cdecl(uint spellId)	ow::app::auraForRaid	known or pet-book spell, AttrEx3 0x4000 clear, TargetA[0] != 1, no area-aura effect (T-0345, docs/re/unit-auras.md)
 0x0053DD10	Script_UpdateSpells	named	void __cdecl(void* L)		Lua registration entry "UpdateSpells"; table 0x00accce0
 0x0053DD30	Script_HasPetSpells	named	void __cdecl(void* L)		Lua registration entry "HasPetSpells"; table 0x00accce0
 0x0053DE10	Script_GetShapeshiftForm	named	void __cdecl(void* L)		Lua registration entry "GetShapeshiftForm"; table 0x00accce0
@@ -1155,6 +1164,7 @@ address	name	status	signature	reimpl	notes
 0x0053E5E0	Script_CallCompanion	named	void __cdecl(void* L)		Lua registration entry "CallCompanion"; table 0x00accce0
 0x0053E6B0	Script_DismissCompanion	named	void __cdecl(void* L)		Lua registration entry "DismissCompanion"; table 0x00accce0
 0x0053E7E0	Script_SummonRandomCritter	named	void __cdecl(void* L)		Lua registration entry "SummonRandomCritter"; table 0x00accce0
+0x0053EC40	SpellBook_Clear	named	void __cdecl()		resets the spellbook lists, among them 0x00BE8E38, 0x00BE8E48 and 0x00BE5D68
 0x00540310	Script_CastSpellByName	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CastSpellByName"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005407F0	Script_GetSpellName	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetSpellName"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005408E0	Script_GetSpellLink	named	void __cdecl(void* L)		Lua registration entry "GetSpellLink"; table 0x00accce0
@@ -1179,7 +1189,7 @@ address	name	status	signature	reimpl	notes
 0x005419F0	Script_IsConsumableSpell	named	void __cdecl(void* L)		Lua registration entry "IsConsumableSpell"; table 0x00accce0
 0x00541AF0	Script_SpellHasRange	named	void __cdecl(void* L)		Lua registration entry "SpellHasRange"; table 0x00accce0
 0x00541C60	Script_IsSpellInRange	named	void __cdecl(void* L)		Lua registration entry "IsSpellInRange"; table 0x00accce0
-0x00542030	SpellBook_AddSpell	understood	void __cdecl(uint spellId, int announce, int replaces)	ow::app::Spellbook::book (spellbook.cpp)	Adds a learned spell: skipped from the book for Attributes 0x80 or 0x20 (trade skill: GameError 0x3D), AttributesEx4 0x8000, companions/mounts (0x008009B0); tab = SkillLineAbility skill when SkillRaceClassInfo (0x00810ED0) has it without flag 0x80, else 0 (General); appends to 0x00BE6D88 (count 0x00BE8D98), tabs 0x00BE8DD0 {skill, count, highestCount}; with announce fires LEARNED_SPELL_IN_TAB (0x1C0, tab+1). T-0328
+0x00542030	SpellBook_AddSpell	understood	void __cdecl(uint spellId, int announce, int replaces)	ow::app::Spellbook::book (spellbook.cpp)	Adds a learned spell: skipped from the book for Attributes 0x80 or 0x20 (trade skill: GameError 0x3D), AttributesEx4 0x8000, companions/mounts (0x008009B0); tab = SkillLineAbility skill when SkillRaceClassInfo (0x00810ED0) has it without flag 0x80, else 0 (General); appends to 0x00BE6D88 (count 0x00BE8D98), tabs 0x00BE8DD0 {skill, count, highestCount}; with announce fires LEARNED_SPELL_IN_TAB (0x1C0, tab+1). T-0328; also fills the dispel list 0x00BE8E3C, the summon list 0x00BE8E4C and the steal mask 0x00BE5D68 (ow::app::playerAuraLists, T-0345, docs/re/unit-auras.md)
 0x00543020	Script_GetNumMapLandmarks	named	void __cdecl(void* L)		Lua registration entry "GetNumMapLandmarks"; table 0x00accf18
 0x00543060	Script_GetNumMapOverlays	named	void __cdecl(void* L)		Lua registration entry "GetNumMapOverlays"; table 0x00accf18
 0x005430A0	Script_PositionWorldMapArrowFrame	named	void __cdecl(void* L)		Lua registration entry "PositionWorldMapArrowFrame"; table 0x00accf18
@@ -1359,6 +1369,7 @@ address	name	status	signature	reimpl	notes
 0x00556AD0	Script_SetLFGHeaderCollapsed	named	void __cdecl(void* L)		Lua registration entry "SetLFGHeaderCollapsed"; table 0x00acd668
 0x00556B60	Script_SetLFGDungeonEnabled	named	void __cdecl(void* L)		Lua registration entry "SetLFGDungeonEnabled"; table 0x00acd668
 0x00556BC0	Script_LFGTeleport	named	void __cdecl(void* L)		Lua registration entry "LFGTeleport"; table 0x00acd668
+0x00556E10	CGUnit_C_AuraSlot	understood	void* __thiscall(CGUnit_C* self, uint slot)		the 0x18-byte aura slot, null past the count
 0x00557520	Script_GetLFGQueuedList	named	void __cdecl(void* L)		Lua registration entry "GetLFGQueuedList"; table 0x00acd668
 0x00557660	Script_JoinLFG	named	void __cdecl(void* L)		Lua registration entry "JoinLFG"; table 0x00acd668
 0x005576B0	Script_GetLFDChoiceLockedState	named	void __cdecl(void* L)		Lua registration entry "GetLFDChoiceLockedState"; table 0x00acd668
@@ -2237,6 +2248,7 @@ address	name	status	signature	reimpl	notes
 0x005D2E30	NetClient_HandleInitializeFactions	reimpl	int __cdecl(CDataStore* ds)	ow::net::parseInitializeFactions + ow::client::Session::onInitializeFactions	SMSG_INITIALIZE_FACTIONS (0x122): u32 count, then count × (u8 flags, i32 standing) into the 16-byte records at 0x00C22B7C; the count is not bounded (128 records). Then 0x005D2BC0 and event 0x16A. docs/protocol/login-state.md
 0x005D3160	Script_IsPetAttackActive	named	void __cdecl(void* L)		Lua registration entry "IsPetAttackActive"; table 0x00ad0c30
 0x005D3180	Script_GetPetTimeRemaining	named	void __cdecl(void* L)		Lua registration entry "GetPetTimeRemaining"; table 0x00ad0c30
+0x005D3390	PetInfo_GetPetGuid	understood	uint64_t __cdecl(uint index)		guid `index` of the pet list 0x00C23500 (count 0x00C234FC); 0 is the pet with the action bar
 0x005D3720	Script_PetHasActionBar	named	void __cdecl(void* L)		Lua registration entry "PetHasActionBar"; table 0x00ad0c30
 0x005D3780	Script_PetCanBeAbandoned	named	void __cdecl(void* L)		Lua registration entry "PetCanBeAbandoned"; table 0x00ad0c30
 0x005D3820	Script_PetCanBeDismissed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeDismissed"; table 0x00ad0c30
@@ -2457,7 +2469,7 @@ address	name	status	signature	reimpl	notes
 0x005EAC00	Script_UpdateInventoryAlertStatus	named	void __cdecl(void* L)		Lua registration entry "UpdateInventoryAlertStatus"; table 0x00ad1270
 0x005EAC10	Script_OffhandHasWeapon	named	void __cdecl(void* L)		Lua registration entry "OffhandHasWeapon"; table 0x00ad1270
 0x005EAC90	Script_RequestInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "RequestInspectHonorData"; table 0x00ad1270
-0x005EACA0	Script_GetWeaponEnchantInfo	named	void __cdecl(void* L)		Lua registration entry "GetWeaponEnchantInfo"; table 0x00ad1270
+0x005EACA0	Script_GetWeaponEnchantInfo	understood	void __cdecl(void* L)		Lua registration entry "GetWeaponEnchantInfo"; table 0x00ad1270; 6 values, per hand: 1/nil, ms left (0x00707120; nil when the duration field +0x50 is 0), charges (+0x54 short) of the item's temp enchant (item fields +0x4C); all nil without player or item (T-0362, docs/re/unit-auras.md)
 0x005EAE90	Script_HasWandEquipped	named	void __cdecl(void* L)		Lua registration entry "HasWandEquipped"; table 0x00ad1270
 0x005EC790	CGCooldown_UpdateColors	understood	void __fastcall(void* cooldown)	ow::ui::cooldownSweep (frame_draw.cpp)	Not reversed: the swipe black with alpha 0xA0 * the frame alpha; reversed: 0x50A0FF tint. T-0328
 0x005EC9A0	Script_SetReverse	named	void __cdecl(void* L)		Lua registration entry "SetReverse"; table 0x00ad13a4
@@ -2574,6 +2586,7 @@ address	name	status	signature	reimpl	notes
 0x00608230	Script_GetGameTime	named	void __cdecl(void* L)		Lua registration entry "GetGameTime"; table 0x00ad2184
 0x00608270	Script_ConsoleExec	named	void __cdecl(void* L)		Lua registration entry "ConsoleExec"; table 0x00ad2184
 0x006082C0	Script_GetMaxCombatRatingBonus	named	void __cdecl(void* L)		Lua registration entry "GetMaxCombatRatingBonus"; table 0x00ad21d8
+0x00608390	Script_ParseAuraArgs	reimpl	bool __cdecl(void* L, int index, void* args)	ow::ui unitAuraWith, auraFilter (unit_api.cpp)	number -> index-1, else name and rank; filter byte from the words HELPFUL HARMFUL PLAYER RAID CANCELABLE NOT_CANCELABLE split at " |" (T-0345, docs/re/unit-auras.md)
 0x00608560	Script_PaidChange_GetPreviousRaceIndex	named	void __cdecl(void* L)		Lua registration entry "PaidChange_GetPreviousRaceIndex"; also registered as "GetWaterDetail", "GetNumMapDebugObjects", "GetPVPRankProgress"; table 0x00ac4228
 0x00608580	Script_CanSwitchVehicleSeat	named	void __cdecl(void* L)		Lua registration entry "CanSwitchVehicleSeat"; table 0x00ad21d8
 0x00608690	Script_GetItemStats	named	void __cdecl(void* L)		Lua registration entry "GetItemStats"; table 0x00ad21d8
@@ -2585,6 +2598,7 @@ address	name	status	signature	reimpl	notes
 0x0060A630	Script_UnitTokenByName	reimpl	bool __cdecl(const char** token, uint64_t* guid)	ow::ui::resolveUnit (byName)	A name (<= 0x30 chars before "-target"/"-pet" suffixes) matched against player, partyN/raidN/arenaN names, then pet names (T-0327)
 0x0060AAA0	Script_UnitTokenSuffixes	reimpl	bool __cdecl(const char* rest, uint64_t* guid, CGPlayer_C* player)	ow::ui::resolveUnit (applySuffixes)	"target" (the player: g_targetGuid; others UNIT_FIELD_TARGET) and "pet" (only self/group or GM flag) repeated, optional "-" before each (T-0327)
 0x0060ABF0	Script_ResolveUnitToken	reimpl	bool __cdecl(const char* token, uint64_t* guid, bool emptyIsTarget)	ow::ui::resolveUnit	Unit token -> GUID: player, vehicle, pet (CHARM else SUMMON), target (g_targetGuid), partypetN/partyN/raidpetN/raidN/bossN/arenapetN/arenaN/commentatorN, mouseover (only an object or group member), focus, npc, questnpc, none (-1); then suffixes 0x0060AAA0; else name lookup 0x0060A630. Valid but no unit -> 0xFFFFFFFFFFFFFFFE. docs/re/ui.md "Units" (T-0327)
+0x0060B420	Script_UnitTokenForGuid	reimpl	const char* __cdecl(uint64_t* guid)	ow::ui::unitTokenOf	the one token of a guid: player, vehicle, pet, party/raid/arena, target, focus, npc, mouseover, then the same through its controller and controlled unit (T-0345, docs/re/unit-auras.md)
 0x0060BB70	Script_UnitTokensForGuid	reimpl	char** __cdecl(uint64_t* guid, int* count)	ow::ui::unitTokens	tokens a guid answers to, in order: player, vehicle, pet, partyN/partypetN, raidN/raidpetN, arenaN/arenapetN, bossN, target, focus, npc (not mouseover) (T-0327)
 0x0060BF10	Script_SignalUnitEvent	reimpl	void __cdecl(uint64_t* guid, int eventId)	ow::app::GameUi::update	FrameScript_SignalEvent(id, "%s", token) once per token of 0x0060BB70 (T-0327)
 0x0060C240	Script_OnWatchedFieldChanged	reimpl	int __cdecl(uint32 guidLo, uint32 guidHi, uint byteOffset)	ow::ui::UnitEventWatch::poll	field watcher callback: event id = unit field byte offset / 4 -> 0x0060BF10 (T-0327)
@@ -2679,6 +2693,7 @@ address	name	status	signature	reimpl	notes
 0x00610DE0	Script_UnitDefense	named	void __cdecl(void* L)		Lua registration entry "UnitDefense"; table 0x00ad21d8
 0x00610EC0	Script_UnitArmor	named	void __cdecl(void* L)		Lua registration entry "UnitArmor"; table 0x00ad21d8
 0x00610FB0	Script_UnitCharacterPoints	named	void __cdecl(void* L)		Lua registration entry "UnitCharacterPoints"; table 0x00ad21d8
+0x006110A0	Script_ReadUnitAuraArgs	reimpl	bool __cdecl(void* L, int index, void* args)	ow::ui unitAuraWith (unit_api.cpp)	arg 1 string, arg 2 number or string; resolves the unit token, then 0x00608390
 0x00611130	Script_UnitIsTapped	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTapped"; table 0x00ad21d8
 0x006111B0	Script_UnitIsTappedByPlayer	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByPlayer"; table 0x00ad21d8
 0x00611230	Script_UnitIsTappedByAllThreatList	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByAllThreatList"; table 0x00ad21d8
@@ -2744,9 +2759,12 @@ address	name	status	signature	reimpl	notes
 0x00614140	Script_IsXPUserDisabled	named	void __cdecl(void* L)		Lua registration entry "IsXPUserDisabled"; table 0x00ad21d8
 0x00614190	CGUnit_C_AddEventWatchers	reimpl	void __cdecl(CGUnit_C* unit)	ow::ui::UnitEventWatch	CMirrorHandler on every named field id < 0x8E (8 bytes at 0,2,6,0xC; 28 at 0x7D,0x84; else 4) -> 0x0060C240; players also inventory 0x21C/0x98 (UNIT_INVENTORY_CHANGED) and 0x28/500 (0x1CC) (T-0327)
 0x00614300	CGUnit_C_RemoveEventWatchers	understood	void __cdecl(CGUnit_C* unit)		removes 0x00614190's watchers (T-0327)
-0x00614CA0	Script_UnitBuff	named	void __cdecl(void* L)		Lua registration entry "UnitBuff"; table 0x00ad21d8
-0x00614CF0	Script_UnitDebuff	named	void __cdecl(void* L)		Lua registration entry "UnitDebuff"; table 0x00ad21d8
-0x00614D40	Script_UnitAura	named	void __cdecl(void* L)		Lua registration entry "UnitAura"; table 0x00ad21d8
+0x006143F0	Script_QueueUnitEvent	reimpl	void __cdecl(uint64_t* guid, int eventId)	ow::ui::UnitEventWatch::poll	queues (guid, event) in 0x00C25A04 unless already there; called with 0x8E UNIT_AURA at the end of 0x0072F5D0, and by 11 others (T-0345, docs/re/unit-auras.md)
+0x00614760	Script_FlushUnitEvents	reimpl	void __cdecl()	ow::ui::UnitEventWatch::poll	once a frame from CGGameUI_UpdateTimers: Script_SignalUnitEvent for each queued (guid, event), a plain event for guid 0; empties the queue (T-0345)
+0x006147C0	Script_UnitAuraResult	verified	int __usercall(void* L, void* args@eax)	ow::app::HudWorld::aura + ow::ui unitAuraWith	the 11 values of UnitAura; aura type 295 hides them from non-friends; a unit not in the world is answered from party member stats (not done) (T-0345, docs/re/unit-auras.md)
+0x00614CA0	Script_UnitBuff	verified	void __cdecl(void* L)	ow::ui unitBuff (unit_api.cpp)	Lua registration entry "UnitBuff"; table 0x00ad21d8; UnitAura with the filter forced to HELPFUL (|1, &~2) (T-0345, docs/re/unit-auras.md)
+0x00614CF0	Script_UnitDebuff	verified	void __cdecl(void* L)	ow::ui unitDebuff (unit_api.cpp)	Lua registration entry "UnitDebuff"; table 0x00ad21d8; UnitAura with the filter forced to HARMFUL (|2, &~1) (T-0345, docs/re/unit-auras.md)
+0x00614D40	Script_UnitAura	verified	void __cdecl(void* L)	ow::ui unitAura (unit_api.cpp)	Lua registration entry "UnitAura"; table 0x00ad21d8; args by 0x006110A0, answer by 0x006147C0; lists compared live with the original (T-0345, docs/re/unit-auras.md)
 0x00614E60	Script_GetVehicleUIIndicator	named	void __cdecl(void* L)		Lua registration entry "GetVehicleUIIndicator"; table 0x00ad21d8
 0x00614EF0	Script_GetVehicleUIIndicatorSeat	named	void __cdecl(void* L)		Lua registration entry "GetVehicleUIIndicatorSeat"; table 0x00ad21d8
 0x00614FD0	FrameScript_RegisterAllNatives	understood	void __cdecl(void)		walks the native registration tables at 0x00AD2184 (7 entries) and 0x00AD21D8 (169), calling FrameScript_RegisterNative(namePtr) for each; then clears DAT_00C25A00. Tables are {const char* name, void* fn} pairs
@@ -3000,6 +3018,7 @@ address	name	status	signature	reimpl	notes
 0x00706010	CGCorpse_C_OnRightClick	named	void __fastcall(CGCorpse_C* corpse)		corpse vtable (0x00A331C8) +0xB0: loots a lootable corpse (bones/insignia) through 0x006DAC40 (T-0330)
 0x00706C50	Item_GetUseSpellCooldowns	named	void __cdecl(int entry, int* cooldown, int* categoryCooldown, int* category)	ow::app::SpellBar::startCooldown	from the item cache: the first ItemStats spell (+0x100) with trigger (+0x114) 0: cooldown +0x13C, category cooldown +0x164, category +0x150; zeros without one - T-0265
 0x00706EC0	Item_GetEnchantUseSpell	named	int __fastcall(CGItem_C* item)		the first of the item's 12 enchantments (descriptor +0x40, 0xC each) whose SpellItemEnchantment has a type-7 (use spell) effect; its id, else 0 - T-0265
+0x00707120	CGItem_C_EnchantTimeLeft	understood	int __thiscall(CGItem_C* self, int slot)		+0x3A4 + slot*4 end clock minus now (0x00CD76AC), 0 when past or unset
 0x00707C60	Item_GetUseSpell	understood	int __thiscall(CGItem_C* item, int effect)	ow::app::useSpell	the first of the item's 5 ItemStats spells (+0x100) with trigger (+0x114) 0 (ON_USE) - with effect != 0 only one having that effect; else an enchantment's (ITEM_FIELD_ENCHANTMENT, SpellItemEnchantment type 7) use spell
 0x00707E90	Item_GetCooldowns	named	void __thiscall(CGItem_C* item, int* cooldown, int* categoryCooldown, int* category)	ow::app::SpellBar::startCooldown	an on-use enchantment's spell (0x00706EC0) gives its RecoveryTime, CategoryRecoveryTime and Category raw; else 0x00706C50 by the item's entry - T-0265
 0x00708540	Item_RepairCost	reimpl	int __thiscall(CGItem_C*)	ow::ui::repairCost	DurabilityCosts[itemLevel] weapon/armor column x DurabilityQuality row index q*2+1 x lost, 0x005773B0, min 1 (T-0336)
@@ -3059,6 +3078,8 @@ address	name	status	signature	reimpl	notes
 0x00726160	Player_KnowsHigherRank	understood	bool __cdecl(uint spell)	ow::app::alreadyKnown	walks SupercededBySpell (+0x20) through 0x0071A670 while a rank is known
 0x00727400	CGUnit_C_OnMoveStart	guess	int __thiscall(CGUnit_C* self, ...)	ow::client::Session::updateMover	sets up a movement start (speeds into DAT_00CA11xx) and ends with CGPlayer_C_RequestStandState(0) when the stand state is not 0 and the unit is the active mover
 0x007279A0	Unit_ReputationDiscount	reimpl	float __thiscall(CGUnit_C* vendor, CGUnit_C* player)	ow::ui::repairCost	faction with reputation: reaction 4/5/6/7 -> 0.05/0.10/0.15/0.20 (T-0336)
+0x00727C00	CGUnit_C_InsertAuraOrder	verified	void __thiscall(CGUnit_C* self, int list, uint slot, int position)	ow::app::sortAuras (insert)	puts (slot, spell) into list +0xDD4 + list*0x84: after the last mine entry if mine, after the last mine/ours if ours, else at the end (T-0345, docs/re/unit-auras.md)
+0x00727E70	CGUnit_C_RebuildAuraTypes	understood	void __fastcall(CGUnit_C* self)		bitset +0xF20 of the EffectApplyAuraName of every applied aura effect; bit 295 gates UnitAura
 0x00728A20	Unit_UpdateRunesReady	reimpl	void __thiscall(CGUnit_C* this, int time)	ow::client::RuneState::update	a rune not ready becomes ready once now passes its ready time
 0x00729530	CGUnit_C_CanInteractAsNpc	named	bool __thiscall(CGUnit_C* self, CGUnit_C* npc)	ow::client::unitInteraction	npc flags != 0, not UNIT_FIELD_FLAGS 0x02000000, both reactions > 2 or UNIT_FIELD_FLAGS_2 0x4000 (T-0330)
 0x00729740	CGUnit_C::CanAttack	named	bool __thiscall(CGUnit_C* this, CGUnit_C* target)		rejects target UNIT_FIELD_FLAGS 0x2/0x80/0x10000/0x100000/0x2000000 and PvP flag combos (0x8 player-controlled, 0x100/0x200 immune); NPC vs player: not if sanctuary (BYTES_2 byte1 0x8) and !IsFriendlyTo; player vs player: PvP/FFA flags. Unit descriptors: obj+0xD0 points at field 6. docs/re/targeting.md
@@ -3067,7 +3088,10 @@ address	name	status	signature	reimpl	notes
 0x0072BC20	Unit_CheckSpellStealth	understood	bool __thiscall(void* unit, SpellRec* spell, int* result)	ow::app::checkCast	Attr0 0x20000 and not BYTES_1 b2 & 2 -> ONLY_STEALTHED 0x5F. docs/re/spell-rules.md
 0x0072BDB0	CGUnit_C::MeleeAttack	reimpl	int __thiscall(CGUnit_C* self, uint64_t* targetGuid, int checkTarget, int checkRange, float unused)	ow::app::Hud::canAttack + Hud::attack	'.\\Unit_C.cpp' (0x53ee-0x5404): refuses a swing when the target is dead, out of combat, in sanctuary, flagged 0x40000/0x20000/0x200/0x100, or out of range (vfunc+0x2C = reach, FUN_004F5F40 the distance), each with its own message (FUN_005216F0). Sets the target. Reached from CGUnit_C::Attack -> Script_StartAttack. docs/protocol/combat.md
 0x0072C2B0	CGUnit_C::Attack	reimpl	int __thiscall(CGUnit_C* self, uint64_t* targetGuid, int unused)	ow::app::Hud::attack	CGUnit_C::Attack: calls MeleeAttack (FUN_0072BDB0), drops the target when IsFriendlyTo says it is a friend, sets the UI target, and plays a sound when already in combat. Callers: Script_StartAttack @ 0x00523090.
+0x0072C510	CGUnit_C_SortAuras	verified	void __fastcall(CGUnit_C* self)	ow::app::sortAuras	drops stale entries of both lists, inserts the shown auras from the highest slot down, sets +0xA30 flag 0x40000 (T-0345, docs/re/unit-auras.md)
+0x0072C9B0	CGUnit_C_FindAura	verified	int __thiscall(CGUnit_C* self, int index, const char* name, const char* rank, uint8_t filter)	ow::app::findAura	walks list filter&8, filters helpful/PLAYER/cancelable, by index or exact name and rank; -1 for none (T-0345, docs/re/unit-auras.md)
 0x0072D1B0	CGUnit_HandleKnockBack	reimpl	void __thiscall(CGUnit_C* self, int time, int counter, CDataStore* ds)	ow::client::Session::onKnockBack	SMSG_MOVE_KNOCK_BACK after the counter: our mover with click-to-move on -> FUN_007272C0(0,1); looting (CGPlayer_C_IsLooting) -> LootFrame_Close(1,1,0); reads f32 cos, sin, hSpeed, vSpeed; not the active mover -> FUN_00729010 first; CGUnit_QueueKnockBack. T-0205, docs/protocol/movement.md
+0x0072F5D0	CGUnit_C_ReadAuraUpdate	understood	void __thiscall(CGUnit_C* self, CDataStore* data, bool all)	ow::client::SpellState::auraUpdate	u8 slot + AuraSlot_Read per entry; clears +0xA30 flag 0x40000 (lists unsorted); fires UNIT_AURA at the end
 0x007300A0	Unit_C_HandleAuraUpdate	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseAuraUpdate	SMSG_AURA_UPDATE(_ALL) 0x496/0x495: pguid unit, then 0x0072F5D0 reads u8 slot + 0x00716510 per entry until the end
 0x007307A0	Unit_HandleForcedMove	reimpl	int __cdecl(void*, int opcode, CDataStore* ds)	ow::net::parseForcedMove	after the guid: u32 counter, then per opcode: 0x0C7 teleport MovementInfo, 0x0E2 run speed u8 + float, other speed changes float, root/hover/water walk/feather fall nothing. Queues the change; the ack is sent later. docs/protocol/movement.md 0x0EF SMSG_MOVE_KNOCK_BACK -> CGUnit_HandleKnockBack 0x0072D1B0 (T-0205).
 0x00730D10	CGUnit_C_UpdateSwimState	understood	void __thiscall(CGUnit_C* u, int time, int arg)	ow::world::PlayerController::updateSwim	depth = liquid level (Unit_GetLiquidLevel) - feet; starts swimming (0x00721210) at depth > 0.75 * height (+0x854; 0x009E9EE4) for a unit it moves, stops (0x00721290) below that - 1/36 (0x00A3F854) unless flying; crossing 0.4 * height (0x009F98D8) plays sound 0xC9; mirrors the flag into +0xA30. docs/protocol/movement.md
@@ -3174,6 +3198,8 @@ address	name	status	signature	reimpl	notes
 0x00768340	ConsoleVar_SetConfigFile	understood	void __cdecl(char* name)		DAT_00ca19f4 = name, DAT_00ca19f9 = 1, registers the cvar console commands and loads
 0x00769830	CVar_maxFPS_Handler	understood	int __cdecl(CVar* var, char* old, char* value, void* arg)		value 1..7 becomes 8, then GxDevice_SetMaxFps; returns 1. docs/re/frame-rate.md
 0x00769860	CVar_maxFPSBk_Handler	understood	int __cdecl(CVar* var, char* old, char* value, void* arg)		value 1..7 becomes 8, then GxDevice_SetMaxFpsBk; returns 1. docs/re/frame-rate.md
+0x0076BD50	Spell_IsAuraEffect	reimpl	bool __cdecl(int effect)	ow::app::auraOurs	Effect 6, 27, 35, 65, 119, 128, 129, 143
+0x0076BED0	Spell_IsAreaAuraEffect	reimpl	bool __cdecl(int effect)	ow::app areaAuraEffect (auras.cpp)	Effect 27, 35, 65, 119, 128, 129, 143
 0x0076DC20	CDataStore_ReadPackedGuid	understood	int __cdecl(void* ds, void* out)		reads a packed GUID: u8 mask then one byte per set bit, low byte first. Used by every update block. docs/protocol/update-object.md
 0x0076ED20	ConsoleVar_StrCopyBounded	understood	int __cdecl(char* dst, char* src, int maxlen)		strlcpy-style bounded copy; 0x7fffffff means unbounded
 0x0076EE30	CStrLen	reimpl	uint32_t __cdecl(const char* s)	std::strlen	plain strlen. Gives the length of the account name for Sha1_Update and for PutCString.

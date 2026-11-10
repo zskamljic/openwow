@@ -25,6 +25,7 @@
 #include <charconv>
 #include <chrono>
 #include <ctime>
+#include <expected>
 #include <format>
 #include <iterator>
 #include <span>
@@ -432,6 +433,83 @@ std::span<const ui::CastEvent> HudWorld::castEvents() const {
 }
 
 // --- chat (T-0329) -------------------------------------------------------------------------------------------
+
+// UnitAura's answer (orig: 0x006147C0, the branch for a unit that is in the world). Not done: the other branch, a
+// group member out of sight, answered from SMSG_PARTY_MEMBER_STATS (0x00513C30/0x00513CB0) - there is no group yet.
+std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui::AuraQuery& query) const {
+    const auto& spells = m_session->spells();
+    const auto* slots = spells.aurasOf(unit.guid());
+    auto* order = spells.auraOrder(unit.guid());
+    if (slots == nullptr || order == nullptr) {
+        return std::nullopt;
+    }
+    const Spellbook& book = m_hud->spellBar().book();
+    const auto spell = [&](std::uint32_t id) { return book.find(id); };
+    const auto known = [&](std::uint32_t id) { return spells.knows(id); };
+    if (m_auraListsFor != spells.known()) {
+        m_auraListsFor = spells.known();
+        m_auraLists = playerAuraLists(m_auraListsFor, spell, m_db);
+    }
+    const auto& pet = m_session->pet();
+    const AuraContext ctx{
+        .spell = spell,
+        .known = known,
+        .petSpells = pet ? std::span<const std::uint32_t>(pet->spells) : std::span<const std::uint32_t>{},
+        .objects = &objects(),
+        .player = player(),
+        .pet = pet ? pet->pet : 0,
+        .lists = &m_auraLists,
+    };
+    const auto* self = objects().find(player());
+    // A unit with an aura of type 295 shows its auras to friends only (orig: bit 295 of the aura-type set
+    // CGUnit_C+0xF20, which 0x00727E70 fills from the applied effects; no 3.3.5a spell has the type). The client's
+    // IsFriendlyTo also takes a creature flag (0x04000000) for friendly; we go by the reaction alone.
+    constexpr std::uint32_t kAuraHideFromOthers = 295;
+    const bool hides = std::ranges::any_of(*slots, [&](const auto& entry) {
+        const SpellInfo* info = book.find(entry.second.slot.spellId);
+        for (std::size_t e = 0; info != nullptr && e < info->auraName.size(); ++e) {
+            if ((entry.second.slot.flags & (1u << e)) != 0 && info->auraName[e] == kAuraHideFromOthers) {
+                return true;
+            }
+        }
+        return false;
+    });
+    if (hides && self != nullptr && reaction(unit, *self) < 4) {
+        return std::nullopt;
+    }
+    const client::Aura* found = findAura(*order, *slots, query, ctx);
+    const SpellInfo* info = found != nullptr ? book.find(found->slot.spellId) : nullptr;
+    if (info == nullptr) {
+        return std::nullopt;
+    }
+    ui::AuraView view;
+    view.spellId = info->id;
+    view.name = info->name;
+    view.rank = info->rank;
+    view.icon = info->icon;
+    view.count = found->slot.stack;
+    view.caster = found->slot.caster;
+    view.stealable = self != nullptr && canAttack(*self, unit) && auraStealable(ctx, *found);
+    view.consolidate = (info->attributes[7] & 0x10000000u) != 0;
+    // The debuff type: SpellDispelType's internal name for the types an immunity can cover (Magic, Curse,
+    // Disease, Poison; Enrage is one too and has no name: the empty string).
+    using D = db::schema::SpellDispelType;
+    if (const auto types = m_db != nullptr && info->dispel != 0 ? m_db->table<D>() : std::unexpected(std::string{})) {
+        if (const auto row = types->get().find(info->dispel); row && row->getUInt32(D::kImmunityPossible) != 0) {
+            view.debuffType = std::string(row->getString(D::kInternalName));
+        }
+    }
+    // The slot keeps the full duration and the clock it ends at (the receipt's plus what was left; 1 for a sum of
+    // 0, orig 0x00716510); an aura without a duration answers 0, 0.
+    if (static_cast<std::int32_t>(found->slot.duration) > 0) {
+        const std::uint32_t ends = found->at + found->slot.remaining;
+        view.duration = found->slot.duration / 1000.0;
+        view.expiration = seconds(ends != 0 ? ends : 1);
+    }
+    return view;
+}
+
+std::span<const std::uint64_t> HudWorld::auraUpdates() const { return m_session->auraUpdates(); }
 
 std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
     std::vector<ui::ChatLineView> out = std::exchange(m_postedLines, {});

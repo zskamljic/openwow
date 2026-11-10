@@ -172,6 +172,8 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.manaCostPct = row->getUInt32(S::kManaCostPercentage);
     info.baseLevel = row->getUInt32(S::kBaseLevel);
     info.preventionType = row->getUInt32(S::kPreventionType);
+    info.dispel = row->getUInt32(S::kDispelType);
+    info.requiredAuraVision = row->getUInt32(S::kRequiredAuraVision);
     info.interruptFlags = row->getUInt32(S::kInterruptFlags);
     info.auraInterruptFlags = row->getUInt32(S::kAuraInterruptFlags);
     info.channelInterruptFlags = row->getUInt32(S::kChannelInterruptFlags);
@@ -181,6 +183,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         info.implicitTargetB[e] = row->getUInt32(S::kEffectImplicitTargetB0 + e * 4);
         info.auraName[e] = row->getUInt32(S::kEffectApplyAuraName0 + e * 4);
         info.triggerSpell[e] = row->getUInt32(S::kEffectTriggerSpell0 + e * 4);
+        info.miscValue[e] = row->getInt32(S::kEffectMiscValue0 + e * 4);
     }
     // The first effect that names a unit target decides; the others are what it does to it.
     for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e)

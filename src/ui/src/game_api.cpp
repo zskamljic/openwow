@@ -328,13 +328,6 @@ int unitZero(lua_State* L, const char* usage) {
 int unitXP(lua_State* L) { return unitZero(L, "Usage: UnitXP(\"unit\")"); }
 int unitXPMax(lua_State* L) { return unitZero(L, "Usage: UnitXPMax(\"unit\")"); }
 int unitPVPRank(lua_State* L) { return unitZero(L, "Usage: UnitPVPRank(\"unit\")"); }
-// UnitAura (orig: 0x00614D40): nothing without the unit. UnitCastingInfo and UnitChannelInfo: action_api.cpp.
-int unitAura(lua_State* L) {
-    if (lua_isstring(L, 1) == 0) {
-        return lua::raise(L, R"(Usage: UnitAura("unit", [index] or ["name", "rank"][, "filter"]))");
-    }
-    return 0;
-}
 // SetPortraitTexture(texture, "unit") (orig: 0x006113E0): without the unit the texture is cleared and the
 // answer is false.
 int setPortraitTexture(lua_State* L) {
@@ -771,13 +764,6 @@ int combatLogSetCurrentEntry(lua_State* L) {
     return returnNil(L);
 }
 
-// UnitDebuff (orig: 0x00614CF0): nothing without the unit, as UnitAura.
-int unitDebuff(lua_State* L) {
-    if (lua_isstring(L, 1) == 0) {
-        return lua::raise(L, R"(Usage: UnitDebuff("unit", [index] or ["name", "rank"][, "filter"]))");
-    }
-    return 0;
-}
 // GetComboPoints("unit"[, "target"]) (orig: 0x00611670): 0 without the units.
 int getComboPoints(lua_State* L) {
     checkString(L, 1, R"(Usage: GetComboPoints("unit"[, "target"])");
@@ -853,13 +839,6 @@ int unitIsSameServer(lua_State* L) {
     }
     lua_pushnumber(L, 1);
     return 1;
-}
-// UnitBuff (orig: 0x00614CA0): nothing without the unit, as UnitAura.
-int unitBuff(lua_State* L) {
-    if (lua_isstring(L, 1) == 0) {
-        return lua::raise(L, R"(Usage: UnitBuff("unit", [index] or ["name", "rank"][, "filter"]))");
-    }
-    return 0;
 }
 // CheckInteractDistance("unit", distIndex) (orig: 0x0051B240): nothing without the unit.
 int checkInteractDistance(lua_State* L) {
@@ -1097,7 +1076,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitXP", .func = unitXP},
     {.name = "UnitXPMax", .func = unitXPMax},
     {.name = "UnitPVPRank", .func = unitPVPRank},
-    {.name = "UnitAura", .func = unitAura},
     {.name = "UnitIsPossessed", .func = returnNil},       // orig: 0x0060D860
     {.name = "UnitHasVehicleUI", .func = returnFalse},    // orig: 0x00613740
     {.name = "IsPossessBarVisible", .func = returnFalse}, // orig: 0x005A8820
@@ -1232,9 +1210,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetCurrentMapContinent", .func = returnZero},
     {.name = "GetUnitMaxHealthModifier", .func = returnZero}, // orig: 0x00612870, 0 without the unit
     {.name = "CombatLogSetCurrentEntry", .func = combatLogSetCurrentEntry},
-    {.name = "GetOptOutOfLoot", .func = returnNil},      // orig: 0x0052C2D0, its flag starts clear
-    {.name = "IsReferAFriendLinked", .func = returnNil}, // orig: 0x0051D1B0, nil without the unit
-    {.name = "UnitDebuff", .func = unitDebuff},
+    {.name = "GetOptOutOfLoot", .func = returnNil},                   // orig: 0x0052C2D0, its flag starts clear
+    {.name = "IsReferAFriendLinked", .func = returnNil},              // orig: 0x0051D1B0, nil without the unit
     {.name = "GetCurrentMapDungeonLevel", .func = returnZero},        // orig: 0x00544FC0, no map shown
     {.name = "GetUnitHealthRegenRateFromSpirit", .func = returnZero}, // orig: 0x00612980, 0 without the unit
     {.name = "GetComboPoints", .func = getComboPoints},
@@ -1290,7 +1267,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetSummonFriendCooldown", .func = zeros3},
     {.name = "UnitGroupRolesAssigned", .func = falses3},
     {.name = "UnitIsSameServer", .func = unitIsSameServer},
-    {.name = "UnitBuff", .func = unitBuff},
     {.name = "CheckInteractDistance", .func = checkInteractDistance},
     {.name = "BNGetFriendInfoByID", .func = accept}, // orig: 0x00539CC0, nothing without Battle.net
     {.name = "GetPartyAssignment", .func = accept},  // orig: 0x0052CF60, nothing without a group

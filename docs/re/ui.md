@@ -798,8 +798,9 @@ vertex colour; `minValue`/`maxValue` must be within +-1e12 and less than 1e12 ap
 with it (`DrawList::addFrame`); the client's update (SetValue is vfunc `+0xE4`) has not been read, so vertical
 bars and SetRotatesTexture are not done.
 
-Not yet (filed): portraits (SetPortraitTexture), UnitSelectionColor (`0x00521BF0`), UnitAura/UnitBuff/UnitDebuff
-and `UNIT_AURA`, the resting icon (IsResting/GetRestState), the target's name cut with "..." instead of wrapped,
+Auras (UnitAura/UnitBuff/UnitDebuff, `UNIT_AURA`; T-0345): [`unit-auras.md`](unit-auras.md).
+
+Not yet (filed): portraits (SetPortraitTexture), UnitSelectionColor (`0x00521BF0`), the resting icon (IsResting/GetRestState), the target's name cut with "..." instead of wrapped,
 predicted power, focus and the group tokens.
 
 ## Loot (T-0331)

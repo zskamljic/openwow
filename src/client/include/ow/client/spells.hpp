@@ -93,6 +93,20 @@ struct Aura {
     }
 };
 
+// A unit's shown auras in the order UnitAura counts them (orig: the two (slot, spell) arrays CGUnit_C+0xDD4 and
+// +0xE58, the second for the "RAID" filter). The client sorts them when asked, if an aura update came since
+// (flag 0x40000 of CGUnit_C+0xA30, cleared by 0x0072F5D0), and the order depends on what was listed before, so the
+// lists live with the unit's auras. Who sorts them needs Spell.dbc and the player's spells: app::sortAuras.
+struct AuraOrder {
+    struct Entry {
+        std::uint8_t slot = 0;
+        std::uint32_t spellId = 0;
+        bool operator==(const Entry&) const = default;
+    };
+    std::vector<Entry> all, raid;
+    bool sorted = false; // no aura update since the lists were sorted
+};
+
 // What our talents and auras add to our class's spells, per SpellFamilyFlags bit and modifier op: the client's two
 // tables at 0x00D3C658 (flat) and 0x00D397D8 (percent), set by SMSG_SET_FLAT/PCT_SPELL_MODIFIER.
 struct SpellModifiers {
@@ -159,6 +173,12 @@ public:
     }
     // The auras on `unit` by slot (empty slots are left out).
     [[nodiscard]] const std::flat_map<std::uint8_t, Aura>* aurasOf(std::uint64_t unit) const;
+    // The unit's aura lists, for the one who sorts them; null for a unit no aura update came for. They stay while
+    // the unit does (forget), also once its last aura is gone, as the client's unit keeps its arrays.
+    [[nodiscard]] AuraOrder* auraOrder(std::uint64_t unit) const;
+    // The units the aura updates since the last call were for, one entry per packet (the client queues UNIT_AURA
+    // at the end of each, 0x0072F5D0).
+    std::vector<std::uint64_t> takeAuraUpdates() { return std::exchange(m_auraUpdates, {}); }
 
     std::vector<SpellEvent> takeEvents() { return std::exchange(m_events, {}); }
 
@@ -176,7 +196,12 @@ private:
     // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.
     std::unordered_map<std::uint32_t, std::uint32_t> m_deferred;
     std::unordered_map<std::uint32_t, StartedCooldown> m_started;
-    std::unordered_map<std::uint64_t, std::flat_map<std::uint8_t, Aura>> m_auras;
+    struct UnitAuras {
+        std::flat_map<std::uint8_t, Aura> slots;
+        mutable AuraOrder order;
+    };
+    std::unordered_map<std::uint64_t, UnitAuras> m_auras;
+    std::vector<std::uint64_t> m_auraUpdates;
     std::vector<SpellEvent> m_events;
     std::uint8_t m_castCount = 0;
 };

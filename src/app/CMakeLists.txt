@@ -1,6 +1,6 @@
 # The app's testable parts (public headers under include/ow/app/); the rest is the executable.
 # spell_visuals.cpp is here too (T-0161): its wait-for-models paths are tested with fakes.
-add_library(ow_app STATIC action_bar.cpp hud_text.cpp look.cpp macro.cpp online_helpers.cpp options.cpp reaction.cpp screens_helpers.cpp scripted_run.cpp spell_rules.cpp spellbook.cpp
+add_library(ow_app STATIC action_bar.cpp hud_text.cpp look.cpp macro.cpp online_helpers.cpp options.cpp reaction.cpp auras.cpp screens_helpers.cpp scripted_run.cpp spell_rules.cpp spellbook.cpp
     spell_visuals.cpp targeting.cpp)
 add_library(ow::app ALIAS ow_app)
 target_include_directories(ow_app PUBLIC include)

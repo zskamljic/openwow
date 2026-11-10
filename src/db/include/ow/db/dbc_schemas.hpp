@@ -2114,6 +2114,11 @@ struct SpellDispelType {
     static constexpr std::uint32_t kRecordSize = 84;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4; // locstring
+    // The client's record: +8 mask, +0xC immunityPossible, +0x10 internalName (read by UnitAura, 0x006147C0).
+    static constexpr std::uint32_t kMask = 72;             // the dispel types it stands for; 0: only itself
+    static constexpr std::uint32_t kImmunityPossible = 76; // 1 for Magic, Curse, Disease, Poison
+    static constexpr std::uint32_t kInternalName = 80;     // string: "Magic", "Curse", ...
 };
 
 /// SpellDuration.dbc — 130 records, 4 fields, 16 bytes/record.

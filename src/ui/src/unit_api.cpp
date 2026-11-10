@@ -556,7 +556,113 @@ int getCurrentTitle(lua_State* L) {
     return 1;
 }
 
+/// The filter words of UnitAura's last argument (orig: 0x00608390's loop): split at spaces and '|', compared
+/// without case; HELPFUL and HARMFUL take each other's place, the rest add up. A word the client does not know
+/// is skipped.
+std::uint8_t auraFilter(std::string_view words, std::uint8_t filter) {
+    using Q = AuraQuery;
+    constexpr auto kAdded = std::to_array<std::pair<std::string_view, std::uint8_t>>({
+        {"PLAYER", Q::Player},
+        {"RAID", Q::Raid},
+        {"CANCELABLE", Q::Cancelable},
+        {"NOT_CANCELABLE", Q::NotCancelable},
+    });
+    constexpr std::string_view kSeparators = " |";
+    while (true) {
+        const auto start = words.find_first_not_of(kSeparators);
+        if (start == std::string_view::npos) {
+            return filter;
+        }
+        words.remove_prefix(start);
+        const std::string_view word = words.substr(0, words.find_first_of(kSeparators));
+        words.remove_prefix(word.size());
+        if (core::iequals(word, "HELPFUL")) {
+            filter = static_cast<std::uint8_t>((filter & ~Q::Harmful) | Q::Helpful);
+        } else if (core::iequals(word, "HARMFUL")) {
+            filter = static_cast<std::uint8_t>((filter & ~Q::Helpful) | Q::Harmful);
+        } else if (const auto* added =
+                       std::ranges::find_if(kAdded, [&](const auto& w) { return core::iequals(word, w.first); });
+                   added != kAdded.end()) {
+            filter |= added->second;
+        }
+    }
+}
+
+/// UnitAura, UnitBuff and UnitDebuff (orig: 0x00614D40, 0x00614CA0, 0x00614CF0 over 0x006110A0 for the arguments
+/// and 0x006147C0 for the answer): ("unit", index[, "filter"]) or ("unit", "name"[, "rank"[, "filter"]]). The
+/// filter starts as HELPFUL; UnitBuff and UnitDebuff then force theirs. Answers name, rank, icon, count,
+/// debuffType, duration, expirationTime, unitCaster, isStealable, shouldConsolidate, spellId - nothing for no
+/// such aura or a unit that is not in the world.
+int unitAuraWith(lua_State* L, const char* usage, std::uint8_t forced) {
+    if (lua_isstring(L, 1) == 0 || (lua_isnumber(L, 2) == 0 && lua_isstring(L, 2) == 0)) {
+        return lua::raise(L, "{}", usage);
+    }
+    const char* token = lua_tostring(L, 1);
+    AuraQuery query;
+    int filterArg = 3;
+    if (lua_isnumber(L, 2) != 0) {
+        // Index 1 is the first; 0 and below name nothing (the client's index - 1 is then negative, with no name).
+        const auto n = lua_tointeger(L, 2);
+        query.index = n < 1 ? -1 : static_cast<int>(std::min<lua_Integer>(n - 1, 256));
+    } else {
+        query.name = lua_tostring(L, 2);
+        if (const char* rank = lua_tostring(L, 3)) {
+            query.rank = rank;
+        }
+        filterArg = 4;
+    }
+    if (lua_isstring(L, filterArg) != 0) {
+        query.filter = auraFilter(lua_tostring(L, filterArg), query.filter);
+    }
+    if (forced == AuraQuery::Helpful) {
+        query.filter = static_cast<std::uint8_t>((query.filter & ~AuraQuery::Harmful) | AuraQuery::Helpful);
+    } else if (forced == AuraQuery::Harmful) {
+        query.filter = static_cast<std::uint8_t>((query.filter & ~AuraQuery::Helpful) | AuraQuery::Harmful);
+    }
+    const GameWorld* world = worldOf(L);
+    const auto* unit = unitOf(L, token);
+    const auto aura = unit != nullptr ? world->aura(*unit, query) : std::nullopt;
+    if (!aura) {
+        return 0;
+    }
+    const auto pushText = [&](const std::string& text, bool nilIfEmpty) {
+        if (nilIfEmpty && text.empty()) {
+            lua_pushnil(L);
+        } else {
+            lua_pushlstring(L, text.data(), text.size());
+        }
+    };
+    pushText(aura->name, false);
+    pushText(aura->rank, false);
+    pushText(aura->icon, true);
+    lua_pushnumber(L, aura->count);
+    if (aura->debuffType) {
+        pushText(*aura->debuffType, false);
+    } else {
+        lua_pushnil(L);
+    }
+    lua_pushnumber(L, aura->duration);
+    lua_pushnumber(L, aura->expiration);
+    pushText(unitTokenOf(*world, aura->caster), true);
+    pushFlag(L, aura->stealable);
+    pushFlag(L, aura->consolidate);
+    lua_pushnumber(L, aura->spellId);
+    return 11;
+}
+int unitAura(lua_State* L) {
+    return unitAuraWith(L, R"(Usage: UnitAura("unit", [index] or ["name", "rank"][, "filter"]))", 0);
+}
+int unitBuff(lua_State* L) {
+    return unitAuraWith(L, R"(Usage: UnitBuff("unit", [index] or ["name", "rank"][, "filter"]))", AuraQuery::Helpful);
+}
+int unitDebuff(lua_State* L) {
+    return unitAuraWith(L, R"(Usage: UnitDebuff("unit", [index] or ["name", "rank"][, "filter"]))", AuraQuery::Harmful);
+}
+
 constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
+    {.name = "UnitAura", .func = unitAura},
+    {.name = "UnitBuff", .func = unitBuff},
+    {.name = "UnitDebuff", .func = unitDebuff},
     {.name = "UnitExists", .func = unitExists},
     {.name = "UnitGUID", .func = unitGuid},
     {.name = "UnitName", .func = unitName},

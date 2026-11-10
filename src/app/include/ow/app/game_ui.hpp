@@ -8,6 +8,7 @@
 // (CSimpleTop, top strata down), and the world - WorldFrame, at the bottom - gets only what no frame took.
 // handle() says which; the world's polled keys and buttons are filtered through uiHolds().
 
+#include "ow/app/auras.hpp"
 #include "ow/app/icons.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
@@ -139,6 +140,9 @@ public:
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
     // The session's spell events of this frame; call once a frame (the watcher does).
     [[nodiscard]] std::span<const ui::CastEvent> castEvents() const override;
+    [[nodiscard]] std::optional<ui::AuraView> aura(const object::Object& unit,
+                                                   const ui::AuraQuery& query) const override;
+    [[nodiscard]] std::span<const std::uint64_t> auraUpdates() const override;
     // Chat (T-0329): the session's lines and channel table, its name cache, and Languages.dbc / ChrRaces.dbc.
     [[nodiscard]] std::vector<ui::ChatLineView> takeChatLines() override;
     [[nodiscard]] std::vector<ui::ChatChannelView> chatChannels() const override;
@@ -156,13 +160,16 @@ public:
     [[nodiscard]] bool wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const override;
 
 private:
-    client::Session* m_session;                       // never null; the name caches ask the server, so not const
-    Hud* m_hud;                                       // never null; UseAction presses its spell bar
-    mutable std::vector<ui::CastEvent> m_castEvents;  // castEvents()'s answer, rebuilt at each call
-    std::uint64_t m_npcUnit = 0;                      // g_npcGuid 0x00BD07A8
-    std::uint64_t m_questNpcUnit = 0;                 // the quest dialog's giver 0x00C0D648
-    std::vector<ui::ChatLineView> m_postedLines;      // postChatLine's, out with the next takeChatLines
-    std::vector<net::ItemPushResult> m_waitingPushes; // item pushes whose item's record has not come yet
+    client::Session* m_session;                      // never null; the name caches ask the server, so not const
+    Hud* m_hud;                                      // never null; UseAction presses its spell bar
+    mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
+    // What the known spells say about auras (auras.hpp), rebuilt when the known spells change.
+    mutable PlayerAuraLists m_auraLists;
+    mutable std::vector<std::uint32_t> m_auraListsFor; // the known spells m_auraLists was built from
+    std::uint64_t m_npcUnit = 0;                       // g_npcGuid 0x00BD07A8
+    std::uint64_t m_questNpcUnit = 0;                  // the quest dialog's giver 0x00C0D648
+    std::vector<ui::ChatLineView> m_postedLines;       // postChatLine's, out with the next takeChatLines
+    std::vector<net::ItemPushResult> m_waitingPushes;  // item pushes whose item's record has not come yet
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise

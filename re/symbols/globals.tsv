@@ -694,7 +694,11 @@ address	name	status	type	notes
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
+0x00BE5D68	g_spellStealMask	named	uint32_t	dispel-type bits the player can steal (SpellBook_AddSpell; UnitAura isStealable 0x0053D680) (T-0345)
+0x00BE7D98	g_petSpellBook	named	uint32_t[0x400]	the pet's spellbook ids (0x0053B900 walks it) (T-0345)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
+0x00BE8E3C	g_dispelTypes	named	int*	dispel types the player can remove from a friend, count 0x00BE8E38 (SpellBook_AddSpell; 0x0053BDF0) (T-0345)
+0x00BE8E4C	g_summonEntries	named	int*	creature entries the player's spells summon, count 0x00BE8E48 (SpellBook_AddSpell; 0x0053D750) (T-0345)
 0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)
 0x00BF90F8	g_merchantBuyback	reimpl	int[12]	buyback inventory slots by sale time; count 0x00BFA3F4 (T-0336)
 0x00BF9128	g_merchantRows	reimpl	MerchantRow[150]	0x20 each: slot, item, display, stock, price, durability, buy count, extended cost (T-0336)

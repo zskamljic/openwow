@@ -41,6 +41,7 @@ add_executable(ow_tests
     spell_rules_test.cpp
     spell_visuals_test.cpp
     spellbook_test.cpp
+    auras_test.cpp
     cvar_test.cpp
     dbc_test.cpp
     death_test.cpp

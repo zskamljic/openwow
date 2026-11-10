@@ -489,6 +489,32 @@ TEST_CASE("spell state: auras by slot, _ALL replaces them") {
     CHECK_FALSE(s.aurasOf(kWolf));
 }
 
+TEST_CASE("spell state: a unit's aura lists stay with it and each update asks for a new sort") {
+    SpellState s;
+    CHECK_FALSE(s.auraOrder(kWolf));
+    AuraUpdate u;
+    u.unit = kWolf;
+    u.slots = {AuraSlot{.slot = 3, .spellId = 133, .flags = 1}};
+    s.auraUpdate(u, 1000);
+    auto* order = s.auraOrder(kWolf);
+    REQUIRE(order);
+    CHECK_FALSE(order->sorted);
+    order->all = {{.slot = 3, .spellId = 133}};
+    order->sorted = true;
+    // The last aura going leaves the lists to the next sort (the client's unit keeps its arrays).
+    u.slots = {AuraSlot{.slot = 3, .spellId = 0}};
+    s.auraUpdate(u, 2000);
+    CHECK_FALSE(s.aurasOf(kWolf));
+    REQUIRE(s.auraOrder(kWolf) == order);
+    CHECK(order->all.size() == 1);
+    CHECK_FALSE(order->sorted);
+    // One entry per packet, for UNIT_AURA.
+    CHECK(s.takeAuraUpdates() == std::vector<std::uint64_t>{kWolf, kWolf});
+    CHECK(s.takeAuraUpdates().empty());
+    s.forget(kWolf);
+    CHECK_FALSE(s.auraOrder(kWolf));
+}
+
 TEST_CASE("spell state: the cast count skips 0") {
     SpellState s;
     std::uint8_t last = 0;

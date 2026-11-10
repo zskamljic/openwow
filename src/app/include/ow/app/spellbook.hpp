@@ -114,6 +114,10 @@ struct SpellInfo {
     std::array<std::uint32_t, 3> effect{}, implicitTargetA{};
     std::array<std::uint32_t, 3> implicitTargetB{}, auraName{}; // EffectImplicitTargetB, EffectApplyAuraName
     std::array<std::uint32_t, 3> triggerSpell{};                // EffectTriggerSpell: the spell a LEARN_SPELL teaches
+    std::array<std::int32_t, 3> miscValue{};                    // EffectMiscValue: a DISPEL's type, a SUMMON's creature
+    // What showing it as an aura reads (auras.hpp): SpellDispelType.dbc's id, and the aura vision the player needs
+    // to see it (a bit number, 0: none).
+    std::uint32_t dispel = 0, requiredAuraVision = 0;
     // What it needs carried or worn (0x008091D0, 0x008093D0; spell_rules.hpp checkItems).
     std::array<std::uint32_t, 2> totems{};                    // item ids that must be carried (not used up)
     std::array<ToolCategory, 2> toolCategories{};             // TotemCategory: a kind of tool to carry

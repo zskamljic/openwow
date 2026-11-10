@@ -461,6 +461,8 @@ public:
     // What happened to casts during the last update(), oldest first. Every reader of the frame sees
     // the same list (the HUD's cast bar and the visuals both need it); the next update() replaces it.
     const std::vector<SpellEvent>& spellEvents() const { return m_spellEvents; }
+    // The units the last update()'s aura packets were for, one entry per packet (SpellState::takeAuraUpdates).
+    const std::vector<std::uint64_t>& auraUpdates() const { return m_auraUpdates; }
     // Chat. `type` is a net::ChatType; `target` is the whisper's recipient name or the channel name
     // (both a plain name string, as the client sends), `languageId` a Languages.dbc id, chatLanguage() when
     // left out. The server answers a refused or unknown language with a notification, which the HUD shows
@@ -762,6 +764,7 @@ private:
     // m_combatEvents with the swings).
     SpellState m_spells;
     std::vector<SpellEvent> m_spellEvents;                 // the last update()'s
+    std::vector<std::uint64_t> m_auraUpdates;              // the last update()'s
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;

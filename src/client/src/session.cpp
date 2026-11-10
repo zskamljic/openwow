@@ -264,6 +264,7 @@ bool Session::update() {
     m_stats.received += m_draining.size();
     m_draining.clear();
     m_spellEvents = m_spells.takeEvents();
+    m_auraUpdates = m_spells.takeAuraUpdates();
     m_spells.updateRunes(now());
     checkLifeState(now());
 

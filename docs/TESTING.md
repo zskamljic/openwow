@@ -286,6 +286,30 @@ Then `.quest complete 7`, `.quest add 18`, `.quest complete 18` (GM chat), McBri
 Thieves at Deputy Willem with `CompleteQuest()` on its progress page and `GetQuestReward(2)`: "Received item:
 [Militia Hammer]", the log empty.
 
+**Auras (T-0345)**: the server's `.aura <spell>` puts an aura on the selected unit (else on oneself), `.unaura all`
+takes them off. What was run to compare UnitAura's lists with the original (docs/re/unit-auras.md; `$S` is a
+scratch directory, each `openwow` line is its own run, and the two clients cannot be on one account at once -
+the second login disconnects the first):
+
+```sh
+cat > $S/dumpu.lua <<'LUA'
+local t = {} for _, f in ipairs({"HELPFUL", "HARMFUL"}) do for i = 1, 40 do local n, r, ic, c, d, du, ex, ca, st, co, id = UnitAura(U, i, f) if not n then break end t[#t+1] = table.concat({f, i, n, r, tostring(ic), c, tostring(d), du, ex > 0 and "timed" or "0", tostring(ca), tostring(st), tostring(co), id}, "|") end end
+LUA
+DUMPT="local U = 'target' $(cat $S/dumpu.lua) error('OWL ' .. #t .. ' ' .. tostring(UnitName(U)) .. '\n' .. table.concat(t, '\n'))"
+say() { echo "SendChatMessage('$1', 'SAY')"; }
+# ours: Willem's auras as first seen, then put on one by one (the dumps are the "OWL" lines of the log)
+openwow --login owtest:owtest --char Owcastbar --frame-ms 250 --interact-after 5 "Deputy Willem" \
+  --lua-after 8 "$DUMPT" --lua-after 9 "$(say '.unaura all')" --lua-after 11 "$(say '.aura 21562')" \
+  --lua-after 13 "$(say '.aura 168')" --lua-after 15 "$(say '.aura 467')" --lua-after 17 "$(say '.aura 6136')" \
+  --lua-after 19 "$DUMPT" --frames 90 2>&1 | grep -A5 OWL
+# the original (tools/run-original.sh --hook, logged in as Owcastbar): the same, a command at a time
+tools/orig-lua.sh 'TargetUnit("Deputy Willem") SendChatMessage(".unaura all", "SAY")'
+tools/orig-lua.sh 'SendChatMessage(".aura 21562", "SAY")'      # then 168, 467, 6136
+(echo 'TargetUnit("Deputy Willem") local U = "target"'; cat $S/dumpu.lua;
+ echo 'OwPrint("N", #t, tostring(UnitName(U))) for _, l in ipairs(t) do OwPrint(l) end') > $S/orig-dump.lua
+tools/orig-lua.sh -f $S/orig-dump.lua
+```
+
 **Vendors and trainers (T-0336)**: only the last `--command-after` is kept, so further GM commands go through
 `--lua-after S "SendChatMessage('.cmd', 'SAY')"`. The scripts are in `.re-cache/T-0336` (local): `setup.lua` records the
 MERCHANT_*, TRAINER_*, GOSSIP_*, UI_ERROR_MESSAGE, PLAYER_MONEY and LEARNED_SPELL_IN_TAB events into `OwSeen`, `dump.lua`

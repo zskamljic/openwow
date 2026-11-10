@@ -283,6 +283,57 @@ std::vector<std::string> unitTokens(const GameWorld& world, std::uint64_t guid) 
     return tokens;
 }
 
+std::string unitTokenOf(const GameWorld& world, std::uint64_t guid) {
+    const auto* self = world.objects().find(world.player());
+    if (guid == 0 || self == nullptr) {
+        return {};
+    }
+    const std::uint64_t pet = petOf(*self);
+    // The direct tokens, in the client's order (the vehicle between player and pet, the group's and the arena's
+    // after the pet: none of those yet).
+    if (guid == world.player()) {
+        return "player";
+    }
+    if (guid == pet) {
+        return "pet";
+    }
+    const auto roles = std::to_array<std::pair<std::uint64_t, const char*>>({
+        {world.target(), "target"},
+        {world.focus(), "focus"},
+        {world.npcUnit(), "npc"},
+        {world.mouseover(), "mouseover"},
+    });
+    for (const auto& [role, token] : roles) {
+        if (guid == role) {
+            return token;
+        }
+    }
+    // Then through the unit's controller (UNIT_FIELD_CHARMEDBY, else CREATEDBY) and the unit it controls
+    // (UNIT_FIELD_CHARM, else SUMMON).
+    const auto* unit = world.objects().find(guid);
+    if (unit == nullptr || !object::isUnit(*unit)) {
+        return {};
+    }
+    const auto first = [&](std::uint16_t a, std::uint16_t b) {
+        return unit->u64(a) != 0 ? unit->u64(a) : unit->u64(b);
+    };
+    const std::uint64_t owner = first(uf::UNIT_FIELD_CHARMEDBY, uf::UNIT_FIELD_CREATEDBY);
+    const std::uint64_t minion = first(uf::UNIT_FIELD_CHARM, uf::UNIT_FIELD_SUMMON);
+    const auto either = [&](std::uint64_t who) { return who != 0 && (owner == who || minion == who); };
+    if (either(world.player())) {
+        return "player";
+    }
+    if (either(pet)) {
+        return "pet";
+    }
+    for (const auto& [role, token] : roles) {
+        if (either(role)) {
+            return token;
+        }
+    }
+    return {};
+}
+
 const char* unitFieldEvent(std::size_t unitField) {
     return unitField < kFieldEvents.size() ? kFieldEvents[unitField] : nullptr;
 }
@@ -382,6 +433,18 @@ std::vector<UnitEventWatch::Event> UnitEventWatch::poll(const GameWorld& world) 
             .questLog =
                 unit->type() == net::ObjectTypeId::Player ? questLogFields(*unit) : std::array<std::uint32_t, 125>{},
         });
+    }
+    // UNIT_AURA (0x8E): each aura packet queues the event for its unit (orig: 0x006143F0 at the end of
+    // 0x0072F5D0, whatever the packet changed) unless it is queued already, and the queue goes out once a frame
+    // (0x00614760 from CGGameUI_UpdateTimers), under every token the unit has. So once per unit and frame.
+    const auto updated = world.auraUpdates();
+    for (auto it = updated.begin(); it != updated.end(); ++it) {
+        if (std::find(updated.begin(), it, *it) != it) {
+            continue;
+        }
+        for (auto& token : unitTokens(world, *it)) {
+            events.push_back({.name = "UNIT_AURA", .unit = std::move(token)});
+        }
     }
     return events;
 }

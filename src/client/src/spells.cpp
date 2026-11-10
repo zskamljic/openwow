@@ -196,15 +196,19 @@ void SpellState::clearCooldown(const net::CooldownEvent& event) {
 }
 
 void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {
-    auto& slots = m_auras[update.unit];
-    if (update.all) slots.clear();
-    for (const auto& a : update.slots) {
-        if (a.spellId == 0)
-            slots.erase(a.slot);
-        else
-            slots.insert_or_assign(a.slot, Aura{.slot = a, .at = now});
+    auto& unit = m_auras[update.unit];
+    if (update.all) {
+        unit.slots.clear();
     }
-    if (slots.empty()) m_auras.erase(update.unit);
+    for (const auto& a : update.slots) {
+        if (a.spellId == 0) {
+            unit.slots.erase(a.slot);
+        } else {
+            unit.slots.insert_or_assign(a.slot, Aura{.slot = a, .at = now});
+        }
+    }
+    unit.order.sorted = false;
+    m_auraUpdates.push_back(update.unit);
 }
 
 void SpellState::forget(std::uint64_t guid) {
@@ -229,7 +233,12 @@ const Cooldown* SpellState::cooldownOf(std::uint32_t spellId) const {
 
 const std::flat_map<std::uint8_t, Aura>* SpellState::aurasOf(std::uint64_t unit) const {
     const auto it = m_auras.find(unit);
-    return it == m_auras.end() ? nullptr : &it->second;
+    return it == m_auras.end() || it->second.slots.empty() ? nullptr : &it->second.slots;
+}
+
+AuraOrder* SpellState::auraOrder(std::uint64_t unit) const {
+    const auto it = m_auras.find(unit);
+    return it == m_auras.end() ? nullptr : &it->second.order;
 }
 
 } // namespace ow::client
