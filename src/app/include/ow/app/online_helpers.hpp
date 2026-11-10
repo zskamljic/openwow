@@ -19,6 +19,9 @@ namespace ow::app {
 
 // Map.dbc: the directory under World\Maps for a map id.
 std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t mapId);
+// ChrRaces.dbc: a race's own language (BaseLanguage, a Languages.dbc id), the client's default chat language
+// (orig 0x006D5E70); nullopt for a race the table lacks, or without the table.
+std::optional<std::uint32_t> raceLanguage(const db::Database& db, std::uint8_t race);
 // --map's value as that directory: a directory ("Azeroth", any case), a map id ("0") or a map's English name
 // ("Eastern Kingdoms", any case). Unknown: an error that lists every directory. Without Map.dbc the value as given.
 std::expected<std::string, std::string> resolveMap(const db::Database& db, std::string_view value);

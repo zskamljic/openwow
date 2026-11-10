@@ -84,8 +84,9 @@ enum class ChatType : std::uint8_t {
 
 namespace language {
 inline constexpr std::uint32_t kUniversal = 0; // the client refuses to send it (anti-cheat)
-inline constexpr std::uint32_t kCommon = 7;    // what /say and /yell use
-inline constexpr std::uint32_t kDwarvish = 6, kOrcish = 1, kDarnassian = 2, kTaurahe = 3;
+inline constexpr std::uint32_t kCommon = 7;    // the Alliance races' own (ChrRaces.dbc BaseLanguage)
+inline constexpr std::uint32_t kOrcish = 1;    // the Horde races' own
+inline constexpr std::uint32_t kDwarvish = 6, kDarnassian = 2, kTaurahe = 3;
 } // namespace language
 
 // One line of chat, as the server sent it. Which of the optional fields are present depends on

@@ -91,6 +91,12 @@ BaseLanguage, `0x006D5E70`); WHISPER needs a target, CHANNEL a slot number. Only
 be in the text (a `|c` without `|r` is cut there; any other raises). **Not done yet**: the group types (the
 client checks the group and shows error 0x50 without one), AFK/DND (`0x006DC640`), the drunk slur (`0x00577F60`).
 
+The default language (`0x006D5E70`) is the player's race only: UNIT_FIELD_BYTES_0's race byte, its ChrRaces row's
+BaseLanguage (+0x1C), 0 without a row; so every Horde race speaks Orcish and every Alliance race Common. The
+session's own `say`/`whisper`/`channel` (interim HUD, `--say`, `--yell`, `--whisper`) send the same language,
+set at login from the character's race (`ow::app::raceLanguage`, T-0258): AzerothCore drops a line in a language the
+character doesn't know without an answer, GM commands included. owbot has no DBCs and still sends Common.
+
 ChatFrame.lua's edit box does the rest (slash commands are its own SlashCmdList): ENTER runs the OPENCHAT binding,
 the box parses the line and calls SendChatMessage, JoinPermanentChannel (`/join`), ... GetAutoCompleteResults
 (`0x0057B3A0`) searches friends, guild, group and recent whisperers; we keep none of those, so it finds nothing.

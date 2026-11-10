@@ -21,6 +21,20 @@ std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t ma
     return std::string(row->getString(db::schema::Map::kDirectory));
 }
 
+// orig: 0x006D5E70 (docs/re/chat-frame.md): the race byte of UNIT_FIELD_BYTES_0, its ChrRaces row's +0x1C, 0 for no
+// row; we let the caller keep what it has instead of sending language 0.
+std::optional<std::uint32_t> raceLanguage(const db::Database& db, std::uint8_t race) {
+    const auto races = db.table<db::schema::ChrRaces>();
+    if (!races) {
+        return std::nullopt;
+    }
+    const auto row = races->get().find(race);
+    if (!row) {
+        return std::nullopt;
+    }
+    return row->getUInt32(db::schema::ChrRaces::kBaseLanguage);
+}
+
 std::expected<std::string, std::string> resolveMap(const db::Database& db, std::string_view value) {
     using db::schema::Map;
     const auto maps = db.table<Map>();

@@ -105,6 +105,26 @@ TEST_CASE("session: say, whisper and channel go out as CMSG_MESSAGECHAT, refused
     CHECK(yell.cstring() == "yell this");
 }
 
+TEST_CASE("session: say, whisper and channel speak setChatLanguage's language when given none (T-0258)") {
+    SessionFixture f;
+    auto& s = f.session();
+    f.transport().clearSent();
+    CHECK(s.chatLanguage() == net::language::kCommon); // until the front end knows the race
+
+    s.setChatLanguage(net::language::kOrcish);
+    s.say("lok'tar");
+    s.whisper("Owtwo", "psst");
+    s.channel("General", "anyone selling?");
+    s.say("in dwarvish", net::ChatType::Say, net::language::kDwarvish); // an explicit one still wins
+    const auto sent = f.sent(opcode::CMSG_MESSAGECHAT);
+    REQUIRE(sent.size() == 4);
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        ow::core::ByteReader r(sent[i]);
+        r.get<std::uint32_t>(); // the type
+        CHECK(r.get<std::uint32_t>() == (i < 3 ? net::language::kOrcish : net::language::kDwarvish));
+    }
+}
+
 TEST_CASE("session: SMSG_MESSAGECHAT and SMSG_GM_MESSAGECHAT land in takeChatLines, cleared by it") {
     SessionFixture f;
     auto& s = f.session();

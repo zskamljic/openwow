@@ -4,6 +4,7 @@
 
 #include "ow/app/online_helpers.hpp"
 #include "ow/db/database.hpp"
+#include "ow/net/chat.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/player.hpp"
@@ -119,6 +120,18 @@ TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map
 
 // NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("app: raceLanguage reads ChrRaces.dbc's BaseLanguage: Common for a human, Orcish for an orc (T-0258)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    // The skip above keeps this off the run without client data, so the optional cannot be empty here.
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    CHECK(ow::app::raceLanguage(db, 1) == ow::net::language::kCommon); // Human
+    CHECK(ow::app::raceLanguage(db, 2) == ow::net::language::kOrcish); // Orc
+    CHECK(ow::app::raceLanguage(db, 6) == ow::net::language::kOrcish); // Tauren: the Horde's shared tongue too
+    CHECK_FALSE(ow::app::raceLanguage(db, 0xFF).has_value());
+}
+
 TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T-0145)" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;

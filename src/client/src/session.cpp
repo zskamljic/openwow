@@ -1330,19 +1330,22 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t now) {
     }
 }
 
-void Session::say(const std::string& text, net::ChatType type, std::uint32_t languageId) {
+void Session::say(const std::string& text, net::ChatType type, std::optional<std::uint32_t> languageId) {
     if (text.empty()) return; // the client refuses an empty message
-    send(opcode::CMSG_MESSAGECHAT,
-         net::buildChatMessage(
-             {.type = static_cast<std::uint8_t>(type), .languageId = languageId, .target = {}, .text = text}));
+    send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
+                                       .type = static_cast<std::uint8_t>(type),
+                                       .languageId = languageId.value_or(m_chatLanguage),
+                                       .target = {},
+                                       .text = text,
+                                   }));
     log::debug("session: we {} {:?}", net::chatTypeName(type), text);
 }
 
-void Session::whisper(const std::string& name, const std::string& text, std::uint32_t languageId) {
+void Session::whisper(const std::string& name, const std::string& text, std::optional<std::uint32_t> languageId) {
     if (name.empty() || text.empty()) return; // the client refuses both
     send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
                                        .type = static_cast<std::uint8_t>(net::ChatType::Whisper),
-                                       .languageId = languageId,
+                                       .languageId = languageId.value_or(m_chatLanguage),
                                        .target = name,
                                        .text = text,
                                    }));
@@ -1353,7 +1356,7 @@ void Session::channel(const std::string& channelName, const std::string& text) {
     if (channelName.empty() || text.empty()) return;
     send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
                                        .type = static_cast<std::uint8_t>(net::ChatType::Channel),
-                                       .languageId = net::language::kCommon,
+                                       .languageId = m_chatLanguage,
                                        .target = channelName,
                                        .text = text,
                                    }));

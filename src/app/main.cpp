@@ -60,8 +60,7 @@ struct SdlSession {
 
 // Points the options at what the server decided about the character we play: the map, the position
 // and the look. The tail of goOnline, also used after the front end (screens.hpp) logged us in.
-std::expected<void, std::string> applyLogin(ow::app::Options& o, const ow::client::Session& s,
-                                            const ow::db::Database& db) {
+std::expected<void, std::string> applyLogin(ow::app::Options& o, ow::client::Session& s, const ow::db::Database& db) {
     const auto directory = ow::app::mapDirectory(db, s.mapId());
     if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", s.mapId()));
     o.mapName = *directory;
@@ -72,6 +71,11 @@ std::expected<void, std::string> applyLogin(ow::app::Options& o, const ow::clien
     o.equipment = ow::app::equipmentOf(s.character());
     o.creatureDisplay.reset();
     o.playerMode = true;
+    // The interim HUD's chat box, --say and --whisper speak the race's language, as FrameXML's SendChatMessage
+    // does (T-0258): a Horde character's Common is dropped by the server.
+    if (const auto language = ow::app::raceLanguage(db, s.character().race)) {
+        s.setChatLanguage(*language);
+    }
     return {};
 }
 

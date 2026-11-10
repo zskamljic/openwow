@@ -459,11 +459,18 @@ public:
     // the same list (the HUD's cast bar and the visuals both need it); the next update() replaces it.
     const std::vector<SpellEvent>& spellEvents() const { return m_spellEvents; }
     // Chat. `type` is a net::ChatType; `target` is the whisper's recipient name or the channel name
-    // (both a plain name string, as the client sends), `languageId` a net::language value. The server
-    // answers a refused or unknown language with a notification, which the HUD shows like any other.
+    // (both a plain name string, as the client sends), `languageId` a Languages.dbc id, chatLanguage() when
+    // left out. The server answers a refused or unknown language with a notification, which the HUD shows
+    // like any other; AzerothCore drops a message in a language the character doesn't know without a word.
     void say(const std::string& text, net::ChatType type = net::ChatType::Say,
-             std::uint32_t languageId = net::language::kCommon);
-    void whisper(const std::string& name, const std::string& text, std::uint32_t languageId = net::language::kCommon);
+             std::optional<std::uint32_t> languageId = std::nullopt);
+    void whisper(const std::string& name, const std::string& text,
+                 std::optional<std::uint32_t> languageId = std::nullopt);
+    // The language say/whisper/channel send when given none: the character's race's own (ChrRaces.dbc's
+    // BaseLanguage, as the client's default language, orig 0x006D5E70), which the front end sets once it
+    // knows the race (Session has no DBCs); Common until then.
+    void setChatLanguage(std::uint32_t languageId) { m_chatLanguage = languageId; }
+    std::uint32_t chatLanguage() const { return m_chatLanguage; }
     void channel(const std::string& channelName, const std::string& text);
     // Any type with its target (a whisper's name, a channel's name; empty for the rest), as SendChatMessage sends.
     void sendChat(std::uint8_t type, std::uint32_t languageId, const std::string& target, const std::string& text);
@@ -757,7 +764,8 @@ private:
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
-    std::vector<SpellEvent> m_spellEvents; // the last update()'s
+    std::vector<SpellEvent> m_spellEvents;                 // the last update()'s
+    std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;
     std::vector<std::string> m_channels;
