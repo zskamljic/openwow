@@ -19,6 +19,7 @@ add_library(ow_world STATIC
     src/sky.cpp
     src/terrain.cpp
     src/textures.cpp
+    src/transport_motion.cpp
     src/unit_animator.cpp
     src/wmo.cpp
     src/world.cpp)

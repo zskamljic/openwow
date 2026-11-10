@@ -2485,6 +2485,15 @@ struct TaxiPathNode {
     static constexpr std::uint32_t kRecordSize = 44;
 
     static constexpr std::uint32_t kId = 0;
+    // Byte offsets as TransportPath_Build (0x007F90F0) reads them (docs/re/transports.md).
+    static constexpr std::uint32_t kPath = 4;
+    static constexpr std::uint32_t kNodeIndex = 8;
+    static constexpr std::uint32_t kMap = 12;
+    static constexpr std::uint32_t kX = 16;     // then y, z
+    static constexpr std::uint32_t kFlags = 28; // 1 teleport (a new segment follows), 2 stop
+    static constexpr std::uint32_t kDelay = 32; // seconds at a stop
+    static constexpr std::uint32_t kArrivalEvent = 36;
+    static constexpr std::uint32_t kDepartureEvent = 40;
 };
 
 /// TeamContributionPoints.dbc — 1400 records, 2 fields, 8 bytes/record.
@@ -2538,6 +2547,11 @@ struct TransportAnimation {
     static constexpr std::uint32_t kRecordSize = 28;
 
     static constexpr std::uint32_t kId = 0;
+    // Byte offsets as the type-11 handler reads them (0x00713820, 0x0070DAA0; docs/re/transports.md).
+    static constexpr std::uint32_t kTransport = 4; // the gameobject entry
+    static constexpr std::uint32_t kTime = 8;      // ms
+    static constexpr std::uint32_t kPosition = 12; // x, y, z offset
+    static constexpr std::uint32_t kSequence = 24; // the model's animation from this key on
 };
 
 /// TransportPhysics.dbc — 3 records, 11 fields, 44 bytes/record.
@@ -2558,6 +2572,10 @@ struct TransportRotation {
     static constexpr std::uint32_t kRecordSize = 28;
 
     static constexpr std::uint32_t kId = 0;
+    // Byte offsets as 0x0070DC10 reads them (docs/re/transports.md).
+    static constexpr std::uint32_t kTransport = 4;
+    static constexpr std::uint32_t kTime = 8;
+    static constexpr std::uint32_t kRotation = 12; // quaternion x, y, z, w
 };
 
 /// UISoundLookups.dbc — 129 records, 3 fields, 12 bytes/record.

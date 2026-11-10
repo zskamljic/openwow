@@ -1,0 +1,137 @@
+# Transports: how the client moves ships, zeppelins and elevators
+
+Read from the 3.3.5a (12340) client for T-0355. Reimplemented in `ow::world` (`transport_motion.hpp`):
+`TransportPath`, `TransportAnimation`, `CatmullRomSpline`. Symbol rows: `re/symbols/functions.tsv`.
+
+The server never streams a transport's position. A transport's create block carries UPDATEFLAG_TRANSPORT
+(a u32 time) and the client moves the gameobject itself every frame from client data.
+
+## The time
+
+`CGGameObject_C_Ctor` (0x00714250) stores `GO+0x200 = transport time - now`, now being the local
+`OsGetAsyncTimeMs` when the block was processed (create record +0x2C0). Every frame the handlers use
+`GO+0x200 + now`, that is the server's time plus the time since the packet arrived. With AzerothCore the
+time in every ship's create block is the server's world clock (the same value for all of them in one
+packet); for Undercity's elevators it is another clock (14228 in the same packet).
+
+## Gameobject handlers
+
+`CGGameObject_C_Ctor` picks a per-type handler (at GO+0x1A0) by GAMEOBJECT_BYTES_1 byte 1:
+
+| Type | Handler ctor | vtable | Setup | Per frame |
+|---|---|---|---|---|
+| 11 TRANSPORT (elevators) | 0x00713820 | 0x00A34808 | `Transport_Init` 0x00711F20 | `Transport_Place` 0x007139E0 (slot 35) |
+| 15 MO_TRANSPORT (ships, zeppelins) | 0x007141D0 | 0x00A348C0 | `MoTransport_Setup` 0x00711B50 (slot 30) | `MoTransport_Place` 0x007134A0 (slot 35) |
+
+The gameobject's world matrix lives at GO+0x1A8 (vtable +0xC4, 0x00712EE0); `Transport_GetMatrix`
+(0x0074B430) fetches it by GUID for passengers (`Passenger_LocalToWorld` 0x004F4460 and back 0x004F4500).
+
+Gameobject data ids go through `FUN_00746190(type, id)`: for type 15, 0x23 is data0 (TaxiPath id), 0x24
+data1 (speed, yd/s), 0x2B data2 (acceleration, yd/s²), 0x63 data5 (TransportPhysics row), 0x80 data8
+(can be stopped).
+
+## Ships and zeppelins (type 15): TransportPath
+
+`MoTransport_Setup` calls `TransportPath_Init` (0x007F92F0: path id, speed, acceleration, physics row),
+which builds the path (`TransportPath_Build` 0x007F90F0), then `TransportPath_SetPeriod` (0x007F7FC0)
+with **GAMEOBJECT_LEVEL**: the server's period replaces the computed sum and becomes the last segment's
+end.
+
+### Building
+
+TaxiPathNode.dbc rows (0x2C bytes: +4 path, +8 index, +0xC map, +0x10 xyz, +0x1C flags, +0x20 delay
+seconds, +0x24 arrival event, +0x28 departure event) are found with a lower-bound search on the path id
+(0x007F7AD0; the file is sorted by path) and read in file order:
+
+- A new **segment** (0x1E4 bytes) starts at the first node, at a node on another map, and after a node
+  with flag 1 (teleport).
+- A node with flag 2 is a **stop** (point index, delay × 1000), except on a segment's first point.
+- Each segment's points become a catmull-rom spline (below); its first and last points only shape the
+  ends, so the transport never visits them.
+
+`TransportPath_BuildSegment` (0x007F8660) times the legs between stops, with v the speed, a the
+acceleration, ramp time v/a over ramp distance v²/2a:
+
+| Leg | Time (s) |
+|---|---|
+| segment start to the first stop (the transport arrives at full speed) | one ramp: d ≤ ramp distance: √(2d/a); else (d − ramp distance)/v + v/a |
+| stop to stop | two ramps (0x007F7A60): d/2 ≤ ramp distance: 2√(d/a); else (d − 2 · ramp distance)/v + 2v/a |
+| last stop to segment end | one ramp |
+| a segment without stops | d/v |
+
+Each leg is rounded to ms (FISTP). A stop's entry is {arrival time, distance, delay}; the list ends with
+an entry for the segment end. A stop on the last point is dropped, but the list keeps its size (the
+unfilled entries stay zero). Arrival and departure events are queued for scripts (path +0x18..+0x24).
+Segment start = the running total; total += the end entry's time; all stop times are made absolute.
+
+### Evaluating
+
+`TransportPath_Evaluate` (0x007F82B0), called by `MoTransport_Place` with `GO+0x200 + now`:
+
+1. t = (time + path+0x38) % period (`TransportPath_WrapTime` 0x007F7840; the stoppable-transport pause at
+   +0x34..+0x3D is not read yet).
+2. The first segment with t < its end (none: everything stays zero).
+3. Over the stops: before a stop's arrival, that leg; inside its delay, stopped there (animation 0); else
+   the next leg starts at its departure.
+4. The leg's distance by its kind: the first leg (into a stop) `TransportPath_FirstLeg` 0x007F7660 (full
+   speed 0xA3, then slowing 0xA4); a middle leg `TransportPath_MiddleLeg` 0x007F76F0 (speeding up 0xA2,
+   cruise, slowing); the last leg after a stop, speeding up then cruising; no stops, constant speed.
+   The cruise and slowing formulas use the full ramp time and speed even on legs too short to reach them.
+5. The spline at distance / length, clamped; facing = atan2(−dy, −dx) of the direction there (FXCH
+   before FPATAN at 0x007F85DA: the model faces backwards along the path).
+6. With a TransportPhysics row, pitch and roll from `TransportPath_Physics` (0x007F7DD0, not read yet).
+
+`MoTransport_Place` then builds the matrix (translate, rotate z by the facing, the physics angles),
+packs the rotation, and plays the animation (0xA2..0xA4 are AnimationData ids) on the model. A pose on
+another map than ours moves nothing.
+
+### The spline
+
+vtable 0x009E2F28, at segment +4; 25 points inline then on the heap (+0x13C), count +0x144, span lengths
++0x148, smooth flag +0x1C0 (always 1 for ship paths, set at 0x007F8FA0).
+
+- Basis 0x00AC37B8 (per control point j, ((b0 t + b1) t + b2) t + b3): {−½, 1, −½, 0}, {1½, −2½, 0, 1},
+  {−1½, 2, ½, 0}, {½, −½, 0, 0}; its derivative at 0x00AC37F8.
+- Span k (points k..k+3, running from point k+1 to k+2) is measured as a 20-step chord sum (0x004C3B10,
+  step 0.05). AzerothCore uses 3 steps (`Spline.h` STEPS_PER_SEGMENT).
+- `CatmullRomSpline_NodeDistance` (0x004C3720): the spans before node − 1.
+- `CatmullRomSpline_Evaluate` (0x004C43B0): arc length to span and t (0x004C3BD0); the position; the
+  direction is the unit tangent when its dot with the chord p[k+1]→p[k+2] is at least ½, else the chord.
+
+### Checked against the server
+
+`tests/transport_motion_test.cpp` takes AzerothCore's create blocks from our captures (`owtool pkt
+gameobjects`, which prints the transport time, GAMEOBJECT_LEVEL and the gameobject query data). Nine of ten
+routes put the transport within 0.01–2.2 yards of the server's position at the block's time, and the
+computed periods are within 0.3% of GAMEOBJECT_LEVEL. The Undercity–Vengeance Landing zeppelin (path 737,
+short and curved in 3D, never at full speed) disagrees: the server's map change comes 320 ms before ours.
+AzerothCore's 3-step span lengths account for about 70 ms of that, and it times legs with its own keyframe
+model. Which one matches the original client is open (T-0356).
+
+## Elevators (type 11): TransportAnimation
+
+`Transport_Ctor` (0x00713820) takes the gameobject entry's TransportAnimation.dbc rows (0x1C bytes: +4
+entry, +8 time ms, +0xC xyz offset, +0x18 sequence) and TransportRotation.dbc rows (+4 entry, +8 time,
++0xC quaternion x, y, z, w), both by lower-bound search (0x0070C8C0, 0x0070C930). In the 3.3.5a data
+every entry's keys start at 0 and rise (82 entries), and both files are sorted by entry.
+
+- Time (`TransportAnimation_LocalTime` 0x00710640): with GAMEOBJECT_LEVEL 0, `time % last key time`. With
+  any other value it is a stop-driven elevator: GAMEOBJECT_LEVEL a stop time, GAMEOBJECT_DYNAMIC's high
+  u16 / 65535 the progress (0x007105D0, 0x0070DA40, 0x00710570). That mode is **not reimplemented**.
+- Offset (`TransportAnimation_Offset` 0x0070DAA0): linear between the keys spanning the time (the search
+  goes forward from the key used last, +0x48), turned by GAMEOBJECT_PARENTROTATION (`Matrix3_FromQuaternion`
+  0x004C5100, rows the rotated axes). A new key's sequence starts that animation on the model.
+- Rotation (`TransportAnimation_Rotation` 0x0070DC10): fewer than 2 keys, the gameobject's own; else a
+  slerp (0x00982460) between keys, where a key wrapping to key 0 ends at the translation's period. The
+  call passes the parent rotation as a fifth argument the slerp does not read; unconfirmed.
+- `Transport_Place` puts the gameobject at its position plus the offset. When more than 250 ms passed
+  since the last frame it also places it 250 ms back first, for the passengers' collision.
+
+Undercity's elevator 20649 (create z 14.7) runs from z −40.8 to 55.7, the city's two floors where the
+server places the other cars.
+
+## Not done
+
+Drawing transports (moving WMOs), our mover riding one (the MovementInfo transport block,
+SMSG_MONSTER_MOVE_TRANSPORT), vehicles, the stop-driven elevator mode, the TransportPhysics rock, stoppable
+ships (data8), and the path events. See the tasks filed from T-0355.

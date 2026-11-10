@@ -1,0 +1,181 @@
+#pragma once
+
+// Where a transport gameobject is at a given time, worked out the way the client does it. The server
+// does not stream a transport's position: the create block gives a time (UPDATEFLAG_TRANSPORT) and
+// the client moves the object itself, every frame, from client data (docs/re/transports.md).
+//
+// - Ships and zeppelins (gameobject type 15, MO_TRANSPORT) follow a TaxiPathNode path: one
+//   catmull-rom spline per map, stops where a node has the stop flag, a speed and an acceleration
+//   from the gameobject's data. TransportPath.
+// - Elevators and other type-11 transports (TRANSPORT) play TransportAnimation.dbc's keyframes (an
+//   offset from the gameobject's position) and TransportRotation.dbc's. TransportAnimation.
+
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
+
+#include <cstdint>
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace ow::world {
+
+// The client's ship-path spline (vtable 0x009E2F28 at a path segment's +4): catmull-rom through the
+// points, the first and last points only shaping the ends, measured by arc length. Path segments
+// always build it smooth (spline +0x1C0 = 1, 0x007F8FA0); the straight-line form is not here.
+class CatmullRomSpline {
+public:
+    struct Sample {
+        glm::vec3 position{0.0f};
+        glm::vec3 direction{1.0f, 0.0f, 0.0f}; // unit length, or the raw chord when that is zero
+    };
+
+    // orig: CatmullRomSpline_SetPoints @ 0x004C4DA0 and CatmullRomSpline_ComputeLengths @ 0x004C41C0
+    // (docs/re/transports.md). The span lengths are measured only with 4 or more points: the client
+    // computes nothing for fewer and its length stays 0.
+    void setPoints(std::vector<glm::vec3> points);
+
+    [[nodiscard]] float length() const { return m_length; }
+    [[nodiscard]] std::size_t pointCount() const { return m_points.size(); }
+    // orig: CatmullRomSpline_NodeDistance @ 0x004C3720. The arc length from the start to point `node`
+    // (the spans before it; span k runs from point k + 1 to point k + 2).
+    [[nodiscard]] float nodeDistance(std::size_t node) const;
+    // orig: CatmullRomSpline_Evaluate @ 0x004C43B0. The point at `fraction` (clamped to [0, 1]) of the
+    // length, and the direction there: the curve's tangent when it is within 60 degrees of the span's
+    // chord, else the chord. nullopt with fewer than 4 points (the client would read past them).
+    [[nodiscard]] std::optional<Sample> evaluate(float fraction) const;
+
+private:
+    std::vector<glm::vec3> m_points;
+    std::vector<float> m_spanLength; // pointCount() - 3 spans
+    float m_length = 0.0f;
+};
+
+// One TaxiPathNode.dbc row, as the path builder reads it.
+struct TransportPathNode {
+    std::uint32_t map = 0;
+    glm::vec3 position{0.0f};
+    std::uint32_t flags = 0;        // kTransportNodeTeleport, kTransportNodeStop
+    std::uint32_t delaySeconds = 0; // how long the transport waits at a stop
+};
+inline constexpr std::uint32_t kTransportNodeTeleport = 0x1; // the next node starts a new segment
+inline constexpr std::uint32_t kTransportNodeStop = 0x2;
+
+// The path of a type-15 transport (the path object at the type handler's +0x40).
+class TransportPath {
+public:
+    // AnimationData ids the path picks for the transport's model.
+    static constexpr std::uint32_t kAnimStand = 0;
+    static constexpr std::uint32_t kAnimAccelerate = 0xA2;
+    static constexpr std::uint32_t kAnimMove = 0xA3;
+    static constexpr std::uint32_t kAnimDecelerate = 0xA4;
+
+    struct Stop {
+        std::uint32_t time = 0;  // ms on the path when the transport arrives
+        float distance = 0.0f;   // along the segment's spline
+        std::uint32_t delay = 0; // ms it waits
+    };
+    struct Segment {
+        std::uint32_t map = 0;
+        CatmullRomSpline spline;
+        std::uint32_t start = 0, end = 0; // ms on the path
+        // The stops, then one entry for the segment's end (delay 0).
+        std::vector<Stop> stops;
+    };
+    struct Pose {
+        std::uint32_t map = 0;
+        glm::vec3 position{0.0f};
+        float facing = 0.0f; // radians, the direction of travel turned half way round
+        std::uint32_t animation = kAnimStand;
+        std::size_t segment = 0;
+    };
+
+    // orig: TransportPath_Build @ 0x007F90F0 with TransportPath_BuildSegment @ 0x007F8660
+    // (docs/re/transports.md). `nodes` are the path's TaxiPathNode rows in file order; `speed` and
+    // `acceleration` are the gameobject's data1 and data2 (yards per second, per second squared).
+    // The nodes' arrival and departure events are not kept (the client queues them for scripts).
+    TransportPath(std::span<const TransportPathNode> nodes, float speed, float acceleration);
+
+    // The path's length in ms: the segments' sum until setPeriod() replaces it.
+    [[nodiscard]] std::uint32_t period() const { return m_period; }
+    // orig: TransportPath_SetPeriod @ 0x007F7FC0. The server's period (GAMEOBJECT_LEVEL) replaces the
+    // computed one, and becomes the last segment's end.
+    void setPeriod(std::uint32_t ms);
+
+    // orig: TransportPath_Evaluate @ 0x007F82B0. Where the transport is at `timeMs` (wrapped by the
+    // period): the first segment that has not ended, stopped at a stop or on the leg between two,
+    // accelerating out of a stop and decelerating into one. nullopt for a path without segments.
+    // Not done: a stoppable transport's pause (data8, path +0x34..+0x3D) and the TransportPhysics rock.
+    [[nodiscard]] std::optional<Pose> at(std::uint32_t timeMs) const;
+
+    [[nodiscard]] std::span<const Segment> segments() const { return m_segments; }
+
+private:
+    void finishSegment(Segment& segment, std::vector<glm::vec3> points,
+                       std::span<const std::pair<std::size_t, std::uint32_t>> stops);
+    [[nodiscard]] float rampedLegTime(float distance) const; // from or to a stop: seconds
+    [[nodiscard]] float twoRampLegTime(float distance) const;
+    [[nodiscard]] float cruiseThenStop(float elapsed, float leg, std::uint32_t& animation) const;
+    [[nodiscard]] float startCruiseStop(float elapsed, float leg, std::uint32_t& animation) const;
+    [[nodiscard]] float startThenCruise(float elapsed, float leg, std::uint32_t& animation) const;
+
+    std::vector<Segment> m_segments;
+    float m_speed = 0.0f, m_acceleration = 0.0f;
+    std::uint32_t m_period = 0;
+};
+
+// The path's TaxiPathNode rows: the run of rows with this path id starting at the first one the
+// client's lower-bound search finds (0x007F7AD0, rows sorted by path id). Empty for an unknown path.
+std::vector<TransportPathNode> transportPathNodes(const db::DbcStore<db::schema::TaxiPathNode>& nodes,
+                                                  std::uint32_t pathId);
+
+// The keyframes of a type-11 transport.
+struct TransportAnimationKey {
+    std::uint32_t time = 0; // ms
+    glm::vec3 offset{0.0f}; // from the gameobject's position, before its parent rotation
+    std::uint32_t sequence = 0;
+};
+struct TransportRotationKey {
+    std::uint32_t time = 0;
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+class TransportAnimation {
+public:
+    struct Pose {
+        glm::vec3 offset{0.0f};            // world space: add the gameobject's position
+        std::optional<glm::quat> rotation; // nullopt: the gameobject's own
+        std::uint32_t sequence = 0;
+    };
+
+    TransportAnimation(std::vector<TransportAnimationKey> translation, std::vector<TransportRotationKey> rotation);
+
+    // The last translation key's time, the loop's length (0 without keys).
+    [[nodiscard]] std::uint32_t period() const;
+    // orig: TransportAnimation_LocalTime @ 0x00710640, the GAMEOBJECT_LEVEL == 0 case: the time
+    // looped by the period. The other case (a stop-driven elevator, GAMEOBJECT_LEVEL the stop's time
+    // and GAMEOBJECT_DYNAMIC's high half the progress) is not done.
+    [[nodiscard]] std::uint32_t loopTime(std::uint32_t timeMs) const;
+    // orig: TransportAnimation_Offset @ 0x0070DAA0 and TransportAnimation_Rotation @ 0x0070DC10 at a
+    // looped time: linear between the translation keys, turned by the gameobject's parent rotation
+    // (GAMEOBJECT_PARENTROTATION), and a slerp between the rotation keys. The client searches forward
+    // from the key it used last; this searches from the first, the same answer for keys in time order.
+    // A time no key pair spans (before the first key) gives the first key, where the client would loop
+    // for ever.
+    [[nodiscard]] Pose at(std::uint32_t loopedMs, const glm::quat& parentRotation) const;
+
+    [[nodiscard]] std::span<const TransportAnimationKey> translation() const { return m_translation; }
+
+private:
+    std::vector<TransportAnimationKey> m_translation;
+    std::vector<TransportRotationKey> m_rotation;
+};
+
+// The rows of TransportAnimation.dbc and TransportRotation.dbc for a gameobject entry (lower-bound
+// searches 0x0070C8C0 and 0x0070C930, rows sorted by entry).
+TransportAnimation transportAnimation(const db::DbcStore<db::schema::TransportAnimation>& translation,
+                                      const db::DbcStore<db::schema::TransportRotation>& rotation, std::uint32_t entry);
+
+} // namespace ow::world

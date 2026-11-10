@@ -1,0 +1,327 @@
+// TransportPath and TransportAnimation: the client's transport motion (docs/re/transports.md).
+
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/transport_motion.hpp"
+
+#include "test_env.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <doctest/doctest.h>
+#include <numbers>
+#include <span>
+#include <vector>
+
+using ow::world::CatmullRomSpline;
+using ow::world::TransportAnimation;
+using ow::world::TransportPath;
+using ow::world::TransportPathNode;
+
+namespace {
+
+// Evenly spaced points on the x axis: a catmull-rom through them is the straight line, its spans 10 long.
+std::vector<TransportPathNode> straightNodes(int count, std::uint32_t map = 0) {
+    std::vector<TransportPathNode> nodes;
+    nodes.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        nodes.push_back({.map = map, .position = {10.0f * static_cast<float>(i), 0.0f, 0.0f}});
+    }
+    return nodes;
+}
+
+} // namespace
+
+TEST_CASE("transport: catmull-rom spline through evenly spaced points is the line") {
+    CatmullRomSpline s;
+    s.setPoints({{0, 0, 0}, {10, 0, 0}, {20, 0, 0}, {30, 0, 0}, {40, 0, 0}});
+    // Spans run from point 1 to point 3: 20 yards.
+    CHECK(s.length() == doctest::Approx(20.0f));
+    CHECK(s.nodeDistance(0) == 0.0f);
+    CHECK(s.nodeDistance(1) == 0.0f);
+    CHECK(s.nodeDistance(2) == doctest::Approx(10.0f));
+    CHECK(s.nodeDistance(3) == doctest::Approx(20.0f));
+    auto const mid = ow::test::requireValue(s.evaluate(0.25f));
+    CHECK(mid.position.x == doctest::Approx(15.0f));
+    CHECK(mid.direction.x == doctest::Approx(1.0f));
+    auto const end = ow::test::requireValue(s.evaluate(2.0f)); // clamped
+    CHECK(end.position.x == doctest::Approx(30.0f));
+
+    CatmullRomSpline small;
+    small.setPoints({{0, 0, 0}, {1, 0, 0}, {2, 0, 0}});
+    CHECK(small.length() == 0.0f);
+    CHECK_FALSE(small.evaluate(0.5f).has_value());
+}
+
+TEST_CASE("transport: a path without stops runs at full speed, facing back along it") {
+    const auto nodes = straightNodes(6); // spans from x 10 to x 40: 30 yards
+    TransportPath path(nodes, 10.0f, 1.0f);
+    REQUIRE(path.segments().size() == 1);
+    CHECK(path.period() == 3000); // 30 yards at 10 yd/s
+    auto const p = ow::test::requireValue(path.at(1500));
+    CHECK(p.position.x == doctest::Approx(25.0f));
+    CHECK(p.animation == TransportPath::kAnimMove);
+    CHECK(std::abs(p.facing) == doctest::Approx(std::numbers::pi_v<float>));
+    // Wrapped by the period.
+    CHECK(ow::test::requireValue(path.at(4500)).position.x == doctest::Approx(25.0f));
+}
+
+TEST_CASE("transport: a stop slows the path into it, waits, and speeds it up out of it") {
+    // Points at x 0..100 step 10; spans from x 10 to x 90 (80 yards). A stop at point 5 (x 50, 40
+    // yards in) for 2 s. Speed 10, acceleration 5: ramps take 2 s over 10 yards.
+    auto nodes = straightNodes(11);
+    nodes[5].flags = ow::world::kTransportNodeStop;
+    nodes[5].delaySeconds = 2;
+    TransportPath path(nodes, 10.0f, 5.0f);
+    REQUIRE(path.segments().size() == 1);
+    const auto& seg = path.segments()[0];
+    REQUIRE(seg.stops.size() == 2);
+    // Into the stop: 30 yards cruising (3 s) and 10 slowing (2 s).
+    CHECK(seg.stops[0].time == 5000);
+    CHECK(seg.stops[0].distance == doctest::Approx(40.0f));
+    CHECK(seg.stops[0].delay == 2000);
+    // Out of it: 10 yards speeding up (2 s), 30 cruising (3 s), after the 2 s wait.
+    CHECK(seg.stops[1].time == 12000);
+    CHECK(path.period() == 12000);
+
+    auto const cruising = ow::test::requireValue(path.at(1000));
+    CHECK(cruising.animation == TransportPath::kAnimMove);
+    CHECK(cruising.position.x == doctest::Approx(20.0f));
+    auto const slowing = ow::test::requireValue(path.at(4000)); // 1 s into the slowdown: 10 - 2.5 = 7.5 yards
+    CHECK(slowing.animation == TransportPath::kAnimDecelerate);
+    CHECK(slowing.position.x == doctest::Approx(10.0f + 30.0f + 7.5f).epsilon(0.001));
+    auto const waiting = ow::test::requireValue(path.at(6000));
+    CHECK(waiting.animation == TransportPath::kAnimStand);
+    CHECK(waiting.position.x == doctest::Approx(50.0f).epsilon(0.001));
+    auto const starting = ow::test::requireValue(path.at(8000)); // 1 s out: 2.5 yards
+    CHECK(starting.animation == TransportPath::kAnimAccelerate);
+    CHECK(starting.position.x == doctest::Approx(52.5f).epsilon(0.001));
+}
+
+TEST_CASE("transport: a new map or a teleport node starts a new segment") {
+    auto nodes = straightNodes(5, 0);
+    auto other = straightNodes(5, 1);
+    nodes.insert(nodes.end(), other.begin(), other.end());
+    TransportPath path(nodes, 10.0f, 1.0f);
+    REQUIRE(path.segments().size() == 2);
+    CHECK(path.segments()[0].end == 2000);
+    CHECK(path.segments()[1].start == 2000);
+    CHECK(path.period() == 4000);
+    CHECK(ow::test::requireValue(path.at(3000)).map == 1);
+
+    auto teleporting = straightNodes(10);
+    teleporting[4].flags = ow::world::kTransportNodeTeleport;
+    CHECK(TransportPath(teleporting, 10.0f, 1.0f).segments().size() == 2);
+
+    // The server's period replaces the computed one.
+    path.setPeriod(5000);
+    CHECK(path.period() == 5000);
+    CHECK(path.segments()[1].end == 5000);
+}
+
+TEST_CASE("transport: elevator keyframes interpolate and turn by the parent rotation") {
+    TransportAnimation anim(
+        {
+            {.time = 0, .offset = {0, 0, 0}, .sequence = 0},
+            {.time = 1000, .offset = {0, 0, 10}, .sequence = 1},
+            {.time = 3000, .offset = {10, 0, 10}, .sequence = 2},
+        },
+        {});
+    CHECK(anim.period() == 3000);
+    CHECK(anim.loopTime(4500) == 1500);
+    const glm::quat none(1, 0, 0, 0);
+    auto const up = anim.at(500, none);
+    CHECK(up.offset.z == doctest::Approx(5.0f));
+    CHECK(up.sequence == 0);
+    CHECK_FALSE(up.rotation.has_value());
+    auto const across = anim.at(2000, none);
+    CHECK(across.offset.x == doctest::Approx(5.0f));
+    CHECK(across.sequence == 1);
+    // A quarter turn about z sends +x to +y.
+    const glm::quat quarter = glm::angleAxis(std::numbers::pi_v<float> / 2, glm::vec3(0, 0, 1));
+    auto const turned = anim.at(2000, quarter);
+    CHECK(turned.offset.x == doctest::Approx(0.0f).epsilon(0.0001));
+    CHECK(turned.offset.y == doctest::Approx(5.0f));
+}
+
+// The server's create blocks for the ships and zeppelins in our captures (`owtool pkt gameobjects`
+// on captures/2026-10-1x..2026-11-10, AzerothCore) and their gameobject data from the query responses
+// (data0 path, data1 speed, data2 acceleration). AzerothCore builds its transport paths from the same
+// TaxiPathNode rows with its own code - a second implementation - and moves the object on its update
+// tick, so its position can lag ours by a tick (up to 3 yards at 30 yd/s); its periods
+// (GAMEOBJECT_LEVEL) differ from the client's sums by its own rounding, under 0.3%. Each ship's
+// samples are mid-route: at a map change the server sends the create at its segment's first point,
+// and our segment boundary is a few ms away from its (checked below).
+// One route disagrees by more: the Undercity - Vengeance Landing zeppelin (path 737), short and curved
+// in three dimensions, where the zeppelin never reaches full speed. AzerothCore's map change comes
+// 320 ms before the client code's and its position lags 4.8 yards at 211554 ms; AzerothCore measures a
+// span with 3 chords (Spline.h STEPS_PER_SEGMENT) where the client takes 20 (0x004C3B10), which
+// accounts for 70 ms of it, and it times legs with its own keyframe model (TransportMgr::GeneratePath).
+// Which of the two the original client matches is open (T-0356); the client's code is what we follow.
+namespace {
+
+struct ShipSample {
+    std::uint32_t time = 0;
+    glm::vec3 position{0.0f};
+};
+struct Ship {
+    std::uint32_t entry = 0, path = 0, speed = 0, level = 0;
+    std::vector<ShipSample> samples;
+    std::uint32_t mapChange = 0; // the time of a create at a segment's first point, if any
+    float yards = 3.0f;          // how far the server's position may be from ours
+    double boundaryMs = 50.0;    // and its map change from ours
+};
+
+Ship ship(std::uint32_t entry, std::uint32_t path, std::uint32_t speed, std::uint32_t level, std::uint32_t time,
+          glm::vec3 position) {
+    return Ship{
+        .entry = entry,
+        .path = path,
+        .speed = speed,
+        .level = level,
+        .samples = {ShipSample{.time = time, .position = position}},
+    };
+}
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+void checkShip(const ow::db::DbcStore<ow::db::schema::TaxiPathNode>& nodes, const Ship& ship) {
+    CAPTURE(ship.entry);
+    const auto rows = ow::world::transportPathNodes(nodes, ship.path);
+    REQUIRE_FALSE(rows.empty());
+    TransportPath path(rows, static_cast<float>(ship.speed), 1.0f); // every data2 is 1
+    const double drift = std::abs(static_cast<double>(path.period()) - ship.level) / ship.level;
+    CHECK(drift < 0.005);
+    path.setPeriod(ship.level);
+    for (const ShipSample& sample : ship.samples) {
+        CAPTURE(sample.time);
+        const auto pose = ow::test::requireValue(path.at(sample.time));
+        CHECK(glm::length(pose.position - sample.position) < ship.yards);
+    }
+    if (ship.mapChange != 0) {
+        REQUIRE(path.segments().size() == 2);
+        const double boundary = path.segments()[1].start;
+        CHECK(std::abs(boundary - ship.mapChange) < ship.boundaryMs);
+    }
+}
+
+} // namespace
+
+TEST_CASE("transport: the client's paths match the server's ships and zeppelins" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    auto data = fs.read("DBFilesClient\\TaxiPathNode.dbc");
+    REQUIRE(data.has_value());
+    ow::db::DbcStore<ow::db::schema::TaxiPathNode> nodes;
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) REQUIRE above.
+    REQUIRE(nodes.load(std::move(*data)).has_value());
+
+    const std::vector<Ship> ships{
+        ship(164871, 302, 30, 239262, 701836, {2119.9f, 286.1f, 115.7f}),
+        ship(175080, 285, 30, 248842, 746533, {-12442.8f, 685.7f, 59.3f}),
+        ship(176231, 292, 30, 230246, 701836, {-4081.9f, -602.4f, 0.0f}),
+        ship(176310, 967, 30, 234433, 703307, {-9020.9f, 1430.2f, 0.0f}),
+        ship(176495, 301, 30, 314929, 51138, {-12406.9f, 211.8f, 49.7f}),
+        ship(181056, 436, 1, 1204730, 51138, {3133.0f, -3433.7f, 231.9f}),
+        ship(181688, 964, 15, 445052, 51138, {-3712.7f, -569.5f, 0.0f}),
+        Ship{
+            .entry = 181689,
+            .path = 737,
+            .speed = 30,
+            .level = 214543,
+            .samples =
+                {
+                    {.time = 109052, .position = {2217.4f, 478.3f, 117.9f}},
+                    {.time = 211554, .position = {2114.5f, 495.8f, 114.9f}},
+                    {.time = 1700010, .position = {2009.3f, 369.2f, 94.4f}},
+                },
+            .mapChange = 103290,
+            .yards = 5.0f,       // path 737, see above
+            .boundaryMs = 330.0, // path 737, see above
+        },
+        ship(190536, 965, 21, 271819, 51138, {-8288.8f, 1424.7f, 0.0f}),
+        Ship{
+            .entry = 20808,
+            .path = 241,
+            .speed = 30,
+            .level = 231110,
+            .samples =
+                {
+                    {.time = 128168, .position = {-14340.1f, 630.8f, 0.0f}},
+                    {.time = 220830, .position = {-14091.2f, 622.9f, 0.0f}},
+                    {.time = 455145, .position = {-14058.3f, 682.3f, 0.0f}},
+                },
+            .mapChange = 115558,
+        },
+    };
+    for (const Ship& s : ships) {
+        checkShip(nodes, s);
+    }
+}
+
+namespace {
+
+// Every entry's keys start at 0 and rise; returns how many keys there were.
+std::size_t checkKeyOrder(const ow::db::DbcStore<ow::db::schema::TransportAnimation>& translation,
+                          const ow::db::DbcStore<ow::db::schema::TransportRotation>& rotation,
+                          std::span<const std::uint32_t> entries) {
+    std::size_t keys = 0;
+    for (const std::uint32_t entry : entries) {
+        CAPTURE(entry);
+        const TransportAnimation a = ow::world::transportAnimation(translation, rotation, entry);
+        const auto t = a.translation();
+        REQUIRE_FALSE(t.empty());
+        CHECK(t.front().time == 0);
+        for (std::size_t i = 1; i < t.size(); ++i) {
+            CHECK(t[i].time > t[i - 1].time);
+        }
+        keys += t.size();
+    }
+    return keys;
+}
+
+} // namespace
+
+// TransportAnimation's keys are searched from the first one, the client from the one it used last:
+// the same answer as long as every entry's keys start at 0 and rise, which this checks for all of
+// them. Undercity's elevators (entries 20649..20657, sent with GAMEOBJECT_LEVEL 0: the looping
+// mode) run between the city's two floors: 20649 stands at z 14.7 in the server's create block, and
+// the server places the other cars at the floors, z 55.4 at the top and -40.7..-40.8 at the bottom
+// (captures/2026-11-10-095148.owpk).
+TEST_CASE("transport: elevator keyframes in the client data" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    auto anim = fs.read("DBFilesClient\\TransportAnimation.dbc");
+    auto rot = fs.read("DBFilesClient\\TransportRotation.dbc");
+    REQUIRE(anim.has_value());
+    REQUIRE(rot.has_value());
+    ow::db::DbcStore<ow::db::schema::TransportAnimation> translation;
+    ow::db::DbcStore<ow::db::schema::TransportRotation> rotation;
+    // NOLINTBEGIN(bugprone-unchecked-optional-access) REQUIREs above.
+    REQUIRE(translation.load(std::move(*anim)).has_value());
+    REQUIRE(rotation.load(std::move(*rot)).has_value());
+    // NOLINTEND(bugprone-unchecked-optional-access)
+
+    std::vector<std::uint32_t> entries;
+    entries.reserve(translation.size());
+    for (const auto r : translation) {
+        entries.push_back(r.getUInt32(ow::db::schema::TransportAnimation::kTransport));
+    }
+    entries.erase(std::ranges::unique(entries).begin(), entries.end());
+    CHECK(entries.size() == 82);
+    CHECK(checkKeyOrder(translation, rotation, entries) == translation.size()); // every row in one run
+
+    const TransportAnimation lift = ow::world::transportAnimation(translation, rotation, 20649);
+    REQUIRE(lift.translation().size() >= 2);
+    const glm::quat none(1, 0, 0, 0);
+    float lowest = 0.0f;
+    float highest = 0.0f;
+    for (std::uint32_t ms = 0; ms < lift.period(); ms += 100) {
+        const float z = lift.at(ms, none).offset.z;
+        lowest = std::min(lowest, z);
+        highest = std::max(highest, z);
+    }
+    constexpr float kBaseZ = 14.7f;
+    CHECK(kBaseZ + highest == doctest::Approx(55.4f).epsilon(0.01));
+    CHECK(kBaseZ + lowest == doctest::Approx(-40.8f).epsilon(0.01));
+}
+// NOLINTEND(readability-function-cognitive-complexity)

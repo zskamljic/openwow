@@ -152,7 +152,9 @@ int runPktUpdates(const std::string& path) {
 
 // Every gameobject the capture creates: entry, display id, position, the orientation float, the
 // packed rotation (unpacked, with its yaw) and the parent rotation field - to check what the client
-// is given to place them.
+// is given to place them. Transports (types 11 and 15) add the packet's capture time, the create
+// block's transport time (UPDATEFLAG_TRANSPORT), GAMEOBJECT_LEVEL (a ship's period) and
+// GAMEOBJECT_DYNAMIC; their SMSG_GAMEOBJECT_QUERY_RESPONSEs print the first data fields.
 int runPktGameObjects(const std::string& path) {
     auto capture = ow::net::readCapture(path);
     if (!capture) {
@@ -161,10 +163,24 @@ int runPktGameObjects(const std::string& path) {
     }
     namespace op = ow::net::opcode;
     namespace uf = ow::net::uf;
+    constexpr std::uint32_t kGoTypeTransport = 11;
+    constexpr std::uint32_t kGoTypeMoTransport = 15;
     for (const auto& p : capture->packets) {
-        if (p.direction != ow::net::Direction::ServerToClient ||
-            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT))
+        if (p.direction != ow::net::Direction::ServerToClient) {
             continue;
+        }
+        if (p.opcode == op::SMSG_GAMEOBJECT_QUERY_RESPONSE) {
+            auto stats = ow::net::parseGameObjectQueryResponse(p.payload);
+            if (stats && stats->found && (stats->type == kGoTypeTransport || stats->type == kGoTypeMoTransport)) {
+                const auto& d = stats->data;
+                std::println("query entry {} type {} data {} {} {} {} {} {} {} {} {}", stats->entry, stats->type, d[0],
+                             d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]);
+            }
+            continue;
+        }
+        if (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT) {
+            continue;
+        }
         auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
         if (!parsed) continue;
         for (const auto& b : *parsed) {
@@ -182,6 +198,12 @@ int runPktGameObjects(const std::string& path) {
                 m.orientation, q.x, q.y, q.z, q.w, yaw, o.f32(uf::GAMEOBJECT_PARENTROTATION),
                 o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2),
                 o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.u32(uf::GAMEOBJECT_BYTES_1));
+            const auto type = o.byte(uf::GAMEOBJECT_BYTES_1, 1);
+            if (type == kGoTypeTransport || type == kGoTypeMoTransport) {
+                std::println("  transport: packet at {} ms, time {}, level {}, dynamic {:#010x}", p.timeMs,
+                             m.transportTime.has_value() ? std::to_string(*m.transportTime) : std::string("-"),
+                             o.u32(uf::GAMEOBJECT_LEVEL), o.u32(uf::GAMEOBJECT_DYNAMIC));
+            }
         }
     }
     return 0;

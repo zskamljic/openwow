@@ -1,6 +1,7 @@
 address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E2EC4	kHalf	understood	float	0.5
+0x009E2F28	CatmullRomSpline_vftable	understood	void*[]	ship-path spline: 1 ComputeLengths, 6 Evaluate, 7 SetPoints (T-0355)
 0x009E3004	kParticleSubstepSeconds	understood	float	0.1: the emitter update loop splits frame time into sub-steps of at most this (0x0097ACB0, docs/re/particles.md "Update")
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
 0x009E8258	NetConnection::vftable	understood	void*[0x1F]	the realm/auth connection's vtable, installed by RealmConnection_ctor (0x004650E0). Slot +0x3C (address 0x009E8294) is NetClient_SendAuthSession (0x00464830), called by NetClient_OnConnected (0x00464350); +0x3D is NetClient_OnConnected itself; +0x38 is NetClient::HandleData (0x00632460); +0x14 is the realm-list callback used by RealmConnection_SMSG_REALM_LIST. docs/re/network.md
@@ -35,6 +36,9 @@ address	name	status	type	notes
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
 0x00A32830	g_collisionPyramidHeight	understood	float	1.8494: the unit shape's bottom pyramid is radius * this tall; the ground is followed down by the move length * this
 0x00A32E2C	kWmoFogDepthScale	understood	float	0.04: WMO fog weight = depth to the nearest exterior portal * this, clamped (0x007F16F0)
+0x00A34640	CGGameObject_C_vftable	understood	void*[]	+0xC4 GetWorldMatrix 0x00712EE0 (T-0355)
+0x00A34808	TransportHandler_vftable	understood	void*[]	type-11 handler; slot 35 Transport_Place 0x007139E0 (T-0355)
+0x00A348C0	MoTransportHandler_vftable	understood	void*[]	type-15 handler; slot 30 MoTransport_Setup 0x00711B50, slot 35 MoTransport_Place 0x007134A0 (T-0355)
 0x00A34F5C	g_questGiverMarkerKind	understood	const uint32_t[10]	status -> marker kind for the quest-giver "!"/"?" over a unit: 0,6,1,2,3,5,10,11,4,9 for statuses 0..9; read by CGObject_C_SetQuestGiverStatus (0x00744400). docs/protocol/quests.md
 0x00A37F0C	g_walkableNormalZ	understood	float	cos 50 = 0.6428: walkable surface normal z for the locally controlled unit
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
@@ -135,6 +139,8 @@ address	name	status	type	notes
 0x00AC36D0	typeid_?AV?$TSExplicitList@VCTextureBlobTexture@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCTextureBlobTexture@@$0?CCCCCCCD@@@ (not demangled)
 0x00AC3714	typeid_CTextureBlob	named	class TypeDescriptor	RTTI type descriptor .?AVCTextureBlob@@
 0x00AC3730	typeid_CTextureBlobTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCTextureBlobTexture@@
+0x00AC37B8	kCatmullRomBasis	understood	float[4][4]	rows per control point {-.5,1,-.5,0} {1.5,-2.5,0,1} {-1.5,2,.5,0} {.5,-.5,0,0} (T-0355)
+0x00AC37F8	kCatmullRomTangentBasis	understood	float[4][3]	derivative of 0x00AC37B8 (T-0355)
 0x00AC388C	typeid_?AV?$TSExplicitList@UTIMESTAMPSTRUCT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTIMESTAMPSTRUCT@@$0?CCCCCCCD@@@ (not demangled)
 0x00AC38CC	typeid_TIMESTAMPSTRUCT	named	struct TypeDescriptor	RTTI type descriptor .?AUTIMESTAMPSTRUCT@@
 0x00AC38EC	typeid_GAMETIMECBSTRUCT	named	struct TypeDescriptor	RTTI type descriptor .?AUGAMETIMECBSTRUCT@@
