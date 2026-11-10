@@ -123,6 +123,8 @@ struct ChatLineView {
         Notification,  ///< SMSG_NOTIFICATION: UI_ERROR_MESSAGE
         ChatError,     ///< a refused chat: the game error `notice` (a GlobalStrings key) with `noticeArg`
         ChannelNotice, ///< our channel's notice: CHAT_MSG_CHANNEL_NOTICE with the word `notice`
+        Formatted,     ///< a line of `type` whose text is GlobalStrings `notice` filled with `noticeArgs`
+                       ///< (orig: Chat_AddLine with a text from FUN_00819d40; docs/protocol/logs.md)
     };
     Origin origin = Origin::Chat;
     std::uint8_t type = 0;

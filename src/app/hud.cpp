@@ -793,6 +793,9 @@ void Hud::takeChat(client::Session& session) {
             m_chat.push_back(ChatEntry::from(line, session.playerGuid()));
         }
     }
+    // The logs' lines (experience, items received) are FrameXML's (HudWorld::takeChatLines); this box shows chat.
+    (void)session.takeXpEvents();
+    (void)session.takeItemPushes();
 }
 
 // --- names -------------------------------------------------------------------------------------

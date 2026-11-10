@@ -230,6 +230,21 @@ openwow -v --login openwow:openwow --char Owshield \
 #   SendChatMessage("orig in channel", "CHANNEL", nil, tostring((GetChannelName("OwChatTest"))))'
 ```
 
+**The logs' chat lines (T-0281)**: xp and item pushes as CHAT_MSG_COMBAT_XP_GAIN / CHAT_MSG_LOOT. Only the last
+`--command-after` is kept, so GM commands go through `SendChatMessage` in `--lua-after`; `print` goes to the chat
+frame, so the recorded events come out through `error()` in the log. What was run (it printed `You gain 170
+experience.` and `You receive item: [Tough Wolf Meat]x8.`):
+
+```sh
+SETUP='OwL = {}; local f = CreateFrame("Frame"); for _, e in ipairs({"CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_LOOT",
+  "CHAT_MSG_SYSTEM", "UI_INFO_MESSAGE"}) do f:RegisterEvent(e) end; f:SetScript("OnEvent", function(self, e, a1)
+  table.insert(OwL, e .. "|" .. tostring(a1)) end)'
+DUMP='error("OWL " .. #OwL .. "\n" .. table.concat(OwL, "\n"))'
+openwow --login owtest:owtest --char Owcastbar --frame-ms 250 --lua-after 4 "$SETUP" \
+  --lua-after 6 "SendChatMessage('.quest add 33', 'SAY')" --lua-after 9 "SendChatMessage('.quest complete 33', 'SAY')" \
+  --lua-after 12 "SendChatMessage('.quest reward 33', 'SAY')" --lua-after 22 "$DUMP" --frames 110 2>&1 | grep -A12 OWL
+```
+
 **Gossip (T-0334)**: `--interact-after S NAME` right-clicks the nearest unit with that name once (teleporting next to
 it first with `.go xyz` when it is out of reach, so a GM account). The check against the original (docs/re/gossip.md):
 

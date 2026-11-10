@@ -12,6 +12,7 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/net/logs.hpp"
 #include "ow/ui/actions.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/game_world.hpp"
@@ -155,12 +156,13 @@ public:
     [[nodiscard]] bool wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const override;
 
 private:
-    client::Session* m_session;                      // never null; the name caches ask the server, so not const
-    Hud* m_hud;                                      // never null; UseAction presses its spell bar
-    mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
-    std::uint64_t m_npcUnit = 0;                     // g_npcGuid 0x00BD07A8
-    std::uint64_t m_questNpcUnit = 0;                // the quest dialog's giver 0x00C0D648
-    std::vector<ui::ChatLineView> m_postedLines;     // postChatLine's, out with the next takeChatLines
+    client::Session* m_session;                       // never null; the name caches ask the server, so not const
+    Hud* m_hud;                                       // never null; UseAction presses its spell bar
+    mutable std::vector<ui::CastEvent> m_castEvents;  // castEvents()'s answer, rebuilt at each call
+    std::uint64_t m_npcUnit = 0;                      // g_npcGuid 0x00BD07A8
+    std::uint64_t m_questNpcUnit = 0;                 // the quest dialog's giver 0x00C0D648
+    std::vector<ui::ChatLineView> m_postedLines;      // postChatLine's, out with the next takeChatLines
+    std::vector<net::ItemPushResult> m_waitingPushes; // item pushes whose item's record has not come yet
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise

@@ -701,7 +701,15 @@ struct Exhaustion {
     static constexpr std::uint32_t kFieldCount = 23;
     static constexpr std::uint32_t kRecordSize = 92;
 
+    // The rest states (PLAYER_BYTES_2's top byte): what Script_GetRestState 0x0051B8B0 and the xp line 0x0050B300
+    // read of a row (+8 the factor, +0x14 the name).
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kExperience = 4;
+    static constexpr std::uint32_t kFactor = 8;
+    static constexpr std::uint32_t kOutdoorHours = 12;
+    static constexpr std::uint32_t kInnHours = 16;
+    static constexpr std::uint32_t kName = 20; // locstring (68 bytes)
+    static constexpr std::uint32_t kThreshold = 88;
 };
 
 /// Faction.dbc — 401 records, 57 fields, 228 bytes/record.

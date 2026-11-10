@@ -465,6 +465,8 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
     } else if (line.origin == Origin::ChannelNotice) {
         type = kChannelNotice;
         text = line.notice;
+    } else if (line.origin == Origin::Formatted) {
+        text = fillFormat(globalText(line.notice), line.noticeArgs);
     }
     if (type == kWhisperForeign) {
         type = kWhisper; // orig: the reader 0x0050BE70

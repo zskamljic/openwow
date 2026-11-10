@@ -540,6 +540,11 @@ const net::ItemStats* Session::itemStats(std::uint32_t entry) {
     return it->second && it->second->found ? &*it->second : nullptr;
 }
 
+bool Session::itemQueryPending(std::uint32_t entry) const {
+    const auto it = m_items.find(entry);
+    return it != m_items.end() && !it->second;
+}
+
 const net::ItemStats* Session::cachedItemStats(std::uint32_t entry) const {
     const auto it = m_items.find(entry);
     return it != m_items.end() && it->second && it->second->found ? &*it->second : nullptr;
@@ -1244,12 +1249,15 @@ void Session::onItemPushResult(const net::WorldPacket& p, std::uint32_t) {
 }
 
 void Session::onEnchantmentLog(const net::WorldPacket& p, std::uint32_t) {
-    auto log = net::parseEnchantmentLog(p.payload);
-    if (!log) {
-        parseError(p, "enchantment log", log.error());
+    auto entry = net::parseEnchantmentLog(p.payload);
+    if (!entry) {
+        parseError(p, "enchantment log", entry.error());
         return;
     }
-    m_enchantments.push_back(*log);
+    // orig: 0x00751050 adds it to the combat log (ENCHANT_APPLIED, or ENCHANT_REMOVED without a caster), which we
+    // have not yet (T-0363): only logged, nothing kept.
+    log::debug("session: enchantment log: {:#x} by {:#x}, item {} spell {}", entry->target, entry->caster,
+               entry->itemEntry, entry->enchantSpell);
 }
 
 template <auto Parse, auto Apply> void Session::onSpellPacket(const net::WorldPacket& p, std::uint32_t now) {
@@ -1795,8 +1803,6 @@ std::vector<net::Emote> Session::takeEmotes() { return std::exchange(m_emotes, {
 std::vector<XpEvent> Session::takeXpEvents() { return std::exchange(m_xpEvents, {}); }
 
 std::vector<net::ItemPushResult> Session::takeItemPushes() { return std::exchange(m_itemPushes, {}); }
-
-std::vector<net::EnchantmentLog> Session::takeEnchantmentLogs() { return std::exchange(m_enchantments, {}); }
 
 std::vector<net::ObjectSound> Session::takeObjectSounds() { return std::exchange(m_objectSounds, {}); }
 

@@ -23,6 +23,7 @@ add_library(ow_ui STATIC
     src/inventory_api.cpp
     src/interface.cpp
     src/load_log.cpp
+    src/log_lines.cpp
     src/gossip_api.cpp
     src/gossip_frame.cpp
     src/quest_api.cpp

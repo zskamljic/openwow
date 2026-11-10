@@ -223,6 +223,8 @@ public:
     const net::ItemStats* itemStats(std::uint32_t entry);
     // The same without asking: what is cached already, else null.
     [[nodiscard]] const net::ItemStats* cachedItemStats(std::uint32_t entry) const;
+    // Whether the record of `entry` was asked for and its answer has not come yet.
+    [[nodiscard]] bool itemQueryPending(std::uint32_t entry) const;
     const net::GameObjectStats* gameObjectStats(std::uint32_t entry, std::uint64_t guid);
     const net::GuildInfo* guildInfo(std::uint32_t guildId);
     const net::PetName* petName(std::uint32_t petNumber, std::uint64_t guid);
@@ -304,10 +306,9 @@ public:
     std::vector<CombatEvent> takeCombatEvents();
     // The experience gains and discovered areas since the last call, oldest first, cleared by it.
     std::vector<XpEvent> takeXpEvents();
-    // Items the server pushed into our bags (SMSG_ITEM_PUSH_RESULT) and enchantments it applied
-    // (SMSG_ENCHANTMENTLOG) since the last call, oldest first, cleared by it.
+    // Items the server pushed into a player's bags (SMSG_ITEM_PUSH_RESULT) since the last call, oldest first,
+    // cleared by it. SMSG_ENCHANTMENTLOG is the combat log's (0x00751050), which we have not: only logged (T-0363).
     std::vector<net::ItemPushResult> takeItemPushes();
-    std::vector<net::EnchantmentLog> takeEnchantmentLogs();
     [[nodiscard]] const std::flat_map<std::uint32_t, std::uint32_t>& worldStates() const { return m_worldStates; }
     [[nodiscard]] const std::optional<net::Weather>& weather() const { return m_weather; }
     [[nodiscard]] const std::optional<net::LoginTimeSpeed>& gameTime() const { return m_gameTime; }
@@ -737,11 +738,9 @@ private:
     std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
-    // Experience (LOG_XPGAIN and discoveries), items the server pushed and enchantments: the app
-    // drains them each frame.
+    // Experience (LOG_XPGAIN and discoveries) and items the server pushed: the chat frame drains them each frame.
     std::vector<XpEvent> m_xpEvents;
     std::vector<net::ItemPushResult> m_itemPushes;
-    std::vector<net::EnchantmentLog> m_enchantments;
     std::flat_map<std::uint32_t, std::uint32_t> m_worldStates;
     std::optional<net::Weather> m_weather;
     std::optional<net::LoginTimeSpeed> m_gameTime;

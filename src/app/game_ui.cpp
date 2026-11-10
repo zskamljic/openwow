@@ -15,6 +15,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/ui/log_lines.hpp"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
@@ -25,6 +26,7 @@
 #include <chrono>
 #include <ctime>
 #include <format>
+#include <iterator>
 #include <span>
 #include <utility>
 
@@ -464,6 +466,29 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
             .infoMessage = false,
             .channel = std::move(channel),
         });
+    }
+    // The logs' lines (T-0281): experience, discovered areas and items received.
+    for (const auto& gain : m_session->takeXpEvents()) {
+        auto lines = gain.exploration ? ui::explorationLines(*this, gain.area, gain.amount)
+                                      : ui::xpGainLines(*this, {
+                                                                   .victim = gain.victim,
+                                                                   .total = gain.amount,
+                                                                   .base = gain.base,
+                                                                   .groupRate = gain.groupRate,
+                                                                   .type = gain.type,
+                                                                   .recruitAFriend = gain.recruitAFriend,
+                                                               });
+        std::ranges::move(lines, std::back_inserter(out));
+    }
+    // A push waits for its item's record as the client's (the callback 0x00512B60); one the server lacks is dropped.
+    auto pushes = std::exchange(m_waitingPushes, {});
+    std::ranges::move(m_session->takeItemPushes(), std::back_inserter(pushes));
+    for (const auto& push : pushes) {
+        if (auto lines = ui::itemPushLines(*this, push)) {
+            std::ranges::move(*lines, std::back_inserter(out));
+        } else if (m_session->itemQueryPending(push.itemEntry)) {
+            m_waitingPushes.push_back(push);
+        }
     }
     return out;
 }

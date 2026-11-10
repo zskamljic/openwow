@@ -257,7 +257,7 @@ TEST_CASE("session: environment damage and a power gain become combat events") {
     CHECK(events[1].damage == 90);
 }
 
-TEST_CASE("session: pushed items and enchantments queue up for the app") {
+TEST_CASE("session: pushed items queue up for the chat frame; an enchantment log keeps nothing") {
     SessionFixture f;
     ow::core::ByteWriter push;
     push.put(SessionFixture::kSelf).put(std::uint32_t{0}).put(std::uint32_t{1}).put(std::uint32_t{1});
@@ -272,7 +272,4 @@ TEST_CASE("session: pushed items and enchantments queue up for the app") {
     CHECK(items[0].itemEntry == 3732);
     CHECK(items[0].slot == 24);
     CHECK(f.session().takeItemPushes().empty());
-    const auto enchants = f.session().takeEnchantmentLogs();
-    REQUIRE(enchants.size() == 1);
-    CHECK(enchants[0].enchantSpell == 3616);
 }
