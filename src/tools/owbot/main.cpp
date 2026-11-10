@@ -6,6 +6,9 @@
 //   --create  makes a character with that name first (test characters): a human warrior, or what
 //             --race N / --class N say (ChrRaces / ChrClasses ids: --class 8 is a mage)
 //   --loot N  kills, loots and checks the backpack, up to N creatures (a GM account; loot_run.hpp)
+//   --say, --whisper and --loot's GM commands are sent in Common: owbot has no DBCs to look up the race's
+//             language (openwow does, T-0258), so use an Alliance character; the server silently drops a
+//             Horde character's Common, GM commands included
 //   -q  don't print every packet; just the world summary at the end
 //
 // Integration test for ow::client::Session against a real server (tools/server.sh): the same

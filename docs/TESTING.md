@@ -412,7 +412,9 @@ tools/server.sh stop && tools/server.sh testing off
 **Chat (T-0124)**: `--say TEXT`, `--yell TEXT` and `--whisper NAME TEXT` send one line each once we
 are in the world (the chat box without a keyboard; `/y`, `/w name` and `.tele …` work in the box too,
 and a leading `.` is just chat the server parses). `owbot` has the same two options, so the round
-trip needs two clients:
+trip needs two clients. openwow speaks the character's race's language (ChrRaces' BaseLanguage, T-0258); owbot
+has no DBCs and always sends Common, so run it as an **Alliance** character: the server drops a Horde
+character's Common without an answer, GM commands (`--loot`'s `.damage`, `.go`) included.
 
 ```sh
 build/debug/src/tools/owbot/owbot --user openwow --pass openwow --enter Owshield --seconds 130 &
