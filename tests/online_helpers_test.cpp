@@ -132,6 +132,39 @@ TEST_CASE("app: raceLanguage reads ChrRaces.dbc's BaseLanguage: Common for a hum
     CHECK_FALSE(ow::app::raceLanguage(db, 0xFF).has_value());
 }
 
+TEST_CASE("app: emoteAnimationId reads Emotes.dbc's AnimId (T-0301)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    // `owtool dbc dump Emotes`: row 1 ONESHOT_TALK(DNR) 60, row 2 ONESHOT_BOW 66 (AnimationData "EmoteTalk",
+    // "EmoteBow").
+    CHECK(ow::app::emoteAnimationId(db, 1) == 60u);
+    CHECK(ow::app::emoteAnimationId(db, 2) == 66u);
+    CHECK_FALSE(ow::app::emoteAnimationId(db, 0xFFFFFF).has_value());
+}
+
+TEST_CASE("app: emoteAnimation plays where the client's emote does (0x006CFE70, 0x0073AB90; T-0301)") {
+    using ow::app::emoteAnimation;
+    using ow::app::EmoteUnit;
+    constexpr std::uint32_t kBow = 66;
+    constexpr std::uint32_t kLand = 200;
+    CHECK(emoteAnimation(kBow, EmoteUnit{}) == std::uint16_t{kBow});
+    CHECK_FALSE(emoteAnimation(kBow, EmoteUnit{.standState = 3}).has_value());      // asleep
+    CHECK(emoteAnimation(kBow, EmoteUnit{.standState = 1}) == std::uint16_t{kBow}); // sitting is fine
+    CHECK_FALSE(emoteAnimation(kBow, EmoteUnit{.swimming = true}).has_value());
+    CHECK_FALSE(emoteAnimation(kBow, EmoteUnit{.channelSpell = 5143}).has_value());
+    CHECK_FALSE(emoteAnimation(kBow, EmoteUnit{.current = kBow}).has_value()); // already playing it
+    CHECK_FALSE(emoteAnimation(506, EmoteUnit{}).has_value());                 // past AnimationData's rows
+    CHECK(emoteAnimation(505, EmoteUnit{}) == std::uint16_t{505});
+    // Fighting (UNIT_FLAG 0x800 or an attack target) lets only LiftOff and Land through.
+    CHECK_FALSE(emoteAnimation(kBow, EmoteUnit{.unitFlags = 0x800}).has_value());
+    CHECK_FALSE(emoteAnimation(kBow, EmoteUnit{.attacking = true}).has_value());
+    CHECK(emoteAnimation(kLand, EmoteUnit{.attacking = true}) == std::uint16_t{kLand});
+    CHECK(emoteAnimation(192, EmoteUnit{.unitFlags = 0x800}) == std::uint16_t{192});
+    CHECK(emoteAnimation(kBow, EmoteUnit{.unitFlags = 0x80000}) ==
+          std::uint16_t{kBow}); // UNIT_FLAG_IN_COMBAT is not it
+}
+
 TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T-0145)" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;

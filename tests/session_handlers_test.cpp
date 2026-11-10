@@ -832,11 +832,7 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     ow::core::ByteWriter reaction;
     reaction.put(kUnit).put(std::uint32_t{2});
     f.deliver(opcode::SMSG_AI_REACTION, std::move(reaction).data());
-    const auto reactions = s.takeAiReactions();
-    REQUIRE(reactions.size() == 1);
-    CHECK(reactions[0].unit == kUnit);
-    CHECK(reactions[0].reaction == 2);
-    CHECK(s.takeAiReactions().empty());
+    // Sound only and no audio: handled (logged), nothing kept (T-0301).
 
     ow::core::ByteWriter emote;
     emote.put(std::uint32_t{66}).put(kUnit);
@@ -850,7 +846,6 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     ow::core::ByteWriter unknownReaction;
     unknownReaction.put(kVictim).put(std::uint32_t{2});
     f.deliver(opcode::SMSG_AI_REACTION, std::move(unknownReaction).data());
-    CHECK(s.takeAiReactions().empty());
 
     ow::core::ByteWriter restore;
     ow::net::writePackedGuid(restore, kUnit);

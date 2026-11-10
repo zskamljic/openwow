@@ -22,6 +22,23 @@ std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t ma
 // ChrRaces.dbc: a race's own language (BaseLanguage, a Languages.dbc id), the client's default chat language
 // (orig 0x006D5E70); nullopt for a race the table lacks, or without the table.
 std::optional<std::uint32_t> raceLanguage(const db::Database& db, std::uint8_t race);
+// Emotes.dbc: an emote's animation (AnimId, an AnimationData.dbc id); nullopt for an emote the table lacks.
+std::optional<std::uint32_t> emoteAnimationId(const db::Database& db, std::uint32_t emote);
+
+// What the client looks at on a unit before it plays an emote's animation (SMSG_EMOTE).
+struct EmoteUnit {
+    std::uint8_t standState = 0;    // UNIT_FIELD_BYTES_1 byte 0
+    bool swimming = false;          // movement flag Swimming
+    std::uint32_t channelSpell = 0; // UNIT_CHANNEL_SPELL
+    std::uint32_t unitFlags = 0;    // UNIT_FIELD_FLAGS
+    bool attacking = false;         // it has an attack target
+    std::uint16_t current = 0xFFFF; // the animation it plays now
+};
+// The animation a unit plays once for SMSG_EMOTE, or nullopt where the client plays none: asleep, swimming, the
+// emote's animation out of AnimationData's range or already playing, channelling, or fighting (UNIT_FLAG 0x800 or
+// an attack target) unless the animation is LiftOff or Land (192, 200).
+std::optional<std::uint16_t> emoteAnimation(std::uint32_t animationId, const EmoteUnit& unit);
+
 // --map's value as that directory: a directory ("Azeroth", any case), a map id ("0") or a map's English name
 // ("Eastern Kingdoms", any case). Unknown: an error that lists every directory. Without Map.dbc the value as given.
 std::expected<std::string, std::string> resolveMap(const db::Database& db, std::string_view value);

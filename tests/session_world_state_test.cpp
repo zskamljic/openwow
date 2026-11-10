@@ -123,9 +123,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter sound;
     sound.put(std::uint32_t{456}).put(std::uint64_t{0xF130000000000123ull});
     f.deliver(opcode::SMSG_PLAY_OBJECT_SOUND, std::move(sound).data());
-    const auto sounds = session.takeObjectSounds();
-    REQUIRE(sounds.size() == 1);
-    CHECK(sounds[0].soundId == 456);
-    CHECK(sounds[0].source == 0xF130000000000123ull);
-    CHECK(session.takeObjectSounds().empty());
+    // Sound only and no audio: handled (logged), nothing kept (T-0301).
+    CHECK(session.disconnectReason().empty());
 }

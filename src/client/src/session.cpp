@@ -855,7 +855,10 @@ void Session::onObjectSound(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "object sound", sound.error());
         return;
     }
-    m_objectSounds.push_back(*sound);
+    // orig: WorldState_HandleServerPackets @ 0x00526530, case 0x278: an object we know (any type) plays SoundEntries
+    // row `soundId`; a unit (OBJECT_FIELD_TYPE bit 3) through 0x007469C0, anything else at its position (vtable +0x2C,
+    // then 0x004C6A40). Sound only, and there is no audio yet: nothing to keep.
+    log::debug("session: object {:#x} plays sound {} (no audio)", sound->source, sound->soundId);
 }
 
 void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t now) {
@@ -1098,7 +1101,11 @@ void Session::onAiReaction(const net::WorldPacket& p, std::uint32_t) {
     if (unit == nullptr || !object::isUnit(*unit)) {
         return;
     }
-    m_aiReactions.push_back(*reaction);
+    // orig: NetClient_HandleAiReaction @ 0x00716B10: reaction 0 plays the unit's sound kind 8 through its vtable +0x118
+    // (CGUnit_C 0x00747310, CGPlayer_C 0x007631A0: a random roll, then the creature's or the character's sound);
+    // 2 (hostile) the aggro sound, 0x007474B0(0) (CreatureSoundData). Any other value does nothing. Sound only, and
+    // there is no audio yet: nothing to keep.
+    log::debug("session: unit {:#x} AI reaction {} (sound only, no audio)", reaction->unit, reaction->reaction);
 }
 
 void Session::onEmote(const net::WorldPacket& p, std::uint32_t) {
@@ -1111,6 +1118,8 @@ void Session::onEmote(const net::WorldPacket& p, std::uint32_t) {
     if (unit == nullptr || !object::isUnit(*unit)) {
         return;
     }
+    // orig: NetClient_HandleEmote @ 0x006CFE70 goes on only for a unit that is not asleep or swimming; the app checks
+    // those with the rest (app::emoteAnimation), where our own mover's swimming is known.
     m_emotes.push_back(*emote);
 }
 
@@ -1796,15 +1805,11 @@ std::vector<net::SwingError> Session::takeSwingErrors() { return std::exchange(m
 
 std::vector<CombatEvent> Session::takeCombatEvents() { return std::exchange(m_combatEvents, {}); }
 
-std::vector<net::AiReaction> Session::takeAiReactions() { return std::exchange(m_aiReactions, {}); }
-
 std::vector<net::Emote> Session::takeEmotes() { return std::exchange(m_emotes, {}); }
 
 std::vector<XpEvent> Session::takeXpEvents() { return std::exchange(m_xpEvents, {}); }
 
 std::vector<net::ItemPushResult> Session::takeItemPushes() { return std::exchange(m_itemPushes, {}); }
-
-std::vector<net::ObjectSound> Session::takeObjectSounds() { return std::exchange(m_objectSounds, {}); }
 
 std::optional<std::uint32_t> Session::takeCinematic() {
     std::optional<std::uint32_t> id;

@@ -652,6 +652,8 @@ struct Emotes {
     static constexpr std::uint32_t kRecordSize = 28;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSlashCommand = 4; // string
+    static constexpr std::uint32_t kAnimId = 8;       // AnimationData.dbc (orig: 0x0073AB90 reads row +8)
 };
 
 /// EmotesText.dbc — 252 records, 19 fields, 76 bytes/record.

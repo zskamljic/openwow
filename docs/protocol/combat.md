@@ -226,7 +226,25 @@ carry full GUIDs.
 `Session::threatLists()` holds each unit's current victims and threat values. Only
 `SMSG_HIGHEST_THREAT_UPDATE` sets the highest-threat victim (the unit's `+0xFD8` in `0x007417A0`); a plain update
 keeps it even when another victim's threat is now larger, and removing that victim zeroes it (`0x00737750`)
-without picking the next one. Clear and remove update that state. AI reactions and emotes
-are queued for consumers through `takeAiReactions()` and `takeEmotes()`; animation playback is a
-presenter concern. Like the original handlers, Session drops these updates when the referenced unit is
-not in the object manager.
+without picking the next one. Clear and remove update that state. Like the original handlers, Session drops these
+updates when the referenced unit is not in the object manager.
+
+**AI reactions are sound only** (`NetClient_HandleAiReaction` @ `0x00716B10`): reaction 0 calls the unit's vtable
+`+0x118` with (8, 0), which is a unit sound in both classes (`CGUnit_C` vtable `0x00A34D90` → `0x00747310`,
+`CGPlayer_C` vtable `0x00A326C8` → `0x007631A0`; each rolls a chance per sound kind first); reaction 2 plays the
+creature's aggro sound (`0x007474B0(0)`, CreatureSoundData); other values do nothing. Without audio Session only logs
+them (T-0301).
+
+**Emotes play the emote's animation once** (T-0301, `app::emoteAnimation`, `ObjectPresenter::startEmotes`).
+`NetClient_HandleEmote` @ `0x006CFE70` finds the unit and goes on only when it is not asleep (stand state 3, unit
+fields `+0x110`) and not swimming (CMovement `+0x44` & `0x200000`); then `0x0073AB90` on the unit takes the Emotes.dbc
+row's AnimId (row `+8`) and plays it (`0x007385C0(anim, 0)`) unless:
+- the id is outside AnimationData's rows (`0..0x1F9`) or the unit is already playing it (`0x00717260`);
+- the unit channels (`UNIT_CHANNEL_SPELL` ≠ 0) or has `CGUnit_C+0xA38 & 0x400` (not identified; we skip this check);
+- it is fighting (`0x0071AFB0`: `UNIT_FIELD_FLAGS & 0x800` or an attack target, `+0xA20`) and the animation is
+  not LiftOff or Land (192, 200).
+
+Moving, a swing or a spell's animation ends the one-shot (for us, the controller plays it in the spell animation's
+place). A model that lacks the animation plays none (ours would stand in its place and never finish). Checked live
+with AzerothCore's `.debug anim 2` (it sends SMSG_EMOTE for the selection, or for you): our character and Falkhaan
+Isenstrider bowed and stood up again.

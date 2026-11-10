@@ -20,7 +20,7 @@ All fields are little-endian.
 | `SMSG_INSTANCE_DIFFICULTY` (`0x33B`) | `u32 difficulty, u32 dynamic` | `instanceDifficulty()`. |
 | `MSG_SET_DUNGEON_DIFFICULTY` (`0x329`) | `u32 difficulty, u32 unknown, u32 inGroup` | `dungeonDifficulty()`. |
 | `SMSG_SET_PHASE_SHIFT` (`0x47C`) | `u32 phaseMask` | `phaseMask()`. |
-| `SMSG_PLAY_OBJECT_SOUND` (`0x278`) | `u32 soundEntriesId, u64 sourceGuid` | Queued for the app through `takeObjectSounds()`. |
+| `SMSG_PLAY_OBJECT_SOUND` (`0x278`) | `u32 soundEntriesId, u64 sourceGuid` | Sound only (a unit through `0x007469C0`, other objects at their position); logged until there is audio (T-0301). |
 
 The packed date uses minute bits 0–5, hour 6–10, weekday 11–13, day 14–19, month 20–23, and year 24–28.
 The decoder returns calendar values: month and day are one-based, weekday is 0 for Sunday, and year is

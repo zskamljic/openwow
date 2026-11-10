@@ -10,6 +10,7 @@
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/session.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/combat.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/world/character.hpp"
 #include "ow/world/player.hpp"
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 
@@ -41,7 +43,7 @@ class Scene;
 // move) are left out for T-0061.
 class ObjectPresenter {
 public:
-    explicit ObjectPresenter(const db::Database& db) : m_catalog(db), m_looks(db), m_spells(m_catalog) {}
+    explicit ObjectPresenter(const db::Database& db) : m_db(&db), m_catalog(db), m_looks(db), m_spells(m_catalog) {}
     // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
     // something animate their swings; the server never sends those animations.
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
@@ -50,7 +52,16 @@ public:
     void clear() {
         m_shown.clear();
         m_spells.clear();
+        m_selfEmote.reset();
     }
+    // SMSG_EMOTE (T-0301): each unit the client would let emote (emoteAnimation) plays the emote's animation once,
+    // while it stands; moving, a swing or a spell's animation ends it. Ours goes to the controller through
+    // selfEmote. Call after sync, so the units are there.
+    void startEmotes(std::span<const net::Emote> emotes, const client::Session& session,
+                     const world::PlayerController& player, const world::World& world, std::uint32_t playerUnit);
+    // Our own emote's animation for the controller this frame; nullopt once it played out or something else
+    // replaced it. `finished`: World::unitAnimationFinished for our unit.
+    std::optional<std::uint16_t> selfEmote(const world::PlayerController& player, bool finished);
     // The spells' kits and animations on the units shown here (and on our own; publishPlayer).
     SpellVisuals& spells() { return m_spells; }
     std::size_t count() const { return m_shown.size(); }
@@ -73,6 +84,7 @@ private:
         std::uint32_t swingEnd = 0;               // ... and when the one that started plays out
         std::uint16_t swing = 0;                  // ... and which of the two it is
         std::array<std::uint16_t, 2> swingAnim{}; // the pair the model carries, alternating
+        std::optional<std::uint16_t> emote;       // units: the emote's one-shot (startEmotes)
         bool seen = false;
         world::StandAnimator stand; // units: sitting, sleeping, kneeling (T-0166)
     };
@@ -89,12 +101,19 @@ private:
     bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
 
+    struct SelfEmote {
+        std::uint16_t animation = 0;
+        bool handed = false; // the controller had it for a frame
+    };
+
+    const db::Database* m_db; // never null
     // Declaration order matters: m_spells holds a reference to the catalog, so the catalog comes first
     // (and is destroyed last).
     DbVisualCatalog m_catalog;
     LookResolver m_looks;
     SpellVisuals m_spells;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
+    std::optional<SelfEmote> m_selfEmote;
 };
 
 // The session's part of a frame, before the player moves: handles what the server sent since the

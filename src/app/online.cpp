@@ -23,6 +23,20 @@ constexpr std::uint16_t kClose = 146, kClosed = 147, kOpen = 148, kOpened = 149,
 // GAMEOBJECT_BYTES_1 byte 0: the state (0 open/active, 1 closed/ready, 2 destroyed).
 constexpr std::uint8_t kGoStateOpen = 0, kGoStateDestroyed = 2;
 
+// What emoteAnimation looks at on a unit. `swimming` is ours from the controller; nullopt reads the unit's movement.
+EmoteUnit emoteUnit(const object::Object& o, std::optional<bool> swimming, bool attacking, std::uint16_t current) {
+    namespace uf = net::uf;
+    const auto& movement = o.movement();
+    return EmoteUnit{
+        .standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0),
+        .swimming = swimming.value_or(movement && (movement->flags & net::movement_flag::Swimming) != 0),
+        .channelSpell = o.u32(uf::UNIT_CHANNEL_SPELL),
+        .unitFlags = o.u32(uf::UNIT_FIELD_FLAGS),
+        .attacking = attacking,
+        .current = current,
+    };
+}
+
 } // namespace
 
 ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& shown, const world::World& world,
@@ -47,6 +61,13 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         // the swing animation is one-shot and keeps the last frame until the next one
     } else if (e.moving) {
         pose.animation = e.backward ? world::anim::kWalkBackwards : e.walking ? world::anim::kWalk : world::anim::kRun;
+    } else if (shown.emote && (shown.animation != *shown.emote || !world.unitAnimationFinished(shown.unit))) {
+        // SMSG_EMOTE's one-shot (startEmotes) until it plays out
+        pose.animation = *shown.emote;
+        pose.loop = false;
+    }
+    if (shown.emote && pose.animation != *shown.emote) {
+        shown.emote.reset(); // played out, or something else won
     }
     // Nothing else chose an animation: the stand state's (sitting, sleeping, kneeling, a chair). The
     // animator sees every frame, so it notices a change even while the unit is busy.
@@ -160,7 +181,13 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
             shown.valuesVersion = o.valuesVersion();
             if (auto look = m_looks.of(o); inserted || look != shown.look) {
                 if (shown.unit) world.removeUnit(shown.unit);
-                shown = Shown{.look = std::move(look), .valuesVersion = o.valuesVersion(), .seen = true, .stand = {}};
+                shown = Shown{
+                    .look = std::move(look),
+                    .valuesVersion = o.valuesVersion(),
+                    .emote = {},
+                    .seen = true,
+                    .stand = {},
+                };
                 if (shown.look.kind != Look::Kind::None) {
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
                         shown.unit = world.addUnit(*resolved);
@@ -204,6 +231,67 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         if (entry.second.unit) world.removeUnit(entry.second.unit);
         return true;
     });
+}
+
+void ObjectPresenter::startEmotes(std::span<const net::Emote> emotes, const client::Session& session,
+                                  const world::PlayerController& player, const world::World& world,
+                                  std::uint32_t playerUnit) {
+    for (const auto& emote : emotes) {
+        const auto* o = session.objects().find(emote.unit);
+        if (o == nullptr) {
+            continue;
+        }
+        const bool self = emote.unit == session.playerGuid();
+        Shown* shown = nullptr;
+        if (!self) {
+            const auto it = m_shown.find(emote.unit);
+            if (it == m_shown.end() || it->second.unit == 0) {
+                continue;
+            }
+            shown = &it->second;
+        }
+        const auto animationId = emoteAnimationId(*m_db, emote.id);
+        if (!animationId) {
+            log::debug("unit {:#x}: emote {} is not in Emotes.dbc", emote.unit, emote.id);
+            continue;
+        }
+        const auto state = self ? emoteUnit(*o, player.swimming(), session.attacking(), player.animation())
+                                : emoteUnit(*o, std::nullopt, session.attacks().contains(emote.unit), shown->animation);
+        const auto animation = emoteAnimation(*animationId, state);
+        if (!animation) {
+            log::debug("unit {:#x}: emote {} not played (stand state {}, swimming {}, channel {}, flags {:#x}, "
+                       "attacking {}, playing {})",
+                       emote.unit, emote.id, state.standState, state.swimming, state.channelSpell, state.unitFlags,
+                       state.attacking, state.current);
+            continue;
+        }
+        // A model without the animation would stand in its place (World::setUnitAnimation) and never finish it.
+        if (!world.unitHasAnimation(self ? playerUnit : shown->unit, *animation)) {
+            log::debug("unit {:#x}: emote {} wants animation {}, which its model lacks", emote.unit, emote.id,
+                       *animation);
+            continue;
+        }
+        log::debug("unit {:#x}: emote {} plays animation {}", emote.unit, emote.id, *animation);
+        if (self) {
+            m_selfEmote = SelfEmote{.animation = *animation};
+        } else {
+            shown->emote = animation;
+        }
+    }
+}
+
+// The controller plays what it is handed from the next frame on (when it stands; moving, landing and swings win), so
+// the second frame on tells whether it took it.
+std::optional<std::uint16_t> ObjectPresenter::selfEmote(const world::PlayerController& player, bool finished) {
+    if (!m_selfEmote) {
+        return std::nullopt;
+    }
+    if (m_selfEmote->handed && (player.animation() != m_selfEmote->animation || finished)) {
+        m_selfEmote.reset();
+        return std::nullopt;
+    }
+    m_selfEmote->handed = true;
+    return m_selfEmote->animation;
 }
 
 std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, ObjectPresenter& objects,
@@ -296,10 +384,15 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     objects.spells().update(
         session.spellEvents(), host, [&](std::uint64_t guid) { return session.spells().castOf(guid) != nullptr; },
         [&](std::uint64_t guid) { return guid == me ? scene.playerUnit() : objects.unitOf(guid); }, session.now());
-    if (const auto spell = objects.spells().animationOf(me, session.now()))
+    objects.startEmotes(session.takeEmotes(), session, *player, *world, scene.playerUnit());
+    const auto emote = objects.selfEmote(*player, world->unitAnimationFinished(scene.playerUnit()));
+    if (const auto spell = objects.spells().animationOf(me, session.now())) {
         player->setSpellAnimation(spell->first, spell->second);
-    else
+    } else if (emote) { // our emote's one-shot takes the spell's place (both play while we stand)
+        player->setSpellAnimation(emote, false);
+    } else {
         player->setSpellAnimation(std::nullopt, true);
+    }
 }
 
 void logOnlineStatus(const client::Session& session, const ObjectPresenter& objects) {

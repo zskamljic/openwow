@@ -441,8 +441,6 @@ public:
     // The cinematic the server asked us to play, cleared by the call: the client plays it at once, or
     // keeps it (0x00C9EAAC) until the world is up.
     std::optional<std::uint32_t> takeCinematic();
-    // lint: allow(undrained-queue) T-0301 drains it (or stops collecting) until there is sound
-    [[nodiscard]] std::vector<net::ObjectSound> takeObjectSounds();
     // Spells (docs/protocol/spell.md). castSpell asks the server to cast one of our spells at
     // `targets` (CMSG_CAST_SPELL); it answers with SMSG_SPELL_START/GO, or SMSG_CAST_FAILED, which
     // spells() and spellEvents() report. As with melee, the checks (known, range, cooldown,
@@ -539,9 +537,7 @@ public:
         std::flat_map<std::uint64_t, std::uint32_t> victims;
     };
     [[nodiscard]] const std::flat_map<std::uint64_t, ThreatList>& threatLists() const { return m_threatLists; }
-    // lint: allow(undrained-queue) T-0301 drains it (chat lines, unit animation)
-    [[nodiscard]] std::vector<net::AiReaction> takeAiReactions();
-    // lint: allow(undrained-queue) T-0301 drains it (chat lines, unit animation)
+    // SMSG_EMOTE for a unit we know: the app plays the emote's animation on it (emoteAnimation, T-0301).
     [[nodiscard]] std::vector<net::Emote> takeEmotes();
 
     object::ObjectManager& objects() { return m_objects; }
@@ -734,7 +730,6 @@ private:
     // refused swings, drained by the app.
     AttackTargets m_attacks;
     std::flat_map<std::uint64_t, ThreatList> m_threatLists;
-    std::vector<net::AiReaction> m_aiReactions;
     std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
@@ -759,7 +754,6 @@ private:
     std::vector<std::string> m_motd;
     std::optional<net::FeatureSystemStatus> m_featureSystemStatus;
     std::optional<std::uint32_t> m_cinematic;
-    std::vector<net::ObjectSound> m_objectSounds;
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;

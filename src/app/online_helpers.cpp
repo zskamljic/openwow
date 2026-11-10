@@ -35,6 +35,40 @@ std::optional<std::uint32_t> raceLanguage(const db::Database& db, std::uint8_t r
     return row->getUInt32(db::schema::ChrRaces::kBaseLanguage);
 }
 
+std::optional<std::uint32_t> emoteAnimationId(const db::Database& db, std::uint32_t emote) {
+    const auto emotes = db.table<db::schema::Emotes>();
+    if (!emotes) {
+        return std::nullopt;
+    }
+    const auto row = emotes->get().find(emote);
+    if (!row) {
+        return std::nullopt;
+    }
+    return row->getUInt32(db::schema::Emotes::kAnimId);
+}
+
+// orig: NetClient_HandleEmote @ 0x006CFE70 (asleep, swimming) and the unit's emote, 0x0073AB90 (the rest). Not
+// checked: CGUnit_C+0xA38 & 0x400, a unit state flag nobody has identified (docs/re/stand-state.md).
+std::optional<std::uint16_t> emoteAnimation(std::uint32_t animationId, const EmoteUnit& unit) {
+    constexpr std::uint8_t kSleep = 3;               // stand state
+    constexpr std::uint32_t kAnimationLimit = 0x1FA; // AnimationData.dbc's 506 rows
+    constexpr std::uint32_t kLiftOff = 192;
+    constexpr std::uint32_t kLand = 200;
+    constexpr std::uint32_t kPetInCombat = 0x800; // UNIT_FIELD_FLAGS bit 11 (0x0071AFB0)
+    if (unit.standState == kSleep || unit.swimming || animationId >= kAnimationLimit) {
+        return std::nullopt;
+    }
+    const auto animation = static_cast<std::uint16_t>(animationId);
+    if (unit.current == animation || unit.channelSpell != 0) {
+        return std::nullopt;
+    }
+    const bool fighting = (unit.unitFlags & kPetInCombat) != 0 || unit.attacking;
+    if (fighting && animationId != kLiftOff && animationId != kLand) {
+        return std::nullopt;
+    }
+    return animation;
+}
+
 std::expected<std::string, std::string> resolveMap(const db::Database& db, std::string_view value) {
     using db::schema::Map;
     const auto maps = db.table<Map>();
