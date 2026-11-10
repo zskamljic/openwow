@@ -45,6 +45,15 @@ T-0131), `memcpy` with a null argument in `M2`'s `readArray` and in `ByteReader:
 `memcpy(nullptr, …, 0)` from an empty container, which is UB even for length 0). The suite is clean
 as of 2026-10-19 (316 cases, 1 044 490 assertions with client data).
 
+## Build speed: ccache and mold
+
+When they are installed, the build compiles through ccache and links with mold (`cmake/BuildCache.cmake`, T-0353);
+`-DOPENWOW_CCACHE=OFF` / `-DOPENWOW_MOLD=OFF` turn either off. The cache is shared by every worktree (ccache's
+base_dir is the checkout's root), so a new worktree's first build mostly hits. `ccache -s` shows the hits, `ccache -z`
+zeroes the counters. Measured 2026-11-10 (debug, clang, -j12): a cold build 118 s without the cache; a second
+worktree's first build 3 s (537/537 hits); linking ow_tests + openwow 0.3 s with mold, 3.0 s with GNU ld. A hit's
+debug info names the directory of the build that compiled it first, so gdb may show another worktree's paths.
+
 ## Unit tests
 
 ```sh

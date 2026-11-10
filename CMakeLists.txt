@@ -27,6 +27,7 @@ if(OPENWOW_BUILD_HOOK)
     return()
 endif()
 
+include(BuildCache) # ccache and mold when installed; never for the hook (it returned above)
 include(Dependencies)
 include(Shaders)
 
