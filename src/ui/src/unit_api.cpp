@@ -369,6 +369,12 @@ int unitIsDead(lua_State* L) {
     return pushFlag(L, static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_HEALTH)) <= 0 || showsFeigned(L, *unit));
 }
 
+// UnitIsCharmed("unit") (orig: 0x0060D7D0): a unit someone charms, its UNIT_FIELD_CHARMEDBY guid not 0.
+int unitIsCharmed(lua_State* L) {
+    const auto* unit = unitOf(L, unitArg(L, 1, "Usage: UnitIsCharmed(\"unit\")"));
+    return pushFlag(L, unit != nullptr && unit->u64(uf::UNIT_FIELD_CHARMEDBY) != 0);
+}
+
 /// A player's ghost: PLAYER_FLAGS 0x10 (orig: the type test and +0x1008 +8 bit 4 in 0x0060F580).
 bool isGhost(const object::Object& unit) {
     return unit.type() == net::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & 0x10) != 0;
@@ -566,6 +572,7 @@ constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitIsPlayer", .func = unitIsPlayer},
     {.name = "UnitIsUnit", .func = unitIsUnit},
     {.name = "UnitIsDead", .func = unitIsDead},
+    {.name = "UnitIsCharmed", .func = unitIsCharmed},
     {.name = "UnitIsGhost", .func = unitIsGhost},
     {.name = "UnitIsDeadOrGhost", .func = unitIsDeadOrGhost},
     {.name = "UnitIsConnected", .func = unitIsConnected},

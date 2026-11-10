@@ -6,6 +6,8 @@
 #include "ow/ui/xml.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 
 namespace ow::ui {
 
@@ -60,6 +62,40 @@ const Bindings::Command* Bindings::commandFor(std::string_view key) const {
     }
     const auto command = m_commands.find(it->second);
     return command != m_commands.end() ? &command->second : nullptr;
+}
+
+// orig: 0x005622E0 (CGBindings' key lookup for 0x00563150, which runs a pressed key): the key's modifiers are the
+// "X-" prefixes in front of it, up to three; it tries the name with each subset of them, in the order of its table
+// (a bit per prefix, left to right, kept), until one is bound to a command (0x00562140).
+std::optional<std::string> Bindings::resolve(std::string_view key) const {
+    std::vector<std::string_view> modifiers;
+    std::string_view rest = key;
+    for (auto dash = rest.find('-'); dash != std::string_view::npos && dash != 0 && modifiers.size() < 3;
+         dash = rest.find('-')) {
+        modifiers.push_back(rest.substr(0, dash + 1));
+        rest.remove_prefix(dash + 1);
+    }
+    static constexpr auto kSubsets = std::to_array<std::array<std::uint8_t, 8>>({
+        {0},
+        {1, 0},
+        {3, 2, 1, 0},
+        {7, 6, 5, 3, 4, 2, 1, 0},
+    });
+    static constexpr auto kCounts = std::to_array<std::size_t>({1, 2, 4, 8});
+    for (std::size_t i = 0; i < kCounts.at(modifiers.size()); ++i) {
+        const std::uint8_t keep = kSubsets.at(modifiers.size()).at(i);
+        std::string name;
+        for (std::size_t m = 0; m < modifiers.size(); ++m) {
+            if ((keep & (1U << m)) != 0) {
+                name += modifiers[m];
+            }
+        }
+        name += rest;
+        if (commandFor(name) != nullptr) {
+            return name;
+        }
+    }
+    return std::nullopt;
 }
 
 std::vector<std::string> Bindings::keysFor(std::string_view command) const {

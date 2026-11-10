@@ -138,6 +138,12 @@ public:
     [[nodiscard]] SpellBar& spellBar() { return *m_spellBar; }
     [[nodiscard]] const SpellBar& spellBar() const { return *m_spellBar; }
     [[nodiscard]] std::uint64_t target() const { return m_target; }
+    // FrameXML's ClearTarget (Escape's TOGGLEGAMEMENU): the target cleared; true when there was one.
+    bool clearTarget(client::Session& session) {
+        const bool had = m_target != 0;
+        setTarget(session, 0);
+        return had;
+    }
     // Where we were at the last update (the controller's position, else our object's); none before that.
     [[nodiscard]] const std::optional<net::Vec3>& selfPosition() const { return m_selfPosition; }
     [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }

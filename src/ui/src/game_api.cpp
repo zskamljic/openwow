@@ -1389,6 +1389,7 @@ void FrameScript::registerGameApi() {
     registerInventoryApi();
     registerActionApi();
     registerChatApi();
+    registerMovementApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 

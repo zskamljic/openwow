@@ -131,6 +131,9 @@ public:
     void useAction(std::size_t slot) override;
     void castSpell(std::uint32_t spellId) override;
     bool stopCasting() override;
+    bool stopTargeting() override;
+    bool clearTarget() override; // the HUD's target (it still does the targeting)
+    void requestStandState(std::uint8_t state) override;
     void setAction(std::size_t slot, std::uint32_t value) override;
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
     // The session's spell events of this frame; call once a frame (the watcher does).
@@ -211,6 +214,10 @@ public:
     [[nodiscard]] SDL_MouseButtonFlags heldButtons() const { return m_uiButtons; }
 
     [[nodiscard]] ui::Interface& interface() { return *m_ui; }
+    // Whether Bindings.xml loaded, so the bindings drive the movement keys; the movement keys' state they set
+    // (MoveForwardStart, ...; ui::InputControl).
+    [[nodiscard]] bool bindsKeys() const { return m_bindsKeys; }
+    [[nodiscard]] ui::InputControl& inputControl() { return m_ui->script().environment.input; }
 
 private:
     SDL_Window* m_window;       // never null
@@ -225,6 +232,7 @@ private:
     SDL_MouseButtonFlags m_uiButtons = 0;                 // likewise for the mouse buttons
     std::flat_map<SDL_Scancode, std::string> m_boundKeys; // presses a binding ran, by key: the up goes there too
     SDL_MouseButtonFlags m_worldButtons = 0;              // the presses the world got: it has the mouse until released
+    bool m_bindsKeys = false;                             // Bindings.xml loaded (create())
     bool m_textInput = false;                             // SDL text input is on (an edit box has the focus)
     std::size_t m_errorsLogged = 0;                       // the VM's Lua errors logged so far
     ui::GameWorld* m_world = nullptr;                     // see setWorld

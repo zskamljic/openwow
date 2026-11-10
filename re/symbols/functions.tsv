@@ -872,6 +872,7 @@ address	name	status	signature	reimpl	notes
 0x00518B60	CVar_uiScale_Changed	named	int __cdecl(CVar* cvar, char* old, char* value, void* arg)		with useUiScale on: the new uiScale, narrowed to aspect*0.75 when aspect*3 < 4, into 0x00513240
 0x00518D50	GameUI_ReleaseNpcUnit	understood	void __cdecl(uint64* guid, char keepAnim)		only when guid == g_npcGuid: anim reset, then 0x00512E60 (T-0334)
 0x00518E40	GameUI_TabFilter	named	int __fastcall(CGUnit_C* mover, CGUnit_C* unit) /* mode in EAX */		Tab candidate filter by mode: 1 enemy = CanAttack && !IsDead(vfunc+0x128) && !(UNIT_DYNAMIC_FLAGS & 0x20) && vfunc+0x138 != 7; 2 = enemy player; 3 friend (0x007293D0); 4 friend player; 5/6 party/raid. docs/re/targeting.md
+0x005191C0	Script_CheckProtected	named	int __cdecl(int kind)		(T-0341) Protected-function check: with Script_taintCurrent set refuses (ADDON_ACTION_BLOCKED via 0x00513530) by kind (0..5, 0x10, 0x11 always; 6..9, 0xF, 0x12..0x15, 0x17 unless ...). Every movement function calls it with 0.
 0x005199A0	MirrorTimer_GetLabel	understood	const char* __cdecl(uint32_t type, uint32_t spellId)	ow::app::Hud::drawMirrorTimers	The spell's name when Spell.dbc has spellId, else the global string "<TYPE>_LABEL" (BREATH_LABEL, ...)
 0x00519A50	NetClient_HandleMirrorTimer	understood	int __cdecl(void* param, uint32_t opcode)	ow::net::parseStartMirrorTimer	SMSG_START/PAUSE/STOP_MIRROR_TIMER (0x1D9..0x1DB); stores START in the 28-byte slot per type at 0x00BD0B80, fires MIRROR_TIMER_START/PAUSE/STOP (0x160..0x162). docs/protocol/mirror-timer.md
 0x0051A3B0	Script_ClearCursor	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "ClearCursor"; table 0x00ac80b0
@@ -903,7 +904,7 @@ address	name	status	signature	reimpl	notes
 0x0051AFB0	Script_GetDamageBonusStat	named	void __cdecl(void* L)		Lua registration entry "GetDamageBonusStat"; table 0x00ac80b0
 0x0051B050	Script_ConfirmSummon	named	void __cdecl(void* L)		Lua registration entry "ConfirmSummon"; table 0x00ac80b0
 0x0051B110	Script_CancelSummon	named	void __cdecl(void* L)		Lua registration entry "CancelSummon"; table 0x00ac80b0
-0x0051B1D0	Script_SitStandOrDescendStart	reimpl	void __cdecl(void* L)	ow::app::Hud (X key)	Lua registration entry "SitStandOrDescendStart"; table 0x00ac80b0. Unless flying (movement flag 0x2000000): CGPlayer_C_RequestStandState(1) when UNIT_FIELD_BYTES_1 byte 0 is 0, else (0)
+0x0051B1D0	Script_SitStandOrDescendStart	reimpl	void __cdecl(void* L)	ow::app::Hud (X key); ow::ui movement_api.cpp	Lua registration entry "SitStandOrDescendStart"; table 0x00ac80b0. Unless flying (movement flag 0x2000000): CGPlayer_C_RequestStandState(1) when UNIT_FIELD_BYTES_1 byte 0 is 0, else (0) (T-0341) Also 0x005FC0F0 (descend bit) first. The FrameXML path is ow::ui movement_api.cpp.
 0x0051B240	Script_CheckInteractDistance	named	void __cdecl(void* L)		Lua registration entry "CheckInteractDistance"; table 0x00ac80b0
 0x0051B3B0	Script_GetCurrentTitle	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetCurrentTitle"; table 0x00ac80b0
 0x0051B410	Script_IsTitleKnown	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "IsTitleKnown"; table 0x00ac80b0
@@ -1003,7 +1004,7 @@ address	name	status	signature	reimpl	notes
 0x00525DF0	Script_TargetLastEnemy	named	void __cdecl(void* L)		Lua registration entry "TargetLastEnemy"; table 0x00ac80b0
 0x00525E50	Script_TargetLastFriend	named	void __cdecl(void* L)		Lua registration entry "TargetLastFriend"; table 0x00ac80b0
 0x00525EB0	Script_AssistUnit	named	void __cdecl(void* L)		Lua registration entry "AssistUnit"; table 0x00ac80b0
-0x00525FC0	Script_ClearTarget	named	void __cdecl(void* L)		Lua registration entry "ClearTarget"; table 0x00ac80b0
+0x00525FC0	Script_ClearTarget	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "ClearTarget"; table 0x00ac80b0 (T-0341) Clears g_targetGuid (and 0x00BD07B4) through GameUI_ClearTarget, keeping them as the last target; returns 1 when there was one, else nil.
 0x00526050	Script_SetDungeonDifficulty	named	void __cdecl(void* L)		Lua registration entry "SetDungeonDifficulty"; table 0x00ac80b0
 0x005261A0	Script_SetRaidDifficulty	named	void __cdecl(void* L)		Lua registration entry "SetRaidDifficulty"; table 0x00ac80b0
 0x005262D0	Script_AcceptAreaSpiritHeal	named	void __cdecl(void* L)		Lua registration entry "AcceptAreaSpiritHeal"; table 0x00ac80b0
@@ -1373,8 +1374,11 @@ address	name	status	signature	reimpl	notes
 0x0055FC20	Script_GetModifiedClick	named	void __cdecl(void* L)		Lua registration entry "GetModifiedClick"; table 0x00acde38
 0x0055FCC0	Script_IsModifiedClick	named	void __cdecl(void* L)		Lua registration entry "IsModifiedClick"; table 0x00acde38
 0x00560560	Script_ClearOverrideBindings	named	void __cdecl(void* L)		Lua registration entry "ClearOverrideBindings"; table 0x00acde38
+0x00562140	Bindings_LookupKey	named	void* __cdecl(int set, char* key)		(T-0341) The binding of one key name (LSHIFT/RSHIFT folded to SHIFT, ...): the key entry when it is bound to a command, SPELL/ITEM/MACRO/CLICK, else 0.
+0x005622E0	Bindings_ResolvePressedKey	reimpl	void* __cdecl(int set, char* key, char* out, int outSize)	ow::ui::Bindings::resolve	(T-0341) Splits up to three "X-" prefixes and tries the key with each subset of them (table: 1 mod [1,0]; 2 [3,2,1,0]; 3 [7,6,5,3,4,2,1,0], a bit per prefix kept) through 0x00562140 until one is bound.
 0x00562550	Script_GetBindingAction	named	void __cdecl(void* L)		Lua registration entry "GetBindingAction"; table 0x00acde38
 0x005625F0	Script_GetBindingByKey	named	void __cdecl(void* L)		Lua registration entry "GetBindingByKey"; table 0x00acde38
+0x00563150	CGBindings_RunKey	named	int __thiscall(CGBindings* this, int a, char* key, int up, int b, int set)		(T-0341) Runs a pressed key: 0x005622E0, keeps the resolved name at +0x130 (the release runs the same), then SPELL/ITEM/MACRO/CLICK or the command's script.
 0x00563520	Script_SetBinding	named	void __cdecl(void* L)		Lua registration entry "SetBinding"; table 0x00acde38
 0x005635E0	Script_SetBindingSpell	named	void __cdecl(void* L)		Lua registration entry "SetBindingSpell"; table 0x00acde38
 0x00563700	Script_SetBindingItem	named	void __cdecl(void* L)		Lua registration entry "SetBindingItem"; table 0x00acde38
@@ -2464,8 +2468,11 @@ address	name	status	signature	reimpl	notes
 0x005F9F70	Script_IsVehicleAimAngleAdjustable	named	void __cdecl(void* L)		Lua registration entry "IsVehicleAimAngleAdjustable"; table 0x00ad1938
 0x005F9FE0	Script_IsVehicleAimPowerAdjustable	named	void __cdecl(void* L)		Lua registration entry "IsVehicleAimPowerAdjustable"; table 0x00ad1938
 0x005FA050	Script_DetectWowMouse	named	void __cdecl(void* L)		Lua registration entry "DetectWowMouse"; table 0x00ad1938
-0x005FA170	InputControl_SetFlags	guess	int __thiscall(CGInputControl* this, uint flags, int time)		ORs flags into +4 (0x1 right button, 0x2 left, 0x300 turn keys, 0x2000000 mouselook); both buttons down calls 0x006023D0 (T-0237)
-0x005FAAE0	Script_ToggleRun	named	void __cdecl(void* L)		Lua registration entry "ToggleRun"; table 0x00ad1938
+0x005FA170	InputControl_SetFlags	reimpl	int __thiscall(CGInputControl* this, uint flags, int time)	ow::ui::InputControl::set	ORs flags into +4 (0x1 right button, 0x2 left, 0x300 turn keys, 0x2000000 mouselook); both buttons down calls 0x006023D0 (T-0237) (T-0341) Returns 0 when any bit of flags is already set. Bits from the Lua callers: 0x10 forward, 0x20 back, 0x40/0x80 strafe L/R, 0x100/0x200 turn L/R, 0x400/0x800 pitch up/down, 0x1000 autorun, 0x2000 ascend, 0x4000 descend. Setting 0x30 clears 0x1000; both buttons (0x1|0x2) newly down clear 0x1000 too.
+0x005FA450	InputControl_ClearFlags	reimpl	int __thiscall(CGInputControl* this, uint flags, int time, int arg)	ow::ui::InputControl::clear	(T-0341) Clears flags from +4; returns 0 when none of them was set. Mirror of InputControl_SetFlags 0x005FA170 (the same camera/cursor updates the other way).
+0x005FA9E0	InputControl_CanControlUnit	named	bool __thiscall(void* unitFields)		(T-0341) ECX = unit+0xD0: true when UNIT_FIELD_HEALTH (descriptor +0x48, the unit part) > 0, movement flags ([+8]+0x44) without 0x100A00, and stand state (+0x110, UNIT_FIELD_BYTES_1 byte 0) not 7 (dead). Used by ToggleRun and JumpOrAscendStart.
+0x005FAA40	InputControl_CancelMovingCast	named	void __cdecl(void)		(T-0341) Cancels the active player's current cast (0x008008D0) when its spell (unit fields +0x40) has the interrupt-on-move bit 0x8 in the 0x004CFD20 lookup; called by MoveForward/StrafeLeft/StrafeRight/JumpOrAscendStart and ToggleAutoRun on.
+0x005FAAE0	Script_ToggleRun	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "ToggleRun"; table 0x00ad1938 (T-0341) Active player alive, vehicle seat flag 0x400 when on one ([+0xD8]+0xBC), 0x0074BA40 false, 0x005FA9E0 true -> 0x0071AE50 flips movement flag 0x100 (walk). Ours toggles InputControl walking for a living, not-dead-stand player.
 0x005FB3A0	InputControl_ApplyUnitPitch	guess	void __thiscall(CGInputControl* this, CGUnit_C* unit, int time, float pitch)		clamps to a vehicle seat's range, then 0x0072EAD0 (or the vehicle aim path) (T-0237)
 0x005FB660	Script_VehicleExit	named	void __cdecl(void* L)		Lua registration entry "VehicleExit"; table 0x00ad1938
 0x005FB6D0	Script_VehiclePrevSeat	named	void __cdecl(void* L)		Lua registration entry "VehiclePrevSeat"; table 0x00ad1938
@@ -2478,25 +2485,27 @@ address	name	status	signature	reimpl	notes
 0x005FB9C0	Script_CanExitVehicle	named	void __cdecl(void* L)		Lua registration entry "CanExitVehicle"; table 0x00ad1938
 0x005FBA10	Script_CanSwitchVehicleSeats	named	void __cdecl(void* L)		Lua registration entry "CanSwitchVehicleSeats"; table 0x00ad1938
 0x005FBA60	InputControl_OnMouseMove	guess	void __thiscall(CGInputControl* this, void* event)		mouse deltas at event +0x24/+0x28 turn the camera (0x006020B0); while steering calls 0x006023D0 (T-0237)
+0x005FBBC0	InputControl_UpdateMover	guess	void __thiscall(CGInputControl* this, int time, int arg)		(T-0341) Called (this=g_inputControl, time, 1) after every set/clear by the movement functions: updates the mover from the flag word.
 0x005FBE70	InputControl_SetPitch	understood	void __thiscall(CGInputControl* this, int time, float viewPitch)	ow::world::PlayerController::updateSwimPitch	unit pitch = -viewPitch (+ vehicle seat pitch) via 0x005FB3A0; clears +4 flag 0x80000. Camera_Update calls it with 0 to level a swimmer (cameraDive, docs/re/camera.md, T-0237)
-0x005FBF80	Script_JumpOrAscendStart	named	void __cdecl(void* L)		Lua registration entry "JumpOrAscendStart"; table 0x00ad1938
-0x005FC0A0	Script_AscendStop	named	void __cdecl(void* L)		Lua registration entry "AscendStop"; table 0x00ad1938
-0x005FC140	Script_DescendStop	named	void __cdecl(void* L)		Lua registration entry "DescendStop"; table 0x00ad1938
-0x005FC190	Script_ToggleAutoRun	named	void __cdecl(void* L)		Lua registration entry "ToggleAutoRun"; table 0x00ad1938
-0x005FC200	Script_MoveForwardStart	named	void __cdecl(void* L)		Lua registration entry "MoveForwardStart"; table 0x00ad1938
-0x005FC250	Script_MoveForwardStop	named	void __cdecl(void* L)		Lua registration entry "MoveForwardStop"; table 0x00ad1938
-0x005FC290	Script_MoveBackwardStart	named	void __cdecl(void* L)		Lua registration entry "MoveBackwardStart"; table 0x00ad1938
-0x005FC2E0	Script_MoveBackwardStop	named	void __cdecl(void* L)		Lua registration entry "MoveBackwardStop"; table 0x00ad1938
-0x005FC320	Script_TurnLeftStart	named	void __cdecl(void* L)		Lua registration entry "TurnLeftStart"; table 0x00ad1938
-0x005FC360	Script_TurnLeftStop	named	void __cdecl(void* L)		Lua registration entry "TurnLeftStop"; table 0x00ad1938
-0x005FC3B0	Script_TurnRightStart	named	void __cdecl(void* L)		Lua registration entry "TurnRightStart"; table 0x00ad1938
-0x005FC3F0	Script_TurnRightStop	named	void __cdecl(void* L)		Lua registration entry "TurnRightStop"; table 0x00ad1938
-0x005FC440	Script_StrafeLeftStart	named	void __cdecl(void* L)		Lua registration entry "StrafeLeftStart"; table 0x00ad1938
-0x005FC490	Script_StrafeLeftStop	named	void __cdecl(void* L)		Lua registration entry "StrafeLeftStop"; table 0x00ad1938
-0x005FC4D0	Script_StrafeRightStart	named	void __cdecl(void* L)		Lua registration entry "StrafeRightStart"; table 0x00ad1938
-0x005FC520	Script_StrafeRightStop	named	void __cdecl(void* L)		Lua registration entry "StrafeRightStop"; table 0x00ad1938
-0x005FC570	Script_PitchUpStop	named	void __cdecl(void* L)		Lua registration entry "PitchUpStop"; also registered as "VehicleAimUpStop"; table 0x00ad1938
-0x005FC5C0	Script_PitchDownStop	named	void __cdecl(void* L)		Lua registration entry "PitchDownStop"; also registered as "VehicleAimDownStop"; table 0x00ad1938
+0x005FBF80	Script_JumpOrAscendStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "JumpOrAscendStart"; table 0x00ad1938 (T-0341) Sets 0x2000 (ascend); unless swimming/flying (movement flags 0x2200000): 0x005FAA40, and when alive and able (0x005F9810, 0x0074BA40, 0x005FA9E0, 0x0071B000) jumps (0x0072EB80).
+0x005FC0A0	Script_AscendStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "AscendStop"; table 0x00ad1938 (T-0341) Clears 0x2000.
+0x005FC0F0	InputControl_DescendStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	(T-0341) Sets 0x4000 (descend); called by Script_SitStandOrDescendStart.
+0x005FC140	Script_DescendStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "DescendStop"; table 0x00ad1938 (T-0341) Clears 0x4000.
+0x005FC190	Script_ToggleAutoRun	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "ToggleAutoRun"; table 0x00ad1938 (T-0341) Flips 0x1000 (set, then 0x005FAA40; or clear).
+0x005FC200	Script_MoveForwardStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "MoveForwardStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x10, then 0x005FAA40 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC250	Script_MoveForwardStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "MoveForwardStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x10 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC290	Script_MoveBackwardStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "MoveBackwardStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x20 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC2E0	Script_MoveBackwardStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "MoveBackwardStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x20 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC320	Script_TurnLeftStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "TurnLeftStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x100 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC360	Script_TurnLeftStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "TurnLeftStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x100 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC3B0	Script_TurnRightStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "TurnRightStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x200 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC3F0	Script_TurnRightStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "TurnRightStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x200 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC440	Script_StrafeLeftStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "StrafeLeftStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x40, then 0x005FAA40 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC490	Script_StrafeLeftStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "StrafeLeftStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x40 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC4D0	Script_StrafeRightStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "StrafeRightStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x80, then 0x005FAA40 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC520	Script_StrafeRightStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "StrafeRightStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x80 on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC570	Script_PitchUpStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "PitchUpStop"; also registered as "VehicleAimUpStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x400 (also VehicleAimUpStop) on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC5C0	Script_PitchDownStop	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "PitchDownStop"; also registered as "VehicleAimDownStop"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then clears 0x800 (also VehicleAimDownStop) on g_inputControl and 0x005FBBC0(time, 1).
 0x005FC610	Script_TurnOrActionStart	named	void __cdecl(void* L)		Lua registration entry "TurnOrActionStart"; table 0x00ad1938
 0x005FC680	Script_TurnOrActionStop	named	void __cdecl(void* L)		Lua registration entry "TurnOrActionStop"; table 0x00ad1938
 0x005FC6C0	Script_CameraOrSelectOrMoveStart	named	void __cdecl(void* L)		Lua registration entry "CameraOrSelectOrMoveStart"; table 0x00ad1938
@@ -2504,8 +2513,8 @@ address	name	status	signature	reimpl	notes
 0x005FC780	Script_MoveAndSteerStart	named	void __cdecl(void* L)		Lua registration entry "MoveAndSteerStart"; table 0x00ad1938
 0x005FC830	Script_MoveAndSteerStop	named	void __cdecl(void* L)		Lua registration entry "MoveAndSteerStop"; table 0x00ad1938
 0x005FC890	Script_MouselookStop	named	void __cdecl(void* L)		Lua registration entry "MouselookStop"; table 0x00ad1938
-0x005FC8E0	Script_PitchUpStart	named	void __cdecl(void* L)		Lua registration entry "PitchUpStart"; also registered as "VehicleAimUpStart"; table 0x00ad1938
-0x005FC920	Script_PitchDownStart	named	void __cdecl(void* L)		Lua registration entry "PitchDownStart"; also registered as "VehicleAimDownStart"; table 0x00ad1938
+0x005FC8E0	Script_PitchUpStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "PitchUpStart"; also registered as "VehicleAimUpStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x400 (also VehicleAimUpStart) on g_inputControl and 0x005FBBC0(time, 1).
+0x005FC920	Script_PitchDownStart	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "PitchDownStart"; also registered as "VehicleAimDownStart"; table 0x00ad1938 (T-0341) Taint guard 0x005191C0(0), then sets 0x800 (also VehicleAimDownStart) on g_inputControl and 0x005FBBC0(time, 1).
 0x005FCC10	Script_MouselookStart	named	void __cdecl(void* L)		Lua registration entry "MouselookStart"; table 0x00ad1938
 0x005FD550	Script_SetMouselookOverrideBinding	named	void __cdecl(void* L)		Lua registration entry "SetMouselookOverrideBinding"; table 0x00ad1938
 0x005FE800	Math_FloorSplit	understood	void __cdecl(float x, float* fracOut, int* wholeOut)		NOT sincos (earlier name was wrong): splits x into floor(x) and x - floor(x) via FISTP (the client runs the FPU in truncation mode; negative inputs subtract 1). The sky/light cubic cosine is built on it (T-0039)
@@ -2587,7 +2596,7 @@ address	name	status	signature	reimpl	notes
 0x0060D530	Script_UnitCanCooperate	named	void __cdecl(void* L)		Lua registration entry "UnitCanCooperate"; table 0x00ad21d8
 0x0060D690	Script_UnitCanAssist	named	void __cdecl(void* L)		Lua registration entry "UnitCanAssist"; table 0x00ad21d8
 0x0060D730	Script_UnitCanAttack	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitCanAttack"; table 0x00ad21d8
-0x0060D7D0	Script_UnitIsCharmed	named	void __cdecl(void* L)		Lua registration entry "UnitIsCharmed"; table 0x00ad21d8
+0x0060D7D0	Script_UnitIsCharmed	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp unitIsCharmed	Lua registration entry "UnitIsCharmed"; table 0x00ad21d8 (T-0341) 1 when the unit's UNIT_FIELD_CHARMEDBY (descriptor +0x18/+0x1C of the unit part) is not 0.
 0x0060D860	Script_UnitIsPossessed	named	void __cdecl(void* L)		Lua registration entry "UnitIsPossessed"; table 0x00ad21d8
 0x0060D8F0	Script_PlayerCanTeleport	named	void __cdecl(void* L)		Lua registration entry "PlayerCanTeleport"; table 0x00ad21d8
 0x0060D970	Script_UnitClassification	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitClassification"; table 0x00ad21d8
@@ -2983,6 +2992,7 @@ address	name	status	signature	reimpl	notes
 0x007192C0	CGUnit_C_IsQuestGiver	reimpl	bool __thiscall(CGUnit_C* unit)	ow::object::isQuestGiver	unit and player vtable +0x4C: UNIT_NPC_FLAGS (+0xD0 -> +0x130) bit 0x2. docs/protocol/quests.md
 0x0071A0B0	CGUnit_C_OnNpcFlagsChanged	understood	void __thiscall(CGUnit_C* this, uint oldFlags)	ow::ui::GossipFrame::sync	UNIT_NPC_FLAGS change: gossip bit lost on the gossip npc -> SetGossipNpc(0); quest giver bit lost on the quest npc -> 0x0058CA70 (T-0334)
 0x0071A670	Unit_FindSkillLineAbility	named	void* __thiscall(CGUnit_C* this, int spell)		the SkillLineAbility row of a spell for the unit's race and class (0x00812410)
+0x0071AE50	CGUnit_C_ToggleWalk	named	void __thiscall(CGUnit_C* this, int time)		(T-0341) Toggles walking: 0x006ECF10(time, movement flags +0x7CC & 0x100) on the CMovement at unit+0x788.
 0x0071AF90	CGUnit_C_HasAttackTarget	understood	bool __fastcall(CGUnit_C* this)		True when the unit's attack target guid (+0xA20/+0xA24) is non-zero.
 0x0071B130	Unit_CanAutoUnshift	understood	bool __fastcall(CGUnit_C* unit)	ow::app::checkCast	not on a taxi (UNIT_FLAGS 0x100000), the active player, CVar autoUnshift (0x00BD0904), flying (move flag 0x2000000) also needs 0x00BD0900; false when the form's SpellShapeshiftForm flags (+0xC) have 0x100. docs/re/spell-rules.md
 0x0071B770	Unit_GetBasePower	understood	int __thiscall(void* unit, int powerType)	ow::app::powerCost	base a ManaCostPercentage is of: mana BASE_MANA, health(-2) BASE_HEALTH, rage/runic 1000, focus/energy 100, runes 1. docs/re/spell-rules.md
@@ -3274,7 +3284,7 @@ address	name	status	signature	reimpl	notes
 0x00809610	Spell_C_CheckTargetAndRange	understood	bool __cdecl(void* unit, SpellRec* spell, uint64_t target, bool* inRange, bool report, void* cast)	ow::app::targetFits	Lua IsSpellInRange core: target mask from Targets + implicit targets, target kind/dead/corpse rules, then 0x00803850; report=1 refuses OUT_OF_RANGE/TOO_CLOSE itself. docs/re/spell-rules.md
 0x00809AF0	Spell_C_HandleCastFailed	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseCastFailed	SMSG_CAST_FAILED: u8 castCount, u32 spell, u8 result, then u32, u32 each read only while bytes remain
 0x00809C70	Spell_C_HandleSpellFailure	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseSpellFailure	SMSG_SPELL_FAILURE: pguid caster, u8 castCount, u32 spell, u8 reason
-0x00809E30	Script_SpellStopTargeting	named	void __cdecl(void* L)		Lua registration entry "SpellStopTargeting"; table 0x00af51c8
+0x00809E30	Script_SpellStopTargeting	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp	Lua registration entry "SpellStopTargeting"; table 0x00af51c8 (T-0341) With g_spellPendingCast: cancels it (0x00806200(cast, 1, 1, 0x1B)) and returns 1, else nil.
 0x00809EA0	Script_SpellStopCasting	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "SpellStopCasting"; table 0x00af51c8; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0080AC90	Spell_C_SendCastSpell	reimpl	void __cdecl(char)	ow::net::buildCastSpell	builds CMSG_CAST_SPELL (0x12E): u8 castCount, u32 spell, u8 flags (2 missile trajectory: +2 floats + move), targets (0x009AB8B0); 0x1F0 (CMSG_PET_CAST_SPELL) for a pet. Item branch: CMSG_USE_ITEM 0xAB = u8 bag (0x006D29F0 of the container guid; 0xFF backpack), u8 slot (0x00589C00), u8 castCount, u32 spell, u64 item guid, u32 glyph index, then the shared u8 flags + targets (docs/re/action-bar.md)
 0x0080B5D0	Spell_C_CanCast	understood	bool __cdecl(void* unit, SpellRec* spell, uint64_t* target, void* item, bool ignoreControl)	ow::app::checkUsable	Lua IsUsableSpell/IsUsableItem: dead, arena, control, form, stealth, combat, caster/target aura rules (target relation only then). docs/re/spell-rules.md

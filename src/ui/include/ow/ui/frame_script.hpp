@@ -7,6 +7,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/ui/chat.hpp"
 #include "ow/ui/gossip_frame.hpp"
+#include "ow/ui/input_control.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
 #include "ow/ui/merchant_frame.hpp"
@@ -89,6 +90,8 @@ public:
     void registerActionApi();
     /// The chat functions (chat_api.cpp, T-0329): the chat windows and colours, sending, channels, languages.
     void registerChatApi();
+    /// The movement functions the bindings call (movement_api.cpp, T-0341): MoveForwardStart, ToggleRun, ...
+    void registerMovementApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).
@@ -311,6 +314,8 @@ public:
         TrainerFrame trainer;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
+        /// The movement keys the bindings press (input_control.hpp, movement_api.cpp); the host's player reads them.
+        InputControl input;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.
         float mouseX = -1.0f, mouseY = -1.0f;
     } environment;

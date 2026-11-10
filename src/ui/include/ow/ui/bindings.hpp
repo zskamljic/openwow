@@ -6,6 +6,7 @@
 /// named as the client names it: modifiers in the order ALT-, CTRL-, SHIFT-, then the key ("1", "-", "UP", "F1").
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,6 +29,9 @@ public:
 
     /// The command `key` is bound to, or null (unbound, or bound to no command Bindings.xml has).
     [[nodiscard]] const Command* commandFor(std::string_view key) const;
+    /// The name a pressed `key` runs ("SHIFT-W" runs W's command when SHIFT-W has none), or nullopt when neither
+    /// the key nor any of it with fewer modifiers is bound to a command (orig: 0x005622E0).
+    [[nodiscard]] std::optional<std::string> resolve(std::string_view key) const;
     /// The keys bound to `command`, in the order they were bound (GetBindingKey).
     [[nodiscard]] std::vector<std::string> keysFor(std::string_view command) const;
 

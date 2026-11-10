@@ -18,6 +18,7 @@ add_library(ow_ui STATIC
     src/glue_api.cpp
     src/glue_renderer.cpp
     src/input.cpp
+    src/input_control.cpp
     src/inventory.cpp
     src/inventory_api.cpp
     src/interface.cpp
@@ -30,6 +31,7 @@ add_library(ow_ui STATIC
     src/quest_log.cpp
     src/loot_api.cpp
     src/message_frame.cpp
+    src/movement_api.cpp
     src/loot_frame.cpp
     src/merchant_api.cpp
     src/merchant_frame.cpp

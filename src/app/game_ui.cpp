@@ -19,6 +19,8 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 
+#include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <ctime>
@@ -32,9 +34,10 @@ namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
 
-// The commands the bindings run for now: the action bars' (T-0328) and opening the chat edit box (T-0329). The
-// world's own keys (movement, targeting, the camera) still go to the HUD and the controller until T-0341 routes
-// them through the bindings too.
+// The commands the bindings run for now: the action bars' (T-0328), opening the chat edit box (T-0329), the
+// movement keys and the game menu (T-0341: Escape's TOGGLEGAMEMENU also stops a cast, drops a spell's targeting and
+// clears the target, in FrameXML's ToggleGameMenu). The rest (targeting, the camera, the other windows) still go to
+// the HUD.
 bool isActionCommand(std::string_view command) {
     for (const std::string_view prefix :
          {"ACTIONBUTTON", "MULTIACTIONBAR", "BONUSACTIONBUTTON", "SHAPESHIFTBUTTON", "ACTIONPAGE"}) {
@@ -42,8 +45,13 @@ bool isActionCommand(std::string_view command) {
             return true;
         }
     }
-    return command == "NEXTACTIONPAGE" || command == "PREVIOUSACTIONPAGE" || command == "OPENCHAT" ||
-           command == "OPENCHATSLASH" || command == "REPLY" || command == "REPLY2";
+    static constexpr auto kCommands = std::to_array<std::string_view>({
+        "NEXTACTIONPAGE", "PREVIOUSACTIONPAGE", "OPENCHAT",     "OPENCHATSLASH",  "REPLY",
+        "REPLY2",         "MOVEFORWARD",        "MOVEBACKWARD", "TURNLEFT",       "TURNRIGHT",
+        "STRAFELEFT",     "STRAFERIGHT",        "JUMP",         "SITORSTAND",     "TOGGLEAUTORUN",
+        "PITCHUP",        "PITCHDOWN",          "TOGGLERUN",    "TOGGLEGAMEMENU",
+    });
+    return std::ranges::contains(kCommands, command);
 }
 
 // A key as the bindings name it (bindings.hpp): ALT-, CTRL-, SHIFT-, then the key's name; empty for a key the
@@ -365,6 +373,9 @@ void HudWorld::setActionPage(int page) { m_hud->spellBar().setPage(page); }
 void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot); }
 void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }
 bool HudWorld::stopCasting() { return m_hud->spellBar().cancel(*m_session); }
+bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
+bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
+void HudWorld::requestStandState(std::uint8_t state) { m_session->requestStandState(state); }
 void HudWorld::setAction(std::size_t slot, std::uint32_t value) {
     if (slot < net::kActionButtons) {
         m_session->setActionButton(static_cast<std::uint8_t>(slot), value);
@@ -606,14 +617,16 @@ std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* w
     if (!(*interface)->load("Interface\\FrameXML\\FrameXML.toc", loadLog)) {
         return std::unexpected("game ui: cannot load Interface\\FrameXML\\FrameXML.toc");
     }
-    if (!(*interface)->loadBindings()) {
-        log::warn("game ui: no Interface\\FrameXML\\Bindings.xml: the action keys stay with the HUD");
+    const bool bindsKeys = (*interface)->loadBindings();
+    if (!bindsKeys) {
+        log::warn("game ui: no Interface\\FrameXML\\Bindings.xml: the keys stay with the HUD and WASD");
     }
     if (loadLog.problemCount() != 0) {
         log::warn("game ui: {} problem(s) loading FrameXML (FrameXML.log):\n{}", loadLog.problemCount(),
                   loadLog.text());
     }
     auto gameUi = std::make_unique<GameUi>(Token{}, window, device, fs, std::move(*draw), std::move(*interface));
+    gameUi->m_bindsKeys = bindsKeys;
     gameUi->setWorld(world); // PLAYER_ENTERING_WORLD's handlers read the units (PlayerFrame's bars)
     gameUi->m_target = world != nullptr ? world->target() : 0;
     gameUi->m_ui->enterWorld();
@@ -686,9 +699,11 @@ bool GameUi::handle(const SDL_Event& event) {
         }
         // What no frame took goes to the bindings (the WorldFrame's key handler); the up goes to the same key
         // name, whatever the modifiers are by then.
-        if (const std::string name = bindingKeyName(event.key);
-            !name.empty() && m_ui->runBinding(name, true, isActionCommand)) {
-            m_boundKeys.insert_or_assign(event.key.scancode, name);
+        // The key runs the first of its names with fewer modifiers that is bound (SHIFT-W moves as W does), and its
+        // up runs the same name (orig: 0x00563150 keeps the name it ran).
+        if (const auto name = m_ui->bindings().resolve(bindingKeyName(event.key));
+            name && m_ui->runBinding(*name, true, isActionCommand)) {
+            m_boundKeys.insert_or_assign(event.key.scancode, *name);
             return true;
         }
         return false;

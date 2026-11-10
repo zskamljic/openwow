@@ -303,6 +303,12 @@ public:
     virtual void castSpell(std::uint32_t /*spellId*/) {}
     /// SpellStopCasting: our cast in progress is cancelled; true when there was one.
     virtual bool stopCasting() { return false; }
+    /// SpellStopTargeting: a spell waiting for its target (the targeting cursor) is dropped; true when there was one.
+    virtual bool stopTargeting() { return false; }
+    /// ClearTarget: the target is cleared; true when there was one.
+    virtual bool clearTarget() { return false; }
+    /// CGPlayer_C_RequestStandState: asks the server for `state` (1 sit, 0 stand), refused as the client refuses it.
+    virtual void requestStandState(std::uint8_t /*state*/) {}
     /// PlaceAction/PickupAction: the slot takes `value` (0 clears it), told to the server (CMSG_SET_ACTION_BUTTON).
     virtual void setAction(std::size_t /*slot*/, std::uint32_t /*value*/) {}
     /// A unit's cast in progress (SMSG_SPELL_START with a cast time, until its GO or failure); nullopt for none.

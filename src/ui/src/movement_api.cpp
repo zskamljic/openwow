@@ -1,0 +1,148 @@
+/// @file movement_api.cpp
+/// The movement functions FrameXML's bindings call (T-0341): MOVEFORWARD runs MoveForwardStart on the key's down
+/// and MoveForwardStop on its up, and so on. Each sets or clears a bit of the input control
+/// (environment.input, input_control.hpp), which the host's player controller reads every frame. The client's
+/// table 0x00AD1938 (MoveForwardStart 0x005FC200, ...) and the stand and target functions of 0x00AC80B0;
+/// docs/re/bindings.md.
+///
+/// Each of the client's functions first asks 0x005191C0 whether the calling code may use a protected function
+/// (tainted addon code gets ADDON_ACTION_BLOCKED); openwow runs only Blizzard's FrameXML and does not track taint
+/// yet, so nothing is refused here.
+
+#include "lua_helpers.hpp"
+
+#include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
+#include "ow/ui/game_world.hpp"
+#include "ow/ui/input_control.hpp"
+
+#include <array>
+#include <cstdint>
+
+namespace ow::ui {
+
+namespace {
+
+namespace uf = net::uf;
+using lua::owner;
+
+InputControl& inputOf(lua_State* L) { return owner(L).environment.input; }
+
+// The active player's unit, or null (orig: ObjectManager_FindByGuid on the active player's guid, type mask 8).
+const object::Object* playerOf(lua_State* L) {
+    const GameWorld* world = owner(L).environment.world;
+    if (world == nullptr) {
+        return nullptr;
+    }
+    const auto* unit = world->objects().find(world->player());
+    return unit != nullptr && object::isUnit(*unit) ? unit : nullptr;
+}
+
+// MoveForwardStart and the others that only set or clear one bit (orig: 0x005FC200, ...). The client then
+// updates the mover from the flags (0x005FBBC0); our player controller reads them each frame.
+template <std::uint32_t Flag> int start(lua_State* L) {
+    inputOf(L).set(Flag);
+    return 0;
+}
+template <std::uint32_t Flag> int stop(lua_State* L) {
+    inputOf(L).clear(Flag);
+    return 0;
+}
+
+// JumpOrAscendStart() (orig: 0x005FBF80): sets the ascend bit, which swims and flies up while held. On land the
+// client jumps on the press (0x0072EB80); our player controller jumps from the bit.
+int jumpOrAscendStart(lua_State* L) {
+    if (playerOf(L) != nullptr) {
+        inputOf(L).set(InputControl::kAscend);
+    }
+    return 0;
+}
+
+// ToggleAutoRun() (orig: 0x005FC190): the autorun bit flips.
+int toggleAutoRun(lua_State* L) {
+    InputControl& input = inputOf(L);
+    if (input.has(InputControl::kAutoRun)) {
+        input.clear(InputControl::kAutoRun);
+    } else {
+        input.set(InputControl::kAutoRun);
+    }
+    return 0;
+}
+
+constexpr std::uint8_t kStandStateDead = 7;
+
+// ToggleRun() (orig: 0x005FAAE0): walking and running swap for a living player (UNIT_FIELD_HEALTH above 0, and
+// 0x005FA9E0: not in the dead stand state). The client also refuses it on a vehicle without seat flag 0x400, when
+// 0x0074BA40 answers, and with the movement flags 0x100A00 (0x005FA9E0); openwow has no vehicles, and the movement
+// flags are the player controller's, so those are not tested here.
+int toggleRun(lua_State* L) {
+    const auto* player = playerOf(L);
+    if (player != nullptr && static_cast<std::int32_t>(player->u32(uf::UNIT_FIELD_HEALTH)) > 0 &&
+        player->byte(uf::UNIT_FIELD_BYTES_1, 0) != kStandStateDead) {
+        inputOf(L).toggleWalk();
+    }
+    return 0;
+}
+
+// SitStandOrDescendStart() (orig: Script_SitStandOrDescendStart @ 0x0051B1D0): sets the descend bit (0x005FC0F0),
+// then asks to sit when standing (UNIT_FIELD_BYTES_1 byte 0 is 0) and to stand otherwise. The client skips the
+// stand state while flying (movement flag 0x2000000); openwow does not fly yet (T-0203).
+int sitStandOrDescendStart(lua_State* L) {
+    const auto* player = playerOf(L);
+    if (player == nullptr) {
+        return 0;
+    }
+    inputOf(L).set(InputControl::kDescend);
+    owner(L).environment.world->requestStandState(player->byte(uf::UNIT_FIELD_BYTES_1, 0) == 0 ? 1 : 0);
+    return 0;
+}
+
+// ClearTarget() (orig: Script_ClearTarget @ 0x00525FC0): 1 when there was a target, else nil.
+int clearTarget(lua_State* L) {
+    GameWorld* world = owner(L).environment.world;
+    lua::pushFlag(L, world != nullptr && world->clearTarget());
+    return 1;
+}
+
+// SpellStopTargeting() (orig: Script_SpellStopTargeting @ 0x00809E30): a cast waiting for its target is dropped
+// (0x00806200); 1 when there was one, else nil.
+int spellStopTargeting(lua_State* L) {
+    GameWorld* world = owner(L).environment.world;
+    lua::pushFlag(L, world != nullptr && world->stopTargeting());
+    return 1;
+}
+
+// PitchUp/Down set their bits as the client's do; our player controller does not pitch from the keys yet (it
+// pitches with the mouse while swimming).
+constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
+    {.name = "JumpOrAscendStart", .func = jumpOrAscendStart},
+    {.name = "AscendStop", .func = stop<InputControl::kAscend>},   // orig: 0x005FC0A0
+    {.name = "DescendStop", .func = stop<InputControl::kDescend>}, // orig: 0x005FC140
+    {.name = "ToggleRun", .func = toggleRun},
+    {.name = "ToggleAutoRun", .func = toggleAutoRun},
+    {.name = "MoveForwardStart", .func = start<InputControl::kForward>},     // orig: 0x005FC200
+    {.name = "MoveForwardStop", .func = stop<InputControl::kForward>},       // orig: 0x005FC250
+    {.name = "MoveBackwardStart", .func = start<InputControl::kBackward>},   // orig: 0x005FC290
+    {.name = "MoveBackwardStop", .func = stop<InputControl::kBackward>},     // orig: 0x005FC2E0
+    {.name = "TurnLeftStart", .func = start<InputControl::kTurnLeft>},       // orig: 0x005FC320
+    {.name = "TurnLeftStop", .func = stop<InputControl::kTurnLeft>},         // orig: 0x005FC360
+    {.name = "TurnRightStart", .func = start<InputControl::kTurnRight>},     // orig: 0x005FC3B0
+    {.name = "TurnRightStop", .func = stop<InputControl::kTurnRight>},       // orig: 0x005FC3F0
+    {.name = "StrafeLeftStart", .func = start<InputControl::kStrafeLeft>},   // orig: 0x005FC440
+    {.name = "StrafeLeftStop", .func = stop<InputControl::kStrafeLeft>},     // orig: 0x005FC490
+    {.name = "StrafeRightStart", .func = start<InputControl::kStrafeRight>}, // orig: 0x005FC4D0
+    {.name = "StrafeRightStop", .func = stop<InputControl::kStrafeRight>},   // orig: 0x005FC520
+    {.name = "PitchUpStart", .func = start<InputControl::kPitchUp>},         // orig: 0x005FC8E0
+    {.name = "PitchUpStop", .func = stop<InputControl::kPitchUp>},           // orig: 0x005FC570
+    {.name = "PitchDownStart", .func = start<InputControl::kPitchDown>},     // orig: 0x005FC920
+    {.name = "PitchDownStop", .func = stop<InputControl::kPitchDown>},       // orig: 0x005FC5C0
+    {.name = "SitStandOrDescendStart", .func = sitStandOrDescendStart},
+    {.name = "ClearTarget", .func = clearTarget},
+    {.name = "SpellStopTargeting", .func = spellStopTargeting},
+});
+
+} // namespace
+
+void FrameScript::registerMovementApi() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kMovementGlobals); }
+
+} // namespace ow::ui

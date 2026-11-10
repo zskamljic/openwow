@@ -1,5 +1,6 @@
 #include "ow/app/input.hpp"
 #include "ow/app/game_ui.hpp"
+#include "ow/ui/input_control.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -29,7 +30,25 @@ bool* HeldKeys::named(std::string_view name) {
     return nullptr;
 }
 
-world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live, const GameUi* frames) {
+namespace {
+
+// FrameXML's bindings drive the movement keys (T-0341): the bits the movement functions set. The autorun moves
+// forward; JumpOrAscendStart's bit jumps and swims up, SitStandOrDescendStart's swims down.
+void boundKeys(world::PlayerInput& in, const ui::InputControl& control, const HeldKeys& held) {
+    using ui::InputControl;
+    in.forward = control.has(InputControl::kForward | InputControl::kAutoRun) || held.forward;
+    in.backward = control.has(InputControl::kBackward) || held.backward;
+    in.turnLeft = control.has(InputControl::kTurnLeft) || held.turnLeft;
+    in.turnRight = control.has(InputControl::kTurnRight) || held.turnRight;
+    in.strafeLeft = control.has(InputControl::kStrafeLeft) || held.strafeLeft;
+    in.strafeRight = control.has(InputControl::kStrafeRight) || held.strafeRight;
+    in.jump = control.has(InputControl::kAscend) || held.jump;
+    in.sink = control.has(InputControl::kDescend) || held.sink;
+    in.walk = control.walking() || held.walk;
+}
+
+// Without the bindings: the keys as SDL holds them, less those the frames hold.
+void directKeys(world::PlayerInput& in, const HeldKeys& held, bool live, const GameUi* frames) {
     std::array<bool, SDL_SCANCODE_COUNT> keys{};
     if (live) {
         int count = 0;
@@ -38,7 +57,6 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, b
             keys[key] = state[key] && (frames == nullptr || !frames->holdsKey(key));
         }
     }
-    world::PlayerInput in;
     in.forward = keys[SDL_SCANCODE_W] || held.forward;
     in.backward = keys[SDL_SCANCODE_S] || held.backward;
     in.turnLeft = keys[SDL_SCANCODE_A] || held.turnLeft;
@@ -51,12 +69,40 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, b
     in.sink = keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_X] ||
               held.sink;
     in.walk = keys[SDL_SCANCODE_SLASH] || keys[SDL_SCANCODE_KP_DIVIDE] || held.walk;
+}
+
+// The buttons are the input control's bits 0x1 and 0x2 too; both coming down stops the autorun (0x005FA170).
+void pressButtons(ui::InputControl& control, SDL_MouseButtonFlags buttons) {
+    const auto press = [&](std::uint32_t bit, bool down) {
+        if (down) {
+            control.set(bit);
+        } else {
+            control.clear(bit);
+        }
+    };
+    press(ui::InputControl::kRightButton, (buttons & SDL_BUTTON_RMASK) != 0);
+    press(ui::InputControl::kLeftButton, (buttons & SDL_BUTTON_LMASK) != 0);
+}
+
+} // namespace
+
+world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live, GameUi* frames) {
+    world::PlayerInput in;
+    const bool bound = frames != nullptr && frames->bindsKeys();
+    if (bound) {
+        boundKeys(in, frames->inputControl(), held);
+    } else {
+        directKeys(in, held, live, frames);
+    }
     float mx = 0, my = 0;
     const auto buttons = (live ? SDL_GetRelativeMouseState(&mx, &my) : SDL_MouseButtonFlags{0}) &
                          ~(frames != nullptr ? frames->heldButtons() : SDL_MouseButtonFlags{0});
     const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
     SDL_SetWindowRelativeMouseMode(window, dragging);
     in.steer = (buttons & SDL_BUTTON_RMASK) != 0;
+    if (bound) {
+        pressButtons(frames->inputControl(), buttons);
+    }
     if (in.steer && ((buttons & SDL_BUTTON_LMASK) != 0)) {
         in.forward = true; // both buttons: run
     }

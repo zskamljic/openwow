@@ -25,9 +25,10 @@ struct HeldKeys {
     bool* named(std::string_view name);
 };
 // `live` false (--no-input): only `held` counts, the keyboard and mouse are not read. `frames` (FrameXML, may be
-// null): the keys and buttons it holds are not the world's (GameUi::holdsKey, heldButtons).
+// null): the movement keys are its bindings' (the input control MoveForwardStart and the others set, T-0341), and
+// the buttons it holds are not the world's (GameUi::heldButtons); without it the keys are read directly (WASD).
 world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live = true,
-                               const GameUi* frames = nullptr);
+                               GameUi* frames = nullptr);
 
 // The free camera: WASD/QE fly, right mouse looks, Shift is fast.
 void updateFreeCamera(world::Camera& camera, float dt, SDL_Window* window, bool live = true);

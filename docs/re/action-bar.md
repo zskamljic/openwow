@@ -146,8 +146,9 @@ We don't track channels yet (MSG_CHANNEL_START/UPDATE), so UnitChannelInfo answe
 
 The action keys go the client's way. A key no frame took runs its Bindings.xml command with the global `keystate`
 ("down", and "up" for runOnUp commands), for the keys WTF\DefaultBindings.wtf binds (`ui::Bindings`,
-`Interface::runBinding`). For now only the action commands do (ACTIONBUTTON*, MULTIACTIONBAR*, BONUSACTIONBUTTON*,
-SHAPESHIFTBUTTON*, ACTIONPAGE*, NEXT/PREVIOUSACTIONPAGE). T-0341 routes the rest.
+`Interface::runBinding`). The action commands do (ACTIONBUTTON*, MULTIACTIONBAR*, BONUSACTIONBUTTON*,
+SHAPESHIFTBUTTON*, ACTIONPAGE*, NEXT/PREVIOUSACTIONPAGE), and since T-0341 also the movement keys and Escape
+(docs/re/bindings.md).
 
 ## Cooldown frames
 
