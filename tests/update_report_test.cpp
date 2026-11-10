@@ -1,3 +1,4 @@
+#include "session_fixture.hpp"
 #include "test_env.hpp"
 
 #include "ow/core/bytes.hpp"
@@ -10,7 +11,6 @@
 
 #include <doctest/doctest.h>
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -23,35 +23,13 @@ namespace uf = ow::net::uf;
 
 namespace {
 
-// u8 maskBlocks, u32 mask[maskBlocks], then one u32 per set bit in index order.
-void putValues(ow::core::ByteWriter& w, const ValuesUpdate& values) {
-    std::uint8_t blocks = 1;
-    for (const auto& entry : values) {
-        blocks = std::max(blocks, static_cast<std::uint8_t>(entry.first / 32 + 1));
-    }
-    w.put(blocks);
-    for (std::uint8_t block = 0; block < blocks; ++block) {
-        std::uint32_t mask = 0;
-        for (const auto& entry : values) {
-            if (entry.first / 32 == block) {
-                mask |= 1u << (entry.first % 32);
-            }
-        }
-        w.put(mask);
-    }
-    for (std::uint8_t block = 0; block < blocks; ++block) {
-        for (const auto& entry : values) {
-            if (entry.first / 32 == block) {
-                w.put(entry.second);
-            }
-        }
-    }
-}
+// Creates and value updates write the mask-block form ow::test::writeValues already builds; see
+// session_fixture.hpp.
 
 // CREATE_OBJECT2 of `type`, with the movement block its kind of object carries: a unit or player
 // lives and moves, a gameobject or corpse only has a position, an item has none at all.
 void putCreate(ow::core::ByteWriter& w, std::uint64_t guid, ObjectTypeId type, const Vec3& at,
-               const ValuesUpdate& values) {
+               const ow::test::Fields& values) {
     w.put(std::uint8_t{3});
     writePackedGuid(w, guid);
     w.put(std::uint8_t{std::to_underlying(type)});
@@ -71,13 +49,13 @@ void putCreate(ow::core::ByteWriter& w, std::uint64_t guid, ObjectTypeId type, c
     } else {
         w.put(std::uint16_t{0}); // no movement: nothing says where it is
     }
-    putValues(w, values);
+    ow::test::writeValues(w, values);
 }
 
-void putValuesBlock(ow::core::ByteWriter& w, std::uint64_t guid, const ValuesUpdate& values) {
+void putValuesBlock(ow::core::ByteWriter& w, std::uint64_t guid, const ow::test::Fields& values) {
     w.put(std::uint8_t{0}); // UpdateType::Values
     writePackedGuid(w, guid);
-    putValues(w, values);
+    ow::test::writeValues(w, values);
 }
 
 std::vector<std::string> reportCapture(const std::filesystem::path& path) {
@@ -113,22 +91,22 @@ TEST_CASE("report: a capture's created objects and the value updates of their fi
     const Vec3 gameObjectAt{.x = 7.0f, .y = 8.0f, .z = 9.0f};
     const Vec3 corpseAt{.x = 10.0f, .y = 11.0f, .z = 12.0f};
 
-    const ValuesUpdate unitValues{
+    const ow::test::Fields unitValues{
         {uf::UNIT_FIELD_HEALTH, 1000u},
         {uf::UNIT_FIELD_DISPLAYID, 456u},
         {uf::UNIT_FIELD_BYTES_1, 0u},
     };
-    const ValuesUpdate playerValues{
+    const ow::test::Fields playerValues{
         {uf::UNIT_FIELD_BYTES_0, 0x00000101u}, // race 1, class 1
         {uf::UNIT_FIELD_HEALTH, 1000u},
         {uf::UNIT_FIELD_DISPLAYID, 1u},
         {uf::UNIT_FIELD_BYTES_1, 0u},
     };
-    const ValuesUpdate gameObjectValues{
+    const ow::test::Fields gameObjectValues{
         {uf::GAMEOBJECT_DISPLAYID, 151967u},
         {uf::GAMEOBJECT_BYTES_1, 0xFF000001u}, // state 1 in byte 0; the rest of the word is not the state
     };
-    const ValuesUpdate corpseValues{
+    const ow::test::Fields corpseValues{
         {uf::CORPSE_FIELD_OWNER, 1u},
         {kOwnerHigh, 0xF1000000u},
         {uf::CORPSE_FIELD_DISPLAY_ID, 10000u},
@@ -143,12 +121,12 @@ TEST_CASE("report: a capture's created objects and the value updates of their fi
     putCreate(creates, kGameObject, ObjectTypeId::GameObject, gameObjectAt, gameObjectValues);
     putCreate(creates, kCorpse, ObjectTypeId::Corpse, corpseAt, corpseValues);
     const Vec3 nowhere{}; // no movement block: the report must not claim a position it was never given
-    const ValuesUpdate noValues{};
+    const ow::test::Fields noValues{};
     putCreate(creates, kItem, ObjectTypeId::Item, nowhere, noValues);
 
     // Packet 2: value updates - a watched field, an unwatched one, the high word of a guid field,
     // an object created before the capture (nothing to say about it) and one with no watched fields.
-    const ValuesUpdate unitUpdates{
+    const ow::test::Fields unitUpdates{
         {uf::UNIT_FIELD_HEALTH, 500u},
         {uf::UNIT_FIELD_LEVEL, 10u}, // not one of the reported fields
         {uf::UNIT_FIELD_BYTES_1, 1u},

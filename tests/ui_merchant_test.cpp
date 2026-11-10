@@ -380,6 +380,7 @@ TEST_CASE("trainer: a list nobody asked for is not taken; asking again closes th
     CHECK(ui.world.npcGuid == 0);
 }
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("trainer: a class trainer groups by skill line and refreshes the states" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
