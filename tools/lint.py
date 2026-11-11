@@ -282,6 +282,8 @@ STRUCTURAL_WHY = (
                         "TEST_CASE with * doctest::skip(!ow::test::clientDir()) (see T-0222)"),
     ("array-count", "a std::array<T, N> with fewer initializers than N zero-fills the rest and no compiler warns: "
                     "spell out every entry (a zeroed luaL_Reg is a null func and segfaults, see T-0210)"),
+    ("duplicate-body", "a function body copied into another file: move the helper where both can use it (a "
+                       "module's shared header, ow::core), or mark a real exception (see T-0323, T-0375)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -590,21 +592,18 @@ def report(findings: list[Finding]) -> int:
     for name, why in STRUCTURAL_WHY:
         fs = per_rule.get(name, [])
         print(f"- {name}: {len(fs)} in {len({f.path for f in fs})} file(s) - {why}")
-    bodies: dict[str, list[tuple[str, str, int, int]]] = defaultdict(list)
     names: dict[str, list[str]] = defaultdict(list)
     longest = []
     for p in source_files():
         rel = p.relative_to(ROOT).as_posix()
         if not rel.startswith("src/"):
             continue
-        for name, line, length, body in functions(p):
-            if len(body) > 60:  # ignore trivial one-liners
-                bodies[hashlib.sha1(body.encode()).hexdigest()].append((name, rel, line, length))
+        for name, line, length, _ in functions(p):
             if "::" not in name and p.suffix == ".cpp":
                 names[name].append(f"{rel}:{line}")
             longest.append((length, f"{rel}:{line}", name))
     print("\n## Identical function bodies (copy-paste)\n")
-    dup = [v for v in bodies.values() if len({x[1] for x in v}) > 1]
+    dup = duplicate_body_groups(source_files())
     for group in sorted(dup, key=lambda g: -g[0][3]):
         print("- " + ", ".join(f"{n} ({f}:{l}, {c} lines)" for n, f, l, c in group))
     if not dup:
@@ -662,6 +661,37 @@ def undrained_queue_findings(files: list[Path]) -> list[Finding]:
     return out
 
 
+kMinBody = 60  # normalised characters: shorter bodies are one-liners (getters, forwards) that may repeat
+
+
+def duplicate_body_groups(files: list[Path]) -> list[list[tuple[str, str, int, int]]]:
+    """Groups of (name, path, line, length) under src/ whose bodies are identical, in more than one file."""
+    bodies: dict[str, list[tuple[str, str, int, int]]] = defaultdict(list)
+    for p in files:
+        rel = p.relative_to(ROOT).as_posix()
+        if not rel.startswith("src/"):
+            continue
+        lines = p.read_text(errors="replace").splitlines()
+        for name, line, length, body in functions(p):
+            if len(body) <= kMinBody:
+                continue
+            here = lines[line - 1] + (lines[line - 2] if line > 1 else "")
+            allow = ALLOW.search(here)
+            if allow and "duplicate-body" in allow.group(1):
+                continue
+            bodies[hashlib.sha1(body.encode()).hexdigest()].append((name, rel, line, length))
+    return [v for v in bodies.values() if len({x[1] for x in v}) > 1]
+
+
+def duplicate_body_findings(files: list[Path]) -> list[Finding]:
+    # The review of T-0352 found three groups of copied Lua helpers and filed T-0323; by the next review (T-0375)
+    # there were seven: every new *_api.cpp copied fire/rounded/truncated/isTrivial from its neighbour. Every copy
+    # in a group counts, so a new copy fails in the file that adds it.
+    return [Finding("duplicate-body", rel, line, f"{name}: the same body is in " +
+                    ", ".join(f"{r}:{n}" for _, r, n, _ in group if r != rel))
+            for group in duplicate_body_groups(files) for name, rel, line, _ in group]
+
+
 def symbol_tsv_findings() -> list[Finding]:
     # A plain `sort` of the whole file moves the header to the end, and then every `ghidra.sh import`
     # fails with "no address/name column" while the rows themselves look fine (3c3550e, found in T-0112).
@@ -695,6 +725,7 @@ def main() -> int:
     a = ap.parse_args()
     files = source_files()
     findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
+    findings += duplicate_body_findings(files)
     if a.report:
         return report(findings)
     if a.update_baseline:
