@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -62,6 +63,9 @@ struct MoveWorld : ow::ui::GameWorld {
         return std::exchange(targetGuid, 0) != 0;
     }
     void requestStandState(std::uint8_t state) override { done.push_back("stand " + std::to_string(state)); }
+    void followUnit(std::string_view text, std::optional<std::uint64_t> token) override {
+        done.push_back("follow " + std::string(text) + " " + (token ? std::to_string(*token) : "name"));
+    }
 };
 
 struct MoveUi : UiFixture {
@@ -188,6 +192,16 @@ TEST_CASE("movement: ClearTarget, SpellStopTargeting and UnitIsCharmed") {
     CHECK(ui.eval(R"(out = tostring(UnitIsCharmed("player")))") == "nil");
     ui.world.set(uf::UNIT_FIELD_CHARMEDBY, 0x42);
     CHECK(ui.eval(R"(out = tostring(UnitIsCharmed("player")))") == "1");
+}
+
+// FollowUnit hands the host the text and what it is as a token: a unit's guid, 0 for a token naming nothing
+// ("target" without one), nothing for a name; no text is the target (orig: 0x005224C0 -> 0x00520190).
+TEST_CASE("movement: FollowUnit resolves the token first") {
+    MoveUi ui;
+    ui.world.targetGuid = 0x99;
+    REQUIRE(ui.run(R"(FollowUnit("player") FollowUnit("focus") FollowUnit("Bob") FollowUnit())"));
+    CHECK(ui.world.done ==
+          std::vector<std::string>{"follow player 33", "follow focus 0", "follow Bob name", "follow  153"});
 }
 
 // FrameXML's bindings: W runs MOVEFORWARD's MoveForwardStart on the press and MoveForwardStop on the release;

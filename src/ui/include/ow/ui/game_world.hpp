@@ -91,6 +91,13 @@ struct UnitCastView {
 };
 
 /// A cast event for the UNIT_SPELLCAST_* events (client::SpellEvent in the world's words).
+/// The follow events (orig: 0x0072B4A0 fires AUTOFOLLOW_BEGIN, event 0x165, with the leader's name;
+/// 0x007272C0 AUTOFOLLOW_END, 0x166, with nothing).
+struct FollowEvent {
+    bool begin = false;
+    std::string name; // the leader's, for AUTOFOLLOW_BEGIN
+};
+
 struct CastEvent {
     enum class Kind : std::uint8_t {
         Start,         ///< SMSG_SPELL_START
@@ -356,6 +363,11 @@ public:
     virtual bool stopTargeting() { return false; }
     /// ClearTarget: the target is cleared; true when there was one.
     virtual bool clearTarget() { return false; }
+    /// FollowUnit: `text` as given and what it resolves to as a unit token (0 for a token naming no unit; empty
+    /// when it is no token, so a name to look for). Starts following, or posts the client's game error.
+    virtual void followUnit(std::string_view /*text*/, std::optional<std::uint64_t> /*token*/) {}
+    /// The follow events since the last call, in order.
+    [[nodiscard]] virtual std::vector<FollowEvent> takeFollowEvents() { return {}; }
     /// CGPlayer_C_RequestStandState: asks the server for `state` (1 sit, 0 stand), refused as the client refuses it.
     virtual void requestStandState(std::uint8_t /*state*/) {}
     /// PlaceAction/PickupAction: the slot takes `value` (0 clears it), told to the server (CMSG_SET_ACTION_BUTTON).

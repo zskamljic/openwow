@@ -966,7 +966,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "EquipmentManagerIgnoreSlotForSave", .orig = 0x005AD770},
     {.name = "EquipmentManagerUnignoreSlotForSave", .orig = 0x005AD830},
     {.name = "FocusUnit", .orig = 0x00522480},
-    {.name = "FollowUnit", .orig = 0x005224C0},
     {.name = "GrantLevel", .orig = 0x00523160},
     {.name = "GuildRoster", .orig = 0x005CB810},
     {.name = "InitiateTrade", .orig = 0x00522600},

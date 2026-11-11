@@ -145,7 +145,10 @@ public:
     void castSpell(std::uint32_t spellId) override;
     bool stopCasting() override;
     bool stopTargeting() override;
-    bool clearTarget() override; // the HUD's target (it still does the targeting)
+    bool clearTarget() override;
+    void followUnit(std::string_view text, std::optional<std::uint64_t> token) override;
+    [[nodiscard]] std::vector<ui::FollowEvent>
+    takeFollowEvents() override; // the HUD's target (it still does the targeting)
     void requestStandState(std::uint8_t state) override;
     void setAction(std::size_t slot, std::uint32_t value) override;
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;

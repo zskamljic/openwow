@@ -430,6 +430,10 @@ void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(s
 bool HudWorld::stopCasting() { return m_hud->spellBar().cancel(*m_session); }
 bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
+void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> token) {
+    m_hud->follow(*m_session, text, token);
+}
+std::vector<ui::FollowEvent> HudWorld::takeFollowEvents() { return m_hud->takeFollowEvents(); }
 void HudWorld::requestStandState(std::uint8_t state) { m_session->requestStandState(state); }
 void HudWorld::setAction(std::size_t slot, std::uint32_t value) {
     if (slot < net::kActionButtons) {
@@ -1037,6 +1041,13 @@ void GameUi::update(float elapsed) {
         for (const auto& e : env.trainer.sync(*m_world, env.gossip, subject, typeFilter)) {
             log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+        for (const auto& e : m_world->takeFollowEvents()) {
+            if (e.begin) {
+                script.fireEvent("AUTOFOLLOW_BEGIN", std::array{ui::EventArg(e.name)});
+            } else {
+                script.fireEvent("AUTOFOLLOW_END");
+            }
         }
         // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
         const auto globalText = [&script](std::string_view key) { return script.globalText(key); };

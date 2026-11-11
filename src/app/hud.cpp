@@ -77,6 +77,7 @@ constexpr float kFloatStack = 14.0f;
 constexpr std::uint32_t kRetrySwingMs = 500, kServerRefusalMs = 1500;
 // UNIT_FIELD_FLAGS 0x00100000 (AzerothCore's UNIT_FLAG_TAXI_FLIGHT): click-to-move gives such a target up.
 constexpr std::uint32_t kUnitFlagTaxiFlight = 0x00100000;
+constexpr std::uint32_t kUnitFlagStunned = 0x00040000;
 // Close enough to ask for a swing (the server's own melee reach is about 5 yards), and close enough
 // that the range cannot be the reason it will not fight (its reach grows with the target's size).
 constexpr double kAskSwingRange = 6.0, kInReachForRefusal = 5.0;
@@ -1074,6 +1075,8 @@ ClickToMove::Mover clickToMoveMover(const client::Session& session, const world:
         .facing = player.orientation(),
         .moving = (flags & (flag::Forward | flag::Backward)) != 0,
         .swimsOrFlies = (flags & (flag::Swimming | flag::Flying)) != 0,
+        // orig: 0x007317A0 reads the mover's walk speed with MovementFlags & 0x100, else the run speed.
+        .speed = (flags & flag::Walking) != 0 ? player.walkSpeed : player.runSpeed,
     };
 }
 
@@ -1119,8 +1122,10 @@ bool Hud::walkTo(client::Session& session, const world::PlayerController* player
     } else {
         arrival = clickToMoveLootArrival(client::lootRange(*self, target));
     }
-    if (!m_clickToMove.start(action, target.guid(), positionOf(target, session.now()), arrival,
-                             clickToMoveMover(session, *player), session.now())) {
+    const bool started = m_clickToMove.start(action, target.guid(), positionOf(target, session.now()), arrival,
+                                             clickToMoveMover(session, *player), session.now());
+    noteFollowEnd();
+    if (!started) {
         gameError(session, "ERR_AUTOFOLLOW_TOO_FAR"); // error 0x139, from 0x00715C70
         return false;
     }
@@ -1174,6 +1179,74 @@ void Hud::arrived(client::Session& session, world::PlayerController* player, con
     }
 }
 
+void Hud::follow(client::Session& session, std::string_view text, std::optional<std::uint64_t> token) {
+    // orig: 0x00520190 - a token, else a player's name, else any unit's; unitNamed takes the nearest unit of that
+    // name (the client's name search over the visible objects and the group is not reimplemented).
+    const std::uint64_t guid = token ? *token : unitNamed(session, text);
+    if (guid == 0 || session.objects().find(guid) == nullptr) {
+        const bool target = text.empty() || core::iequals(text, "target");
+        gameError(session, target ? "ERR_GENERIC_NO_TARGET" : "ERR_UNIT_NOT_FOUND"); // 199, 0x13A
+        return;
+    }
+    if (session.objects().find(session.playerGuid()) != nullptr) {
+        m_followAsked = guid;
+    }
+}
+
+void Hud::noteFollowEnd() {
+    if (m_clickToMove.takeFollowEnded()) {
+        m_followEvents.push_back({.begin = false, .name = {}});
+    }
+}
+
+void Hud::startFollow(client::Session& session, const world::PlayerController& player, std::uint64_t guid) {
+    const auto* self = session.objects().find(session.playerGuid());
+    const auto* target = session.objects().find(guid);
+    if (self == nullptr || target == nullptr || guid == self->guid()) {
+        return;
+    }
+    // orig: 0x00729BD0 - a player, not charmed, of our faction group (or one of the templates unknown), and one we
+    // cannot attack.
+    const auto group = [this](const object::Object& o) {
+        const auto* t = m_factions.find(o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+        return t != nullptr ? std::optional(t->factionGroup) : std::nullopt;
+    };
+    const auto ours = group(*self);
+    const auto theirs = group(*target);
+    const bool valid = target->type() == net::ObjectTypeId::Player && target->u64(uf::UNIT_FIELD_CHARMEDBY) == 0 &&
+                       (!ours || !theirs || *ours == *theirs) && !canAttack(*target, session);
+    if (!valid) {
+        gameError(session, "ERR_INVALID_FOLLOW_TARGET"); // 0x13B
+        return;
+    }
+    if (static_cast<std::int32_t>(self->u32(uf::UNIT_FIELD_HEALTH)) < 1) {
+        gameError(session, "ERR_PLAYER_DEAD"); // 0x87
+        return;
+    }
+    if ((self->u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagStunned) != 0) {
+        gameError(session, "ERR_GENERIC_STUNNED"); // 0x1B2
+        return;
+    }
+    if (self->u32(uf::UNIT_CHANNEL_SPELL) != 0) {
+        gameError(session, "ERR_TOOBUSYTOFOLLOW"); // 0x147
+        return;
+    }
+    // orig: 0x0072B4A0 -> 0x00727400 with the follow's 3 yards (9.0 at 0x00ADAAA0); a walk under way ends first.
+    const bool started = m_clickToMove.start(ClickToMoveAction::Follow, guid, positionOf(*target, session.now()),
+                                             kFollowArrival, clickToMoveMover(session, player), session.now());
+    noteFollowEnd();
+    if (!started) {
+        gameError(session, "ERR_AUTOFOLLOW_TOO_FAR"); // 0x139, beyond 30 yards
+        return;
+    }
+    m_teleportsSeen = player.teleports();
+    m_followEvents.push_back({.begin = true, .name = std::string(nameOf(*target, session))}); // event 0x165
+    log::debug("hud: following {:#x}", guid);
+    if (session.standState() != 0) {
+        session.requestStandState(0);
+    }
+}
+
 void Hud::clickToMove(client::Session& session, world::PlayerController& player, world::PlayerInput& input) {
     // orig: 0x007413F0 - after a stop that leaves us standing (MovementFlags & 0xC010FF clear) the pending
     // action runs (0x0071B1E0). An arrival that stopped nothing (we were not walking) waits for the next stop.
@@ -1187,6 +1260,9 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
         arrived(session, &player, arrival);
     }
     m_wasMoving = moving;
+    if (const auto asked = std::exchange(m_followAsked, std::nullopt)) {
+        startFollow(session, player, *asked);
+    }
     if (!m_clickToMove.active()) {
         return;
     }
@@ -1197,6 +1273,7 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
         player.teleports() != m_teleportsSeen) {
         log::debug("hud: click-to-move ended by our own movement");
         m_clickToMove.stop();
+        noteFollowEnd();
         return;
     }
     // orig: 0x007317A0's target - gone, on a taxi (UNIT_FIELD_FLAGS 0x100000), or dead when we came to talk.
@@ -1212,12 +1289,18 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
         }
     }
     const auto step = m_clickToMove.update(clickToMoveMover(session, player), at, session.now());
+    noteFollowEnd();
     if (step.facing) {
         player.faceToward(*step.facing);
     }
     // The client starts the run only while we are alive and in control; the controller holds a dead or rooted
     // player still by itself.
     input.forward = step.forward;
+    if (m_clickToMove.action() == ClickToMoveAction::Follow && step.forward != m_followRuns) {
+        log::debug("hud: follow {} at {:.2f} yards", step.forward ? "runs" : "stands",
+                   at ? glm::distance(glm::vec3(player.position()), *at) : 0.0f);
+    }
+    m_followRuns = step.forward;
     if (step.arrival) {
         log::debug("hud: click-to-move arrived at {:#x}", step.arrival->guid);
         m_arrived = step.arrival;

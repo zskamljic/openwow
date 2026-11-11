@@ -249,7 +249,7 @@ UnitToken byName(const GameWorld& world, std::string_view token) {
 
 UnitToken resolveUnit(const GameWorld& world, std::string_view token) {
     if (token.empty()) {
-        return {}; // the client's empty-string case answers the target only when asked to (never for Lua)
+        return {}; // the client's empty string is the target only when asked to (0x00520190 asks: FollowUnit)
     }
     // A base whose suffixes do not parse, or text that is no base, is tried as a name (the client's last
     // block: the GUID is 0 by then either way).

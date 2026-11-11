@@ -18,6 +18,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace ow::ui {
 
@@ -112,6 +114,26 @@ int spellStopTargeting(lua_State* L) {
     return 1;
 }
 
+// FollowUnit("unit"[, exactMatch]) (orig: Script_FollowUnit @ 0x005224C0): follows a unit token (none or "": the
+// target) or a player by name (click-to-move action 3); the refusals are game errors, which GameWorld::followUnit
+// makes. Nothing returns.
+int followUnit(lua_State* L) {
+    GameWorld* world = owner(L).environment.world;
+    if (world == nullptr) {
+        return 0;
+    }
+    const char* text = lua_tostring(L, 1);
+    const std::string_view unit = text != nullptr ? text : "";
+    // 0x00520190 resolves with emptyIsTarget set: "/follow" alone follows the target.
+    const UnitToken token = resolveUnit(*world, unit.empty() ? std::string_view("target") : unit);
+    if (!token.valid) {
+        world->followUnit(unit, std::nullopt);
+    } else {
+        world->followUnit(unit, token.guid != kNoUnit ? token.guid : 0);
+    }
+    return 0;
+}
+
 // PitchUp/Down set their bits as the client's do; our player controller does not pitch from the keys yet (it
 // pitches with the mouse while swimming).
 constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
@@ -138,6 +160,7 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "PitchDownStop", .func = stop<InputControl::kPitchDown>},       // orig: 0x005FC5C0
     {.name = "SitStandOrDescendStart", .func = sitStandOrDescendStart},
     {.name = "ClearTarget", .func = clearTarget},
+    {.name = "FollowUnit", .func = followUnit},
     {.name = "SpellStopTargeting", .func = spellStopTargeting},
 });
 

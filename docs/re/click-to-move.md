@@ -38,6 +38,36 @@ below 1; action 3 (follow) has its own errors; and we are alive. `CGUnit_C_Click
 | 7 game object | `0x00CA11E8` |
 | 9 skin, 11 | from the spell's range |
 
+## Follow
+
+`Script_FollowUnit` (`0x005224C0`, FrameXML's `/follow` and the unit menu): the text goes through `0x00520190`
+(a unit token, with `emptyIsTarget` set so `/follow` alone is the target; else a player's name, else any unit's).
+No unit: error `0x13A` `ERR_UNIT_NOT_FOUND`, or `199` `ERR_GENERIC_NO_TARGET` when the text is empty or "target".
+Then `CGUnit_C_StartClickToMove(guid, 3)`, whose follow case refuses with:
+
+| Test | Error |
+|---|---|
+| `0x00729BD0`: a player, not us, its `UNIT_FIELD_CHARMEDBY` 0, the same FactionTemplate `FactionGroup` (+0xC; either template unknown passes), and not one we can attack | `0x13B` `ERR_INVALID_FOLLOW_TARGET` |
+| our health below 1 | `0x87` `ERR_PLAYER_DEAD` |
+| our `UNIT_FIELD_FLAGS & 0x40000` (stunned) | `0x1B2` `ERR_GENERIC_STUNNED` |
+| our `UNIT_CHANNEL_SPELL` not 0 | `0x147` `ERR_TOOBUSYTOFOLLOW` |
+| 30 yards or more (the table's 900) | `0x139` `ERR_AUTOFOLLOW_TOO_FAR` |
+
+A follow that starts fires `AUTOFOLLOW_BEGIN` (event `0x165`) with the leader's name (`0x0072A000`);
+`0x007272C0` fires `AUTOFOLLOW_END` (`0x166`) whenever action 3 ends. Within 3 yards the arrival
+(`0x0072B3A0`'s default case) only stops the run (`ClickToMove_StopForward` `0x0071AEE0`): the follow goes on, still
+turning to the leader. Standing, it runs again only once the leader is further than `max(1, speed / 7) × 4.5`
+yards in 3D (`0x00A1E90C` = 1/7, `0x00A34CF0` = 4.5; the speed is the walk speed with `MovementFlags & 0x100`,
+else the run speed), so it stands between 3 and 4.5 yards at the run speed. It ends at 30 yards (in the plane), when
+the leader dies, takes a taxi or goes, or on our own movement. Not reimplemented: the drunk branches (`0x00B2FA30`
+and `0x00A34CF4`/`F8`/`FC`), the name search over the group (`0x0052BC50`) and `GameUI_TabFilter`.
+
+openwow: `FollowUnit` (`movement_api.cpp`) -> `HudWorld::followUnit` -> `Hud::follow` / `startFollow` (the next
+frame) -> `ClickToMove` action 3; the events go out through `GameWorld::takeFollowEvents`. Checked live
+(2026-11-11): "You have no target." and "Unknown unit." on the error stripe. **Not checked live: an actual follow**
+- the two test characters (Owcastbar under openwow, Owshield under owbot) did not see each other on the server that
+day, even after `.appear` and `.gm visible on`.
+
 ## The table and the state
 
 `0x00ADAAB8`, 12 bytes per action 0..11 (`ow::app::kClickToMoveRules`); `0xD` is "none":
@@ -99,8 +129,8 @@ nothing.
   from where we stand, an NPC out of reach says `ERR_TOO_FAR_TO_INTERACT` and the skinning spell is cast anyway, as
   in the client.
 - Our movement keys, a turn with the mouse, a knockback and a teleport end the walk.
-- Not there (T-0370): follow (3), a clicked place (4), game objects (7), attack (10), the swim pitch, the drunk
-  sway.
+- Follow (3), above.
+- Not there: a clicked place (4), game objects (7), attack (10), the swim pitch, the drunk sway.
 - Checked live against AzerothCore (2026-11-11): a kobold's corpse 20.00 yards away, the walk, the stop 3.67 yards
   from it, `CMSG_LOOT`, LootFrame; and skinning (below). **Not compared with the original client.**
 

@@ -23,6 +23,8 @@ constexpr float kBehindFrom = 2.0943952f;             // 0x00A0FF40, 120 degrees
 constexpr float kBehindTo = 4.1887903f;               // 0x00A34CEC, 240 degrees
 constexpr float kStoodStillSq = 7.7159e-6f;           // 0x00ADAA74 (bits 0x3701742E)
 constexpr int kStuckUpdates = 4;                      // more than this many in a row: give up
+constexpr float kPerRunSpeed = 1.0f / 7.0f;           // 0x00A1E90C: a speed as a multiple of the run speed
+constexpr float kFollowRestart = 4.5f;                // 0x00A34CF0: a follow runs again this far away (x speed)
 
 // orig: 0x004C5090 - into [0, 2pi).
 float wrap(float angle) {
@@ -45,9 +47,16 @@ float clickToMoveLootArrival(float meleeRange) { return meleeRange - 4.0f / 3.0f
 
 float clickToMoveSkinArrival(float spellMaxRange) { return spellMaxRange * 0.9f; }
 
+void ClickToMove::stop() {
+    if (m_action == ClickToMoveAction::Follow) {
+        m_followEnded = true;
+    }
+    m_action = ClickToMoveAction::None;
+}
+
 bool ClickToMove::start(ClickToMoveAction action, std::uint64_t guid, const glm::vec3& targetPosition, float arrival,
                         const Mover& mover, std::uint32_t nowMs) {
-    m_action = ClickToMoveAction::None;
+    stop();
     if (action == ClickToMoveAction::None) {
         return false;
     }
@@ -131,6 +140,10 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     }
     // Point's arrival grows with our speed in the client; nothing starts that action here yet.
     if (!r.noArrival && away <= m_arrival * m_arrival) {
+        if (m_action == ClickToMoveAction::Follow) {
+            // orig: 0x0072B3A0's default - only the run stops (0x0071AEE0); the follow goes on.
+            return step;
+        }
         // orig: 0x0072B3A0 - the guid goes to the action's "do it when we stand" slot, and 0x007272C0(1, 1) turns
         // us to the target at once and stops.
         step.arrival = Arrival{.action = m_action, .guid = m_guid};
@@ -140,6 +153,13 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     }
     if (!stuck) {
         m_stuck = 0;
+    }
+    // orig: 0x007317A0's end - a follow that stopped runs again only once the leader is further than 4.5 yards
+    // (at the run speed of 7; scaled by our speed, at least 1x), in 3D; the other actions run at once.
+    if (m_action == ClickToMoveAction::Follow && !mover.moving) {
+        const float restart = std::max(1.0f, mover.speed * kPerRunSpeed) * kFollowRestart;
+        step.forward = restart * restart < away3;
+        return step;
     }
     step.forward = true;
     return step;

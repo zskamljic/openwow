@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace ow::app {
 
@@ -49,6 +50,8 @@ inline constexpr auto kClickToMoveRules = std::to_array<ClickToMoveRule>({
 });
 static_assert(kClickToMoveRules.size() == 12);
 
+// Where a follow stops running: 3 yards (orig: 0x0071B3B0 case 3, 9.0 squared at 0x00ADAAA0).
+inline constexpr float kFollowArrival = 3.0f;
 // Where the walk to an NPC ends: half its combat reach + 2 yards (orig: 0x0071B3B0 case 5).
 [[nodiscard]] float clickToMoveNpcArrival(float targetCombatReach);
 // Where the walk to a corpse ends: the melee range (ow::client::lootRange) less 4/3 (orig: 0x0071B3B0 case 6).
@@ -65,6 +68,7 @@ public:
         float facing = 0;          // radians
         bool moving = false;       // MovementFlags & 3: forward or backward
         bool swimsOrFlies = false; // MovementFlags & 0x2200000: distances are 3D then
+        float speed = 7.0f;        // the run speed, or the walk speed while walking (MovementFlags & 0x100)
     };
     struct Arrival {
         ClickToMoveAction action = ClickToMoveAction::None;
@@ -87,7 +91,10 @@ public:
     bool start(ClickToMoveAction action, std::uint64_t guid, const glm::vec3& targetPosition, float arrival,
                const Mover& mover, std::uint32_t nowMs);
     // Ends it without arriving (orig: 0x007272C0(0, 1)): our own movement keys, a teleport, a knockback.
-    void stop() { m_action = ClickToMoveAction::None; }
+    void stop();
+    // Whether a follow (action 3) has ended since the last call: 0x007272C0 fires AUTOFOLLOW_END (event 0x166) for
+    // it, however it ended.
+    [[nodiscard]] bool takeFollowEnded() { return std::exchange(m_followEnded, false); }
     // One frame. `targetPosition` is empty when the target is gone or no longer one to walk to. orig: 0x007317A0
     // as the player's update calls it while sober (0x006DEB30); the swim pitch is not steered.
     Step update(const Mover& mover, const std::optional<glm::vec3>& targetPosition, std::uint32_t nowMs);
@@ -104,6 +111,7 @@ private:
     float m_arrival = 0;                                  // 0x00CA11E4
     int m_stuck = 0;                                      // 0x00CA11D4
     bool m_faced = false;                                 // 0x00CA1200 & 2: we have faced the target once
+    bool m_followEnded = false;
 };
 
 } // namespace ow::app

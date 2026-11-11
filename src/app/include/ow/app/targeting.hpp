@@ -48,6 +48,11 @@ public:
     // Empty (everything neutral) when FactionTemplate.dbc is missing.
     static Factions load(const db::Database& db);
     void add(std::uint32_t id, const FactionTemplateInfo& info) { m_templates[id] = info; }
+    // The row for template `id`; null when FactionTemplate.dbc has none (orig: the lookup 0x00AD3894..0x00AD38A4).
+    [[nodiscard]] const FactionTemplateInfo* find(std::uint32_t id) const {
+        const auto it = m_templates.find(id);
+        return it != m_templates.end() ? &it->second : nullptr;
+    }
     // How a unit with template `viewer` reacts to one with `other` (UNIT_FIELD_FACTIONTEMPLATE).
     // The client asks from the viewer's side: CanAttack (0x00729740) is the player's reaction to
     // the target, so a monster template that names no enemies is still hostile to a player whose

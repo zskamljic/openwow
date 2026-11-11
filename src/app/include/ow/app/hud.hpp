@@ -20,6 +20,7 @@
 #include "ow/net/death.hpp"       // net::ResurrectRequest
 #include "ow/net/login_state.hpp" // net::ForcedReaction
 #include "ow/ui/draw2d.hpp"
+#include "ow/ui/game_world.hpp" // ui::FollowEvent
 #include "ow/ui/text_field.hpp"
 #include "ow/world/camera.hpp"
 
@@ -97,6 +98,12 @@ public:
     // mouse, a knockback or a teleport end the walk. docs/re/click-to-move.md.
     void clickToMove(client::Session& session, world::PlayerController& player, world::PlayerInput& input);
     [[nodiscard]] bool clickToMoving() const { return m_clickToMove.active(); }
+    // FollowUnit("unit") (orig: Script_FollowUnit 0x005224C0): `token` is what the text resolves to as a unit token
+    // (ui::resolveUnit; empty when it is none, then the text is a unit's name). Errors at once; the follow
+    // (click-to-move action 3) starts at the next clickToMove.
+    void follow(client::Session& session, std::string_view text, std::optional<std::uint64_t> token);
+    // AUTOFOLLOW_BEGIN and AUTOFOLLOW_END since the last call, in order.
+    [[nodiscard]] std::vector<ui::FollowEvent> takeFollowEvents() { return std::exchange(m_followEvents, {}); }
     // Presses Tab once from the code (--tab-after, for unattended captures).
     void pressTab() { m_tabPressed = true; }
     // Starts attacking `guid` from the code, and keeps attacking it (--attack-after, for
@@ -205,6 +212,11 @@ private:
     // What click-to-move walked to, now that we stand there (orig: 0x0071B1E0): the loot or the NPC's hello,
     // without another range check.
     void arrived(client::Session& session, world::PlayerController* player, const ClickToMove::Arrival& arrival);
+    // The follow FollowUnit asked for (orig: 0x0072B4A0 case 3 with 0x00729BD0): a friendly player of our faction
+    // group who is not charmed; we alive, not stunned, not channelling. Each refusal is a game error.
+    void startFollow(client::Session& session, const world::PlayerController& player, std::uint64_t guid);
+    // Queues AUTOFOLLOW_END when click-to-move's follow ended since the last call (orig: 0x007272C0).
+    void noteFollowEnd();
     // The skinning branch of a right-click (orig: 0x00731260): the spell for the creature's kind, the skill it
     // needs ("Requires Skinning 100"), then skinUnit. Nothing without a spell, and nothing for a player's corpse.
     void rightClickSkin(client::Session& session, world::PlayerController* player, const object::Object& self,
@@ -293,6 +305,9 @@ private:
     bool m_arrivedAutoLoot = false;                // the auto-loot flag of the click that started the walk
     bool m_wasMoving = false;                      // last frame's MovementFlags & 0xC010FF
     std::uint32_t m_teleportsSeen = 0;             // PlayerController::teleports() when the walk began
+    std::optional<std::uint64_t> m_followAsked;    // FollowUnit's unit, started at the next clickToMove
+    std::vector<ui::FollowEvent> m_followEvents;   // takeFollowEvents
+    bool m_followRuns = false;                     // last frame's run while following (logged on a change)
 
     // A number or a word floating up from where a unit was hit.
     struct FloatingText {

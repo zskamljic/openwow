@@ -159,4 +159,53 @@ TEST_CASE("click-to-move: gives up when the target is gone, too far, or we do no
     }
 }
 
+TEST_CASE("click-to-move: a follow stops at 3 yards, runs again past 4.5, and ends at 30") {
+    constexpr std::uint64_t kLeader = 0x0000000000000042ULL;
+    ClickToMove ctm;
+    Walker w;
+    glm::vec3 leader{10.0f, 0.0f, 0.0f};
+    REQUIRE(ctm.start(ClickToMoveAction::Follow, kLeader, leader, kFollowArrival, w.mover, w.now));
+    // Facing it already: run until within 3 yards (2D), then stand - but the follow goes on (0x0072B3A0's default).
+    for (int i = 0; i < 200 && w.frame(ctm, leader).forward; ++i) {
+    }
+    CHECK(ctm.active());
+    CHECK_FALSE(w.mover.moving);
+    CHECK(glm::distance(w.mover.position, leader) <= 3.0f);
+    CHECK(glm::distance(w.mover.position, leader) > 2.8f);
+    // The leader walks off: no run between 3 and 4.5 yards (the run speed 7 / 7 x 4.5), a run beyond.
+    const glm::vec3 stood = w.mover.position;
+    leader = stood + glm::vec3(4.4f, 0.0f, 0.0f);
+    const auto step = w.frame(ctm, leader);
+    CHECK_FALSE(step.forward);
+    CHECK_FALSE(step.arrival.has_value());
+    leader = stood + glm::vec3(4.6f, 0.0f, 0.0f);
+    CHECK(w.frame(ctm, leader).forward);
+    // Faster (a mount at 14): the restart distance doubles, to 9 yards.
+    ClickToMove fast;
+    Walker m;
+    m.mover.speed = 14.0f;
+    REQUIRE(fast.start(ClickToMoveAction::Follow, kLeader, glm::vec3(2.0f, 0, 0), kFollowArrival, m.mover, m.now));
+    CHECK_FALSE(m.frame(fast, glm::vec3(8.9f, 0.0f, 0.0f)).forward);
+    CHECK(m.frame(fast, glm::vec3(9.1f, 0.0f, 0.0f)).forward);
+    // 30 yards or more: it ends, and says so once.
+    CHECK_FALSE(ctm.takeFollowEnded());
+    leader = w.mover.position + glm::vec3(30.0f, 0.0f, 0.0f);
+    w.frame(ctm, leader);
+    CHECK_FALSE(ctm.active());
+    CHECK(ctm.takeFollowEnded());
+    CHECK_FALSE(ctm.takeFollowEnded());
+}
+
+TEST_CASE("click-to-move: a follow is refused from 30 yards; another walk ends it") {
+    ClickToMove ctm;
+    const Walker w;
+    CHECK_FALSE(ctm.start(ClickToMoveAction::Follow, 1, glm::vec3(30.0f, 0, 0), kFollowArrival, w.mover, w.now));
+    CHECK_FALSE(ctm.takeFollowEnded());
+    REQUIRE(ctm.start(ClickToMoveAction::Follow, 1, glm::vec3(29.0f, 0, 0), kFollowArrival, w.mover, w.now));
+    REQUIRE(ctm.start(ClickToMoveAction::Loot, kCorpse, glm::vec3(10.0f, 0, 0), 3.67f, w.mover, w.now));
+    CHECK(ctm.takeFollowEnded());
+    ctm.stop();
+    CHECK_FALSE(ctm.takeFollowEnded()); // a loot walk's end is no follow's
+}
+
 // NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)
