@@ -341,6 +341,37 @@ TEST_CASE("session: our cast's SMSG_SPELL_START and SMSG_SPELL_GO arrive as spel
     CHECK(s.spells().castOf(SessionFixture::kSelf) == nullptr); // the cast is over
 }
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("session: MSG_CHANNEL_START and _UPDATE, only for a unit that is in the world") {
+    SessionFixture f;
+    const auto& s = f.session();
+    const auto packet = [](std::uint64_t caster, std::initializer_list<std::uint32_t> words) {
+        ow::core::ByteWriter w;
+        ow::net::writePackedGuid(w, caster);
+        for (const auto word : words) {
+            w.put(word);
+        }
+        return std::move(w).data();
+    };
+    f.deliver(opcode::MSG_CHANNEL_START, packet(kMage, {5143, 5000})); // nobody we know
+    CHECK(s.spells().channelOf(kMage) == nullptr);
+    CHECK(s.spellEvents().empty());
+
+    f.deliver(opcode::MSG_CHANNEL_START, packet(SessionFixture::kSelf, {5143, 5000}));
+    REQUIRE(s.spells().channelOf(SessionFixture::kSelf));
+    CHECK(s.spells().channelOf(SessionFixture::kSelf)->spellId == 5143);
+    auto events = s.spellEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == ow::client::SpellEvent::Kind::ChannelStart);
+
+    f.deliver(opcode::MSG_CHANNEL_UPDATE, packet(SessionFixture::kSelf, {0}));
+    CHECK(s.spells().channelOf(SessionFixture::kSelf) == nullptr);
+    events = s.spellEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == ow::client::SpellEvent::Kind::ChannelStop);
+}
+// NOLINTEND(readability-function-cognitive-complexity)
+
 TEST_CASE("session: SMSG_CAST_FAILED refuses our cast; SMSG_SPELL_FAILURE interrupts another's") {
     SessionFixture f;
     const auto& s = f.session();

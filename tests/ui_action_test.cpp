@@ -41,7 +41,7 @@ struct ActionWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, ow::ui::SpellView> spells;
     ow::ui::SpellBook book;
     std::map<std::size_t, ow::ui::ActionState> states;
-    std::optional<ow::ui::UnitCastView> casting;
+    std::optional<ow::ui::UnitCastView> casting, channelling;
     std::vector<ow::ui::CastEvent> events;
     std::vector<std::string> done;
     int page = 1, bonus = 0;
@@ -121,6 +121,9 @@ struct ActionWorld : ow::ui::GameWorld {
     }
     std::optional<ow::ui::UnitCastView> cast(std::uint64_t caster) const override {
         return caster == kPlayer ? casting : std::nullopt;
+    }
+    std::optional<ow::ui::UnitCastView> channel(std::uint64_t caster) const override {
+        return caster == kPlayer ? channelling : std::nullopt;
     }
     std::span<const ow::ui::CastEvent> castEvents() const override { return events; }
 };
@@ -225,9 +228,10 @@ TEST_CASE("actions: UnitCastingInfo") {
     CHECK(ui.eval("out = select('#', UnitCastingInfo('player'))") == "0");
     ui.world.casting = ow::ui::UnitCastView{.spellId = kFireball2, .start = 10.0, .end = 12.5, .castId = 7};
     // name, rank, text, icon, start ms, end ms, isTradeSkill, castID, notInterruptible (orig 0x00611DF0).
-    CHECK(ui.eval("local n, r, t, i, s, e, ts, id = UnitCastingInfo('player') "
-                  "out = n .. r .. t .. s .. ' ' .. e .. tostring(ts) .. id") ==
-          "FireballRank 2Fireball10000 12500nil7");
+    // isTradeSkill and notInterruptible are booleans: 0x00611DF0 pushes both with lua_pushboolean (0x0084E4D0).
+    CHECK(ui.eval("local n, r, t, i, s, e, ts, id, ni = UnitCastingInfo('player') "
+                  "out = n .. r .. t .. s .. ' ' .. e .. tostring(ts) .. id .. tostring(ni)") ==
+          "FireballRank 2Fireball10000 12500false7false");
     CHECK(ui.eval("out = select('#', UnitCastingInfo('target')) .. select('#', UnitChannelInfo('player'))") == "00");
 }
 
@@ -268,6 +272,53 @@ TEST_CASE("actions: the spellbook events") {
     events = watch.poll(w);
     REQUIRE(names(events) == std::vector<std::string>{"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED"});
     CHECK(events[0].args == std::vector<EventArg>{2.0});
+}
+
+TEST_CASE("actions: UnitChannelInfo (0x00612090)") {
+    ActionUi ui;
+    ui.world.channelling = ow::ui::UnitCastView{.spellId = kFireball2, .start = 10.0, .end = 15.0, .castId = 0};
+    (void)ui.eval("CHANNELING = 'Channeling' out = ''");
+    // name, rank, text, icon, start ms, end ms, isTradeSkill, notInterruptible: eight values, no castID.
+    CHECK(ui.eval("out = select('#', UnitChannelInfo('player')) .. select('#', UnitCastingInfo('player'))") == "80");
+    // The text is CHANNELING for the token "player" in any case ...
+    CHECK(ui.eval("local n, r, t, i, s, e, ts, ni = UnitChannelInfo('PLAYER') "
+                  "out = n .. r .. t .. s .. ' ' .. e .. tostring(ts) .. tostring(ni)") ==
+          "FireballRank 2Channeling10000 15000falsefalse");
+    // ... and the spell's name with AttributesEx 0x20000000.
+    ui.world.spells[kFireball2].channelNamed = true;
+    CHECK(ui.eval("out = select(3, UnitChannelInfo('player'))") == "Fireball");
+}
+
+TEST_CASE("actions: the channel and delay events") {
+    ActionWorld w;
+    ow::ui::ActionWatch watch;
+    (void)watch.poll(w);
+    using K = ow::ui::CastEvent::Kind;
+    const auto fired = [&](K kind, std::uint8_t castId) {
+        w.events.assign(1, {
+                               .kind = kind,
+                               .caster = kPlayer,
+                               .spellId = kFireball2,
+                               .castId = castId,
+                               .result = 0,
+                               .endedCast = false,
+                               .castTime = 1000,
+                           });
+        auto events = watch.poll(w);
+        w.events.clear();
+        return events;
+    };
+    auto events = fired(K::ChannelStart, 0);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].name == "UNIT_SPELLCAST_CHANNEL_START");
+    CHECK(events[0].args ==
+          std::vector<EventArg>{std::string("player"), std::string("Fireball"), std::string("Rank 2"), 0.0});
+    CHECK(fired(K::ChannelUpdate, 0).at(0).name == "UNIT_SPELLCAST_CHANNEL_UPDATE");
+    CHECK(fired(K::ChannelStop, 0).at(0).name == "UNIT_SPELLCAST_CHANNEL_STOP");
+    events = fired(K::Delayed, 3);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].name == "UNIT_SPELLCAST_DELAYED");
+    CHECK(events[0].args.at(3) == EventArg{3.0});
 }
 
 TEST_CASE("actions: UNIT_SPELLCAST_* in the client's order (0x007FECC0)") {

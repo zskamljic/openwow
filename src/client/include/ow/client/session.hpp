@@ -457,6 +457,8 @@ public:
     // Stops our cast in progress (CMSG_CANCEL_CAST); nothing to do when we are not casting.
     void cancelCast();
     const SpellState& spells() const { return m_spells; }
+    // Spell.dbc for the channel and delay handlers (SpellState::setSpellShowLookup).
+    void setSpellShowLookup(SpellShowLookup lookup) { m_spells.setSpellShowLookup(std::move(lookup)); }
     // A cooldown our own cast started (SpellState::startCooldown).
     void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) {
         m_spells.startCooldown(spellId, cooldown);
@@ -576,6 +578,7 @@ private:
     static const std::flat_map<std::uint32_t, Handler>& handlers();
     static void addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     static void addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void handle(const net::WorldPacket& packet);
     void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
@@ -645,6 +648,7 @@ private:
     // A spell packet SpellState takes as it is: `Parse` reads the payload, `Apply` (a SpellState member,
     // with or without the clock) takes the result.
     template <auto Parse, auto Apply> void onSpellPacket(const net::WorldPacket& p, std::uint32_t now);
+    template <auto Parse, auto Apply> void onUnitCastPacket(const net::WorldPacket& p, std::uint32_t now);
     void onSpellDamage(const net::WorldPacket& p, std::uint32_t now);
     void onPeriodicLog(const net::WorldPacket& p, std::uint32_t now);
     void onResurrectRequest(const net::WorldPacket& p, std::uint32_t now);

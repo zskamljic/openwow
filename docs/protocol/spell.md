@@ -42,6 +42,9 @@ Read by `FUN_009AB9C0` and written by `FUN_009AB8B0`. The mask decides what foll
 | `0x132` `SMSG_SPELL_GO` | S>C | header, then the go body below |
 | `0x133` `SMSG_SPELL_FAILURE` | S>C | packed caster, u8 cast count, u32 spell, u8 reason (`FUN_00809C70`) |
 | `0x2A6` `SMSG_SPELL_FAILED_OTHER` | S>C | the same (`FUN_00806AD0`) |
+| `0x139` `MSG_CHANNEL_START` | S>C | packed caster, u32 spell, i32 duration ms (`FUN_00801C90`) |
+| `0x13A` `MSG_CHANNEL_UPDATE` | S>C | packed caster, u32 time left ms, 0 when the channel is over (`FUN_00801DB0`) |
+| `0x1E2` `SMSG_SPELL_DELAYED` | S>C | packed caster, u32 delay ms (`FUN_00801B80`) |
 
 **Header** (`FUN_0080FEE0`, shared by start and go): packed cast item (the caster again when no item),
 packed caster, u8 cast count, u32 spell, u32 cast flags.
@@ -57,6 +60,31 @@ count, each a full u64 guid plus u8 SpellMissInfo, plus a u8 reflect result when
 `0x20` ammo (2×u32); `0x80000` 2×u32. The tail depends on the *target* mask: `0x40` (destination) adds a u8,
 followed by a block (`FUN_0080E100`) when that u8 is non-zero. Target mask `0x80000` adds a u32 count of
 entries. We do not read the tail.
+
+## Channels and delays
+
+The unit keeps a channel next to its cast: the spell at CGUnit_C+0xA80, the start at +0xA84 and the end at +0xA88
+(the cast is +0xA6C, +0xA78, +0xA7C). `client::SpellState` holds both (T-0350).
+
+All three handlers first test whether the cast is shown, on the spell's record:
+- AttributesEx4 0x08000000 shows it always.
+- Otherwise a ranged attack (Attributes 0x2) is never shown.
+- Otherwise it is shown for the active player, and for another unit only with none of Attributes 0x180,
+  AttributesEx4 0x1 and AttributesEx3 0x2000. SMSG_SPELL_DELAYED leaves the AttributesEx3 test out.
+
+The unit must be in the world (looked up with the unit type mask). Then:
+- **MSG_CHANNEL_START** does nothing for a duration under 1. Otherwise 0x0072AD20 sets the channel to run from now
+  for the duration and zeroes the cast fields, with no cast-end event.
+- **MSG_CHANNEL_UPDATE** takes the spell from the unit's channel, so it does nothing for a unit without one.
+  0x00726280 moves the end to now + the time left and the start with it (the length stays), and zeroes the cast.
+  With 0 left 0x00726220 clears the channel. A channel that ran out of time is still stored until then, and
+  UnitChannelInfo stops answering at its end.
+- **SMSG_SPELL_DELAYED** takes the spell from the cast in progress. 0x00726240 adds the delay to its start and end
+  and clears the channel.
+
+The events are in docs/re/action-bar.md "Events". Not done: the interruptible flag for the target and focus
+(0x007262E0), the target's nameplate bar (0x00720E50), ending the spell's effects on the model at the channel's end
+(0x00721190), and the channel visuals.
 
 ## Cooldowns
 

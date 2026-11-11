@@ -272,6 +272,11 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
         }
         case client::SpellEvent::Kind::Failed:
         case client::SpellEvent::Kind::Interrupted: endPrecast(e.caster, world); break;
+        // A channel's visuals (the kits of SpellVisual's channel column) are not drawn yet.
+        case client::SpellEvent::Kind::ChannelStart:
+        case client::SpellEvent::Kind::ChannelUpdate:
+        case client::SpellEvent::Kind::ChannelStop:
+        case client::SpellEvent::Kind::Delayed: break;
         }
     }
     // Kits whose models were still being read: placed on the first frame they are ready. A precast

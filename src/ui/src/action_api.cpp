@@ -535,8 +535,8 @@ int isSelectedSpell(lua_State* L) {
 
 // --- casting -------------------------------------------------------------------------------------------------
 
-/// The unit a casting function asks about; nullopt for none.
-std::optional<UnitCastView> castArg(lua_State* L, const char* usage) {
+/// The cast or channel of the unit a casting function asks about; nullopt for none.
+std::optional<UnitCastView> castArg(lua_State* L, const char* usage, bool channel) {
     if (lua_isstring(L, 1) == 0) {
         lua::raise(L, "{}", usage);
     }
@@ -548,12 +548,14 @@ std::optional<UnitCastView> castArg(lua_State* L, const char* usage) {
     if (!unit.valid || unit.guid == kNoUnit) {
         return std::nullopt;
     }
-    return world->cast(unit.guid);
+    return channel ? world->channel(unit.guid) : world->cast(unit.guid);
 }
 
 // UnitCastingInfo("unit") (orig: 0x00611DF0): name, rank, text, icon, start ms, end ms, isTradeSkill, castID,
 // notInterruptible; nothing without a cast. The text is the name (the client's OPEN_LOCK verbs are not done).
-// UnitChannelInfo("unit") (orig: 0x00612090): the same without castID. We track no channels yet: nothing.
+// UnitChannelInfo("unit") (orig: 0x00612090): the same without castID, for a channel that has not reached its end.
+// Its text is the global CHANNELING when the argument is "player" (in any case; the token itself, not the unit
+// behind it) and the spell lacks AttributesEx 0x20000000, else the name.
 int pushCast(lua_State* L, const UnitCastView& cast, bool channel) {
     const auto spell = spellOf(L, cast.spellId);
     if (!spell) {
@@ -561,7 +563,11 @@ int pushCast(lua_State* L, const UnitCastView& cast, bool channel) {
     }
     lua_pushlstring(L, spell->name.data(), spell->name.size());
     lua_pushlstring(L, spell->rank.data(), spell->rank.size());
-    lua_pushlstring(L, spell->name.data(), spell->name.size());
+    if (channel && !spell->channelNamed && core::iequals(lua_tostring(L, 1), "player")) {
+        lua_getglobal(L, "CHANNELING"); // the client's localised global string (0x00819D40)
+    } else {
+        lua_pushlstring(L, spell->name.data(), spell->name.size());
+    }
     if (spell->icon.empty()) {
         lua_pushnil(L);
     } else {
@@ -569,22 +575,21 @@ int pushCast(lua_State* L, const UnitCastView& cast, bool channel) {
     }
     lua_pushnumber(L, std::floor(cast.start * 1000.0));
     lua_pushnumber(L, std::floor(cast.end * 1000.0));
-    lua::pushFlag(L, spell->tradeSkill);
-    if (channel) {
-        lua_pushnil(L); // notInterruptible
-        return 8;
+    // Both flags are booleans (0x0084E4D0 is lua_pushboolean; the original answered false, false for our Evocation).
+    lua_pushboolean(L, spell->tradeSkill ? 1 : 0);
+    if (!channel) {
+        lua_pushnumber(L, cast.castId);
     }
-    lua_pushnumber(L, cast.castId);
-    lua_pushnil(L); // notInterruptible (0x0071AB20): not modelled
-    return 9;
+    lua_pushboolean(L, 0); // notInterruptible (0x0071AB20): not modelled, so never
+    return channel ? 8 : 9;
 }
 int unitCastingInfo(lua_State* L) {
-    const auto cast = castArg(L, R"(Usage: UnitCastingInfo("unit"))");
-    return cast && !cast->channel ? pushCast(L, *cast, false) : 0;
+    const auto cast = castArg(L, R"(Usage: UnitCastingInfo("unit"))", false);
+    return cast ? pushCast(L, *cast, false) : 0;
 }
 int unitChannelInfo(lua_State* L) {
-    const auto cast = castArg(L, R"(Usage: UnitChannelInfo("unit"))");
-    return cast && cast->channel ? pushCast(L, *cast, true) : 0;
+    const auto cast = castArg(L, R"(Usage: UnitChannelInfo("unit"))", true);
+    return cast ? pushCast(L, *cast, true) : 0;
 }
 
 // --- the cursor's action -------------------------------------------------------------------------------------

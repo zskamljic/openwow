@@ -161,6 +161,97 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
     });
 }
 
+// The condition all three handlers put before they touch the unit: the spell's record exists, and AttributesEx4
+// 0x08000000 shows it always; otherwise not a ranged attack (Attributes 0x2), and either our own cast or none of
+// Attributes 0x180, AttributesEx4 0x1 and - in the two channel handlers only - AttributesEx3 0x2000.
+bool SpellState::castShown(std::uint32_t spellId, std::uint64_t caster, bool channel) const {
+    if (!m_showLookup) {
+        return spellId != 0;
+    }
+    const auto flags = m_showLookup(spellId);
+    if (!flags) {
+        return false;
+    }
+    if ((flags->attributesEx4 & 0x08000000u) != 0) {
+        return true;
+    }
+    if ((flags->attributes & 0x2u) != 0) {
+        return false;
+    }
+    if (caster == m_self) {
+        return true;
+    }
+    const bool hiddenChannel = channel && (flags->attributesEx3 & 0x2000u) != 0;
+    return (flags->attributes & 0x180u) == 0 && (flags->attributesEx4 & 0x1u) == 0 && !hiddenChannel;
+}
+
+void SpellState::castChanged(SpellEvent::Kind kind, std::uint64_t caster, std::uint32_t spellId, std::uint32_t time,
+                             std::uint8_t castCount, std::uint32_t now) {
+    m_events.push_back({
+        .kind = kind,
+        .caster = caster,
+        .target = 0,
+        .spellId = spellId,
+        .castTime = time,
+        .hits = {},
+        .result = 0,
+        .ours = caster == m_self,
+        .at = now,
+        .castCount = castCount,
+        .endedCast = false,
+    });
+}
+
+// orig: 0x00801C90 -> 0x0072AD20. A duration under 1 does nothing. The channel runs from now; the unit's cast in
+// progress is dropped without an event (+0xA6C/+0xA78/+0xA7C zeroed), then UNIT_SPELLCAST_CHANNEL_START. Not done:
+// 0x007262E0 (whether the player can interrupt it, for the target and focus) and the target's nameplate bar
+// (0x00720E50).
+void SpellState::channelStart(const net::ChannelStart& start, std::uint32_t now) {
+    if (start.duration < 1 || !castShown(start.spellId, start.caster, true)) {
+        return;
+    }
+    m_channels.insert_or_assign(
+        start.caster,
+        UnitChannel{.spellId = start.spellId, .start = now, .end = now + static_cast<std::uint32_t>(start.duration)});
+    m_casts.erase(start.caster);
+    castChanged(SpellEvent::Kind::ChannelStart, start.caster, start.spellId, static_cast<std::uint32_t>(start.duration),
+                0, now);
+}
+
+// orig: 0x00801DB0 -> 0x00726280. For the spell the unit channels (none: nothing happens). The end becomes now +
+// the time left and the start moves to keep the length; the unit's cast is dropped as above. With 0 left the
+// channel is cleared (0x00726220) and the event is UNIT_SPELLCAST_CHANNEL_STOP, else _CHANNEL_UPDATE. Not done:
+// 0x00721190, which then ends the spell's effects on the unit's model.
+void SpellState::channelUpdate(const net::CastTimeChange& update, std::uint32_t now) {
+    const auto it = m_channels.find(update.caster);
+    if (it == m_channels.end() || !castShown(it->second.spellId, update.caster, true)) {
+        return;
+    }
+    const std::uint32_t spellId = it->second.spellId;
+    m_casts.erase(update.caster);
+    if (update.time == 0) {
+        m_channels.erase(it);
+        castChanged(SpellEvent::Kind::ChannelStop, update.caster, spellId, 0, 0, now);
+        return;
+    }
+    const std::uint32_t length = it->second.end - it->second.start;
+    it->second.end = now + update.time;
+    it->second.start = it->second.end - length;
+    castChanged(SpellEvent::Kind::ChannelUpdate, update.caster, spellId, update.time, 0, now);
+}
+
+// orig: 0x00801B80 -> 0x00726240. For the unit's cast in progress (none: nothing happens): its start and end move
+// back by the delay, the unit's channel is cleared, then UNIT_SPELLCAST_DELAYED with the cast's castID.
+void SpellState::spellDelayed(const net::CastTimeChange& delay, std::uint32_t now) {
+    const auto it = m_casts.find(delay.caster);
+    if (it == m_casts.end() || !castShown(it->second.spellId, delay.caster, false)) {
+        return;
+    }
+    it->second.start += delay.time;
+    m_channels.erase(delay.caster);
+    castChanged(SpellEvent::Kind::Delayed, delay.caster, it->second.spellId, delay.time, it->second.castCount, now);
+}
+
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {
     if (cooldown.guid != m_self) return; // our pet's: no pet bar yet
     ++m_cooldownChanges;
@@ -233,12 +324,18 @@ void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {
 
 void SpellState::forget(std::uint64_t guid) {
     m_casts.erase(guid);
+    m_channels.erase(guid);
     m_auras.erase(guid);
 }
 
 std::uint8_t SpellState::nextCastCount() {
     if (++m_castCount == 0) m_castCount = 1;
     return m_castCount;
+}
+
+const UnitChannel* SpellState::channelOf(std::uint64_t caster) const {
+    const auto it = m_channels.find(caster);
+    return it == m_channels.end() ? nullptr : &it->second;
 }
 
 const UnitCast* SpellState::castOf(std::uint64_t caster) const {

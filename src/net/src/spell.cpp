@@ -407,6 +407,23 @@ std::expected<SpellFailure, std::string> parseSpellFailure(std::span<const std::
     return finishPacket(r, out, "spell failure");
 }
 
+std::expected<ChannelStart, std::string> parseChannelStart(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    ChannelStart out;
+    out.caster = readPackedGuid(r);
+    out.spellId = r.getOr<std::uint32_t>(0);
+    out.duration = r.getOr<std::int32_t>(0);
+    return finishPacket(r, out, "channel start");
+}
+
+std::expected<CastTimeChange, std::string> parseCastTimeChange(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    CastTimeChange out;
+    out.caster = readPackedGuid(r);
+    out.time = r.getOr<std::uint32_t>(0);
+    return finishPacket(r, out, "cast time change");
+}
+
 std::expected<SpellCooldown, std::string> parseSpellCooldown(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     SpellCooldown out;

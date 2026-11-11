@@ -305,6 +305,34 @@ void Session::addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& ha
     handlers.emplace(opcode::SMSG_DISMOUNT, &Session::onDismount);
 }
 
+void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    using namespace opcode;
+    // The spell packets SpellState takes as they are: parse, then hand over.
+    handlers.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
+    handlers.emplace(SMSG_ACTION_BUTTONS, &Session::onSpellPacket<net::parseActionButtons, &SpellState::actionButtons>);
+    handlers.emplace(SMSG_SPELL_START, &Session::onSpellPacket<net::parseSpellStart, &SpellState::spellStart>);
+    handlers.emplace(SMSG_SPELL_GO, &Session::onSpellPacket<net::parseSpellGo, &SpellState::spellGo>);
+    handlers.emplace(SMSG_CAST_FAILED, &Session::onSpellPacket<net::parseCastFailed, &SpellState::castFailed>);
+    for (const auto op : {SMSG_SPELL_FAILURE, SMSG_SPELL_FAILED_OTHER}) {
+        handlers.emplace(op, &Session::onSpellPacket<net::parseSpellFailure, &SpellState::spellFailure>);
+    }
+    handlers.emplace(MSG_CHANNEL_START, &Session::onUnitCastPacket<net::parseChannelStart, &SpellState::channelStart>);
+    handlers.emplace(MSG_CHANNEL_UPDATE,
+                     &Session::onUnitCastPacket<net::parseCastTimeChange, &SpellState::channelUpdate>);
+    handlers.emplace(SMSG_SPELL_DELAYED,
+                     &Session::onUnitCastPacket<net::parseCastTimeChange, &SpellState::spellDelayed>);
+    handlers.emplace(SMSG_SPELL_COOLDOWN, &Session::onSpellPacket<net::parseSpellCooldown, &SpellState::spellCooldown>);
+    handlers.emplace(SMSG_COOLDOWN_EVENT, &Session::onSpellPacket<net::parseCooldownEvent, &SpellState::cooldownEvent>);
+    handlers.emplace(SMSG_CLEAR_COOLDOWN, &Session::onSpellPacket<net::parseCooldownEvent, &SpellState::clearCooldown>);
+    handlers.emplace(SMSG_SPELLNONMELEEDAMAGELOG, &Session::onSpellDamage);
+    handlers.emplace(SMSG_PERIODICAURALOG, &Session::onPeriodicLog);
+    handlers.emplace(SMSG_AURA_UPDATE, &Session::onSpellPacket<parseAuraUpdate<false>, &SpellState::auraUpdate>);
+    handlers.emplace(SMSG_AURA_UPDATE_ALL, &Session::onSpellPacket<parseAuraUpdate<true>, &SpellState::auraUpdate>);
+    handlers.emplace(SMSG_RESYNC_RUNES, &Session::onSpellPacket<net::parseResyncRunes, &SpellState::resyncRunes>);
+    handlers.emplace(SMSG_CONVERT_RUNE, &Session::onSpellPacket<net::parseConvertRune, &SpellState::convertRune>);
+    handlers.emplace(SMSG_ADD_RUNE_POWER, &Session::onSpellPacket<net::parseAddRunePower, &SpellState::addRunePower>);
+}
+
 const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
     static const auto table = [] {
         using namespace opcode;
@@ -388,24 +416,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_START_MIRROR_TIMER, &Session::onStartMirrorTimer);
         t.emplace(SMSG_PAUSE_MIRROR_TIMER, &Session::onPauseMirrorTimer);
         t.emplace(SMSG_STOP_MIRROR_TIMER, &Session::onStopMirrorTimer);
-        // The spell packets SpellState takes as they are: parse, then hand over.
-        t.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
-        t.emplace(SMSG_ACTION_BUTTONS, &Session::onSpellPacket<net::parseActionButtons, &SpellState::actionButtons>);
-        t.emplace(SMSG_SPELL_START, &Session::onSpellPacket<net::parseSpellStart, &SpellState::spellStart>);
-        t.emplace(SMSG_SPELL_GO, &Session::onSpellPacket<net::parseSpellGo, &SpellState::spellGo>);
-        t.emplace(SMSG_CAST_FAILED, &Session::onSpellPacket<net::parseCastFailed, &SpellState::castFailed>);
-        for (const auto op : {SMSG_SPELL_FAILURE, SMSG_SPELL_FAILED_OTHER})
-            t.emplace(op, &Session::onSpellPacket<net::parseSpellFailure, &SpellState::spellFailure>);
-        t.emplace(SMSG_SPELL_COOLDOWN, &Session::onSpellPacket<net::parseSpellCooldown, &SpellState::spellCooldown>);
-        t.emplace(SMSG_COOLDOWN_EVENT, &Session::onSpellPacket<net::parseCooldownEvent, &SpellState::cooldownEvent>);
-        t.emplace(SMSG_CLEAR_COOLDOWN, &Session::onSpellPacket<net::parseCooldownEvent, &SpellState::clearCooldown>);
-        t.emplace(SMSG_SPELLNONMELEEDAMAGELOG, &Session::onSpellDamage);
-        t.emplace(SMSG_PERIODICAURALOG, &Session::onPeriodicLog);
-        t.emplace(SMSG_AURA_UPDATE, &Session::onSpellPacket<parseAuraUpdate<false>, &SpellState::auraUpdate>);
-        t.emplace(SMSG_AURA_UPDATE_ALL, &Session::onSpellPacket<parseAuraUpdate<true>, &SpellState::auraUpdate>);
-        t.emplace(SMSG_RESYNC_RUNES, &Session::onSpellPacket<net::parseResyncRunes, &SpellState::resyncRunes>);
-        t.emplace(SMSG_CONVERT_RUNE, &Session::onSpellPacket<net::parseConvertRune, &SpellState::convertRune>);
-        t.emplace(SMSG_ADD_RUNE_POWER, &Session::onSpellPacket<net::parseAddRunePower, &SpellState::addRunePower>);
+        addSpellHandlers(t);
         t.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
         t.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
         t.emplace(SMSG_NOTIFICATION, &Session::onNotification);
@@ -1277,6 +1288,19 @@ template <auto Parse, auto Apply> void Session::onSpellPacket(const net::WorldPa
         (m_spells.*Apply)(*parsed, now);
     else
         (m_spells.*Apply)(*parsed);
+}
+
+// The channel and delay packets: only for a unit that is in the world (the client's handlers look it up with the
+// unit type mask and do nothing without it).
+template <auto Parse, auto Apply> void Session::onUnitCastPacket(const net::WorldPacket& p, std::uint32_t now) {
+    auto parsed = Parse(p.payload);
+    if (!parsed) {
+        return parseError(p, "cast packet", parsed.error());
+    }
+    const auto* unit = m_objects.find(parsed->caster);
+    if (unit != nullptr && object::isUnit(*unit)) {
+        (m_spells.*Apply)(*parsed, now);
+    }
 }
 
 std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& targets) {

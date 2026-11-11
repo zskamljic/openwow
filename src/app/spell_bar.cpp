@@ -780,6 +780,11 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         case client::SpellEvent::Kind::Interrupted:
             m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("INTERRUPTED")};
             break;
+        // The interim HUD's bar shows no channels; FrameXML's CastingBarFrame does, from the UI's events.
+        case client::SpellEvent::Kind::ChannelStart:
+        case client::SpellEvent::Kind::ChannelUpdate:
+        case client::SpellEvent::Kind::ChannelStop:
+        case client::SpellEvent::Kind::Delayed: break;
         }
     }
     std::erase_if(m_errors, [&](const Error& e) { return now - e.at >= kErrorMs; });

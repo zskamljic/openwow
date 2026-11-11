@@ -104,6 +104,11 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   0x400, and "pet" selects the pet's book. A name such as "Fireball(Rank 2)" is looked up instead.
   `GetSpellInfo` / `GetSpellCooldown` with one numeric argument take a spell id.
 - `UnitCastingInfo` (0x00611DF0) gives the start and end in ms and the castID (the cast-count byte, CGUnit_C+0xA5C).
+  isTradeSkill and notInterruptible are booleans (false, not nil); notInterruptible (0x0071AB20) is not modelled.
+- `UnitChannelInfo` (0x00612090) gives the same eight values without the castID, from the unit's channel
+  (CGUnit_C+0xA80 spell, +0xA84 start, +0xA88 end), and only while the clock is before the end. Its text is the
+  global `CHANNELING` when the argument is the string "player" (compared without case; "target" gives the name even
+  when it is the player) and the spell lacks AttributesEx 0x20000000; otherwise it is the spell's name.
 - `GetAttribute(prefix, name, suffix)` (0x0049F2D0) is the secure buttons' modifier lookup. It tries, in order,
   prefix..name..suffix, `*`..name..suffix, prefix..name..`*`, `*`..name..`*` and then name.
   `SecureActionButton_OnClick` reaches `UseAction` only through it.
@@ -140,7 +145,18 @@ The UNIT_SPELLCAST_* events follow **0x007FECC0**, the cast-end function behind 
 - The arguments are unit, name, rank and castID. The event ids come from FrameScript_InitGameEventNames 0x00608880
   (table 0x00C24EB0).
 
-We don't track channels yet (MSG_CHANNEL_START/UPDATE), so UnitChannelInfo answers nothing.
+Channels and delays (T-0350) come from three handlers that fire through 0x0060BF60 (unit, name, rank, castID):
+- MSG_CHANNEL_START (**0x00801C90**) fires CHANNEL_START (0x14B) and MSG_CHANNEL_UPDATE (**0x00801DB0**) fires
+  CHANNEL_UPDATE (0x14C), or CHANNEL_STOP (0x14D) when no time is left. All three carry castID 0.
+- SMSG_SPELL_DELAYED (**0x00801B80**) fires DELAYED (0x149) with the cast's castID.
+- A channelled spell's GO fires SUCCEEDED first. The channel's state is in docs/protocol/spell.md "Channels and
+  delays".
+
+Checked live against the original (2026-11-11, Owcastbar, `.learn 12051`, `CastSpellByName("Evocation")`): both
+clients fired SUCCEEDED (castID 1), CHANNEL_START (castID 0) and, 8.0 s later, CHANNEL_STOP; CastingBarFrame showed
+"Channeling"; `UnitChannelInfo("player")` gave Evocation, "", Channeling, the icon, an 8000 ms span, false, false.
+One difference is left: we fire a frame's cast events after all its packets, so in a SUCCEEDED handler our
+UnitChannelInfo already answers, while the original's still gives nothing there.
 
 ## Keys
 

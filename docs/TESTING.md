@@ -245,6 +245,20 @@ openwow --login owtest:owtest --char Owcastbar --frame-ms 250 --lua-after 4 "$SE
   --lua-after 12 "SendChatMessage('.quest reward 33', 'SAY')" --lua-after 22 "$DUMP" --frames 110 2>&1 | grep -A12 OWL
 ```
 
+**Channels (T-0350)**: the same recorder with the UNIT_SPELLCAST_* events and `UnitChannelInfo(unit)` in the
+handler; Evocation is a channel that needs no target. What was run (both clients: SUCCEEDED, CHANNEL_START, and
+CHANNEL_STOP 8.0 s later, the bar reading "Channeling"; docs/re/action-bar.md "Events"):
+
+```sh
+openwow -v --login owtest:owtest --char Owcastbar --frame-ms 250 --lua-after 4 "$SETUP" \
+  --lua-after 5 "SendChatMessage('.learn 12051', 'SAY')" --lua-after 8 "CastSpellByName('Evocation')" \
+  --lua-after 11 "$DUMP" --lua-after 20 "$DUMP" --frames 90 --shot-every 44 --screenshot evo.ppm
+# the original (tools/run-original.sh --hook, logged in as Owcastbar): tools/orig-lua.sh -f setup.lua, then
+tools/orig-lua.sh 'SendChatMessage(".cooldown", "SAY")'; tools/orig-lua.sh 'CastSpellByName("Evocation")'
+tools/orig-lua.sh 'OwPrint(UnitChannelInfo("player"))'               # 3 s in
+tools/orig-lua.sh 'for i = 1, #OwL do OwPrint(OwL[i]) end'           # after the 8 s
+```
+
 **Gossip (T-0334)**: `--interact-after S NAME` right-clicks the nearest unit with that name once (teleporting next to
 it first with `.go xyz` when it is out of reach, so a GM account). The check against the original (docs/re/gossip.md):
 

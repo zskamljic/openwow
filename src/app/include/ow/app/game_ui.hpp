@@ -58,6 +58,11 @@ class HudWorld final : public ui::GameWorld {
 public:
     // `db` gives the item icons (ItemDisplayInfo); null: none.
     HudWorld(client::Session& session, Hud& hud, const db::Database* db);
+    ~HudWorld() override; // takes its Spell.dbc lookup back from the session
+    HudWorld(const HudWorld&) = delete;
+    HudWorld& operator=(const HudWorld&) = delete;
+    HudWorld(HudWorld&&) = delete;
+    HudWorld& operator=(HudWorld&&) = delete;
 
     [[nodiscard]] const object::ObjectManager& objects() const override;
     [[nodiscard]] std::uint64_t player() const override;
@@ -144,6 +149,7 @@ public:
     void requestStandState(std::uint8_t state) override;
     void setAction(std::size_t slot, std::uint32_t value) override;
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
+    [[nodiscard]] std::optional<ui::UnitCastView> channel(std::uint64_t caster) const override;
     // The session's spell events of this frame; call once a frame (the watcher does).
     [[nodiscard]] std::span<const ui::CastEvent> castEvents() const override;
     [[nodiscard]] std::optional<ui::AuraView> aura(const object::Object& unit,

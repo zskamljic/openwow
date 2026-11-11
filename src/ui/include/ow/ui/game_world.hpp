@@ -45,10 +45,11 @@ struct SpellView {
     std::int32_t powerType = 0;
     std::uint32_t castTime = 0; ///< ms
     float minRange = 0.0f, maxRange = 0.0f;
-    bool passive = false;    ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
-    bool attack = false;     ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
-    bool funnel = false;     ///< GetSpellInfo's isFunnel
-    bool tradeSkill = false; ///< Attributes 0x20
+    bool passive = false;      ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
+    bool attack = false;       ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
+    bool funnel = false;       ///< GetSpellInfo's isFunnel
+    bool tradeSkill = false;   ///< Attributes 0x20
+    bool channelNamed = false; ///< AttributesEx 0x20000000: the player's channel bar shows its name too
 };
 
 /// The spellbook (orig: built by 0x00542030): every known spell in book order (0x00BE6D88, count 0x00BE8D98), the
@@ -81,20 +82,24 @@ struct SpellCooldown {
     bool enabled = true;                ///< false while a cooldown waits on the spell's aura to end (flag 1)
 };
 
-/// A unit's cast as UnitCastingInfo answers it (orig: CGUnit_C+0xA6C spell, +0xA78/+0xA7C start and end ms).
+/// A unit's cast as UnitCastingInfo answers it (orig: CGUnit_C+0xA6C spell, +0xA78/+0xA7C start and end ms), or its
+/// channel as UnitChannelInfo does (+0xA80 spell, +0xA84/+0xA88 start and end).
 struct UnitCastView {
     std::uint32_t spellId = 0;
     double start = 0.0, end = 0.0; ///< GetTime seconds
-    std::uint8_t castId = 0;       ///< the cast's counter, as UNIT_SPELLCAST_* carry it
-    bool channel = false;
+    std::uint8_t castId = 0;       ///< the cast's counter, as UNIT_SPELLCAST_* carry it; a channel has none
 };
 
 /// A cast event for the UNIT_SPELLCAST_* events (client::SpellEvent in the world's words).
 struct CastEvent {
     enum class Kind : std::uint8_t {
-        Start, ///< SMSG_SPELL_START
-        Go,    ///< SMSG_SPELL_GO: the client's result 0xBB
-        Ended, ///< refused or interrupted with `result` (SMSG_CAST_FAILED, SMSG_SPELL_FAILURE)
+        Start,         ///< SMSG_SPELL_START
+        Go,            ///< SMSG_SPELL_GO: the client's result 0xBB
+        Ended,         ///< refused or interrupted with `result` (SMSG_CAST_FAILED, SMSG_SPELL_FAILURE)
+        ChannelStart,  ///< MSG_CHANNEL_START
+        ChannelUpdate, ///< MSG_CHANNEL_UPDATE with time left
+        ChannelStop,   ///< MSG_CHANNEL_UPDATE with 0
+        Delayed,       ///< SMSG_SPELL_DELAYED
     };
     Kind kind = Kind::Start;
     std::uint64_t caster = 0;
@@ -357,6 +362,8 @@ public:
     virtual void setAction(std::size_t /*slot*/, std::uint32_t /*value*/) {}
     /// A unit's cast in progress (SMSG_SPELL_START with a cast time, until its GO or failure); nullopt for none.
     [[nodiscard]] virtual std::optional<UnitCastView> cast(std::uint64_t /*caster*/) const { return std::nullopt; }
+    /// A unit's channel while it runs (MSG_CHANNEL_START until its end or a MSG_CHANNEL_UPDATE of 0).
+    [[nodiscard]] virtual std::optional<UnitCastView> channel(std::uint64_t /*caster*/) const { return std::nullopt; }
     /// The cast events since the last frame (Session::spellEvents), for UNIT_SPELLCAST_*.
     [[nodiscard]] virtual std::span<const CastEvent> castEvents() const { return {}; }
     /// The aura of `unit` that `query` names, as the client lists and filters them (0x0072C9B0); nullopt for none.

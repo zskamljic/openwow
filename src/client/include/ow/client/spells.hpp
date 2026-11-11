@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <flat_map>
+#include <functional>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -36,13 +37,34 @@ struct UnitCast {
     }
 };
 
+// A unit's channel (orig: CGUnit_C+0xA80 the spell, +0xA84 the start, +0xA88 the end): from its MSG_CHANNEL_START
+// until a MSG_CHANNEL_UPDATE of 0. The client keeps it past its end until then, and UnitChannelInfo (0x00612090)
+// answers only before the end: `running`.
+struct UnitChannel {
+    std::uint32_t spellId = 0;
+    std::uint32_t start = 0, end = 0; // client clock
+
+    [[nodiscard]] bool running(std::uint32_t now) const { return static_cast<std::int32_t>(now - end) < 0; }
+};
+
+// The Spell.dbc words the channel and delay handlers decide by whether a unit's cast is shown at all (castShown).
+struct SpellShowFlags {
+    std::uint32_t attributes = 0, attributesEx3 = 0, attributesEx4 = 0;
+};
+// Who knows Spell.dbc (the app) answers for a spell id; nullopt for a spell that is not in it.
+using SpellShowLookup = std::function<std::optional<SpellShowFlags>(std::uint32_t)>;
+
 // Something that happened to a cast, for the app (visuals, the cast bar, error text).
 struct SpellEvent {
     enum class Kind {
-        Start,       // a cast began (castTime 0: an instant, the GO follows at once)
-        Go,          // the spell went off: `hits` were hit
-        Failed,      // the server refused our cast (SMSG_CAST_FAILED; `result` is a SpellCastResult)
-        Interrupted, // a cast in progress was stopped (SMSG_SPELL_FAILURE / _FAILED_OTHER; `result` too)
+        Start,         // a cast began (castTime 0: an instant, the GO follows at once)
+        Go,            // the spell went off: `hits` were hit
+        Failed,        // the server refused our cast (SMSG_CAST_FAILED; `result` is a SpellCastResult)
+        Interrupted,   // a cast in progress was stopped (SMSG_SPELL_FAILURE / _FAILED_OTHER; `result` too)
+        ChannelStart,  // the unit began to channel (MSG_CHANNEL_START; `castTime` is the channel's length)
+        ChannelUpdate, // its channel's end moved (MSG_CHANNEL_UPDATE; `castTime` is the time left)
+        ChannelStop,   // its channel is over (MSG_CHANNEL_UPDATE with 0)
+        Delayed,       // its cast was pushed back (SMSG_SPELL_DELAYED; `castTime` is the delay)
     };
     Kind kind = Kind::Start;
     std::uint64_t caster = 0, target = 0;
@@ -132,6 +154,13 @@ public:
     void spellGo(const net::SpellCast& cast, std::uint32_t now);
     void castFailed(const net::CastFailed& failed, std::uint32_t now);
     void spellFailure(const net::SpellFailure& failure, std::uint32_t now);
+    // MSG_CHANNEL_START (0x00801C90), MSG_CHANNEL_UPDATE (0x00801DB0) and SMSG_SPELL_DELAYED (0x00801B80), for a
+    // unit that is in the world (the session checks, as the handlers look the unit up).
+    void channelStart(const net::ChannelStart& start, std::uint32_t now);
+    void channelUpdate(const net::CastTimeChange& update, std::uint32_t now);
+    void spellDelayed(const net::CastTimeChange& delay, std::uint32_t now);
+    // Spell.dbc for those three (castShown). Without it (tests, a headless client) every spell is shown.
+    void setSpellShowLookup(SpellShowLookup lookup) { m_showLookup = std::move(lookup); }
     void spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now);
     void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
     void clearCooldown(const net::CooldownEvent& event);
@@ -166,6 +195,8 @@ public:
     // A unit's cast in progress, or null.
     [[nodiscard]] const UnitCast* castOf(std::uint64_t caster) const;
     [[nodiscard]] const std::flat_map<std::uint64_t, UnitCast>& casts() const { return m_casts; }
+    // A unit's channel, or null; it may be past its end (UnitChannel::running).
+    [[nodiscard]] const UnitChannel* channelOf(std::uint64_t caster) const;
     // Our cooldown on `spellId` as the server set it, or null.
     [[nodiscard]] const Cooldown* cooldownOf(std::uint32_t spellId) const;
     // All of them, by spell id: a spell's category cooldown also holds the others of its category.
@@ -188,6 +219,10 @@ public:
 private:
     // Our own cast's rune list, if it has one: the runes it spent (the cast packets' cast_flag::RuneList).
     void spendRunes(const net::SpellCast& cast, std::uint32_t now);
+    // The test the channel and delay handlers share: whether `caster`'s cast of the spell is tracked and shown.
+    [[nodiscard]] bool castShown(std::uint32_t spellId, std::uint64_t caster, bool channel) const;
+    void castChanged(SpellEvent::Kind kind, std::uint64_t caster, std::uint32_t spellId, std::uint32_t time,
+                     std::uint8_t castCount, std::uint32_t now);
     std::uint64_t m_self = 0;
     SpellModifiers m_modifiers;
     RuneState m_runes;
@@ -195,6 +230,8 @@ private:
     std::vector<std::uint32_t> m_known;
     std::array<std::uint32_t, net::kActionButtons> m_actions{};
     std::flat_map<std::uint64_t, UnitCast> m_casts;
+    std::flat_map<std::uint64_t, UnitChannel> m_channels;
+    SpellShowLookup m_showLookup;
     std::unordered_map<std::uint32_t, Cooldown> m_cooldowns;
     // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.
     std::unordered_map<std::uint32_t, std::uint32_t> m_deferred;

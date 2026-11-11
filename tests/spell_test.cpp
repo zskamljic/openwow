@@ -433,6 +433,135 @@ TEST_CASE("spell state: interruptions and refusals") {
     CHECK(events[0].result == 0x61);
 }
 
+TEST_CASE("spell packets: MSG_CHANNEL_START, MSG_CHANNEL_UPDATE and SMSG_SPELL_DELAYED") {
+    ByteWriter start;
+    writePackedGuid(start, kMage);
+    start.put(std::uint32_t{5143}).put(std::int32_t{5000}); // Arcane Missiles, 5 s
+    const auto s = parseChannelStart(start.data());
+    REQUIRE(s);
+    CHECK(s->caster == kMage);
+    CHECK(s->spellId == 5143);
+    CHECK(s->duration == 5000);
+
+    ByteWriter update;
+    writePackedGuid(update, kWolf);
+    update.put(std::uint32_t{1500});
+    const auto u = parseCastTimeChange(update.data());
+    REQUIRE(u);
+    CHECK(u->caster == kWolf);
+    CHECK(u->time == 1500);
+    CHECK_FALSE(parseCastTimeChange(std::span(update.data()).first(3)));
+}
+
+TEST_CASE("spell state: a channel from its start to an update of 0 (0x00801C90, 0x00801DB0)") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.channelStart({.caster = kMage, .spellId = 5143, .duration = 0}, 100); // no duration: nothing
+    CHECK_FALSE(s.channelOf(kMage));
+    CHECK(s.takeEvents().empty());
+
+    s.spellStart(castOf(kMage, 133, 1500, kWolf), 500);
+    s.channelStart({.caster = kMage, .spellId = 5143, .duration = 5000}, 1000);
+    CHECK_FALSE(s.castOf(kMage)); // the channel takes the cast's place
+    const auto* channel = s.channelOf(kMage);
+    REQUIRE(channel);
+    CHECK(channel->spellId == 5143);
+    CHECK(channel->start == 1000);
+    CHECK(channel->end == 6000);
+    CHECK(channel->running(5999));
+    CHECK_FALSE(channel->running(6000));
+    auto events = s.takeEvents();
+    REQUIRE(events.size() == 2);
+    CHECK(events[1].kind == SpellEvent::Kind::ChannelStart);
+    CHECK(events[1].spellId == 5143);
+    CHECK(events[1].castCount == 0);
+    CHECK(events[1].ours);
+
+    // Pushed back at 2000 with 3500 left: the end is 5500, and the start keeps the length of 5000.
+    s.channelUpdate({.caster = kMage, .time = 3500}, 2000);
+    CHECK(channel->end == 5500);
+    CHECK(channel->start == 500);
+    s.channelUpdate({.caster = kWolf, .time = 3500}, 2000); // it channels nothing
+    events = s.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == SpellEvent::Kind::ChannelUpdate);
+
+    s.channelUpdate({.caster = kMage, .time = 0}, 5500);
+    CHECK_FALSE(s.channelOf(kMage));
+    events = s.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == SpellEvent::Kind::ChannelStop);
+    CHECK(events[0].spellId == 5143);
+}
+
+TEST_CASE("spell state: SMSG_SPELL_DELAYED moves the cast in progress (0x00801B80)") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.spellDelayed({.caster = kMage, .time = 500}, 0); // no cast: nothing
+    CHECK(s.takeEvents().empty());
+
+    s.channelStart({.caster = kMage, .spellId = 5143, .duration = 5000}, 0);
+    auto cast = castOf(kMage, 133, 2500, kWolf);
+    cast.castCount = 9;
+    s.spellStart(cast, 1000);
+    (void)s.takeEvents();
+    s.spellDelayed({.caster = kMage, .time = 500}, 1200);
+    REQUIRE(s.castOf(kMage));
+    CHECK(s.castOf(kMage)->start == 1500);
+    CHECK(s.castOf(kMage)->duration == 2500);
+    CHECK_FALSE(s.channelOf(kMage)); // the handler clears the channel fields
+    const auto events = s.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == SpellEvent::Kind::Delayed);
+    CHECK(events[0].spellId == 133);
+    CHECK(events[0].castCount == 9);
+}
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("spell state: which casts the channel and delay handlers show") {
+    SpellState s;
+    s.setSelf(kMage);
+    // 1: no record. 2: a ranged attack. 3: hidden from others (Attributes 0x80). 4: AttributesEx3 0x2000, which only
+    // the channel handlers test. 5: AttributesEx4 0x1. 6: a ranged attack that AttributesEx4 0x08000000 shows anyway.
+    s.setSpellShowLookup([](std::uint32_t id) -> std::optional<ow::client::SpellShowFlags> {
+        switch (id) {
+        case 2: return ow::client::SpellShowFlags{.attributes = 0x2, .attributesEx3 = 0, .attributesEx4 = 0};
+        case 3: return ow::client::SpellShowFlags{.attributes = 0x80, .attributesEx3 = 0, .attributesEx4 = 0};
+        case 4: return ow::client::SpellShowFlags{.attributes = 0, .attributesEx3 = 0x2000, .attributesEx4 = 0};
+        case 5: return ow::client::SpellShowFlags{.attributes = 0, .attributesEx3 = 0, .attributesEx4 = 0x1};
+        case 6: return ow::client::SpellShowFlags{.attributes = 0x2, .attributesEx3 = 0, .attributesEx4 = 0x08000000};
+        case 7: return ow::client::SpellShowFlags{};
+        default: return std::nullopt;
+        }
+    });
+    const auto channels = [&](std::uint64_t caster, std::uint32_t spell) {
+        s.forget(caster);
+        s.channelStart({.caster = caster, .spellId = spell, .duration = 1000}, 0);
+        return s.channelOf(caster) != nullptr;
+    };
+    CHECK_FALSE(channels(kMage, 1));
+    CHECK_FALSE(channels(kMage, 2)); // not even our own
+    CHECK(channels(kMage, 3));       // ours: the rest is not asked
+    CHECK(channels(kMage, 4));
+    CHECK(channels(kMage, 5));
+    CHECK_FALSE(channels(kWolf, 3));
+    CHECK_FALSE(channels(kWolf, 4));
+    CHECK_FALSE(channels(kWolf, 5));
+    CHECK(channels(kWolf, 6));
+    CHECK(channels(kWolf, 7));
+
+    const auto delays = [&](std::uint32_t spell) {
+        s.spellStart(castOf(kWolf, spell, 2000), 0);
+        (void)s.takeEvents();
+        s.spellDelayed({.caster = kWolf, .time = 100}, 0);
+        return !s.takeEvents().empty();
+    };
+    CHECK_FALSE(delays(3));
+    CHECK(delays(4)); // the delay handler does not test AttributesEx3
+    CHECK_FALSE(delays(5));
+}
+// NOLINTEND(readability-function-cognitive-complexity)
+
 TEST_CASE("spell state: cooldowns, deferred and cleared") {
     SpellState s;
     s.setSelf(kMage);

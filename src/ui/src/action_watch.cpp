@@ -99,7 +99,9 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
 
 // UNIT_SPELLCAST_START (unit, name, rank, castID) for a cast with a cast time; at its end SUCCEEDED/FAILED/... and
 // then STOP when it ended the unit's cast in progress (orig: 0x007FECC0 fires the end event, then 0x145). Each for
-// every token the caster has (unitTokens: player, pet, target, focus).
+// every token the caster has (unitTokens: player, pet, target, focus). The channel handlers (0x00801C90,
+// 0x00801DB0) fire CHANNEL_START, CHANNEL_UPDATE and CHANNEL_STOP with castID 0; the delay handler (0x00801B80)
+// fires DELAYED with the cast's.
 void ActionWatch::castEvents(const GameWorld& world, std::vector<Event>& events) {
     for (const CastEvent& e : world.castEvents()) {
         const auto tokens = unitTokens(world, e.caster);
@@ -119,6 +121,13 @@ void ActionWatch::castEvents(const GameWorld& world, std::vector<Event>& events)
                 fire("UNIT_SPELLCAST_START");
             }
             continue;
+        }
+        switch (e.kind) {
+        case CastEvent::Kind::ChannelStart: fire("UNIT_SPELLCAST_CHANNEL_START"); continue;
+        case CastEvent::Kind::ChannelUpdate: fire("UNIT_SPELLCAST_CHANNEL_UPDATE"); continue;
+        case CastEvent::Kind::ChannelStop: fire("UNIT_SPELLCAST_CHANNEL_STOP"); continue;
+        case CastEvent::Kind::Delayed: fire("UNIT_SPELLCAST_DELAYED"); continue;
+        default: break;
         }
         fire(endEvent(e));
         if (e.endedCast) {

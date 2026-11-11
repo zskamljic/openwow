@@ -102,6 +102,18 @@ std::string bindingKeyName(const SDL_KeyboardEvent& key) {
 
 HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
     : m_session(&session), m_hud(&hud), m_db(db) {
+    // Spell.dbc for the session's channel and delay handlers (their record lookup, 0x004CFD20).
+    session.setSpellShowLookup([&hud](std::uint32_t spellId) -> std::optional<client::SpellShowFlags> {
+        const SpellInfo* info = hud.spellBar().book().find(spellId);
+        if (info == nullptr) {
+            return std::nullopt;
+        }
+        return client::SpellShowFlags{
+            .attributes = info->attributes[0],
+            .attributesEx3 = info->attributes[3],
+            .attributesEx4 = info->attributes[4],
+        };
+    });
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
             m_itemDisplays = &table->get();
@@ -353,6 +365,7 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .attack = info->attack,
         .funnel = false, // GetSpellInfo's isFunnel: which attribute the client reads is not looked up yet
         .tradeSkill = (info->attributes[0] & 0x20u) != 0,
+        .channelNamed = (info->attributes[1] & 0x20000000u) != 0,
     };
 }
 
@@ -424,6 +437,8 @@ void HudWorld::setAction(std::size_t slot, std::uint32_t value) {
     }
 }
 
+HudWorld::~HudWorld() { m_session->setSpellShowLookup({}); }
+
 std::optional<ui::UnitCastView> HudWorld::cast(std::uint64_t caster) const {
     const auto* c = m_session->spells().castOf(caster);
     if (c == nullptr) {
@@ -434,8 +449,16 @@ std::optional<ui::UnitCastView> HudWorld::cast(std::uint64_t caster) const {
         .start = seconds(c->start),
         .end = seconds(c->start + c->duration),
         .castId = c->castCount,
-        .channel = false,
     };
+}
+
+// orig: 0x00612090 answers only while the clock is before the channel's end.
+std::optional<ui::UnitCastView> HudWorld::channel(std::uint64_t caster) const {
+    const auto* c = m_session->spells().channelOf(caster);
+    if (c == nullptr || !c->running(m_session->now())) {
+        return std::nullopt;
+    }
+    return ui::UnitCastView{.spellId = c->spellId, .start = seconds(c->start), .end = seconds(c->end), .castId = 0};
 }
 
 std::span<const ui::CastEvent> HudWorld::castEvents() const {
@@ -443,10 +466,15 @@ std::span<const ui::CastEvent> HudWorld::castEvents() const {
     for (const auto& e : m_session->spellEvents()) {
         using K = client::SpellEvent::Kind;
         ui::CastEvent::Kind kind = ui::CastEvent::Kind::Ended;
-        if (e.kind == K::Start) {
-            kind = ui::CastEvent::Kind::Start;
-        } else if (e.kind == K::Go) {
-            kind = ui::CastEvent::Kind::Go;
+        switch (e.kind) {
+        case K::Start: kind = ui::CastEvent::Kind::Start; break;
+        case K::Go: kind = ui::CastEvent::Kind::Go; break;
+        case K::Failed:
+        case K::Interrupted: break;
+        case K::ChannelStart: kind = ui::CastEvent::Kind::ChannelStart; break;
+        case K::ChannelUpdate: kind = ui::CastEvent::Kind::ChannelUpdate; break;
+        case K::ChannelStop: kind = ui::CastEvent::Kind::ChannelStop; break;
+        case K::Delayed: kind = ui::CastEvent::Kind::Delayed; break;
         }
         m_castEvents.push_back({
             .kind = kind,

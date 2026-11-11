@@ -205,6 +205,24 @@ struct SpellFailure {
 };
 [[nodiscard]] std::expected<SpellFailure, std::string> parseSpellFailure(std::span<const std::uint8_t> payload);
 
+// MSG_CHANNEL_START (0x139): a unit began to channel a spell (orig: FUN_00801C90 reads a packed guid, the spell
+// and the duration as a signed int; AzerothCore: Spell::SendChannelStart).
+struct ChannelStart {
+    std::uint64_t caster = 0; // packed on the wire
+    std::uint32_t spellId = 0;
+    std::int32_t duration = 0; // ms
+};
+[[nodiscard]] std::expected<ChannelStart, std::string> parseChannelStart(std::span<const std::uint8_t> payload);
+
+// MSG_CHANNEL_UPDATE (0x13A): the time a unit's channel has left, 0 when it is over (orig: FUN_00801DB0;
+// AzerothCore: Spell::SendChannelUpdate). SMSG_SPELL_DELAYED (0x1E2): the time a unit's cast was pushed back by
+// (orig: FUN_00801B80; AzerothCore: Spell::Delayed). Both are a packed guid and a u32 of ms.
+struct CastTimeChange {
+    std::uint64_t caster = 0; // packed on the wire
+    std::uint32_t time = 0;   // ms: the channel's time left, or the cast's delay
+};
+[[nodiscard]] std::expected<CastTimeChange, std::string> parseCastTimeChange(std::span<const std::uint8_t> payload);
+
 // SMSG_SPELL_COOLDOWN: cooldowns starting on our own (or our pet's) spells (orig: FUN_00806DD0).
 // A cooldown of 0 means "the spell's own" - Spell.dbc's RecoveryTime or CategoryRecoveryTime.
 struct SpellCooldown {
