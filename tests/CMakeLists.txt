@@ -83,6 +83,7 @@ add_executable(ow_tests
     screens_helpers_test.cpp
     spell_rules_helpers_test.cpp
     strings_test.cpp
+    click_to_move_test.cpp
     targeting_test.cpp
     text_field_test.cpp
     utf8_test.cpp

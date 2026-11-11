@@ -1,0 +1,106 @@
+#pragma once
+
+// Click-to-move: the client walking our character to something by itself. With the `autoInteract` cvar on, a
+// right-click on a corpse or an NPC out of reach starts it (loot: action 6, NPC: 5) and the interaction runs on
+// arrival. This is the state machine alone (the globals at 0x00CA11A8..0x00CA126C); Hud drives it with our
+// position and applies what it asks for. docs/re/click-to-move.md.
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <optional>
+
+namespace ow::app {
+
+// g_clickToMoveAction 0x00CA11F4. Only the actions whose callers we have read are named; the table below has all.
+enum class ClickToMoveAction : std::uint8_t {
+    Follow = 3,     // /follow (Script_FollowUnit)
+    Point = 4,      // a place on the ground
+    Npc = 5,        // talk to an NPC (CGPlayer_C_InteractNpc 0x006DDBB0)
+    Loot = 6,       // loot a corpse (CGPlayer_C_LootUnit 0x006DAD90, CGPlayer_C_LootCorpse 0x006DAC40)
+    GameObject = 7, // use a game object
+    Skin = 9,       // cast the skinning spell (0x006D6F40)
+    Attack = 10,    // attack a unit
+    None = 13,
+};
+
+// The per-action table at 0x00ADAAB8, 12 bytes each.
+struct ClickToMoveRule {
+    bool moves = false;      // +0: the action walks (the others only turn)
+    float maxDistanceSq = 0; // +4: refused at the start, and given up, at this distance or more; 0: no limit
+    bool stuckCheck = false; // +8: give up after standing still for five updates
+    bool noArrival = false;  // +9: never arrives
+};
+inline constexpr ClickToMoveRule kClickToMoveTurnOnly;
+inline constexpr auto kClickToMoveRules = std::to_array<ClickToMoveRule>({
+    kClickToMoveTurnOnly,
+    kClickToMoveTurnOnly,
+    kClickToMoveTurnOnly,
+    {.moves = true, .maxDistanceSq = 900.0f},
+    {.moves = true, .stuckCheck = true},
+    {.moves = true, .maxDistanceSq = 6400.0f, .stuckCheck = true},
+    {.moves = true, .maxDistanceSq = 6400.0f, .stuckCheck = true},
+    {.moves = true, .maxDistanceSq = 6400.0f, .stuckCheck = true},
+    {.moves = true, .stuckCheck = true, .noArrival = true},
+    {.moves = true, .maxDistanceSq = 6400.0f, .stuckCheck = true},
+    {.moves = true, .maxDistanceSq = 6400.0f, .stuckCheck = true},
+    {.moves = true, .stuckCheck = true},
+});
+static_assert(kClickToMoveRules.size() == 12);
+
+// Where the walk to an NPC ends: half its combat reach + 2 yards (orig: 0x0071B3B0 case 5).
+[[nodiscard]] float clickToMoveNpcArrival(float targetCombatReach);
+// Where the walk to a corpse ends: the melee range (ow::client::lootRange) less 4/3 (orig: 0x0071B3B0 case 6).
+[[nodiscard]] float clickToMoveLootArrival(float meleeRange);
+
+class ClickToMove {
+public:
+    // Our mover this frame.
+    struct Mover {
+        glm::vec3 position{};
+        float facing = 0;          // radians
+        bool moving = false;       // MovementFlags & 3: forward or backward
+        bool swimsOrFlies = false; // MovementFlags & 0x2200000: distances are 3D then
+    };
+    struct Arrival {
+        ClickToMoveAction action = ClickToMoveAction::None;
+        std::uint64_t guid = 0;
+    };
+    // What one update asks of the mover.
+    struct Step {
+        std::optional<float> facing;    // turn to this now
+        bool forward = false;           // keep running forward this frame
+        std::optional<Arrival> arrival; // we are there: stop, and act once we stand
+    };
+
+    [[nodiscard]] bool active() const { return m_action != ClickToMoveAction::None; }
+    [[nodiscard]] ClickToMoveAction action() const { return m_action; }
+    [[nodiscard]] std::uint64_t target() const { return m_guid; }
+
+    // Starts walking to `guid` at `targetPosition`, to stop `arrival` yards from it. False when the action has a
+    // range and the target is beyond it (the caller says ERR_AUTOFOLLOW_TOO_FAR, error 0x139); a walk already
+    // under way has ended either way. orig: 0x00727400 with 0x00715C70.
+    bool start(ClickToMoveAction action, std::uint64_t guid, const glm::vec3& targetPosition, float arrival,
+               const Mover& mover, std::uint32_t nowMs);
+    // Ends it without arriving (orig: 0x007272C0(0, 1)): our own movement keys, a teleport, a knockback.
+    void stop() { m_action = ClickToMoveAction::None; }
+    // One frame. `targetPosition` is empty when the target is gone or no longer one to walk to. orig: 0x007317A0
+    // as the player's update calls it while sober (0x006DEB30); the swim pitch is not steered.
+    Step update(const Mover& mover, const std::optional<glm::vec3>& targetPosition, std::uint32_t nowMs);
+
+private:
+    // orig: 0x00731650. The facing after this frame's turn toward `wanted`; empty once we face it.
+    std::optional<float> turn(float facing, float wanted, float maxStep);
+
+    ClickToMoveAction m_action = ClickToMoveAction::None; // 0x00CA11F4
+    std::uint64_t m_guid = 0;                             // 0x00CA11F8
+    glm::vec3 m_lastPosition{};                           // 0x00CA1258
+    std::uint32_t m_lastMs = 0;                           // 0x00CA11F0
+    float m_turnRate = 0;                                 // 0x00CA11DC, radians a second; pi until the first turn
+    float m_arrival = 0;                                  // 0x00CA11E4
+    int m_stuck = 0;                                      // 0x00CA11D4
+    bool m_faced = false;                                 // 0x00CA1200 & 2: we have faced the target once
+};
+
+} // namespace ow::app

@@ -449,6 +449,19 @@ openwow -v --login owtest:owtest --char Owtwo --size 1920x1200 --autorun-delay 8
   --click-after 64 0.01 0.705 --frames 3000 --shot-every 150 --screenshot loot.ppm
 ```
 
+**Click-to-move (T-0339)**: with `autoInteract` on, `--loot-after` and `--interact-after` walk to a target out of
+reach instead of teleporting. What was run (release build; the log said `click-to-move to ... (action 6), 20.00
+yards away, stopping 3.67 yards from it`, `arrived`, `loot window ...: 7 copper, 1 items`, and LootFrame was on the
+screenshots). The kobold picked varies: one that dies on a ledge is refused by the server (we arrive in the plane),
+and a walk into the mine mouth's timbers gives up, as there is no path finding.
+
+```sh
+openwow -v --login owtest:owtest --char Owcastbar --size 1280x800 \
+  --lua-after 4 'SetCVar("autoInteract","1"); SendChatMessage(".tele FargodeepMine","SAY")' --attack-after 14 \
+  --lua-after 30 'SendChatMessage(".damage 100000","SAY")' --lua-after 33 'SendChatMessage(".go xyz -9888 215.5","SAY")' \
+  --loot-after 38 --frames 2700 --screenshot ctm.ppm --shot-every 100
+```
+
 The click at (0.01, 0.705) is LootButton1 at 1920x1200; `tools/server.sh cmd "pinfo Owtwo"` shows the money taken.
 
 **Looting (T-0330)**: `owbot --loot N` kills the nearest creature with `.damage 100000` (a GM account; `.die`

@@ -239,6 +239,39 @@ TEST_CASE("client: the session's loot window follows the client's handlers") {
         f.deliver(net::opcode::SMSG_LOOT_RELEASE_RESPONSE, std::move(release).data());
         CHECK(s.lootGuid() == 0);
     }
+    SUBCASE("no loot while we move, and a window that arrives then is closed (0xC010FF, 0xC000FF)") {
+        client::MoverState mover;
+        mover.forward = true;
+        s.updateMover(mover);
+        CHECK_FALSE(s.interact(kMob, client::Interaction::Loot));
+        CHECK(f.sent(net::opcode::CMSG_LOOT).empty());
+        mover.forward = false;
+        mover.airborne = true; // falling: no loot request either
+        s.updateMover(mover);
+        CHECK_FALSE(s.interact(kMob, client::Interaction::Loot));
+        mover.airborne = false;
+        s.updateMover(mover);
+        REQUIRE(s.interact(kMob, client::Interaction::Loot));
+
+        mover.turnLeft = true; // turning when the answer comes
+        s.updateMover(mover);
+        f.deliver(SMSG_LOOT_RESPONSE, twoItems(kMob));
+        CHECK_FALSE(s.lootWindow());
+        CHECK(f.sent(net::opcode::CMSG_LOOT_RELEASE).size() == 1);
+    }
+    SUBCASE("starting to walk closes the window, turning with the mouse does not") {
+        REQUIRE(s.interact(kMob, client::Interaction::Loot));
+        f.deliver(SMSG_LOOT_RESPONSE, twoItems(kMob));
+        REQUIRE(s.lootWindow());
+        client::MoverState mover;
+        mover.orientation = 1.0f; // 0x0072EA50: set facing leaves it open
+        s.updateMover(mover);
+        CHECK(s.lootWindow());
+        mover.forward = true;
+        s.updateMover(mover);
+        CHECK_FALSE(s.lootWindow());
+        CHECK(f.sent(net::opcode::CMSG_LOOT_RELEASE).size() == 1);
+    }
     SUBCASE("taking the last thing closes the window") {
         s.interact(kMob, client::Interaction::Loot);
         f.deliver(SMSG_LOOT_RESPONSE, lootResponse(kMob, net::lootKind::kCorpse, 12, 0));

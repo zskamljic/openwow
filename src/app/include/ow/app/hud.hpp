@@ -11,6 +11,7 @@
 // CombatText, nameplates; T-0113/T-0114) and is meant to be deleted with it - keep it small. The
 // targeting rules themselves (ow/app/targeting.hpp) are the client's and stay.
 
+#include "ow/app/click_to_move.hpp"
 #include "ow/app/hud_text.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/targeting.hpp"
@@ -55,6 +56,7 @@ class FileSystem;
 }
 namespace ow::world {
 class PlayerController;
+struct PlayerInput;
 class World;
 } // namespace ow::world
 
@@ -84,6 +86,14 @@ public:
     void setDrawn(bool drawn) { m_drawn = drawn; }
     // The autoLootDefault CVar a loot right-click reads (the UI's registry; null: off). Must outlive the HUD's use.
     void setAutoLootDefault(const core::CVar* cvar) { m_autoLootDefault = cvar; }
+    // The autoInteract CVar ("click-to-move"): with it on, a right-click on a corpse or an NPC out of reach walks
+    // there first (null: off, the client's default).
+    void setAutoInteract(const core::CVar* cvar) { m_autoInteract = cvar; }
+    // Once per frame before the player moves: click-to-move's step (it turns the player and holds `input`'s
+    // forward key), and the interaction it walked to once we stand there. Our own movement keys, a turn with the
+    // mouse, a knockback or a teleport end the walk. docs/re/click-to-move.md.
+    void clickToMove(client::Session& session, world::PlayerController& player, world::PlayerInput& input);
+    [[nodiscard]] bool clickToMoving() const { return m_clickToMove.active(); }
     // Presses Tab once from the code (--tab-after, for unattended captures).
     void pressTab() { m_tabPressed = true; }
     // Starts attacking `guid` from the code, and keeps attacking it (--attack-after, for
@@ -186,6 +196,15 @@ private:
     // these (the attack/target path then takes it).
     bool rightClickInteract(client::Session& session, const world::PlayerController* player,
                             const object::Object& target);
+    // Starts click-to-move to `target` (orig: 0x0072B4A0): the target must suit the action (an NPC is a unit, a
+    // loot is dead) and we must be alive; beyond 80 yards it says ERR_AUTOFOLLOW_TOO_FAR. False when no walk began.
+    bool walkTo(client::Session& session, const world::PlayerController* player, const object::Object& target,
+                ClickToMoveAction action);
+    // What click-to-move walked to, now that we stand there (orig: 0x0071B1E0): the loot or the NPC's hello,
+    // without another range check.
+    void arrived(client::Session& session, const ClickToMove::Arrival& arrival);
+    void gameError(client::Session& session, std::string_view key);
+    [[nodiscard]] bool autoInteract(const client::Session& session) const;
     // A right-click (or the attack key) on `press`: loot a corpse or talk to an NPC, else attack, else target it.
     void rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press);
     // Each update: our position for the NPC reach check (selfPosition), and the --interact-after / --loot-after
@@ -250,6 +269,12 @@ private:
     float m_width = 0, m_height = 0;               // the last frame's extent: clicks are picked against it
     bool m_drawn = true;                           // setDrawn
     const core::CVar* m_autoLootDefault = nullptr; // setAutoLootDefault
+    const core::CVar* m_autoInteract = nullptr;    // setAutoInteract
+    ClickToMove m_clickToMove;
+    std::optional<ClickToMove::Arrival> m_arrived; // reached, done at the next stop that leaves us standing
+    bool m_arrivedAutoLoot = false;                // the auto-loot flag of the click that started the walk
+    bool m_wasMoving = false;                      // last frame's MovementFlags & 0xC010FF
+    std::uint32_t m_teleportsSeen = 0;             // PlayerController::teleports() when the walk began
 
     // A number or a word floating up from where a unit was hit.
     struct FloatingText {

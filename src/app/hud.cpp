@@ -74,6 +74,8 @@ constexpr float kFloatStack = 14.0f;
 // How often we ask for a swing again while the server refuses it (we are walking into reach), and
 // how long we keep asking while standing next to it before the server's silence counts.
 constexpr std::uint32_t kRetrySwingMs = 500, kServerRefusalMs = 1500;
+// UNIT_FIELD_FLAGS 0x00100000 (AzerothCore's UNIT_FLAG_TAXI_FLIGHT): click-to-move gives such a target up.
+constexpr std::uint32_t kUnitFlagTaxiFlight = 0x00100000;
 // Close enough to ask for a swing (the server's own melee reach is about 5 yards), and close enough
 // that the range cannot be the reason it will not fight (its reach grows with the target's size).
 constexpr double kAskSwingRange = 6.0, kInReachForRefusal = 5.0;
@@ -872,10 +874,10 @@ void Hud::lootNearest(client::Session& session, const world::PlayerController* p
         log::info("hud: --loot-after: no corpse to loot");
         return;
     }
-    // Out of reach the client would walk there; the scripted run teleports onto it as owbot --loot does (a GM
-    // account), and right-clicks again two seconds later.
+    // Out of reach the client walks there with autoInteract on; without it the scripted run teleports onto it as
+    // owbot --loot does (a GM account), and right-clicks again two seconds later.
     const auto p = best->estimatedPosition(session.now());
-    if (std::sqrt(bestSq) > client::lootRange(*self, *best) && m_lootRetryAt == 0) {
+    if (std::sqrt(bestSq) > client::lootRange(*self, *best) && m_lootRetryAt == 0 && !autoInteract(session)) {
         log::info("hud: --loot-after: {:#x} is out of reach, going there", best->guid());
         session.say(std::format(".go xyz {:.2f} {:.2f} {:.2f}", p.x, p.y, p.z));
         m_lootRetryAt = session.now() + 2000;
@@ -914,7 +916,7 @@ void Hud::interactNamed(client::Session& session, const world::PlayerController*
         return;
     }
     const auto p = best->estimatedPosition(session.now());
-    if (std::sqrt(bestSq) > client::npcInteractRange(*best) && !m_interactTeleported) {
+    if (std::sqrt(bestSq) > client::npcInteractRange(*best) && !m_interactTeleported && !autoInteract(session)) {
         log::info("hud: --interact-after: {:#x} is out of reach, going there", best->guid());
         session.say(std::format(".go xyz {:.2f} {:.2f} {:.2f}", p.x, p.y, p.z));
         m_interactTeleported = true;
@@ -939,12 +941,17 @@ bool Hud::rightClickInteract(client::Session& session, const world::PlayerContro
     const auto what = client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid()));
     const auto a = ourPosition(session, player, *self);
     const auto b = target.estimatedPosition(session.now());
+    const bool autoInteract = this->autoInteract(session);
     if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver ||
         what == client::Interaction::Vendor || what == client::Interaction::Trainer) {
         // orig: InteractUnit 0x005277B0 targets it, then the NPC chooser 0x006DDBB0 asks within its reach + 4.
         setTarget(session, target.guid());
         if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::npcInteractRange(target)) {
-            log::debug("hud: {:#x} is out of reach (the client walks there or says error 0x2C9)", target.guid());
+            // orig: 0x006DDBB0 - with autoInteract the client walks there; when that does not start, or without
+            // it, the NPC is too far away (error 0x2C9).
+            if (!autoInteract || !walkTo(session, player, target, ClickToMoveAction::Npc)) {
+                gameError(session, "ERR_TOO_FAR_TO_INTERACT");
+            }
             return true;
         }
         session.interact(target.guid(), what);
@@ -953,15 +960,163 @@ bool Hud::rightClickInteract(client::Session& session, const world::PlayerContro
     if (what != client::Interaction::Loot) {
         return false;
     }
-    if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::lootRange(*self, target)) {
-        log::debug("hud: {:#x} is out of loot range (the client walks there first)", target.guid());
-        return true;
-    }
     // orig: 0x00513700 - autoLootDefault, flipped while the AUTOLOOTTOGGLE modifier (shift by default) is held.
     const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
     const bool autoLoot = (m_autoLootDefault != nullptr && m_autoLootDefault->getBool()) != shift;
+    // orig: 0x006DAD90 - out of the melee range the client walks there with autoInteract; when that does not
+    // start, or without it, CMSG_LOOT goes out from where we stand and the server answers.
+    if (autoInteract && std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::lootRange(*self, target) &&
+        walkTo(session, player, target, ClickToMoveAction::Loot)) {
+        m_arrivedAutoLoot = autoLoot;
+        return true;
+    }
     session.interact(target.guid(), client::Interaction::Loot, autoLoot);
     return true;
+}
+
+namespace {
+
+// Our mover as click-to-move reads it. The flags are the last movement packet's, a frame old.
+ClickToMove::Mover clickToMoveMover(const client::Session& session, const world::PlayerController& player) {
+    namespace flag = net::movement_flag;
+    const std::uint32_t flags = session.moverMovementFlags();
+    return {
+        .position = glm::vec3(player.position()),
+        .facing = player.orientation(),
+        .moving = (flags & (flag::Forward | flag::Backward)) != 0,
+        .swimsOrFlies = (flags & (flag::Swimming | flag::Flying)) != 0,
+    };
+}
+
+glm::vec3 positionOf(const object::Object& o, std::uint32_t now) {
+    const auto p = o.estimatedPosition(now);
+    return {p.x, p.y, p.z};
+}
+
+} // namespace
+
+// orig: 0x00721F50 - the senders' range test: we are alive and the autoInteract cvar is on.
+bool Hud::autoInteract(const client::Session& session) const {
+    return m_autoInteract != nullptr && m_autoInteract->getBool() && !session.dead();
+}
+
+void Hud::gameError(client::Session& session, std::string_view key) {
+    m_spellBar->error(m_spellBar->book().text(key), session.now());
+}
+
+bool Hud::walkTo(client::Session& session, const world::PlayerController* player, const object::Object& target,
+                 ClickToMoveAction action) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (player == nullptr || self == nullptr || target.guid() == self->guid() || !isUnit(target)) {
+        return false; // the corpse object's walk (5 yards) is not here: nothing right-clicks one yet
+    }
+    const auto health = [](const object::Object& o) { return static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_HEALTH)); };
+    if (action == ClickToMoveAction::Loot && health(target) > 0) {
+        return false;
+    }
+    if (health(*self) < 1) {
+        return false;
+    }
+    const float arrival = action == ClickToMoveAction::Npc
+                              ? clickToMoveNpcArrival(target.f32(uf::UNIT_FIELD_COMBATREACH))
+                              : clickToMoveLootArrival(client::lootRange(*self, target));
+    if (!m_clickToMove.start(action, target.guid(), positionOf(target, session.now()), arrival,
+                             clickToMoveMover(session, *player), session.now())) {
+        gameError(session, "ERR_AUTOFOLLOW_TOO_FAR"); // error 0x139, from 0x00715C70
+        return false;
+    }
+    m_teleportsSeen = player->teleports();
+    log::debug("hud: click-to-move to {:#x} (action {}), {:.2f} yards away, stopping {:.2f} yards from it",
+               target.guid(), std::to_underlying(action),
+               glm::distance(glm::vec3(player->position()), positionOf(target, session.now())), arrival);
+    // orig: 0x00727400's end - a player who is not standing stands up.
+    if (session.standState() != 0) {
+        session.requestStandState(0);
+    }
+    return true;
+}
+
+void Hud::arrived(client::Session& session, const ClickToMove::Arrival& arrival) {
+    const auto* self = session.objects().find(session.playerGuid());
+    const auto* target = session.objects().find(arrival.guid);
+    if (self == nullptr || target == nullptr || !isUnit(*target)) {
+        return; // the client looks the guid up as a unit, and drops it when it is gone
+    }
+    const bool talkable =
+        reactionOf(*target, session) >= kReactionNeutral && reaction(*target, *self, session) >= kReactionNeutral;
+    const auto what = client::unitInteraction(*self, *target, talkable, session.questGiverStatus(target->guid()));
+    if (arrival.action == ClickToMoveAction::Loot) {
+        // orig: CGPlayer_C_LootUnit(unit, 0) - still lootable, and no range test this time.
+        if (what == client::Interaction::Loot) {
+            session.interact(target->guid(), what, m_arrivedAutoLoot);
+        }
+        return;
+    }
+    // orig: CGPlayer_C_InteractNpc(unit, 0) - the chooser asks within the NPC's reach + 4, else error 0x2C9. It
+    // does not test again that the unit is an NPC we may talk to; unitInteraction does, so one that stopped
+    // being that on our way gets nothing here.
+    const glm::vec3 at = positionOf(*target, session.now());
+    const auto us = m_selfPosition.value_or(net::Vec3{});
+    if (glm::distance(at, glm::vec3(us.x, us.y, us.z)) > client::npcInteractRange(*target)) {
+        gameError(session, "ERR_TOO_FAR_TO_INTERACT");
+        return;
+    }
+    if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver ||
+        what == client::Interaction::Vendor || what == client::Interaction::Trainer) {
+        session.interact(target->guid(), what);
+    }
+}
+
+void Hud::clickToMove(client::Session& session, world::PlayerController& player, world::PlayerInput& input) {
+    // orig: 0x007413F0 - after a stop that leaves us standing (MovementFlags & 0xC010FF clear) the pending
+    // action runs (0x0071B1E0). An arrival that stopped nothing (we were not walking) waits for the next stop.
+    const bool moving = (session.moverMovementFlags() & client::Session::kNoLootWhileFlags) != 0;
+    if (m_arrived && m_wasMoving && !moving) {
+        if (const auto* self = session.objects().find(session.playerGuid())) {
+            m_selfPosition = ourPosition(session, &player, *self);
+        }
+        const ClickToMove::Arrival arrival = *m_arrived;
+        m_arrived.reset();
+        arrived(session, arrival);
+    }
+    m_wasMoving = moving;
+    if (!m_clickToMove.active()) {
+        return;
+    }
+    // orig: every move call of ours that click-to-move did not make ends it (0x0072E5D0 and its siblings, the
+    // mouse's set-facing 0x0072EA50), as do a knockback (0x0072D1B0) and a teleport (move event 0xC7).
+    if (input.forward || input.backward || input.strafeLeft || input.strafeRight || input.turnLeft || input.turnRight ||
+        input.jump || (input.steer && input.lookX != 0.0f) || player.moveState().launch ||
+        player.teleports() != m_teleportsSeen) {
+        log::debug("hud: click-to-move ended by our own movement");
+        m_clickToMove.stop();
+        return;
+    }
+    // orig: 0x007317A0's target - gone, on a taxi (UNIT_FIELD_FLAGS 0x100000), or dead when we came to talk.
+    std::optional<glm::vec3> at;
+    if (const auto* target = session.objects().find(m_clickToMove.target())) {
+        const bool unit = isUnit(*target);
+        const bool gone = unit && ((target->u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagTaxiFlight) != 0 ||
+                                   (static_cast<std::int32_t>(target->u32(uf::UNIT_FIELD_HEALTH)) < 1 &&
+                                    m_clickToMove.action() != ClickToMoveAction::Loot &&
+                                    m_clickToMove.action() != ClickToMoveAction::Skin));
+        if (!gone) {
+            at = positionOf(*target, session.now());
+        }
+    }
+    const auto step = m_clickToMove.update(clickToMoveMover(session, player), at, session.now());
+    if (step.facing) {
+        player.faceToward(*step.facing);
+    }
+    // The client starts the run only while we are alive and in control; the controller holds a dead or rooted
+    // player still by itself.
+    input.forward = step.forward;
+    if (step.arrival) {
+        log::debug("hud: click-to-move arrived at {:#x}", step.arrival->guid);
+        m_arrived = step.arrival;
+    } else if (!m_clickToMove.active()) {
+        log::debug("hud: click-to-move gave up");
+    }
 }
 
 int Hud::reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const {

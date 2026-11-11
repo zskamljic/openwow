@@ -133,6 +133,8 @@ public:
                     std::uint64_t target, float x, float y, float w) const;
 
     const Spellbook& book() const { return m_book; }
+    // A game error's line (the client's GameError_Show): shown with the cast failures. Also for the HUD's own.
+    void error(std::string text, std::uint32_t now);
     // The spellbook as FrameXML pages it (Spellbook::book), rebuilt when the known spells change.
     const ui::SpellBook& spellBook(const client::Session& session) const;
     // What the action functions read of a slot (0..143), as of the last update(): IsUsableAction's two answers
@@ -177,7 +179,6 @@ private:
     // The request itself, once every check passed: stand up, send, start the global cooldown.
     void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets,
               const std::optional<ItemCast>& item);
-    void error(std::string text, std::uint32_t now);
     // The client's message for a refusal of `spell`.
     std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
     // The message for an item refusal, with what it names (the client's formatter 0x00808200).

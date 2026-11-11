@@ -469,6 +469,8 @@ address	name	status	type	notes
 0x00ADA9AC	typeid_ShipPath_Leg	named	struct TypeDescriptor	RTTI type descriptor .?AULeg@ShipPath@@
 0x00ADA9C8	typeid_ShipPath_TimeEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUTimeEvent@ShipPath@@
 0x00ADA9EC	typeid_ShipPath_Segment	named	struct TypeDescriptor	RTTI type descriptor .?AUSegment@ShipPath@@
+0x00ADAA74	kClickToMoveStoodStillSq	understood	float	7.7e-6 (bits 0x3701742E): moved less than this since the last frame counts as standing still (0x007317A0) (T-0339)
+0x00ADAAB8	g_clickToMoveRules	understood	struct[12]	12 bytes per action 0..11: +0 u8 moves, +4 f32 max distance squared, +8 u8 stuck check, +9 u8 never arrives; ow::app::kClickToMoveRules (T-0339)
 0x00ADAB48	typeid_CGNamePlateFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGNamePlateFrame@@
 0x00ADAB68	typeid_DelayedSpellVisualKit	named	struct TypeDescriptor	RTTI type descriptor .?AUDelayedSpellVisualKit@@
 0x00ADAB8C	typeid_AuraData	named	struct TypeDescriptor	RTTI type descriptor .?AUAuraData@@
@@ -694,6 +696,7 @@ address	name	status	type	notes
 0x00BD08CC	g_tabListBuiltMs	understood	uint32	OsGetAsyncTimeMs when the Tab list was built; 0 = none
 0x00BD08D0	g_tabLastPressMs	understood	uint32	time of the last Tab press
 0x00BD08D4	g_tabMode	understood	uint32	GameUI_TabFilter mode the list was built for
+0x00BD08F4	g_cvarAutoInteract	understood	CVar*	the autoInteract cvar (registered in 0x0051D9B0, name 0x00A0296C); +0x30 its int value, read by 0x00721F50 (T-0339)
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
@@ -760,7 +763,19 @@ address	name	status	type	notes
 0x00C9EAD8	g_trainerAsked	reimpl	uint64	the trainer CMSG_TRAINER_LIST asked (T-0336)
 0x00C9EB6C	g_pendingEquips	named	struct* (0x20 bytes each)	the equips waiting for a bind-on-equip answer: source container guid, destination container guid, source slot +0x10, destination slot +0x14, entry +0x18, item +0x1C; count 0x00C9EB68 (T-0349)
 0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
-0x00CA11F4	g_clickToMoveAction	guess	int	the click-to-move action, 0xD = none; set in 0x007272C0 / CGUnit_C_OnMoveStart (T-0237)
+0x00CA11A8	g_clickToMoveArrivedNpc	understood	uint64	arrival slot: the NPC to talk to once we stand (0x0072B3A0 -> 0x0071B1E0) (T-0339)
+0x00CA11B0	g_clickToMoveArrivedSkin	understood	uint64	arrival slot: the unit to skin (T-0339)
+0x00CA11B8	g_clickToMoveArrivedGameObject	understood	uint64	arrival slot: the game object to use (T-0339)
+0x00CA11C0	g_clickToMoveArrivedLoot	understood	uint64	arrival slot: the unit to loot (T-0339)
+0x00CA11C8	g_clickToMoveArrivedAttack	understood	uint64	arrival slot: the unit to attack (T-0339)
+0x00CA11D4	g_clickToMoveStuck	understood	int	consecutive updates that moved away from the target or stood still; above 4 the walk ends (T-0339)
+0x00CA11DC	g_clickToMoveTurnRate	understood	float	radians a second; pi at the start, 800 or 1200 deg/s after the first turn (0x00731650) (T-0339)
+0x00CA11E4	g_clickToMoveArrive	understood	float	the distance at which the walk arrives (sqrt of 0x00CA11E0, from 0x0071B3B0) (T-0339)
+0x00CA11F0	g_clickToMoveTime	understood	uint	ms of the last update (T-0339)
+0x00CA11F4	g_clickToMoveAction	understood	int	the click-to-move action, 0xD = none; set in 0x007272C0 / CGUnit_C_OnMoveStart (T-0237); correction: set by the click-to-move start 0x00727400 (now CGUnit_C_ClickToMove); actions and their table: docs/re/click-to-move.md (T-0339)
+0x00CA11F8	g_clickToMoveGuid	understood	uint64	the object walked to (T-0339)
+0x00CA1200	g_clickToMoveFlags	understood	uint	1: the move call in progress is click-to-move's own, 2: we have faced the target, 4: the pitch is reached (T-0339)
+0x00CA1258	g_clickToMoveLastPosition	understood	C3Vector	our position at the last update (T-0339)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
 0x00CD8790	g_cameraLiquidDepth	understood	float	how far the camera is under the liquid surface (0x00790920). docs/formats/wmo.md#fog

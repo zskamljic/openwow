@@ -951,8 +951,9 @@ void Session::onKnockBack(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     // orig FUN_0072D1B0: a knockback closes the loot window (LootFrame_Close(1, 1, 0), sending the release) and
-    // stops click-to-move (FUN_007272C0; we have no click-to-move). The motion is queued (move event 0x22) and the
-    // ack goes out once it is applied (FUN_006EF860): here, when the app has thrown the player (finishKnockBack).
+    // stops click-to-move (FUN_007272C0; Hud::clickToMove ends its walk when it sees the throw). The motion is queued
+    // (move event 0x22) and the ack goes out once it is applied (FUN_006EF860): here, when the app has thrown the
+    // player (finishKnockBack).
     closeLoot();
     // orig FUN_006E9FF0: a rooted mover is unrooted until it lands (Root -> PendingRoot), and CanFly goes
     // (AzerothCore sends SMSG_MOVE_SET_CAN_FLY again after a knockback for a unit with a flying aura).
@@ -1964,14 +1965,24 @@ bool Session::requestStandState(std::uint8_t state) {
 }
 
 void Session::updateMover(const MoverState& state) {
-    // Starting to move stands us up: the client asks for it as the movement begins (FUN_00727400 ends
-    // with RequestStandState(0) when the stand state is not 0), and the server stands us up too.
+    // Starting to move stands us up: the client asks for it after its move events (0x007413F0 calls
+    // RequestStandState(0) when the stand state is not 0), and the server stands us up too.
     const auto translating = [](const MoverState& s) {
         return s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne;
     };
     if (translating(state) && !translating(m_moverState) && standState() != 0) {
         m_moverState = state;
         requestStandState(0);
+    }
+    // orig: the mover's start calls (0x0072E5D0 forward/backward, 0x0072E680, 0x0072E730, the jump 0x0072E9B0) -
+    // starting to walk, strafe, turn or jump while looting closes the loot window with its release
+    // (LootFrame_Close(1, 1, 0)). Turning with the mouse (set facing, 0x0072EA50) does not.
+    const auto started = [&](bool MoverState::* key) { return state.*key && !(m_moverState.*key); };
+    if (m_lootGuid != 0 &&
+        (started(&MoverState::forward) || started(&MoverState::backward) || started(&MoverState::strafeLeft) ||
+         started(&MoverState::strafeRight) || started(&MoverState::turnLeft) || started(&MoverState::turnRight) ||
+         (state.jumped && state.airborne && !m_moverState.airborne))) {
+        closeLoot();
     }
     // orig FUN_0071C930 -> FUN_006E9A60 -> FUN_0098B540: landing with PendingRoot (rooted in the air, or a
     // knockback while rooted) sets Root then. Which of the landing's packets carries it first is not captured.

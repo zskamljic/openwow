@@ -46,11 +46,11 @@ inline constexpr std::uint32_t kNpcFlagFlightMaster = 0x2000;
 inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
 
 // Loot range. The client sends CMSG_LOOT for a creature within max(5, our combat reach + its combat
-// reach + 4/3) yards (0x004F5F40, the melee range); beyond that it walks there first (click-to-move
-// action 6) and sends nothing yet. orig: 0x006DAD90.
+// reach + 4/3) yards (0x004F5F40, the melee range); beyond that, with the autoInteract cvar, it walks
+// there first (click-to-move action 6) and sends nothing yet. orig: 0x006DAD90.
 [[nodiscard]] float lootRange(const object::Object& self, const object::Object& target);
 // An NPC within its combat reach + 4 yards answers (0x006DDBB0); beyond that the client walks there
-// (click-to-move action 5) or, without click-to-move, says "You are too far away" (error 0x2C9).
+// (click-to-move action 5) or, without the autoInteract cvar, says ERR_TOO_FAR_TO_INTERACT (error 0x2C9).
 [[nodiscard]] float npcInteractRange(const object::Object& target);
 
 // CGUnit_C_CanInteractAsNpc (0x00729530): `target` has an npc flag, not UNIT_FIELD_FLAGS 0x02000000, and is
@@ -65,9 +65,9 @@ inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
 // when lootable (CanBeLooted 0x00717B60: health 0 and UNIT_DYNAMIC_FLAGS & 1), else skinned when
 // skinnable; a live NPC we can talk to goes through the NPC chooser (0x006DDBB0: gossip first, then a
 // quest giver, then the other services in flag order); anything else is an attack. What we skip: the
-// client also waits out a per-unit loot delay (+0xAC0, set by code we have not traced), refuses while
-// we are dead unless something at 0x006DD060 allows it, and has the skinning skill check of the
-// skinning branch.
+// client refuses while we are dead unless something at 0x006DD060 allows it, and has the skinning skill
+// check of the skinning branch (T-0369). CanBeLooted's time test (+0xAC0) is the unit's time of death and
+// always holds (docs/re/click-to-move.md).
 [[nodiscard]] Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
                                           std::uint8_t questStatus);
 

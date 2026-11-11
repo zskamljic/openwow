@@ -322,6 +322,11 @@ public:
     // `autoLoot` is the player's auto-loot flag for a loot (+0x18E8: autoLootDefault XOR the AUTOLOOTTOGGLE
     // modifier, which the caller decides as 0x00513700 does); the loot window takes everything when it is set.
     bool interact(std::uint64_t guid, Interaction what, bool autoLoot = false);
+    // Our mover's MovementFlags as the next movement packet would carry them (the last updateMover's state).
+    [[nodiscard]] std::uint32_t moverMovementFlags() const;
+    // CMSG_LOOT is not sent with any of these set (0xC010FF: moving, strafing, turning, pitching, falling,
+    // ascending, descending); a loot window that arrives with any of kLootClosesWhileFlags is closed at once.
+    static constexpr std::uint32_t kNoLootWhileFlags = 0x00C010FF, kLootClosesWhileFlags = 0x00C000FF;
     [[nodiscard]] bool autoLoot() const { return m_autoLoot; }
     // The open loot window: the client's LootFrame (0x005896B0), filled from SMSG_LOOT_RESPONSE and
     // kept current by SMSG_LOOT_REMOVED, _CLEAR_MONEY and _SLOT_CHANGED. Empty while none is open.

@@ -39,12 +39,18 @@ their `+0x4C` slot (`CGUnit_C_IsQuestGiver 0x007192C0`).
 
 **Ranges.** `CMSG_LOOT` for a creature: within the melee range `max(5, our combat reach + its combat reach +
 4/3)` (`0x004F5F40`, `ow::client::lootRange`); a corpse: 5 yards (dist² > 25). An NPC: its combat reach + 4
-(`npcInteractRange`). Out of range the client walks there with click-to-move (action 6 for loot, 5 for an
-NPC) and sends nothing yet; without click-to-move an NPC says error `0x2C9`. The loot senders refuse while we
-move (`MovementInfo` flags `& 0xC010FF`).
+(`npcInteractRange`). Out of range, with the `autoInteract` cvar on, the client walks there with click-to-move
+(action 6 for loot, 5 for an NPC; `docs/re/click-to-move.md`) and acts on arrival. Without the cvar, or when the
+walk does not start, the loot request goes out anyway and an NPC says error `0x2C9` (`ERR_TOO_FAR_TO_INTERACT`).
 
-Not done yet (T-0339): the loot delay at `+0xAC0` (we have not found who sets it), the dead-player gate
-(`0x006DD060`), skinning, the click-to-move walk, closing the window when we move.
+**Moving.** The loot senders send nothing while we move (`MovementFlags & 0xC010FF`); a loot window that arrives
+while `& 0xC000FF` is closed at once; starting to walk, strafe, turn or jump closes an open one (set-facing does
+not). `Session::interact`, `onLootResponse`, `updateMover`.
+
+The per-unit time at `+0xAC0` that `CanBeLooted` tests is the unit's time of death, so it never holds a loot back
+(`docs/re/click-to-move.md`).
+
+Not done yet (T-0369): the dead-player gate (`0x006DD060`), skinning, `ERR_LOOT_NOTSTANDING`.
 
 ## Loot packets
 

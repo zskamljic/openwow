@@ -33,7 +33,7 @@ bool canInteractAsNpc(const object::Object& target, bool talkable) {
 
 Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
                             std::uint8_t questStatus) {
-    (void)self; // the loot delay and our own life state are the parts we skip (interact.hpp)
+    (void)self; // our own life state is the part we skip (interact.hpp)
     if (!object::isUnit(target)) {
         return Interaction::None;
     }

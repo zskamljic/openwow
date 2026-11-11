@@ -36,8 +36,13 @@ void Session::addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
 bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
     switch (what) {
     case Interaction::Loot:
-        // orig: 0x006DAD90 - LootFrame_Close(1,0,0) first (any open window is released), then CMSG_LOOT,
-        // then the guid goes to player +0x18E0.
+        // orig: 0x006DAD90 / 0x006DAC40 - nothing at all while we move, turn or fall (MovementFlags & 0xC010FF).
+        if ((moverMovementFlags() & kNoLootWhileFlags) != 0) {
+            log::debug("session: no loot of {:#x} while moving", guid);
+            return false;
+        }
+        // LootFrame_Close(1,0,0) first (any open window is released), then CMSG_LOOT, then the guid goes to
+        // player +0x18E0.
         closeLoot();
         send(opcode::CMSG_LOOT, net::buildLoot(guid));
         m_lootGuid = guid;
@@ -58,6 +63,8 @@ bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
     }
     return false;
 }
+
+std::uint32_t Session::moverMovementFlags() const { return MovementSender::movementInfo(m_moverState, now()).flags; }
 
 // orig: 0x00588EB0 - the loot object still exists and the window has money or an item left.
 bool Session::lootLeft() const {
@@ -161,10 +168,13 @@ void Session::onLootResponse(const net::WorldPacket& p, std::uint32_t) {
         }
         window.slots[item.slot] = item;
     }
-    // Not done: the client closes the window at once when we are moving (MovementInfo flags & 0xC000FF), which
-    // the app knows and the session does not, and auto-loots when the player's auto-loot flag (+0x18E8) is set.
+    // Not done: the client auto-loots here when the player's auto-loot flag (+0x18E8) is set.
     m_lootWindow = window;
     log::debug("session: loot window {:#x}: {} copper, {} items", window.guid, window.money, response->items.size());
+    // The client closes the window at once when we are moving by then (MovementFlags & 0xC000FF; falling is fine).
+    if ((moverMovementFlags() & kLootClosesWhileFlags) != 0) {
+        closeLoot();
+    }
 }
 
 void Session::onLootReleaseResponse(const net::WorldPacket& p, std::uint32_t) {

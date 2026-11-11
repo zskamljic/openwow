@@ -140,6 +140,7 @@ struct WorldUi {
         pending.reset();
         if (frames != nullptr) {
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
+            hud->setAutoInteract(frames->interface().cvars().find("autoInteract"));
         }
         return frames != nullptr;
     }
@@ -298,9 +299,12 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         }
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
-        const auto input = (hud != nullptr && hud->chatOpen())
-                               ? ow::world::PlayerInput{}
-                               : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false), ui.frames.get());
+        auto input = (hud != nullptr && hud->chatOpen())
+                         ? ow::world::PlayerInput{}
+                         : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false), ui.frames.get());
+        if ((session != nullptr) && (hud != nullptr)) {
+            hud->clickToMove(*session, *scene.player(), input);
+        }
         int width = 0;
         int height = 0;
         SDL_GetWindowSizeInPixels(window, &width, &height);

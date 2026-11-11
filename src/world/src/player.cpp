@@ -19,6 +19,7 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     m_stateTime = 0.0f;
     m_animation = anim::kStand;
     m_move = {};
+    ++m_teleports;
 }
 
 void PlayerController::followServerPath(const glm::dvec3& position, float orientation) {

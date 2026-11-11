@@ -170,6 +170,8 @@ public:
 
     // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
     void teleport(const glm::dvec3& position, float orientation);
+    // How many times teleport() has moved us: what was walking us somewhere compares it (click-to-move ends).
+    [[nodiscard]] std::uint32_t teleports() const { return m_teleports; }
     // Server-driven: a spline moves us (Charge, a flight path). Each frame the app puts us where it is; the
     // keys do nothing meanwhile and update() only animates. endServerPath() leaves us at its end falling,
     // as the client does (CMSG_MOVE_SPLINE_DONE carries Falling; the landing follows on the next frame).
@@ -377,6 +379,7 @@ private:
     float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
     std::uint16_t m_swingNext = anim::kAttack1, m_swingAnim = anim::kAttack2;
     std::optional<glm::dvec3> m_combatTarget;
+    std::uint32_t m_teleports = 0; // teleports()
     // How close we have to be before a swing is worth sending: the server refuses beyond the
     // target's reach (about 5 yards), so stop just inside it.
     static constexpr double kMeleeReach = 4.5;
