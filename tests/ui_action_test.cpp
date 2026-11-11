@@ -247,8 +247,10 @@ TEST_CASE("actions: the bar events") {
     CHECK(events[1].args == std::vector<EventArg>{6.0});
     w.states[0].cooldownStart = 200.0;
     w.states[1].current = false;
-    CHECK(names(watch.poll(w)) ==
-          std::vector<std::string>{"ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_STATE"});
+    // The bags' event follows the bars' and the spellbook's: the client calls 0x005D6F10 (event 0x13C) right after
+    // 0x0053BAC0 (0xB3, 0xF4) wherever a cooldown of the player's changes (T-0349).
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN",
+                                                           "BAG_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_STATE"});
     w.bonus = 1;
     w.states[0].noMana = false;
     CHECK(names(watch.poll(w)) ==

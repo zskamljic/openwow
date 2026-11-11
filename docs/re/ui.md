@@ -856,8 +856,72 @@ lootable, the link (`0x0061E290`).
 `CMSG_SWAP_INV_ITEM` (0x10D: u8 dst, u8 src), else `CMSG_SWAP_ITEM` (0x10C: dst bag, dst slot, src bag, src slot), a
 bag being the inventory slot of the bag item and 255 the player (`Player_BagIndexOf`). `PutItemInBackpack`
 (`0x005E8D30`) stores the cursor's item with `CMSG_AUTOSTORE_BAG_ITEM` (0x10B: src bag, src slot, dst bag) and
-answers 1 - the backpack button opens the bag only when it answers nil. `UseContainerItem` puts an equippable item
-on (`CMSG_AUTOEQUIP_ITEM` 0x10A). The server moves the fields, or answers `SMSG_INVENTORY_CHANGE_FAILURE` (logged).
+answers 1 - the backpack button opens the bag only when it answers nil. The server moves the fields, or answers
+`SMSG_INVENTORY_CHANGE_FAILURE`.
+
+**Using items (T-0349)**: `UseContainerItem` (`0x005D8650`) and `UseInventoryItem` (`0x005EA630` -> `0x005E8A60`)
+empty the cursor first (`0x00519280(1, 1)`), repair with the repair cursor, and (the container one) sell at an open
+vendor. Then `UseContainerItem` decides by **Item.dbc's** inventory type (`0x00707280`, not the cache's): non-zero,
+and the cache record missing or without a start quest (+0x18C), the item is put on (`0x006DFEE0`); else it is used.
+`Item_Use` (`0x00708C20`), in order: nothing for a bag (`OBJECT_FIELD_TYPE` 0x4), a locked item or one the cache
+lacks; a wrapper (flags 0x200); a start quest -> `CMSG_QUESTGIVER_QUERY_QUEST` with the item's guid; the arena's
+rules; `0x006DC3F0` "may the player use it" (level +0x38, class mask +0x2C, race mask +0x30 -> `ERR_CANT_USE_ITEM`
+0xA9; the proficiency table `0x00C9D4F0` by item class, when it has a mask -> `ERR_PROFICIENCY_NEEDED` 8; skill
++0x3C/+0x40 unless flags 0x20040000; spell +0x44 or a higher rank; honor rank, city rank, reputation); page text
+(+0x180 or `ITEM_FIELD_FLAGS` 0x200) -> the item text frame; lost control -> `ERR_CLIENT_LOCKED_OUT`; flags 0x4 ->
+`CMSG_OPEN_ITEM` (0xAC: u8 bag, u8 slot; `0x006DCD70`); 0x2000 a charter; no use spell: nothing; an Item.dbc
+inventory type and not worn by us in slots 0..22 -> `ERR_MUST_EQUIP_ITEM` (0xAB); charges used up ->
+`ERR_SPELL_FAILED_S` with `SPELL_FAILED_NO_CHARGES_REMAIN`; bonding 3 and not soulbound -> `USE_BIND_CONFIRM`
+(0x111) and nothing sent; else the cast with the item (`0x0080DA40`). Ours: `ui` `useContainerItem`,
+`useInventoryItem`, `GameWorld::useItem` -> `app::SpellBar::useItemAt` (its comment lists what is logged instead
+of done: wrappers, page text, charters, bind-on-use; and what is not checked).
+
+**Putting on** (`0x006DFEE0`): the item goes on the cursor (`0x00520770`, `CURSOR_UPDATE`) and `0x006DFC40` equips
+the cursor's item: one from the player's slots 0..22 only leaves the cursor; a bind-on-equip one (bonding +0x178 ==
+2) that is not soulbound (`0x00708520`: `ITEM_FIELD_FLAGS` bit 0, or an enchantment's flag) and that the player may
+use (`0x006DC3F0`) is **asked about**: a free entry of the pending table (`0x00C9EB6C`, 0x20 each: source
+container guid, destination container guid, source slot, destination slot, entry, item; found by `0x006DF850`) is
+filled and `AUTOEQUIP_BIND_CONFIRM` (0x110) fires with its index - nothing is sent and **the cursor keeps the
+item**. Else Item.dbc class 6 (`0x00707220`) is `CMSG_SET_AMMO` (0x268: u32 entry), the rest `CMSG_AUTOEQUIP_ITEM`
+(0x10A: u8 bag, u8 slot) with the item locked, and the cursor is emptied. `Player_DropItem` (`0x006DF890`) asks
+the same way with `EQUIP_BIND_CONFIRM` (0x10F) when exactly one of the two places is a worn slot (the player's 0..22
+or bank bag slots 67..73), about the item at the other place. FrameXML shows the `EQUIP_BIND` / `AUTOEQUIP_BIND`
+popup with the index as its data; `EquipPendingItem(index)` (`0x0051A530`) and `CancelPendingEquip(index)`
+(`0x0051A5C0`) both go to `0x006E01A0(index, accept)`: accepted, the move runs again with noConfirm; cancelled, the
+two items are unlocked; either way the entry is cleared. Ours: `ui::PendingEquip` in the script environment,
+`move`, `autoEquip`, `autoEquipCursor`, `bindCheck` in inventory_api.cpp, `ui::itemUseError`. Checked live against
+the original (2026-11-11, Owcastbar, Rat Cloth Belt 2283): right click -> `AUTOEQUIP_BIND_CONFIRM 0`, popup
+`AUTOEQUIP_BIND` with data 0, `CursorHasItem()` 1; Cancel leaves the item on the cursor; dragged onto the waist
+slot -> popup `EQUIP_BIND`, data 0; Okay in ours -> worn, and bound in the server's `item_instance`.
+
+**The server's refusal** (`SMSG_INVENTORY_CHANGE_FAILURE` 0x112, in `0x006E2E90`): the error byte goes through
+`0x00753BB0` to a game error (every one display kind 2, `UI_ERROR_MESSAGE`; 0, 0x51 and 0x53 show nothing; an
+unnamed one is `ERR_BAG_FULL`), errors 1 and 0x57 with the packet's level for `%d`; both items are unlocked
+(`0x00513770`). Ours: `net::inventoryErrorKey` (the table, extracted from the binary), a `ChatError` line from
+`Session::onInventoryChangeFailure`. Seen live: "You must reach level 7 to use that item.", "You do not have the
+required proficiency for that item.".
+
+**Item cooldowns**: `GetContainerItemCooldown` (`0x005D7D90`), `GetInventoryItemCooldown` (`0x005E7E60`) and
+`GetItemCooldown` (`0x00510FC0`) answer start, duration, enable from `0x008090C0` (the use spell and the entry
+through `0x00807980`, docs/re/spell-rules.md "Cooldowns"). Before that: the record's charges for the use spell
+(`0x00706F40`: the first ItemStats spell with an id and trigger 0, +0x128) and the item's own
+(`0x00707DC0`, `ITEM_FIELD_SPELL_CHARGES` of that index) - the container function answers 0, 0, 0 when the record's
+are positive and none are left, the inventory one when the item has no use spell or the record's are non-zero and
+none are left. `GetItemCooldown` takes an entry, a link or a cached item's name (`0x00709DE0`; by name not done).
+`BAG_UPDATE_COOLDOWN` is event 0x13C, fired by `0x005D6F10`, which the spell handlers call right after
+`0x0053BAC0` (`ACTIONBAR_UPDATE_COOLDOWN` 0xB3, `SPELL_UPDATE_COOLDOWN` 0xF4) wherever one of the player's
+cooldowns changes; ours fires the three when `client::SpellState::cooldownChanges` moved (`ui::ActionWatch`).
+Checked live against the original: a Minor Healing Potion drunk from the bag answers `start 60 1` at once in both
+(the original fired the three events twice, for the GO and for the cooldown event; ours once per frame).
+
+**`GetItemInfo`** (`0x00516C60`; an entry, a link, or a cached item's name): 11 values from the item cache only
+(a missing record is not asked for; nothing is returned): name (with its suffix, `0x00706D70`), link, quality,
+item level, required level, ItemClass.dbc's name (+0xC), ItemSubClass.dbc's verbose name or else its display name,
+the stack size (+0x5C), the equip location (`0x00AC7FD8` by inventory type: "", `INVTYPE_HEAD`, ...), the icon
+(`Interface\Icons\` + ItemDisplayInfo's icon, `INV_Misc_QuestionMark` without one) and the sell price (+0x24).
+`GetItemInfo(118)` and `(6948)` are identical in ours and the original (2026-11-11). By name: not done.
+
+`InCinematic` (`0x00516760`) is 1 while `0x00BD07FC` is set, else nil; StaticPopup_Show asks it for every popup.
 
 **Events**: `BAG_UPDATE` (`0x005D7070`: 0, -2 and -4 for the player's own slots, n for bag n) and
 `PLAYER_EQUIPMENT_CHANGED` (slot + 1[, 1 when filled]; `0x006DEDD0`), `PLAYERBANKSLOTS_CHANGED`, `PLAYER_MONEY`
@@ -870,8 +934,9 @@ Event arguments are typed (`ui::EventArg`): the client's `%d` arguments are Lua 
 which CharacterFrame shows and hides). `IsMouseOver` (`0x0049E100`) tests the mouse against the frame's rectangle
 grown by its offsets; the character button opens CharacterFrame only through it.
 
-Not yet: the character model and portraits, the stats (`UnitStat`...), `GetItemInfo`, using items (their spells),
-item cooldowns, the bank, `EQUIP_BIND_CONFIRM`, the error texts, the tooltips (`SetBagItem`, T-0336).
+Not yet: the character model and portraits, the stats (`UnitStat`...); T-0368: the item lock
+(`ITEM_LOCK_CHANGED`, item +0x394), the bank, `USE_BIND_CONFIRM`, readable and wrapped items, item functions by
+name.
 
 ## What `ow::ui` does not do yet
 

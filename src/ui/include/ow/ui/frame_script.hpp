@@ -314,6 +314,8 @@ public:
         TrainerFrame trainer;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
+        /// The equips waiting for a bind-on-equip answer, by the index their events carry (inventory.hpp).
+        std::vector<PendingEquip> pendingEquips;
         /// The movement keys the bindings press (input_control.hpp, movement_api.cpp); the host's player reads them.
         InputControl input;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.

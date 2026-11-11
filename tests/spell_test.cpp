@@ -454,6 +454,26 @@ TEST_CASE("spell state: cooldowns, deferred and cleared") {
     CHECK_FALSE(s.cooldownOf(543));
 }
 
+TEST_CASE("spell state: a cooldown event that came before its entry was made") {
+    SpellState s;
+    s.setSelf(kMage);
+    // A potion out of combat: SPELL_GO at 1000, the event right behind it at 1010; the bar makes the entry later.
+    s.cooldownEvent({.spellId = 439, .guid = kMage}, 1010);
+    s.startCooldown(439, {.item = 118, .start = 1000, .category = 4, .categoryRecovery = 60000, .onEvent = true});
+    CHECK_FALSE(s.startedCooldowns().at(439).onEvent);
+    CHECK(s.startedCooldowns().at(439).start == 1010);
+    // The next one in combat: the old event is spent, the entry waits; the event then starts it.
+    s.startCooldown(439, {.item = 118, .start = 70000, .category = 4, .categoryRecovery = 60000, .onEvent = true});
+    CHECK(s.startedCooldowns().at(439).onEvent);
+    s.cooldownEvent({.spellId = 439, .guid = kMage}, 90000);
+    CHECK_FALSE(s.startedCooldowns().at(439).onEvent);
+    CHECK(s.startedCooldowns().at(439).start == 90000);
+    // An event from before the cast does not count.
+    s.cooldownEvent({.spellId = 439, .guid = kMage}, 150000); // nothing waits: remembered
+    s.startCooldown(439, {.item = 118, .start = 160000, .category = 4, .categoryRecovery = 60000, .onEvent = true});
+    CHECK(s.startedCooldowns().at(439).onEvent);
+}
+
 TEST_CASE("spell state: auras by slot, _ALL replaces them") {
     SpellState s;
     AuraUpdate u;

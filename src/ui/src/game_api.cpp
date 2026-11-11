@@ -1013,7 +1013,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "TurnInGuildCharter", .orig = 0x0059A1C0},
     {.name = "UninviteUnit", .orig = 0x0051A7A0},
     {.name = "UpdateWorldMapArrowFrames", .orig = 0x00545FE0},
-    {.name = "UseInventoryItem", .orig = 0x005EA630},
     {.name = "UseQuestLogSpecialItem", .orig = 0x005E5640},
     {.name = "VehicleAimDownStart", .orig = 0x005FC920},
     {.name = "VehicleAimDownStop", .orig = 0x005FC5C0},
@@ -1055,7 +1054,9 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetAccountExpansionLevel", .func = getExpansionLevel},
     {.name = "GetScreenWidth", .func = getScreenWidth},
     {.name = "GetScreenHeight", .func = getScreenHeight},
-    {.name = "IsMacClient", .func = returnNil},   // orig: 0x00510B90, the Windows build's nil
+    {.name = "IsMacClient", .func = returnNil}, // orig: 0x00510B90, the Windows build's nil
+    // orig: 0x00516760: 1 while a cinematic plays (0x00BD07FC), else nil. No in-game cinematics here: nil.
+    {.name = "InCinematic", .func = returnNil},
     {.name = "IsLinuxClient", .func = returnNil}, // the same function
     {.name = "PlaySound", .func = playSound},
     {.name = "TriggerTutorial", .func = triggerTutorial},

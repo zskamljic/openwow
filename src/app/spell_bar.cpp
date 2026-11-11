@@ -610,6 +610,78 @@ void SpellBar::castAt(client::Session& session, world::PlayerController* player,
     send(session, *info, self(session, player), placeTargets(*info, place), item);
 }
 
+// orig: Item_Use @ 0x00708C20 (docs/re/ui.md "Using items"). In the client's order: a bag or an item the cache lacks
+// does nothing; a quest starter offers its quest; an item the player may not use is refused (`refusal`); a lootable
+// one is opened; one with a use spell casts it - where it is worn when Item.dbc gives it an inventory type, else
+// ERR_MUST_EQUIP_ITEM. Not done, each logged and nothing sent: a wrapped item (flags 0x200), page text (the
+// ItemTextFrame), a charter (0x2000) and a bind-on-use item not yet bound (USE_BIND_CONFIRM). Not checked: the
+// arena's item rules, lost control (ERR_CLIENT_LOCKED_OUT), a use-spell enchantment and its skill, durability and
+// disarm for a worn item, no charges left, leaving a shapeshift form.
+void SpellBar::useItemAt(client::Session& session, world::PlayerController* player, const net::ItemPlace& place,
+                         std::string_view refusal, const Target& target) {
+    namespace uf = net::uf;
+    constexpr std::uint32_t kTypeContainer = 0x4; // OBJECT_FIELD_TYPE
+    constexpr std::uint32_t kWrapper = 0x200;     // ItemStats flags
+    constexpr std::uint32_t kHasLoot = 0x4;
+    constexpr std::uint32_t kCharter = 0x2000;
+    constexpr std::uint32_t kReadable = 0x200; // ITEM_FIELD_FLAGS
+    constexpr std::uint32_t kSoulbound = 0x1;
+    constexpr std::uint32_t kBindOnUse = 3;
+    constexpr std::uint8_t kLastEquipSlot = 0x16;
+    const auto now = session.now();
+    const auto* item = session.objects().find(place.guid);
+    if (item == nullptr || (item->u32(uf::OBJECT_FIELD_TYPE) & kTypeContainer) != 0) {
+        return;
+    }
+    const std::uint32_t entry = item->u32(uf::OBJECT_FIELD_ENTRY);
+    const auto* stats = session.cachedItemStats(entry);
+    if (stats == nullptr) {
+        return;
+    }
+    const std::uint32_t itemFlags = item->u32(uf::ITEM_FIELD_FLAGS);
+    if ((stats->flags & kWrapper) != 0) {
+        log::info("spellbar: {} is a wrapper, which is not used yet", stats->name);
+        return;
+    }
+    if (stats->startQuest != 0) {
+        session.questGiverQueryQuest(place.guid, stats->startQuest);
+        return;
+    }
+    if (!refusal.empty()) {
+        error(m_book.text(refusal), now);
+        return;
+    }
+    if (stats->pageText != 0 || (itemFlags & kReadable) != 0) {
+        log::info("spellbar: {} has text to read, which is not shown yet", stats->name);
+        return;
+    }
+    if ((stats->flags & kHasLoot) != 0) {
+        // orig: 0x006DCD70 (the loot frame closes first and the item is locked: the server's answer opens ours).
+        session.openItem(place.bag, place.slot);
+        return;
+    }
+    if ((stats->flags & kCharter) != 0) {
+        log::info("spellbar: {} is a charter, which is not shown yet", stats->name);
+        return;
+    }
+    const auto spellId = useSpell(*stats);
+    if (spellId == 0) {
+        return;
+    }
+    const auto dbc = m_items != nullptr ? m_items->find(entry) : std::nullopt;
+    const bool wearable = dbc && dbc->getUInt32(db::schema::Item::kInventoryType) != 0;
+    if (wearable && (place.bag != 0xFF || place.slot > kLastEquipSlot)) {
+        error(m_book.text("ERR_MUST_EQUIP_ITEM"), now);
+        return;
+    }
+    if (stats->bonding == kBindOnUse && (itemFlags & kSoulbound) == 0) {
+        log::info("spellbar: {} binds when used, which is not asked about yet", stats->name);
+        return;
+    }
+    cast(session, player, spellId, target,
+         ItemCast{.place = place, .flags = stats->flags, .learns = learnedSpell(*stats), .entry = entry});
+}
+
 void SpellBar::useItem(client::Session& session, world::PlayerController* player, std::uint32_t entry,
                        const Target& target) {
     const auto* stats = session.itemStats(entry);
@@ -656,6 +728,9 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         // refuses what it does not like with SMSG_PET_ACTION_FEEDBACK, which is not handled yet).
         session.petAction(*m_petPressed, target.guid);
         m_petPressed.reset();
+    }
+    if (const auto item = std::exchange(m_pressedItem, std::nullopt)) {
+        useItemAt(session, player, item->place, item->refusal, target);
     }
     if (m_pressed && m_faceTarget) {
         // Turn this frame, cast the next (pressSlot()).

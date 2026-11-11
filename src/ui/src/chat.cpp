@@ -7,6 +7,7 @@
 #include "ow/core/strings.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <format>
 #include <string>
@@ -208,15 +209,6 @@ constexpr std::uint8_t kSystem = 0x00, kSay = 0x01, kYell = 0x06, kWhisper = 0x0
 
 // A player's guid as the client tells one apart (orig: (hi & 0xF0000000) == 0 and not empty).
 bool isPlayerGuid(std::uint64_t guid) { return guid != 0 && (guid >> 60) == 0; }
-
-// The client's "%s" in a GlobalStrings value, as its formatter (0x0076F0A0) fills it; the first only.
-std::string fillPercentS(std::string_view format, std::string_view arg) {
-    std::string out(format);
-    if (const auto at = out.find("%s"); at != std::string::npos) {
-        out.replace(at, 2, arg);
-    }
-    return out;
-}
 
 } // namespace
 
@@ -451,7 +443,7 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
     std::string flags;
     if (line.origin == Origin::ChatError) {
         // orig: GameError_Show 0x005216F0: the error's GlobalStrings text, as a SYSTEM line or a UI error.
-        text = line.noticeArgs.empty() ? fillPercentS(globalText(line.notice), line.noticeArg)
+        text = line.noticeArgs.empty() ? fillFormat(globalText(line.notice), std::array{line.noticeArg})
                                        : fillFormat(globalText(line.notice), line.noticeArgs);
         if (!line.errorInChat) {
             // kind 1 is UI_INFO_MESSAGE (0xBC), kind 2 UI_ERROR_MESSAGE (0xBB)

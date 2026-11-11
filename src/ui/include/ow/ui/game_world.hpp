@@ -219,6 +219,8 @@ public:
     [[nodiscard]] virtual bool autoLoot() const { return false; }
     /// An item's cache record; the first call asks the server. Null until it answered.
     [[nodiscard]] virtual const net::ItemStats* item(std::uint32_t /*entry*/) const { return nullptr; }
+    /// The item cache's record without asking the server for a missing one (GetItemInfo).
+    [[nodiscard]] virtual const net::ItemStats* cachedItem(std::uint32_t /*entry*/) const { return nullptr; }
     /// ItemDisplayInfo's inventory icon for `displayId` ("INV_Misc_Pelt_Wolf_01"); empty for none.
     [[nodiscard]] virtual std::string itemIcon(std::uint32_t /*displayId*/) const { return {}; }
     /// CMSG_LOOT_MONEY / CMSG_AUTOSTORE_LOOT_ITEM (the server's table slot) / CMSG_LOOT_RELEASE.
@@ -309,6 +311,17 @@ public:
                           std::uint8_t /*srcSlot*/) {}
     virtual void autoEquipItem(std::uint8_t /*bag*/, std::uint8_t /*slot*/) {}
     virtual void autoStoreBagItem(std::uint8_t /*srcBag*/, std::uint8_t /*srcSlot*/, std::uint8_t /*dstBag*/) {}
+    /// CMSG_SET_AMMO: the ammunition to shoot with, by item entry (Session::setAmmo).
+    virtual void setAmmo(std::uint32_t /*entry*/) {}
+    /// Uses the item `item` lying at (`bag`, `slot`) (orig: Item_Use 0x00708C20, from UseContainerItem and
+    /// UseInventoryItem): opens it, offers its quest, casts its use spell, with the client's refusals.
+    virtual void useItem(std::uint64_t /*item*/, std::uint8_t /*bag*/, std::uint8_t /*slot*/) {}
+    /// An item's cooldown by entry as the item cooldown functions answer it (orig: 0x008090C0 -> 0x00807980 with
+    /// the item's use spell and entry).
+    [[nodiscard]] virtual SpellCooldown itemCooldown(std::uint32_t /*entry*/) const { return {}; }
+    /// The subclass mask the player is proficient in for an item class (SMSG_SET_PROFICIENCY; orig: the table
+    /// 0x00C9D4F0); 0 for none told.
+    [[nodiscard]] virtual std::uint32_t proficiency(std::uint8_t /*itemClass*/) const { return 0; }
 
     // --- spells and action bars (T-0328; docs/re/action-bar.md "The Lua API") ---------------------------------
     /// What the client's clock (Session::now, ms) is in GetTime's seconds; the cooldowns and casts are kept in it.
@@ -323,6 +336,8 @@ public:
     [[nodiscard]] virtual ActionState actionState(std::size_t /*slot*/) const { return {}; }
     /// A spell's cooldown (its own, its category's, the global one) as GetSpellCooldown answers it.
     [[nodiscard]] virtual SpellCooldown spellCooldown(std::uint32_t /*spellId*/) const { return {}; }
+    /// A counter that moves whenever the player's cooldowns change (client::SpellState::cooldownChanges).
+    [[nodiscard]] virtual std::uint32_t cooldownChanges() const { return 0; }
     /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.
     [[nodiscard]] virtual int actionPage() const { return 1; }
     [[nodiscard]] virtual int bonusBarOffset() const { return 0; }

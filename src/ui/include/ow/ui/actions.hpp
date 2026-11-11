@@ -38,6 +38,7 @@ private:
     void bookEvents(const GameWorld& world, std::vector<Event>& events);
 
     std::array<Slot, kSlots> m_slots{};
+    std::uint32_t m_cooldownChanges = 0;
     int m_page = 1, m_bonus = 0;
     std::vector<std::uint32_t> m_book; ///< the spells as last seen
     bool m_bookSeen = false;           ///< a book was seen: new spells after it are learned (LEARNED_SPELL_IN_TAB)

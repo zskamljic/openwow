@@ -343,11 +343,14 @@ public:
     // Moving items (docs/protocol/items.md "Moving items"): between two of the player's own slots
     // (CMSG_SWAP_INV_ITEM), between any two bag slots (CMSG_SWAP_ITEM; net::kPlayerBag for the player's), and
     // putting one on (CMSG_AUTOEQUIP_ITEM). The server answers with the moved fields, or
-    // SMSG_INVENTORY_CHANGE_FAILURE (logged; the client's error text is not shown yet).
+    // SMSG_INVENTORY_CHANGE_FAILURE: the client's error text as a chat line (ChatError, a UI_ERROR_MESSAGE).
     void swapInvItem(std::uint8_t dstSlot, std::uint8_t srcSlot);
     void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot);
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot);
     void autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag); // CMSG_AUTOSTORE_BAG_ITEM
+    // CMSG_OPEN_ITEM (0x006DCD70): a lootable item in our bags; CMSG_SET_AMMO (in 0x006DFC40): the ammunition used.
+    void openItem(std::uint8_t bag, std::uint8_t slot);
+    void setAmmo(std::uint32_t entry);
     // Closes the window and tells the server (CMSG_LOOT_RELEASE), as LootFrame_Close (0x00523640) does.
     void closeLoot();
     // SMSG_LOOT_MONEY_NOTIFY since the last call, oldest first, cleared by it (the chat line "You loot ...").

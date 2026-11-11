@@ -31,11 +31,13 @@ class, subclass, display id, inventory type, material and sheath (tests/item_que
 
 | opcode | dir | payload | client |
 |---|---|---|---|
-| `0x10A` CMSG_AUTOEQUIP_ITEM | C>S | u8 bag, u8 slot | UseContainerItem, AutoEquipCursorItem |
+| `0x0AC` CMSG_OPEN_ITEM | C>S | u8 bag, u8 slot | `0x006DCD70` (Item_Use, a lootable item; the answer is the loot window's) |
+| `0x10A` CMSG_AUTOEQUIP_ITEM | C>S | u8 bag, u8 slot | `0x006DFC40` (UseContainerItem, AutoEquipCursorItem; after the bind-on-equip dialog, docs/re/ui.md "Bags") |
 | `0x10B` CMSG_AUTOSTORE_BAG_ITEM | C>S | u8 src bag, u8 src slot, u8 dst bag | `0x006DBAE0` (PutItemInBackpack/PutItemInBag) |
 | `0x10C` CMSG_SWAP_ITEM | C>S | u8 dst bag, u8 dst slot, u8 src bag, u8 src slot | `0x006DF890` |
 | `0x10D` CMSG_SWAP_INV_ITEM | C>S | u8 dst slot, u8 src slot (both the player's) | `0x006DF890` |
-| `0x112` SMSG_INVENTORY_CHANGE_FAILURE | S>C | u8 error (0: nothing more), u64 item1, u64 item2, u8; then 1/0x57 u32 level, 0x51 u64 u32 u64, 0x54/0x55/0x59 u32 limit category | `0x006E2E90` |
+| `0x112` SMSG_INVENTORY_CHANGE_FAILURE | S>C | u8 error (0: nothing more), u64 item1, u64 item2, u8; then 1/0x57 u32 level, 0x51 u64 u32 u64, 0x54/0x55/0x59 u32 limit category | `0x006E2E90`: the error's game error (`0x00753BB0`, `net::inventoryErrorKey`) as a UI error |
+| `0x268` CMSG_SET_AMMO | C>S | u32 item entry | `0x006DFC40` (ammunition "put on": Item.dbc class 6) |
 
 A bag in these packets is the inventory slot of the bag item (19..22, 67..73), 255 the player's own slots.
 Verified live (owtest/Owtwo): a backpack stack moved (SWAP_INV_ITEM 23 -> 26), the sword stored into the backpack

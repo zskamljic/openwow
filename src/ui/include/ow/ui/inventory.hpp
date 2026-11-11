@@ -57,6 +57,33 @@ struct Cursor {
     bool repair = false;
 };
 
+/// An equip waiting for the bind-on-equip dialog's answer (orig: the table 0x00C9EB6C, 0x20 each, a free entry
+/// found by 0x006DF850): the item's place and, for one dragged (EQUIP_BIND_CONFIRM), where it was dropped; none
+/// for a right click's (AUTOEQUIP_BIND_CONFIRM). The events carry the entry's index; EquipPendingItem and
+/// CancelPendingEquip free it.
+struct PendingEquip {
+    std::optional<ItemPlace> from; ///< nullopt: a free entry
+    std::optional<ItemPlace> to;
+};
+
+/// Item.dbc's class and inventory type for an item entry (orig: 0x00707220, 0x00707280), which is what the client
+/// decides "worn or used" and "ammunition" by; the item cache's values without the table, zeros when neither knows.
+struct ItemKind {
+    std::uint32_t itemClass = 0, inventoryType = 0;
+};
+[[nodiscard]] ItemKind itemKind(const GameWorld& world, std::uint32_t entry);
+
+/// Whether the player may use or wear `item` (orig: 0x006DC3F0): the game error's GlobalStrings name, empty when
+/// they may. ERR_CANT_USE_ITEM for a level under the item's, a class or race it does not allow, a needed skill
+/// missing or under its rank (unless the item's flags 0x20040000 waive it) or a needed spell not known;
+/// ERR_PROFICIENCY_NEEDED for a subclass outside the class's proficiency mask. Not checked: the honor rank, the
+/// city rank and the reputation (the client's +0x48, +0x4C, +0x50).
+[[nodiscard]] std::string_view itemUseError(const GameWorld& world, const net::ItemStats& item);
+
+/// Soulbound (orig: 0x00708520): ITEM_FIELD_FLAGS bit 0. The client also counts an enchantment whose
+/// SpellItemEnchantment flags have bit 0 (0x007073E0): not checked.
+[[nodiscard]] bool soulbound(const object::Object& item);
+
 /// The inventory events, from the player's and the bags' fields once a frame (as UnitEventWatch does for units):
 /// BAG_UPDATE (0x005D7070: 0, -2 and -4 for the player's own slots, n for bag n), PLAYER_EQUIPMENT_CHANGED (slot + 1,
 /// and 1 when it holds an item; 0x006DEDD0), PLAYERBANKSLOTS_CHANGED (bank slot + 1), PLAYER_MONEY (0x006DA070).

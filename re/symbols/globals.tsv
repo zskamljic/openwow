@@ -193,6 +193,7 @@ address	name	status	type	notes
 0x00AC7F64	typeid_PROFANITYCHECK	named	struct TypeDescriptor	RTTI type descriptor .?AUPROFANITYCHECK@@
 0x00AC7F84	typeid_SPAMCHECK	named	struct TypeDescriptor	RTTI type descriptor .?AUSPAMCHECK@@
 0x00AC7F9C	typeid_WORDLIST	named	struct TypeDescriptor	RTTI type descriptor .?AUWORDLIST@@
+0x00AC7FD8	g_equipLocationNames	named	char*[29]	by inventory type: "", INVTYPE_HEAD, ... INVTYPE_RELIC; GetItemInfo's ninth value (T-0349)
 0x00AC8570	GameScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	in-game Lua API registration table (one of several); exact bounds TBD
 0x00AC8AF0	g_gameErrors	named	struct[0x2DA] (0x14 bytes)	the game error table: GlobalStrings key, sound, ...
 0x00ACC3FC	typeid_CGWorldFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGWorldFrame@@
@@ -681,12 +682,14 @@ address	name	status	type	notes
 0x00BCF090	g_channelCount	understood	uint	slots in the channel table, at most 10 (T-0329)
 0x00BCF094	g_channels	understood	Channel*	0xA8 each: +0 number, +4 name[0x80], +0x90 flags, +0x94 ChatChannels id, +0x98 instance, +0x9C inactive, +0xA0, +0xA4/+0xA5 (T-0329)
 0x00BCF0B0	g_chatWindows	understood	ChatWindow[10]	0x100 each: name[0x80], +0x80 message groups (46 bytes), +0xB4/+0xB8 channels, +0xC8 their ids, +0xD0 font size, +0xD4 colour, +0xD8 locked, +0xDC docked, +0xE0 shown, +0xE4 uninteractable, +0xE8.. saved position, +0xF8/+0xFC saved size (T-0329)
+0x00BCFB8C	g_hasFullControl	guess	int	HasFullControl 0x00611600 reads it; item use and equip are refused without it unless the player is on a taxi (T-0349)
 0x00BD0798	g_npcInteractRangeSq	understood	float	(combat reach + 4)^2 of g_npcGuid (0x0051FCE0), read by 0x0051FDE0 (T-0334)
 0x00BD07A0	g_mouseoverGuid	understood	uint64	the unit under the mouse ("mouseover", 0x0060ABF0) (T-0327)
 0x00BD07A8	g_npcGuid	understood	uint64	the interaction unit ("npc" token) (T-0327); set by the gossip (0x0051FCE0), ow::ui::GameWorld::npcUnit (T-0334)
 0x00BD07B0	g_targetGuid	understood	uint64	the player's target (GameUI_SetTarget 0x00524BF0)
 0x00BD07B8	g_lastTargetGuid	understood	uint64	the previous target
 0x00BD07D0	g_focusGuid	understood	uint64	the focus (0x0051FF20 sets it, fires PLAYER_FOCUS_CHANGED 0x9E) (T-0327)
+0x00BD07FC	g_inCinematic	named	int	InCinematic answers 1 while set (T-0349)
 0x00BD08C8	g_tabIndex	understood	uint32	index into the Tab list
 0x00BD08CC	g_tabListBuiltMs	understood	uint32	OsGetAsyncTimeMs when the Tab list was built; 0 = none
 0x00BD08D0	g_tabLastPressMs	understood	uint32	time of the last Tab press
@@ -752,8 +755,10 @@ address	name	status	type	notes
 0x00C60308	g_nextFrameMs	understood	uint32_t	OsGetAsyncTimeMs time the next frame may start; GxDevice_LimitFrameRate. docs/re/frame-rate.md
 0x00C79CF4	ClientServices::s_currentConnection	guess	NetClient*	used by ClientServices::SendPacket
 0x00C9D340	g_lootTable	understood	LootRow[18]	SMSG_LOOT_RESPONSE rows, 24 bytes: itemId +0, displayId +4, count +8, suffix +0xC, propId +0x10, slotType +0x14 (T-0330)
+0x00C9D4F0	g_itemProficiencies	named	uint[0x11]	the subclass mask per item class from SMSG_SET_PROFICIENCY; read by Player_CanUseItem 0x006DC3F0 (T-0349)
 0x00C9EA90	g_merchantListVendor	reimpl	uint64	the last SMSG_LIST_INVENTORY's vendor; its rows 0x00C9D7D0 (T-0336)
 0x00C9EAD8	g_trainerAsked	reimpl	uint64	the trainer CMSG_TRAINER_LIST asked (T-0336)
+0x00C9EB6C	g_pendingEquips	named	struct* (0x20 bytes each)	the equips waiting for a bind-on-equip answer: source container guid, destination container guid, source slot +0x10, destination slot +0x14, entry +0x18, item +0x1C; count 0x00C9EB68 (T-0349)
 0x00CA11A4	g_lastForcedSpeed	understood	float	when the trailing u8 of SMSG_FORCE_RUN_SPEED_CHANGE is set, the client also stores the speed here (docs/protocol/movement.md)
 0x00CA11F4	g_clickToMoveAction	guess	int	the click-to-move action, 0xD = none; set in 0x007272C0 / CGUnit_C_OnMoveStart (T-0237)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)

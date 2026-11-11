@@ -74,9 +74,17 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
         const double arg = changed == 1 ? static_cast<double>(lastChanged + 1) : 0.0;
         events.push_back({.name = "ACTIONBAR_SLOT_CHANGED", .args = {arg}});
     }
+    // orig: the spell handlers call 0x0053BAC0 (ACTIONBAR_UPDATE_COOLDOWN, SPELL_UPDATE_COOLDOWN) and then 0x005D6F10
+    // (BAG_UPDATE_COOLDOWN) wherever they change one of the player's cooldowns (Spell_C_HandleSpellGo,
+    // _HandleSpellCooldown, _HandleCooldownEvent, ...).
+    if (const std::uint32_t changes = world.cooldownChanges(); changes != m_cooldownChanges) {
+        m_cooldownChanges = changes;
+        cooldown = true;
+    }
     if (cooldown) {
         events.push_back({.name = "ACTIONBAR_UPDATE_COOLDOWN", .args = {}});
         events.push_back({.name = "SPELL_UPDATE_COOLDOWN", .args = {}});
+        events.push_back({.name = "BAG_UPDATE_COOLDOWN", .args = {}});
     }
     if (usable) {
         events.push_back({.name = "ACTIONBAR_UPDATE_USABLE", .args = {}});

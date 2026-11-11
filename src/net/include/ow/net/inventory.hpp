@@ -8,6 +8,7 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::net {
@@ -27,6 +28,11 @@ inline constexpr std::uint8_t kPlayerBag = 255;
 // CMSG_AUTOEQUIP_ITEM (0x10A): u8 bag, u8 slot of the item to put on.
 [[nodiscard]] std::vector<std::uint8_t> buildAutoEquipItem(std::uint8_t bag, std::uint8_t slot);
 
+// CMSG_OPEN_ITEM (0xAC, 0x006DCD70): u8 bag, u8 slot of the item to open (ITEM_FLAG_HAS_LOOT).
+[[nodiscard]] std::vector<std::uint8_t> buildOpenItem(std::uint8_t bag, std::uint8_t slot);
+// CMSG_SET_AMMO (0x268, in 0x006DFC40): u32 the ammunition's item entry.
+[[nodiscard]] std::vector<std::uint8_t> buildSetAmmo(std::uint32_t entry);
+
 // SMSG_INVENTORY_CHANGE_FAILURE (0x112, in 0x006E2E90): u8 error (0: nothing follows, the client stops there), the
 // two items' u64 guids and a u8 (the bag's family); then error 1 and 0x57 a u32 required level, 0x51 a u64, u32, u64,
 // 0x54/0x55/0x59 a u32 item limit category. The client shows the error's text and unlocks both items.
@@ -38,5 +44,11 @@ struct InventoryChangeFailure {
 };
 [[nodiscard]] std::expected<InventoryChangeFailure, std::string>
 parseInventoryChangeFailure(std::span<const std::uint8_t> payload);
+// The game error the client shows for a failure's error (orig: 0x00753BB0 -> the error table 0x00AC8AF0): its
+// GlobalStrings name, every one a UI_ERROR_MESSAGE (display kind 2); empty for the errors that show nothing (0,
+// 0x51, 0x53). An error the client's switch does not name is ERR_BAG_FULL (its default), as is anything past 0x5B.
+// ERR_CANT_EQUIP_LEVEL_I (1) and ERR_PURCHASE_LEVEL_TOO_LOW (0x57) take the failure's level (%d); the limit
+// category errors (0x54, 0x55, 0x59) take ItemLimitCategory.dbc's name and count.
+[[nodiscard]] std::string_view inventoryErrorKey(std::uint8_t error);
 
 } // namespace ow::net

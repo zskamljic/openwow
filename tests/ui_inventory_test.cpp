@@ -112,6 +112,21 @@ struct BagWorld : ow::ui::GameWorld {
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override {
         sent.push_back(std::format("equip {}/{}", bag, slot));
     }
+    void setAmmo(std::uint32_t entry) override { sent.push_back(std::format("ammo {}", entry)); }
+    void useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) override {
+        sent.push_back(std::format("use {:#x} {}/{}", item, bag, slot));
+    }
+    std::map<std::uint32_t, ow::ui::SpellCooldown> cooldowns;
+    ow::ui::SpellCooldown itemCooldown(std::uint32_t entry) const override {
+        const auto it = cooldowns.find(entry);
+        return it != cooldowns.end() ? it->second : ow::ui::SpellCooldown{};
+    }
+    std::map<std::uint8_t, std::uint32_t> proficiencies;
+    std::uint32_t proficiency(std::uint8_t itemClass) const override {
+        const auto it = proficiencies.find(itemClass);
+        return it != proficiencies.end() ? it->second : 0;
+    }
+    const ow::net::ItemStats* cachedItem(std::uint32_t entry) const override { return item(entry); }
 };
 
 struct BagUi : UiFixture {
@@ -188,6 +203,138 @@ TEST_CASE("bags: picking up and putting down sends the client's move packets") {
     ui.world.place(27, kSword);
     CHECK(ui.eval("UseContainerItem(0, 5) out = ''") == "");
     CHECK(ui.world.sent.back() == "equip 255/27");
+}
+
+TEST_CASE("bags: using an item, and its cooldown") {
+    BagUi ui;
+    // A potion is not worn: it is used where it lies, and the cursor is emptied first.
+    CHECK(ui.eval("PickupInventoryItem(16) UseContainerItem(0, 4) out = tostring(CursorHasItem())") == "nil");
+    CHECK(ui.world.sent.back() == "use 0x4000000000000102 255/26");
+    CHECK(ui.eval("UseInventoryItem(16) out = ''") == "");
+    CHECK(ui.world.sent.back() == "use 0x4000000000000101 255/15");
+    const auto before = ui.world.sent.size();
+    CHECK(ui.eval("UseContainerItem(0, 9) UseInventoryItem(1) out = ''") == ""); // empty slots
+    CHECK(ui.world.sent.size() == before);
+
+    const std::string container = "out = strjoin(' ', GetContainerItemCooldown(0, 4))";
+    CHECK(ui.eval(container) == "0 0 1"); // none running: start 0, duration 0, enabled
+    ui.world.cooldowns[118] = {.start = 10.0, .duration = 60.0, .enabled = true};
+    CHECK(ui.eval(container) == "10 60 1");
+    CHECK(ui.eval("out = strjoin(' ', GetContainerItemCooldown(0, 9))") == "0 0 0"); // an empty slot
+    CHECK(ui.eval("out = strjoin(' ', GetItemCooldown(118))") == "10 60 1");
+    CHECK(ui.eval("out = strjoin(' ', GetItemCooldown('|Hitem:118:0:0|h[x]|h'))") == "10 60 1");
+    CHECK(ui.eval("out = strjoin(' ', GetItemCooldown('Minor Healing Potion'))") == "0 0 0"); // by name: not done
+    // The record gives the use spell charges: with none left the container answers three zeros (0x005D7D90),
+    // unless the record's are negative (the item goes with its last charge and cannot be seen at 0).
+    auto& spell = ui.world.cache[118].spells[0];
+    spell = {.id = 439, .trigger = 0, .charges = 3};
+    CHECK(ui.eval(container) == "0 0 0");
+    ui.world.set(kPotions, uf::ITEM_FIELD_SPELL_CHARGES, 2);
+    CHECK(ui.eval(container) == "10 60 1");
+    ui.world.set(kPotions, uf::ITEM_FIELD_SPELL_CHARGES, 0);
+    spell.charges = -1;
+    CHECK(ui.eval(container) == "10 60 1");
+    // A worn item: three zeros without a use spell (0x005E7E60), and with charges of either sign used up.
+    const std::string worn = "out = strjoin(' ', GetInventoryItemCooldown('player', 16))";
+    ui.world.cooldowns[25] = {.start = 5.0, .duration = 30.0, .enabled = true};
+    CHECK(ui.eval(worn) == "0 0 0");
+    ui.world.cache[25].spells[0] = {.id = 100, .trigger = 0, .charges = 0};
+    CHECK(ui.eval(worn) == "5 30 1");
+    ui.world.cache[25].spells[0].charges = -1;
+    CHECK(ui.eval(worn) == "0 0 0");
+}
+
+TEST_CASE("bags: a bind-on-equip item asks before it is put on") {
+    constexpr std::uint64_t kRing = 0x4000000000000105ull;
+    BagUi ui;
+    ui.world.set(kPlayer, uf::UNIT_FIELD_BYTES_0, 0x00000101); // a human warrior
+    ui.world.item(kRing, 3000, 1);
+    ui.world.place(27, kRing); // backpack slot 5
+    ui.world.stats(3000, "Band", 2, 11);
+    auto& ring = ui.world.cache[3000];
+    ring.bonding = 2;
+    ring.allowableClass = ring.allowableRace = 0xFFFFFFFF;
+    ui.files["T.toc"] = "A.lua\n";
+    ui.files["A.lua"] = "got = '' local f = CreateFrame('Frame') f:RegisterEvent('EQUIP_BIND_CONFIRM') "
+                        "f:RegisterEvent('AUTOEQUIP_BIND_CONFIRM') "
+                        "f:SetScript('OnEvent', function(self, event, index) got = got .. event .. index end)";
+    ui.load("T.toc");
+    const auto before = ui.world.sent.size();
+    // A right click: asked with the pending entry's index, nothing sent, the item stays on the cursor.
+    CHECK(ui.eval("UseContainerItem(0, 5) out = got .. tostring(CursorHasItem())") == "AUTOEQUIP_BIND_CONFIRM01");
+    CHECK(ui.world.sent.size() == before);
+    CHECK(ui.eval("EquipPendingItem(0) out = tostring(CursorHasItem())") == "nil");
+    CHECK(ui.world.sent.back() == "equip 255/27");
+    CHECK(ui.eval("EquipPendingItem(0) EquipPendingItem(7) CancelPendingEquip(7) out = ''") == ""); // freed, no entry
+    CHECK(ui.world.sent.size() == before + 1);
+    // Dragged onto a finger: asked, then moved without asking again; a cancelled one is forgotten.
+    CHECK(ui.eval("got = '' ClearCursor() PickupContainerItem(0, 5) PickupInventoryItem(11) out = got") ==
+          "EQUIP_BIND_CONFIRM0");
+    CHECK(ui.world.sent.size() == before + 1);
+    CHECK(ui.eval("CancelPendingEquip(0) EquipPendingItem(0) out = ''") == "");
+    CHECK(ui.world.sent.size() == before + 1);
+    CHECK(ui.eval("got = '' ClearCursor() PickupContainerItem(0, 5) PickupInventoryItem(11) EquipPendingItem(0) "
+                  "out = got .. tostring(CursorHasItem())") == "EQUIP_BIND_CONFIRM0nil");
+    CHECK(ui.world.sent.back() == "swapinv 10 27");
+    // Not asked: an item already bound, and one the player may not wear (the server refuses that one).
+    ui.world.set(kRing, uf::ITEM_FIELD_FLAGS, 1);
+    CHECK(ui.eval("got = '' UseContainerItem(0, 5) out = got") == "");
+    CHECK(ui.world.sent.back() == "equip 255/27");
+    ui.world.set(kRing, uf::ITEM_FIELD_FLAGS, 0);
+    ring.requiredLevel = 60;
+    CHECK(ui.eval("got = '' UseContainerItem(0, 5) out = got") == "");
+    CHECK(ui.world.sent.size() == before + 4);
+}
+
+TEST_CASE("bags: who may use an item (0x006DC3F0)") {
+    BagWorld w;
+    w.set(kPlayer, uf::UNIT_FIELD_BYTES_0, 0x00000801); // a human mage: race 1, class 8
+    ow::net::ItemStats item;
+    item.allowableClass = item.allowableRace = 0xFFFFFFFF;
+    item.itemClass = 4;
+    item.subClass = 3; // mail
+    CHECK(ow::ui::itemUseError(w, item).empty());
+    item.requiredLevel = 21; // the player is 20
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
+    item.requiredLevel = 20;
+    item.allowableClass = 0x1; // warriors
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
+    item.allowableClass = 0x80; // mages
+    item.allowableRace = 0x2;   // orcs
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
+    item.allowableRace = 0x1;
+    CHECK(ow::ui::itemUseError(w, item).empty()); // no proficiency told for armour: not checked
+    w.proficiencies[4] = 0x3;                     // none and cloth
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_PROFICIENCY_NEEDED");
+    item.subClass = 1;
+    CHECK(ow::ui::itemUseError(w, item).empty());
+    item.requiredSkill = 197; // tailoring, which the player lacks
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
+    w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1, 197);
+    w.set(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + 1), 50 | (75u << 16));
+    item.requiredSkillRank = 50;
+    CHECK(ow::ui::itemUseError(w, item).empty());
+    item.requiredSkillRank = 51;
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
+    item.flags = 0x00040000; // the flag that waives the skill
+    CHECK(ow::ui::itemUseError(w, item).empty());
+    item.requiredSpell = 3908; // not known (the test world knows none)
+    CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
+}
+
+TEST_CASE("bags: GetItemInfo answers from the cache only") {
+    BagUi ui;
+    auto& potion = ui.world.cache[118];
+    potion.itemLevel = 5;
+    potion.requiredLevel = 1;
+    potion.stackable = 5;
+    potion.sellPrice = 5;
+    CHECK(ui.eval("out = strjoin('|', GetItemInfo(118))") ==
+          "Minor Healing Potion||cffffffff|Hitem:118:0:0:0:0:0:0:0:20|h[Minor Healing Potion]|h|r|1|5|1|||5||"
+          "Interface\\Icons\\Icon218|5");
+    CHECK(ui.eval("out = select(9, GetItemInfo('item:25:0:0'))") == "INVTYPE_WEAPON");
+    CHECK(ui.eval("out = select('#', GetItemInfo(999)) .. select('#', GetItemInfo('Worn Shortsword'))") == "00");
+    CHECK(ui.eval("out = tostring(pcall(GetItemInfo))").starts_with("false"));
 }
 
 TEST_CASE("bags: the inventory events") {

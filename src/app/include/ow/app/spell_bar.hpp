@@ -79,6 +79,12 @@ public:
     [[nodiscard]] int page() const { return m_page; }
     void setPage(int page) { m_page = page >= 1 && page <= kActionBarPages ? page : m_page; }
     [[nodiscard]] int bonusOffset() const { return m_bonusOffset; }
+    // UseContainerItem / UseInventoryItem from FrameXML: the item at `place` (its guid filled in) is used at the next
+    // update() (useItemAt). `refusal` is the game error 0x006DC3F0 gives for an item the player may not use (its
+    // GlobalStrings name; empty when they may).
+    void pressItem(const net::ItemPlace& place, std::string_view refusal) {
+        m_pressedItem = PressedItem{.place = place, .refusal = std::string(refusal)};
+    }
     // A spell that is not on the bar, as a click on it in the spellbook casts it (--cast-spell-after).
     void pressSpell(std::uint32_t spellId) { m_pressedSpell = spellId; }
     // A pet bar slot (0..9) from the code (--pet-action-after); Ctrl+1..0 by hand.
@@ -165,6 +171,9 @@ private:
     // An item slot pressed (orig: UseAction's item branch 0x005ABBC0 -> CGItem_C use 0x00708C20): the first carried
     // one, its on-use spell, the usual checks, CMSG_USE_ITEM.
     void useItem(client::Session& session, world::PlayerController* player, std::uint32_t entry, const Target& target);
+    // An item used where it lies (orig: Item_Use 0x00708C20, from UseContainerItem and UseInventoryItem).
+    void useItemAt(client::Session& session, world::PlayerController* player, const net::ItemPlace& place,
+                   std::string_view refusal, const Target& target);
     // The request itself, once every check passed: stand up, send, start the global cooldown.
     void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets,
               const std::optional<ItemCast>& item);
@@ -197,6 +206,11 @@ private:
     std::optional<std::size_t> m_pressed;
     std::optional<std::size_t> m_petPressed;     // a pet bar slot (0..9) pressed since the last update()
     std::optional<std::uint32_t> m_pressedSpell; // pressSpell()
+    struct PressedItem {
+        net::ItemPlace place;
+        std::string refusal;
+    };
+    std::optional<PressedItem> m_pressedItem;    // pressItem()
     std::optional<std::uint32_t> m_macroPressed; // a macro slot's macro id, for takeMacro()
     std::optional<std::uint32_t> m_targeting;    // a ground spell waiting for castAt()
     std::optional<ItemCast> m_targetingItem;     // ... and the item it is cast through, if any

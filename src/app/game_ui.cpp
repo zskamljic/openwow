@@ -15,6 +15,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/ui/inventory.hpp"
 #include "ow/ui/log_lines.hpp"
 
 #include <SDL3/SDL_events.h>
@@ -294,6 +295,34 @@ void HudWorld::swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t 
     m_session->swapItem(dstBag, dstSlot, srcBag, srcSlot);
 }
 void HudWorld::autoEquipItem(std::uint8_t bag, std::uint8_t slot) { m_session->autoEquipItem(bag, slot); }
+void HudWorld::setAmmo(std::uint32_t entry) { m_session->setAmmo(entry); }
+// The refusal 0x006DC3F0 gives is worked out here, where the player's skills and proficiencies are at hand; the
+// bar applies it at Item_Use's place for it.
+void HudWorld::useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) {
+    const auto* object = m_session->objects().find(item);
+    const auto* stats =
+        object != nullptr ? m_session->cachedItemStats(object->u32(net::uf::OBJECT_FIELD_ENTRY)) : nullptr;
+    m_hud->spellBar().pressItem({.bag = bag, .slot = slot, .guid = item},
+                                stats != nullptr ? ui::itemUseError(*this, *stats) : std::string_view());
+}
+ui::SpellCooldown HudWorld::itemCooldown(std::uint32_t entry) const {
+    const auto* stats = m_session->cachedItemStats(entry);
+    if (stats == nullptr) {
+        return {};
+    }
+    const auto [start, duration] = m_hud->spellBar().cooldownWindow(*m_session, useSpell(*stats), entry);
+    if (duration == 0) {
+        return {};
+    }
+    return {.start = seconds(start), .duration = duration / 1000.0, .enabled = true};
+}
+std::uint32_t HudWorld::cooldownChanges() const { return m_session->spells().cooldownChanges(); }
+std::uint32_t HudWorld::proficiency(std::uint8_t itemClass) const {
+    const auto& known = m_session->proficiencies();
+    const auto it = known.find(itemClass);
+    return it != known.end() ? it->second : 0;
+}
+const net::ItemStats* HudWorld::cachedItem(std::uint32_t entry) const { return m_session->cachedItemStats(entry); }
 void HudWorld::autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) {
     m_session->autoStoreBagItem(srcBag, srcSlot, dstBag);
 }

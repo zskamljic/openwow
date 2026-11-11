@@ -163,6 +163,7 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
 
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {
     if (cooldown.guid != m_self) return; // our pet's: no pet bar yet
+    ++m_cooldownChanges;
     for (const auto& s : cooldown.spells) {
         if ((cooldown.flags & 0x1) != 0) {
             m_deferred[s.spellId] = s.cooldown;
@@ -178,6 +179,7 @@ void SpellState::cooldownEvent(const net::CooldownEvent& event, std::uint32_t no
     if (event.guid != m_self) {
         return;
     }
+    ++m_cooldownChanges;
     if (const auto it = m_deferred.find(event.spellId); it != m_deferred.end()) {
         m_cooldowns[event.spellId] = {.start = now, .duration = it->second};
         m_deferred.erase(it);
@@ -185,11 +187,29 @@ void SpellState::cooldownEvent(const net::CooldownEvent& event, std::uint32_t no
     if (const auto it = m_started.find(event.spellId); it != m_started.end() && it->second.onEvent) {
         it->second.start = now;
         it->second.onEvent = false;
+    } else {
+        m_eventsSeen[event.spellId] = now;
+    }
+}
+
+// The client makes the entry while it handles the GO, so an event that follows the GO in the same batch finds it
+// (a potion drunk out of combat: the server sends the event right behind the GO). Ours is made a frame later, by
+// the bar: an event seen since the GO (`cooldown.start`) has already happened, and the entry starts with it.
+void SpellState::startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) {
+    StartedCooldown& kept = m_started[spellId] = cooldown;
+    ++m_cooldownChanges;
+    if (const auto seen = m_eventsSeen.find(spellId); seen != m_eventsSeen.end()) {
+        if (kept.onEvent && seen->second >= kept.start) {
+            kept.start = seen->second;
+            kept.onEvent = false;
+        }
+        m_eventsSeen.erase(seen);
     }
 }
 
 void SpellState::clearCooldown(const net::CooldownEvent& event) {
     if (event.guid != m_self) return;
+    ++m_cooldownChanges;
     m_cooldowns.erase(event.spellId);
     m_deferred.erase(event.spellId);
     m_started.erase(event.spellId);

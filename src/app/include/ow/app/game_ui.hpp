@@ -120,6 +120,12 @@ public:
     void swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t srcBag, std::uint8_t srcSlot) override;
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override;
     void autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) override;
+    void setAmmo(std::uint32_t entry) override;
+    void useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) override;
+    [[nodiscard]] ui::SpellCooldown itemCooldown(std::uint32_t entry) const override;
+    [[nodiscard]] std::uint32_t cooldownChanges() const override;
+    [[nodiscard]] std::uint32_t proficiency(std::uint8_t itemClass) const override;
+    [[nodiscard]] const net::ItemStats* cachedItem(std::uint32_t entry) const override;
     // Spells and action bars (T-0328): the HUD's SpellBar (its checks, cooldowns and spellbook) and the session.
     [[nodiscard]] double seconds(std::uint32_t clockMs) const override;
     [[nodiscard]] std::optional<ui::SpellView> spell(std::uint32_t id) const override;

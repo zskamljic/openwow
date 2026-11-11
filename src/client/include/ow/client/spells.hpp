@@ -136,7 +136,10 @@ public:
     void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
     void clearCooldown(const net::CooldownEvent& event);
     // Our own cast went off (SpellBar works the values out from Spell.dbc and the item; one entry per spell).
-    void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) { m_started[spellId] = cooldown; }
+    void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown);
+    // Counts the changes to our cooldowns (the server's, the events, the clears and the ones we start): the UI
+    // fires its cooldown events when it moves (orig: the calls of 0x0053BAC0 and 0x005D6F10 in those handlers).
+    [[nodiscard]] std::uint32_t cooldownChanges() const { return m_cooldownChanges; }
     void auraUpdate(const net::AuraUpdate& update, std::uint32_t now);
     // A death knight's runes (runes.hpp): the rune packets, and our casts' rune lists in spellStart/spellGo. The
     // regeneration rates are PLAYER_RUNE_REGEN_1..4, which the session hands over before the packets.
@@ -196,6 +199,9 @@ private:
     // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.
     std::unordered_map<std::uint32_t, std::uint32_t> m_deferred;
     std::unordered_map<std::uint32_t, StartedCooldown> m_started;
+    // When SMSG_COOLDOWN_EVENT last came for a spell with no entry waiting for it (startCooldown).
+    std::unordered_map<std::uint32_t, std::uint32_t> m_eventsSeen;
+    std::uint32_t m_cooldownChanges = 0;
     struct UnitAuras {
         std::flat_map<std::uint8_t, Aura> slots;
         mutable AuraOrder order;

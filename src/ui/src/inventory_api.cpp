@@ -5,6 +5,8 @@
 #include "lua_helpers.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/net/inventory.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
@@ -17,6 +19,8 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace ow::ui {
 
@@ -185,14 +189,53 @@ int getContainerItemQuestInfo(lua_State* L) {
     }
     return 3;
 }
-// GetContainerItemCooldown(bag, slot) (orig: 0x005D7D90): start, duration, enable. Item cooldowns are not kept yet:
-// none running.
-int getContainerItemCooldown(lua_State* L) {
-    containerArgs(L, "Usage: GetContainerItemCooldown(index, slot)");
-    lua_pushnumber(L, 0);
-    lua_pushnumber(L, 0);
-    lua_pushnumber(L, 1);
+/// The charges of an item's use spell - the first of its ItemStats spells with an id and the ON_USE trigger: what
+/// the item's record gives it (orig: 0x00706F40; negative for an item used up with its last one) and what the item
+/// has left (orig: 0x00707DC0, ITEM_FIELD_SPELL_CHARGES of that spell's index). Zeros without such a spell. The
+/// client asks the item's use-spell enchantment first: not kept.
+struct Charges {
+    bool useSpell = false;
+    std::int32_t record = 0, left = 0;
+};
+Charges chargesOf(const Held& h) {
+    if (h.item == nullptr || h.stats == nullptr) {
+        return {};
+    }
+    for (std::size_t i = 0; i < h.stats->spells.size(); ++i) {
+        const auto& spell = h.stats->spells[i];
+        if (spell.id != 0 && spell.trigger == 0) {
+            const auto field = static_cast<std::uint16_t>(uf::ITEM_FIELD_SPELL_CHARGES + i);
+            return {.useSpell = true, .record = spell.charges, .left = static_cast<std::int32_t>(h.item->u32(field))};
+        }
+    }
+    return {};
+}
+
+int pushCooldown(lua_State* L, const SpellCooldown& cd) {
+    lua_pushnumber(L, cd.start);
+    lua_pushnumber(L, cd.duration);
+    lua_pushnumber(L, cd.enabled ? 1 : 0);
     return 3;
+}
+int pushNoCooldown(lua_State* L) {
+    lua_pushnumber(L, 0);
+    lua_pushnumber(L, 0);
+    lua_pushnumber(L, 0);
+    return 3;
+}
+
+// GetContainerItemCooldown(bag, slot) (orig: 0x005D7D90): start, duration, enable of the item's cooldown
+// (0x008090C0); three zeros for an empty slot and for an item whose record gives it charges and which has none
+// left.
+int getContainerItemCooldown(lua_State* L) {
+    const Held h = held(L, containerArgs(L, "Usage: GetContainerItemCooldown(index, slot)"));
+    if (h.item == nullptr) {
+        return pushNoCooldown(L);
+    }
+    if (const Charges c = chargesOf(h); c.record > 0 && c.left == 0) {
+        return pushNoCooldown(L);
+    }
+    return pushCooldown(L, worldOf(L)->itemCooldown(h.item->u32(uf::OBJECT_FIELD_ENTRY)));
 }
 
 // GetBagName(bag) (orig: 0x005D8C70): the backpack's BACKPACK_TOOLTIP (a global string), a bag item's cached name;
@@ -324,14 +367,15 @@ int getInventoryItemDurability(lua_State* L) {
     }
     return pushDurability(L, held(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)}));
 }
-// GetInventoryItemCooldown(unit, slot) (orig: 0x005E7E60): start, duration, enable; item cooldowns are not kept
-// yet: none running.
+// GetInventoryItemCooldown(unit, slot) (orig: 0x005E7E60): start, duration, enable of the item's cooldown; three
+// zeros for an empty slot, an item without a use spell (0x00707C60) and one whose charges are used up.
 int getInventoryItemCooldown(lua_State* L) {
-    inventoryArgs(L, R"(Usage: GetInventoryItemCooldown("unit", slotID))");
-    lua_pushnumber(L, 0);
-    lua_pushnumber(L, 0);
-    lua_pushnumber(L, 1);
-    return 3;
+    const Held h = held(L, inventoryArgs(L, R"(Usage: GetInventoryItemCooldown("unit", slotID))"));
+    const Charges c = chargesOf(h);
+    if (h.item == nullptr || !c.useSpell || (c.record != 0 && c.left == 0)) {
+        return pushNoCooldown(L);
+    }
+    return pushCooldown(L, worldOf(L)->itemCooldown(h.item->u32(uf::OBJECT_FIELD_ENTRY)));
 }
 // IsInventoryItemLocked(slot) (orig: 0x005EA6E0).
 int isInventoryItemLocked(lua_State* L) {
@@ -401,17 +445,59 @@ int clearCursor(lua_State* L) {
     return 0;
 }
 
-/// Puts the cursor's item down at `to` (orig: 0x006DF890): between two of the player's own slots
-/// CMSG_SWAP_INV_ITEM, else CMSG_SWAP_ITEM. The server moves it; the cursor is empty at once. A bind-on-equip
-/// item put on (EQUIP_BIND_CONFIRM) is not asked about yet.
-void drop(lua_State* L, ItemPlace to) {
-    auto& cursor = owner(L).environment.cursor.item;
-    GameWorld* world = worldOf(L);
-    if (!cursor || world == nullptr) {
-        return;
+/// A free entry of the pending equips filled (orig: 0x006DF850): its index, which the bind events carry.
+double pend(lua_State* L, ItemPlace from, std::optional<ItemPlace> to) {
+    auto& table = owner(L).environment.pendingEquips;
+    auto it = std::ranges::find_if(table, [](const PendingEquip& p) { return !p.from.has_value(); });
+    if (it == table.end()) {
+        it = table.emplace(table.end());
     }
-    const ItemPlace from = *cursor;
-    cursor.reset();
+    *it = {.from = from, .to = to};
+    return static_cast<double>(it - table.begin());
+}
+
+void fireIndexed(lua_State* L, const char* event, double index) {
+    const std::array<EventArg, 1> args{index};
+    owner(L).fireEvent(event, args);
+}
+
+/// What putting the item at `place` on does first (in 0x006DF890, 0x006DFC40): nothing for a soulbound one or a
+/// confirmed move; Wait while the item cache lacks it (asked; the client runs the move again when it answers
+/// - here the click has to be made again); Ask for a bind-on-equip item (bonding 2) the player may wear (0x006DC3F0).
+enum class BindCheck : std::uint8_t { Go, Wait, Ask };
+BindCheck bindCheck(lua_State* L, ItemPlace place, bool noConfirm) {
+    const GameWorld* world = worldOf(L);
+    const auto* item = itemAt(*world, place);
+    if (noConfirm || item == nullptr || soulbound(*item)) {
+        return BindCheck::Go;
+    }
+    const net::ItemStats* stats = world->item(item->u32(uf::OBJECT_FIELD_ENTRY));
+    if (stats == nullptr) {
+        return BindCheck::Wait;
+    }
+    constexpr std::uint32_t kBindOnEquip = 2;
+    return stats->bonding == kBindOnEquip && itemUseError(*world, *stats).empty() ? BindCheck::Ask : BindCheck::Go;
+}
+
+/// The item at `from` put down at `to` (orig: Player_DropItem 0x006DF890): between two of the player's own slots
+/// CMSG_SWAP_INV_ITEM, else CMSG_SWAP_ITEM; the server moves it and the cursor is empty at once. When one of the two
+/// is a slot things are worn in (0..22, the bank's bag slots 67..73) and the other is not, the item coming out of
+/// the other is about to be put on: a bind-on-equip one is asked about first (EQUIP_BIND_CONFIRM with the pending
+/// entry's index; the cursor keeps the item) unless `noConfirm` (EquipPendingItem).
+void move(lua_State* L, ItemPlace from, ItemPlace to, bool noConfirm) {
+    GameWorld* world = worldOf(L);
+    const auto worn = [](ItemPlace p) {
+        return p.bag == net::kPlayerBag &&
+               (p.slot < invslot::kPackStart || (p.slot >= invslot::kBankBags && p.slot < invslot::kBankBags + 7));
+    };
+    if (worn(from) != worn(to)) {
+        switch (bindCheck(L, worn(from) ? to : from, noConfirm)) {
+        case BindCheck::Wait: return;
+        case BindCheck::Ask: fireIndexed(L, "EQUIP_BIND_CONFIRM", pend(L, from, to)); return;
+        case BindCheck::Go: break;
+        }
+    }
+    owner(L).environment.cursor.item.reset();
     if (from != to) {
         if (from.bag == net::kPlayerBag && to.bag == net::kPlayerBag) {
             world->swapInvItem(to.slot, from.slot);
@@ -420,6 +506,14 @@ void drop(lua_State* L, ItemPlace to) {
         }
     }
     fire(L, "CURSOR_UPDATE");
+}
+
+/// Puts the cursor's item down at `to`.
+void drop(lua_State* L, ItemPlace to) {
+    const auto& cursor = owner(L).environment.cursor.item;
+    if (cursor && worldOf(L) != nullptr) {
+        move(L, *cursor, to, false);
+    }
 }
 
 /// The repair cursor's click on an item (orig: in UseContainerItem 0x005D8650 and PickupContainerItem 0x005D7FF0):
@@ -500,29 +594,271 @@ int autoEquipCursorItem(lua_State* L) {
     }
     return 0;
 }
-// UseContainerItem(bag, slot) (orig: 0x005D8650): with the repair cursor the item is repaired; with a vendor open it
-// is sold (CMSG_SELL_ITEM, the whole stack; the client also locks it until the answer); an item that goes in an
-// equipment slot (or bag slot) is put on (CMSG_AUTOEQUIP_ITEM). Using one (its spell, CMSG_USE_ITEM), the bank, the
-// trade window and the rest are not done yet.
-int useContainerItem(lua_State* L) {
-    const auto place = containerArgs(L, "Usage: UseContainerItem(index, slot)");
-    const Held h = held(L, place);
-    if (h.item != nullptr && repairClick(L, *h.item)) {
-        return 0;
+/// The cursor's item put on (orig: 0x006DFC40): one already worn (the player's slots 0..22) only leaves the cursor;
+/// a bind-on-equip one the player may wear is asked about first (AUTOEQUIP_BIND_CONFIRM with the pending entry's
+/// index; the cursor keeps it) unless `noConfirm`; ammunition (Item.dbc class 6) is CMSG_SET_AMMO with its entry, the
+/// rest CMSG_AUTOEQUIP_ITEM. The client also locks the item until the server answers (not kept, T-0368).
+void autoEquipCursor(lua_State* L, bool noConfirm) {
+    auto& cursor = owner(L).environment.cursor.item;
+    GameWorld* world = worldOf(L);
+    if (!cursor) {
+        return;
     }
-    if (const std::uint64_t vendor = owner(L).environment.merchant.vendor(); h.item != nullptr && vendor != 0) {
-        worldOf(L)->sellItem(vendor, h.item->guid(), 0);
-        return 0;
+    const ItemPlace place = *cursor;
+    const auto leave = [&] {
+        cursor.reset();
+        fire(L, "CURSOR_UPDATE");
+    };
+    if (place.bag == net::kPlayerBag && place.slot < invslot::kPackStart) {
+        leave();
+        return;
     }
-    if (h.item == nullptr || h.stats == nullptr) {
-        return 0;
+    const auto* item = itemAt(*world, place);
+    if (item == nullptr) {
+        return;
     }
-    if (h.stats->inventoryType != 0 && place.has_value()) {
-        worldOf(L)->autoEquipItem(place->bag, place->slot);
+    switch (bindCheck(L, place, noConfirm)) {
+    case BindCheck::Wait: return;
+    case BindCheck::Ask: fireIndexed(L, "AUTOEQUIP_BIND_CONFIRM", pend(L, place, std::nullopt)); return;
+    case BindCheck::Go: break;
+    }
+    constexpr std::uint32_t kClassProjectile = 6;
+    const std::uint32_t entry = item->u32(uf::OBJECT_FIELD_ENTRY);
+    if (itemKind(*world, entry).itemClass == kClassProjectile) {
+        world->setAmmo(entry);
     } else {
-        log::info("ui: UseContainerItem: using item {} is not wired yet", h.item->u32(uf::OBJECT_FIELD_ENTRY));
+        world->autoEquipItem(place.bag, place.slot);
+    }
+    leave();
+}
+
+/// The item at `place` put on by a right click (orig: 0x006DFEE0): it goes on the cursor (0x00520770) and is equipped
+/// from there. The client refuses one in the trade window (ERR_EQUIP_TRADE_ITEM): no trade window yet.
+void autoEquip(lua_State* L, ItemPlace place, bool noConfirm) {
+    if (itemAt(*worldOf(L), place) == nullptr) {
+        return;
+    }
+    auto& cursor = owner(L).environment.cursor;
+    cursor.item = place;
+    cursor.action = 0;
+    fire(L, "CURSOR_UPDATE");
+    autoEquipCursor(L, noConfirm);
+}
+
+// EquipPendingItem(index) and CancelPendingEquip(index) (orig: 0x0051A530, 0x0051A5C0 -> 0x006E01A0): the bind
+// dialog's answer for a pending equip. Accepted, the move is made without asking again; either way the entry is
+// freed (an index past the table or a free entry does nothing). Cancelling unlocks the items (not kept, T-0368).
+int equipPendingItem(lua_State* L) {
+    const int index = intArg(L, 1, "Usage: EquipPendingItem(index)");
+    auto& table = owner(L).environment.pendingEquips;
+    if (worldOf(L) == nullptr || index < 0 || static_cast<std::size_t>(index) >= table.size()) {
+        return 0;
+    }
+    const PendingEquip pending = std::exchange(table[static_cast<std::size_t>(index)], {});
+    if (!pending.from) {
+        return 0;
+    }
+    if (pending.to) {
+        move(L, *pending.from, *pending.to, true);
+    } else {
+        autoEquip(L, *pending.from, true);
     }
     return 0;
+}
+int cancelPendingEquip(lua_State* L) {
+    const int index = intArg(L, 1, "Usage: CancelPendingEquip(index)");
+    auto& table = owner(L).environment.pendingEquips;
+    if (index >= 0 && static_cast<std::size_t>(index) < table.size()) {
+        table[static_cast<std::size_t>(index)] = {};
+    }
+    return 0;
+}
+
+/// The cursor emptied before an item is used (orig: 0x00519280(1, 1) at the top of both use functions).
+void emptyCursor(lua_State* L) {
+    auto& cursor = owner(L).environment.cursor;
+    cursor.item.reset();
+    cursor.action = 0;
+    fire(L, "CURSOR_UPDATE");
+}
+
+// UseContainerItem(bag, slot[, target]) (orig: 0x005D8650): the cursor is emptied; with the repair cursor the item is
+// repaired; with a vendor open it is sold (CMSG_SELL_ITEM, the whole stack; the client also locks it until the
+// answer); an item Item.dbc gives an inventory type, unless its record starts a quest, is put on (0x006DFEE0); the
+// rest is used (Item_Use 0x00708C20). Not done: the spell waiting for an item target (0x007FD620), the bank, the
+// mail, trade, auction and guild bank windows, the event 0x268 for an item of class 16 (a glyph), and `target`
+// (the item's spell goes to the current target).
+int useContainerItem(lua_State* L) {
+    const auto place = containerArgs(L, "Usage: UseContainerItem(index, slot[, target])");
+    GameWorld* world = worldOf(L);
+    if (world == nullptr || !place) {
+        return 0;
+    }
+    emptyCursor(L);
+    const Held h = held(L, place);
+    if (h.item == nullptr || repairClick(L, *h.item)) {
+        return 0;
+    }
+    if (const std::uint64_t vendor = owner(L).environment.merchant.vendor(); vendor != 0) {
+        world->sellItem(vendor, h.item->guid(), 0);
+        return 0;
+    }
+    const std::uint32_t entry = h.item->u32(uf::OBJECT_FIELD_ENTRY);
+    if (itemKind(*world, entry).inventoryType != 0 && (h.stats == nullptr || h.stats->startQuest == 0)) {
+        autoEquip(L, *place, false);
+    } else {
+        world->useItem(h.item->guid(), place->bag, place->slot);
+    }
+    return 0;
+}
+
+// UseInventoryItem(slot[, target]) (orig: 0x005EA630 -> 0x005E8A60): the cursor is emptied; with the repair cursor
+// the item is repaired; else it is used (Item_Use 0x00708C20). Not done: the spell waiting for an item target, and
+// `target`.
+int useInventoryItem(lua_State* L) {
+    const int slot = intArg(L, 1, "Usage: UseInventoryItem(slot[, target])") - 1;
+    GameWorld* world = worldOf(L);
+    if (world == nullptr || slot < 0 || slot >= invslot::kCount) {
+        return 0;
+    }
+    emptyCursor(L);
+    const ItemPlace place{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)};
+    const Held h = held(L, place);
+    if (h.item != nullptr && !repairClick(L, *h.item)) {
+        world->useItem(h.item->guid(), place.bag, place.slot);
+    }
+    return 0;
+}
+
+/// The item an item function's first argument names (orig: 0x00709DE0): an entry number, or a string holding
+/// "item:<entry>" (a link). The client also finds a cached item by its name (0x0053F3B0): not done, 0.
+std::uint32_t itemArg(lua_State* L, const char* usage, bool raise) {
+    if (lua_type(L, 1) == LUA_TNUMBER) {
+        return static_cast<std::uint32_t>(lua_tonumber(L, 1));
+    }
+    if (lua_isstring(L, 1) == 0) {
+        if (raise) {
+            lua::raise(L, "{}", usage);
+        }
+        return 0;
+    }
+    const std::string_view text = lua_tostring(L, 1);
+    const auto at = text.find("item:");
+    if (at == std::string_view::npos) {
+        return 0;
+    }
+    std::uint32_t entry = 0; // the digits after "item:", 0 without any (the client's 0x0076F0D0)
+    for (const char c : text.substr(at + 5)) {
+        if (c < '0' || c > '9') {
+            break;
+        }
+        entry = (entry * 10) + static_cast<std::uint32_t>(c - '0');
+    }
+    return entry;
+}
+
+// GetItemCooldown(itemID | "name" | "itemlink") (orig: 0x00510FC0): start, duration, enable of the item's cooldown
+// by its entry; three zeros for no item.
+int getItemCooldown(lua_State* L) {
+    const std::uint32_t entry = itemArg(L, "", false);
+    const GameWorld* world = worldOf(L);
+    return entry != 0 && world != nullptr ? pushCooldown(L, world->itemCooldown(entry)) : pushNoCooldown(L);
+}
+
+/// ItemClass.dbc's name for an item class, and ItemSubClass.dbc's for a subclass of it - the verbose one when it has
+/// one, else the display name (in 0x00516C60); empty without the row or the tables.
+std::string_view itemClassName(const GameWorld& world, std::uint32_t itemClass) {
+    constexpr std::uint32_t kName = 12;
+    const db::Database* db = world.database();
+    const auto classes = db != nullptr ? db->table<db::schema::ItemClass>() : std::unexpected(std::string());
+    const auto row = classes ? classes->get().find(itemClass) : std::nullopt;
+    return row ? row->getLocString(kName) : std::string_view();
+}
+std::string_view itemSubClassName(const GameWorld& world, std::uint32_t itemClass, std::uint32_t subClass) {
+    constexpr std::uint32_t kClass = 0;
+    constexpr std::uint32_t kSubClass = 4;
+    constexpr std::uint32_t kName = 40;
+    constexpr std::uint32_t kVerboseName = 108;
+    const db::Database* db = world.database();
+    const auto subClasses = db != nullptr ? db->table<db::schema::ItemSubClass>() : std::unexpected(std::string());
+    if (!subClasses) {
+        return {};
+    }
+    for (const auto row : subClasses->get()) {
+        if (row.getUInt32(kClass) == itemClass && row.getUInt32(kSubClass) == subClass) {
+            const std::string_view verbose = row.getLocString(kVerboseName);
+            return verbose.empty() ? row.getLocString(kName) : verbose;
+        }
+    }
+    return {};
+}
+
+// GetItemInfo(itemID | "name" | "itemlink") (orig: 0x00516C60): name, link, quality, item level, required level,
+// ItemClass.dbc's name, ItemSubClass.dbc's (the verbose one when it has one), the stack size, the equip location
+// (the table 0x00AC7FD8 by inventory type), the icon and the sell price; nothing for an item the cache lacks (it
+// is not asked for). A link's enchantment, suffix and gems do not reach the name or the link built here.
+int getItemInfo(lua_State* L) {
+    static constexpr std::array<const char*, 29> kEquipLocations{
+        "",
+        "INVTYPE_HEAD",
+        "INVTYPE_NECK",
+        "INVTYPE_SHOULDER",
+        "INVTYPE_BODY",
+        "INVTYPE_CHEST",
+        "INVTYPE_WAIST",
+        "INVTYPE_LEGS",
+        "INVTYPE_FEET",
+        "INVTYPE_WRIST",
+        "INVTYPE_HAND",
+        "INVTYPE_FINGER",
+        "INVTYPE_TRINKET",
+        "INVTYPE_WEAPON",
+        "INVTYPE_SHIELD",
+        "INVTYPE_RANGED",
+        "INVTYPE_CLOAK",
+        "INVTYPE_2HWEAPON",
+        "INVTYPE_BAG",
+        "INVTYPE_TABARD",
+        "INVTYPE_ROBE",
+        "INVTYPE_WEAPONMAINHAND",
+        "INVTYPE_WEAPONOFFHAND",
+        "INVTYPE_HOLDABLE",
+        "INVTYPE_AMMO",
+        "INVTYPE_THROWN",
+        "INVTYPE_RANGEDRIGHT",
+        "INVTYPE_QUIVER",
+        "INVTYPE_RELIC",
+    };
+    const std::uint32_t entry = itemArg(L, R"(Usage: GetItemInfo(itemID|"name"|"itemlink"))", true);
+    const GameWorld* world = worldOf(L);
+    const net::ItemStats* stats = world != nullptr && entry != 0 ? world->cachedItem(entry) : nullptr;
+    if (stats == nullptr) {
+        return 0;
+    }
+    std::uint32_t level = 0;
+    if (const auto* self = world->objects().find(world->player())) {
+        level = self->u32(uf::UNIT_FIELD_LEVEL);
+    }
+    const std::string link = itemLink(*stats, entry, 0, 0, 0, level);
+    const std::string_view className = itemClassName(*world, stats->itemClass);
+    const std::string_view subClassName = itemSubClassName(*world, stats->itemClass, stats->subClass);
+    std::string icon = world->itemIcon(stats->displayId);
+    if (icon.empty()) {
+        icon = "INV_Misc_QuestionMark";
+    }
+    icon.insert(0, "Interface\\Icons\\");
+    lua_pushlstring(L, stats->name.data(), stats->name.size());
+    lua_pushlstring(L, link.data(), link.size());
+    lua_pushnumber(L, stats->quality);
+    lua_pushnumber(L, stats->itemLevel);
+    lua_pushnumber(L, stats->requiredLevel);
+    lua_pushlstring(L, className.data(), className.size());
+    lua_pushlstring(L, subClassName.data(), subClassName.size());
+    lua_pushnumber(L, stats->stackable);
+    lua_pushstring(L, stats->inventoryType < kEquipLocations.size() ? kEquipLocations[stats->inventoryType] : "");
+    lua_pushlstring(L, icon.data(), icon.size());
+    lua_pushnumber(L, stats->sellPrice);
+    return 11;
 }
 
 /// The cursor's item stored in a bag (orig: 0x006DBAE0, CMSG_AUTOSTORE_BAG_ITEM).
@@ -634,6 +970,11 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "EquipCursorItem", .func = equipCursorItem},
     {.name = "AutoEquipCursorItem", .func = autoEquipCursorItem},
     {.name = "UseContainerItem", .func = useContainerItem},
+    {.name = "UseInventoryItem", .func = useInventoryItem},
+    {.name = "EquipPendingItem", .func = equipPendingItem},
+    {.name = "CancelPendingEquip", .func = cancelPendingEquip},
+    {.name = "GetItemCooldown", .func = getItemCooldown},
+    {.name = "GetItemInfo", .func = getItemInfo},
     {.name = "PutItemInBackpack", .func = putItemInBackpack},
     {.name = "PutItemInBag", .func = putItemInBag},
     {.name = "SpellCanTargetItem", .func = spellCanTargetItem},

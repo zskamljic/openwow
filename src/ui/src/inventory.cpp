@@ -3,6 +3,11 @@
 
 #include "ow/ui/inventory.hpp"
 
+#include "trainer_rules.hpp"
+
+#include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
+
 #include "ow/net/inventory.hpp"
 #include "ow/net/update_fields.hpp"
 
@@ -72,6 +77,56 @@ std::optional<ItemPlace> containerPlace(const GameWorld& world, int bag, int slo
     }
     return ItemPlace{.bag = static_cast<std::uint8_t>(bagSlot(bag)), .slot = static_cast<std::uint8_t>(slot)};
 }
+
+ItemKind itemKind(const GameWorld& world, std::uint32_t entry) {
+    const db::Database* db = world.database();
+    if (const auto items = db != nullptr ? db->table<db::schema::Item>() : std::unexpected(std::string())) {
+        const auto row = items->get().find(entry);
+        return row ? ItemKind{.itemClass = row->getUInt32(db::schema::Item::kClass),
+                              .inventoryType = row->getUInt32(db::schema::Item::kInventoryType),}
+                   : ItemKind{};
+    }
+    const net::ItemStats* stats = world.item(entry);
+    return stats != nullptr ? ItemKind{.itemClass = stats->itemClass, .inventoryType = stats->inventoryType}
+                            : ItemKind{};
+}
+
+// orig: 0x006DC3F0.
+std::string_view itemUseError(const GameWorld& world, const net::ItemStats& item) {
+    constexpr std::string_view kCantUse = "ERR_CANT_USE_ITEM";
+    constexpr std::uint32_t kNoSkillNeeded = 0x20040000; // the item's flags that waive its skill
+    constexpr std::uint32_t kProficiencyClasses = 0x11;
+    const auto* player = self(world);
+    if (player == nullptr) {
+        return kCantUse;
+    }
+    const std::uint32_t bytes0 = player->u32(uf::UNIT_FIELD_BYTES_0);
+    const std::uint32_t race = bytes0 & 0xFF;
+    const std::uint32_t playerClass = (bytes0 >> 8) & 0xFF;
+    if (player->u32(uf::UNIT_FIELD_LEVEL) < item.requiredLevel ||
+        (item.allowableClass & (1u << ((playerClass - 1) & 0x1F))) == 0 ||
+        (item.allowableRace & (1u << ((race - 1) & 0x1F))) == 0) {
+        return kCantUse;
+    }
+    if (item.itemClass < kProficiencyClasses) {
+        const std::uint32_t mask = world.proficiency(static_cast<std::uint8_t>(item.itemClass));
+        if (mask != 0 && (mask & (1u << (item.subClass & 0x1F))) == 0) {
+            return "ERR_PROFICIENCY_NEEDED";
+        }
+    }
+    if (item.requiredSkill != 0 && (item.flags & kNoSkillNeeded) == 0) {
+        const auto slot = trainer::skillSlot(*player, item.requiredSkill);
+        if (!slot || trainer::skillValue(*player, *slot) < static_cast<int>(item.requiredSkillRank)) {
+            return kCantUse;
+        }
+    }
+    if (item.requiredSpell != 0 && !world.knowsSpell(item.requiredSpell, true)) {
+        return kCantUse;
+    }
+    return {};
+}
+
+bool soulbound(const object::Object& item) { return (item.u32(uf::ITEM_FIELD_FLAGS) & 1) != 0; }
 
 const object::Object* itemAt(const GameWorld& world, ItemPlace place) {
     const auto* player = self(world);

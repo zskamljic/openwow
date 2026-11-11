@@ -215,8 +215,13 @@ Ours: `client::SpellState` keeps the server's (`cooldowns()`) and the ones we st
 `client::StartedCooldown`); `app::SpellBar::startCooldown` fills the latter on our GO and `SpellBar::cooldown` walks
 both. Checked live (2026-11-10, Owcastbar): Frost Nova's 25 s category cooldown, the second press refused with
 "Spell is not ready yet." and nothing sent; Food's 1 s ("You are too full to eat more now."); the Hearthstone's
-30 minutes on `GetActionCooldown` and "Item is not ready yet.". Not done: the bag and inventory item cooldowns
-(`GetContainerItemCooldown`, `GetInventoryItemCooldown`).
+30 minutes on `GetActionCooldown` and "Item is not ready yet.". The bag and inventory item cooldowns
+(`GetContainerItemCooldown`, `GetInventoryItemCooldown`, `GetItemCooldown`, T-0349): docs/re/ui.md "Bags".
+
+**An event right behind the GO** (T-0349): out of combat the server sends a potion's `SMSG_COOLDOWN_EVENT` straight
+after its `SMSG_SPELL_GO`. The client has made the waiting entry by then (it does so inside the GO's handler); ours
+is made a frame later by `SpellBar`, so `SpellState::cooldownEvent` remembers an event that found nothing waiting
+and `SpellState::startCooldown` starts the entry with it when it came at or after the GO.
 
 ## Facing
 
