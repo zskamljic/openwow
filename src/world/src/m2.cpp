@@ -643,6 +643,26 @@ void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
     }
 }
 
+// The attachment's place in the world: its bone's transform this frame when `posed` (the bones are in
+// m_boneScratch right after the unit's visit), else the bind pose.
+std::optional<glm::dvec3> M2Renderer::attachmentPoint(const Instance& inst, std::uint32_t attachmentId,
+                                                      bool posed) const {
+    const auto* point = inst.model->anim.findAttachment(attachmentId);
+    if (point == nullptr) {
+        return std::nullopt;
+    }
+    glm::vec3 at(point->position[0], point->position[1], point->position[2]);
+    if (posed && point->bone < m_boneScratch.size()) {
+        at = glm::vec3(m_boneScratch[point->bone] * glm::vec4(at, 1.0f));
+    }
+    return inst.position + glm::dvec3(inst.rotationScale * at);
+}
+
+std::optional<glm::dvec3> M2Renderer::unitNamePoint(UnitId id) const {
+    const auto it = m_units.find(id);
+    return it != m_units.end() ? it->second.namePoint : std::nullopt;
+}
+
 M2Renderer::Keys M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
     if (sequence >= model.sequenceKeys.size()) return Keys::Failed;
     auto& keys = model.sequenceKeys[sequence];
@@ -888,13 +908,19 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     for (const auto& inst : m_instances) visit(inst);
     // Units, then what is attached to them: a parent's bones are in m_boneScratch right after its
     // visit, which is when its children are placed.
-    for (const auto& [id, inst] : m_units) {
+    for (auto& [id, inst] : m_units) {
+        inst.namePoint.reset();
         if (m_attached.contains(id)) continue;
         const auto before = m_visible.size();
         visit(inst);
-        if (m_visible.size() > before && m_visible.back().boneOffset >= 0 && inst.animator.isPlaying()) {
+        if (m_visible.size() == before) {
+            continue;
+        }
+        const bool posed = m_visible.back().boneOffset >= 0 && inst.animator.isPlaying();
+        if (posed) {
             placeChildren(id, inst);
         }
+        inst.namePoint = attachmentPoint(inst, kNameAttachment, posed);
     }
     for (const auto& [id, attached] : m_attached)
         if (attached.placedFrame == m_frameId) visit(m_units.at(id));

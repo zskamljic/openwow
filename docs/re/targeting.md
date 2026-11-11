@@ -89,7 +89,8 @@ remain unimplemented. The packet layouts and state are in [login-state.md](../pr
 The in-world name CVars are registered in `0x007E6150`. Defaults: `UnitNameOwn 0`, `UnitNameNPC 0`, the
 player and pet names (`UnitNamePlayerGuild`, `...PVPTitle`, `...EnemyPlayerName`, `...EnemyPetName`,
 `...FriendlyPlayerName`, `...FriendlyPetName`) 1, guardians/totems/non-combat creatures 0. So by default the
-client names other players, not NPCs and not us; the targeted unit and the one under the mouse are named too.
+client names other players, not NPCs and not us; the targeted unit is named too (the one under the mouse is not).
+Which units, the text, colours and sizes: [unit-names.md](unit-names.md).
 
 Names come from the DBCache queries: `CMSG_NAME_QUERY {u64 guid}` for players and
 `CMSG_CREATURE_QUERY {u32 entry, u64 guid}` for creatures; layouts in docs/protocol/world.md. openwow caches

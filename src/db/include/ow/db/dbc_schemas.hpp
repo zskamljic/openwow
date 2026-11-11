@@ -292,6 +292,10 @@ struct CharTitles {
     static constexpr std::uint32_t kRecordSize = 148;
 
     static constexpr std::uint32_t kId = 0;
+    // The title's format ("Private %s", "%s the Explorer"): 0x0072A290 takes the female one for a woman unless empty.
+    static constexpr std::uint32_t kName = 8;        // locstring (68 bytes)
+    static constexpr std::uint32_t kNameFemale = 76; // locstring (68 bytes)
+    static constexpr std::uint32_t kMaskId = 144;    // the PLAYER_CHOSEN_TITLE / known-titles bit (0x00719900)
 };
 
 /// CharVariations.dbc — deleted in 3.3.5a: patch-enUS.MPQ holds an MPQ delete marker for it (superseded by
@@ -479,6 +483,9 @@ struct CreatureModelData {
     static constexpr std::uint32_t kModelName = 8;        // string, .mdx path
     static constexpr std::uint32_t kCollisionWidth = 56;  // float (CGUnit_C_UpdateCollisionBox reads +0x38)
     static constexpr std::uint32_t kCollisionHeight = 60; // float (+0x3C)
+    // The model's box (floats; after MountHeight at 64): 0x00717AD0 takes the height MaxZ - MinZ (+0x58 - +0x4C).
+    static constexpr std::uint32_t kGeoBoxMinZ = 76;
+    static constexpr std::uint32_t kGeoBoxMaxZ = 88;
 };
 
 /// CreatureMovementInfo.dbc — 254 records, 2 fields, 8 bytes/record.
@@ -2273,6 +2280,8 @@ struct SpellShapeshiftForm {
     static constexpr std::uint32_t kName = 8; // locstring ("Battle Stance")
     // After the name locstring (8..0x4C): 0x400 casts nothing but its own stance spells, 0x100 no auto-unshift.
     static constexpr std::uint32_t kFlags = 76;
+    // The form's creature type (CreatureType.dbc; 0x0071F300 reads it in memory at +0x10): Cat Form 1, a beast.
+    static constexpr std::uint32_t kCreatureType = 80;
     // 8 x u32 preset spells (a possess-style bar); after the name locstring (8..0x4C), flags, creature type,
     // attack icon, combat round time and 4 display ids. 0x005A7C50 tests them (in memory at +0x2C).
     static constexpr std::uint32_t kPresetSpell = 108;
@@ -2449,6 +2458,8 @@ struct SummonProperties {
     static constexpr std::uint32_t kRecordSize = 24;
 
     static constexpr std::uint32_t kId = 0;
+    // The owned unit's name line, GlobalStrings UNITNAME_SUMMON_TITLE<n> (0x0061E830): 0 none, -1 the default.
+    static constexpr std::uint32_t kTitle = 12;
     static constexpr std::uint32_t kSlot = 16; // 5: a companion (a critter; 0x008009B0)
 };
 

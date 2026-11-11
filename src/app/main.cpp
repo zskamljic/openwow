@@ -142,6 +142,9 @@ struct WorldUi {
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
             hud->setAutoInteract(frames->interface().cvars().find("autoInteract"));
             hud->setAutoStand(frames->interface().cvars().find("autoStand"));
+            auto& script = frames->interface().script();
+            hud->setUnitNames(world.get(), frames->interface().cvars(),
+                              [&script](std::string_view key) { return script.globalText(key); });
         }
         return frames != nullptr;
     }

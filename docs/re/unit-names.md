@@ -1,0 +1,103 @@
+# Names over units (PlayerName.cpp)
+
+T-0373. The names the client writes over units in the world: which units get one, the text, its colour, size and
+place, and when the names are asked of the server. Reimplemented in `ow::ui` (`unit_names.hpp`: the rules) and
+`ow::app::Hud::drawUnitNames` (the drawing, FrameXML mode only; `--interim-hud` keeps its own simpler names).
+
+## The UnitName* CVars
+
+`CVar_RegisterUnitNames` (`0x007E6150`) registers 13 CVars; each callback (`0x007E60E0`) sets or clears its bit in
+`g_unitNameMask` (`0x00D380A0`) and marks every name entry for a rebuild.
+
+| CVar | bit | default |
+|---|---|---|
+| UnitNameOwn | 0x1 | 0 |
+| UnitNameNPC | 0x2 | 0 |
+| UnitNamePlayerGuild | 0x4 | 1 |
+| UnitNamePlayerPVPTitle | 0x8 | 1 |
+| UnitNameEnemyPlayerName | 0x10 | 1 |
+| UnitNameEnemyPetName | 0x20 | 1 |
+| UnitNameEnemyTotemName | 0x40 | 0 |
+| UnitNameFriendlyPlayerName | 0x80 | 1 |
+| UnitNameFriendlyPetName | 0x100 | 1 |
+| UnitNameFriendlyTotemName | 0x200 | 0 |
+| UnitNameNonCombatCreatureName | 0x400 | 0 |
+| UnitNameEnemyGuardianName | 0x1000 | 0 |
+| UnitNameFriendlyGuardianName | 0x2000 | 0 (never tested) |
+
+## Who gets a name: CGUnit_C vtable +0xD0 (`0x00729C70`)
+
+`me` is the active player; the unit's owner is its UNIT_FIELD_CHARMEDBY, else its UNIT_FIELD_CREATEDBY. "Creeping" is
+UNIT_FIELD_BYTES_1 byte 2 bit 0x2.
+
+1. Not selectable (`0x0071A390`: UNIT_FIELD_FLAGS 0x2000000, unless it is the pet we created) -> none. While the UI
+   shows (`0x00AC80A8`), a unit with a nameplate (+0xC38) has none.
+2. Ourselves (or the unit we move, `0x0071FFC0`) -> bit 0x1. The target (`g_targetGuid`) -> always. The unit under
+   the mouse is **not** special.
+3. A player: `me` friend of it (`0x00729B30`: not the same, neither charmed, the same FactionTemplate group or one
+   unknown, and `me` cannot attack it) -> 0x80; else 0x10 and not creeping.
+4. No owner, or an owner that is not a player: creeping and attackable -> none; a critter (creature type 8) or
+   non-combat pet (12) -> 0x400; else 0x2.
+5. Owned by a player: attackable and creeping -> none; created (not summoned) with UNIT_FIELD_FLAGS 0x200, a critter
+   or a non-combat pet -> 0x400; a totem (11) -> 0x40 if attackable, else 0x200; CREATEDBY with no CHARMEDBY and no
+   SUMMONEDBY (`0x0071B600`) -> 0x1000 friend or foe; `me` friend of it -> 0x100; a charmer that controls it (its
+   +0x790 is this unit; openwow reads the charmer's UNIT_FIELD_CHARM) and is `me` or `me`'s friend -> 0x100; else 0x20.
+
+Creature type (`0x0071F300`): the shapeshift form's (SpellShapeshiftForm.dbc byte 80, from UNIT_FIELD_BYTES_2 byte 3)
+when above 0, else the creature cache record's, else the race's (ChrRaces.dbc).
+
+## The text: vtable +0xCC (`0x006E6FA0` -> `0x0072D4F0`)
+
+`prefixes + name[ + "\n" + PVP_MEDAL<n>] + lines`, the lines count kept for the placement:
+
+- Prefixes (CGPlayer_C vtable +0x108..+0x114; units have empty ones): CHAT_FLAG_AFK (PLAYER_FLAGS 0x2, or us while the
+  client's AFK flag `0x00BCEFEC` is up), CHAT_FLAG_DND (0x4), CHAT_FLAG_GM (0x8 without 0x8000), `<Dev>` (0x8000).
+- The name (`0x0072A290`): CGUnit_C_GetDisplayName, UNKNOWNOBJECT while the cache has none. With bit 0x8 and a
+  PLAYER_CHOSEN_TITLE: the CharTitles row whose mask id (byte 144) is that (`0x00719900`), its format (byte 8; the
+  female one at byte 76 for gender 1 unless empty; enUS 3.3.5a repeats the male text in every row) filled with the
+  name; no such row gives an **empty** name. A PvP medal (PLAYER_BYTES_3 byte 2) adds a line.
+- A player with bit 0x4: `\n<Guild>` from the guild cache (PLAYER_GUILDID, `0x006DB6A0`). FOREIGN_SERVER_LABEL after a
+  name with a realm part.
+- A creature: `\n<subname>` from its cache record when UNIT_FIELD_PETNUMBER is 0; then `\n<...>` from `0x0061E830`
+  for an owned unit: UNIT_CREATED_BY_SPELL's SUMMON (28) effect's SummonProperties Title (0: no line; -1 or no
+  effect: UNITNAME_SUMMON_TITLE1 for a beast, 3 otherwise), filled with the owner's name (its owner's, if it has one).
+- With UNIT_FIELD_FLAGS_2 (+0xF42) 0x80 an aura 0x117 (clone caster) names the caster instead (not done).
+
+## The colour: vtable +0x78 (`0x00718AC0` -> `0x00521BF0` with its name flag 1)
+
+The swing target (+0xA30 bit 0x10, set by `0x0073DAB0` while we auto-attack a target we may attack) is
+`0x00ADAA98`: red with a green byte that ramps 0..128 and back every 500 ms. Otherwise, with `me` the unit we see
+through:
+
+| unit | colour (r, g, b) |
+|---|---|
+| NPC, health <= 0 or dynamic flag 0x20 | 7F 7F 7F |
+| NPC | by unit.UnitReaction(me): FF0000 hated/hostile, FF8000 unfriendly, FFFF00 neutral, 00FF00 friendly+ |
+| player-controlled, it can attack me and I it | FF0000 |
+| ... it can attack me, I not it | 6060FF |
+| ... I can attack it, it not me | FFFF00 |
+| ... in my party (with a group) | AAFFAA if PvP, else AAAAFF |
+| ... in the list at `0x00C79F98` | 53C9FF |
+| ... both PvP-flagged, no FFA, not a sanctuary (`0x00BEA570` 4) | by reaction, as an NPC |
+| ... otherwise | 6060FF |
+
+openwow has no groups yet, so the party and list colours are not drawn.
+
+## Place and size (`0x007E5640`)
+
+World text in UNIT_NAME_FONT (`PlayerName_Init` `0x007E64D0`, size 0.99). A line is 0.2 yards, times
+`0x007E5420`'s scale: a unit whose model is over 4 yards tall (CreatureModelData GeoBox MaxZ - MinZ times its scale)
+writes `height * 0.375` bigger. The point is vtable +0x20 (`0x0071FEF0`): the model's attachment 0x12 posed (0x1D
+when mounted), without a model the position plus scale * (+0x98) * 1.25. The point is raised by the block's height
+(lines x line) and the block written above that, so its last line ends one block over the point. There is no
+distance limit beyond the unit being drawn; the text shrinks with distance.
+
+Checked against the original (Northshire, Owshield about 19 yards ahead, 1920x1200): text width / body height
+0.45 (ours 0.456), the gap from the head to the text 0.24 of the body (ours 0.23), colour 6060FF both.
+
+## The name queries
+
+CGPlayer_C's post-init (`0x006E8280`) calls the unit's (`0x0073FCC0`) and then CGUnit_C_GetDisplayName, so a
+player's CMSG_NAME_QUERY goes out as its create block is handled (ours too), whether or not it is on screen. The
+original's capture also shows a CMSG_CREATURE_QUERY per creature in the same batch; where it sends that is not found
+yet (T-0378).

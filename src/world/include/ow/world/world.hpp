@@ -156,6 +156,8 @@ public:
     void setUnitGhost(std::uint32_t id, bool ghost);
     // nullopt for an unknown id.
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
+    // Where the client writes the unit's name this frame (M2Renderer::unitNamePoint); nullopt when not drawn.
+    std::optional<glm::dvec3> unitNamePoint(std::uint32_t id) const;
     // Spell effects (T-0126): a model on its own (a missile, a world effect), placed with
     // setUnitTransform, or one hung on a unit's M2 attachment point (20 head, 21/22 the spell hands,
     // ...). Both are units for everything else - animation, removal - and an attached one goes when

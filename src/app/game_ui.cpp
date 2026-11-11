@@ -291,6 +291,11 @@ std::uint32_t HudWorld::spellSkillLine(std::uint32_t spell) const {
 std::uint32_t HudWorld::itemCount(std::uint32_t entry) const {
     return carriedCount(m_session->objects(), m_session->playerGuid(), entry);
 }
+const net::GuildInfo* HudWorld::guild(std::uint32_t id) const { return m_session->guildInfo(id); }
+std::optional<std::uint32_t> HudWorld::factionGroup(std::uint32_t id) const {
+    const auto* t = m_hud->factions().find(id);
+    return t != nullptr ? std::optional(t->factionGroup) : std::nullopt;
+}
 std::string_view HudWorld::creatureName(std::uint32_t entry) const {
     const auto* found = m_session->creatureName(entry, 0);
     return found != nullptr ? std::string_view(found->name) : std::string_view{};

@@ -15,6 +15,7 @@
 #include "ow/app/hud_text.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/targeting.hpp"
+#include "ow/core/cvar.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/net/chat.hpp"        // net::ChatType
 #include "ow/net/death.hpp"       // net::ResurrectRequest
@@ -22,6 +23,7 @@
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/game_world.hpp" // ui::FollowEvent
 #include "ow/ui/text_field.hpp"
+#include "ow/ui/unit_names.hpp"
 #include "ow/world/camera.hpp"
 
 #include <array>
@@ -32,6 +34,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -90,6 +93,9 @@ public:
     // The autoInteract CVar ("click-to-move"): with it on, a right-click on a corpse or an NPC out of reach walks
     // there first (null: off, the client's default).
     void setAutoInteract(const core::CVar* cvar) { m_autoInteract = cvar; }
+    // The names over units as the client writes them (T-0373), drawn while the HUD itself is not: FrameXML's
+    // world, its CVars (UnitName*) and its GlobalStrings.
+    void setUnitNames(const ui::GameWorld* world, const core::CVarRegistry& cvars, ui::UnitNameStrings strings);
     // The autoStand CVar: a sitting player who loots stands up; with it off the loot is refused
     // (ERR_LOOT_NOTSTANDING). Null (no FrameXML) is the default, on.
     void setAutoStand(const core::CVar* cvar) { m_autoStand = cvar; }
@@ -180,6 +186,7 @@ public:
     // How `unit` reacts to `other` (kReaction*; orig CGUnit_C::UnitReaction 0x007251C0): itself friendly, the
     // player through reactionOf (forced reactions first), anyone else by the faction-template test alone.
     int reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const;
+    [[nodiscard]] const Factions& factions() const { return m_factions; }
 
 private:
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
@@ -278,6 +285,8 @@ private:
     void drawChat(client::Session& session);
 
     void drawUnitFrame(float x, float y, const object::Object& o, client::Session& session, bool isTarget);
+    void drawUnitNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
+                       const world::Camera& camera);
     void drawNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
                    const world::Camera& camera);
     void drawSelectionRing(const object::Object& target, const client::Session& session, const world::World& world,
@@ -319,7 +328,21 @@ private:
     bool m_drawn = true;                           // setDrawn
     const core::CVar* m_autoLootDefault = nullptr; // setAutoLootDefault
     const core::CVar* m_autoInteract = nullptr;    // setAutoInteract
-    const core::CVar* m_autoStand = nullptr;       // setAutoStand
+    // setUnitNames: the client keeps one name entry per unit (PlayerName.cpp, the list 0x00AF46FC) and rebuilds its
+    // text when marked dirty; openwow rebuilds a shown unit's text twice a second and when the mask changes.
+    struct NameEntry {
+        std::string text;
+        int lines = 1;
+        std::uint32_t mask = 0;
+        std::uint32_t refreshAt = 0;
+        bool seen = false;
+    };
+    const ui::GameWorld* m_nameWorld = nullptr;
+    std::array<const core::CVar*, ui::unitname::kCVars.size()> m_nameCVars{};
+    ui::UnitNameStrings m_nameStrings;
+    std::unordered_map<std::uint64_t, NameEntry> m_names;
+    ui::AttackPulse m_attackPulse;
+    const core::CVar* m_autoStand = nullptr; // setAutoStand
     ClickToMove m_clickToMove;
     std::optional<ClickToMove::Arrival> m_arrived; // reached, done at the next stop that leaves us standing
     bool m_arrivedAutoLoot = false;                // the auto-loot flag of the click that started the walk

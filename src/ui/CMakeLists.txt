@@ -48,6 +48,7 @@ add_library(ow_ui STATIC
     src/tooltip.cpp
     src/tooltip_content.cpp
     src/unit_api.cpp
+    src/unit_names.cpp
     src/unit_world.cpp
     src/widget.cpp
     src/layout.cpp

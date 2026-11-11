@@ -105,6 +105,7 @@ add_executable(ow_tests
     ui_quest_test.cpp
     ui_loot_test.cpp
     ui_unit_api_test.cpp
+    ui_unit_names_test.cpp
     unit_animator_test.cpp
     spell_targeting_test.cpp
     update_object_test.cpp

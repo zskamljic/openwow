@@ -454,6 +454,12 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     if (object->type() == net::ObjectTypeId::Item || object->type() == net::ObjectTypeId::Container) {
         itemStats(object->u32(net::uf::OBJECT_FIELD_ENTRY));
     }
+    // A player, ours too, asks for its name as it is made: CGPlayer_C's post-init (0x006E8280) calls
+    // CGUnit_C_GetDisplayName (0x0072A000) right after the unit's (0x0073FCC0), which queries the name cache.
+    // The original's capture shows the CMSG_NAME_QUERY in the same frame as the create (T-0373).
+    if (object->type() == net::ObjectTypeId::Player) {
+        (void)playerName(block.guid);
+    }
     // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
     // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.
     // The original first skips givers hostile to us; AzerothCore answers those with status 0 (T-0276).

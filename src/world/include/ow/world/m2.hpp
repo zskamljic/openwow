@@ -131,6 +131,9 @@ public:
     // another player yet (T-0078), so this is what the model itself says.
     std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(UnitId id) const;
     std::optional<UnitBounds> unitBounds(UnitId id) const;
+    // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,
+    // posed): set by prepare() for a unit it drew whose model has the point; nullopt otherwise.
+    std::optional<glm::dvec3> unitNamePoint(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     // `wmoDoodads`: which WMO doodads show (their groups were drawn); null shows them all.
@@ -163,6 +166,7 @@ private:
         UnitAnimator animator;
         std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
         bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
+        std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's attachment 18 this frame (unitNamePoint)
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
@@ -218,6 +222,8 @@ private:
     std::unordered_map<UnitId, Attached> m_attached;            // child -> where it hangs
     std::unordered_map<UnitId, std::vector<UnitId>> m_children; // parent -> children
     void placeChildren(UnitId parent, const Instance& parentInst);
+    static constexpr std::uint32_t kNameAttachment = 0x12; // the client's name point (0x0071FEF0)
+    std::optional<glm::dvec3> attachmentPoint(const Instance& inst, std::uint32_t attachmentId, bool posed) const;
     UnitId m_nextUnit = 1;
     std::uint64_t m_nextInstanceId = 1; // Instance::id: instances move inside m_instances
 

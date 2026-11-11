@@ -74,6 +74,8 @@ public:
     // Our CanAttack (Hud::canAttack) when the player asks; another unit's is not modelled and answers false.
     [[nodiscard]] bool canAttack(const object::Object& unit, const object::Object& other) const override;
     [[nodiscard]] const net::CreatureName* creature(const object::Object& unit) const override;
+    [[nodiscard]] const net::GuildInfo* guild(std::uint32_t id) const override;
+    [[nodiscard]] std::optional<std::uint32_t> factionGroup(std::uint32_t id) const override;
     [[nodiscard]] std::optional<Loot> loot() const override;
     [[nodiscard]] bool autoLoot() const override;
     [[nodiscard]] const net::ItemStats* item(std::uint32_t entry) const override;

@@ -194,6 +194,7 @@ address	name	status	type	notes
 0x00AC7F84	typeid_SPAMCHECK	named	struct TypeDescriptor	RTTI type descriptor .?AUSPAMCHECK@@
 0x00AC7F9C	typeid_WORDLIST	named	struct TypeDescriptor	RTTI type descriptor .?AUWORDLIST@@
 0x00AC7FD8	g_equipLocationNames	named	char*[29]	by inventory type: "", INVTYPE_HEAD, ... INVTYPE_RELIC; GetItemInfo's ninth value (T-0349)
+0x00AC80A8	g_uiVisible	named	int	Script_SetUIVisibility writes it; names and raid icons read it; docs/re/unit-names.md (T-0373)
 0x00AC8570	GameScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	in-game Lua API registration table (one of several); exact bounds TBD
 0x00AC8AF0	g_gameErrors	named	struct[0x2DA] (0x14 bytes)	the game error table: GlobalStrings key, sound, ...
 0x00ACC3FC	typeid_CGWorldFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGWorldFrame@@
@@ -470,6 +471,7 @@ address	name	status	type	notes
 0x00ADA9C8	typeid_ShipPath_TimeEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUTimeEvent@ShipPath@@
 0x00ADA9EC	typeid_ShipPath_Segment	named	struct TypeDescriptor	RTTI type descriptor .?AUSegment@ShipPath@@
 0x00ADAA74	kClickToMoveStoodStillSq	understood	float	7.7e-6 (bits 0x3701742E): moved less than this since the last frame counts as standing still (0x007317A0) (T-0339)
+0x00ADAA98	g_swingTargetNameColor	named	CImVector	red 0xFFFF0000; 0x0073DAB0 writes the green byte (the pulse); docs/re/unit-names.md (T-0373)
 0x00ADAAB8	g_clickToMoveRules	understood	struct[12]	12 bytes per action 0..11: +0 u8 moves, +4 f32 max distance squared, +8 u8 stuck check, +9 u8 never arrives; ow::app::kClickToMoveRules (T-0339)
 0x00ADAB48	typeid_CGNamePlateFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGNamePlateFrame@@
 0x00ADAB68	typeid_DelayedSpellVisualKit	named	struct TypeDescriptor	RTTI type descriptor .?AUDelayedSpellVisualKit@@
@@ -796,6 +798,7 @@ address	name	status	type	notes
 0x00D250A0	g_terrainVsConstants	named	float[37][4]	terrain vertex-shader constants uploaded each frame (0x25 registers): c0..c3 view, c4..c7 projection, c12 fog (z*x+y)^z, c24 light dir (view space), c25 ambient, c26 diffuse, c27 specular+exponent (T-0103)
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
 0x00D31990	g_liquidInteriorLight	named	CGxLight	interior liquid's light, built once by 0x7D4F40: directional (0,0,-1), diffuse (1,1,1) (T-0121)
+0x00D380A0	g_unitNameMask	named	uint32	UnitName* CVar bits (0x007E60E0); docs/re/unit-names.md (T-0373)
 0x00D38B00	g_dayNight	named	DayNight	DayNight state (returned by 0x007ECEF0): +0x04 time of day 0..1, +0x19C world light direction (direction the light travels, unnormalised) (T-0103)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position
 0x00D38E28	g_sunPosition	understood	float[3]	xyz; written by Sky_UpdateSunMoonPosition as g_sunAnchor + normalised direction. Mirrored to g_sunDirection at 0x00D38EB4

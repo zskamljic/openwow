@@ -510,6 +510,8 @@ std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t
 
 std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m2s->unitBounds(id); }
 
+std::optional<glm::dvec3> World::unitNamePoint(std::uint32_t id) const { return m_m2s->unitNamePoint(id); }
+
 std::optional<double> World::terrainHeight(double x, double y) const { return m_ground.height(x, y); }
 
 std::optional<double> World::groundHeight(const glm::dvec3& position, double stepUp) const {

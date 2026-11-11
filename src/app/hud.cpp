@@ -28,6 +28,7 @@
 #include <cmath>
 #include <format>
 #include <numbers>
+#include <ranges>
 #include <span>
 
 namespace ow::app {
@@ -88,6 +89,8 @@ constexpr std::uint32_t kReachTimeoutMs = 15000;
 // 0x100000 (the client's CanAttack rejects them too), 0x2000000 not selectable (orig: 0x00729740).
 constexpr std::uint32_t kNoAttackFlags = 0x2 | 0x80 | 0x10000 | 0x100000 | 0x2000000;
 constexpr std::uint32_t kUnitFlagPlayerControlled = 0x8;
+// How often a shown unit's name text is built again (the client rebuilds it when marked dirty).
+constexpr std::uint32_t kNameRefreshMs = 500;
 // UNIT_FIELD_BYTES_2 byte 1.
 constexpr std::uint8_t kPvpFlag = 0x1, kSanctuary = 0x8;
 // UNIT_FIELD_FLAGS 0x2000000: not selectable at all (clicks pass through it).
@@ -1511,6 +1514,82 @@ void Hud::drawNames(client::Session& session, const world::World& world, const O
     });
 }
 
+void Hud::setUnitNames(const ui::GameWorld* world, const core::CVarRegistry& cvars, ui::UnitNameStrings strings) {
+    m_nameWorld = world;
+    for (std::size_t i = 0; i < m_nameCVars.size(); ++i) {
+        m_nameCVars.at(i) = cvars.find(ui::unitname::kCVars.at(i).cvar);
+    }
+    m_nameStrings = std::move(strings);
+}
+
+// orig: PlayerName.cpp - 0x007E6390 per unit (the show test, vtable +0xD0), 0x007E5640 (the text, vtable +0xCC; the
+// colour, +0x78; the place, +0x20 raised by the text's lines). The client writes world text through UNIT_NAME_FONT
+// (0x007E64D0) at 0.2 yards a line (taller units' bigger, 0x007E5420), so it shrinks with distance; openwow writes
+// screen text as tall as that line projects at the point.
+void Hud::drawUnitNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
+                        const world::Camera& camera) {
+    std::uint32_t mask = 0;
+    for (std::size_t i = 0; i < m_nameCVars.size(); ++i) {
+        if (const auto* cvar = m_nameCVars.at(i); cvar != nullptr && cvar->getBool()) {
+            mask |= ui::unitname::kCVars.at(i).bit;
+        }
+    }
+    const auto now = session.now();
+    for (auto& [guid, entry] : m_names) {
+        entry.seen = false;
+    }
+    session.objects().forEach([&](const object::Object& o) {
+        if (!ui::unitShowsName(*m_nameWorld, o, mask)) {
+            return;
+        }
+        std::optional<glm::dvec3> point;
+        if (o.guid() == session.playerGuid()) {
+            // Our own character has no world unit (the player controller draws it): over the server's position.
+            constexpr double kHeadHeight = 2.2;
+            const auto p = o.estimate(now).position;
+            point = glm::dvec3(p.x, p.y, p.z + kHeadHeight);
+        } else if (const auto unit = presenter.unitOf(o.guid()); unit != 0) {
+            point = world.unitNamePoint(unit);
+        }
+        if (!point) {
+            return;
+        }
+        auto& entry = m_names[o.guid()];
+        entry.seen = true;
+        if (entry.text.empty() || entry.mask != mask || static_cast<std::int32_t>(now - entry.refreshAt) >= 0) {
+            auto text = ui::unitNameText(*m_nameWorld, o, mask, m_nameStrings);
+            entry.text = std::move(text.text);
+            entry.lines = text.lines;
+            entry.mask = mask;
+            entry.refreshAt = now + kNameRefreshMs;
+        }
+        const bool swingTarget = o.guid() == m_target && m_attacking == m_target && canAttack(o, session);
+        // The client raises the point by the block's height (+0x30, lines times the line) and writes the block above
+        // that: its last line ends one block over the point. A line is the font's size, 0.2 yards here.
+        const double lineYards = ui::kUnitNameLineYards * ui::unitNameScale(*m_nameWorld, o);
+        const double block = lineYards * entry.lines;
+        const auto bottom = projectToScreen(camera, *point + glm::dvec3(0.0, 0.0, block), m_width, m_height);
+        const auto top = projectToScreen(camera, *point + glm::dvec3(0.0, 0.0, 2.0 * block), m_width, m_height);
+        if (!bottom || !top || top->y >= bottom->y) {
+            return;
+        }
+        const float linePx = (bottom->y - top->y) / static_cast<float>(entry.lines);
+        const float scale = linePx / m_body.pixelSize();
+        const auto c =
+            ui::unitNameColor(*m_nameWorld, o, swingTarget ? std::optional(m_attackPulse.at(now)) : std::nullopt);
+        const vec4 color(static_cast<float>(c.r) / 255.0f, static_cast<float>(c.g) / 255.0f,
+                         static_cast<float>(c.b) / 255.0f, static_cast<float>(c.a) / 255.0f);
+        // The text block stands on the point: its last line ends there.
+        float y = top->y;
+        for (const auto line : std::views::split(std::string_view(entry.text), '\n')) {
+            const std::string_view l(line.begin(), line.end());
+            shadowed(m_body, bottom->x - (m_body.width(l, scale) * 0.5f), y, l, color, scale);
+            y += linePx;
+        }
+    });
+    std::erase_if(m_names, [](const auto& kv) { return !kv.second.seen; });
+}
+
 // A ring on the ground around the target, the width of its model (the client draws a decal,
 // Spells\SelectionCircle; this is the outline only).
 void Hud::drawSelectionRing(const object::Object& target, const client::Session& session, const world::World& world,
@@ -1578,6 +1657,11 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
     m_width = static_cast<float>(frame.extent.width);
     m_height = static_cast<float>(frame.extent.height);
     if (!m_drawn) {
+        if (m_nameWorld != nullptr) {
+            m_draw->begin(frame);
+            drawUnitNames(session, world, presenter, camera);
+            m_draw->end();
+        }
         return;
     }
     m_draw->begin(frame);

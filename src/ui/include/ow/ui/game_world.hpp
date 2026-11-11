@@ -217,6 +217,11 @@ public:
     /// A creature's cache record (orig: CGUnit_C+0x964; its rank at +0x18, its type flags at +0xC): null for
     /// a player, or while the server has not answered the query yet.
     [[nodiscard]] virtual const net::CreatureName* creature(const object::Object& unit) const = 0;
+    /// A guild's cache record (orig: the guild cache 0x0067D930 that 0x006DB6A0 reads for a player's
+    /// PLAYER_GUILDID); the first call asks the server. Null for 0, or until the server answered.
+    [[nodiscard]] virtual const net::GuildInfo* guild(std::uint32_t /*id*/) const { return nullptr; }
+    /// FactionTemplate.dbc's faction group of template `id` (the record's +0xC); nullopt without such a row.
+    [[nodiscard]] virtual std::optional<std::uint32_t> factionGroup(std::uint32_t /*id*/) const { return std::nullopt; }
 
     // --- loot (T-0331): the server's window, the item cache, and what LootSlot/CloseLoot send ---------------
     /// The open loot window by the server's table slot (client::Session::lootWindow); nullopt for none.
