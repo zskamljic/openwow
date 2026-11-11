@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -245,7 +247,136 @@ UnitToken byName(const GameWorld& world, std::string_view token) {
     return {.valid = true, .guid = guid != 0 ? guid : kNoUnit};
 }
 
+/// The unit flags and UNIT_FIELD_BYTES_2 PvP bits the assist test reads (orig: 0x007293D0).
+constexpr std::uint32_t kFlagPlayerControlled = 0x8, kFlagImmuneToPc = 0x100, kFlagImmuneToNpc = 0x200;
+constexpr std::uint32_t kFlagNotSelectable = 0x02000000;
+constexpr std::uint8_t kPvpFlagged = 0x1, kPvpFreeForAll = 0x4, kPvpSanctuary = 0x8;
+/// Creature cache type flags (+0xC of the record at unit +0x964): 0x00715F90 reads bit 12, 0x00715DF0 bit 26.
+constexpr std::uint32_t kTypeFlagBit12 = 0x1000, kTypeFlagBit26 = 0x04000000;
+constexpr int kReactionFriendly = 4;
+constexpr std::uint8_t kStandStateDead = 7;
+
+bool creatureTypeFlag(const GameWorld& world, const object::Object& unit, std::uint32_t flag) {
+    const auto* record = world.creature(unit);
+    return record != nullptr && (record->typeFlags & flag) != 0;
+}
+
+/// The player that controls `unit` (orig: 0x00718B70): itself if a player, else the player behind its
+/// UNIT_FIELD_CHARMEDBY (or, when that is 0, UNIT_FIELD_CREATEDBY), or that unit's own controller one step on.
+const object::Object* controllingPlayer(const GameWorld& world, const object::Object& unit) {
+    const auto controller = [&](const object::Object& u) {
+        const std::uint64_t by = u.u64(uf::UNIT_FIELD_CHARMEDBY);
+        return world.objects().find(by != 0 ? by : u.u64(uf::UNIT_FIELD_CREATEDBY));
+    };
+    const object::Object* first = &unit;
+    if (unit.u64(uf::UNIT_FIELD_CHARMEDBY) != 0 || unit.u64(uf::UNIT_FIELD_CREATEDBY) != 0) {
+        first = controller(unit);
+    }
+    if (first == nullptr || !object::isUnit(*first)) {
+        return nullptr;
+    }
+    if (first->type() == object::ObjectTypeId::Player) {
+        return first;
+    }
+    const object::Object* second = controller(*first);
+    return second != nullptr && second->type() == object::ObjectTypeId::Player ? second : nullptr;
+}
+
+/// The unit's own dead test (vfunc +0x128: no health, or a player's ghost), the dead dynamic flag, or the dead
+/// stand state (vfunc +0x138 == 7): GameUI_TabFilter's mode 1 test, the name search's 10000-yard penalty.
+bool looksDead(const object::Object& unit) {
+    const bool ghost = unit.type() == object::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & 0x10) != 0;
+    return static_cast<std::int32_t>(unit.u32(uf::UNIT_FIELD_HEALTH)) <= 0 || ghost ||
+           (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0 ||
+           unit.byte(uf::UNIT_FIELD_BYTES_1, 0) == kStandStateDead;
+}
+
+/// GameUI_TabFilter (orig: 0x00518E40) for the modes the name search is called with here.
+bool tabFilter(const GameWorld& world, const object::Object& self, const object::Object& unit, int mode) {
+    if (mode == 3) { // a friend: the assist test, and some health
+        return canAssist(world, self, unit) && static_cast<std::int32_t>(unit.u32(uf::UNIT_FIELD_HEALTH)) >= 1;
+    }
+    return true; // mode 0 (and the modes no caller uses yet) filter nothing here
+}
+
 } // namespace
+
+// orig: CGUnit_C__CanAssist @ 0x007293D0, flag 0 (docs/re/click-to-move.md "Follow")
+bool canAssist(const GameWorld& world, const object::Object& self, const object::Object& target) {
+    const std::uint32_t targetFlags = target.u32(uf::UNIT_FIELD_FLAGS);
+    if ((targetFlags & kFlagNotSelectable) != 0) {
+        return false;
+    }
+    const bool selfControlled = (self.u32(uf::UNIT_FIELD_FLAGS) & kFlagPlayerControlled) != 0;
+    if ((targetFlags & (selfControlled ? kFlagImmuneToPc : kFlagImmuneToNpc)) != 0) {
+        return false;
+    }
+    if (world.reaction(self, target) < kReactionFriendly && !creatureTypeFlag(world, self, kTypeFlagBit26)) {
+        return false;
+    }
+    const std::uint8_t targetPvp = target.byte(uf::UNIT_FIELD_BYTES_2, 1);
+    if ((targetFlags & kFlagPlayerControlled) == 0) {
+        // An NPC: a player-controlled helper needs it PvP-flagged, or one of its two creature type flags.
+        return !selfControlled || (targetPvp & kPvpFlagged) != 0 || creatureTypeFlag(world, target, kTypeFlagBit12) ||
+               creatureTypeFlag(world, target, kTypeFlagBit26);
+    }
+    // In a duel (the target's player has a PLAYER_DUEL_TEAM), only our own side of the same duel.
+    const auto* ours = controllingPlayer(world, self);
+    const auto* theirs = controllingPlayer(world, target);
+    if (ours != nullptr && theirs != nullptr && theirs->u32(uf::PLAYER_DUEL_TEAM) != 0 &&
+        (ours->u64(uf::PLAYER_DUEL_ARBITER) != theirs->u64(uf::PLAYER_DUEL_ARBITER) ||
+         ours->u32(uf::PLAYER_DUEL_TEAM) != theirs->u32(uf::PLAYER_DUEL_TEAM))) {
+        return false;
+    }
+    const std::uint8_t selfPvp = self.byte(uf::UNIT_FIELD_BYTES_2, 1);
+    if ((targetPvp & kPvpFreeForAll) != 0 && (selfPvp & kPvpFreeForAll) == 0) {
+        return false;
+    }
+    return (selfPvp & kPvpSanctuary) == 0 || (targetPvp & kPvpSanctuary) != 0 || (targetPvp & kPvpFlagged) == 0;
+}
+
+// orig: GameUI_ResolveUnitByTokenOrName @ 0x00520190, the name search; its visitor 0x0051FFE0 scores each object
+std::uint64_t unitByName(const GameWorld& world, std::string_view text, std::uint32_t typeMask, int mode, bool exact) {
+    const auto* self = world.objects().find(world.player());
+    if (self == nullptr) {
+        return 0; // the client needs the active player first
+    }
+    constexpr float kSelfScore = 2.5e9F;     // 0x00A02A3C: the player matches only when nothing else does
+    constexpr float kDeadPenalty = 10000.0F; // 0x00AC8A74, added to a dead unit's squared distance
+    constexpr std::uint32_t kTypeUnit = 0x8;
+    std::uint64_t best = 0;
+    float bestScore = std::numeric_limits<float>::max(); // FollowUnit passes FLT_MAX (0x009EA8FC)
+    world.objects().forEach([&](const object::Object& o) {
+        const std::uint32_t type = o.u32(uf::OBJECT_FIELD_TYPE);
+        if ((type & typeMask) == 0) {
+            return;
+        }
+        const bool unit = (type & kTypeUnit) != 0;
+        if (unit && !tabFilter(world, *self, o, mode)) {
+            return;
+        }
+        float score = 0;
+        if (o.guid() == self->guid()) {
+            score = kSelfScore;
+        } else {
+            const float dx = o.position().x - self->position().x;
+            const float dy = o.position().y - self->position().y;
+            const float dz = o.position().z - self->position().z;
+            score = (dx * dx) + (dy * dy) + (dz * dz);
+            // The arena test (its last argument) is off for every caller here.
+            if (unit && looksDead(o)) {
+                score += kDeadPenalty;
+            }
+        }
+        // A '-' in the text compares a player's "name-realm"; there are no realm names here, so the name alone.
+        const std::string_view name = world.name(o);
+        if (score < bestScore && !name.empty() && (exact ? core::iequals(name, text) : core::istartsWith(name, text))) {
+            best = o.guid();
+            bestScore = score;
+        }
+    });
+    return best;
+}
 
 UnitToken resolveUnit(const GameWorld& world, std::string_view token) {
     if (token.empty()) {

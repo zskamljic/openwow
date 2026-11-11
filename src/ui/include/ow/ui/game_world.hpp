@@ -363,8 +363,8 @@ public:
     virtual bool stopTargeting() { return false; }
     /// ClearTarget: the target is cleared; true when there was one.
     virtual bool clearTarget() { return false; }
-    /// FollowUnit: `text` as given and what it resolves to as a unit token (0 for a token naming no unit; empty
-    /// when it is no token, so a name to look for). Starts following, or posts the client's game error.
+    /// FollowUnit: `text` as given and the unit it resolved to, as a token or by name (0x00520190; 0 for a token
+    /// naming no unit, empty when no name matched). Starts following, or posts the client's game error.
     virtual void followUnit(std::string_view /*text*/, std::optional<std::uint64_t> /*token*/) {}
     /// The follow events since the last call, in order.
     [[nodiscard]] virtual std::vector<FollowEvent> takeFollowEvents() { return {}; }
@@ -435,6 +435,19 @@ inline constexpr std::uint64_t kNoUnit = 0xFFFFFFFFFFFFFFFEull;
 /// the player or its pet (0x0060A630; the group's names once there is a group). There is no group, vehicle,
 /// boss frame or arena yet, so their tokens name no unit. Case-insensitive, as 0x0076E780 compares.
 [[nodiscard]] UnitToken resolveUnit(const GameWorld& world, std::string_view token);
+
+/// The client's assist test, `self` helping `target` (orig: CGUnit_C__CanAssist @ 0x007293D0 with its flag 0;
+/// docs/re/click-to-move.md "Follow"): not unselectable, not immune to our kind, friendly, then the PvP rules for a
+/// player-controlled target (duel sides, free-for-all, sanctuary) or our PvP rules for an NPC.
+[[nodiscard]] bool canAssist(const GameWorld& world, const object::Object& self, const object::Object& target);
+
+/// The name search of GameUI_ResolveUnitByTokenOrName (orig: 0x00520190 with its visitor 0x0051FFE0): the nearest
+/// visible object of `typeMask` (an OBJECT_FIELD_TYPE mask) whose name starts with `text` - the whole name when
+/// `exact` - that passes the Tab filter `mode` (0 any, 3 a living unit we can assist). The player matches last
+/// and a dead unit after the living ones. 0 for none. Without a group, its out-of-sight members (whom the client
+/// also names here) cannot match.
+[[nodiscard]] std::uint64_t unitByName(const GameWorld& world, std::string_view text, std::uint32_t typeMask, int mode,
+                                       bool exact);
 
 /// The tokens the client fires a unit event with for `guid`, in its order (orig: 0x0060BB70): "player",
 /// "pet", "target", "focus" (and the group's, once there is one). Mouseover is not one of them.

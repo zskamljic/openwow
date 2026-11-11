@@ -210,6 +210,23 @@ openwow. `tele name Owtwo $home` puts Owtwo at the Northshire start facing north
 `openwow --login owtest:owtest --char Owtwo --frames 600 --screenshot out.ppm`. Owshield is the figure on the
 road, left of centre: crop and enlarge it. The window is clamped to the screen size.
 
+A character that does not show up at all may be a **ghost** (owbot prints "we are a ghost" and health 1): living
+players do not see ghosts, and openwow draws its own ghost translucent. `tools/server.sh cmd "revive NAME"` offline
+leaves it saved at 0,0,0, so `tele name` it after. A server just started still loads for about 30 s after
+`tools/server.sh wait` (owbot: "world: receive timed out").
+
+**Follow (T-0371)**, with the release build (the debug one drew about 4 frames a second, and its
+`--lua-after` at 12 s had not run 70 s in): Owshield at NorthshireValley under `owbot --seconds 70`, then
+`openwow -v --login owtest:owtest --char Owcastbar --lua-after 6 'SendChatMessage(".go xyz -8940 -128 85 0", "SAY")'
+--lua-after 9 'FollowUnit("Owshield")' --lua-after 11 'FollowUnit("Owshield")' --frames 1200` (from `$home` the
+leader is 31.8 yards away, beyond the follow's 30; a `.go` Z under the ground drops us through it; the first
+FollowUnit only asks for the name, docs/re/click-to-move.md "Follow"). The log's `hud: follow runs/stands at N
+yards` lines are the follow. For a moving leader, log the original in as Owshield instead (`tools/run-original.sh
+--hook`, `DefaultServerLogin("openwow", "openwow")`, character 2) and drive it with `tools/orig-lua.sh
+'MoveForwardStart()'`; for the original as the follower, `tools/orig-lua.sh 'FollowUnit("Owcastbar")'` while
+openwow walks with `--lua-after S 'MoveForwardStart()'` and `--capture F.owpk`, then
+`owtool pkt dump F.owpk --hex | tools/pkt_moves.py --received` prints the original's moves.
+
 **Action keys through FrameXML (T-0328)**: `--press-key-after S KEY` presses and releases a key the way SDL
 delivers it (the frames, then Bindings.xml), e.g. `openwow -v --login owtest:owtest --char Owcastbar --tab-after 6
 --press-key-after 10 2 --frames 300 --shot-every 5 --screenshot out.ppm`. Owcastbar is a level-1 human mage made for

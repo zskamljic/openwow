@@ -16,6 +16,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,29 +32,49 @@ namespace uf = ow::net::uf;
 namespace {
 
 constexpr std::uint64_t kPlayer = 0x21;
+constexpr ow::net::Vec3 kOrigin{.x = 0, .y = 0, .z = 0};
 
 struct MoveWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
     std::uint64_t targetGuid = 0;
     std::vector<std::string> done;
 
+    std::map<std::uint64_t, std::string> names;
+    std::map<std::uint64_t, int> reactions; // our reaction to a unit; friendly (4) when absent
+
     MoveWorld() {
-        ow::net::UpdateBlock create;
-        create.type = ow::net::UpdateType::CreateObject2;
-        create.guid = kPlayer;
-        create.objectType = ow::net::ObjectTypeId::Player;
-        manager.apply(create);
+        add(kPlayer, ow::net::ObjectTypeId::Player, kOrigin, "Me");
         set(uf::UNIT_FIELD_HEALTH, 100);
     }
     void set(std::uint16_t field, std::uint32_t value) { manager.find(kPlayer)->setField(field, value); }
+    // A living unit (OBJECT_FIELD_TYPE 0x19 for a player, 9 for a creature) at `at`, named `name`.
+    ow::object::Object& add(std::uint64_t guid, ow::net::ObjectTypeId type, ow::net::Vec3 at, std::string name) {
+        ow::net::UpdateBlock create;
+        create.type = ow::net::UpdateType::CreateObject2;
+        create.guid = guid;
+        create.objectType = type;
+        create.movement.emplace().position = at;
+        manager.apply(create);
+        auto& o = *manager.find(guid);
+        o.setField(uf::OBJECT_FIELD_TYPE, type == ow::net::ObjectTypeId::Player ? 0x19 : 0x9);
+        o.setField(uf::UNIT_FIELD_HEALTH, 100);
+        names[guid] = std::move(name);
+        return o;
+    }
 
     const ow::object::ObjectManager& objects() const override { return manager; }
     std::uint64_t player() const override { return kPlayer; }
     std::uint64_t target() const override { return targetGuid; }
     std::uint64_t focus() const override { return 0; }
     std::uint64_t mouseover() const override { return 0; }
-    std::string_view name(const ow::object::Object& /*unit*/) const override { return {}; }
-    int reaction(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override { return 4; }
+    std::string_view name(const ow::object::Object& unit) const override {
+        const auto it = names.find(unit.guid());
+        return it != names.end() ? std::string_view(it->second) : std::string_view();
+    }
+    int reaction(const ow::object::Object& /*unit*/, const ow::object::Object& other) const override {
+        const auto it = reactions.find(other.guid());
+        return it != reactions.end() ? it->second : 4;
+    }
     bool canAttack(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override {
         return false;
     }
@@ -202,6 +223,84 @@ TEST_CASE("movement: FollowUnit resolves the token first") {
     REQUIRE(ui.run(R"(FollowUnit("player") FollowUnit("focus") FollowUnit("Bob") FollowUnit())"));
     CHECK(ui.world.done ==
           std::vector<std::string>{"follow player 33", "follow focus 0", "follow Bob name", "follow  153"});
+}
+
+// The name search (0x00520190 / 0x0051FFE0): the nearest object whose name starts with the text (all of it with the
+// second argument), players we can assist before any unit, a dead unit 10000 behind the living, ourselves last.
+TEST_CASE("movement: FollowUnit by name takes the nearest match") {
+    using ow::net::ObjectTypeId;
+    MoveUi ui;
+    auto& w = ui.world;
+    w.add(0x40, ObjectTypeId::Player, {.x = 30, .y = 0, .z = 0}, "Bobby");
+    w.add(0x41, ObjectTypeId::Player, {.x = 10, .y = 0, .z = 0}, "Bob");
+    w.add(0x42, ObjectTypeId::Unit, {.x = 2, .y = 0, .z = 0}, "Boar");
+    w.add(0x43, ObjectTypeId::Unit, {.x = 5, .y = 0, .z = 0}, "Grunt");
+    const auto follow = [&](const std::string& code) {
+        w.done.clear();
+        REQUIRE(ui.run(code));
+        return w.done.at(0);
+    };
+    CHECK(follow(R"(FollowUnit("bob"))") == "follow bob 65");         // the nearer of Bob and Bobby
+    CHECK(follow(R"(FollowUnit("Bo"))") == "follow Bo 65");           // players first: Bob, not the nearer Boar
+    CHECK(follow(R"(FollowUnit("Bobby", 1))") == "follow Bobby 64");  // whole names only
+    CHECK(follow(R"(FollowUnit("Bobb", 1))") == "follow Bobb name");  // no whole name is Bobb
+    CHECK(follow(R"(FollowUnit("Grunt"))") == "follow Grunt 67");     // no player: any unit
+    CHECK(follow(R"(FollowUnit("Nobody"))") == "follow Nobody name"); // nothing: the host's error
+    CHECK(follow(R"(FollowUnit("M"))") == "follow M 33");             // only ourselves match
+
+    // A dead player is no friend to follow (mode 3 wants health) but still a unit: the second pass finds it.
+    w.manager.find(0x41)->setField(uf::UNIT_FIELD_HEALTH, 0);
+    CHECK(follow(R"(FollowUnit("Bob"))") == "follow Bob 64"); // Bobby, the living one
+    w.manager.find(0x40)->setField(uf::UNIT_FIELD_HEALTH, 0);
+    CHECK(follow(R"(FollowUnit("Bob"))") == "follow Bob 65"); // both dead: the nearer, 10000 behind any living
+    w.add(0x44, ObjectTypeId::Unit, {.x = 100, .y = 0, .z = 0}, "Bobcat");
+    CHECK(follow(R"(FollowUnit("Bob"))") == "follow Bob 68"); // a living cat 100 yards off beats them (10000 > 100^2)
+}
+
+// CGUnit_C__CanAssist (0x007293D0, flag 0) as the name search's players pass uses it.
+TEST_CASE("movement: the assist test") {
+    using ow::net::ObjectTypeId;
+    MoveWorld w;
+    auto& self = *w.manager.find(kPlayer);
+    self.setField(uf::UNIT_FIELD_FLAGS, 0x8); // a player: player-controlled
+    auto& other = w.add(0x50, ObjectTypeId::Player, kOrigin, "Ally");
+    other.setField(uf::UNIT_FIELD_FLAGS, 0x8);
+    CHECK(ow::ui::canAssist(w, self, other));
+    w.reactions[0x50] = 3; // neutral
+    CHECK_FALSE(ow::ui::canAssist(w, self, other));
+    w.reactions.clear();
+    other.setField(uf::UNIT_FIELD_FLAGS, 0x8 | 0x02000000); // not selectable
+    CHECK_FALSE(ow::ui::canAssist(w, self, other));
+    other.setField(uf::UNIT_FIELD_FLAGS, 0x8 | 0x100); // immune to players
+    CHECK_FALSE(ow::ui::canAssist(w, self, other));
+    other.setField(uf::UNIT_FIELD_FLAGS, 0x8);
+
+    // UNIT_FIELD_BYTES_2's second byte: free-for-all needs us free-for-all too; from a sanctuary, no PvP-flagged one.
+    other.setField(uf::UNIT_FIELD_BYTES_2, 0x0400);
+    CHECK_FALSE(ow::ui::canAssist(w, self, other));
+    self.setField(uf::UNIT_FIELD_BYTES_2, 0x0400);
+    CHECK(ow::ui::canAssist(w, self, other));
+    self.setField(uf::UNIT_FIELD_BYTES_2, 0x0800);
+    other.setField(uf::UNIT_FIELD_BYTES_2, 0x0100);
+    CHECK_FALSE(ow::ui::canAssist(w, self, other));
+    other.setField(uf::UNIT_FIELD_BYTES_2, 0x0900);
+    CHECK(ow::ui::canAssist(w, self, other));
+    self.setField(uf::UNIT_FIELD_BYTES_2, 0);
+    other.setField(uf::UNIT_FIELD_BYTES_2, 0);
+
+    // In a duel, only our side of it.
+    other.setField(uf::PLAYER_DUEL_TEAM, 2);
+    other.setField(uf::PLAYER_DUEL_ARBITER, 0x77);
+    CHECK_FALSE(ow::ui::canAssist(w, self, other));
+    self.setField(uf::PLAYER_DUEL_TEAM, 2);
+    self.setField(uf::PLAYER_DUEL_ARBITER, 0x77);
+    CHECK(ow::ui::canAssist(w, self, other));
+
+    // An NPC that is not PvP-flagged: a player cannot assist it (without the creature type flags).
+    auto& npc = w.add(0x51, ObjectTypeId::Unit, kOrigin, "Guard");
+    CHECK_FALSE(ow::ui::canAssist(w, self, npc));
+    npc.setField(uf::UNIT_FIELD_BYTES_2, 0x0100);
+    CHECK(ow::ui::canAssist(w, self, npc));
 }
 
 // FrameXML's bindings: W runs MOVEFORWARD's MoveForwardStart on the press and MoveForwardStop on the release;

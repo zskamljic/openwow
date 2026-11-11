@@ -126,11 +126,18 @@ int followUnit(lua_State* L) {
     const std::string_view unit = text != nullptr ? text : "";
     // 0x00520190 resolves with emptyIsTarget set: "/follow" alone follows the target.
     const UnitToken token = resolveUnit(*world, unit.empty() ? std::string_view("target") : unit);
-    if (!token.valid) {
-        world->followUnit(unit, std::nullopt);
-    } else {
+    if (token.valid) {
         world->followUnit(unit, token.guid != kNoUnit ? token.guid : 0);
+        return 0;
     }
+    // Not a token: a name, first among the players we can assist (0x10, Tab mode 3), then among all units (8,
+    // mode 0); the second argument asks for the whole name rather than its start.
+    const bool exact = lua_toboolean(L, 2) != 0;
+    std::uint64_t guid = unitByName(*world, unit, 0x10, 3, exact);
+    if (guid == 0) {
+        guid = unitByName(*world, unit, 0x8, 0, exact);
+    }
+    world->followUnit(unit, guid != 0 ? std::optional<std::uint64_t>(guid) : std::nullopt);
     return 0;
 }
 

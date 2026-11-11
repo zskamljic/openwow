@@ -98,10 +98,10 @@ public:
     // mouse, a knockback or a teleport end the walk. docs/re/click-to-move.md.
     void clickToMove(client::Session& session, world::PlayerController& player, world::PlayerInput& input);
     [[nodiscard]] bool clickToMoving() const { return m_clickToMove.active(); }
-    // FollowUnit("unit") (orig: Script_FollowUnit 0x005224C0): `token` is what the text resolves to as a unit token
-    // (ui::resolveUnit; empty when it is none, then the text is a unit's name). Errors at once; the follow
+    // FollowUnit("unit") (orig: Script_FollowUnit 0x005224C0): `found` is the unit the text named, as a token
+    // or by name (ui::resolveUnit, ui::unitByName; 0 or empty for none). Errors at once; the follow
     // (click-to-move action 3) starts at the next clickToMove.
-    void follow(client::Session& session, std::string_view text, std::optional<std::uint64_t> token);
+    void follow(client::Session& session, std::string_view text, std::optional<std::uint64_t> found);
     // AUTOFOLLOW_BEGIN and AUTOFOLLOW_END since the last call, in order.
     [[nodiscard]] std::vector<ui::FollowEvent> takeFollowEvents() { return std::exchange(m_followEvents, {}); }
     // Presses Tab once from the code (--tab-after, for unattended captures).

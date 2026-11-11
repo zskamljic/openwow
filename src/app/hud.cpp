@@ -1010,7 +1010,7 @@ void Hud::rightClickSkin(client::Session& session, world::PlayerController* play
                          const object::Object& target) {
     if (target.type() != net::ObjectTypeId::Unit) {
         // A player's corpse (a battleground's insignia): the client casts 0x00BE5D7C (effect 0x74) after the
-        // attackable test 0x007293D0. Not here.
+        // assist test 0x007293D0 (ui::canAssist) fails. Not here.
         log::debug("hud: skinning a player's corpse is not done");
         return;
     }
@@ -1179,10 +1179,10 @@ void Hud::arrived(client::Session& session, world::PlayerController* player, con
     }
 }
 
-void Hud::follow(client::Session& session, std::string_view text, std::optional<std::uint64_t> token) {
-    // orig: 0x00520190 - a token, else a player's name, else any unit's; unitNamed takes the nearest unit of that
-    // name (the client's name search over the visible objects and the group is not reimplemented).
-    const std::uint64_t guid = token ? *token : unitNamed(session, text);
+void Hud::follow(client::Session& session, std::string_view text, std::optional<std::uint64_t> found) {
+    // orig: 0x00520190 - the UI resolved the token or searched the names (ui::unitByName); none is an empty `found`.
+    const std::uint64_t guid = found.value_or(0);
+    log::debug("hud: FollowUnit(\"{}\") names {:#x}", text, guid);
     if (guid == 0 || session.objects().find(guid) == nullptr) {
         const bool target = text.empty() || core::iequals(text, "target");
         gameError(session, target ? "ERR_GENERIC_NO_TARGET" : "ERR_UNIT_NOT_FOUND"); // 199, 0x13A

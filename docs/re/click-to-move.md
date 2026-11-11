@@ -60,13 +60,53 @@ turning to the leader. Standing, it runs again only once the leader is further t
 yards in 3D (`0x00A1E90C` = 1/7, `0x00A34CF0` = 4.5; the speed is the walk speed with `MovementFlags & 0x100`,
 else the run speed), so it stands between 3 and 4.5 yards at the run speed. It ends at 30 yards (in the plane), when
 the leader dies, takes a taxi or goes, or on our own movement. Not reimplemented: the drunk branches (`0x00B2FA30`
-and `0x00A34CF4`/`F8`/`FC`), the name search over the group (`0x0052BC50`) and `GameUI_TabFilter`.
+and `0x00A34CF4`/`F8`/`FC`).
 
-openwow: `FollowUnit` (`movement_api.cpp`) -> `HudWorld::followUnit` -> `Hud::follow` / `startFollow` (the next
-frame) -> `ClickToMove` action 3; the events go out through `GameWorld::takeFollowEvents`. Checked live
-(2026-11-11): "You have no target." and "Unknown unit." on the error stripe. **Not checked live: an actual follow**
-- the two test characters (Owcastbar under openwow, Owshield under owbot) did not see each other on the server that
-day, even after `.appear` and `.gm visible on`.
+**The name search** (`GameUI_ResolveUnitByTokenOrName` `0x00520190`; T-0371). `FollowUnit(text[, exact])` calls it
+twice: players (`OBJECT_FIELD_TYPE` mask `0x10`, Tab filter mode 3), then any unit (`8`, mode 0), pushing `FLT_MAX`
+(`0x009EA8FC`) as the best score so far and 0 for its arena flag. A text that is a unit token resolves as one
+(the unit must have the type and pass the filter; a token naming nothing stops the search). Otherwise the visitor
+`0x0051FFE0` runs over every visible object (`0x004D4B30`):
+
+- the type mask, then for a unit `GameUI_TabFilter` (`0x00518E40`, mode in EAX): mode 3 is `CanAssist` and health
+  of at least 1, mode 0 lets everything through;
+- the score is the squared 3D distance from the player (`0x004F61D0`); the player itself scores 2.5e9
+  (`0x00A02A3C`), so it matches only when nothing else does; a dead unit (its own dead test `vfunc +0x128`, the dead
+  dynamic flag `0x20`, or stand state 7) adds 10000 (`0x00AC8A74`), so the living within 100 yards come first;
+- the name (`vfunc +0xD8`; a player's "name-realm" when the text has a '-') is compared case-insensitively
+  (`0x0076EA40`) over the text's length in characters, so a prefix matches, or over `0x7FFFFFFF` when `exact`;
+- a strictly lower score replaces the best one.
+
+Before the visitor, modes other than 1 and 2 walk the party (`0x0052BC50`) and, unless mode 5, the raid list
+(`0x00BEB568`, count `0x00BEB608`) and name the members that are out of sight from the name cache. For FollowUnit
+that changes nothing: the follow needs the object, so such a match gives the same `0x13A`.
+
+**`CGUnit_C__CanAssist`** (`0x007293D0`, self in EDI, the unit in EBX, flag 0 here): no when the unit has
+`UNIT_FIELD_FLAGS 0x02000000`; when it is immune to our kind (`0x100` if we have `0x8` player-controlled, else
+`0x200`); when our reaction to it is below friendly (4), unless our creature type flags (cache record `+0x964`,
+`+0xC`) have bit 26. An NPC (no `0x8`): yes unless we are player-controlled and it is neither PvP-flagged
+(`UNIT_FIELD_BYTES_2` byte 1 bit 0) nor has creature type flag `0x1000` (`0x00715F90`) or `0x04000000`
+(`0x00715DF0`). A player-controlled unit: no when its controlling player (`0x00718B70`: itself, else the player
+behind `UNIT_FIELD_CHARMEDBY` or, when 0, `UNIT_FIELD_CREATEDBY`, one step further at most) has a `PLAYER_DUEL_TEAM`
+and ours differs in arbiter or team (`+0x1008` is the player block); when it is free-for-all (bit 2) and we are not;
+when we are in a sanctuary (bit 3) and it is PvP-flagged and not in one; else yes.
+
+**Names.** The visitor only finds players whose names the client already has. The original has every visible
+player's name because it draws names over players by default (`UnitNameFriendlyPlayerName` etc.); openwow draws
+none yet (T-0373), so its first `FollowUnit("Name")` only sends `CMSG_NAME_QUERY` and fails with "Unknown unit.";
+the next one finds the player.
+
+openwow: `FollowUnit` (`movement_api.cpp`; the search is `ui::unitByName` and `ui::canAssist`) ->
+`HudWorld::followUnit` -> `Hud::follow` / `startFollow` (the next frame) -> `ClickToMove` action 3; the events go
+out through `GameWorld::takeFollowEvents`.
+
+**Checked live** (2026-11-11, AzerothCore, recipe in docs/TESTING.md "Follow"): "You have no target.",
+"Unknown unit." and "Target is too far away." on the error stripe; Owcastbar followed Owshield from 20.9 yards,
+stood at 2.89 and showed "Following Owshield."; with the original client as the leader (driven by
+`MoveForwardStart()`), it ran again at 4.52 and 4.54 yards and stood at 2.82 to 2.93. The other way round, the
+original following openwow's Owcastbar (its `MSG_MOVE_*` in our capture): it started again with us 4.6 to 4.8
+yards away (4.5 plus the relay's delay) and stopped 2.97 to 2.99 yards behind. Ours stops a little shorter: it
+tests once a frame and these runs drew about 30 frames a second.
 
 ## The table and the state
 
@@ -147,7 +187,7 @@ The dead-unit branch of `CGUnit_C_OnRightClick` (`0x00731260`), when the corpse 
    `0x0053FAD0` zeroes a slot when its spell is removed. In Spell.dbc: Skinning 8613, 8617, 8618, 10768, 32678,
    50305 (misc 0), Herb Gathering 32605 (1), Mining 32606 (2), Engineering 49383 (3), Remove Insignia 22027
    (`0x74`). No spell: nothing happens.
-2. **A player's corpse** goes through the attackable test `0x007293D0` and then straight to the cast. Not
+2. **A player's corpse** goes through the assist test `0x007293D0` (`CGUnit_C__CanAssist`; only a corpse we cannot assist goes on, T-0371) and then straight to the cast. Not
    reimplemented.
 3. **The skill**, for a creature: the lowest value of the spell's first SKINNING effect (`0x008016C0`) against what
    the creature's level needs - below 11: 1; below 20: (level × 5 - 50) × 2; else level × 5. Lower: error `0xEF`
