@@ -479,6 +479,28 @@ openwow -v --login owtest:owtest --char Owcastbar --size 1280x800 \
   --loot-after 38 --frames 2700 --screenshot ctm.ppm --shot-every 100
 ```
 
+**A place and the attack walk (T-0372)**: `--right-click-after S X Y` right-clicks once at fractions of the
+window (a unit there takes it; else, with `autoInteract` on, the ground is a place to walk to: 0.5 0.5 is a few
+yards ahead). `--interact-after S NAME` on a hostile unit is the attack right-click. What was run (release build;
+Owcastbar had died and logged in as a ghost, so it is revived first; the log said `click-to-move to attack ...,
+21.22 yards away, stopping 5.50 yards from where it stood`, `0x432 attacks ...`, and the capture's last
+`MSG_MOVE_STOP` was 5.27 yards from the dummy):
+
+```sh
+openwow -v --login owtest:owtest --char Owcastbar --size 1280x800 \
+  --lua-after 3 'SendChatMessage(".revive","SAY")' \
+  --lua-after 5 'SetCVar("autoInteract","1"); SendChatMessage(".go xyz -9880 205","SAY")' \
+  --lua-after 9 'SendChatMessage(".npc add temp 12385","SAY")' --lua-after 11 'SendChatMessage(".go xyz -9895 220","SAY")' \
+  --interact-after 16 "Mortar Team Advanced Target Dummy" --lua-after 26 'StopAttack()' --frames 1100 --capture ours.owpk
+owtool pkt dump ours.owpk --hex | tools/pkt_moves.py
+```
+
+The original did the same as Owshield (`tools/run-original.sh --hook`, character 2): `.go xyz` and `.npc add temp`
+through `SendChatMessage`, then `tools/orig-lua.sh 'SetCVar("autoInteract","1") TargetUnit("Mortar Team Advanced
+Target Dummy")'` and `tools/orig-lua.sh 'InteractUnit("target")'` (InteractUnit is the right-click); its own moves
+are in the hook's capture under `captures/` (`tools/pkt_moves.py` without `--received`). Kobold Tunnelers wander
+near that spot; something there killed both characters once.
+
 **Skinning (T-0369)**: `--loot-after` may be given more than once and also right-clicks a corpse to skin;
 `--interact-after S NAME` is a whole right-click, so on a hostile unit it attacks. What was run (release build,
 Owtwo, which has Skinning 75 and a Skinning Knife from `.learn 8613`, `.setskill 393 75 75`, `.additem 7005`; it

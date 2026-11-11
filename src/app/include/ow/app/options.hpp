@@ -101,6 +101,8 @@ struct Options {
     // middle, on the ground ahead): the targeting cursor without a mouse (T-0201). Given again, more clicks, each
     // once at its time (T-0332: open a bag, pick an item up, put it down).
     std::vector<Timed<glm::vec2>> clicks;
+    // --right-click-after S X Y: a right click once, likewise (a unit there, else a place to walk to, T-0372).
+    std::vector<Timed<glm::vec2>> rightClicks;
     // --press-key-after S KEY: a key pressed and released once, as the keyboard would deliver it (the frames, then
     // the bindings: "1", "SHIFT-2", "CTRL-F1"; T-0328). Given again, more presses.
     std::vector<Timed<std::string>> keyPresses;

@@ -55,7 +55,7 @@ void ClickToMove::stop() {
 }
 
 bool ClickToMove::start(ClickToMoveAction action, std::uint64_t guid, const glm::vec3& targetPosition, float arrival,
-                        const Mover& mover, std::uint32_t nowMs) {
+                        const Mover& mover, std::uint32_t nowMs, float facing) {
     stop();
     if (action == ClickToMoveAction::None) {
         return false;
@@ -67,6 +67,8 @@ bool ClickToMove::start(ClickToMoveAction action, std::uint64_t guid, const glm:
     }
     m_action = action;
     m_guid = guid;
+    m_destination = targetPosition;
+    m_facing = facing;
     m_lastMs = nowMs;
     m_lastPosition = mover.position;
     m_turnRate = kPi;
@@ -95,12 +97,21 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     if (!active()) {
         return step;
     }
-    if (!targetPosition) {
+    const auto id = std::to_underlying(m_action);
+    // orig: 0x007317A0's first switch - 2 and 8 have no place (it stays 0, 0, 0) and turn to the stored facing; 4
+    // and 10 go to the stored place; the others need their object.
+    const bool towardFacing = id == 2 || id == 8;
+    if (!towardFacing && !fixedDestination() && !targetPosition) {
         stop();
         return step;
     }
     const auto& r = rule(m_action);
-    const glm::vec3& target = *targetPosition;
+    glm::vec3 target{}; // 2 and 8: 0, 0, 0
+    if (fixedDestination()) {
+        target = m_destination;
+    } else if (!towardFacing && targetPosition) {
+        target = *targetPosition;
+    }
     const glm::vec3 last = std::exchange(m_lastPosition, mover.position);
     const float away3 = distanceSq(mover.position, target);
     const glm::vec2 flat{mover.position.x - target.x, mover.position.y - target.y};
@@ -111,7 +122,6 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     }
     // Facing it and still getting further away: something carries us off, or the way is blocked.
     bool stuck = false;
-    const auto id = std::to_underlying(m_action);
     const bool noAwayCheck = id == 2 || id == 3 || id == 5 || id == 8; // the client's switch
     if (r.moves && m_faced && !noAwayCheck && distanceSq(last, target) < away3) {
         stuck = true;
@@ -122,10 +132,14 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     }
     const float dt = static_cast<float>(nowMs - m_lastMs) * kFacingTolerance;
     m_lastMs = nowMs;
-    const float wanted = wrap(angleTo(mover.position, target));
+    const float wanted = wrap(towardFacing ? m_facing : angleTo(mover.position, target));
     step.facing = turn(mover.facing, wanted, std::fmod(m_turnRate * dt, kTwoPi));
     const bool turning = step.facing.has_value();
     if (!turning) {
+        if (m_action == ClickToMoveAction::TurnOnly) {
+            stop(); // orig: 0x007317A0 - turned: 0x007272C0(0, 1)
+            return step;
+        }
         m_faced = true;
     }
     if (!r.moves) {
@@ -138,16 +152,18 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
             return step;
         }
     }
-    // Point's arrival grows with our speed in the client; nothing starts that action here yet.
-    if (!r.noArrival && away <= m_arrival * m_arrival) {
+    // A place's half yard grows with our speed, at least 1x the run speed of 7 (0x00A1E90C).
+    const float arrival =
+        m_action == ClickToMoveAction::Point ? m_arrival * std::max(1.0f, mover.speed * kPerRunSpeed) : m_arrival;
+    if (!r.noArrival && away <= arrival * arrival) {
         if (m_action == ClickToMoveAction::Follow) {
             // orig: 0x0072B3A0's default - only the run stops (0x0071AEE0); the follow goes on.
             return step;
         }
         // orig: 0x0072B3A0 - the guid goes to the action's "do it when we stand" slot, and 0x007272C0(1, 1) turns
-        // us to the target at once and stops.
+        // us at once to the object, when there is one (not for a place), and stops.
         step.arrival = Arrival{.action = m_action, .guid = m_guid};
-        step.facing = angleTo(mover.position, target);
+        step.facing = targetPosition ? std::optional(angleTo(mover.position, *targetPosition)) : std::nullopt;
         stop();
         return step;
     }

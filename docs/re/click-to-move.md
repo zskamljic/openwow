@@ -3,7 +3,8 @@
 The client walking our character somewhere by itself: to a corpse or an NPC that was right-clicked out of reach, to
 a clicked place, after a unit (`/follow`). Read out of Wow.exe (build 12340, T-0339); symbol rows in
 `re/symbols/functions.tsv` and `globals.tsv`. Code: `ow/app/click_to_move.hpp` (the state machine,
-`ow::app::ClickToMove`), `Hud::walkTo` / `clickToMove` / `arrived` (`src/app/hud.cpp`).
+`ow::app::ClickToMove`), `Hud::walkTo` / `walkToPlace` / `rightClickAttack` / `clickToMove` / `arrived`
+(`src/app/hud.cpp`).
 
 ## When it starts
 
@@ -35,8 +36,50 @@ below 1; action 3 (follow) has its own errors; and we are alive. `CGUnit_C_Click
 | 4 a place | 0.5 yards (0.25 at `0x00ADAAAC`), times max(1, speed / 7) |
 | 5 NPC | half its `UNIT_FIELD_COMBATREACH` + 2 |
 | 6 loot, 10 | the melee range (`0x004F5F40`: max(5, both combat reaches + 4/3)) less 4/3; not a unit: 5 |
-| 7 game object | `0x00CA11E8` |
-| 9 skin, 11 | from the spell's range |
+| 7 game object | `0x00CA11E8` (below: the previous walk's range) |
+| 9 skin, 11 | 0.9 of the spell's maximum range (11: the ranged auto attack, `0x00BE5D84`) |
+
+## A place, an attack, a game object (T-0372)
+
+**A place (4).** `GameUI_OnWorldClick` (`0x00527360`) takes the world's clicks: the left button targets (or places
+a ground spell); any other gives the point it hit (in the object's own space when that was a transport) to
+`0x0072B6D0`, which, when we are alive, the active mover and `autoInteract` is on, starts action 4 with no guid. The
+walk goes to that point and arrives within 0.5 yards times `max(1, speed / 7)` (the speed of the moment,
+`CMovement_CurrentSpeed`), measured in the plane. It has no maximum distance and no object: on arrival it neither
+turns nor acts.
+
+**Turning (2).** `0x0072B660(facing)`, with the same tests as `0x0072B6D0`, starts action 2 with that facing
+(`0x00CA11EC`). The update turns to the stored facing at the usual rates, never runs, and once turned ends
+(`0x007272C0(0, 1)`), with no arrival.
+
+**Attack (10, 11).** `CGUnit_C_OnRightClick`'s last branch (a unit we can attack, `0x00729A70`, whose
+`CGUnit_C__MeleeAttack` test passes) calls `0x006E4950(guid, 0, autoInteract)`, then, when we are the active mover
+and `0x0056C220()` is 0, `0x0072EE20(unit)`:
+
+- `0x006E4950` starts the attack. **Only while mounted** (player `+0x9C0`, which `Script_IsMounted` reads and
+  `NetClient_HandleDismount` clears) it tests the range: the melee range (`0x004F5F40`, or the ranged auto attack's
+  range with `autoRangedCombat`), 3D; beyond it error `0x86` `ERR_OUT_OF_RANGE` unless the third argument (silent)
+  is set, and no attack; within it `0x007412E0` (the dismount) first. On foot the swing goes out wherever the unit
+  stands: the original sent `CMSG_ATTACKSWING` with the kobold about 40 yards away and the server answered
+  `SMSG_ATTACKSTART` before its first step.
+- `0x0072EE20`: strictly within `max(5, both combat reaches + 4/3)` (3D) it turns to the unit (`0x0072B660`).
+  Otherwise, with `autoInteract`, it puts the unit's position on the floor under it (the collision query
+  `0x00783A40`, flags `0x100111`, then the plane's height there) and starts action 10, or 11 when the unit is ours
+  and `0x006D71E0` is set: the `autoRangedCombat` cvar (`0x00BD091C`) and a known spell with attribute bit
+  `0x1000000` (`0x00BE5D84`, set in `SpellBook_AddSpell`; the auto shot or wand).
+- The update walks action 10 to the stored place, not after the unit (it may wander off); 11 goes after the unit.
+  10 arrives at the melee range less 4/3 (in the plane), 11 at 0.9 of the spell's range. On arrival the unit's
+  guid goes to the attack slot and, once we stand, `0x006E4950(guid, 0, 0)` runs again: mounted and out of reach it
+  now says `ERR_OUT_OF_RANGE`.
+
+**Game objects (7).** A game object's use (`0x0070F680`, its vtable `+0x1C` decides): when that says error `0xF0`
+`ERR_USE_TOO_FAR` and we are not on a taxi, `0x0072B730(player, range)` starts action 7 to the object and, after
+the start, sets `0x00CA11E8` to range × 0.9. The start has already read `0x00CA11E8` for the arrival distance
+(`0x0071B3B0` case 7), so each walk ends at the *previous* walk's range, and the first one of a session at 0 (the
+global is in `.bss`): it never arrives and ends on a give-up test. Arrival calls `0x0070F680` again. Otherwise the
+use goes out (`CMSG_GAMEOBJ_USE` through the vtable, then `CMSG_GAMEOBJ_REPORT_USE` `0x481`), or the error shows.
+
+**Action 8** (`0x0072F040`, from `0x005278C0`) walks along a direction and never arrives; not read further.
 
 ## Follow
 
@@ -170,9 +213,21 @@ nothing.
   in the client.
 - Our movement keys, a turn with the mouse, a knockback and a teleport end the walk.
 - Follow (3), above.
-- Not there: a clicked place (4), game objects (7), attack (10), the swim pitch, the drunk sway.
+- A right click on the ground (released without dragging the camera, and no unit under it) walks there (4).
+- With `autoInteract` on, a right-click attack is the client's: the swing at once (mounted: only within reach, no
+  dismount), then the turn (2) or the walk (10) and the swing again on arrival; the attack stays on. Without
+  `autoInteract` the interim attack remains (it turns at once and walks after the unit, which the client does not).
+- Not there: game objects (7), the ranged walk (11), action 8, the floor query under the unit (a unit on the
+  ground stands on it already), the swim pitch, the drunk sway, the flying-mount takeoff at the end of
+  `0x007317A0`.
 - Checked live against AzerothCore (2026-11-11): a kobold's corpse 20.00 yards away, the walk, the stop 3.67 yards
-  from it, `CMSG_LOOT`, LootFrame; and skinning (below). **Not compared with the original client.**
+  from it, `CMSG_LOOT`, LootFrame; and skinning (below). The loot walk is **not compared with the original client.**
+- **The attack walk against the original** (2026-11-11, a `.npc add temp 12385` target dummy spawned at -9880 205,
+  each client starting at -9895 220, 21.2 yards away; recipe in docs/TESTING.md "Click-to-move"): both swung at
+  once (`SMSG_ATTACKSTART` before the first step) and stopped short of the expected 5.50 yards (both reaches + 4/3,
+  less 4/3): the original at 5.47, openwow at 5.27, one frame of running further at our 30 frames a second. A place
+  walk (5.86 yards, arrived) and a turn within reach were seen live in openwow only: the original's world clicks
+  cannot be driven from Lua.
 
 ## Skinning
 

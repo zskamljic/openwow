@@ -698,12 +698,14 @@ address	name	status	type	notes
 0x00BD08D4	g_tabMode	understood	uint32	GameUI_TabFilter mode the list was built for
 0x00BD08F4	g_cvarAutoInteract	understood	CVar*	the autoInteract cvar (registered in 0x0051D9B0, name 0x00A0296C); +0x30 its int value, read by 0x00721F50 (T-0339)
 0x00BD08F8	g_cvarAutoStand	named	CVar*	"autoStand" (name 0x00A02940), default "1", flags 0x10, registered in 0x0051D9B0; read by 0x0071B090 (T-0369)
+0x00BD091C	g_cvarAutoRangedCombat	named	CVar*	autoRangedCombat (0x0051D9B0): switch between auto attack and auto shot; read by 0x006D71E0, 0x006E4950 (T-0372)
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
 0x00BE5D68	g_spellStealMask	named	uint32_t	dispel-type bits the player can steal (SpellBook_AddSpell; UnitAura isStealable 0x0053D680) (T-0345)
 0x00BE5D6C	g_skinSpells	understood	uint32_t[4]	the known spell whose first effect is SKINNING (0x5F), by EffectMiscValue 0..3 (skinning, herbs, mining, engineering); written by SpellBook_AddSpell, zeroed by 0x0053FAD0 and SpellBook_Clear; read by 0x0053BCE0 (T-0369)
 0x00BE5D7C	g_skinPlayerSpell	named	uint32_t	the known spell whose first effect is 0x74 (Remove Insignia 22027): what 0x0053BCE0 gives for a player or a corpse (T-0369)
+0x00BE5D84	g_rangedAutoAttackSpell	named	uint32	the known spell with attribute bit 0x1000000 (SpellBook_AddSpell sets it, RemoveSpell/Clear reset): the auto shot or wand; click-to-move action 11's range (T-0372)
 0x00BE7D98	g_petSpellBook	named	uint32_t[0x400]	the pet's spellbook ids (0x0053B900 walks it) (T-0345)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
 0x00BE8E3C	g_dispelTypes	named	int*	dispel types the player can remove from a friend, count 0x00BE8E38 (SpellBook_AddSpell; 0x0053BDF0) (T-0345)
@@ -774,11 +776,14 @@ address	name	status	type	notes
 0x00CA11D4	g_clickToMoveStuck	understood	int	consecutive updates that moved away from the target or stood still; above 4 the walk ends (T-0339)
 0x00CA11DC	g_clickToMoveTurnRate	understood	float	radians a second; pi at the start, 800 or 1200 deg/s after the first turn (0x00731650) (T-0339)
 0x00CA11E4	g_clickToMoveArrive	understood	float	the distance at which the walk arrives (sqrt of 0x00CA11E0, from 0x0071B3B0) (T-0339)
+0x00CA11E8	g_clickToMoveGameObjectRange	understood	float	the game object walk's arrival (0x0071B3B0 case 7); written by 0x0072B730 after the start, so one walk late (T-0372)
+0x00CA11EC	g_clickToMoveFacing	understood	float	the facing of actions 2 and 8 (CGUnit_C_ClickToMove's last argument); ow::app::ClickToMove::m_facing (T-0372)
 0x00CA11F0	g_clickToMoveTime	understood	uint	ms of the last update (T-0339)
 0x00CA11F4	g_clickToMoveAction	understood	int	the click-to-move action, 0xD = none; set in 0x007272C0 / CGUnit_C_OnMoveStart (T-0237); correction: set by the click-to-move start 0x00727400 (now CGUnit_C_ClickToMove); actions and their table: docs/re/click-to-move.md (T-0339)
 0x00CA11F8	g_clickToMoveGuid	understood	uint64	the object walked to (T-0339)
 0x00CA1200	g_clickToMoveFlags	understood	uint	1: the move call in progress is click-to-move's own, 2: we have faced the target, 4: the pitch is reached (T-0339)
 0x00CA1258	g_clickToMoveLastPosition	understood	C3Vector	our position at the last update (T-0339)
+0x00CA1264	g_clickToMoveDestination	understood	C3Vector	the start's position (transport-local); actions 4 and 10 walk to it (0x007317A0); ow::app::ClickToMove::m_destination (T-0372)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
 0x00CD8790	g_cameraLiquidDepth	understood	float	how far the camera is under the liquid surface (0x00790920). docs/formats/wmo.md#fog

@@ -37,6 +37,13 @@ ScriptedRun::Due ScriptedRun::due(float t) {
     due.sitStand = once(o.sitAfter, t, m_sat);
     due.castSpell = o.castSpell && once(o.castSpell->after, t, m_castSpell);
     due.petAction = o.petAction && once(o.petAction->after, t, m_petAction);
+    m_rightClicked.resize(o.rightClicks.size(), false);
+    for (std::size_t i = 0; i < o.rightClicks.size(); ++i) {
+        if (!m_rightClicked[i] && t >= o.rightClicks[i].after) {
+            m_rightClicked[i] = true;
+            due.rightClicks.push_back(o.rightClicks[i].what);
+        }
+    }
     m_clicked.resize(o.clicks.size(), false);
     for (std::size_t i = 0; i < o.clicks.size(); ++i) {
         if (!m_clicked[i] && t >= o.clicks[i].after) {

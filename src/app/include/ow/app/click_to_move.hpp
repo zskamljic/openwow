@@ -2,7 +2,8 @@
 
 // Click-to-move: the client walking our character to something by itself. With the `autoInteract` cvar on, a
 // right-click on a corpse or an NPC out of reach starts it (loot: action 6, NPC: 5, skin: 9) and the interaction
-// runs on arrival. This is the state machine alone (the globals at 0x00CA11A8..0x00CA126C); Hud drives it with our
+// runs on arrival; so do a right click on the ground (4) and on a unit to attack (10, or 2 to turn within reach);
+// /follow is 3. This is the state machine alone (the globals at 0x00CA11A8..0x00CA126C); Hud drives it with our
 // position and applies what it asks for. docs/re/click-to-move.md.
 
 #include <glm/glm.hpp>
@@ -16,13 +17,15 @@ namespace ow::app {
 
 // g_clickToMoveAction 0x00CA11F4. Only the actions whose callers we have read are named; the table below has all.
 enum class ClickToMoveAction : std::uint8_t {
-    Follow = 3,     // /follow (Script_FollowUnit)
-    Point = 4,      // a place on the ground
-    Npc = 5,        // talk to an NPC (CGPlayer_C_InteractNpc 0x006DDBB0)
-    Loot = 6,       // loot a corpse (CGPlayer_C_LootUnit 0x006DAD90, CGPlayer_C_LootCorpse 0x006DAC40)
-    GameObject = 7, // use a game object
-    Skin = 9,       // cast the skinning spell (0x006D6F40)
-    Attack = 10,    // attack a unit
+    TurnOnly = 2,      // turn to a facing and stop (0x0072B660: an attack right-click within reach)
+    Follow = 3,        // /follow (Script_FollowUnit)
+    Point = 4,         // a place on the ground (GameUI_OnWorldClick 0x00527360 -> 0x0072B6D0)
+    Npc = 5,           // talk to an NPC (CGPlayer_C_InteractNpc 0x006DDBB0)
+    Loot = 6,          // loot a corpse (CGPlayer_C_LootUnit 0x006DAD90, CGPlayer_C_LootCorpse 0x006DAC40)
+    GameObject = 7,    // use a game object
+    Skin = 9,          // cast the skinning spell (0x006D6F40)
+    Attack = 10,       // walk to where a unit stood, then attack it (0x0072EE20)
+    RangedAttack = 11, // the same with autoRangedCombat and a ranged auto attack: walks after the unit
     None = 13,
 };
 
@@ -52,6 +55,8 @@ static_assert(kClickToMoveRules.size() == 12);
 
 // Where a follow stops running: 3 yards (orig: 0x0071B3B0 case 3, 9.0 squared at 0x00ADAAA0).
 inline constexpr float kFollowArrival = 3.0f;
+// Where the walk to a place ends: half a yard (0.25 squared at 0x00ADAAAC), scaled by our speed as the walk goes.
+inline constexpr float kPointArrival = 0.5f;
 // Where the walk to an NPC ends: half its combat reach + 2 yards (orig: 0x0071B3B0 case 5).
 [[nodiscard]] float clickToMoveNpcArrival(float targetCombatReach);
 // Where the walk to a corpse ends: the melee range (ow::client::lootRange) less 4/3 (orig: 0x0071B3B0 case 6).
@@ -85,18 +90,26 @@ public:
     [[nodiscard]] ClickToMoveAction action() const { return m_action; }
     [[nodiscard]] std::uint64_t target() const { return m_guid; }
 
-    // Starts walking to `guid` at `targetPosition`, to stop `arrival` yards from it. False when the action has a
-    // range and the target is beyond it (the caller says ERR_AUTOFOLLOW_TOO_FAR, error 0x139); a walk already
-    // under way has ended either way. orig: 0x00727400 with 0x00715C70.
+    // Starts walking to `guid` at `targetPosition`, to stop `arrival` yards from it. A place (4) and the attack walk
+    // (10) go to `targetPosition` itself, whatever the object does afterwards; turning (2) turns to `facing` and
+    // ends. False when the action has a range and the target is beyond it (the caller says
+    // ERR_AUTOFOLLOW_TOO_FAR, error 0x139); a walk already under way has ended either way. orig: 0x00727400 with
+    // 0x00715C70.
     bool start(ClickToMoveAction action, std::uint64_t guid, const glm::vec3& targetPosition, float arrival,
-               const Mover& mover, std::uint32_t nowMs);
+               const Mover& mover, std::uint32_t nowMs, float facing = 0.0f);
     // Ends it without arriving (orig: 0x007272C0(0, 1)): our own movement keys, a teleport, a knockback.
     void stop();
     // Whether a follow (action 3) has ended since the last call: 0x007272C0 fires AUTOFOLLOW_END (event 0x166) for
     // it, however it ended.
     [[nodiscard]] bool takeFollowEnded() { return std::exchange(m_followEnded, false); }
-    // One frame. `targetPosition` is empty when the target is gone or no longer one to walk to. orig: 0x007317A0
-    // as the player's update calls it while sober (0x006DEB30); the swim pitch is not steered.
+    // Whether the action walks to the place stored at the start rather than after its object (orig: 0x007317A0's
+    // cases 4 and 10).
+    [[nodiscard]] bool fixedDestination() const {
+        return m_action == ClickToMoveAction::Point || m_action == ClickToMoveAction::Attack;
+    }
+    // One frame. `targetPosition` is the object's: empty when it is gone or no longer one to walk to, which ends the
+    // walk unless it goes to a fixed place (fixedDestination), where it only decides what we face on arrival.
+    // orig: 0x007317A0 as the player's update calls it while sober (0x006DEB30); the swim pitch is not steered.
     Step update(const Mover& mover, const std::optional<glm::vec3>& targetPosition, std::uint32_t nowMs);
 
 private:
@@ -105,6 +118,8 @@ private:
 
     ClickToMoveAction m_action = ClickToMoveAction::None; // 0x00CA11F4
     std::uint64_t m_guid = 0;                             // 0x00CA11F8
+    glm::vec3 m_destination{};                            // 0x00CA1264
+    float m_facing = 0;                                   // 0x00CA11EC
     glm::vec3 m_lastPosition{};                           // 0x00CA1258
     std::uint32_t m_lastMs = 0;                           // 0x00CA11F0
     float m_turnRate = 0;                                 // 0x00CA11DC, radians a second; pi until the first turn

@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <utility>
 
 using namespace ow::app;
@@ -22,7 +23,7 @@ struct Walker {
     ClickToMove::Mover mover;
     std::uint32_t now = 1000;
 
-    ClickToMove::Step frame(ClickToMove& ctm, const glm::vec3& target, std::uint32_t ms = 20) {
+    ClickToMove::Step frame(ClickToMove& ctm, const std::optional<glm::vec3>& target, std::uint32_t ms = 20) {
         now += ms;
         const auto step = ctm.update(mover, target, now);
         if (step.facing) {
@@ -34,6 +35,9 @@ struct Walker {
             mover.position += glm::vec3(std::cos(mover.facing), std::sin(mover.facing), 0.0f) * d;
         }
         return step;
+    }
+    ClickToMove::Step frame(ClickToMove& ctm, const glm::vec3& target, std::uint32_t ms = 20) {
+        return frame(ctm, std::optional(target), ms);
     }
 };
 
@@ -206,6 +210,91 @@ TEST_CASE("click-to-move: a follow is refused from 30 yards; another walk ends i
     CHECK(ctm.takeFollowEnded());
     ctm.stop();
     CHECK_FALSE(ctm.takeFollowEnded()); // a loot walk's end is no follow's
+}
+
+TEST_CASE("click-to-move: a place has no range, ends half a yard from it times our speed, faces nothing") {
+    ClickToMove ctm;
+    Walker w;
+    const glm::vec3 place{0.0f, 200.0f, 0.0f}; // 200 yards: a place (4) has no maximum distance
+    REQUIRE(ctm.start(ClickToMoveAction::Point, 0, place, kPointArrival, w.mover, w.now));
+    CHECK(ctm.fixedDestination());
+    ClickToMove::Step step;
+    for (int i = 0; i < 3000 && ctm.active(); ++i) {
+        step = w.frame(ctm, std::nullopt); // no object, and it walks on
+    }
+    REQUIRE(step.arrival);
+    CHECK(step.arrival->action == ClickToMoveAction::Point);
+    CHECK(step.arrival->guid == 0);
+    CHECK_FALSE(step.facing); // 0x007272C0 faces only an object it finds
+    const float left = glm::distance(glm::vec2(w.mover.position), glm::vec2(place));
+    CHECK(left <= 0.5f);
+
+    // At twice the run speed the half yard is a yard (0x007317A0: x max(1, speed / 7)); slower changes nothing.
+    w = Walker{};
+    w.mover.speed = 14.0f;
+    REQUIRE(ctm.start(ClickToMoveAction::Point, 0, {0.0f, 20.0f, 0.0f}, kPointArrival, w.mover, w.now));
+    for (int i = 0; i < 3000 && ctm.active(); ++i) {
+        step = w.frame(ctm, std::nullopt);
+    }
+    REQUIRE(step.arrival);
+    const float fast = glm::distance(glm::vec2(w.mover.position), glm::vec2(0.0f, 20.0f));
+    CHECK(fast <= 1.0f);
+    CHECK(fast > 1.0f - 7.0f * 0.02f - 0.01f);
+    w = Walker{};
+    w.mover.speed = 2.5f; // walking
+    REQUIRE(ctm.start(ClickToMoveAction::Point, 0, {0.0f, 20.0f, 0.0f}, kPointArrival, w.mover, w.now));
+    for (int i = 0; i < 3000 && ctm.active(); ++i) {
+        step = w.frame(ctm, std::nullopt);
+    }
+    REQUIRE(step.arrival);
+    CHECK(glm::distance(glm::vec2(w.mover.position), glm::vec2(0.0f, 20.0f)) <= 0.5f);
+}
+
+TEST_CASE("click-to-move: the attack walk goes where the unit stood and faces it on arrival") {
+    constexpr std::uint64_t kWolf = 0xF130000002000002ULL;
+    ClickToMove ctm;
+    Walker w;
+    CHECK_FALSE(ctm.start(ClickToMoveAction::Attack, kWolf, {80.0f, 0.0f, 0.0f}, 3.67f, w.mover, w.now)); // 80 yards
+    const glm::vec3 stood{20.0f, 0.0f, 0.0f};
+    REQUIRE(ctm.start(ClickToMoveAction::Attack, kWolf, stood, 3.67f, w.mover, w.now));
+    // The wolf runs off sideways; the walk does not follow it (0x007317A0 case 10: the stored place).
+    glm::vec3 wolf = stood;
+    ClickToMove::Step step;
+    for (int i = 0; i < 1000 && ctm.active(); ++i) {
+        wolf.y += 0.05f;
+        step = w.frame(ctm, wolf);
+    }
+    REQUIRE(step.arrival);
+    CHECK(step.arrival->action == ClickToMoveAction::Attack);
+    CHECK(step.arrival->guid == kWolf);
+    CHECK(w.mover.position.y == doctest::Approx(0.0f)); // straight along x, never turned toward it
+    CHECK(glm::distance(glm::vec2(w.mover.position), glm::vec2(stood)) <= 3.67f);
+    REQUIRE(step.facing); // 0x007272C0(1, 1) turns to where the unit is now
+    CHECK(*step.facing == doctest::Approx(std::atan2(wolf.y - w.mover.position.y, wolf.x - w.mover.position.x)));
+
+    // A dead or vanished unit ends nothing: the walk tests nothing about it.
+    w = Walker{};
+    REQUIRE(ctm.start(ClickToMoveAction::Attack, kWolf, stood, 3.67f, w.mover, w.now));
+    step = w.frame(ctm, std::nullopt);
+    CHECK(ctm.active());
+    CHECK(step.forward);
+}
+
+TEST_CASE("click-to-move: turning only turns to the facing, never runs, and ends there") {
+    ClickToMove ctm;
+    Walker w;
+    REQUIRE(ctm.start(ClickToMoveAction::TurnOnly, 0, {}, 0.0f, w.mover, w.now, kPi / 2.0f));
+    ClickToMove::Step step;
+    int frames = 0;
+    for (; frames < 100 && ctm.active(); ++frames) {
+        step = w.frame(ctm, std::nullopt);
+        CHECK_FALSE(step.forward);
+        CHECK_FALSE(step.arrival);
+    }
+    CHECK_FALSE(ctm.active());
+    CHECK(w.mover.facing == doctest::Approx(kPi / 2.0f));
+    CHECK(w.mover.position == glm::vec3{});
+    CHECK(frames < 10); // 90 degrees at 800 a second: 6 frames of 20 ms, the first at pi a second
 }
 
 // NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)

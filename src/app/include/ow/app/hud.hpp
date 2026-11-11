@@ -127,6 +127,9 @@ public:
     void castSpell(std::uint32_t spellId) { m_spellBar->pressSpell(spellId); }
     // A left click at fractions (0..1) of the last frame's extent, as a mouse click would be.
     void clickAt(float x, float y) { m_click = std::pair{x * m_width, y * m_height}; }
+    // A whole right click (press and release, no drag) at fractions of the window (--right-click-after): a unit
+    // there takes it, else the ground (a place to walk to with autoInteract on).
+    void rightClickAt(float x, float y) { m_rightClick = m_rightRelease = std::pair{x * m_width, y * m_height}; }
     void pressPetSlot(std::size_t slot) { m_spellBar->pressPetSlot(slot); }
     // Presses action slot `slot` (0: the "1" key) from the code (--cast-every). With nothing
     // targeted it targets the nearest attackable unit first, as --attack-after does.
@@ -196,7 +199,24 @@ private:
     void tab(client::Session& session, bool reverse);
     // Starts attacking (or stops): turns the character to face the target, as the client does
     // before it asks the server for a swing.
-    void attack(client::Session& session, world::PlayerController* player, const object::Object& target);
+    // `face`: turn to it at once (the interim attack); the client's right-click turns at its rate (rightClickAttack).
+    void attack(client::Session& session, world::PlayerController* player, const object::Object& target,
+                bool face = true);
+    // A right-click on a unit we can attack with autoInteract on (orig: CGUnit_C_OnRightClick 0x00731260 ->
+    // 0x006E4950(guid, 0, silent) and 0x0072EE20): within the melee range the swing goes out and we turn to the
+    // unit (click-to-move action 2); beyond it no swing, and we walk to where it stands (action 10) and swing on
+    // arrival.
+    void rightClickAttack(client::Session& session, world::PlayerController* player, const object::Object& target);
+    // A right-click on the ground with autoInteract on (orig: GameUI_OnWorldClick 0x00527360 -> 0x0072B6D0): walk
+    // there (click-to-move action 4).
+    void walkToPlace(client::Session& session, const world::PlayerController* player, const glm::vec3& place);
+    // The right click released over the world this frame, when no unit took it: a place to walk to (walkToPlace).
+    void rightClickGround(client::Session& session, const world::PlayerController* player, const world::World& world,
+                          const ObjectPresenter& presenter, const world::Camera& camera);
+    // Whether the client's attack start (0x006E4950) refuses the swing from `from`: mounted and out of the melee
+    // range.
+    [[nodiscard]] static bool startAttackRefused(const object::Object& self, const object::Object& target,
+                                                 const glm::vec3& from, std::uint32_t now);
     void stopAttack(client::Session& session);
     // Asks for the swing again while the server refuses it (we are still walking into reach).
     void retryAttack(client::Session& session, world::PlayerController* player);
@@ -342,12 +362,14 @@ private:
     bool m_mouseMoved = false;    // since the last mouse-over pick
     std::uint32_t m_lastPick = 0; // client clock
     std::optional<std::pair<float, float>> m_click;
-    std::optional<std::pair<float, float>> m_rightClick; // a right press: start attacking
+    std::optional<std::pair<float, float>> m_rightClick;   // a right press: start attacking
+    std::optional<std::pair<float, float>> m_rightRelease; // a right click released without a drag: a place
     // The client's cursors while a ground spell waits for its place (showTargetingCursor): Interface\Cursor\Cast.blp
     // where it may go, UnableCast.blp where not; the system's crosshair if they cannot be read.
     std::unique_ptr<SDL_Cursor, CursorDeleter> m_castCursor, m_unableCastCursor, m_crosshair;
     std::optional<PlaceState> m_cursorState; // what the cursor shows now; nullopt: the normal cursor
     bool m_rightDown = false;
+    bool m_attackChases = true; // the interim attack walks after its target; the client's right-click does not
     std::uint64_t m_attackPressed = 0;
     bool m_attackNearest = false;
     bool m_tabPressed = false, m_tabReverse = false, m_clearPressed = false;

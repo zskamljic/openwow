@@ -184,6 +184,9 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
             hud.clickAt(at.x, at.y);
         }
     }
+    for (const auto& at : due.rightClicks) { // --right-click-after, T-0372: the world's (no frame takes it here)
+        hud.rightClickAt(at.x, at.y);
+    }
     for (const auto& key : due.keys) { // --press-key-after, T-0328: the frames and the bindings, as a real key
         if (frames == nullptr || !frames->pressKey(key)) {
             ow::log::info("--press-key-after {}: nothing took it", key);

@@ -169,7 +169,13 @@ bool Hud::handle(const SDL_Event& e) {
         return true;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         m_mouseMoved = true; // the mouse-over was off while the button was held
-        if (e.button.button == SDL_BUTTON_RIGHT) m_rightDown = false;
+        if (e.button.button == SDL_BUTTON_RIGHT) {
+            m_rightDown = false;
+            // The world takes a right click on release, not after a drag (the camera's): a place to walk to.
+            if (m_pressed && m_dragged <= kClickSlop) {
+                m_rightRelease = std::pair{m_pressX, m_pressY};
+            }
+        }
         if (m_pressed && m_dragged <= kClickSlop && e.button.button == SDL_BUTTON_LEFT)
             m_click = std::pair{m_pressX, m_pressY};
         m_pressed = false;
@@ -422,9 +428,9 @@ void Hud::tab(client::Session& session, bool reverse) {
 // swing, which our mover does on the next frame) and ask the server for a swing. While we are out
 // of reach the server refuses it, and we ask again as we walk closer - the client's auto-attack
 // behaves the same way.
-void Hud::attack(client::Session& session, world::PlayerController* player, const object::Object& target) {
+void Hud::attack(client::Session& session, world::PlayerController* player, const object::Object& target, bool face) {
     setTarget(session, target.guid());
-    if (player != nullptr) {
+    if (player != nullptr && face) {
         const auto& self = player->position();
         const auto at = target.estimate(session.now()).position;
         // World orientation: 0 = north (+x), growing towards +y (west) - the same angle the
@@ -433,6 +439,7 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
         player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
     }
     m_attacking = target.guid();
+    m_attackChases = face;
     m_lastSwingAsk = 0;
     m_attackStartedAt = session.now();
     m_hitsOnTarget = 0;
@@ -457,7 +464,11 @@ void Hud::stopAttack(client::Session& session) {
 // locally (CGUnit_C::MeleeAttack) instead of asking and being refused. The walk itself is the player
 // controller's (setCombatTarget).
 void Hud::retryAttack(client::Session& session, world::PlayerController* player) {
-    if (m_attacking == 0) return;
+    // The client's attack asks once and leaves the rest to the server; the walking, asking and giving up below are
+    // the interim attack's.
+    if (m_attacking == 0 || !m_attackChases) {
+        return;
+    }
     const auto* target = session.objects().find(m_attacking);
     if (target == nullptr) {
         stopAttack(session);
@@ -704,6 +715,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         if (m_rightClick || std::exchange(m_cancelCastPressed, false)) {
             m_spellBar->stopTargeting();
             m_rightClick.reset();
+            m_rightRelease.reset();
         }
     }
     if (m_cancelCastPressed) m_spellBar->cancel(session);
@@ -729,6 +741,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         }
         rightClick(session, player, press);
     }
+    rightClickGround(session, player, world, presenter, camera);
     updateInteractions(session, player);
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
     // Not attacking (any more): the controller stops walking at the target. Without this a stopped attack left the
@@ -837,6 +850,8 @@ void Hud::rightClick(client::Session& session, world::PlayerController* player, 
     if (const auto* o = session.objects().find(press)) {
         if (m_attackPressed == 0 && rightClickInteract(session, player, *o)) {
             // looted or talking (or walking there is the client's; we do nothing out of range)
+        } else if (canAttack(*o, session) && m_attackPressed == 0 && autoInteract(session)) {
+            rightClickAttack(session, player, *o);
         } else if (canAttack(*o, session)) {
             attack(session, player, *o);
         } else {
@@ -1140,11 +1155,113 @@ bool Hud::walkTo(client::Session& session, const world::PlayerController* player
     return true;
 }
 
+// orig: 0x006E4950's range test - only while mounted (+0x9C0): beyond the melee range (3D) no swing.
+bool Hud::startAttackRefused(const object::Object& self, const object::Object& target, const glm::vec3& from,
+                             std::uint32_t now) {
+    if (self.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) == 0) {
+        return false;
+    }
+    const float reach = client::lootRange(self, target);
+    const glm::vec3 d = positionOf(target, now) - from;
+    return glm::dot(d, d) > reach * reach;
+}
+
+// orig: GameUI_OnWorldClick 0x00527360 - a right click on no unit gives the world point to 0x0072B6D0, which walks
+// there with autoInteract on.
+void Hud::rightClickGround(client::Session& session, const world::PlayerController* player, const world::World& world,
+                           const ObjectPresenter& presenter, const world::Camera& camera) {
+    const auto release = std::exchange(m_rightRelease, std::nullopt);
+    if (!release || !autoInteract(session) ||
+        unitAt(release->first, release->second, session, world, presenter, camera) != 0) {
+        return;
+    }
+    const Ray ray = screenRay(camera, release->first, release->second, m_width, m_height);
+    if (const auto place = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange)) {
+        walkToPlace(session, player, glm::vec3(*place));
+    }
+}
+
+void Hud::walkToPlace(client::Session& session, const world::PlayerController* player, const glm::vec3& place) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (player == nullptr || self == nullptr) {
+        return;
+    }
+    // orig: 0x0072B6D0 - alive (autoInteract tested it), then 0x00727400(4, no guid, the point); a place has no
+    // range, so it always starts.
+    (void)m_clickToMove.start(ClickToMoveAction::Point, 0, place, kPointArrival, clickToMoveMover(session, *player),
+                              session.now());
+    noteFollowEnd();
+    m_teleportsSeen = player->teleports();
+    log::debug("hud: click-to-move to ({:.2f}, {:.2f}, {:.2f}), {:.2f} yards away", place.x, place.y, place.z,
+               glm::distance(glm::vec3(player->position()), place));
+    if (session.standState() != 0) {
+        session.requestStandState(0);
+    }
+}
+
+void Hud::rightClickAttack(client::Session& session, world::PlayerController* player, const object::Object& target) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (player == nullptr || self == nullptr) {
+        return;
+    }
+    setTarget(session, target.guid());
+    const glm::vec3 us(player->position());
+    const glm::vec3 at = positionOf(target, session.now());
+    const float reach = client::lootRange(*self, target); // CGUnit_C_GetMeleeRange 0x004F5F40
+    // orig: 0x006E4950(guid, 0, autoInteract) - on foot the swing goes out wherever the unit is (the original sent
+    // CMSG_ATTACKSWING 40 yards away, then walked); mounted (player +0x9C0, which Script_IsMounted reads) only within
+    // the melee range (3D, 0x004F61D0), and the silent form says nothing beyond it. Not done: the dismount before
+    // that swing (0x007412E0) and the ranged form (autoRangedCombat with a ranged auto attack, 0x00BE5D84, measured
+    // with that spell's range).
+    if (!startAttackRefused(*self, target, us, session.now())) { // refused, the walk below still starts
+        attack(session, player, target, false);
+        m_rightDown = true; // the client's attack stays on; the interim one stops when the button is released
+    }
+    // orig: 0x0072EE20 - within the reach, strictly, turn to it (0x0072B660, action 2); else walk to where it
+    // stands (action 10; the client puts the place on the floor under the unit, 0x00783A40, which is where a unit
+    // on the ground stands already). Action 11 (the ranged walk) is not done.
+    if (glm::dot(at - us, at - us) < reach * reach) {
+        (void)m_clickToMove.start(ClickToMoveAction::TurnOnly, 0, {}, 0.0f, clickToMoveMover(session, *player),
+                                  session.now(), angleTo(us, at));
+        noteFollowEnd();
+        m_teleportsSeen = player->teleports();
+        return;
+    }
+    // orig: 0x0071B3B0 case 10 - the melee range less 4/3.
+    const bool started =
+        m_clickToMove.start(ClickToMoveAction::Attack, target.guid(), at, clickToMoveLootArrival(reach),
+                            clickToMoveMover(session, *player), session.now());
+    noteFollowEnd();
+    if (!started) {
+        gameError(session, "ERR_AUTOFOLLOW_TOO_FAR"); // 0x139, from 0x00715C70: 80 yards or more
+        return;
+    }
+    m_teleportsSeen = player->teleports();
+    log::debug("hud: click-to-move to attack {:#x}, {:.2f} yards away, stopping {:.2f} yards from where it stood",
+               target.guid(), glm::distance(us, at), clickToMoveLootArrival(reach));
+    if (session.standState() != 0) {
+        session.requestStandState(0);
+    }
+}
+
 void Hud::arrived(client::Session& session, world::PlayerController* player, const ClickToMove::Arrival& arrival) {
     const auto* self = session.objects().find(session.playerGuid());
     const auto* target = session.objects().find(arrival.guid);
     if (self == nullptr || target == nullptr || !isUnit(*target)) {
         return; // the client looks the guid up as a unit, and drops it when it is gone
+    }
+    if (arrival.action == ClickToMoveAction::Attack) {
+        // orig: 0x0071B1E0 -> 0x006E4950(guid, 0, 0): not silent now, so mounted and out of the melee range it says
+        // so (error 0x86) and does not swing.
+        const auto us = m_selfPosition.value_or(net::Vec3{});
+        if (startAttackRefused(*self, *target, glm::vec3(us.x, us.y, us.z), session.now())) {
+            gameError(session, "ERR_OUT_OF_RANGE");
+            return;
+        }
+        // The melee form sends the swing with no further test; the server answers for a target that cannot be hit.
+        attack(session, player, *target, false);
+        m_rightDown = true;
+        return;
     }
     const bool talkable =
         reactionOf(*target, session) >= kReactionNeutral && reaction(*target, *self, session) >= kReactionNeutral;
@@ -1284,10 +1401,11 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
                                    (static_cast<std::int32_t>(target->u32(uf::UNIT_FIELD_HEALTH)) < 1 &&
                                     m_clickToMove.action() != ClickToMoveAction::Loot &&
                                     m_clickToMove.action() != ClickToMoveAction::Skin));
-        if (!gone) {
+        if (!gone || m_clickToMove.fixedDestination()) { // 4 and 10 test nothing about it (0x007317A0)
             at = positionOf(*target, session.now());
         }
     }
+    const auto action = m_clickToMove.action();
     const auto step = m_clickToMove.update(clickToMoveMover(session, player), at, session.now());
     noteFollowEnd();
     if (step.facing) {
@@ -1305,7 +1423,7 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
         log::debug("hud: click-to-move arrived at {:#x}", step.arrival->guid);
         m_arrived = step.arrival;
     } else if (!m_clickToMove.active()) {
-        log::debug("hud: click-to-move gave up");
+        log::debug("hud: click-to-move {}", action == ClickToMoveAction::TurnOnly ? "turned" : "gave up");
     }
 }
 
