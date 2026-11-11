@@ -1,8 +1,8 @@
 #pragma once
 
 // Click-to-move: the client walking our character to something by itself. With the `autoInteract` cvar on, a
-// right-click on a corpse or an NPC out of reach starts it (loot: action 6, NPC: 5) and the interaction runs on
-// arrival. This is the state machine alone (the globals at 0x00CA11A8..0x00CA126C); Hud drives it with our
+// right-click on a corpse or an NPC out of reach starts it (loot: action 6, NPC: 5, skin: 9) and the interaction
+// runs on arrival. This is the state machine alone (the globals at 0x00CA11A8..0x00CA126C); Hud drives it with our
 // position and applies what it asks for. docs/re/click-to-move.md.
 
 #include <glm/glm.hpp>
@@ -53,6 +53,9 @@ static_assert(kClickToMoveRules.size() == 12);
 [[nodiscard]] float clickToMoveNpcArrival(float targetCombatReach);
 // Where the walk to a corpse ends: the melee range (ow::client::lootRange) less 4/3 (orig: 0x0071B3B0 case 6).
 [[nodiscard]] float clickToMoveLootArrival(float meleeRange);
+// Where the walk to a corpse to skin ends: 0.9 of the skinning spell's maximum range (orig: 0x0071B3B0 case 9,
+// the factor is the float at 0x00A02A34).
+[[nodiscard]] float clickToMoveSkinArrival(float spellMaxRange);
 
 class ClickToMove {
 public:

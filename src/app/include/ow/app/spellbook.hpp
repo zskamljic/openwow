@@ -115,6 +115,10 @@ struct SpellInfo {
     std::array<std::uint32_t, 3> implicitTargetB{}, auraName{}; // EffectImplicitTargetB, EffectApplyAuraName
     std::array<std::uint32_t, 3> triggerSpell{};                // EffectTriggerSpell: the spell a LEARN_SPELL teaches
     std::array<std::int32_t, 3> miscValue{};                    // EffectMiscValue: a DISPEL's type, a SUMMON's creature
+    // An effect's value (spell_rules.hpp effectValue): EffectBasePoints, EffectRealPointsPerLevel, and MaxLevel.
+    std::array<std::int32_t, 3> basePoints{};
+    std::array<float, 3> pointsPerLevel{};
+    std::uint32_t maxLevel = 0;
     // What showing it as an aura reads (auras.hpp): SpellDispelType.dbc's id, and the aura vision the player needs
     // to see it (a bit number, 0: none).
     std::uint32_t dispel = 0, requiredAuraVision = 0;

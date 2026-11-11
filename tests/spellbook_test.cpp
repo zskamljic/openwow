@@ -1,3 +1,4 @@
+#include "ow/app/spell_rules.hpp"
 #include "ow/app/spellbook.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/db/database.hpp"
@@ -135,6 +136,33 @@ TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::tes
     CHECK(book.nextRank(133, kHuman, kMage) == 0); // Fireball's rows name no next rank
     CHECK(Spellbook::withArgument("You already know %s.", "Fireball") == "You already know Fireball.");
     CHECK(Spellbook::withArgument("No argument", "x") == "No argument");
+}
+
+// orig: 0x00731260's skinning branch. Skinning's ranks (8613, 8617, ...) all have SKINNING (0x5F) first with base
+// points 0 and 5 points a level, so the value is 1 + 5 * (skill / 5); Herb Gathering 32605, Mining 32606 and
+// Engineering 49383 are the spells for kinds 1, 2 and 3.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("spell rules: the skinning spell and its value" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    const Spellbook book(db, fs);
+    const std::vector<std::uint32_t> known{133, 8613, 32606, 8617, 2575};
+    CHECK(skinSpell(known, book, 0) == 8617); // the last one learned
+    CHECK(skinSpell(known, book, 2) == 32606);
+    CHECK(skinSpell(known, book, 1) == 0);
+    CHECK(skinSpell({}, book, 0) == 0);
+    const auto* skinning = book.find(8613);
+    REQUIRE(skinning != nullptr);
+    CHECK(skinning->maxRange == doctest::Approx(5.0f));
+    CHECK(skinningValue(*skinning, 0) == 1);
+    CHECK(skinningValue(*skinning, 1) == 1);
+    CHECK(skinningValue(*skinning, 74) == 71);
+    CHECK(skinningValue(*skinning, 75) == 76);
+    CHECK(skinningValue(*skinning, 100) == 101);
+    const auto* fireball = book.find(133);
+    REQUIRE(fireball != nullptr);
+    CHECK(skinningValue(*fireball, 300) == 0); // no SKINNING effect
 }
 
 // orig: 0x00542030 places each spell, 0x0053CA70 sorts: General first (Attack, Shoot and the racials), then the skill

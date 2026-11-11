@@ -697,10 +697,13 @@ address	name	status	type	notes
 0x00BD08D0	g_tabLastPressMs	understood	uint32	time of the last Tab press
 0x00BD08D4	g_tabMode	understood	uint32	GameUI_TabFilter mode the list was built for
 0x00BD08F4	g_cvarAutoInteract	understood	CVar*	the autoInteract cvar (registered in 0x0051D9B0, name 0x00A0296C); +0x30 its int value, read by 0x00721F50 (T-0339)
+0x00BD08F8	g_cvarAutoStand	named	CVar*	"autoStand" (name 0x00A02940), default "1", flags 0x10, registered in 0x0051D9B0; read by 0x0071B090 (T-0369)
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
 0x00BE5D68	g_spellStealMask	named	uint32_t	dispel-type bits the player can steal (SpellBook_AddSpell; UnitAura isStealable 0x0053D680) (T-0345)
+0x00BE5D6C	g_skinSpells	understood	uint32_t[4]	the known spell whose first effect is SKINNING (0x5F), by EffectMiscValue 0..3 (skinning, herbs, mining, engineering); written by SpellBook_AddSpell, zeroed by 0x0053FAD0 and SpellBook_Clear; read by 0x0053BCE0 (T-0369)
+0x00BE5D7C	g_skinPlayerSpell	named	uint32_t	the known spell whose first effect is 0x74 (Remove Insignia 22027): what 0x0053BCE0 gives for a player or a corpse (T-0369)
 0x00BE7D98	g_petSpellBook	named	uint32_t[0x400]	the pet's spellbook ids (0x0053B900 walks it) (T-0345)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
 0x00BE8E3C	g_dispelTypes	named	int*	dispel types the player can remove from a friend, count 0x00BE8E38 (SpellBook_AddSpell; 0x0053BDF0) (T-0345)

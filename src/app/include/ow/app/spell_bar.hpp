@@ -120,6 +120,12 @@ public:
     // False when we know no such spell (the client's CastSpellByName does nothing then).
     bool castNamed(client::Session& session, world::PlayerController* player, std::string_view name,
                    const Target& target);
+    // Casts `spellId` at `target` now, as a slot's press would (the client's own refusals first). For the casts the
+    // client makes itself: the skinning spell of a right-click (orig: 0x0080DA40 -> Spell_C_CastSpell).
+    void castOn(client::Session& session, world::PlayerController* player, std::uint32_t spellId,
+                const Target& target) {
+        cast(session, player, spellId, target);
+    }
     // Once per frame: casts what was pressed (the client's own refusals first, spell_rules.hpp),
     // starts the global cooldown, turns the session's spell events into the cast bar's states and
     // the error line, and works out which slots are usable and in range.

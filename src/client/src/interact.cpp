@@ -33,9 +33,11 @@ bool canInteractAsNpc(const object::Object& target, bool talkable) {
 
 Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
                             std::uint8_t questStatus) {
-    (void)self; // our own life state is the part we skip (interact.hpp)
     if (!object::isUnit(target)) {
         return Interaction::None;
+    }
+    if (static_cast<std::int32_t>(self.u32(uf::UNIT_FIELD_HEALTH)) < 1) {
+        return Interaction::None; // dead; the possessed-unit exception (0x006DD060) is not here (interact.hpp)
     }
     const auto health = static_cast<std::int32_t>(target.u32(uf::UNIT_FIELD_HEALTH));
     const std::uint32_t dynamicFlags = target.u32(uf::UNIT_DYNAMIC_FLAGS);
@@ -71,6 +73,25 @@ Interaction unitInteraction(const object::Object& self, const object::Object& ta
         return Interaction::Trainer;
     }
     return Interaction::OtherNpc;
+}
+
+// orig: CGUnit_C_GetSkinKind @ 0x00715E50 (docs/re/click-to-move.md "Skinning")
+std::uint32_t skinKind(std::uint32_t creatureTypeFlags) {
+    if ((creatureTypeFlags & 0x100) != 0) {
+        return 1;
+    }
+    if ((creatureTypeFlags & 0x200) != 0) {
+        return 2;
+    }
+    return (creatureTypeFlags & 0x8000) != 0 ? 3 : 0;
+}
+
+// orig: CGUnit_C_OnRightClick @ 0x00731260, the skinning branch (docs/re/click-to-move.md "Skinning")
+int skinningSkillNeeded(int level) {
+    if (level < 11) {
+        return 1;
+    }
+    return level < 20 ? ((level * 5) - 50) * 2 : level * 5;
 }
 
 } // namespace ow::client

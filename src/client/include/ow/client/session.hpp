@@ -328,6 +328,8 @@ public:
     // ascending, descending); a loot window that arrives with any of kLootClosesWhileFlags is closed at once.
     static constexpr std::uint32_t kNoLootWhileFlags = 0x00C010FF, kLootClosesWhileFlags = 0x00C000FF;
     [[nodiscard]] bool autoLoot() const { return m_autoLoot; }
+    // The flag alone, for a loot that a spell of ours will open (orig: CGPlayer_C_SkinUnit 0x006D6F40).
+    void setAutoLoot(bool autoLoot) { m_autoLoot = autoLoot; }
     // The open loot window: the client's LootFrame (0x005896B0), filled from SMSG_LOOT_RESPONSE and
     // kept current by SMSG_LOOT_REMOVED, _CLEAR_MONEY and _SLOT_CHANGED. Empty while none is open.
     struct LootWindow {

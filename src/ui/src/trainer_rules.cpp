@@ -57,27 +57,6 @@ std::string_view skillLineName(const GameWorld& world, std::uint32_t id) {
     return row ? row->getString(db::schema::SkillLine::kDisplayName) : std::string_view();
 }
 
-std::optional<std::uint16_t> skillSlot(const object::Object& player, std::uint32_t skill) {
-    for (std::uint16_t s = 0; s < kSkillSlots; ++s) {
-        const auto id = player.u32(static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + (s * 3))) & 0xFFFF;
-        if (id == skill) {
-            return s;
-        }
-    }
-    return std::nullopt;
-}
-
-int skillStep(const object::Object& player, std::uint16_t slot) {
-    return static_cast<int>(player.u32(static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + (slot * 3))) >> 16);
-}
-
-int skillValue(const object::Object& player, std::uint16_t slot) {
-    const auto base = static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + (slot * 3));
-    const auto value = static_cast<int>(player.u32(static_cast<std::uint16_t>(base + 1)) & 0xFFFF);
-    const auto permanent = static_cast<int>(player.u32(static_cast<std::uint16_t>(base + 2)) >> 16);
-    return value != 0 ? value + permanent : 0;
-}
-
 namespace {
 
 /// 0x00596B00's first loop: what the service teaches (or the skill steps it raises) is all known.

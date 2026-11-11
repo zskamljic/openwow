@@ -11,6 +11,7 @@
 #include <cmath>
 #include <functional>
 #include <tuple>
+#include <utility>
 
 namespace ow::app {
 
@@ -893,6 +894,44 @@ net::SpellTargets placeTargets(const SpellInfo& spell, const glm::dvec3& place) 
         targets.dest = at;
     }
     return targets;
+}
+
+// orig: Spell_C_GetEffectValue @ 0x008016C0 with CGPlayer_C_GetSkillForSpell @ 0x006DC330 (docs/re/click-to-move.md
+// "Skinning"); no spell modifiers.
+int effectValue(const SpellInfo& spell, std::size_t e, int skill) {
+    int level = skill;
+    if (spell.maxLevel > 0) {
+        level = std::min(level, static_cast<int>(spell.maxLevel) * 5);
+    }
+    level = std::max(level, 0) / 5;
+    if (spell.baseLevel > 0) {
+        level -= static_cast<int>(spell.baseLevel);
+    }
+    level = std::max(level, 0);
+    const float value =
+        static_cast<float>(spell.basePoints.at(e) + 1) + (spell.pointsPerLevel.at(e) * static_cast<float>(level));
+    return static_cast<int>(std::lround(value));
+}
+
+// orig: g_skinSpells 0x00BE5D6C as SpellBook_AddSpell @ 0x00542030 fills it (docs/re/click-to-move.md "Skinning")
+std::uint32_t skinSpell(std::span<const std::uint32_t> known, const Spellbook& book, std::uint32_t kind) {
+    std::uint32_t found = 0;
+    for (const std::uint32_t id : known) {
+        const auto* info = book.find(id);
+        if (info != nullptr && info->effect[0] == kEffectSkinning && std::cmp_equal(info->miscValue[0], kind)) {
+            found = id;
+        }
+    }
+    return found;
+}
+
+int skinningValue(const SpellInfo& spell, int skill) {
+    for (std::size_t e = 0; e < spell.effect.size(); ++e) {
+        if (spell.effect[e] == kEffectSkinning) {
+            return effectValue(spell, e, skill);
+        }
+    }
+    return 0;
 }
 
 } // namespace ow::app

@@ -64,11 +64,23 @@ inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
 // The order is the client's (0x00731260): a dead unit not showing the "dead" dynamic flag is looted
 // when lootable (CanBeLooted 0x00717B60: health 0 and UNIT_DYNAMIC_FLAGS & 1), else skinned when
 // skinnable; a live NPC we can talk to goes through the NPC chooser (0x006DDBB0: gossip first, then a
-// quest giver, then the other services in flag order); anything else is an attack. What we skip: the
-// client refuses while we are dead unless something at 0x006DD060 allows it, and has the skinning skill
-// check of the skinning branch (T-0369). CanBeLooted's time test (+0xAC0) is the unit's time of death and
-// always holds (docs/re/click-to-move.md).
+// quest giver, then the other services in flag order); anything else is an attack. Before all of it: with no
+// health ourselves (`self`, UNIT_FIELD_HEALTH below 1; a ghost has 1) the click does nothing. The client lets a
+// dead player through while a unit it possesses is its far sight (0x006DD060: player +0x1858 & 1, PLAYER_FARSIGHT,
+// 0x004F7250), and then only attacks with that unit; we keep no such state, so dead is always nothing. Also not
+// here: the vehicle seat test 0x006D7AA0. CanBeLooted's time test (+0xAC0) is the unit's time of death and always
+// holds (docs/re/click-to-move.md). Skin is the flag alone: the spell and skill tests are skinKind and
+// skinningSkillNeeded below.
 [[nodiscard]] Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
                                           std::uint8_t questStatus);
+
+// Which gathering skill "skins" a creature, from its cache record's type flags (orig: 0x00715E50): 0x100 herbs
+// (1), 0x200 a mining pick (2), 0x8000 engineering (3), else 0, plain skinning. It is the EffectMiscValue of the
+// SKINNING (0x5F) spell the client casts (g_skinSpells 0x00BE5D6C[kind], filled by SpellBook_AddSpell).
+[[nodiscard]] std::uint32_t skinKind(std::uint32_t creatureTypeFlags);
+// The skill a creature of `level` needs to be skinned, as the client tests it before casting (orig: 0x00731260):
+// below 11: 1; below 20: (level * 5 - 50) * 2; else level * 5. A lower value of the spell's SKINNING effect is
+// error 0xEF ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI ("Requires <spell> <skill>").
+[[nodiscard]] int skinningSkillNeeded(int level);
 
 } // namespace ow::client

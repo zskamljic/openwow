@@ -54,6 +54,7 @@ TEST_CASE("click-to-move: the action table (0x00ADAAB8)") {
 TEST_CASE("click-to-move: where the walk ends (0x0071B3B0)") {
     CHECK(clickToMoveNpcArrival(1.5f) == doctest::Approx(2.75f)); // reach * 0.5 + 2
     CHECK(clickToMoveLootArrival(5.0f) == doctest::Approx(5.0f - 4.0f / 3.0f));
+    CHECK(clickToMoveSkinArrival(5.0f) == doctest::Approx(4.5f)); // 0.9 of the spell's range
 }
 
 TEST_CASE("click-to-move: refused at 80 yards or more, in 3D") {

@@ -89,8 +89,8 @@ struct Options {
     std::vector<float> tabs;                             // --tab-after (repeatable): press Tab once after S seconds
     std::vector<float> attacks;                          // --attack-after (repeatable): attack the nearest hostile
     std::vector<Timed<std::string>>
-        interacts;                  // --interact-after S NAME (repeatable): right-click the nearest unit so named
-    std::optional<float> lootAfter; // --loot-after: right-click the nearest corpse we may loot, after S seconds
+        interacts;            // --interact-after S NAME (repeatable): right-click the nearest unit so named
+    std::vector<float> loots; // --loot-after (repeatable): right-click the nearest corpse we may loot or skin
     std::optional<Timed<std::string>> commandAfter; // --command-after S TEXT: say TEXT (a GM command) once, later
     std::optional<float> castEvery;                 // --cast-every S: press an action key every S seconds (T-0126)
     int castSlot = 1;                               // --cast-slot N: which one (1..12, the key "1" by default)

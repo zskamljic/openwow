@@ -43,6 +43,8 @@ float clickToMoveNpcArrival(float targetCombatReach) { return targetCombatReach 
 
 float clickToMoveLootArrival(float meleeRange) { return meleeRange - 4.0f / 3.0f; }
 
+float clickToMoveSkinArrival(float spellMaxRange) { return spellMaxRange * 0.9f; }
+
 bool ClickToMove::start(ClickToMoveAction action, std::uint64_t guid, const glm::vec3& targetPosition, float arrival,
                         const Mover& mover, std::uint32_t nowMs) {
     m_action = ClickToMoveAction::None;

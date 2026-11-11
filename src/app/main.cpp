@@ -141,6 +141,7 @@ struct WorldUi {
         if (frames != nullptr) {
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
             hud->setAutoInteract(frames->interface().cvars().find("autoInteract"));
+            hud->setAutoStand(frames->interface().cvars().find("autoStand"));
         }
         return frames != nullptr;
     }

@@ -50,7 +50,8 @@ not). `Session::interact`, `onLootResponse`, `updateMover`.
 The per-unit time at `+0xAC0` that `CanBeLooted` tests is the unit's time of death, so it never holds a loot back
 (`docs/re/click-to-move.md`).
 
-Not done yet (T-0369): the dead-player gate (`0x006DD060`), skinning, `ERR_LOOT_NOTSTANDING`.
+The dead-player gate (`0x006DD060`), skinning and `ERR_LOOT_NOTSTANDING` are in `docs/re/click-to-move.md`
+("Skinning", "Before the right-click does anything").
 
 ## Loot packets
 

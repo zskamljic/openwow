@@ -262,4 +262,23 @@ enum class PlaceState : std::uint8_t { Valid, Unable, Far };
 // destination when a spell asks for both (none we cast does).
 [[nodiscard]] net::SpellTargets placeTargets(const SpellInfo& spell, const glm::dvec3& place);
 
+// The lowest value of effect `e` (0..2) for a player whose value in the spell's skill line is `skill`
+// (object::skillWithBonuses; a class spell's line is at level * 5): base points + 1, plus the points per level
+// times the caster's spell level, rounded. The spell level is the skill, capped at MaxLevel * 5 when the spell has
+// one, divided by 5 (0x006DC330, Spell_C_GetCasterSpellLevel 0x007FF070), less the spell's BaseLevel, not below 0.
+// orig: 0x008016C0 -> 0x007FF770, without the spell modifiers it applies last (ops 8, 3/12/23, 0/22, 2) and without
+// the stance replacement of 0x006D4920.
+[[nodiscard]] int effectValue(const SpellInfo& spell, std::size_t e, int skill);
+
+// Skinning (docs/re/click-to-move.md "Skinning"). The spell the client casts on a skinnable creature of `kind`
+// (client::skinKind): the known spell whose first effect is SKINNING (0x5F) with that misc value; 0 for none. The
+// client keeps one per kind (g_skinSpells 0x00BE5D6C, written by SpellBook_AddSpell 0x00542030 for each spell learned
+// and zeroed when that spell is removed, 0x0053FAD0); this takes the last of `known`, which differs only after the last
+// one learned of two is removed.
+inline constexpr std::uint32_t kEffectSkinning = 0x5F;
+[[nodiscard]] std::uint32_t skinSpell(std::span<const std::uint32_t> known, const Spellbook& book, std::uint32_t kind);
+// The value the client compares with client::skinningSkillNeeded: that of the spell's first SKINNING effect for
+// `skill`; 0 without one. orig: 0x00731260.
+[[nodiscard]] int skinningValue(const SpellInfo& spell, int skill);
+
 } // namespace ow::app

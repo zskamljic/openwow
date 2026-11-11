@@ -3,6 +3,7 @@
 
 #include "ow/client/interact.hpp"
 #include "ow/net/loot.hpp"
+#include "ow/object/skills.hpp"
 #include "ow/object/unit.hpp"
 #include "session_fixture.hpp"
 
@@ -187,6 +188,45 @@ TEST_CASE("client: right-clicking a unit decides as 0x00731260 does") {
     CHECK(client::unitInteraction(self, npc, true, 0) == client::Interaction::Vendor);
     f.setValues(kNpc, {{uf::UNIT_NPC_FLAGS, 0x10}});
     CHECK(client::unitInteraction(self, npc, true, 0) == client::Interaction::Trainer);
+}
+
+TEST_CASE("client: a dead player's right-click does nothing; skinning's kind and skill (0x00731260)") {
+    ow::test::SessionFixture f({{uf::UNIT_FIELD_HEALTH, 100}});
+    const auto& objects = f.session().objects();
+    const auto& self = *objects.find(ow::test::SessionFixture::kSelf);
+    f.create(kMob, net::ObjectTypeId::Unit, deadLootableMob());
+    CHECK(client::unitInteraction(self, *objects.find(kMob), false, 0) == client::Interaction::Loot);
+    f.setValues(ow::test::SessionFixture::kSelf, {{uf::UNIT_FIELD_HEALTH, 0}});
+    CHECK(client::unitInteraction(self, *objects.find(kMob), false, 0) == client::Interaction::None);
+    f.setValues(ow::test::SessionFixture::kSelf, {{uf::UNIT_FIELD_HEALTH, 1}}); // a ghost
+    CHECK(client::unitInteraction(self, *objects.find(kMob), false, 0) == client::Interaction::Loot);
+
+    // 0x00715E50: the creature type flags, in this order.
+    CHECK(client::skinKind(0) == 0);
+    CHECK(client::skinKind(0x100) == 1);
+    CHECK(client::skinKind(0x300) == 1);
+    CHECK(client::skinKind(0x200) == 2);
+    CHECK(client::skinKind(0x8200) == 2);
+    CHECK(client::skinKind(0x8000) == 3);
+    // The skill by the creature's level: 1 below 11, (level * 5 - 50) * 2 below 20, level * 5 from there.
+    CHECK(client::skinningSkillNeeded(1) == 1);
+    CHECK(client::skinningSkillNeeded(10) == 1);
+    CHECK(client::skinningSkillNeeded(11) == 10);
+    CHECK(client::skinningSkillNeeded(19) == 90);
+    CHECK(client::skinningSkillNeeded(20) == 100);
+    CHECK(client::skinningSkillNeeded(80) == 400);
+
+    // PLAYER_SKILL_INFO: Skinning (393) in slot 2 at 70 of 75, +5 permanent, -3 temporary (0x006DC2C0).
+    const auto slot = static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + (2 * 3));
+    f.setValues(ow::test::SessionFixture::kSelf, {
+                                                     {slot, 393 | (1u << 16)},
+                                                     {static_cast<std::uint16_t>(slot + 1), 70 | (75u << 16)},
+                                                     {static_cast<std::uint16_t>(slot + 2), 0xFFFDu | (5u << 16)},
+                                                 });
+    CHECK(object::skillSlot(self, 393) == 2);
+    CHECK(object::skillValue(self, 2) == 75);
+    CHECK(object::skillWithBonuses(self, 393) == 72);
+    CHECK(object::skillWithBonuses(self, 186) == 0); // not learned
 }
 
 TEST_CASE("client: loot range is the melee range, the NPC range combat reach + 4") {

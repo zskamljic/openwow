@@ -6,6 +6,7 @@
 #include "ow/db/dbc.hpp"
 #include "ow/net/merchant.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/object/skills.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <cstdint>
@@ -19,7 +20,6 @@ inline constexpr std::uint32_t kAttrTradeskill = 0x20; ///< a profession recipe
 inline constexpr std::uint32_t kEffectCreateItem = 24, kEffectLearnSpell = 36, kEffectSkillStep = 44;
 inline constexpr std::uint32_t kEffectCreateItem2 = 157, kEffectCreateRandomItem = 59; ///< the icon's item effects
 inline constexpr std::uint32_t kTargetPet = 5; ///< EffectImplicitTargetA: a LEARN_SPELL for the pet
-inline constexpr std::uint16_t kSkillSlots = 128;
 
 /// Spell.dbc's row for `id`; nullopt without one or without the tables.
 [[nodiscard]] std::optional<db::RecordView> spellRecord(const GameWorld& world, std::uint32_t id);
@@ -35,11 +35,11 @@ inline constexpr std::uint16_t kSkillSlots = 128;
 /// SkillLine.dbc's name for `id`; empty without one.
 [[nodiscard]] std::string_view skillLineName(const GameWorld& world, std::uint32_t id);
 
-/// The player's skill slot holding `skill` (PLAYER_SKILL_INFO, 128 slots of three fields); nullopt for none.
-[[nodiscard]] std::optional<std::uint16_t> skillSlot(const object::Object& player, std::uint32_t skill);
-/// A slot's step (the skill's tier) and its value with the permanent bonus (0x0051A250: 0 stays 0).
-[[nodiscard]] int skillStep(const object::Object& player, std::uint16_t slot);
-[[nodiscard]] int skillValue(const object::Object& player, std::uint16_t slot);
+/// The player's skill slots (ow/object/skills.hpp).
+using object::kSkillSlots;
+using object::skillSlot;
+using object::skillStep;
+using object::skillValue;
 
 /// A service's state as 0x00596B00 recomputes it: used (2) when what it teaches is known (or every skill step it
 /// raises is reached); else unavailable (1) for a skill under its need, a needed spell not known, or a level under

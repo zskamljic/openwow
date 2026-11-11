@@ -462,6 +462,21 @@ openwow -v --login owtest:owtest --char Owcastbar --size 1280x800 \
   --loot-after 38 --frames 2700 --screenshot ctm.ppm --shot-every 100
 ```
 
+**Skinning (T-0369)**: `--loot-after` may be given more than once and also right-clicks a corpse to skin;
+`--interact-after S NAME` is a whole right-click, so on a hostile unit it attacks. What was run (release build,
+Owtwo, which has Skinning 75 and a Skinning Knife from `.learn 8613`, `.setskill 393 75 75`, `.additem 7005`; it
+stood among Elwynn's wolves at about -9296 93). The log said `click-to-move ... (action 6)`, `loot window ...: 2
+items`, then `click-to-move ... (action 9), 17.14 yards away, stopping 4.50 yards from it`, `we cast 8613`,
+`casting Skinning (1500 ms)`, `loot window ...: 0 copper, 1 items`. Young Wolves are not skinnable on AzerothCore,
+and a `.npc add temp` creature's corpse vanishes when it dies.
+
+```sh
+openwow -v --login owtest:owtest --char Owtwo --size 1280x800 \
+  --lua-after 4 'SetCVar("autoInteract","1"); SetCVar("autoLootDefault","1"); SendChatMessage(".revive","SAY")' \
+  --interact-after 8 "Mangy Wolf" --lua-after 11 'SendChatMessage(".damage 100000","SAY")' --loot-after 16 \
+  --keys "32+backward 35-backward" --loot-after 39 --frames 1800
+```
+
 The click at (0.01, 0.705) is LootButton1 at 1920x1200; `tools/server.sh cmd "pinfo Owtwo"` shows the money taken.
 
 **Looting (T-0330)**: `owbot --loot N` kills the nearest creature with `.damage 100000` (a GM account; `.die`

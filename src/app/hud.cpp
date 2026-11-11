@@ -16,6 +16,7 @@
 #include "ow/gx/device.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/object/skills.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/world.hpp"
@@ -729,6 +730,11 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     updateInteractions(session, player);
     if (!m_rightDown && m_attacking != 0) stopAttack(session);
+    // Not attacking (any more): the controller stops walking at the target. Without this a stopped attack left the
+    // walk on, and the controller turned every step away from the corpse back into a run at it.
+    if (m_attacking == 0 && player != nullptr) {
+        player->setCombatTarget(std::nullopt);
+    }
     if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
     m_clearPressed = m_tabPressed = m_tabReverse = false;
     m_acceptResurrect = m_declineResurrect = false;
@@ -838,7 +844,7 @@ void Hud::rightClick(client::Session& session, world::PlayerController* player, 
     }
 }
 
-void Hud::updateInteractions(client::Session& session, const world::PlayerController* player) {
+void Hud::updateInteractions(client::Session& session, world::PlayerController* player) {
     if (const auto* self = session.objects().find(session.playerGuid())) {
         m_selfPosition = ourPosition(session, player, *self);
     }
@@ -850,7 +856,7 @@ void Hud::updateInteractions(client::Session& session, const world::PlayerContro
     }
 }
 
-void Hud::lootNearest(client::Session& session, const world::PlayerController* player) {
+void Hud::lootNearest(client::Session& session, world::PlayerController* player) {
     const auto* self = session.objects().find(session.playerGuid());
     if (self == nullptr) {
         return;
@@ -859,8 +865,9 @@ void Hud::lootNearest(client::Session& session, const world::PlayerController* p
     const object::Object* best = nullptr;
     float bestSq = 0.0f;
     session.objects().forEach([&](const object::Object& o) {
-        if (o.type() != net::ObjectTypeId::Unit ||
-            client::unitInteraction(*self, o, false, 0) != client::Interaction::Loot) {
+        const auto what = o.type() == net::ObjectTypeId::Unit ? client::unitInteraction(*self, o, false, 0)
+                                                              : client::Interaction::None;
+        if (what != client::Interaction::Loot && what != client::Interaction::Skin) {
             return;
         }
         const auto p = o.estimatedPosition(session.now());
@@ -871,7 +878,7 @@ void Hud::lootNearest(client::Session& session, const world::PlayerController* p
         }
     });
     if (best == nullptr) {
-        log::info("hud: --loot-after: no corpse to loot");
+        log::info("hud: --loot-after: no corpse to loot or skin");
         return;
     }
     // Out of reach the client walks there with autoInteract on; without it the scripted run teleports onto it as
@@ -888,7 +895,7 @@ void Hud::lootNearest(client::Session& session, const world::PlayerController* p
     rightClickInteract(session, player, *best);
 }
 
-void Hud::interactNamed(client::Session& session, const world::PlayerController* player) {
+void Hud::interactNamed(client::Session& session, world::PlayerController* player) {
     const auto* self = session.objects().find(session.playerGuid());
     if (self == nullptr) {
         return;
@@ -924,13 +931,12 @@ void Hud::interactNamed(client::Session& session, const world::PlayerController*
         return;
     }
     log::info("hud: --interact-after: right-click on {:#x} ({})", best->guid(), m_interactName);
-    rightClickInteract(session, player, *best);
+    rightClick(session, player, best->guid()); // the whole click: talk, loot or skin, else attack, else target
     m_interactName.clear();
     m_interactTeleported = false;
 }
 
-bool Hud::rightClickInteract(client::Session& session, const world::PlayerController* player,
-                             const object::Object& target) {
+bool Hud::rightClickInteract(client::Session& session, world::PlayerController* player, const object::Object& target) {
     const auto* self = session.objects().find(session.playerGuid());
     if (self == nullptr || !isUnit(target)) {
         return false;
@@ -957,12 +963,23 @@ bool Hud::rightClickInteract(client::Session& session, const world::PlayerContro
         session.interact(target.guid(), what);
         return true;
     }
+    if (what == client::Interaction::Skin) {
+        rightClickSkin(session, player, *self, target);
+        return true; // the client's dead-unit branch ends here whatever came of it
+    }
     if (what != client::Interaction::Loot) {
         return false;
     }
-    // orig: 0x00513700 - autoLootDefault, flipped while the AUTOLOOTTOGGLE modifier (shift by default) is held.
-    const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
-    const bool autoLoot = (m_autoLootDefault != nullptr && m_autoLootDefault->getBool()) != shift;
+    // orig: 0x00731260 - a player who is not standing (vtable +0x138: our stand state) stands up first, or with
+    // the autoStand cvar off is told to (error 0x8E) and loots nothing.
+    if (session.standState() != 0) {
+        if (m_autoStand != nullptr && !m_autoStand->getBool()) {
+            gameError(session, "ERR_LOOT_NOTSTANDING");
+            return true;
+        }
+        session.requestStandState(0);
+    }
+    const bool autoLoot = autoLootThisClick();
     // orig: 0x006DAD90 - out of the melee range the client walks there with autoInteract; when that does not
     // start, or without it, CMSG_LOOT goes out from where we stand and the server answers.
     if (autoInteract && std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::lootRange(*self, target) &&
@@ -972,6 +989,78 @@ bool Hud::rightClickInteract(client::Session& session, const world::PlayerContro
     }
     session.interact(target.guid(), client::Interaction::Loot, autoLoot);
     return true;
+}
+
+bool Hud::autoLootThisClick() const {
+    const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+    return (m_autoLootDefault != nullptr && m_autoLootDefault->getBool()) != shift;
+}
+
+// orig: SpellBook_GetSkinSpell @ 0x0053BCE0, a creature's half (docs/re/click-to-move.md "Skinning")
+std::uint32_t Hud::skinSpellFor(client::Session& session, const object::Object& target) const {
+    // orig: 0x00715E50 reads the creature's cache record (+0x964); without one yet the kind is 0, plain skinning.
+    const auto* creature = session.creatureName(target.u32(uf::OBJECT_FIELD_ENTRY), target.guid());
+    const std::uint32_t kind = client::skinKind(creature != nullptr ? creature->typeFlags : 0);
+    return skinSpell(session.spells().known(), m_spellBar->book(), kind);
+}
+
+// orig: CGUnit_C_OnRightClick @ 0x00731260, the skinning branch (docs/re/click-to-move.md "Skinning")
+void Hud::rightClickSkin(client::Session& session, world::PlayerController* player, const object::Object& self,
+                         const object::Object& target) {
+    if (target.type() != net::ObjectTypeId::Unit) {
+        // A player's corpse (a battleground's insignia): the client casts 0x00BE5D7C (effect 0x74) after the
+        // attackable test 0x007293D0. Not here.
+        log::debug("hud: skinning a player's corpse is not done");
+        return;
+    }
+    const std::uint32_t spell = skinSpellFor(session, target);
+    const auto* info = spell != 0 ? m_spellBar->book().find(spell) : nullptr;
+    if (info == nullptr) {
+        return; // no spell for this kind of creature: the client does nothing
+    }
+    const auto skill =
+        m_spellBar->book().skillLine(spell, self.byte(uf::UNIT_FIELD_BYTES_0, 0), self.byte(uf::UNIT_FIELD_BYTES_0, 1));
+    const int have = skinningValue(*info, skill != 0 ? object::skillWithBonuses(self, skill) : 0);
+    const int needed = client::skinningSkillNeeded(static_cast<int>(target.u32(uf::UNIT_FIELD_LEVEL)));
+    if (have < needed) {
+        // error 0xEF "Requires %s %d": the spell's name and the skill needed.
+        auto text = Spellbook::withArgument(m_spellBar->book().text("ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI"), info->name);
+        if (const auto at = text.find("%d"); at != std::string::npos) {
+            text.replace(at, 2, std::to_string(needed));
+        }
+        m_spellBar->error(std::move(text), session.now());
+        return;
+    }
+    skinUnit(session, player, self, target, spell, autoInteract(session), true);
+}
+
+// orig: CGPlayer_C_SkinUnit @ 0x006D6F40 (docs/re/click-to-move.md "Skinning")
+void Hud::skinUnit(client::Session& session, world::PlayerController* player, const object::Object& self,
+                   const object::Object& target, std::uint32_t spell, bool rangeCheck, bool setAutoLoot) {
+    // The spell's maximum range (0x00802C30 -> Spell_C_GetRangeFor): the skinning spells' range row has neither a
+    // friendly half nor a melee flag, so it is the row's maximum.
+    const auto* info = m_spellBar->book().find(spell);
+    const float range = info != nullptr ? info->maxRange : 0.0f;
+    const auto a = ourPosition(session, player, self);
+    const auto b = target.estimatedPosition(session.now());
+    const bool inRange = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) < range;
+    if (inRange || !rangeCheck) {
+        // orig: 0x0080DA40 - Spell_C_CastSpell at the unit's guid, whatever our target is.
+        m_spellBar->castOn(session, player, spell,
+                           {
+                               .guid = target.guid(),
+                               .hostile = canAttack(target, session),
+                               .friendly = reactionOf(target, session) >= kReactionFriendly,
+                           });
+    } else {
+        // orig: CGUnit_C_StartClickToMove(guid, 9); when it does not start nothing else happens.
+        walkTo(session, player, target, ClickToMoveAction::Skin);
+    }
+    if (setAutoLoot) {
+        // orig: player +0x18E8 = GameUI_AutoLootThisClick(). With a loot window already open the client also takes
+        // everything in it now (LootFrame_TakeAll(0)); that part is not done.
+        session.setAutoLoot(autoLootThisClick());
+    }
 }
 
 namespace {
@@ -1011,15 +1100,25 @@ bool Hud::walkTo(client::Session& session, const world::PlayerController* player
         return false; // the corpse object's walk (5 yards) is not here: nothing right-clicks one yet
     }
     const auto health = [](const object::Object& o) { return static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_HEALTH)); };
-    if (action == ClickToMoveAction::Loot && health(target) > 0) {
+    if ((action == ClickToMoveAction::Loot || action == ClickToMoveAction::Skin) && health(target) > 0) {
         return false;
     }
     if (health(*self) < 1) {
         return false;
     }
-    const float arrival = action == ClickToMoveAction::Npc
-                              ? clickToMoveNpcArrival(target.f32(uf::UNIT_FIELD_COMBATREACH))
-                              : clickToMoveLootArrival(client::lootRange(*self, target));
+    float arrival = 0.0f;
+    if (action == ClickToMoveAction::Npc) {
+        arrival = clickToMoveNpcArrival(target.f32(uf::UNIT_FIELD_COMBATREACH));
+    } else if (action == ClickToMoveAction::Skin) {
+        // orig: 0x0071B3B0 case 9 - no spell for the unit: no walk.
+        const auto* spell = m_spellBar->book().find(skinSpellFor(session, target));
+        if (spell == nullptr) {
+            return false;
+        }
+        arrival = clickToMoveSkinArrival(spell->maxRange);
+    } else {
+        arrival = clickToMoveLootArrival(client::lootRange(*self, target));
+    }
     if (!m_clickToMove.start(action, target.guid(), positionOf(target, session.now()), arrival,
                              clickToMoveMover(session, *player), session.now())) {
         gameError(session, "ERR_AUTOFOLLOW_TOO_FAR"); // error 0x139, from 0x00715C70
@@ -1036,7 +1135,7 @@ bool Hud::walkTo(client::Session& session, const world::PlayerController* player
     return true;
 }
 
-void Hud::arrived(client::Session& session, const ClickToMove::Arrival& arrival) {
+void Hud::arrived(client::Session& session, world::PlayerController* player, const ClickToMove::Arrival& arrival) {
     const auto* self = session.objects().find(session.playerGuid());
     const auto* target = session.objects().find(arrival.guid);
     if (self == nullptr || target == nullptr || !isUnit(*target)) {
@@ -1049,6 +1148,14 @@ void Hud::arrived(client::Session& session, const ClickToMove::Arrival& arrival)
         // orig: CGPlayer_C_LootUnit(unit, 0) - still lootable, and no range test this time.
         if (what == client::Interaction::Loot) {
             session.interact(target->guid(), what, m_arrivedAutoLoot);
+        }
+        return;
+    }
+    if (arrival.action == ClickToMoveAction::Skin) {
+        // orig: CGPlayer_C_SkinUnit(unit, 0, 0) - the cast with no range test and no word on auto-loot; nothing
+        // looks again at whether it is still a corpse to skin, the cast's own checks and the server do.
+        if (const std::uint32_t spell = skinSpellFor(session, *target); spell != 0) {
+            skinUnit(session, player, *self, *target, spell, false, false);
         }
         return;
     }
@@ -1077,7 +1184,7 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
         }
         const ClickToMove::Arrival arrival = *m_arrived;
         m_arrived.reset();
-        arrived(session, arrival);
+        arrived(session, &player, arrival);
     }
     m_wasMoving = moving;
     if (!m_clickToMove.active()) {

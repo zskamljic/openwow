@@ -65,7 +65,13 @@ ScriptedRun::Due ScriptedRun::due(float t) {
             due.lua.push_back(o.luaRuns[i].what);
         }
     }
-    due.loot = once(o.lootAfter, t, m_looted);
+    m_looted.resize(o.loots.size(), false);
+    for (std::size_t i = 0; i < o.loots.size(); ++i) {
+        if (!m_looted[i] && t >= o.loots[i]) {
+            m_looted[i] = true;
+            due.loot = true;
+        }
+    }
     m_interacted.resize(o.interacts.size(), false);
     for (std::size_t i = 0; i < o.interacts.size(); ++i) {
         if (!m_interacted[i] && t >= o.interacts[i].after) {

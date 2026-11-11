@@ -89,6 +89,9 @@ public:
     // The autoInteract CVar ("click-to-move"): with it on, a right-click on a corpse or an NPC out of reach walks
     // there first (null: off, the client's default).
     void setAutoInteract(const core::CVar* cvar) { m_autoInteract = cvar; }
+    // The autoStand CVar: a sitting player who loots stands up; with it off the loot is refused
+    // (ERR_LOOT_NOTSTANDING). Null (no FrameXML) is the default, on.
+    void setAutoStand(const core::CVar* cvar) { m_autoStand = cvar; }
     // Once per frame before the player moves: click-to-move's step (it turns the player and holds `input`'s
     // forward key), and the interaction it walked to once we stand there. Our own movement keys, a turn with the
     // mouse, a knockback or a teleport end the walk. docs/re/click-to-move.md.
@@ -190,30 +193,44 @@ private:
     void stopAttack(client::Session& session);
     // Asks for the swing again while the server refuses it (we are still walking into reach).
     void retryAttack(client::Session& session, world::PlayerController* player);
-    // A right-click on a corpse we may loot or an NPC we may talk to (client::unitInteraction says Loot, Gossip or
-    // QuestGiver): CMSG_LOOT within loot range, with the auto-loot flag; the NPC is targeted and asked
-    // (CMSG_GOSSIP_HELLO / CMSG_QUESTGIVER_HELLO) within its reach + 4 yards. False when the click is none of
-    // these (the attack/target path then takes it).
-    bool rightClickInteract(client::Session& session, const world::PlayerController* player,
-                            const object::Object& target);
+    // A right-click on a corpse we may loot or skin, or an NPC we may talk to (client::unitInteraction says Loot,
+    // Skin, Gossip, ...): CMSG_LOOT within loot range, with the auto-loot flag; the skinning spell (rightClickSkin);
+    // the NPC is targeted and asked (CMSG_GOSSIP_HELLO / CMSG_QUESTGIVER_HELLO) within its reach + 4 yards. False
+    // when the click is none of these (the attack/target path then takes it).
+    bool rightClickInteract(client::Session& session, world::PlayerController* player, const object::Object& target);
     // Starts click-to-move to `target` (orig: 0x0072B4A0): the target must suit the action (an NPC is a unit, a
     // loot is dead) and we must be alive; beyond 80 yards it says ERR_AUTOFOLLOW_TOO_FAR. False when no walk began.
     bool walkTo(client::Session& session, const world::PlayerController* player, const object::Object& target,
                 ClickToMoveAction action);
     // What click-to-move walked to, now that we stand there (orig: 0x0071B1E0): the loot or the NPC's hello,
     // without another range check.
-    void arrived(client::Session& session, const ClickToMove::Arrival& arrival);
+    void arrived(client::Session& session, world::PlayerController* player, const ClickToMove::Arrival& arrival);
+    // The skinning branch of a right-click (orig: 0x00731260): the spell for the creature's kind, the skill it
+    // needs ("Requires Skinning 100"), then skinUnit. Nothing without a spell, and nothing for a player's corpse.
+    void rightClickSkin(client::Session& session, world::PlayerController* player, const object::Object& self,
+                        const object::Object& target);
+    // orig: CGPlayer_C_SkinUnit 0x006D6F40 - casts `spell` on `target` within the spell's range, or without
+    // `rangeCheck`; else walks there (click-to-move action 9). `setAutoLoot` (the click, not the arrival) takes this
+    // click's auto-loot flag for the loot the cast opens.
+    void skinUnit(client::Session& session, world::PlayerController* player, const object::Object& self,
+                  const object::Object& target, std::uint32_t spell, bool rangeCheck, bool setAutoLoot);
+    // The skinning spell we know for `target` (spell_rules.hpp skinSpell by the creature cache's type flags); 0 for
+    // none. orig: 0x0053BCE0, a creature's half.
+    [[nodiscard]] std::uint32_t skinSpellFor(client::Session& session, const object::Object& target) const;
+    // orig: GameUI_AutoLootThisClick 0x00513700 - autoLootDefault, flipped while the AUTOLOOTTOGGLE modifier (shift
+    // by default) is held.
+    [[nodiscard]] bool autoLootThisClick() const;
     void gameError(client::Session& session, std::string_view key);
     [[nodiscard]] bool autoInteract(const client::Session& session) const;
     // A right-click (or the attack key) on `press`: loot a corpse or talk to an NPC, else attack, else target it.
     void rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press);
     // Each update: our position for the NPC reach check (selfPosition), and the --interact-after / --loot-after
     // right-clicks when due.
-    void updateInteractions(client::Session& session, const world::PlayerController* player);
+    void updateInteractions(client::Session& session, world::PlayerController* player);
     // pressLootNearest's right-click: the nearest unit whose right-click is a loot.
-    void lootNearest(client::Session& session, const world::PlayerController* player);
+    void lootNearest(client::Session& session, world::PlayerController* player);
     // pressInteract's right-click: the nearest unit with that name (a GM teleport first when it is out of reach).
-    void interactNamed(client::Session& session, const world::PlayerController* player);
+    void interactNamed(client::Session& session, world::PlayerController* player);
     // Gives up on the current target: the server will not let us hit it.
     void refuseTarget(client::Session& session);
     // The damage text over `guid` (ours when 0) and over us, from the session's swings.
@@ -270,6 +287,7 @@ private:
     bool m_drawn = true;                           // setDrawn
     const core::CVar* m_autoLootDefault = nullptr; // setAutoLootDefault
     const core::CVar* m_autoInteract = nullptr;    // setAutoInteract
+    const core::CVar* m_autoStand = nullptr;       // setAutoStand
     ClickToMove m_clickToMove;
     std::optional<ClickToMove::Arrival> m_arrived; // reached, done at the next stop that leaves us standing
     bool m_arrivedAutoLoot = false;                // the auto-loot flag of the click that started the walk

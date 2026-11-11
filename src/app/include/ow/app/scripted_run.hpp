@@ -33,7 +33,7 @@ public:
 private:
     const Options* m_options;
     bool m_released = false, m_sat = false, m_spoken = false, m_faced = false;
-    bool m_castSpell = false, m_petAction = false, m_looted = false, m_commanded = false;
+    bool m_castSpell = false, m_petAction = false, m_commanded = false;
     float m_nextCast = 0.0f;
     std::vector<bool> m_clicked;    // per --click-after
     std::vector<bool> m_keyed;      // per --press-key-after
@@ -42,6 +42,7 @@ private:
     std::vector<bool> m_interacted; // per --interact-after
     std::vector<bool> m_tabbed;     // per --tab-after
     std::vector<bool> m_attacked;   // per --attack-after
+    std::vector<bool> m_looted;     // per --loot-after
 };
 
 } // namespace ow::app

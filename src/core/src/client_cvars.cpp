@@ -63,6 +63,8 @@ void addLocaleCVars(CVarRegistry& cvars, std::string_view locale) {
     };
     // 0x0051D9B0: "1" only in the Korean client (g_dbLocale 1).
     set("autoInteract", iequals(locale, "koKR") ? "1" : "0", 0x10);
+    // 0x0051D9B0 (0x00BD08F8): a sitting player stands up to loot; without it ERR_LOOT_NOTSTANDING (0x0071B090).
+    set("autoStand", "1", 0x10);
     // 0x0051D9B0: "0" for the locales 0x00635D90 numbers 2, 5 and 10 (the table at 0x00AD3028: enUS, koKR,
     // esMX), "1" for the others.
     const bool twelveHour = iequals(locale, "enUS") || iequals(locale, "koKR") || iequals(locale, "esMX");

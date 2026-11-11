@@ -95,13 +95,64 @@ nothing.
 
 ## What openwow does
 
-- Loot (6) and NPC (5) right-clicks, with `autoInteract` on; without it the loot request goes out from where we
-  stand and an NPC out of reach says `ERR_TOO_FAR_TO_INTERACT`, as in the client.
+- Loot (6), NPC (5) and skinning (9) right-clicks, with `autoInteract` on; without it the loot request goes out
+  from where we stand, an NPC out of reach says `ERR_TOO_FAR_TO_INTERACT` and the skinning spell is cast anyway, as
+  in the client.
 - Our movement keys, a turn with the mouse, a knockback and a teleport end the walk.
-- Not there: skinning (9), follow (3), a clicked place (4), game objects (7), attack (10), the swim pitch, the
-  drunk sway, `ERR_LOOT_NOTSTANDING` (`0x8E`, a sitting player without the cvar at `0x00BD08F8`) - T-0369.
+- Not there (T-0370): follow (3), a clicked place (4), game objects (7), attack (10), the swim pitch, the drunk
+  sway.
 - Checked live against AzerothCore (2026-11-11): a kobold's corpse 20.00 yards away, the walk, the stop 3.67 yards
-  from it, `CMSG_LOOT`, LootFrame. **Not compared with the original client.**
+  from it, `CMSG_LOOT`, LootFrame; and skinning (below). **Not compared with the original client.**
+
+## Skinning
+
+The dead-unit branch of `CGUnit_C_OnRightClick` (`0x00731260`), when the corpse cannot be looted and has
+`UNIT_FIELD_FLAGS & 0x04000000`. Code: `Hud::rightClickSkin` / `skinUnit`, `ow::app::skinSpell` / `skinningValue`
+/ `effectValue` (`spell_rules.hpp`), `ow::client::skinKind` / `skinningSkillNeeded` (`interact.hpp`).
+
+1. **The spell**, `0x0053BCE0(target)`: for a player or a corpse object `0x00BE5D7C`; for a creature
+   `g_skinSpells` `0x00BE5D6C[kind]`, the kind from the creature cache's type flags (`0x00715E50`): `0x100` -> 1,
+   `0x200` -> 2, `0x8000` -> 3, else 0. `SpellBook_AddSpell` (`0x00542030`) fills them from each spell learned,
+   by its **first** effect only: `0x5F` SKINNING -> `g_skinSpells[EffectMiscValue]`, `0x74` -> `0x00BE5D7C`;
+   `0x0053FAD0` zeroes a slot when its spell is removed. In Spell.dbc: Skinning 8613, 8617, 8618, 10768, 32678,
+   50305 (misc 0), Herb Gathering 32605 (1), Mining 32606 (2), Engineering 49383 (3), Remove Insignia 22027
+   (`0x74`). No spell: nothing happens.
+2. **A player's corpse** goes through the attackable test `0x007293D0` and then straight to the cast. Not
+   reimplemented.
+3. **The skill**, for a creature: the lowest value of the spell's first SKINNING effect (`0x008016C0`) against what
+   the creature's level needs - below 11: 1; below 20: (level × 5 - 50) × 2; else level × 5. Lower: error `0xEF`
+   `ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI` ("Requires %s %d": the spell's name, the skill needed) and nothing else.
+   The value (`0x007FF770`) is BasePoints + 1 + RealPointsPerLevel × level, where the level is
+   `Spell_C_GetCasterSpellLevel` (`0x007FF070`): the player's vtable `+0x13C` (`0x006DC330`) divided by 5, less the
+   spell's BaseLevel. `0x006DC330` is the player's value in the spell's SkillLineAbility skill line (`0x006DC2C0`:
+   the slot's value with the permanent bonus, `0x0051A250`, plus the temporary one), capped at MaxLevel × 5 when the
+   spell has one. The skinning spells have base points 0 and 5 points a level: 1 + 5 × (skill / 5). The spell
+   modifiers `0x007FF770` applies last (ops 8, 3/12/23, 0/22, 2) and the replacement `0x006D4920` are not
+   reimplemented.
+4. **The cast**, `CGPlayer_C_SkinUnit` (`0x006D6F40`, target, rangeCheck, autoLoot): within the spell's maximum
+   range (`0x00802C30`, 3D, 5 yards for all of them), or without the range check, `Spell_C_CastSpell` at the
+   unit's guid (`0x0080DA40`); else click-to-move action 9, which arrives at 0.9 of that range (4.5 yards) and
+   calls `SkinUnit(unit, 0, 0)`. With the autoLoot argument (the click, not the arrival) the player's auto-loot
+   flag `+0x18E8` becomes this click's (`GameUI_AutoLootThisClick`), and a loot window already open is emptied
+   (`LootFrame_TakeAll(0)`; that last part is not reimplemented).
+
+Checked live against AzerothCore (2026-11-11, Owtwo with Skinning 75 and a Skinning Knife, a Mangy Wolf): looted
+with auto-loot, then right-clicked again from 17.14 yards - `click-to-move ... (action 9) ... stopping 4.50 yards
+from it`, `we cast 8613`, `casting Skinning (1500 ms)`, `loot window ...: 0 copper, 1 items`, taken by auto-loot.
+Not checked: the "Requires Skinning" refusal, kinds 1 to 3. The recipe is in `docs/TESTING.md`.
+
+## Before the right-click does anything
+
+- **Dead**: with our `UNIT_FIELD_HEALTH` below 1 (a ghost has 1) `0x00731260` returns at once unless `0x006DD060`
+  finds a unit: player `+0x1858 & 1`, the unit at `PLAYER_FARSIGHT`, and `0x004F7250` (it has `UNIT_FIELD_FLAGS &
+  0x01000000` and its `UNIT_FIELD_CHARMEDBY`, or `CREATEDBY` when that is 0, is us). With `+0x1858 & 1` a click on
+  anything but that unit skips to the end, an attack through `0x005D4620`. openwow: dead is nothing
+  (`client::unitInteraction`); the possessed-unit exception is not reimplemented.
+- `0x006D7AA0` (a vehicle seat test, player `+0x790`): not reimplemented.
+- **Sitting**, before a loot: the player's vtable `+0x138` (`0x006D64E0`, our stand state at `+0x1920`) not 0 -
+  with the `autoStand` cvar (`0x00BD08F8`, registered in `0x0051D9B0`, default `1`; read by `0x0071B090`)
+  `CGPlayer_C_RequestStandState(0)`, without it error `0x8E` `ERR_LOOT_NOTSTANDING` and no loot. Reimplemented
+  (`Hud::rightClickInteract`); not checked live.
 
 ## The moving tests around loot
 
