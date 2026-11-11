@@ -32,12 +32,15 @@ public:
 
     // The mouse moved to (x, y): the frame under it changes (OnLeave on the old one, OnEnter on the new).
     void mouseMove(float x, float y);
-    // A press: OnMouseDown on the frame under the mouse; an enabled button goes PUSHED (and clicks now if
-    // registered for this button's press), an edit box takes the focus, a toplevel frame comes to the front.
-    void mouseDown(MouseButton button);
-    // A release: OnMouseUp on the frame that was pressed; a button goes NORMAL again and clicks when the
-    // mouse is still over it. `doubleClick`: the second click of a double click (OnDoubleClick when it has one).
-    void mouseUp(MouseButton button, bool doubleClick = false);
+    // A press: OnMouseDown on the frame holding the mouse (the one the first of the held buttons went to),
+    // else on the frame under the mouse, which then holds it; an enabled button with the mouse on it goes
+    // PUSHED (and clicks now if registered for this button's press), an edit box takes the focus, a toplevel
+    // frame comes to the front. True when a frame took it.
+    bool mouseDown(MouseButton button);
+    // A release: OnMouseUp on the frame holding the mouse, which lets go once no button is held; a pushed
+    // button goes NORMAL again and clicks when the mouse is still on it. `doubleClick`: the second click of a
+    // double click (OnDoubleClick when it has one). True when a frame held the mouse or is under it.
+    bool mouseUp(MouseButton button, bool doubleClick = false);
     // A key by the client's name ("ENTER", "TAB", "ESCAPE", "BACKSPACE", "LEFT", "A", ...). True when a
     // frame took it.
     bool keyDown(std::string_view key);
@@ -54,6 +57,7 @@ public:
 
 private:
     void setHovered(Frame* frame, bool motion);
+    [[nodiscard]] bool mouseOn(const Frame& frame) const;
     void click(Frame& button, MouseButton mouse, bool down, bool doubleClick);
     bool editKey(Frame& edit, std::string_view key);
 
@@ -62,7 +66,8 @@ private:
     float m_x = -1.0f;
     float m_y = -1.0f;
     Frame* m_hovered = nullptr;
-    Frame* m_pressed = nullptr; // the frame a press went to, until its release
+    Frame* m_pressed = nullptr; // the frame holding the mouse: the first press's, until no button is held
+    std::uint8_t m_held = 0;    // the buttons down, one bit per MouseButton
     Frame* m_keyDown = nullptr; // the frame OnKeyDown went to, for OnKeyUp
 };
 

@@ -595,9 +595,13 @@ runs. What it does, and where it comes from:
   `enableMouse=`/EnableMouse.
 - **Presses**: OnMouseDown(button) on the mouse's frame ("LeftButton", "RightButton", "MiddleButton", "Button4",
   "Button5"); a toplevel frame (or one inside one) comes one level above the other shown frames of its strata; an
-  edit box takes the focus; an enabled button goes PUSHED. The release goes to the pressed frame (OnMouseUp), the
-  button goes NORMAL and clicks when the mouse is still over it and RegisterForClicks has that release
-  ("LeftButtonUp" by default, "AnyUp", "RightButtonDown", ...). A click: a check button flips first, so OnClick reads
+  edit box takes the focus; an enabled button with the mouse on it clicks if RegisterForClicks has that press and
+  goes PUSHED. The pressed frame **holds the mouse** (CSimpleTop+0x7C) until no button is held: a second press
+  goes to it wherever the mouse is (mouse down 0x00495470), and every release (OnMouseUp) too; it lets go when
+  the release's held-buttons mask (event+0x18) is 0 (mouse up 0x004947A0). A PUSHED button's release clicks when
+  the mouse is still on it (point test 0x0048F730) and RegisterForClicks has that release ("LeftButtonUp" by
+  default, "AnyUp", "RightButtonDown", ...), then goes NORMAL, so with two buttons down only the first release
+  clicks (CSimpleButton down 0x0096FA80, up 0x0096FB60). A click: a check button flips first, so OnClick reads
   the new state; then PreClick, OnClick, PostClick(button, down); the second click of a double click runs
   OnDoubleClick instead when the button has one.
 - **Keys**: with an edit box's focus the box takes every key: ENTER, ESCAPE, TAB and SPACE run OnEnterPressed,

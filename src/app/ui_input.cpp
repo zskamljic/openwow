@@ -77,14 +77,12 @@ bool feedUi(ui::InputRouter& input, SDL_Window* window, const ui::Screen& screen
     }
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (const auto button = uiMouseButton(event.button.button)) {
-            const bool taken = input.hovered() != nullptr;
-            input.mouseDown(*button);
-            return taken;
+            return input.mouseDown(*button);
         }
         return false;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (const auto button = uiMouseButton(event.button.button)) {
-            input.mouseUp(*button, event.button.clicks == 2);
+            return input.mouseUp(*button, event.button.clicks == 2);
         }
         return input.hovered() != nullptr;
     case SDL_EVENT_KEY_DOWN:

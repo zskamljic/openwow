@@ -21,6 +21,9 @@ constexpr std::array<std::string_view, 5> kMouseButtonNames{
     "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5",
 };
 
+// The bit a mouse button has in the held mask and in RegisterForClicks' masks.
+std::uint8_t buttonBit(MouseButton button) { return static_cast<std::uint8_t>(1U << std::to_underlying(button)); }
+
 bool isButton(const Frame& frame) { return frame.type() == "Button" || frame.type() == "CheckButton"; }
 bool isEditBox(const Frame& frame) { return frame.type() == "EditBox"; }
 
@@ -61,6 +64,22 @@ void raise(FrameRegistry const& registry, Frame& frame) {
 
 std::string_view mouseButtonName(MouseButton button) { return kMouseButtonNames[std::to_underlying(button)]; }
 
+namespace {
+
+// (x, y) inside the frame's rectangle less its `<HitRectInsets>`, in the frame's own scale.
+bool hitTest(const LayoutPass& layout, const Frame& frame, float x, float y) {
+    const auto rect = layout.screenRect(frame);
+    if (!rect) {
+        return false;
+    }
+    const float scale = effectiveScale(frame);
+    const auto& [left, right, top, bottom] = frame.hitRectInsets;
+    return x >= rect->left + (left * scale) && x < rect->right - (right * scale) &&
+           y >= rect->bottom + (bottom * scale) && y < rect->top - (top * scale);
+}
+
+} // namespace
+
 Frame* InputRouter::frameAt(float x, float y) const {
     const LayoutPass layout(*m_screen);
     Frame* best = nullptr;
@@ -75,21 +94,19 @@ Frame* InputRouter::frameAt(float x, float y) const {
             std::tie(frame.strata, frame.level, i) < std::tie(best->strata, best->level, bestIndex)) {
             continue;
         }
-        const auto rect = layout.screenRect(frame);
-        if (!rect) {
-            continue;
-        }
-        // The insets shrink the rectangle the mouse counts in, in the frame's own scale.
-        const float scale = effectiveScale(frame);
-        const auto& [left, right, top, bottom] = frame.hitRectInsets;
-        if (x < rect->left + (left * scale) || x >= rect->right - (right * scale) ||
-            y < rect->bottom + (bottom * scale) || y >= rect->top - (top * scale)) {
+        if (!hitTest(layout, frame, x, y)) {
             continue;
         }
         best = &frame;
         bestIndex = i;
     }
     return best;
+}
+
+// orig: CSimpleFrame_IsPointOn @ 0x0048F730 (docs/re/ui.md): the test a button's press and release make: is the
+// mouse on this frame (shown, inside its hit rectangle), whatever lies over it.
+bool InputRouter::mouseOn(const Frame& frame) const {
+    return frame.visible() && hitTest(LayoutPass(*m_screen), frame, m_x, m_y);
 }
 
 void InputRouter::setHovered(Frame* frame, bool motion) {
@@ -124,12 +141,16 @@ void InputRouter::mouseMove(float x, float y) {
     setHovered(frameAt(x, y), true);
 }
 
-void InputRouter::mouseDown(MouseButton button) {
-    Frame* frame = m_hovered;
-    m_pressed = frame;
+// orig: CSimpleTop_OnMouseDown @ 0x00495470, CSimpleButton_OnMouseDown @ 0x0096FA80 (docs/re/ui.md): the frame
+// holding the mouse takes every press until all buttons are up, else the mouse's frame comes to hold it; a
+// button pushes and clicks only with the mouse on it, so a second press moved off the button does neither.
+bool InputRouter::mouseDown(MouseButton button) {
+    m_held |= buttonBit(button);
+    Frame* frame = m_pressed != nullptr ? m_pressed : m_hovered;
     if (frame == nullptr) {
-        return;
+        return false;
     }
+    m_pressed = frame;
     if (Frame* top = toplevelOf(*frame)) {
         raise(m_script->registry(), *top);
     }
@@ -139,33 +160,42 @@ void InputRouter::mouseDown(MouseButton button) {
     m_script->run(*frame, "OnMouseDown", 1);
     if (isEditBox(*frame)) {
         m_script->setFocus(frame);
-    } else if (isButton(*frame) && frame->enabled) {
-        frame->pushed = true;
-        m_script->updateButtonLook(*frame);
-        if ((frame->clickDown & (1U << std::to_underlying(button))) != 0) {
+    } else if (isButton(*frame) && frame->enabled && mouseOn(*frame)) {
+        if ((frame->clickDown & buttonBit(button)) != 0) {
             click(*frame, button, true, false);
         }
+        frame->pushed = true;
+        m_script->updateButtonLook(*frame);
     }
+    return true;
 }
 
-void InputRouter::mouseUp(MouseButton button, bool doubleClick) {
-    Frame* frame = std::exchange(m_pressed, nullptr);
+// orig: CSimpleTop_OnMouseUp @ 0x004947A0, CSimpleButton_OnMouseUp @ 0x0096FB60 (docs/re/ui.md): OnMouseUp on
+// the frame holding the mouse, which lets go once no button is held; a PUSHED button clicks when the mouse is
+// on it and that release is registered, and goes NORMAL on any release (the other button's later is no click).
+// Not done: dragging (the frame's drag mask), the 300 ms double-click window (SDL's click count instead).
+bool InputRouter::mouseUp(MouseButton button, bool doubleClick) {
+    m_held &= static_cast<std::uint8_t>(~buttonBit(button));
+    Frame* frame = m_pressed;
+    if (m_held == 0) {
+        m_pressed = nullptr;
+    }
     if (frame == nullptr) {
-        return;
+        return m_hovered != nullptr;
     }
     lua_State* L = m_script->state();
     const std::string_view name = mouseButtonName(button);
     lua_pushlstring(L, name.data(), name.size());
     m_script->run(*frame, "OnMouseUp", 1);
     if (!isButton(*frame) || !frame->pushed) {
-        return;
+        return true;
+    }
+    if (frame->enabled && mouseOn(*frame) && (frame->clickUp & buttonBit(button)) != 0) {
+        click(*frame, button, false, doubleClick);
     }
     frame->pushed = false;
     m_script->updateButtonLook(*frame);
-    // A release away from the button is no click (the client clicks only the frame still under the mouse).
-    if (frame->enabled && frame == m_hovered && (frame->clickUp & (1U << std::to_underlying(button))) != 0) {
-        click(*frame, button, false, doubleClick);
-    }
+    return true;
 }
 
 // orig: CSimpleButton::OnClick: a check button flips first, so OnClick reads the new state; a double click

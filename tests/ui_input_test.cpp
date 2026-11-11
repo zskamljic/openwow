@@ -163,6 +163,82 @@ TEST_CASE("ui input: a button clicks on the release over it, for the clicks it r
 }
 
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: the frame pressed first holds the mouse until every button is up") {
+    // orig: CSimpleTop's mouse down 0x00495470 and up 0x004947A0, CSimpleButton's 0x0096FA80 and 0x0096FB60.
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <Button name="B"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(
+    <Scripts>
+      <OnLoad>self:RegisterForClicks("AnyUp")</OnLoad>
+      <OnMouseDown>LOG = (LOG or "") .. "down " .. button .. " " .. self:GetButtonState() .. ","</OnMouseDown>
+      <OnMouseUp>LOG = (LOG or "") .. "up " .. button .. ","</OnMouseUp>
+      <OnClick>LOG = (LOG or "") .. "click " .. button .. ","</OnClick>
+    </Scripts>
+  </Button>
+  <Frame name="F" enableMouse="true"><Size x="100" y="20"/>)" +
+                    box(300, 0) + R"(
+    <Scripts>
+      <OnMouseDown>LOG = (LOG or "") .. "F down " .. button .. ","</OnMouseDown>
+      <OnMouseUp>LOG = (LOG or "") .. "F up " .. button .. ","</OnMouseUp>
+    </Scripts>
+  </Frame>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame const& b = frame(ui, "B");
+    const auto left = ui::MouseButton::Left;
+    const auto right = ui::MouseButton::Right;
+
+    // The second button's release clicks and lets the button go NORMAL; the first one's then is no click.
+    input.mouseMove(10, 10);
+    CHECK(input.mouseDown(left));
+    CHECK(input.mouseDown(right));
+    CHECK(b.pushed);
+    input.mouseUp(right);
+    CHECK_FALSE(b.pushed);
+    input.mouseUp(left);
+    CHECK(ui.global("LOG") == "down LeftButton NORMAL,down RightButton PUSHED,up RightButton,click RightButton,"
+                              "up LeftButton,");
+
+    // Released in the order pressed: the first release clicks.
+    ui.vm.run("LOG = ''", "t");
+    input.mouseDown(left);
+    input.mouseDown(right);
+    input.mouseUp(left);
+    input.mouseUp(right);
+    CHECK(ui.global("LOG") == "down LeftButton NORMAL,down RightButton PUSHED,up LeftButton,click LeftButton,"
+                              "up RightButton,");
+
+    // Moved onto F while held: the next press and both releases still go to B, which is no longer under the
+    // mouse, so nothing clicks and F hears nothing.
+    ui.vm.run("LOG = ''", "t");
+    input.mouseDown(left);
+    input.mouseMove(310, 10);
+    CHECK(input.mouseDown(right));
+    CHECK(input.mouseUp(left));
+    CHECK(input.mouseUp(right));
+    CHECK_FALSE(b.pushed);
+    CHECK(ui.global("LOG") == "down LeftButton NORMAL,down RightButton PUSHED,up LeftButton,up RightButton,");
+
+    // Every button up: the next press goes to the frame under the mouse again.
+    ui.vm.run("LOG = ''", "t");
+    clickAt(input, 310, 10, right);
+    CHECK(ui.global("LOG") == "F down RightButton,F up RightButton,");
+
+    // A press over nothing is not the UI's, and holds nothing for a later press over a frame.
+    ui.vm.run("LOG = ''", "t");
+    input.mouseMove(600, 600);
+    CHECK_FALSE(input.mouseDown(left));
+    input.mouseMove(310, 10);
+    CHECK(input.mouseDown(right));
+    CHECK(input.mouseUp(left)); // F holds the mouse now: the world's release goes to it too
+    CHECK(input.mouseUp(right));
+    CHECK(ui.global("LOG") == "F down RightButton,F up LeftButton,F up RightButton,");
+    CHECK(errors(ui).empty());
+}
+
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
