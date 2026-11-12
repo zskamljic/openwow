@@ -41,6 +41,7 @@ add_library(ow_ui STATIC
     src/quest_text.cpp
     src/spell_text.cpp
     src/simple_html.cpp
+    src/edit_history.cpp
     src/text_field.cpp
     src/toc.cpp
     src/trainer_api.cpp

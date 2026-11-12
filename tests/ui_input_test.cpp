@@ -451,3 +451,60 @@ TEST_CASE("ui: XML booleans read as the client reads them") {
     }
     CHECK_FALSE(ui::xmlTrue(nullptr));
 }
+
+// ChatFrameEditBoxTemplate's box: historyLines="32" ignoreArrows="true" (orig: CSimpleEditBox_LoadXML 0x00967290;
+// the key handler 0x00967760 hands a plain arrow on, Alt-Up/Down recall lines, 0x00966670/0x00966600).
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui input: a chat edit box's history comes back with Alt-Up and Alt-Down") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="Chat" historyLines="32" ignoreArrows="true"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(
+    <Scripts><OnTextChanged>CHANGED = self:GetText() .. ":" .. tostring(userInput)</OnTextChanged></Scripts>
+    <FontString/>
+  </EditBox>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& chat = frame(ui, "Chat");
+    REQUIRE(ui.vm.run("N = Chat:GetHistoryLines() A = Chat:GetAltArrowKeyMode() M = tostring(Chat:IsMultiLine())"
+                      " Chat:AddHistoryLine('one') Chat:AddHistoryLine('two')",
+                      "t"));
+    CHECK(ui.global("N") == "32");
+    CHECK(ui.global("A") == "1");
+    CHECK(ui.global("M") == "nil");
+    clickAt(input, 50, 10);
+    REQUIRE(ui.script->focus == &chat);
+    input.text("draft");
+
+    // Without Alt the arrows are the bindings' (the character turns); the text stays.
+    CHECK_FALSE(input.keyDown("UP"));
+    CHECK_FALSE(input.keyDown("LEFT"));
+    CHECK(chat.text == "draft");
+
+    const ui::KeyModifiers alt{.alt = true};
+    CHECK(input.keyDown("UP", alt));
+    CHECK(chat.text == "two");
+    CHECK(chat.edit.cursor == 3);
+    CHECK(ui.global("CHANGED") == "two:true");
+    CHECK(input.keyDown("UP", alt));
+    CHECK(chat.text == "one");
+    CHECK(input.keyDown("UP", alt)); // round to the last again
+    CHECK(chat.text == "two");
+    CHECK(input.keyDown("DOWN", alt));
+    CHECK(chat.text == "one");
+    CHECK(input.keyDown("LEFT", alt)); // Alt-Left moves the cursor
+    CHECK(chat.edit.cursor == 2);
+
+    // Without ignoreArrows the plain arrows are the box's.
+    REQUIRE(ui.vm.run("Chat:SetAltArrowKeyMode(false) A = tostring(Chat:GetAltArrowKeyMode())", "t"));
+    CHECK(ui.global("A") == "nil");
+    CHECK(input.keyDown("DOWN"));
+    CHECK(chat.text == "two");
+    // A multi-line box's Up and Down are its lines', not the history's.
+    REQUIRE(ui.vm.run("Chat:SetMultiLine(true) Chat:ClearHistory()", "t"));
+    CHECK(input.keyDown("UP"));
+    CHECK(chat.text == "two");
+    CHECK_FALSE(ui.vm.run("Chat:SetHistoryLines(0)", "t")); // a usage error, as in the client
+    CHECK_FALSE(ui.vm.run("Chat:AddHistoryLine()", "t"));
+}

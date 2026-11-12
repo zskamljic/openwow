@@ -87,7 +87,11 @@ bool feedUi(ui::InputRouter& input, SDL_Window* window, const ui::Screen& screen
         return input.hovered() != nullptr;
     case SDL_EVENT_KEY_DOWN:
         if (const std::string key = uiKeyName(event.key.key); !key.empty()) {
-            return input.keyDown(key);
+            return input.keyDown(key, {
+                                          .shift = (event.key.mod & SDL_KMOD_SHIFT) != 0,
+                                          .ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0,
+                                          .alt = (event.key.mod & SDL_KMOD_ALT) != 0,
+                                      });
         }
         return false;
     case SDL_EVENT_KEY_UP:

@@ -590,7 +590,7 @@ runs. What it does, and where it comes from:
   OnDoubleClick instead when the button has one.
 - **Keys**: with an edit box's focus the box takes every key: ENTER, ESCAPE, TAB and SPACE run OnEnterPressed,
   OnEscapePressed, OnTabPressed, OnSpacePressed; BACKSPACE, DELETE, LEFT, RIGHT, HOME, END edit and move by whole
-  UTF-8 characters. Typed text goes in at the cursor within letters= (characters), SetMaxBytes and numeric= (digits),
+  UTF-8 characters, UP and DOWN step through the history (below). Typed text goes in at the cursor within letters= (characters), SetMaxBytes and numeric= (digits),
   then OnTextChanged(true) and OnChar(text). Without one, OnKeyDown(key) goes to the top shown frame with
   `enableKeyboard=` (AccountLogin answers ESCAPE and ENTER), OnKeyUp to the same frame. An edit box that hides
   with the focus loses it (OnEditFocusLost), after its OnHide and its children's (CSimpleEditBox::OnFrameHide
@@ -781,6 +781,31 @@ So with the defaults (useUiScale 0) every window over 853 pixels high gets 0.9. 
 answer 1365.33/853.33 - in game they read UIParent (`0x0051AEF0` reads `0x00BD0778`), at the glue screens they
 answer 1228.8/768. `ow::ui::gameUiScale` is the rule, `Interface::enterWorld` applies it (the window's own
 aspect stands for gxResolution); window resizes are not followed yet.
+
+### Edit box keys and history (T-0392)
+
+The edit box's key handler is `CSimpleEditBox_OnKeyDown` 0x00967760 (vtable 0x00A9FD20 +0xA4; the key code at event
++0x10: 0x201 Enter, 0x203 Tab, 0x204 Left, 0x205 Up, 0x206 Right, 0x207 Down). Its flags at +0x2A0 (LoadXML
+0x00967290 stores them at +0x280 of its own `this`): 1 autoFocus, 2 multiLine, 4 numeric, 8 password, 0x10
+ignoreArrows, which SetAltArrowKeyMode sets too (0x00962C30).
+
+- **ignoreArrows**: an arrow pressed without Alt (0x0047D230(4) and (5), left and right Alt) is not handled: the
+  handler returns 0 and the key goes on to the bindings. ChatFrameEditBoxTemplate has `ignoreArrows="true"`, so in
+  the chat box the plain arrows turn and move the character and Alt-Left/Right move the cursor.
+- **Up and Down** in a single-line box bring back history lines; in a multi-line box they move a line (0x00964550,
+  not done). Ctrl with B/F/D/K/U/W/N/P are emacs-style moves (N/P are the history again), Ctrl-A selects all and
+  Ctrl-C/X/V use the clipboard: not done (T-0395).
+- **The history** is a ring of `historyLines=` / SetHistoryLines slots (+0x310 their number, +0x318 the array, eight
+  bytes each: the text and its taint) and one cursor (+0x314) that is where AddHistoryLine writes and also the
+  line last recalled (AddHistoryLine 0x00964690: slot = text, cursor = cursor + 1 mod size). Up (0x00966670) takes
+  the nearest filled slot before the cursor and Down (0x00966600) the nearest after, going round, and the cursor
+  moves there; so a line added after recalling one replaces the recalled one. A recalled line (0x00966580) replaces
+  the text only when it differs (strcmp): everything deleted, the line inserted as if typed (the numeric filter
+  skipped), then a handler at +0x3A8 (0x009654E0; not identified, not run by us). SetHistoryLines (0x00966FD0) keeps
+  the slots that still fit and clamps the cursor; ClearHistory (0x00964720) empties all and puts the cursor at 0.
+  ChatFrameEditBoxTemplate has `historyLines="32"`; ChatEdit_OnEnterPressed calls AddHistoryLine with each sent line.
+- openwow: `ow::ui::EditHistory` and `InputRouter::editKey`; the host passes Shift/Ctrl/Alt with each key
+  (`KeyModifiers`). Seen in the world (nested X, 2026-11-12): two lines said, Alt-Up gave the second then the first.
 
 ## The world's input (T-0326)
 

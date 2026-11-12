@@ -43,6 +43,7 @@ address	name	status	signature	reimpl	notes
 0x0047BF90	DDC_SetAspect	understood	void __cdecl(float aspect)		the normalised-coordinate factors for a screen aspect: 0x00AC0CB0 = aspect, 0x00AC0CBC = 0.75*aspect (0x009E9EE4), 0x00AC0CB8 = 1/sqrt(1+aspect^2), 0x00AC0CB4 = that * aspect. Script_GetWidth turns a size into UI units as size * 0x00AC0CBC * 1024 / 0x00AC0CB4 = 768*sqrt(1+aspect^2) (T-0242)
 0x0047BFE0	DDC_GetWidthScale	understood	float __cdecl()		returns 0x00AC0CBC (0.75 * aspect) (T-0242)
 0x0047C050	DDC_DivideByWidth	understood	float __cdecl(float v)		v / 0x00AC0CB4 (T-0242)
+0x0047D230	Input_IsModifierDown	guess	int __cdecl(int which)	ow::ui::KeyModifiers	0/1 shift, 2/3 ctrl, 4/5 alt (left/right, by the callers 0x009634E0, 0x00963510 and the edit box key handler) (T-0392)
 0x00482290	CSimpleFontString_GetFontHeight	named	float __thiscall(CSimpleFontString* this, bool measured)		+0xEC, or with flag 0x200 the font's own height (FUN_006BD020) in UI units
 0x00482900	Math_FloatsDiffer	understood	bool __cdecl(float a, float b)		|a - b| >= kAngleEpsilon (2^-22)
 0x00482D10	CSimpleFont_SetFont	named	bool __thiscall(CSimpleFont* this, const char* file, float height, uint flags)	ow::ui::FontObject	creates the GX font (FUN_004BE9C0 -> FUN_006BDE80) when file, height or flags changed
@@ -3767,11 +3768,20 @@ address	name	status	signature	reimpl	notes
 0x009614B0	Script_SetGlow	named	void __cdecl(void* L)		Lua registration entry "SetGlow"; table 0x00b2cb10
 0x00961720	CSimpleStatusBar_SetBarTexture	reimpl	void __thiscall(CSimpleStatusBar* this, CSimpleTexture* tex, int layer)	ow::ui setStatusBarTexture	pins the texture's four corners to the bar, marks it dirty (+0x29C |= 1), keeps it at +0x2AC (T-0327)
 0x00961E30	CSimpleStatusBar_LoadXML	reimpl	void __thiscall(CSimpleStatusBar* this, XMLNode* node, void* status)	ow::ui::FrameXmlLoader::loadBarTexture/loadStatusBarValues	drawLayer (ARTWORK), BarTexture, BarColor (vfunc +0xE8), minValue/maxValue within +-1e12 and < 1e12 apart, defaultValue (vfunc +0xE4), orientation (T-0327)
+0x00962C30	CSimpleEditBox_SetAltArrowKeyMode	understood	void __thiscall(CSimpleEditBox* this, int on)	ow::ui EditBox::ignoreArrows	flag 0x10 at +0x2A0 (T-0392)
+0x00964690	CSimpleEditBox_AddHistoryLine	reimpl	void __thiscall(CSimpleEditBox* this, char* text, int taint)	ow::ui::EditHistory::add	no-op without slots; slot[+0x314] = copy, +0x314 = (+0x314+1) % +0x310 (T-0392)
+0x00964720	CSimpleEditBox_ClearHistory	reimpl	void __fastcall(CSimpleEditBox* this)	ow::ui::EditHistory::clear	frees every slot, cursor 0 (T-0392)
 0x00965120	CSimpleEditBox_SetFocus	understood	void __thiscall(CSimpleEditBox* this)	ow::ui::FrameScript::setFocus	T-0361: focus global 0x00DCE474; needs +0xE0; the old box loses it (OnEditFocusLost +0x3C8), then this one takes it (OnEditFocusGained +0x3C0); +0x2A4 |= 4
 0x009651F0	CSimpleEditBox_ClearFocus	understood	void __thiscall(CSimpleEditBox* this, bool runScript)	ow::ui::FrameScript::setFocus	T-0361: only when this box has the focus (0x00DCE474): cleared, OnEditFocusLost (+0x3C8) when runScript; Script_ClearFocus passes 1
 0x009655C0	CSimpleEditBox_OnFrameShow	reimpl	void __thiscall(CSimpleEditBox* this)	ow::ui visibilityChanged	T-0361: vtable 0x00A9FD20 +0x70; CSimpleFrame's 0x004902D0, then SetFocus when nothing has the focus and autoFocus (+0x2A0 & 1); T-0288: reimplemented
 0x009655F0	CSimpleEditBox_OnFrameHide	reimpl	void __thiscall(CSimpleEditBox* this)	ow::ui::visibilityChanged	T-0361: vtable 0x00A9FD20 +0x74; CSimpleFrame's 0x00490300 (OnHide, children), then the focus cleared with OnEditFocusLost when this box has it
+0x00965F20	CSimpleEditBox_SetMultiLine	understood	void __thiscall(CSimpleEditBox* this, int on)		flag 2 at +0x2A0, then the font string's wrap/justify flags and line height (T-0392)
+0x00966580	CSimpleEditBox_SetTextFromHistory	reimpl	void __thiscall(CSimpleEditBox* this, char* text, int taint)	ow::ui::InputRouter::recallHistoryLine	strcmp with the text; differs: selection cleared, all deleted (0x00962F90), Insert 0x00965960 without the numeric filter, then 0x009654E0 (handler at +0x3A8) (T-0392)
+0x00966600	CSimpleEditBox_HistoryNext	reimpl	void __fastcall(CSimpleEditBox* this)	ow::ui::EditHistory::next	Down: first filled slot after +0x314 going round; it becomes the cursor (T-0392)
+0x00966670	CSimpleEditBox_HistoryPrevious	reimpl	void __fastcall(CSimpleEditBox* this)	ow::ui::EditHistory::previous	Up: first filled slot before +0x314 going round (T-0392)
+0x00966FD0	CSimpleEditBox_SetHistoryLines	reimpl	void __thiscall(CSimpleEditBox* this, int lines)	ow::ui::EditHistory::resize	resizes the slot array at +0x318 (0x00966B10), new slots empty; cursor clamped to lines-1 (T-0392)
 0x00967290	CSimpleEditBox_LoadXML	understood	void __thiscall(CSimpleEditBox* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadInput	After CSimpleFrame_LoadXML: font=, letters, countInvisibleLetters, blinkSpeed, autoFocus, multiLine, numeric, password, ignoreArrows, historyLines (flags at +0x280: 1 autoFocus, 4 numeric, 8 password, 0x10 ignoreArrows, 0x20 countInvisibleLetters; letters +0x2a8); children FontString (bytes=), HighlightColor, TextInsets
+0x00967760	CSimpleEditBox_OnKeyDown	understood	int __thiscall(CSimpleEditBox* this, CKeyEvent* e)	ow::ui::InputRouter::editKey	vtable 0x00A9FD20 +0xA4; key at e+0x10: 0x200 Esc?, 0x201 Enter, 0x203 Tab, 0x204 Left, 0x205 Up, 0x206 Right, 0x207 Down; ignoreArrows + arrow + no Alt -> 0 (unhandled); Up/Down single-line = history, multi-line = 0x00964550; Ctrl-letters emacs/clipboard (T-0392)
 0x00968DA0	CSimpleMessageFrame_LoadXML	understood	void __thiscall(XmlNode*, Status*)		MessageFrame's XML: font, fade, displayDuration, fadeDuration, insertMode BOTTOM, <FontString>, <TextInsets> (T-0329)
 0x00969FA0	CSimpleMessageScrollFrame_Layout	understood	void __thiscall(int bottomSlot)	ow::ui::FrameScript::layoutMessageLog	a FontString per message from the bottom one up while it fits (the first always), anchored on the frame then on each other a PixelSpacing apart; +0x2CC lines shown, +0x2D0 all fit (AtTop), +0x2D4 at the bottom (T-0329)
 0x0096A9F0	CSimpleMessageScrollFrame_AddMessage	understood	void __thiscall(text, color*, typeId, backFill, accessId, extra)	ow::ui::FrameScript::addMessage	ring of +0x2C0 slots (0x20 each: text, colour, shown, times, ids), newest +0x2C4; at the bottom the view follows, else stays (T-0329)
@@ -3958,8 +3968,8 @@ address	name	status	signature	reimpl	notes
 0x00975A20	Script_IsAutoFocus	named	void __cdecl(void* L)		Lua registration entry "IsAutoFocus"; table 0x00b2d210
 0x00975A80	Script_SetCountInvisibleLetters	named	void __cdecl(void* L)		Lua registration entry "SetCountInvisibleLetters"; table 0x00b2d210
 0x00975AD0	Script_IsCountInvisibleLetters	named	void __cdecl(void* L)		Lua registration entry "IsCountInvisibleLetters"; table 0x00b2d210
-0x00975B30	Script_SetMultiLine	named	void __cdecl(void* L)		Lua registration entry "SetMultiLine"; table 0x00b2d210
-0x00975B80	Script_IsMultiLine	named	void __cdecl(void* L)		Lua registration entry "IsMultiLine"; table 0x00b2d210
+0x00975B30	Script_SetMultiLine	reimpl	void __cdecl(void* L)	ow::ui frame_methods setEditKeyFlag<multiLine>	Lua registration entry "SetMultiLine"; table 0x00b2d210; flag 2 at +0x2A0 via 0x00965F20; the wrap/height part not reimplemented (T-0392)
+0x00975B80	Script_IsMultiLine	reimpl	void __cdecl(void* L)	ow::ui frame_methods getEditFlagOne<multiLine>	Lua registration entry "IsMultiLine"; table 0x00b2d210; 1 or nil (T-0392)
 0x00975BE0	Script_SetNumeric	named	void __cdecl(void* L)		Lua registration entry "SetNumeric"; table 0x00b2d210
 0x00975C30	Script_IsNumeric	named	void __cdecl(void* L)		Lua registration entry "IsNumeric"; table 0x00b2d210
 0x00975C90	Script_SetPassword	named	void __cdecl(void* L)		Lua registration entry "SetPassword"; table 0x00b2d210
@@ -3972,8 +3982,8 @@ address	name	status	signature	reimpl	notes
 0x00975F80	Script_SetNumber	named	void __cdecl(void* L)		Lua registration entry "SetNumber"; table 0x00b2d210
 0x00976010	Script_GetNumber	named	void __cdecl(void* L)		Lua registration entry "GetNumber"; table 0x00b2d210
 0x00976080	Script_HighlightText	named	void __cdecl(void* L)		Lua registration entry "HighlightText"; table 0x00b2d210
-0x00976110	Script_AddHistoryLine	named	void __cdecl(void* L)		Lua registration entry "AddHistoryLine"; table 0x00b2d210
-0x009761A0	Script_ClearHistory	named	void __cdecl(void* L)		Lua registration entry "ClearHistory"; table 0x00b2d210
+0x00976110	Script_AddHistoryLine	reimpl	void __cdecl(void* L)	ow::ui frame_methods addHistoryLine	Lua registration entry "AddHistoryLine"; table 0x00b2d210; exactly 2 args else usage error; -> 0x00964690 (T-0392)
+0x009761A0	Script_ClearHistory	reimpl	void __cdecl(void* L)	ow::ui frame_methods clearHistory	Lua registration entry "ClearHistory"; table 0x00b2d210; -> 0x00964720 (T-0392)
 0x009761E0	Script_SetTextInsets	named	void __cdecl(void* L)		Lua registration entry "SetTextInsets"; table 0x00b2d210
 0x00976330	Script_GetTextInsets	named	void __cdecl(void* L)		Lua registration entry "GetTextInsets"; table 0x00b2d210
 0x00976410	Script_SetFocus	named	void __cdecl(void* L)		Lua registration entry "SetFocus"; table 0x00b2d210
@@ -3984,12 +3994,12 @@ address	name	status	signature	reimpl	notes
 0x009765D0	Script_SetMaxLetters	named	void __cdecl(void* L)		Lua registration entry "SetMaxLetters"; table 0x00b2d210
 0x00976650	Script_GetMaxLetters	named	void __cdecl(void* L)		Lua registration entry "GetMaxLetters"; table 0x00b2d210
 0x009766A0	Script_GetNumLetters	named	void __cdecl(void* L)		Lua registration entry "GetNumLetters"; table 0x00b2d210
-0x00976720	Script_GetHistoryLines	named	void __cdecl(void* L)		Lua registration entry "GetHistoryLines"; table 0x00b2d210
-0x00976770	Script_SetHistoryLines	named	void __cdecl(void* L)		Lua registration entry "SetHistoryLines"; table 0x00b2d210
+0x00976720	Script_GetHistoryLines	reimpl	void __cdecl(void* L)	ow::ui frame_methods getHistoryLines	Lua registration entry "GetHistoryLines"; table 0x00b2d210; +0x310 (T-0392)
+0x00976770	Script_SetHistoryLines	reimpl	void __cdecl(void* L)	ow::ui frame_methods setHistoryLines	Lua registration entry "SetHistoryLines"; table 0x00b2d210; number > 0 (truncated) else usage error; -> 0x00966FD0 (T-0392)
 0x00976800	Script_GetInputLanguage	named	void __cdecl(void* L)		Lua registration entry "GetInputLanguage"; table 0x00b2d210
 0x00976850	Script_ToggleInputLanguage	named	void __cdecl(void* L)		Lua registration entry "ToggleInputLanguage"; table 0x00b2d210
-0x00976890	Script_SetAltArrowKeyMode	named	void __cdecl(void* L)		Lua registration entry "SetAltArrowKeyMode"; table 0x00b2d210
-0x009768E0	Script_GetAltArrowKeyMode	named	void __cdecl(void* L)		Lua registration entry "GetAltArrowKeyMode"; table 0x00b2d210
+0x00976890	Script_SetAltArrowKeyMode	reimpl	void __cdecl(void* L)	ow::ui frame_methods setEditKeyFlag<ignoreArrows>	Lua registration entry "SetAltArrowKeyMode"; table 0x00b2d210; -> 0x00962C30, flag 0x10 = XML ignoreArrows (T-0392)
+0x009768E0	Script_GetAltArrowKeyMode	reimpl	void __cdecl(void* L)	ow::ui frame_methods getEditFlagOne<ignoreArrows>	Lua registration entry "GetAltArrowKeyMode"; table 0x00b2d210; 1 or nil (T-0392)
 0x00976940	Script_IsInIMECompositionMode	named	void __cdecl(void* L)		Lua registration entry "IsInIMECompositionMode"; table 0x00b2d210
 0x009769A0	Script_SetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "SetCursorPosition"; table 0x00b2d210
 0x00976A20	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00b2d210

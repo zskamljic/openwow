@@ -540,6 +540,16 @@ void FrameXmlLoader::loadInput(Frame& frame, const XmlNode& node) {
     if (const auto* autoFocus = nonEmpty(node.attribute("autoFocus"))) {
         frame.edit.autoFocus = xmlTrue(autoFocus);
     }
+    // orig: CSimpleEditBox_LoadXML 0x00967290: multiLine, ignoreArrows, then historyLines (below 1: none).
+    if (const auto* multiLine = nonEmpty(node.attribute("multiLine"))) {
+        frame.edit.multiLine = xmlTrue(multiLine);
+    }
+    if (const auto* ignoreArrows = nonEmpty(node.attribute("ignoreArrows"))) {
+        frame.edit.ignoreArrows = xmlTrue(ignoreArrows);
+    }
+    if (const auto* lines = nonEmpty(node.attribute("historyLines"))) {
+        frame.edit.history.resize(static_cast<std::size_t>(std::max(parseId(*lines), 0)));
+    }
     if (const XmlNode* insets = node.child("TextInsets")) {
         const XmlNode* abs = insets->child("AbsInset");
         const XmlNode& from = abs != nullptr ? *abs : *insets;

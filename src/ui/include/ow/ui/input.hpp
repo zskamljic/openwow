@@ -14,6 +14,7 @@
 #include "ow/ui/layout.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace ow::ui {
@@ -24,6 +25,13 @@ class FrameScript;
 enum class MouseButton : std::uint8_t { Left, Right, Middle, Button4, Button5 };
 // "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5": what the handlers get.
 [[nodiscard]] std::string_view mouseButtonName(MouseButton button);
+
+// The modifier keys held with a key (the client asks its keyboard state, 0x0047D230: 0/1 shift, 2/3 ctrl, 4/5 alt).
+struct KeyModifiers {
+    bool shift = false;
+    bool ctrl = false;
+    bool alt = false;
+};
 
 class InputRouter {
 public:
@@ -41,9 +49,9 @@ public:
     // button goes NORMAL again and clicks when the mouse is still on it. `doubleClick`: the second click of a
     // double click (OnDoubleClick when it has one). True when a frame held the mouse or is under it.
     bool mouseUp(MouseButton button, bool doubleClick = false);
-    // A key by the client's name ("ENTER", "TAB", "ESCAPE", "BACKSPACE", "LEFT", "A", ...). True when a
-    // frame took it.
-    bool keyDown(std::string_view key);
+    // A key by the client's name ("ENTER", "TAB", "ESCAPE", "BACKSPACE", "LEFT", "A", ...) with the modifiers
+    // held. True when a frame took it; an edit box with ignoreArrows leaves an arrow pressed without Alt.
+    bool keyDown(std::string_view key, KeyModifiers modifiers = {});
     bool keyUp(std::string_view key);
     // Typed text (UTF-8, one or more characters) into the edit box with the focus. True when one took it.
     bool text(std::string_view typed);
@@ -59,7 +67,9 @@ private:
     void setHovered(Frame* frame, bool motion);
     [[nodiscard]] bool mouseOn(const Frame& frame) const;
     void click(Frame& button, MouseButton mouse, bool down, bool doubleClick);
-    bool editKey(Frame& edit, std::string_view key);
+    bool editKey(Frame& edit, std::string_view key, KeyModifiers modifiers);
+    void historyKey(Frame& edit, bool up);
+    void recallHistoryLine(Frame& edit, std::optional<std::string_view> line);
 
     FrameScript* m_script;  // never null
     const Screen* m_screen; // never null

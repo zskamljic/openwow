@@ -5,6 +5,7 @@
 /// (T-0114) and what drawing them needs: strata, levels, layers, texture coordinates and colours (T-0218).
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/edit_history.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/layout.hpp"
 #include "ow/ui/xml.hpp"
@@ -240,6 +241,11 @@ public:
         int maxBytes = 0;                  ///< SetMaxBytes: bytes, 0 = no limit
         std::array<float, 4> textInsets{}; ///< <TextInsets>, SetTextInsets: left, right, top, bottom
         float blink = 0.0f;                ///< seconds into the cursor's blink
+        bool multiLine = false;            ///< multiLine=, SetMultiLine: Up and Down move between lines (flag 2)
+        /// ignoreArrows=, SetAltArrowKeyMode (flag 0x10): the arrow keys work in the box only with Alt held;
+        /// without, they go on to the key bindings (orig: the edit box's key handler 0x00967760).
+        bool ignoreArrows = false;
+        EditHistory history; ///< historyLines=, SetHistoryLines, AddHistoryLine
     } edit;
     /// A SimpleHTML frame's own state (orig: CSimpleHTML, constructor 0x0096C820). Its text becomes one FontString
     /// per block (FrameScript::setHtml).

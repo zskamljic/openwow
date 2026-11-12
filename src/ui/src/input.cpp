@@ -219,9 +219,9 @@ void InputRouter::click(Frame& button, MouseButton mouse, bool down, bool double
     }
 }
 
-bool InputRouter::keyDown(std::string_view key) {
+bool InputRouter::keyDown(std::string_view key, KeyModifiers modifiers) {
     if (Frame* edit = m_script->focus) {
-        return editKey(*edit, key);
+        return editKey(*edit, key, modifiers);
     }
     // Without an edit box's focus the key goes to the top shown frame that takes the keyboard.
     Frame* best = nullptr;
@@ -260,9 +260,21 @@ bool InputRouter::keyUp(std::string_view key) {
     return true;
 }
 
-// The keys an edit box with the focus acts on (orig: CSimpleEditBox::OnKeyDown); it keeps every other one
-// from the frames below it. Its text comes through text(), as the client's OnChar.
-bool InputRouter::editKey(Frame& edit, std::string_view key) {
+namespace {
+bool isArrowKey(std::string_view key) {
+    return core::iequals(key, "LEFT") || core::iequals(key, "RIGHT") || core::iequals(key, "UP") ||
+           core::iequals(key, "DOWN");
+}
+} // namespace
+
+// The keys an edit box with the focus acts on (orig: CSimpleEditBox::OnKeyDown 0x00967760); it keeps every other
+// one from the frames below it, except an arrow pressed without Alt in a box with ignoreArrows (ChatFrame's), which
+// goes on to the key bindings. Its text comes through text(), as the client's OnChar. Not yet: the Ctrl keys
+// (A selects all, C/X/V the clipboard, ...) and the selection with Shift.
+bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifiers) {
+    if (edit.edit.ignoreArrows && !modifiers.alt && isArrowKey(key)) {
+        return false;
+    }
     std::string& value = edit.text;
     std::size_t& cursor = edit.edit.cursor;
     cursor = std::min(cursor, value.size());
@@ -275,14 +287,19 @@ bool InputRouter::editKey(Frame& edit, std::string_view key) {
         return at;
     };
     const auto next = [&](std::size_t at) { return at + core::utf8Length(value, at); };
-    if (core::iequals(key, "ENTER")) {
-        m_script->run(edit, "OnEnterPressed");
-    } else if (core::iequals(key, "ESCAPE")) {
-        m_script->run(edit, "OnEscapePressed");
-    } else if (core::iequals(key, "TAB")) {
-        m_script->run(edit, "OnTabPressed");
-    } else if (core::iequals(key, "SPACE")) {
-        m_script->run(edit, "OnSpacePressed"); // the space itself comes as text
+    // The keys that only run a handler (SPACE's space itself comes as text).
+    static constexpr std::array<std::pair<std::string_view, const char*>, 4> kHandlerKeys{
+        {
+            {"ENTER", "OnEnterPressed"},
+            {"ESCAPE", "OnEscapePressed"},
+            {"TAB", "OnTabPressed"},
+            {"SPACE", "OnSpacePressed"},
+        },
+    };
+    if (const auto* handler =
+            std::ranges::find_if(kHandlerKeys, [&](const auto& entry) { return core::iequals(key, entry.first); });
+        handler != kHandlerKeys.end()) {
+        m_script->run(edit, handler->second);
     } else if (core::iequals(key, "BACKSPACE")) {
         if (cursor > 0) {
             const std::size_t from = previous(cursor);
@@ -303,6 +320,8 @@ bool InputRouter::editKey(Frame& edit, std::string_view key) {
         if (cursor < value.size()) {
             cursor = next(cursor);
         }
+    } else if (core::iequals(key, "UP") || core::iequals(key, "DOWN")) {
+        historyKey(edit, core::iequals(key, "UP"));
     } else if (core::iequals(key, "HOME")) {
         cursor = 0;
     } else if (core::iequals(key, "END")) {
@@ -311,6 +330,31 @@ bool InputRouter::editKey(Frame& edit, std::string_view key) {
     edit.edit.blink = 0.0f; // the cursor shows at once after a key
     m_script->updateEditLook(edit);
     return true;
+}
+
+// UP and DOWN: a single-line box's history; a multi-line box moves a line (0x00964550): not yet.
+void InputRouter::historyKey(Frame& edit, bool up) {
+    if (!edit.edit.multiLine) {
+        recallHistoryLine(edit, up ? edit.edit.history.previous() : edit.edit.history.next());
+    }
+}
+
+// A history line into the box (orig: 0x00966580): when it differs from the text (case and all), the text goes and
+// the line goes in as typed (the numeric filter skipped, the length limits kept), the cursor after it. The client
+// then runs a handler of its own (0x009654E0, +0x3A8 of the box, not identified): not run here.
+void InputRouter::recallHistoryLine(Frame& edit, std::optional<std::string_view> line) {
+    if (!line || *line == edit.text) {
+        return;
+    }
+    const bool had = !edit.text.empty();
+    edit.text.clear();
+    edit.edit.cursor = 0;
+    const bool numeric = std::exchange(edit.edit.numeric, false);
+    m_script->insertEditText(edit, *line, true);
+    edit.edit.numeric = numeric;
+    if (edit.text.empty() && had) {
+        m_script->editTextChanged(edit, true);
+    }
 }
 
 bool InputRouter::text(std::string_view typed) {

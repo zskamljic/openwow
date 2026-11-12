@@ -1644,6 +1644,53 @@ template <bool Frame::EditBox::* Flag> int getEditFlag(lua_State* L) {
     lua_pushboolean(L, frameSelf(L).edit.*Flag ? 1 : 0);
     return 1;
 }
+// 1 or nil, as the client answers IsMultiLine (0x00975B80) and GetAltArrowKeyMode (0x009768E0).
+template <bool Frame::EditBox::* Flag> int getEditFlagOne(lua_State* L) {
+    if (frameSelf(L).edit.*Flag) {
+        lua_pushnumber(L, 1.0);
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+// SetMultiLine(on) (orig: 0x00975B30 -> 0x00965F20): Up and Down move between lines instead of through the history.
+// The client also sets its text's wrap and height then; our box still lays its text out on one line.
+// SetAltArrowKeyMode(on) (orig: 0x00976890 -> 0x00962C30): the ignoreArrows flag.
+template <bool Frame::EditBox::* Flag> int setEditKeyFlag(lua_State* L) {
+    frameSelf(L).edit.*Flag = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+// AddHistoryLine("text") (orig: 0x00976110 -> 0x00964690): exactly one argument after the box.
+int addHistoryLine(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_gettop(L) != 2) {
+        return lua::raise(L, R"(Usage: {}:AddHistoryLine("text"))", displayName(frame));
+    }
+    const char* line = lua_tostring(L, 2);
+    frame.edit.history.add(line != nullptr ? line : "");
+    return 0;
+}
+// ClearHistory() (orig: 0x009761A0 -> 0x00964720).
+int clearHistory(lua_State* L) {
+    frameSelf(L).edit.history.clear();
+    return 0;
+}
+// GetHistoryLines() (orig: 0x00976720): the ring's size.
+int getHistoryLines(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(frameSelf(L).edit.history.size()));
+    return 1;
+}
+// SetHistoryLines(n) (orig: 0x00976770 -> 0x00966FD0): a number above 0, truncated.
+int setHistoryLines(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) != 0) {
+        if (const auto lines = static_cast<long long>(lua_tonumber(L, 2)); lines > 0) {
+            frame.edit.history.resize(static_cast<std::size_t>(lines));
+            return 0;
+        }
+    }
+    return lua::raise(L, "Usage: {}:SetHistoryLines(numLines)", displayName(frame));
+}
 // SetCursorPosition(n): n bytes in, kept inside the text; GetCursorPosition answers it.
 int setCursorPosition(lua_State* L) {
     Frame& frame = frameSelf(L);
@@ -1688,7 +1735,7 @@ int getInputLanguage(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 31> kEditBoxMethods{
+constexpr std::array<luaL_Reg, 36> kEditBoxMethods{
     luaL_Reg{.name = "GetInputLanguage", .func = getInputLanguage},
     luaL_Reg{.name = "SetText", .func = setEditText},
     luaL_Reg{.name = "GetText", .func = getEditText},
@@ -1713,13 +1760,18 @@ constexpr std::array<luaL_Reg, 31> kEditBoxMethods{
     luaL_Reg{.name = "GetUTF8CursorPosition", .func = getUtf8CursorPosition},
     luaL_Reg{.name = "SetTextInsets", .func = setTextInsets},
     luaL_Reg{.name = "GetTextInsets", .func = getTextInsets},
-    // The selection is not drawn yet, nor are history lines kept.
+    luaL_Reg{.name = "SetHistoryLines", .func = setHistoryLines},
+    luaL_Reg{.name = "GetHistoryLines", .func = getHistoryLines},
+    luaL_Reg{.name = "AddHistoryLine", .func = addHistoryLine},
+    luaL_Reg{.name = "ClearHistory", .func = clearHistory},
+    luaL_Reg{.name = "SetMultiLine", .func = setEditKeyFlag<&Frame::EditBox::multiLine>},
+    luaL_Reg{.name = "IsMultiLine", .func = getEditFlagOne<&Frame::EditBox::multiLine>},
+    luaL_Reg{.name = "SetAltArrowKeyMode", .func = setEditKeyFlag<&Frame::EditBox::ignoreArrows>},
+    luaL_Reg{.name = "GetAltArrowKeyMode", .func = getEditFlagOne<&Frame::EditBox::ignoreArrows>},
+    // The selection is not drawn yet.
     luaL_Reg{.name = "HighlightText", .func = accept},
-    luaL_Reg{.name = "SetHistoryLines", .func = accept},
-    luaL_Reg{.name = "AddHistoryLine", .func = accept},
     luaL_Reg{.name = "SetTextColor", .func = accept},
     luaL_Reg{.name = "SetFontObject", .func = accept},
-    luaL_Reg{.name = "SetMultiLine", .func = accept},
     luaL_Reg{.name = "SetBlinkSpeed", .func = accept},
 };
 
