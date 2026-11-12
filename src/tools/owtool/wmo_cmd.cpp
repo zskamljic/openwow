@@ -30,21 +30,20 @@ std::string groupPath(const std::string& root, std::uint32_t index) {
     return std::format("{}_{:03}.wmo", root.substr(0, root.size() - 4), index);
 }
 
-Vec sub(const Vec& a, const Vec& b) {
-    return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
-}
+Vec sub(const Vec& a, const Vec& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 
-float dot(const Vec& a, const Vec& b) {
-    return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
-}
+float dot(const Vec& a, const Vec& b) { return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]); }
 
 // Distance from p to triangle abc: the closest point by Voronoi region (Ericson, Real-Time Collision Detection 5.1.5).
 float pointTriangle(const Vec& p, const Vec& a, const Vec& b, const Vec& c) {
     const Vec ab = sub(b, a);
     const Vec ac = sub(c, a);
     auto at = [&](float u, float v) {
-        const Vec q{a[0] + (ab[0] * u) + (ac[0] * v), a[1] + (ab[1] * u) + (ac[1] * v),
-                    a[2] + (ab[2] * u) + (ac[2] * v),};
+        const Vec q{
+            a[0] + (ab[0] * u) + (ac[0] * v),
+            a[1] + (ab[1] * u) + (ac[1] * v),
+            a[2] + (ab[2] * u) + (ac[2] * v),
+        };
         const Vec d = sub(p, q);
         return std::sqrt(dot(d, d));
     };
