@@ -7,6 +7,7 @@
 // `near` is how T-0277 found the outward-facing column around the camera in Undercity's Trade Quarter. Model space
 // is the WMO's own: a world point minus the placement's position, rotated back (Placement::toModel).
 
+#include "ow/core/strings.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
 
@@ -146,9 +147,13 @@ int runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
     Vec p{};
     float radius = 3.0f;
     if (near) {
-        p = {std::stof(args[2]), std::stof(args[3]), std::stof(args[4])};
-        if (args.size() > 5) {
-            radius = std::stof(args[5]);
+        for (std::size_t i = 0; i < 4 && 2 + i < args.size(); ++i) {
+            const auto v = ow::core::parseNumber<float>(args[2 + i]);
+            if (!v) {
+                std::println(stderr, "not a number: {}", args[2 + i]);
+                return 2;
+            }
+            (i < 3 ? p[i] : radius) = *v;
         }
     }
     std::map<std::string, int> hits; // group/face/batch/material line -> triangles
