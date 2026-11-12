@@ -1,8 +1,8 @@
 /// @file glue_api.cpp
 /// Global Lua functions frames need: CreateFrame (orig table 0x00AF5848, in the glue and the game
 /// alike) and the glue screens' API (GlueXML: 0x00AC3E00 and the realm/character tables, registered
-/// by 0x004DA5F0). Functions that need systems openwow does not have here yet (the login state,
-/// the realm list, the character list) answer as the client does before it has connected.
+/// by 0x004DA5F0). Functions that need systems openwow does not have here yet (the realm list) answer
+/// as the client does before it has connected; the character screen's are in glue_characters.cpp.
 
 #include "lua_helpers.hpp"
 
@@ -344,8 +344,8 @@ constexpr auto kOptionsGlobals = std::to_array<luaL_Reg>({
 
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
 // openwow's glue screens are wired to the network (T-0114 onwards) they answer as the client does
-// before it has connected: no characters, no realms, not a trial, no saved data.
-constexpr std::array<luaL_Reg, 51> kGlueGlobals{
+// before it has connected: no realms, not a trial, no saved data (the characters: glue_characters.cpp).
+constexpr std::array<luaL_Reg, 48> kGlueGlobals{
     luaL_Reg{.name = "GetBuildInfo", .func = getBuildInfo},
     luaL_Reg{.name = "GetLocale", .func = getLocale},
     luaL_Reg{.name = "GetClientExpansionLevel", .func = getClientExpansionLevel},
@@ -370,9 +370,6 @@ constexpr std::array<luaL_Reg, 51> kGlueGlobals{
     luaL_Reg{.name = "IsStreamingTrial", .func = returnNil},
     luaL_Reg{.name = "IsTrialAccount", .func = returnNil},
     luaL_Reg{.name = "IsConsoleActive", .func = returnNil},
-    luaL_Reg{.name = "IsConnectedToServer", .func = returnNil},
-    luaL_Reg{.name = "GetNumCharacters", .func = returnZero},
-    luaL_Reg{.name = "SetCharSelectModelFrame", .func = accept},
     luaL_Reg{.name = "SetCharCustomizeFrame", .func = accept},
     luaL_Reg{.name = "SetCurrentScreen", .func = setCurrentScreen},
     luaL_Reg{.name = "PlayGlueMusic", .func = playGlueMusic},
@@ -418,6 +415,7 @@ void FrameScript::registerOptionsApi() { lua::setFunctions(state(), LUA_GLOBALSI
 void FrameScript::registerGlueApi() {
     registerOptionsApi();
     lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kGlueGlobals);
+    registerGlueCharacterApi();
 }
 
 } // namespace ow::ui

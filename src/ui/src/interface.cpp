@@ -39,6 +39,7 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
                 .female = std::string(row.getLocString(C::kNameFemale)),
                 .male = std::string(row.getLocString(C::kNameMale)),
                 .file = std::string(row.getString(C::kFilename)),
+                .expansion = static_cast<int>(row.getUInt32(C::kRequiredExpansion)),
             });
         }
     }
@@ -75,6 +76,7 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
                 .file = std::string(row.getString(R::kClientFileString)),
                 .factionGroup = std::move(group),
                 .factionName = std::move(groupName),
+                .expansion = static_cast<int>(row.getUInt32(R::kRequiredExpansion)),
             });
         }
     }
@@ -127,6 +129,11 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         };
     } else {
         m_script->registerGlueApi();
+        // The client registers its CVars before either UI (lastCharacterIndex, realmName, ...); the character
+        // screen reads the race and class tables.
+        core::registerClientCVars(m_cvars, m_script->environment.locale);
+        m_script->environment.cvars = &m_cvars;
+        loadGameTables(fs, m_script->environment);
     }
     // A texture's image size, from its BLP header (".blp" when the path has none).
     m_script->imageSize = [this](std::string_view path) -> std::optional<std::pair<float, float>> {

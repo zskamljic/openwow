@@ -18,6 +18,7 @@
 #include "ow/ui/widget.hpp"
 
 #include <array>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -199,6 +200,14 @@ public:
     /// QuitGame: the host closes the client (the login screen's Quit button and Escape).
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
     std::function<void()> quitGame;
+    /// The character screen's requests to the host: EnterWorld with the selected character (index into
+    /// environment.glue.characters, already checked as the client checks it), DisconnectFromServer, and
+    /// GetCharacterListUpdate (the list asked for again; the host answers with setGlueCharacters).
+    // NOLINTBEGIN(*-non-private-member-variables-in-classes) the host sets them, like imageSize
+    std::function<void(std::size_t index)> enterWorld;
+    std::function<void()> disconnectFromServer;
+    std::function<void()> characterListUpdate;
+    // NOLINTEND(*-non-private-member-variables-in-classes)
 
     /// The size of the image at an interface path (no extension: ".blp"), or nullopt when there is
     /// none. A Texture without a size takes its image's (T-0114); the host reads the file. Unset, no
@@ -258,10 +267,11 @@ public:
 
     /// What the global API reports about the client around it. The host fills it in.
     /// A ChrClasses row as the UI reads it (orig: the in-memory row's name, female and male names at
-    /// +0x10/+0x14/+0x18 and the file name at +0x1C).
+    /// +0x10/+0x14/+0x18, the file name at +0x1C and the expansion it needs at +0x2C).
     struct ClassInfo {
         int id = 0;
         std::string name, female, male, file;
+        int expansion = 0;
     };
     /// A ChrRaces row as the UI reads it, with the faction group its faction template belongs to (the
     /// first FactionGroup whose bit the template's group mask has and that has a name; orig 0x0060D0A0).
@@ -269,7 +279,28 @@ public:
         int id = 0;
         std::string name, female, male, file;
         std::string factionGroup, factionName; ///< "Alliance", "Horde"; empty when none
+        int expansion = 0;                     ///< the expansion the race needs (the in-memory row's +0x50)
     };
+    /// A character of the account's list as the character screen reads it (orig: the 0x198-byte entries at
+    /// 0x00B6B240: the name at +8, the zone +0x3C, the flags +0x170, the customize flags +0x174, race, class and
+    /// sex +0x178..+0x17A, the level +0x180). The host fills them from SMSG_CHAR_ENUM.
+    struct GlueCharacter {
+        std::string name;
+        int race = 0, classId = 0, sex = 0, level = 0;
+        std::optional<std::string> zone; ///< the AreaTable name; none when the area is not in the table
+        std::uint32_t flags = 0, customizeFlags = 0;
+    };
+    /// The character screen's state: the list, the selection and the connection to the realm.
+    struct GlueCharacters {
+        std::vector<GlueCharacter> characters;
+        int selected = 0;       ///< 0-based (orig: 0x00AC436C), always 0 or a listed index
+        bool connected = false; ///< at a realm (IsConnectedToServer)
+        float facing = 0.0f;    ///< the character's facing in radians (orig: 0x00B6B204)
+        std::string modelFrame; ///< SetCharSelectModelFrame's frame, whose model SetCharSelectBackground sets
+    };
+    /// The character list arrived (orig: 0x004E4610): the list replaced, the selection the lastCharacterIndex
+    /// CVar's (0 when it is not a listed index), then UPDATE_SELECTED_CHARACTER and CHARACTER_LIST_UPDATE.
+    void setGlueCharacters(std::vector<GlueCharacter> characters);
     /// A PaperDollItemFrame row: the slot's frame name, its empty-slot texture, its inventory slot.
     struct InventorySlot {
         std::string name, texture;
@@ -295,6 +326,8 @@ public:
             std::string name;
             int race = 0, classId = 0, sex = 0, level = 0;
         } character;
+        /// The glue character screen's list and selection (glue_characters.cpp).
+        GlueCharacters glue;
         /// The chat windows' settings and the chat types' colours (chat.hpp).
         ChatState chat;
         /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
@@ -334,6 +367,8 @@ private:
     void registerFrameGlobals();
     /// The video options and sound drivers both UIs register (orig: 0x0054EC00, 0x00985EA0).
     void registerOptionsApi();
+    /// The character screen's functions (orig: the table at 0x00AC4378 and EnterWorld & co in 0x00AC3E00).
+    void registerGlueCharacterApi();
     FrameScript(ScriptVm& vm, FrameRegistry& registry) : m_vm(vm), m_registry(registry) {}
     void installMethods();
 

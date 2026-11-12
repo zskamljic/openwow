@@ -635,8 +635,61 @@ drop the step in flight.
 ```sh
 openwow --client "$OPENWOW_CLIENT_DIR" --glue --glue-type 'owtest{TAB}owtest{ENTER}' --size 1280x800 --frames 120 --screenshot out.ppm
 # glue: logged in as OWTEST; 1 realm(s), connecting to 'Paradise'
-# glue: at the character screen: 6 character(s)
+# glue: at the character screen
+# glue: 8 character(s)
 ```
+
+### The character screen (T-0287)
+
+The client keeps the realm's characters in a list of 0x198-byte entries (0x00B6B240, count 0x00B6B23C): the
+name at +8, the zone (an AreaTable id) at +0x3C, the flags at +0x170, the customize flags at +0x174, race,
+class and sex at +0x178..+0x17A, the level at +0x180; the selection is a 0-based index (0x00AC436C). openwow
+keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.cpp`), filled by the host
+(`GlueScreen`) from SMSG_CHAR_ENUM. The glue events the screen gets are numbered by the table at 0x004DBC70:
+3 OPEN_STATUS_DIALOG, 7 CHARACTER_LIST_UPDATE, 8 UPDATE_SELECTED_CHARACTER, 0x17 FORCE_RENAME_CHARACTER.
+
+- **The list arrives** (0x004E4610): the selection is the `lastCharacterIndex` CVar, 0 when that is not a listed
+  index (and for an empty list); UPDATE_SELECTED_CHARACTER with the 1-based index, then CHARACTER_LIST_UPDATE.
+  `GetCharacterListUpdate` (0x004E4530) empties the list and asks again: the CANCEL status dialog with
+  CHAR_LIST_RETRIEVING (0x004D95C0) and CMSG_CHAR_ENUM. CharacterSelect_OnShow calls it whenever
+  `IsConnectedToServer()` (0x004DDA50: 1 or nil), so openwow's login only connects to the realm and lets the
+  screen ask.
+- **`GetCharacterInfo(index)`** (0x004E3170) answers ten values: name, race and class for the character's sex
+  (0x00715970 / 0x007159E0: that sex's name, else the other's, else the plain one), level, the zone's name or
+  nil, the sex (2 male, 3 female: the table at 0x009F3CD0), then real booleans (0x0084E4D0): ghost
+  (flags & 0x2000) and paid customize, race change and faction change (customize & 0x1, 0x100000, 0x10000). An
+  index not listed answers nil, nil, nil, 0, 0 and five nils.
+- **`SelectCharacter(index)`** (0x004E4580): an index not listed selects the first; the client builds the
+  character's model (0x004E3CD0; openwow draws none yet) and fires UPDATE_SELECTED_CHARACTER.
+- **`GetSelectBackgroundModel(index)`** (0x004E3620) names the scene behind the character: a death knight's is
+  the class's own (ChrClasses 6's file name, DEATHKNIGHT), a gnome's the dwarves', a troll's the orcs', any
+  other race its ChrRaces file name; an index not listed is the orcs'. (The client answers "CharacterSelect"
+  while both flags at 0x00B38180 are set, 0x00428010; nothing in openwow sets them.) GlueParent's
+  `SetBackgroundModel` turns it into `Interface\Glues\Models\UI_<name>\UI_<name>.m2` and calls
+  `SetCharSelectBackground` (0x004E44E0 -> 0x004E3C10), which sets the model of the frame
+  `SetCharSelectModelFrame` (0x004E2F60) named unless the path is empty or already shown (no case). Then
+  `SetLighting` calls the ModelFFX's light methods (table 0x00AC465C: ResetLights, AddLight,
+  AddCharacterLight, AddPetLight); openwow registers them without keeping the lights (T-0390).
+- **`EnterWorld()`** (0x004DC510 -> 0x004D9BD0): connected and with a character selected; a character with
+  flags & 0x4 opens the OKAY dialog with CHAR_LOGIN_LOCKED_FOR_TRANSFER, & 0x1000000 CHAR_LOGIN_LOCKED_BY_BILLING
+  (response codes 0x54, 0x55, named by 0x006B0F40), & 0x4000 fires FORCE_RENAME_CHARACTER
+  CHAR_RENAME_DESCRIPTION; a race or class needing a later expansion than the account's (ChrRaces +0x50,
+  ChrClasses +0x2C against the login's +0x2F2D) says CHAR_LOGIN_DISABLED (0x52). Otherwise `lastCharacterIndex`
+  becomes the selection and the client logs the character in (0x006B1020). Not modelled: the declension check
+  (FORCE_DECLINE_CHARACTER, Russian clients only) and the game tips. openwow's host then sends
+  CMSG_PLAYER_LOGIN on a background thread (`Session::enterWorld(CharacterInfo)`, no new list), and once the
+  world is verified the session goes to the world as the interim front end's does.
+- **`DisconnectFromServer()`** (0x004DDA10) closes the realm connection (the Back button; the script then shows
+  the login). `Get`/`SetCharacterSelectFacing` (0x004E3000, 0x004E3030) are in degrees around a facing in
+  radians (0x00B6B204), kept only while there is a character model (openwow: while a character is listed).
+  `RequestRealmSplitInfo` sends nothing yet.
+
+The glue's Interface registers the client's CVars and reads ChrRaces and ChrClasses (with their expansions),
+as the game's does. `GetServerName` answers the realm connected to (the host sets `realmName`).
+
+Observed 2026-11-12 with real input (TESTING.md "Real mouse and keyboard input"): the account's eight
+characters listed with level, class and zone under "Paradise", a click selecting (a death knight's background
+is UI_DEATHKNIGHT), and Enter World putting Owcastbar in Northshire with FrameXML up.
 
 ## The in-game API (T-0325)
 
@@ -951,9 +1004,9 @@ the client's order (children before parent), and the glue API the shipped GlueXM
 - The Model frames' lights, position and facing (SetLight, Add*Light, SetPosition, SetFacing: the character
   screens'), their alpha, and their place among the strata (the scene goes under the whole 2D layer); the
   M2 renderer's transparent batch order and two-texture batches, which the login background needs to look
-  like the original's (T-0298, T-0299). The character screen's API (its list, models, entering the world):
-  `openwow --glue` logs in from GlueXML (Input, above) but the character screen lists nothing, so the interim
-  front end is still the default. No dragging, moving, sizing or clamping to the screen yet.
+  like the original's (T-0298, T-0299). The character screen lists, selects and enters the world (above) but
+  draws no character model, and the realm list, create, delete and rename are not wired; the interim front end
+  is still the default (T-0361). No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
   T-0326; "The world's input"); PlayerFrame and TargetFrame read the units (T-0327, "Units"), but there are
   no portraits, auras or minimap yet; chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). With `--game

@@ -16,6 +16,7 @@ add_library(ow_ui STATIC
     src/game_api.cpp
     src/game_methods.cpp
     src/glue_api.cpp
+    src/glue_characters.cpp
     src/glue_renderer.cpp
     src/input.cpp
     src/input_control.cpp

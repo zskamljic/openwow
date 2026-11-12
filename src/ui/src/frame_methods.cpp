@@ -1992,6 +1992,16 @@ constexpr std::array<luaL_Reg, 21> kModelMethods{
     luaL_Reg{.name = "AdvanceTime", .func = accept},
     luaL_Reg{.name = "SetGlow", .func = setGlow},
 };
+// The glue ModelFFX's light sets (orig: the table at 0x00AC465C; GlueParent.lua's SetLighting): ResetLights
+// (0x004E6BE0) empties the six sets (background, character and pet, live and ghost) and AddLight,
+// AddCharacterLight and AddPetLight (0x004E6C60, 0x004E6D60, 0x004E6E60) add up to four directional lights
+// to one. Not kept yet: the glue scene draws a background with its own lights (T-0390).
+constexpr std::array<luaL_Reg, 4> kModelFfxMethods{
+    luaL_Reg{.name = "ResetLights", .func = accept},
+    luaL_Reg{.name = "AddLight", .func = accept},
+    luaL_Reg{.name = "AddCharacterLight", .func = accept},
+    luaL_Reg{.name = "AddPetLight", .func = accept},
+};
 // SimpleHTML (orig: its table, 0x00974A10..0x009751E0). SetText takes anything (orig: 0x009750D0, no usage
 // check; nil is no text).
 int setHtmlText(lua_State* L) {
@@ -2086,7 +2096,7 @@ void FrameScript::installMethods() {
         TypeMethods{.type = "ColorSelect", .tables = {object, frame}},
         TypeMethods{.type = "MovieFrame", .tables = {object, frame}},
         TypeMethods{.type = "Model", .tables = {object, frame, model}},
-        TypeMethods{.type = "ModelFFX", .tables = {object, frame, model}},
+        TypeMethods{.type = "ModelFFX", .tables = {object, frame, model, kModelFfxMethods}},
         TypeMethods{.type = "PlayerModel", .tables = {object, frame, model, lua::gameTypeMethods("PlayerModel")}},
         TypeMethods{.type = "DressUpModel", .tables = {object, frame, model, lua::gameTypeMethods("DressUpModel")}},
         TypeMethods{.type = "TabardModel", .tables = {object, frame, model, lua::gameTypeMethods("TabardModel")}},

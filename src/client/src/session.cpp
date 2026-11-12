@@ -159,7 +159,14 @@ std::expected<void, std::string> Session::enterWorld(std::string_view name) {
     const auto chosen =
         std::ranges::find_if(*list, [&](const net::CharacterInfo& c) { return core::iequals(c.name, name); });
     if (chosen == list->end()) return std::unexpected(std::format("no character named '{}'", name));
-    m_character = *chosen;
+    return enterWorld(*chosen);
+}
+
+std::expected<void, std::string> Session::enterWorld(const net::CharacterInfo& character) {
+    if (m_thread.joinable()) {
+        return std::unexpected("already in the world");
+    }
+    m_character = character;
     m_spells.setSelf(m_character.guid);
 
     core::ByteWriter login;

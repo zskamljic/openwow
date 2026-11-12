@@ -169,6 +169,7 @@ address	name	status	type	notes
 0x00AC3DDC	typeid_ConsoleString	named	struct TypeDescriptor	RTTI type descriptor .?AUConsoleString@@
 0x00AC3F08	GlueScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	glue Lua API registration table; exact start/end not determined yet
 0x00AC4328	typeid_DictionaryRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUDictionaryRecord@@
+0x00AC436C	g_glueSelectedCharacter	named	int	0-based selected character (SelectCharacter, EnterWorld) (T-0287)
 0x00AC43F4	typeid_CharacterSelectionDisplay	named	struct TypeDescriptor	RTTI type descriptor .?AUCharacterSelectionDisplay@@
 0x00AC463C	typeid_CSimpleModelFFX	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleModelFFX@@
 0x00AC4680	g_componentRegionNames	named	const char*[]	'ArmUpperTexture'.. directory names under Item\\TextureComponents, indexed by body region
@@ -677,6 +678,9 @@ address	name	status	type	notes
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00B6A188	g_glueGlowEffect	named	EffectGlow*	glue screens' EffectGlow (CGlueMgr.cpp) (T-0104)
 0x00B6AFF8	g_glueEventNames	named	const char*[]	the glue screens' event names (0x004DBC70); FRAMES_LOADED is 22
+0x00B6B204	g_glueCharacterFacing	named	float	character select facing in radians (Get/SetCharacterSelectFacing) (T-0287)
+0x00B6B23C	g_glueCharacterCount	named	int	number of listed characters; the TSGrowableArray at 0x00B6B238 (T-0287)
+0x00B6B240	g_glueCharacters	named	void*	the character list, 0x198 bytes each (GetCharacterInfo layout) (T-0287)
 0x00B6B80C	g_itemRegionHandlers	understood	void(*)[8]	per body region (ArmUpper..Foot) item layer handlers, set by CCharacterComponent_Initialize
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128

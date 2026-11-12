@@ -61,6 +61,7 @@ add_executable(ow_tests
     frame_clock_test.cpp
     frame_script_test.cpp
     frame_methods_test.cpp
+    glue_characters_test.cpp
     glyph_atlas_test.cpp
     hud_test.cpp
     lighting_test.cpp

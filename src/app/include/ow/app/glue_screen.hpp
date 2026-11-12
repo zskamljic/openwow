@@ -4,8 +4,10 @@
 // login screen this way instead of the interim front end (screens.hpp). The window's mouse and keys go
 // to the frames (ow::ui::InputRouter, T-0243); the Login button (DefaultServerLogin) logs in to the
 // server on a background thread, reports through the status dialog as the client does, connects to the
-// realm and shows the character screen. A shown Model frame's scene (the login background, AccountLogin)
-// draws under the 2D layer (glue_model.hpp); the character screen lists nothing yet.
+// realm and shows the character screen, which lists the account's characters (GetCharacterListUpdate asks
+// the realm), selects one and enters the world with it (EnterWorld); then finished() and the session goes to
+// the world. A shown Model frame's scene (the login background, the race's background at the character
+// screen) draws under the 2D layer (glue_model.hpp); the character's own model is not drawn yet.
 
 #include "ow/app/glue_model.hpp"
 #include "ow/app/icons.hpp"
@@ -20,8 +22,10 @@
 #include <expected>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct SDL_Window;
 union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
@@ -49,7 +53,8 @@ public:
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            const db::Database& db, client::LoginOptions server);
     GlueScreen(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
-               std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui, client::LoginOptions server);
+               const db::Database& db, std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui,
+               client::LoginOptions server);
     ~GlueScreen();
     GlueScreen(const GlueScreen&) = delete;
     GlueScreen& operator=(const GlueScreen&) = delete;
@@ -66,8 +71,11 @@ public:
 
     // A login is in flight (tests and --frames wait for it).
     [[nodiscard]] bool busy() const { return m_work.valid(); }
-    // The session at the character screen once logged in, else null.
+    // The session at the character screen once logged in, else null (also while a step has it).
     [[nodiscard]] client::Session* session() const { return m_session.get(); }
+    // EnterWorld worked: the character is in the world and takeSession() hands the session over.
+    [[nodiscard]] bool finished() const { return m_finished; }
+    [[nodiscard]] std::unique_ptr<client::Session> takeSession() { return std::move(m_session); }
 
 private:
     // One login step's outcome, built on its thread and collected by update().
@@ -75,9 +83,15 @@ private:
         std::string error; // empty: the step worked
         std::shared_ptr<const client::Logon> logon;
         std::unique_ptr<client::Session> session;
-        std::size_t characters = 0;
+        std::optional<std::vector<net::CharacterInfo>> characters; // a character list arrived
+        bool entered = false;                                      // the session is in the world
     };
     void login(std::string account, std::string password); // DefaultServerLogin
+    void requestCharacters();                              // GetCharacterListUpdate
+    void enterWorld(std::size_t index);                    // EnterWorld
+    void disconnect();                                     // DisconnectFromServer
+    // The list as the character screen reads it: the zones' names from AreaTable.
+    [[nodiscard]] std::vector<ui::FrameScript::GlueCharacter> glueCharacters() const;
     void startStep(std::move_only_function<void(StepResult&)> work);
     void collectStep();
     void statusDialog(std::string_view event, std::string_view arg1, std::string_view arg2 = {});
@@ -86,6 +100,7 @@ private:
 
     SDL_Window* m_window;       // never null
     const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
+    const db::Database* m_db;   // never null
     std::unique_ptr<ui::Draw2d> m_draw;
     IconCache m_images;
     std::unique_ptr<ui::Interface> m_ui;
@@ -98,7 +113,9 @@ private:
     std::future<StepResult> m_work;
     std::shared_ptr<const client::Logon> m_logon;
     std::unique_ptr<client::Session> m_session;
+    std::vector<net::CharacterInfo> m_characters; // the realm's list, as the character screen shows it
     bool m_quit = false;
+    bool m_finished = false;
     std::size_t m_errorsLogged = 0; // the VM's Lua errors logged so far (the load's come with the first update)
 };
 

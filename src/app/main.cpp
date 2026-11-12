@@ -460,6 +460,21 @@ bool enterWorld(ow::app::Options& o, ow::client::Session& session, const ow::db:
     return true;
 }
 
+// The session of the front end or the GlueXML screen once its character is in the world, the screen gone with
+// it (text input off, its 2D layer's GPU resources dropped); else null.
+std::unique_ptr<ow::client::Session> enteredSession(std::unique_ptr<ow::app::FrontEnd>& ui,
+                                                    std::unique_ptr<ow::app::GlueScreen>& glue) {
+    std::unique_ptr<ow::client::Session> session;
+    if (ui != nullptr && ui->finished()) {
+        session = ui->takeSession();
+        ui.reset();
+    } else if (glue != nullptr && glue->finished()) {
+        session = glue->takeSession();
+        glue.reset();
+    }
+    return session;
+}
+
 // --face DEG points the character that way once, the mouse's stand-in: with --autorun the run then walks in that
 // direction, which is how it reaches water it cannot steer into.
 void faceOnce(ow::app::Scene& scene, ow::app::ScriptedRun& script) {
@@ -636,16 +651,15 @@ int main(int argc, char** argv) {
         const auto now = std::chrono::steady_clock::now();
         const ow::app::Frame f = frameClock.next(now);
 
-        // The front end keeps the frames (it shows each screen for as long as its step takes) and
-        // hands the session over the moment the character is in the world.
+        // The front end keeps the frames (it shows each screen for as long as its step takes); it or the GlueXML
+        // character screen hands the session over the moment the character is in the world.
         if (ui != nullptr) {
             ui->update();
-            if (ui->finished()) {
-                session = ui->takeSession();
-                ui.reset(); // text input off; the 2D layer's GPU resources are dropped with it
-                if (!enterWorld(o, *session, db, scene) || !startHud(f.t)) {
-                    return 1;
-                }
+        }
+        if (auto entered = enteredSession(ui, glue)) {
+            session = std::move(entered);
+            if (!enterWorld(o, *session, db, scene) || !startHud(f.t)) {
+                return 1;
             }
         }
 

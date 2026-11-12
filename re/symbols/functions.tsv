@@ -402,6 +402,9 @@ address	name	status	signature	reimpl	notes
 0x004D74D0	NetClient_HandleCompressedUpdateObject	named	uint __cdecl(void*, void*, void*, uint netMsg)		SMSG_COMPRESSED_UPDATE_OBJECT (0x1F6) handler. docs/protocol/update-object.md
 0x004D80C0	Glue_ShowLoginStatus	understood	void __cdecl()		login state 5 + result 0..0x28: GlueString from table 0x00AB9548 (LOGIN_*); 0x13 parental control (AUTH_PARENTAL_CONTROL_URL); text starting "<HTML>" -> OKAY_HTML (CONNECTION_HELP_HTML for 0xB), else OKAY (CONNECTION_HELP for 0xB); other states CANCEL with table 0x00AB95F0 (LOGIN_STATE_*) except 10..13, 16, 17. For T-0290 (T-0244)
 0x004D8A30	Glue_DefaultServerLogin	understood	void __cdecl(char* account, char* password)	ow::app::GlueScreen::login	Ignored while a login is in flight (0x00b6aa38); empty name/password: glue event 3 OPEN_STATUS_DIALOG OKAY LOGIN_ENTER_NAME/LOGIN_ENTER_PASSWORD; copies the name ("||" -> "|"), OPEN_STATUS_DIALOG CANCEL, starts the logon (0x006b2a90), wipes the password
+0x004D95C0	Glue_RequestCharacterList	understood	void __cdecl(void)	ow::app::GlueScreen::requestCharacters	state 3; OPEN_STATUS_DIALOG CANCEL CHAR_LIST_RETRIEVING (event 3), then CMSG_CHAR_ENUM (0x006B14C0); nothing while state 0xB (T-0287)
+0x004D98A0	Glue_GetCharacter	understood	void* __cdecl(int index)		0-based index into the 0x198-byte list at 0x00B6B240, null when not listed (T-0287)
+0x004D9BD0	Glue_EnterWorld	understood	void __cdecl(void)	ow::ui (glue_characters.cpp) enterWorld	selected entry; connected: flags&4 -> OKAY CHAR_LOGIN_LOCKED_FOR_TRANSFER (result 0x54), &0x1000000 -> CHAR_LOGIN_LOCKED_BY_BILLING (0x55), &0x4000 -> FORCE_RENAME_CHARACTER CHAR_RENAME_DESCRIPTION, declension (0x0076DD20, not 0x2000000) -> FORCE_DECLINE_CHARACTER, race/class expansion (ChrRaces +0x50, ChrClasses +0x2C) > account (+0x2F2D) -> CHAR_LOGIN_DISABLED (0x52); else lastCharacterIndex, login 0x006B1020, game tips, SaveConfig. docs/re/ui.md (T-0287)
 0x004DB9F0	FrameXML_RegisterGlueFrameTypes	reimpl	int __cdecl()	ow::ui::kGlueFrameTypes	registers ModelFFX with FrameXML_RegisterFrameType. docs/re/ui.md
 0x004DBC70	Glue_InitEventNames	named	void __cdecl()		fills the glue event name table 0x00B6AFF8: SET_GLUE_SCREEN 0, START_GLUE_MUSIC 1, ... FRAMES_LOADED 22, ...
 0x004DBE10	Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00
@@ -433,7 +436,7 @@ address	name	status	signature	reimpl	notes
 0x004DC440	Script_GetMatrixCoordinates	named	void __cdecl(void* L)		Lua registration entry "GetMatrixCoordinates"; table 0x00ac3e00
 0x004DC4D0	Script_TokenEntered	named	void __cdecl(void* L)		Lua registration entry "TokenEntered"; table 0x00ac3e00
 0x004DC500	Script_StatusDialogClick	named	void __cdecl(void* L)	ow::ui glue_api.cpp cancelLogin	Lua registration entry "StatusDialogClick"; table 0x00ac3e00 (0x00ac3f18); openwow drops the login in flight
-0x004DC510	Script_EnterWorld	named	void __cdecl(void* L)		Lua registration entry "EnterWorld"; table 0x00ac3e00
+0x004DC510	Script_EnterWorld	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) enterWorld	Lua registration entry "EnterWorld"; table 0x00ac3e00; calls 0x004D9BD0. docs/re/ui.md "The character screen" (T-0287)
 0x004DC520	Script_Screenshot	named	void __cdecl(void* L)		Lua registration entry "Screenshot"; table 0x00ac3e00
 0x004DC540	Script_PatchDownloadCancel	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadCancel"; table 0x00ac3e00
 0x004DC550	Script_PatchDownloadApply	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadApply"; table 0x00ac3e00
@@ -491,8 +494,8 @@ address	name	status	signature	reimpl	notes
 0x004DD880	Script_ShowContestNotice	named	void __cdecl(void* L)		Lua registration entry "ShowContestNotice"; table 0x00ac3e00
 0x004DD8C0	Script_ContestAccepted	named	void __cdecl(void* L)		Lua registration entry "ContestAccepted"; table 0x00ac3e00
 0x004DD900	Script_GetServerName	named	void __cdecl(void* L)		Lua registration entry "GetServerName"; table 0x00ac3e00
-0x004DDA10	Script_DisconnectFromServer	named	void __cdecl(void* L)		Lua registration entry "DisconnectFromServer"; table 0x00ac3e00
-0x004DDA50	Script_IsConnectedToServer	named	void __cdecl(void* L)		Lua registration entry "IsConnectedToServer"; table 0x00ac3e00
+0x004DDA10	Script_DisconnectFromServer	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) disconnectFromServer	Lua registration entry "DisconnectFromServer"; table 0x00ac3e00; if connected (+0x2F3C) sets 0x00B6AA30=1 and disconnects (0x006B0940), then vtable +0x84 of 0x006B0990. docs/re/ui.md "The character screen" (T-0287)
+0x004DDA50	Script_IsConnectedToServer	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) isConnectedToServer	Lua registration entry "IsConnectedToServer"; table 0x00ac3e00; 1 when (0x006B0970)+0x2F3C, else nil (T-0287)
 0x004DDA90	Script_PatchDownloadProgress	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadProgress"; table 0x00ac3e00
 0x004DDAC0	Script_GetAddOnDependencies	named	void __cdecl(void* L)		Lua registration entry "GetAddOnDependencies"; table 0x00ac3e00
 0x004DDB90	Script_ShowCursor	named	void __cdecl(void* L)		Lua registration entry "ShowCursor"; table 0x00ac3e00
@@ -556,20 +559,22 @@ address	name	status	signature	reimpl	notes
 0x004E2470	Script_SetSelectedRace	named	void __cdecl(void* L)		Lua registration entry "SetSelectedRace"; table 0x00ac4228
 0x004E24E0	Script_UpdateCustomizationBackground	named	void __cdecl(void* L)		Lua registration entry "UpdateCustomizationBackground"; table 0x00ac4228
 0x004E2500	Script_CustomizeExistingCharacter	named	void __cdecl(void* L)		Lua registration entry "CustomizeExistingCharacter"; table 0x00ac4228
-0x004E2F60	Script_SetCharSelectModelFrame	named	void __cdecl(void* L)		Lua registration entry "SetCharSelectModelFrame"; table 0x00ac4378
-0x004E2FD0	Script_UpdateSelectionCustomizationScene	named	void __cdecl(void* L)		Lua registration entry "UpdateSelectionCustomizationScene"; table 0x00ac4378
-0x004E3000	Script_GetCharacterSelectFacing	named	void __cdecl(void* L)		Lua registration entry "GetCharacterSelectFacing"; table 0x00ac4378
-0x004E3030	Script_SetCharacterSelectFacing	named	void __cdecl(void* L)		Lua registration entry "SetCharacterSelectFacing"; table 0x00ac4378
-0x004E3140	Script_GetNumCharacters	named	void __cdecl(void* L)		Lua registration entry "GetNumCharacters"; table 0x00ac4378
-0x004E3170	Script_GetCharacterInfo	named	void __cdecl(void* L)		Lua registration entry "GetCharacterInfo"; table 0x00ac4378
+0x004E2F60	Script_SetCharSelectModelFrame	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) setCharSelectModelFrame	Lua registration entry "SetCharSelectModelFrame"; table 0x00ac4378; frame by name into 0x00B6B1FC when found (T-0287)
+0x004E2FD0	Script_UpdateSelectionCustomizationScene	understood	void __cdecl(void* L)		Lua registration entry "UpdateSelectionCustomizationScene"; table 0x00ac4378; animates the selected entry's model (+0x188) via 0x004F1520; openwow has no character model yet (T-0287)
+0x004E3000	Script_GetCharacterSelectFacing	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) getCharacterSelectFacing	Lua registration entry "GetCharacterSelectFacing"; table 0x00ac4378; 0x00B6B204 (radians) * 57.2958 (T-0287)
+0x004E3030	Script_SetCharacterSelectFacing	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) setCharacterSelectFacing	Lua registration entry "SetCharacterSelectFacing"; table 0x00ac4378; degrees * 0.0174533 to 0x004E2E70; returns 1 (its argument) (T-0287)
+0x004E3140	Script_GetNumCharacters	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) getNumCharacters	Lua registration entry "GetNumCharacters"; table 0x00ac4378; the count at 0x00B6B23C. docs/re/ui.md "The character screen" (T-0287)
+0x004E3170	Script_GetCharacterInfo	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) getCharacterInfo	Lua registration entry "GetCharacterInfo"; table 0x00ac4378; entry 0x198 bytes at 0x00B6B240: name +8, zone +0x3C (AreaTable +0x2C), flags +0x170, customize +0x174, race/class/sex +0x178..+0x17A, level +0x180; ten values, ghost/PCC/PRC/PFC as booleans (0x0084E4D0); out of range nil,nil,nil,0,0,nil x5. docs/re/ui.md "The character screen" (T-0287)
 0x004E33A0	Script_DeleteCharacter	named	void __cdecl(void* L)		Lua registration entry "DeleteCharacter"; table 0x00ac4378
 0x004E3410	Script_RenameCharacter	named	void __cdecl(void* L)		Lua registration entry "RenameCharacter"; table 0x00ac4378
 0x004E3530	Script_DeclineCharacter	named	void __cdecl(void* L)		Lua registration entry "DeclineCharacter"; table 0x00ac4378
-0x004E3620	Script_GetSelectBackgroundModel	named	void __cdecl(void* L)		Lua registration entry "GetSelectBackgroundModel"; table 0x00ac4378
-0x004E44E0	Script_SetCharSelectBackground	named	void __cdecl(void* L)		Lua registration entry "SetCharSelectBackground"; table 0x00ac4378
-0x004E4530	Script_GetCharacterListUpdate	named	void __cdecl(void* L)		Lua registration entry "GetCharacterListUpdate"; table 0x00ac4378
-0x004E4580	Script_SelectCharacter	named	void __cdecl(void* L)		Lua registration entry "SelectCharacter"; table 0x00ac4378
-0x004E6BE0	Script_ResetLights	named	void __cdecl(void* L)		Lua registration entry "ResetLights"; table 0x00ac465c
+0x004E3620	Script_GetSelectBackgroundModel	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) getSelectBackgroundModel	Lua registration entry "GetSelectBackgroundModel"; table 0x00ac4378; DK -> ChrClasses 6 file (0xAD341C), gnome -> race 3, troll -> race 2, else race file (0xAD3440 +0x2C); out of range race 2; "CharacterSelect" when 0x00428010. docs/re/ui.md "The character screen" (T-0287)
+0x004E3C10	Glue_SetCharSelectBackground	understood	void __cdecl(const char* path)	ow::ui (glue_characters.cpp) setCharSelectBackground	model frame 0x00B6B1FC: unless path empty or equal (0x0076E780) to the current model's, SetModel (vtable +0xE8) (T-0287)
+0x004E44E0	Script_SetCharSelectBackground	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) setCharSelectBackground	Lua registration entry "SetCharSelectBackground"; table 0x00ac4378; string or usage; 0x004E3C10 (T-0287)
+0x004E4530	Script_GetCharacterListUpdate	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) getCharacterListUpdate	Lua registration entry "GetCharacterListUpdate"; table 0x00ac4378; list resized to 0 (0x004E37E0), then 0x004D95C0. docs/re/ui.md "The character screen" (T-0287)
+0x004E4580	Script_SelectCharacter	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) selectCharacter	Lua registration entry "SelectCharacter"; table 0x00ac4378; index-1 not listed -> 0 into 0x00AC436C; model 0x004E3CD0; glue event 8 UPDATE_SELECTED_CHARACTER idx+1. docs/re/ui.md "The character screen" (T-0287)
+0x004E4610	Glue_OnCharacterList	understood	void __cdecl(void)	ow::ui::FrameScript::setGlueCharacters	list copied; empty: selection 0; else lastCharacterIndex CVar (0x00B2F974 +0x30) clamped to 0; model 0x004E3CD0; events 8 UPDATE_SELECTED_CHARACTER (sel+1) then 7 CHARACTER_LIST_UPDATE (T-0287)
+0x004E6BE0	Script_ResetLights	understood	void __cdecl(void* L)		Lua registration entry "ResetLights"; table 0x00ac465c; empties the six light sets of the char-select model (counts at +0x368, +0x528, +0x6E8, +0x8A8, +0xA68, +0xC28). T-0390 (T-0287)
 0x004E6C60	Script_AddLight	named	void __cdecl(void* L)		Lua registration entry "AddLight"; table 0x00ac465c
 0x004E6D60	Script_AddCharacterLight	named	void __cdecl(void* L)		Lua registration entry "AddCharacterLight"; table 0x00ac465c
 0x004E6E60	Script_AddPetLight	named	void __cdecl(void* L)		Lua registration entry "AddPetLight"; table 0x00ac465c
@@ -2888,6 +2893,7 @@ address	name	status	signature	reimpl	notes
 0x006836D0	GxDevice_LimitFrameRate	understood	void __fastcall(CGxDevice* self)	ow::app::FrameLimiter	called after each present (e.g. 0x0069E220, the OpenGL swap): cap = maxFPS, or maxFPSBk when self+0xF64 (active?) is 0 and it is lower; 0 = none, below 9 -> 8; sleeps until 0x00C60308, then sets it to now + 1000/cap ms. docs/re/frame-rate.md
 0x006B0B50	ClientServices::SendPacket	named	void __cdecl(CDataStore* msg)		NetClient::Send on global connection 0x00C79CF4; fatal error if null
 0x006B0B80	ClientServices_SetMessageHandler	named	void __cdecl(uint32_t opcode, void* handler, void* context)		registers a world opcode handler (wraps NetClient::SetMessageHandler 0x00631FA0); ~44 registrars call it. Found for T-0126; docs/protocol/spell.md
+0x006B0F40	ClientServices_ResultCodeName	understood	const char* __cdecl(int code)		the response code name from 0x00AD91F0 (RESPONSE_SUCCESS...), "" past 0x67; 0x52 CHAR_LOGIN_DISABLED, 0x54 CHAR_LOGIN_LOCKED_FOR_TRANSFER, 0x55 CHAR_LOGIN_LOCKED_BY_BILLING (T-0287)
 0x006B1930	ClientServices::Logout	guess	void __thiscall(ClientServices* this, uint8_t reason, char instant)		sends CMSG_LOGOUT_REQUEST (0x4B) or 0x4A when `instant`; called on idle timeout from 0x0052AF40
 0x006B33D0	Script_GetNumWhoResults	named	void __cdecl(void* L)		Lua registration entry "GetNumWhoResults"; table 0x00ad93d8
 0x006B3430	Script_SetWhoToUI	named	void __cdecl(void* L)		Lua registration entry "SetWhoToUI"; table 0x00ad93d8
@@ -3095,6 +3101,8 @@ address	name	status	signature	reimpl	notes
 0x00715440	FactionTemplate_Reaction	reimpl	int __cdecl(const FactionTemplateRec* a, const FactionTemplateRec* b)	ow::app::factionReaction	a.enemyGroup & b.group or b.faction in a.enemies -> 1; a.friendGroup & b.group, a.friends, b.friendGroup & a.group, b.friends -> 4; else a.flags & 0x1000 ? 1 : 3. docs/re/targeting.md
 0x007158C0	CGUnit_C_AddUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		unit+0xA90 |= role; the first role installs the watchers (0x00614190). Roles: 1 self, 2 pet, 0x10/0x20 party/pet, 0x100/0x200 raid/pet, 0x1000 target, 0x2000 focus, 0x4000 arena (T-0327)
 0x00715900	CGUnit_C_RemoveUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		clears role bits; the last one removes the watchers (T-0327)
+0x00715970	ChrRaces_GetSexName	reimpl	const char* __cdecl(void* row, int sex, int* sexOut)	ow::ui::sexName	sex 0: male name (+0x40 races / +0x18 classes), else female; sex 1 the other way; else the plain name (+0x38 / +0x10) (T-0287)
+0x007159E0	ChrClasses_GetSexName	reimpl	const char* __cdecl(void* row, int sex, int* sexOut)	ow::ui::sexName	sex 0: male name (+0x40 races / +0x18 classes), else female; sex 1 the other way; else the plain name (+0x38 / +0x10) (T-0287)
 0x00715C70	ClickToMove_CheckMaxDistance	reimpl	bool __thiscall(CGUnit_C* self, int action, const C3Vector* target)	ow::app::ClickToMove::start	an action that moves and has a max distance (table 0x00ADAAB8 +4): 3D dist^2 >= max -> GameError 0x139 ERR_AUTOFOLLOW_TOO_FAR, false. docs/re/click-to-move.md (T-0339)
 0x00715DF0	CGUnit_C_CreatureTypeFlagBit26	named	bool __fastcall(CGUnit_C* unit)		T-0371: creature cache record (+0x964) type flags (+0xC) bit 26; 0 without a record; CanAssist reads it
 0x00715E10	CGUnit_C_ForceGossip	reimpl	bool __fastcall(CGUnit_C* unit)	ow::ui gossip_api.cpp forceGossip	creature record (+0x964) type flags (+0xC) bit 0x08000000 (T-0334)

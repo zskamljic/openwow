@@ -156,6 +156,8 @@ public:
     // Logs `name` in (case-insensitive) and blocks until the world is verified; then the network thread
     // starts and update() takes over.
     std::expected<void, std::string> enterWorld(std::string_view name);
+    // The same with a character characters() listed (the character screen's EnterWorld: no new list).
+    std::expected<void, std::string> enterWorld(const net::CharacterInfo& character);
 
     ~Session();
     Session(const Session&) = delete;
