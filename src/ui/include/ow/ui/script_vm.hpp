@@ -4,11 +4,13 @@
 /// its base globals (setglobal, seterrorhandler, debugstack, ...; orig table 0x00A443A8) and the
 /// compat shim.
 
+#include <cstddef>
+#include <deque>
 #include <expected>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <unordered_set>
 
 struct lua_State;
 
@@ -31,8 +33,22 @@ public:
     /// success, nothing on failure.
     bool call(int nargs, int nresults);
 
-    /// Lua errors so far, oldest first ("chunk:line: message").
-    [[nodiscard]] const std::vector<std::string>& errors() const noexcept { return m_shared->errors; }
+    /// The last kKeptErrors Lua errors, oldest first ("chunk:line: message"). The client keeps none in
+    /// C (0x00819730 only hands the message to the Lua handler); this is for the caller and the log,
+    /// bounded because a script that fails every frame would otherwise grow it for the session (T-0400).
+    [[nodiscard]] const std::deque<std::string>& errors() const noexcept { return m_shared->errors; }
+    /// Every Lua error recorded so far, including those errors() no longer keeps.
+    [[nodiscard]] std::size_t errorCount() const noexcept { return m_shared->errorCount; }
+
+    static constexpr std::size_t kKeptErrors = 64;
+
+    /// What the Lua callbacks reach through an upvalue, so it stays put when the ScriptVm moves
+    /// (public only for those callbacks).
+    struct Shared {
+        std::deque<std::string> errors;
+        std::size_t errorCount = 0;
+        void record(std::string message);
+    };
 
 private:
     ScriptVm() = default;
@@ -40,13 +56,23 @@ private:
     struct Closer {
         void operator()(lua_State* L) const noexcept;
     };
-    /// What the Lua callbacks reach through an upvalue, so it stays put when the ScriptVm moves.
-    struct Shared {
-        std::vector<std::string> errors;
-    };
     // Declared before the state: Lua's callbacks point into it, so it is destroyed after lua_close.
     std::unique_ptr<Shared> m_shared;
     std::unique_ptr<lua_State, Closer> m_state;
+};
+
+/// Logs the Lua errors a ScriptVm recorded since the last drain, each distinct message once: a
+/// script failing every frame is logged the first time only (FrameXML's ScriptErrorsFrame counts
+/// such repeats instead of showing them again).
+class ScriptErrorLog {
+public:
+    /// Logs the new errors as warnings, "<prefix>: lua: <message>".
+    void drain(const ScriptVm& vm, std::string_view prefix);
+
+private:
+    static constexpr std::size_t kMaxSeen = 256; // forgotten all at once when full; a repeat is then logged again
+    std::size_t m_drained = 0;
+    std::unordered_set<std::string> m_seen;
 };
 
 } // namespace ow::ui

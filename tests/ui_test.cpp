@@ -4,6 +4,7 @@
 #include "ow/core/bytes.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/ui/frame_xml.hpp"
+#include "ow/ui/script_vm.hpp"
 #include "ow/ui/toc.hpp"
 #include "ow/ui/xml.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -13,6 +14,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <format>
 #include <map>
 #include <memory>
 #include <set>
@@ -197,6 +199,25 @@ TEST_CASE("ui: Lua files and scripts run, with the client's compat globals") {
     REQUIRE(ui.vm.errors().size() == 2);
     CHECK(ui.vm.errors()[0].contains("inline errors go to the error handler"));
 }
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("ui: the VM keeps only the last Lua errors and counts them all (T-0400)") {
+    auto vm = ow::ui::ScriptVm::create();
+    REQUIRE(vm);
+    constexpr std::size_t kRuns = ow::ui::ScriptVm::kKeptErrors + 36;
+    std::size_t failed = 0;
+    for (std::size_t i = 0; i < kRuns; ++i) {
+        failed += vm->run(std::format("error('failure {}', 0)", i), "=t") ? 0U : 1U;
+    }
+    CHECK(failed == kRuns);
+    CHECK(vm->errorCount() == kRuns);
+    REQUIRE(vm->errors().size() == ow::ui::ScriptVm::kKeptErrors);
+    CHECK(vm->errors().front() == "failure 36");
+    CHECK(vm->errors().back() == std::format("failure {}", kRuns - 1));
+    CHECK(vm->run("X = 1", "=t"));
+    CHECK(vm->errorCount() == kRuns);
+}
+// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("ui: events reach the frames that registered them, in registration order") {
     UiFixture ui;

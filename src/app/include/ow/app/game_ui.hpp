@@ -22,6 +22,7 @@
 #include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/ui/inventory.hpp"
+#include "ow/ui/script_vm.hpp"
 
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_scancode.h>
@@ -263,7 +264,7 @@ private:
     SDL_MouseButtonFlags m_worldButtons = 0;              // the presses the world got: it has the mouse until released
     bool m_bindsKeys = false;                             // Bindings.xml loaded (create())
     bool m_textInput = false;                             // SDL text input is on (an edit box has the focus)
-    std::size_t m_errorsLogged = 0;                       // the VM's Lua errors logged so far
+    ui::ScriptErrorLog m_errorLog;                        // logs the VM's Lua errors, each distinct one once
     ui::GameWorld* m_world = nullptr;                     // see setWorld
     ui::UnitEventWatch m_unitEvents;
     ui::InventoryWatch m_inventoryEvents;

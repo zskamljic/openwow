@@ -1082,11 +1082,7 @@ void GameUi::update(float elapsed) {
             SDL_StopTextInput(m_window);
         }
     }
-    // By reference: the list keeps every error of the session, and a copy per frame grew with it (T-0385).
-    const auto& errors = m_ui->vm().errors();
-    for (; m_errorsLogged < errors.size(); ++m_errorsLogged) {
-        log::warn("game ui: lua: {}", errors[m_errorsLogged]);
-    }
+    m_errorLog.drain(m_ui->vm(), "game ui");
 }
 
 void GameUi::draw(const gx::FrameContext& frame) {

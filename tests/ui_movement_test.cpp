@@ -320,7 +320,7 @@ TEST_CASE("movement: W and Escape through FrameXML's bindings" * doctest::skip(!
     REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
     REQUIRE(ui.loadBindings());
     ui.enterWorld();
-    const auto errors = ui.vm().errors().size();
+    const auto errors = ui.vm().errorCount();
     const auto any = [](std::string_view) { return true; };
     const InputControl& input = ui.script().environment.input;
 
@@ -344,10 +344,10 @@ TEST_CASE("movement: W and Escape through FrameXML's bindings" * doctest::skip(!
     CHECK(menu->visible());
     CHECK(ui.runBinding("ESCAPE", true, any)); // and closes again
     CHECK_FALSE(menu->visible());
-    for (auto i = errors; i < ui.vm().errors().size(); ++i) {
-        MESSAGE(ui.vm().errors()[i]);
+    if (ui.vm().errorCount() != errors) {
+        MESSAGE(ui.vm().errors().back());
     }
-    CHECK(ui.vm().errors().size() == errors);
+    CHECK(ui.vm().errorCount() == errors);
 }
 
 // NOLINTEND(readability-function-cognitive-complexity)

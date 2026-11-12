@@ -20,6 +20,7 @@
 #include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
+#include "ow/ui/script_vm.hpp"
 
 #include <expected>
 #include <future>
@@ -123,7 +124,7 @@ private:
     std::vector<net::CharacterInfo> m_characters; // the realm's list, as the character screen shows it
     bool m_quit = false;
     bool m_finished = false;
-    std::size_t m_errorsLogged = 0; // the VM's Lua errors logged so far (the load's come with the first update)
+    ui::ScriptErrorLog m_errorLog; // logs the VM's Lua errors once each (the load's come with the first update)
 };
 
 } // namespace ow::app

@@ -487,11 +487,11 @@ TEST_CASE("actions: the 2 key uses action slot 2 through FrameXML" * doctest::sk
     REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
     REQUIRE(ui.loadBindings());
     ui.enterWorld();
-    const auto errors = ui.vm().errors().size();
+    const auto errors = ui.vm().errorCount();
     const auto action = [](std::string_view) { return true; };
     CHECK(ui.runBinding("2", true, action));
     CHECK(ui.runBinding("2", false, action));
-    CHECK(ui.vm().errors().size() == errors);
+    CHECK(ui.vm().errorCount() == errors);
     CHECK(world.done == std::vector<std::string>{"use 1"});
 }
 

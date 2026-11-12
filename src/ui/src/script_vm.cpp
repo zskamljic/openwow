@@ -6,10 +6,12 @@
 
 #include "ow_lua.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <ctime>
 #include <numbers>
+#include <utility>
 
 namespace ow::ui {
 
@@ -232,16 +234,15 @@ void openBaseGlobals(lua_State* L) {
 // The message handler of every call (the client's securecall error handler 0x00819730): keep the
 // message, then give it to the Lua error handler, whose own failure is kept too.
 int onError(lua_State* L) {
-    auto* errors = static_cast<std::vector<std::string>*>(lua_touserdata(L, lua_upvalueindex(1)));
+    auto* shared = static_cast<ScriptVm::Shared*>(lua_touserdata(L, lua_upvalueindex(1)));
     const char* message = lua_tostring(L, 1);
-    errors->emplace_back(message != nullptr ? message : "(error object is not a string)");
-    log::debug("ui: lua error: {}", errors->back());
+    shared->record(message != nullptr ? message : "(error object is not a string)");
     lua_getfield(L, LUA_REGISTRYINDEX, kErrorHandlerKey);
     if (lua_isfunction(L, -1)) {
         lua_pushvalue(L, 1);
         if (lua_pcall(L, 1, 0, 0) != 0) {
             const char* inner = lua_tostring(L, -1);
-            errors->emplace_back(std::string("error handler: ") + (inner != nullptr ? inner : "?"));
+            shared->record(std::string("error handler: ") + (inner != nullptr ? inner : "?"));
             lua_pop(L, 1);
         }
     } else {
@@ -253,10 +254,19 @@ int onError(lua_State* L) {
 
 } // namespace
 
+void ScriptVm::Shared::record(std::string message) {
+    log::debug("ui: lua error: {}", message);
+    if (errors.size() == kKeptErrors) {
+        errors.pop_front();
+    }
+    errors.push_back(std::move(message));
+    ++errorCount;
+}
+
 bool ScriptVm::call(int nargs, int nresults) {
     lua_State* L = m_state.get();
     const int function = lua_gettop(L) - nargs;
-    lua_pushlightuserdata(L, &m_shared->errors);
+    lua_pushlightuserdata(L, m_shared.get());
     lua_pushcclosure(L, onError, 1);
     lua_insert(L, function);
     const bool ok = lua_pcall(L, nargs, nresults, function) == 0;
@@ -294,12 +304,35 @@ bool ScriptVm::run(std::string_view code, std::string_view chunkName) {
     } else {
         // A compile error never reaches the Lua handler, as in the client: only the caller sees it.
         const char* message = lua_tostring(L, -1);
-        m_shared->errors.emplace_back(message != nullptr ? message : "(error object is not a string)");
-        log::debug("ui: lua error: {}", m_shared->errors.back());
+        m_shared->record(message != nullptr ? message : "(error object is not a string)");
         lua_pop(L, 1);
     }
     ow_taint_end(L, scope);
     return ok;
+}
+
+void ScriptErrorLog::drain(const ScriptVm& vm, std::string_view prefix) {
+    const std::size_t total = vm.errorCount();
+    if (total == m_drained) {
+        return;
+    }
+    const auto& kept = vm.errors();
+    const std::size_t fresh = total - m_drained;
+    if (fresh > kept.size()) {
+        log::warn("{}: lua: {} errors not logged (only the last {} are kept)", prefix, fresh - kept.size(),
+                  kept.size());
+    }
+    for (std::size_t i = kept.size() - std::min(fresh, kept.size()); i < kept.size(); ++i) {
+        if (m_seen.contains(kept[i])) {
+            continue;
+        }
+        if (m_seen.size() == kMaxSeen) {
+            m_seen.clear();
+        }
+        m_seen.insert(kept[i]);
+        log::warn("{}: lua: {}", prefix, kept[i]);
+    }
+    m_drained = total;
 }
 
 } // namespace ow::ui
