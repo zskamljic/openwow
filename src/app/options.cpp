@@ -293,6 +293,7 @@ bool loginOption(std::string_view a, core::ArgParser& args, Options& o) {
     } else if (a == "--server") {
         if (const auto server = args.asHostPort(login.port)) {
             std::tie(login.host, login.port) = *server;
+            o.serverGiven = true;
         }
     } else if (a == "--realm") {
         login.realm = args.text();

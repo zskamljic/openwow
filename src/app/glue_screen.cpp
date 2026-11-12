@@ -31,7 +31,7 @@ constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any 
 
 std::expected<std::unique_ptr<GlueScreen>, std::string>
 GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-                   const db::Database& db, client::LoginOptions server) {
+                   const db::Database& db, ClientConfig& config, client::LoginOptions server) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -47,6 +47,7 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
                                                    .screenWidth = kUiHeight * static_cast<float>(pixelWidth) / height,
                                                    .screenHeight = kUiHeight,
                                                    .pixelHeight = height,
+                                                   .cvars = &config.cvars(),
                                                });
     if (!interface) {
         return std::unexpected(interface.error());
@@ -55,8 +56,8 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
     if (!(*interface)->load("Interface\\GlueXML\\GlueXML.toc", loadLog)) {
         return std::unexpected("glue: cannot load Interface\\GlueXML\\GlueXML.toc");
     }
-    auto screen = std::make_unique<GlueScreen>(Token{}, window, device, fs, db, std::move(*draw), std::move(*interface),
-                                               std::move(server));
+    auto screen = std::make_unique<GlueScreen>(Token{}, window, device, fs, db, config, std::move(*draw),
+                                               std::move(*interface), std::move(server));
     ui::FrameScript& script = screen->m_ui->script();
     GlueScreen* self = screen.get(); // the screen owns the script that calls back into it
     script.serverLogin = [self](std::string account, std::string password) {
@@ -96,10 +97,10 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
 }
 
 GlueScreen::GlueScreen(Token /*token*/, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
-                       const db::Database& db, std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui,
-                       client::LoginOptions server)
-    : m_window(window), m_device(&device), m_db(&db), m_draw(std::move(draw)), m_images(device, fs, *m_draw),
-      m_ui(std::move(ui)),
+                       const db::Database& db, ClientConfig& config, std::unique_ptr<ui::Draw2d> draw,
+                       std::unique_ptr<ui::Interface> ui, client::LoginOptions server)
+    : m_window(window), m_device(&device), m_db(&db), m_config(&config), m_draw(std::move(draw)),
+      m_images(device, fs, *m_draw), m_ui(std::move(ui)),
       m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }),
       m_screen(m_ui->screen()), m_input(m_ui->script(), m_screen), m_server(std::move(server)) {}
 
@@ -360,6 +361,8 @@ void GlueScreen::enterWorld(std::size_t index) {
         return;
     }
     log::info("glue: entering the world as '{}'", m_characters[index].name);
+    // orig: Glue_EnterWorld 0x004D9BD0 saves Config.wtf (lastCharacterIndex, the account name) as it logs in.
+    m_config->save();
     startStep([session = std::move(m_session), character = m_characters[index]](StepResult& out) mutable {
         if (auto entered = session->enterWorld(character); !entered) {
             out.error = std::move(entered.error());

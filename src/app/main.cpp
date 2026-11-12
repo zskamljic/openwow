@@ -17,6 +17,7 @@
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 // All options: options.cpp (usage()).
 
+#include "ow/app/client_config.hpp"
 #include "ow/app/frame_clock.hpp"
 #include "ow/app/game_ui.hpp"
 #include "ow/app/glue_screen.hpp"
@@ -113,7 +114,8 @@ struct WorldUi {
 
     // The HUD now; FrameXML once the player's object is in (framesReady). False (logged) when the HUD cannot be made.
     bool start(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
-               const ow::db::Database& db, const ow::app::Options& o, ow::client::Session& session, float now) {
+               const ow::db::Database& db, ow::core::CVarRegistry& cvars, const ow::app::Options& o,
+               ow::client::Session& session, float now) {
         since = now;
         hud = createLogged(ow::app::Hud::create(gpu.device(), gpu.colorFormat(), fs, db));
         if (hud == nullptr) {
@@ -122,7 +124,7 @@ struct WorldUi {
         hud->setDrawn(o.interimHud);
         if (!o.interimHud) {
             world = std::make_unique<ow::app::HudWorld>(session, *hud, &db);
-            pending = Pending{.window = window, .gpu = &gpu, .fs = &fs, .session = &session};
+            pending = Pending{.window = window, .gpu = &gpu, .fs = &fs, .cvars = &cvars, .session = &session};
         }
         return true;
     }
@@ -132,9 +134,9 @@ struct WorldUi {
         if (!pending || pending->session->objects().find(pending->session->playerGuid()) == nullptr) {
             return true;
         }
-        frames =
-            createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(), pending->gpu->colorFormat(),
-                                                 *pending->fs, pending->session->character(), world.get()));
+        frames = createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(),
+                                                      pending->gpu->colorFormat(), *pending->fs, *pending->cvars,
+                                                      pending->session->character(), world.get()));
         pending.reset();
         if (frames != nullptr) {
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
@@ -151,6 +153,7 @@ struct WorldUi {
         SDL_Window* window;
         const ow::gx::Renderer* gpu;
         const ow::vfs::FileSystem* fs;
+        ow::core::CVarRegistry* cvars;
         ow::client::Session* session;
     };
     std::optional<Pending> pending;
@@ -384,14 +387,29 @@ void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_
     }
 }
 
+// Without --server the login goes where the realmList CVar says (realmlist.wtf, Config.wtf), as the client's grunt
+// connect does.
+void useRealmList(ow::client::LoginOptions& login, const ow::app::Options& o, const ow::app::ClientConfig& config) {
+    if (o.serverGiven) {
+        return;
+    }
+    if (auto server = config.realmList()) {
+        std::tie(login.host, login.port) = std::move(*server);
+    }
+}
+
 // The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`; false (logged) when it cannot be
 // made. Nothing when the run goes straight into the world (Options::glueScreens).
 bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
-               const ow::db::Database& db, const ow::app::Options& o, std::unique_ptr<ow::app::GlueScreen>& glue) {
+               const ow::db::Database& db, const ow::app::Options& o, ow::app::ClientConfig& config,
+               std::unique_ptr<ow::app::GlueScreen>& glue) {
     if (!o.glueScreens()) {
         return true;
     }
-    auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, o.login.value_or({}));
+    auto server = o.login.value_or({});
+    useRealmList(server, o, config);
+    auto created =
+        ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, config, std::move(server));
     if (!created) {
         ow::log::error("{}", created.error());
         return false;
@@ -576,6 +594,11 @@ int main(int argc, char** argv) {
     if (!mountClient(fs, db, o)) {
         return 1;
     }
+    // The client's CVars for both UIs: Config.wtf (a run a person drives) and the client's realmlist.wtf.
+    ow::app::ClientConfig config(ow::app::configFileFor(o), o.clientDir);
+    if (o.login) {
+        useRealmList(*o.login, o, config);
+    }
     const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
     std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
     if (online && !session) {
@@ -608,13 +631,15 @@ int main(int argc, char** argv) {
     startMover(session.get(), scene);
 
     std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens before the world
-    if (!startGlue(window.get(), gpu, fs, db, o, glue)) {
+    if (!startGlue(window.get(), gpu, fs, db, o, config, glue)) {
         return 1;
     }
 
     WorldUi hud; // the HUD and FrameXML once we play online: declared after the renderer, like the scene
     ow::app::ScriptedRun script(o); // --tab-after, --attack-after, --cast-every, --say, ...
-    const auto startHud = [&](float now) { return hud.start(window.get(), gpu, fs, db, o, *session, now); };
+    const auto startHud = [&](float now) {
+        return hud.start(window.get(), gpu, fs, db, config.cvars(), o, *session, now);
+    };
     if (session && !startHud(0.0f)) return 1;
 
     float wheel = 0.0f;
@@ -664,5 +689,6 @@ int main(int argc, char** argv) {
         if (o.maxFrames && frames >= *o.maxFrames) break;
         pace(window.get(), gpu, o, limiter);
     }
+    config.save(); // orig: the console's shutdown 0x007673F0 (and the game UI's, 0x00528F00) save Config.wtf
     return finish(gpu, session.get(), o, std::move(frameTimes));
 }

@@ -205,6 +205,14 @@ screen and log in again by mouse (account box 510,400, password 510,472, Login 5
 clicking it (Owmage at 830,160) or with Up/Down (they wrap), then Enter World (510,705) or Return. Observed on
 2026-11-12: Owmage and Owcastbar each entered the world, FrameXML up.
 
+T-0391, saved settings: a run driven at the glue screens (no `--glue-type`, `--frames`, `--screenshot`,
+`--no-input`, `--login`) loads and saves `$XDG_CONFIG_HOME/openwow/WTF/Config.wtf` (else `~/.config/...`); point
+`XDG_CONFIG_HOME` at a scratch directory to test without touching yours. Without `--server` the login goes to the
+`realmList` CVar: the client's `Data/<locale>/realmlist.wtf` (`localhost` in the reference install) over
+Config.wtf's. Observed on 2026-11-12 with the recipe above: run 1 typed `owtest`, ticked Remember Account Name
+(428,604), logged in and entered the world as Owmage (Config.wtf written at Enter World); run 2 showed `owtest` in
+the account box with the box ticked and the password box focused, and the character screen started on Owmage.
+
 ## Playing online (openwow --login)
 
 ```sh

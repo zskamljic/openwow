@@ -761,10 +761,9 @@ bool HudWorld::wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) 
     return false;
 }
 
-std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* window, const gx::Device& device,
-                                                                   vk::Format colorFormat, const vfs::FileSystem& fs,
-                                                                   const net::CharacterInfo& character,
-                                                                   ui::GameWorld* world) {
+std::expected<std::unique_ptr<GameUi>, std::string>
+GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
+               core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -781,6 +780,7 @@ std::expected<std::unique_ptr<GameUi>, std::string> GameUi::create(SDL_Window* w
                                                    .screenWidth = kUiHeight * static_cast<float>(pixelWidth) / height,
                                                    .screenHeight = kUiHeight,
                                                    .pixelHeight = height,
+                                                   .cvars = &cvars,
                                                });
     if (!interface) {
         return std::unexpected(interface.error());

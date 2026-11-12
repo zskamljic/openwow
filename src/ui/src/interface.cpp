@@ -103,7 +103,8 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
 Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOptions options, ScriptVm vm)
     // The archives, then the client's loose files (SimpleHTML's tos.html and the like live in Data/<locale>/).
     // The client's SFile looks at its disk index before the archives (0x00424780); only the order differs.
-    : m_fs(&fs), m_reader([&fs](std::string_view path) -> std::optional<std::string> {
+    : m_fs(&fs), m_cvars(options.cvars != nullptr ? options.cvars : &m_ownCVars),
+      m_reader([&fs](std::string_view path) -> std::optional<std::string> {
           std::vector<std::uint8_t> bytes;
           if (auto data = fs.read(path)) {
               bytes = std::move(*data);
@@ -119,9 +120,6 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
       m_script(FrameScript::create(m_vm, m_registry)) {
     if (options.game) {
         m_script->registerGameApi();
-        // The game's CVars at their defaults until the host hands the UI its own registry.
-        core::registerClientCVars(m_cvars, m_script->environment.locale);
-        m_script->environment.cvars = &m_cvars;
         loadGameTables(fs, m_script->environment);
         m_script->loadAddOn = [this](std::string_view name) { return loadAddOn(name); };
         m_script->addOnLoaded = [this](std::string_view name) {
@@ -129,12 +127,15 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         };
     } else {
         m_script->registerGlueApi();
-        // The client registers its CVars before either UI (lastCharacterIndex, realmName, ...); the character
-        // screen reads the race and class tables.
-        core::registerClientCVars(m_cvars, m_script->environment.locale);
-        m_script->environment.cvars = &m_cvars;
+        // The character screen reads the race and class tables.
         loadGameTables(fs, m_script->environment);
     }
+    // The client registers its CVars before either UI (lastCharacterIndex, realmName, ...); a host's registry
+    // already has them (and Config.wtf's values).
+    if (options.cvars == nullptr) {
+        core::registerClientCVars(m_ownCVars, m_script->environment.locale);
+    }
+    m_script->environment.cvars = m_cvars;
     // A texture's image size, from its BLP header (".blp" when the path has none).
     m_script->imageSize = [this](std::string_view path) -> std::optional<std::pair<float, float>> {
         std::string file(path);
@@ -296,9 +297,9 @@ void Interface::enterWorld() {
     // orig: 0x005240E0 after the account data (VARIABLES_LOADED) and before PLAYER_LOGIN.
     if (Frame* parent = m_registry.findFrame("UIParent")) {
         auto& environment = m_script->environment;
-        const core::CVar* widescreen = m_cvars.find("widescreen");
-        const core::CVar* useUiScale = m_cvars.find("useUiScale");
-        const core::CVar* uiScale = m_cvars.find("uiScale");
+        const core::CVar* widescreen = m_cvars->find("widescreen");
+        const core::CVar* useUiScale = m_cvars->find("useUiScale");
+        const core::CVar* uiScale = m_cvars->find("uiScale");
         const float aspect = (widescreen != nullptr && widescreen->getBool())
                                  ? environment.screenWidth / environment.screenHeight
                                  : 4.0f / 3.0f;

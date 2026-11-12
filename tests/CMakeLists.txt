@@ -11,6 +11,7 @@ add_executable(ow_tests
     macro_test.cpp
     action_bar_test.cpp
     adt_test.cpp
+    app_config_test.cpp
     app_options_test.cpp
     args_test.cpp
     blp_test.cpp

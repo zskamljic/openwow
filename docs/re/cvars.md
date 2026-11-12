@@ -80,6 +80,29 @@ from call sites where the flags argument could not be decoded. Each one appears 
 file its kind of setting belongs to, which is consistent with the decoding above, but
 that is corroboration, not proof: they are left blank rather than filled in.
 
+## When Config.wtf is read and written (T-0391)
+
+- **Start-up** (`0x004067F0`): `ConsoleVar_SetConfigFile("Config.wtf")` (`0x00768340`) loads it before most
+  CVars are registered; `locale` is registered as `"****"` and then set to the installed locale (`0x00402D50`);
+  `0x00405DD0` -> `0x006B0BF0` registers `realmList` (default `us.logon.worldofwarcraft.com:3724`) and loads
+  `Data\<locale>\realmlist.wtf`, else `realmlist.wtf`, over it. `ConsoleVar_LoadConfig` (`0x00766530`) tries
+  each name as given, then under `WTF\`.
+- **A line** (`ConsoleVar_ParseConfigFile` `0x00766400`) is applied when its first four characters are `SET ` in
+  any case (`_strnicmp`), through the console: the `set` command (`Script_Command_cvar` `0x007681F0`) reads the
+  name (64 bytes) and value (2048 bytes) with the tokenizer `0x0076F1E0`, delimiters `" ,;\t\"\r\n"`, so a value
+  may be quoted (spaces kept) or bare (`set realmlist localhost`). A name not registered yet is registered with
+  the value (`ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0, 0)`: group 0, saved), so lines the client does
+  not know survive the next save.
+- **Saves** (`ConsoleVar_SaveConfig` `0x00767100`, only when a change marked it dirty): `Glue_EnterWorld`
+  (`0x004D9BD0`), the game UI's shutdown when leaving the world (`0x00528F00`, after the account and character
+  config-cache groups) and the console's shutdown at exit (`0x007673F0`, via `0x00406B70`).
+
+openwow (`ow::app::ClientConfig`): one registry for both UIs, registered first, then Config.wtf, the locale and
+realmlist.wtf (the same values, in a different order: registering first means our callbacks see the loaded
+values); saved at Enter World and at exit. The file lives in `$XDG_CONFIG_HOME/openwow/WTF/Config.wtf`, never in
+the client's directory; an automated run (`--login`, `--glue-type`, `--frames`, `--screenshot`, `--no-input`)
+neither reads nor writes it.
+
 ## How much to trust this
 
 - **194 of 241** sites push every argument, so name, description,

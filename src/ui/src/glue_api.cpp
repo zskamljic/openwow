@@ -171,6 +171,27 @@ int setSavedAccountName(lua_State* L) {
     return 0;
 }
 
+// GetSavedAccountList (orig: 0x004DD5F0): the accountList CVar, the Battle.net account's WoW accounts as
+// AccountLogin keeps them ("name|!selected|..."; empty for a plain account).
+int getSavedAccountList(lua_State* L) {
+    core::CVarRegistry const* cvars = owner(L).environment.cvars;
+    const auto value = cvars != nullptr ? cvars->getString("accountList") : std::unexpected(std::string{});
+    lua_pushstring(L, value ? value->c_str() : "");
+    return 1;
+}
+
+// SetSavedAccountList("list") (orig: 0x004DBF80): the accountList CVar, which GetSavedAccountList reads back.
+int setSavedAccountList(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: SetSavedAccountList(\"accountList\")");
+    }
+    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    if (cvars == nullptr || !cvars->set("accountList", lua_tostring(L, 1))) {
+        log::warn("ui: MISSINGCVAR accountList");
+    }
+    return 0;
+}
+
 // SetUsesToken(0 | 1): whether the account logs in with an authenticator token; openwow has none to send.
 int setUsesToken(lua_State* L) {
     if (lua_isnoneornil(L, 1)) {
@@ -345,7 +366,7 @@ constexpr auto kOptionsGlobals = std::to_array<luaL_Reg>({
 // The glue screens' functions (orig: 0x00AC3E00 and the character/realm/options tables). Before
 // openwow's glue screens are wired to the network (T-0114 onwards) they answer as the client does
 // before it has connected: no realms, not a trial, no saved data (the characters: glue_characters.cpp).
-constexpr std::array<luaL_Reg, 48> kGlueGlobals{
+constexpr std::array<luaL_Reg, 49> kGlueGlobals{
     luaL_Reg{.name = "GetBuildInfo", .func = getBuildInfo},
     luaL_Reg{.name = "GetLocale", .func = getLocale},
     luaL_Reg{.name = "GetClientExpansionLevel", .func = getClientExpansionLevel},
@@ -362,6 +383,7 @@ constexpr std::array<luaL_Reg, 48> kGlueGlobals{
     luaL_Reg{.name = "GetCVarBool", .func = getCVarBool},
     luaL_Reg{.name = "SetCVar", .func = setCVar},
     luaL_Reg{.name = "GetSavedAccountName", .func = getSavedAccountName},
+    luaL_Reg{.name = "GetSavedAccountList", .func = getSavedAccountList},
     luaL_Reg{.name = "GetCVarDefault", .func = getCVarDefault},
     luaL_Reg{.name = "GetCVarMin", .func = getCVarMin},
     luaL_Reg{.name = "GetCVarMax", .func = getCVarMax},
@@ -392,11 +414,10 @@ constexpr std::array<luaL_Reg, 48> kGlueGlobals{
     luaL_Reg{.name = "GetServerName", .func = getServerName},
     luaL_Reg{.name = "DefaultServerLogin", .func = defaultServerLogin},
     luaL_Reg{.name = "SetSavedAccountName", .func = setSavedAccountName},
+    luaL_Reg{.name = "SetSavedAccountList", .func = setSavedAccountList},
     luaL_Reg{.name = "SetUsesToken", .func = setUsesToken},
     luaL_Reg{.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
     luaL_Reg{.name = "PlaySound", .func = playSound},
-    // the Battle.net account list (WoWAccountSelect): none kept
-    luaL_Reg{.name = "SetSavedAccountList", .func = accept},
     luaL_Reg{.name = "GetNumAddOns", .func = returnZero}, // no addons are loaded yet
     luaL_Reg{.name = "StopAllSFX", .func = accept},       // StopAllSFX(fade seconds): there is no sound yet
     // asks the realm for the account data times; none kept

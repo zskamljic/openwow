@@ -9,6 +9,7 @@
 // the world. A shown Model frame's scene (the login background, the race's background at the character
 // screen) draws under the 2D layer (glue_model.hpp); the character's own model is not drawn yet.
 
+#include "ow/app/client_config.hpp"
 #include "ow/app/glue_model.hpp"
 #include "ow/app/icons.hpp"
 #include "ow/client/logon.hpp"
@@ -46,15 +47,16 @@ class GlueScreen {
 
 public:
     // The UI laid out for `window`'s size in pixels (768 UI units high, as the client's), logging in to
-    // `server`'s host and port (its realm and character pick the realm and, later, the character).
-    // `window`, `device`, `fs` and `db` are non-owning observers and must outlive the screen; the window gets
-    // SDL text input while it lives. Without a 3D scene (its World fails) the model frames stay empty.
+    // `server`'s host and port (its realm and character pick the realm and, later, the character), with the
+    // client's CVars from `config` (saved when the character enters the world, as Glue_EnterWorld does).
+    // `window`, `device`, `fs`, `db` and `config` are non-owning observers and must outlive the screen; the
+    // window gets SDL text input while it lives. Without a 3D scene (its World fails) the model frames stay empty.
     static std::expected<std::unique_ptr<GlueScreen>, std::string>
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-           const db::Database& db, client::LoginOptions server);
+           const db::Database& db, ClientConfig& config, client::LoginOptions server);
     GlueScreen(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
-               const db::Database& db, std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui,
-               client::LoginOptions server);
+               const db::Database& db, ClientConfig& config, std::unique_ptr<ui::Draw2d> draw,
+               std::unique_ptr<ui::Interface> ui, client::LoginOptions server);
     ~GlueScreen();
     GlueScreen(const GlueScreen&) = delete;
     GlueScreen& operator=(const GlueScreen&) = delete;
@@ -103,6 +105,7 @@ private:
     SDL_Window* m_window;       // never null
     const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
     const db::Database* m_db;   // never null
+    ClientConfig* m_config;     // never null
     std::unique_ptr<ui::Draw2d> m_draw;
     IconCache m_images;
     std::unique_ptr<ui::Interface> m_ui;

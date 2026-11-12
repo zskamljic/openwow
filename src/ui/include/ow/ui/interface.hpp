@@ -39,6 +39,9 @@ struct InterfaceOptions {
     std::optional<float> pixelHeight; // the window's height in pixels, which fonts are measured at; none: one
                                       // pixel per UI unit
     int debugLevel = 0;               // FrameXML_Debug
+    // The client's one CVar registry, shared by the glue and game UIs and saved to WTF/Config.wtf; must outlive
+    // the interface. None: the interface keeps its own, the client's CVars at their defaults (tests, tools).
+    core::CVarRegistry* cvars = nullptr;
 };
 
 // The game UI's scale, which the client gives UIParent (orig: 0x005240E0, at CGGameUI::Initialize and on every
@@ -92,8 +95,8 @@ public:
     // True when a command ran. orig: the WorldFrame's key handler -> the binding's script (RunBinding 0x0055FAD0).
     bool runBinding(std::string_view key, bool down, bool (*wanted)(std::string_view command));
     [[nodiscard]] const Bindings& bindings() const { return m_bindings; }
-    // The game's CVars (InterfaceOptions::game): the client's, at their defaults.
-    [[nodiscard]] core::CVarRegistry& cvars() { return m_cvars; }
+    // The client's CVars: the host's (InterfaceOptions::cvars), else the interface's own at their defaults.
+    [[nodiscard]] core::CVarRegistry& cvars() { return *m_cvars; }
 
     // Lays the shown frames out for drawing (DrawList::collect) and returns what to draw.
     const DrawList& layout(const Frame* highlighted = nullptr);
@@ -107,8 +110,9 @@ public:
     [[nodiscard]] float pixelsPerUnit() const { return m_pixelsPerUnit; }
 
 private:
-    const vfs::FileSystem* m_fs; // never null
-    core::CVarRegistry m_cvars;  // before the script, which points at it
+    const vfs::FileSystem* m_fs;   // never null
+    core::CVarRegistry m_ownCVars; // when the host has none; before the script, which points at it
+    core::CVarRegistry* m_cvars;   // never null: the host's or m_ownCVars
     FontMeasure::FileReader m_reader;
     FrameRegistry m_registry;
     ScriptVm m_vm;

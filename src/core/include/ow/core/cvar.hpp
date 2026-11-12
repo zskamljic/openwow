@@ -168,13 +168,14 @@ public:
     // Writes WTF/Config.wtf (group 0) and clears the dirty flag.
     std::expected<void, std::string> saveConfigFile(const std::filesystem::path& path);
 
-    // Applies every `SET ` line in the file. A UTF-8 BOM is skipped and both CRLF and bare LF
-    // end a line, because the original writes LF and other tools rewrite the file with CRLF.
-    // Returns the number of cvars applied; unknown names are reported and skipped, matching the
-    // client ignoring lines for cvars it does not know.
+    // Applies every `SET ` line in the file (parseLine says which). A UTF-8 BOM is skipped and both CRLF and
+    // bare LF end a line, because the original writes LF and other tools rewrite the file with CRLF.
+    // Returns the number of cvars applied; a name not registered yet is registered as a string cvar (saved in
+    // Config.wtf) with the value, as the client's 'set' command does, so register first and then load.
     std::expected<std::size_t, std::string> loadConfigFile(const std::filesystem::path& path);
 
-    // Parses one WTF line, `SET name "value"`. Exposed for tests and for callers with their own
+    // Parses one WTF line as the client's console reads it: `SET name "value"` (what the client writes), any
+    // case, a bare value too (`set realmlist localhost`). Exposed for tests and for callers with their own
     // file source.
     static std::expected<std::pair<std::string, std::string>, std::string> parseLine(std::string_view line);
 

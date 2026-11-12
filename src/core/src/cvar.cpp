@@ -186,30 +186,73 @@ std::expected<void, std::string> CVarRegistry::saveConfigFile(const std::filesys
     return {};
 }
 
+namespace {
+
+// One argument of a console command, as the client's tokenizer reads it (orig: 0x0076F1E0 with the 'set'
+// command's delimiters " ,;\t\"\r\n", Script_Command_cvar 0x007681F0): leading delimiters are skipped; a value
+// in quotes runs to the closing quote, spaces and all (an unterminated one to the end of the line); a bare
+// one ends at the next delimiter. A quote after bare characters ends the token there. What does not fit in
+// `capacity` (with its terminator) is dropped, as the client's bounded copy drops it.
+std::string nextToken(std::string_view& rest, std::size_t capacity) {
+    constexpr std::string_view kDelimiters = " ,;\t\"\r\n";
+    bool quoted = false;
+    std::size_t i = 0;
+    while (i < rest.size() && kDelimiters.contains(rest[i])) {
+        if (rest[i] == '"') {
+            quoted = true;
+            ++i;
+            break;
+        }
+        ++i;
+    }
+    std::string out;
+    while (i < rest.size()) {
+        const char c = rest[i];
+        if (c == '"') {
+            if (!out.empty() && !quoted) {
+                break;
+            }
+            quoted = !quoted;
+            ++i;
+            if (!quoted) {
+                break;
+            }
+            continue;
+        }
+        if (!quoted && kDelimiters.contains(c)) {
+            ++i;
+            break;
+        }
+        if (out.size() + 1 < capacity) {
+            out += c;
+        }
+        ++i;
+    }
+    rest.remove_prefix(i);
+    return out;
+}
+
+} // namespace
+
 std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::parseLine(std::string_view line) {
-    const auto isSpace = [](char c) { return c == ' ' || c == '\t'; };
-
-    // The original compares the first four characters against "SET " (DAT_00a3854c). Files edited
-    // by hand sometimes use a tab there, so accept either; anything else is not a setting line.
-    while (!line.empty() && isSpace(line.front())) line.remove_prefix(1);
-    if (!line.starts_with("SET")) return std::unexpected("not a SET line");
-    line.remove_prefix(3);
-    if (line.empty() || !isSpace(line.front())) return std::unexpected("not a SET line");
-    while (!line.empty() && isSpace(line.front())) line.remove_prefix(1);
-
-    // The name runs to the first space or tab.
-    const std::size_t sep = line.find_first_of(" \t");
-    if (sep == std::string_view::npos || sep == 0) return std::unexpected("SET line without a value");
-    std::string name{line.substr(0, sep)};
-    line.remove_prefix(sep);
-    while (!line.empty() && isSpace(line.front())) line.remove_prefix(1);
-
-    // The value is quoted; the original keeps whatever is between the quotes verbatim.
-    if (line.empty() || line.front() != '"') return std::unexpected("unquoted value for " + name);
-    line.remove_prefix(1);
-    const std::size_t end = line.find('"');
-    if (end == std::string_view::npos) return std::unexpected("unterminated value for " + name);
-    return std::pair{std::move(name), std::string{line.substr(0, end)}};
+    // orig: ConsoleVar_ParseConfigFile 0x00766400 runs a line through the console (ConsoleExec) when its first
+    // four characters are "SET " in any case (_strnicmp, DAT_00a3854c); the 'set' command then reads the name
+    // (64 bytes) and the value (2048 bytes) as two tokens. So `set realmlist localhost`, the usual realmlist.wtf,
+    // is a setting, and a line starting with a space or a tab is not.
+    constexpr std::string_view kSet = "SET ";
+    if (!istartsWith(line, kSet)) {
+        return std::unexpected("not a SET line");
+    }
+    line.remove_prefix(kSet.size());
+    constexpr std::size_t kNameBytes = 0x40;
+    constexpr std::size_t kValueBytes = 0x800;
+    std::string name = nextToken(line, kNameBytes);
+    // The client would look up (and register) a cvar named "": no cvar is, so such a line changes nothing.
+    if (name.empty()) {
+        return std::unexpected("SET line without a name");
+    }
+    std::string value = nextToken(line, kValueBytes);
+    return std::pair{std::move(name), std::move(value)};
 }
 
 std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::filesystem::path& path) {
@@ -234,6 +277,12 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::
 
         auto parsed = parseLine(line);
         if (!parsed) continue; // not a SET line: the original ignores it too
+        // A name the client does not know yet is registered with the value as its default, savable in this
+        // file (orig: Script_Command_cvar -> ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0, 0)), so it
+        // survives the next save; a later registration keeps the value.
+        if (!contains(parsed->first)) {
+            add(parsed->first, "", CVarType::String).setDefault(parsed->second);
+        }
         if (set(parsed->first, parsed->second)) ++applied;
     }
     // Loading is not a pending change: the file now matches what is on disk.

@@ -200,12 +200,12 @@ class GameUi {
 
 public:
     // The UI for `window`'s size in pixels (768 UI units high, as the client's), for `character` (what
-    // "player" answers before its object exists). `window`, `device` and `fs` are non-owning observers and
-    // must outlive the UI. `world` is setWorld's, given before the login events fire (null: none).
-    static std::expected<std::unique_ptr<GameUi>, std::string> create(SDL_Window* window, const gx::Device& device,
-                                                                      vk::Format colorFormat, const vfs::FileSystem& fs,
-                                                                      const net::CharacterInfo& character,
-                                                                      ui::GameWorld* world);
+    // "player" answers before its object exists), with the client's CVars `cvars` (the glue screens' too).
+    // `window`, `device`, `fs` and `cvars` are non-owning observers and must outlive the UI. `world` is
+    // setWorld's, given before the login events fire (null: none).
+    static std::expected<std::unique_ptr<GameUi>, std::string>
+    create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
+           core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world);
     GameUi(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();

@@ -263,10 +263,22 @@ TEST_CASE("cvar: parseLine accepts the client's syntax and rejects the rest") {
     CHECK(*CVarRegistry::parseLine("SET msg \"hello there\"") == P("msg", "hello there"));
     CHECK(*CVarRegistry::parseLine("SET empty \"\"") == P("empty", ""));
 
-    CHECK_FALSE(CVarRegistry::parseLine("SET name value").has_value()); // unquoted
-    CHECK_FALSE(CVarRegistry::parseLine("SET name \"unterminated").has_value());
+    // The client's console reads the line (its tokenizer, 0x0076F1E0): any case, a bare value up to the next
+    // space, comma or semicolon, an unterminated quote to the end of the line. realmlist.wtf is written so.
+    CHECK(*CVarRegistry::parseLine("set realmlist localhost") == P("realmlist", "localhost"));
+    CHECK(*CVarRegistry::parseLine("SET name value trailing") == P("name", "value"));
+    CHECK(*CVarRegistry::parseLine("SET name a,b") == P("name", "a"));
+    CHECK(*CVarRegistry::parseLine("SET name \"unterminated") == P("name", "unterminated"));
+    CHECK(*CVarRegistry::parseLine("SET name") == P("name", ""));
+    // A name or a value too long for the client's buffers (64 and 2048 bytes with the terminator) is cut.
+    CHECK(CVarRegistry::parseLine("SET " + std::string(80, 'n') + " v")->first == std::string(63, 'n'));
+    CHECK(CVarRegistry::parseLine("SET n " + std::string(3000, 'v'))->second.size() == 2047);
+
     CHECK_FALSE(CVarRegistry::parseLine("SET").has_value());
-    CHECK_FALSE(CVarRegistry::parseLine("ver\t1.13.0").has_value()); // a version header
+    CHECK_FALSE(CVarRegistry::parseLine("SET ").has_value());            // no name
+    CHECK_FALSE(CVarRegistry::parseLine(" SET name \"v\"").has_value()); // the prefix is the line's start
+    CHECK_FALSE(CVarRegistry::parseLine("SET\tname \"v\"").has_value()); // "SET " with a space
+    CHECK_FALSE(CVarRegistry::parseLine("ver\t1.13.0").has_value());     // a version header
 }
 
 TEST_CASE("cvar: load applies SET lines and skips everything else") {
@@ -290,9 +302,12 @@ TEST_CASE("cvar: load applies SET lines and skips everything else") {
 
     auto r = reg.loadConfigFile(path);
     REQUIRE(r.has_value());
-    CHECK(*r == 2); // the two we know; the unknown one is skipped
+    CHECK(*r == 3); // an unknown name is registered, as the client's 'set' command does
     CHECK(reg.getInt("CombatDamage") == 3);
     CHECK(*reg.getString("locale") == "frFR");
+    REQUIRE(reg.find("noSuchCVar") != nullptr);
+    CHECK(reg.find("noSuchCVar")->value() == "1");
+    CHECK(reg.find("noSuchCVar")->belongsInGroup(core::kCVarGroupConfig)); // kept by the next save
     // Loading matches the file, so nothing is pending.
     CHECK_FALSE(reg.dirty());
 }

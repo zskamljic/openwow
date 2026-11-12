@@ -26,7 +26,7 @@ when a component changes status.
 | Component | Status | Notes |
 |---|---|---|
 | MPQ VFS (archive chain) | basic | merged listfile index (ls 0.25 s); custom patch-?.MPQ support; exact priority to confirm (T-0026) |
-| CVars plus `WTF/Config.wtf` | basic | `ow::core::CVarRegistry`: typed access, save-group flags, change callbacks; `SET name "value"` verified byte-for-byte against the client's own files; docs/re/cvars.md |
+| CVars plus `WTF/Config.wtf` | basic | `ow::core::CVarRegistry`: typed access, save-group flags, change callbacks; `SET name "value"` verified byte-for-byte against the client's own files; lines parsed as the client's console reads them (bare values, any case). One registry for the glue and game UIs, loaded from and saved to `$XDG_CONFIG_HOME/openwow/WTF/Config.wtf` at Enter World and exit, realmlist.wtf over it (T-0391; Remember Account Name and the last character kept across runs, observed). Per-account/character config-cache.wtf not yet; docs/re/cvars.md |
 | DBC loader plus 12340 schemas (all 246 DBCs) | basic | generic WDBC reader, zero-copy views, 16 locales, schemas for all 246 DBCs verified against 12340 client headers |
 | BLP1/BLP2 decoding | basic | BLP2 only: palettised (0/1/4/8-bit alpha), BC1/BC2/BC3, BGRA; docs/formats/blp.md; no JPEG in 3.3.5a. `owtool blp info`/`topng`/`scan` |
 | Locale/string handling (GlobalStrings, `.lua` locale) | — | |
