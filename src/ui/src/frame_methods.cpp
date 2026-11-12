@@ -73,6 +73,12 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     for (std::size_t i = 0; i < count; ++i)
         if (copy[i]->parent() == &frame && copy[i]->shown) visibilityChanged(script, *copy[i], nowVisible);
     lua_pop(L, 1);
+    // An edit box that hides with the keyboard focus loses it (OnEditFocusLost), after OnHide and its children
+    // (orig: CSimpleEditBox::OnFrameHide @ 0x009655F0, vtable 0x00A9FD20 +0x74, after CSimpleFrame's
+    // 0x00490300). Otherwise the hidden glue login box keeps every key from CharacterSelect (T-0361).
+    if (!nowVisible && script.focus == &frame) {
+        script.setFocus(nullptr);
+    }
 }
 void setShown(lua_State* L, bool shown) {
     ScriptObject& object = self(L);

@@ -21,11 +21,20 @@ std::expected<ow::app::Options, std::string> parse(std::initializer_list<const c
 
 } // namespace
 
-TEST_CASE("options: a bare openwow shows the front end") {
+TEST_CASE("options: a bare openwow shows the GlueXML screens") {
     const auto o = parse({});
     REQUIRE(o);
-    CHECK(o->frontEnd());
+    CHECK(o->glueScreens());
     CHECK_FALSE(o->online());
+    // --server and --char without --login say where the glue login goes (T-0361).
+    const auto server = parse({"--server", "example.org", "--char", "Owmage"});
+    REQUIRE(server);
+    CHECK(server->glueScreens());
+    // In the world a server needs --login.
+    CHECK_FALSE(parse({"--map", "Azeroth", "--pos", "0", "0", "0", "--server", "example.org"}));
+    const auto bootstrap = parse({"--bootstrap"});
+    REQUIRE(bootstrap);
+    CHECK_FALSE(bootstrap->glueScreens());
 }
 
 TEST_CASE("options: --login, --server and --char fill in the login") {
@@ -37,7 +46,7 @@ TEST_CASE("options: --login, --server and --char fill in the login") {
     CHECK(o->login->host == "example.org"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
     CHECK(o->login->port == 8086);          // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
     CHECK(o->login->character == "Owmage"); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 34.
-    CHECK_FALSE(o->frontEnd());             // --login goes straight into the world
+    CHECK_FALSE(o->glueScreens());          // --login goes straight into the world
 }
 
 TEST_CASE("options: the unattended run's timings") {
@@ -72,7 +81,6 @@ TEST_CASE("options: mistakes are reported, not thrown") {
     CHECK_FALSE(parse({"--frobnicate"}));
     CHECK_FALSE(parse({"--login", "nocolon"}));
     CHECK_FALSE(parse({"--tab-after", "soon"}));
-    CHECK_FALSE(parse({"--ui-step", "4"}));
     CHECK_FALSE(parse({"--server", "host:0"}));
 }
 

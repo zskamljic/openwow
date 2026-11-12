@@ -7,7 +7,7 @@
 // own frame and the target's (name, level, health, power), a ring at the target's feet, names over
 // the units the client names by default, and the damage text over whoever was hit.
 //
-// Like screens.hpp it is a stand-in for the client's own FrameXML (PlayerFrame, TargetFrame,
+// It is a stand-in for the client's own FrameXML (PlayerFrame, TargetFrame,
 // CombatText, nameplates; T-0113/T-0114) and is meant to be deleted with it - keep it small. The
 // targeting rules themselves (ow/app/targeting.hpp) are the client's and stay.
 

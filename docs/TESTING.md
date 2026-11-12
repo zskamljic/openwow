@@ -105,10 +105,11 @@ tools/server.sh testing off                       # Warden and playerbots back o
 ## Native client (openwow)
 
 ```sh
-build/debug/src/app/openwow                                   # no flags: login screen (type, Tab, Enter)
-build/debug/src/app/openwow --ui-step 1 --login openwow --server 127.0.0.1
-                                                              # walk the front end unattended: 1 = +realm list,
-                                                              # 2 = +character list, 3 = +enter the world (T-0117)
+build/debug/src/app/openwow                                   # no flags: the GlueXML login screen (type, Tab,
+                                                              # Enter), the character screen, the world (T-0361)
+build/debug/src/app/openwow --glue-type 'owtest{TAB}owtest{ENTER}' --frames 120 --screenshot cs.ppm
+                                                              # unattended: log in, capture the character screen
+                                                              # (--frames counts once the login is done)
 build/debug/src/app/openwow -v --login openwow:openwow --char Owshield --tab-after 4 --frames 300 --screenshot t.ppm
                                                               # in the world: press Tab once after 4 s (the HUD,
                                                               # T-0122); -v logs the target and the server's copy
@@ -183,7 +184,7 @@ background jobs: a process started with `&` from a one-shot shell is killed when
 ```sh
 Xwayland :99 -geometry 1024x768 -decorate -noreset          # job 1, background
 DISPLAY=:99 SDL_VIDEO_DRIVER=x11 OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal \
-  build/debug/src/app/openwow --glue --size 1024x768 -v     # job 2, background; 1 px = 1 UI unit
+  build/debug/src/app/openwow --size 1024x768 -v            # job 2, background; 1 px = 1 UI unit
 export DISPLAY=:99
 xdotool mousemove 940 491                                    # hover: Options highlights
 xdotool type --delay 80 owtest                               # into the auto-focused account box
@@ -196,6 +197,11 @@ import -window root shot.png                                 # ImageMagick reads
 Observed on 2026-11-12 (T-0291): hover highlights, the pushed texture, clicks on buttons and the check box, focus by
 click, Tab, Enter, Home/End/arrows, held BackSpace repeating, Latin-1 text (`é`), a press begun on an edit box not
 clicking the button it ends on, and the login reaching the character screen.
+
+T-0361, the screens by default (no flags), same setup: from the character screen click Back (940,722) to the login
+screen and log in again by mouse (account box 510,400, password 510,472, Login 510,572); pick a character by
+clicking it (Owmage at 830,160) or with Up/Down (they wrap), then Enter World (510,705) or Return. Observed on
+2026-11-12: Owmage and Owcastbar each entered the world, FrameXML up.
 
 ## Playing online (openwow --login)
 

@@ -129,27 +129,11 @@ something before the real widget engine (T-0113/T-0114) exists:
 `ow::ui` therefore links `ow::gx` publicly and FreeType privately (`find_package(Freetype)`), see
 docs/ARCHITECTURE.md. It is deliberately input-agnostic: the caller feeds it SDL events.
 
-`ow::app::FrontEnd` (`src/app/screens.{hpp,cpp}`) is the interim stand-in for the GlueXML screens
-(roadmap M4 "Glue screens"): login → realm list → character list → world, drawn with the layer above.
-It **deviates from the spec in one place on purpose**: the realm list is always shown, even with a single
-realm, because the original always shows it and it makes each screen capturable against the one-realm
-test server.
-
-**Character preview (T-0119):** `ow::app::CharacterPreview` (`src/app/preview.{hpp,cpp}`) draws the selected
-character (appearance and equipment from SMSG_CHAR_ENUM, the same `CharacterLibrary` path as the world) in a
-`world::World` of its own: no map, `setSkyVisible(false)`, noon light, so the clear colour is the backdrop. The
-list moved to a column on the right, the model stands in the space to its left. One click selects (and shows)
-a character, a double click / Enter / the button enters the world, dragging elsewhere turns the model. The
-original instead stands the character in the race's glue background model (`Interface\Glues\Models\UI_<race>`)
-through a GlueXML model frame ("Model frames" below).
-
-`--ui-step N` drives it unattended (0 = interactive, 1 = login + realm list, 2 = + character list,
-3 = + enter the world); `--login`/`--realm`/`--char` also prefill the fields (`--char` preselects the character). `--frames` only starts
-counting once the front end has settled, so a capture always shows the screen that was reached.
-
-Input is ordinary SDL keyboard/mouse: Tab/Shift-Tab cycle the fields, Enter submits, Escape goes back one
-screen (login exits). Text arrives from `SDL_EVENT_TEXT_INPUT`, so the field contents are the IME/`xkb`
-result, not raw key codes.
+The interim native front end (`ow::app::FrontEnd`, `src/app/screens.cpp`, with its character preview, T-0117 and
+T-0119) was retired in T-0361: a bare `openwow` shows the GlueXML login and character screens
+(`ow::app::GlueScreen`, "Model frames" and the glue sections below); `--login USER:PASS` still goes straight into
+the world, and `--glue-type` replaces `--ui-step` for unattended captures. The native screens always listed the
+realms; the glue path connects to the realmlist/`--realm` default (the realm list is T-0288/T-0290's tier).
 
 **In-world HUD (T-0122):** `ow::app::Hud` (`src/app/hud.{hpp,cpp}`) uses the same layer once we are in the
 world online: our frame and the target's (name, level with `+` for elites and `??` for bosses, health, power),
@@ -608,7 +592,11 @@ runs. What it does, and where it comes from:
   OnEscapePressed, OnTabPressed, OnSpacePressed; BACKSPACE, DELETE, LEFT, RIGHT, HOME, END edit and move by whole
   UTF-8 characters. Typed text goes in at the cursor within letters= (characters), SetMaxBytes and numeric= (digits),
   then OnTextChanged(true) and OnChar(text). Without one, OnKeyDown(key) goes to the top shown frame with
-  `enableKeyboard=` (AccountLogin answers ESCAPE and ENTER), OnKeyUp to the same frame. Key names are the client's
+  `enableKeyboard=` (AccountLogin answers ESCAPE and ENTER), OnKeyUp to the same frame. An edit box that hides
+  with the focus loses it (OnEditFocusLost), after its OnHide and its children's (CSimpleEditBox::OnFrameHide
+  0x009655F0, vtable 0x00A9FD20 +0x74): GlueXML never clears the login box's focus, so without this the hidden box
+  kept CharacterSelect's UP/DOWN/ENTER (T-0361). Its OnFrameShow (0x009655C0, +0x70) takes the focus when the box
+  has autoFocus (+0x2A0 & 1) and nothing has it; not done yet (T-0288). Key names are the client's
   (its table at 0x00ACDF30: SPACE, ESCAPE, ENTER, BACKSPACE, DELETE, PRINTSCREEN, ...; letters and digits by
   themselves).
 - **Edit boxes** (orig: CSimpleEditBox LoadXML 0x00967290: letters, countInvisibleLetters, blinkSpeed, autoFocus,

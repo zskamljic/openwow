@@ -1,13 +1,12 @@
 // openwow — the client executable.
 //
-//   openwow [--client DIR]                      # the login, realm and character screens
+//   openwow [--client DIR]                      # the GlueXML login and character screens
 //   openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N]
-//           [--screenshot out.ppm] [--size WxH] [-v] [--ui-step N] ...
+//           [--screenshot out.ppm] [--size WxH] [-v] [--glue-type TEXT] ...
 //
-// With none of --map, --login or --bootstrap the app shows the glue front end (screens.hpp):
-// log in (--login USER:PASS and --server prefill the fields), pick a realm, pick a character and
-// enter the world. --ui-step N performs N of those steps without input and then holds the screen,
-// so --frames/--screenshot capture each one deterministically.
+// With none of --map, --login USER:PASS or --bootstrap the app shows the GlueXML screens (glue_screen.hpp):
+// log in (--server and --realm say where), pick a character and enter the world. --glue-type types into the
+// login screen, and --frames counts once its login is done, so --screenshot captures a step deterministically.
 // --bootstrap draws the gx test triangle (no client data needed). With --map: renders that map's
 // terrain around the given world position (WoW coordinates: x north, y west, z up; yaw 0 = north,
 // like the server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
@@ -26,7 +25,6 @@
 #include "ow/app/online.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/scene.hpp"
-#include "ow/app/screens.hpp"
 #include "ow/app/scripted_run.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
@@ -59,7 +57,7 @@ struct SdlSession {
 };
 
 // Points the options at what the server decided about the character we play: the map, the position
-// and the look. The tail of goOnline, also used after the front end (screens.hpp) logged us in.
+// and the look. The tail of goOnline, also used after the glue screens logged us in.
 std::expected<void, std::string> applyLogin(ow::app::Options& o, ow::client::Session& s, const ow::db::Database& db) {
     const auto directory = ow::app::mapDirectory(db, s.mapId());
     if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", s.mapId()));
@@ -231,14 +229,10 @@ void logFrameTimes(std::vector<float> ms) {
                   sum / static_cast<double>(ms.size()), pct(0.5), pct(0.99), ms.back());
 }
 
-// One keyboard or mouse event; false when it asks to quit (Escape outside the front end with nothing targeted).
-// While the front end is up it owns the keyboard and mouse: Escape means "one screen back". In the world the HUD
+// One keyboard or mouse event; false when it asks to quit (Escape in the world with nothing targeted, QuitGame
+// at the glue screens). While the glue screens are up they own the keyboard and mouse. In the world the HUD
 // takes clicks, Tab and the first Escape that FrameXML did not take.
-bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue,
-                 const WorldUi& world) {
-    if (ui != nullptr) {
-        return ui->handle(e);
-    }
+bool handleInput(const SDL_Event& e, float& wheel, ow::app::GlueScreen* glue, const WorldUi& world) {
     if (glue != nullptr) {
         return glue->handle(e);
     }
@@ -268,8 +262,7 @@ bool handleInput(const SDL_Event& e, float& wheel, ow::app::FrontEnd* ui, ow::ap
 
 // Window events; false once the user asked to quit (window closed, or handleInput). `input` false (--no-input,
 // T-0272): the keyboard and mouse are ignored; closing the window still quits.
-bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::app::GlueScreen* glue,
-                const WorldUi& world, bool input) {
+bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::GlueScreen* glue, const WorldUi& world, bool input) {
     bool running = true;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -278,7 +271,7 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::FrontEnd* ui, ow::
             running = false;
         } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             gpu.notifyResized();
-        } else if (input && !handleInput(e, wheel, ui, glue, world)) {
+        } else if (input && !handleInput(e, wheel, glue, world)) {
             running = false;
         }
     }
@@ -343,13 +336,11 @@ struct HudView {
     const ow::app::ObjectPresenter* presenter = nullptr;
 };
 
-// Draws the frame: the front end's 2D overlay while it is up, the world (and the HUD) otherwise.
+// Draws the frame: the world (and the HUD), or nothing before there is one.
 std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::world::Camera& camera,
-                                        float t, ow::app::FrontEnd* ui, HudView hud = {}) {
+                                        float t, HudView hud = {}) {
     ow::gx::RecordFn record;
-    if (ui != nullptr)
-        record = [ui](const ow::gx::FrameContext& frame) { ui->draw(frame); };
-    else if (auto* world = scene.world())
+    if (auto* world = scene.world()) {
         record = [world, &camera, hud](const ow::gx::FrameContext& frame) {
             world->draw(frame, camera);
             if (hud.hud && hud.session && hud.presenter)
@@ -358,6 +349,7 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                 hud.frames->draw(frame);
             }
         };
+    }
     // Boundary 3 of the error policy in docs/ARCHITECTURE.md: a driver-level failure
     // (vk::SystemError from anywhere under here) ends the run with a message instead of
     // unwinding out of main. Everything below returns std::expected.
@@ -372,7 +364,7 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
 std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::app::Options& o,
                                              float t, const WorldUi& ui, ow::client::Session* session,
                                              const ow::app::ObjectPresenter& presenter) {
-    return render(gpu, scene, o.camera, t, nullptr,
+    return render(gpu, scene, o.camera, t,
                   {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter});
 }
 
@@ -392,11 +384,11 @@ void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_
     }
 }
 
-// --glue: the login screen from GlueXML (glue_screen.hpp) for the window's size, into `glue`; false (logged)
-// when it cannot be made. Without --glue, nothing.
+// The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`; false (logged) when it cannot be
+// made. Nothing when the run goes straight into the world (Options::glueScreens).
 bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
                const ow::db::Database& db, const ow::app::Options& o, std::unique_ptr<ow::app::GlueScreen>& glue) {
-    if (!o.glue) {
+    if (!o.glueScreens()) {
         return true;
     }
     auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, o.login.value_or({}));
@@ -411,7 +403,7 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
     return true;
 }
 
-// The frame for --glue: the GlueXML screen's update (its input, OnUpdate, the login), then it alone drawn.
+// The frame at the glue screens: the GlueXML screen's update (its input, OnUpdate, the login), then it alone drawn.
 std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, const ow::app::Frame& f, ow::app::GlueScreen& glue) {
     glue.update(f.dt);
     try {
@@ -425,8 +417,9 @@ std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, const ow::app
 // and it is not there, or the map is unknown.
 bool mountClient(ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::Options& o) {
     const bool mounted = !o.clientDir.empty() && fs.mountClient(o.clientDir) > 0;
-    if ((o.login || !o.mapName.empty()) && !mounted) {
-        ow::log::error("--map and --login need the client data: pass --client or set OPENWOW_CLIENT_DIR");
+    if ((o.login || !o.mapName.empty() || o.glueScreens()) && !mounted) {
+        ow::log::error("the client data is needed (the GlueXML screens, --map, --login): pass --client or set "
+                       "OPENWOW_CLIENT_DIR");
         return false;
     }
     if (!o.mapName.empty()) {
@@ -437,14 +430,10 @@ bool mountClient(ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::O
         }
         o.mapName = std::move(*directory);
     }
-    if (o.frontEnd() && !mounted) {
-        ow::log::warn("no client data: the screens work, but entering the world will fail "
-                      "(pass --client or set OPENWOW_CLIENT_DIR)");
-    }
     return true;
 }
 
-// The front end handed us `session` in the world: its map and character, loaded. False (logged) when that fails.
+// The glue screens handed us `session` in the world: its map and character, loaded. False (logged) when that fails.
 bool enterWorld(ow::app::Options& o, ow::client::Session& session, const ow::db::Database& db, ow::app::Scene& scene) {
     if (auto applied = applyLogin(o, session, db); !applied) {
         ow::log::error("{}", applied.error());
@@ -456,19 +445,15 @@ bool enterWorld(ow::app::Options& o, ow::client::Session& session, const ow::db:
     if (scene.player() != nullptr) {
         session.resetMover(ow::app::moverState(*scene.player()));
     }
-    ow::log::info("front end: in the world as '{}' on map {}", session.character().name, o.mapName);
+    ow::log::info("world: map {} loaded for '{}'", o.mapName, session.character().name);
     return true;
 }
 
-// The session of the front end or the GlueXML screen once its character is in the world, the screen gone with
-// it (text input off, its 2D layer's GPU resources dropped); else null.
-std::unique_ptr<ow::client::Session> enteredSession(std::unique_ptr<ow::app::FrontEnd>& ui,
-                                                    std::unique_ptr<ow::app::GlueScreen>& glue) {
+// The GlueXML screens' session once its character is in the world, the screens gone with it (text input off,
+// their 2D layer's GPU resources dropped); else null.
+std::unique_ptr<ow::client::Session> enteredSession(std::unique_ptr<ow::app::GlueScreen>& glue) {
     std::unique_ptr<ow::client::Session> session;
-    if (ui != nullptr && ui->finished()) {
-        session = ui->takeSession();
-        ui.reset();
-    } else if (glue != nullptr && glue->finished()) {
+    if (glue != nullptr && glue->finished()) {
         session = glue->takeSession();
         glue.reset();
     }
@@ -591,7 +576,7 @@ int main(int argc, char** argv) {
     if (!mountClient(fs, db, o)) {
         return 1;
     }
-    const bool online = o.login && !o.frontEnd() && !o.glue; // before the window: a bad password fails without one
+    const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
     std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
     if (online && !session) {
         return 1;
@@ -622,15 +607,7 @@ int main(int argc, char** argv) {
     ow::app::ObjectPresenter presenter(db);
     startMover(session.get(), scene);
 
-    // The glue front end (screens.hpp): login, realm and character select before the world.
-    std::unique_ptr<ow::app::FrontEnd> ui =
-        o.frontEnd() ? createLogged(ow::app::FrontEnd::create(window.get(), gpu.device(), gpu.colorFormat(), fs, db, o))
-                     : nullptr;
-    if (o.frontEnd() && !ui) {
-        return 1;
-    }
-
-    std::unique_ptr<ow::app::GlueScreen> glue; // --glue, in place of the front end above
+    std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens before the world
     if (!startGlue(window.get(), gpu, fs, db, o, glue)) {
         return 1;
     }
@@ -646,25 +623,21 @@ int main(int argc, char** argv) {
     ow::app::FrameLimiter limiter; // maxFPS, maxFPSBk
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
-    std::uint64_t frames = 0;      // counted for --frames; with --ui-step only once it settles
-    while (pumpEvents(gpu, wheel, ui.get(), glue.get(), hud, !o.noInput.value_or(false))) {
+    std::uint64_t frames = 0;      // counted for --frames; at the glue screens only while no login step runs
+    while (pumpEvents(gpu, wheel, glue.get(), hud, !o.noInput.value_or(false))) {
         const auto now = std::chrono::steady_clock::now();
         const ow::app::Frame f = frameClock.next(now);
 
-        // The front end keeps the frames (it shows each screen for as long as its step takes); it or the GlueXML
-        // character screen hands the session over the moment the character is in the world.
-        if (ui != nullptr) {
-            ui->update();
-        }
-        if (auto entered = enteredSession(ui, glue)) {
+        // The GlueXML character screen hands the session over the moment the character is in the world.
+        if (auto entered = enteredSession(glue)) {
             session = std::move(entered);
             if (!enterWorld(o, *session, db, scene) || !startHud(f.t)) {
                 return 1;
             }
         }
 
-        // --frames N with --ui-step N (or --glue): count once the steps (the login) are done (FrontEnd::settled).
-        const bool settled = (ui == nullptr || ui->settled()) && (glue == nullptr || !glue->busy());
+        // --frames N at the glue screens: count once the login's steps are done.
+        const bool settled = glue == nullptr || !glue->busy();
         if (settled) ++frames;
         if (o.stats && settled && frames > 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
 
@@ -672,8 +645,6 @@ int main(int argc, char** argv) {
         std::expected<void, std::string> step;
         if (glue != nullptr) {
             step = renderGlue(gpu, f, *glue);
-        } else if (ui != nullptr) {
-            step = render(gpu, scene, o.camera, f.t, ui.get());
         } else {
             if (hud.hud && session) {
                 pressScripted(script.due(f.t - hud.since), o, *hud.hud, *session, hud.frames.get());

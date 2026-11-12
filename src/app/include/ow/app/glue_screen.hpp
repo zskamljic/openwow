@@ -1,7 +1,7 @@
 #pragma once
 // The glue screens as GlueXML draws them (T-0218): Interface\GlueXML\GlueXML.toc loaded, run and laid
-// out by ow::ui::Interface and drawn by ow::ui::GlueRenderer, in the window's size. `--glue` shows the
-// login screen this way instead of the interim front end (screens.hpp). The window's mouse and keys go
+// out by ow::ui::Interface and drawn by ow::ui::GlueRenderer, in the window's size: what a bare `openwow`
+// shows before the world (T-0361; the interim native screens are gone). The window's mouse and keys go
 // to the frames (ow::ui::InputRouter, T-0243); the Login button (DefaultServerLogin) logs in to the
 // server on a background thread, reports through the status dialog as the client does, connects to the
 // realm and shows the character screen, which lists the account's characters (GetCharacterListUpdate asks

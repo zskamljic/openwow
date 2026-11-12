@@ -5,7 +5,6 @@
 #include "ow/app/online.hpp"
 #include "ow/app/palette.hpp"
 #include "ow/app/reaction.hpp"
-#include "ow/app/screens.hpp"
 #include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/cvar.hpp"
@@ -132,9 +131,12 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
     auto draw = ui::Draw2d::create(device, colorFormat);
     if (!draw) return std::unexpected(draw.error());
     hud->m_draw = std::move(*draw);
-    const auto ttf = loadScreenFont(fs);
-    if (ttf.empty()) return std::unexpected("hud: no font");
-    auto body = hud->m_draw->addFont(std::as_bytes(std::span(ttf)), 15.0f);
+    // The client's font: the HUD only runs online, which needs the client data mounted.
+    const auto ttf = fs.read("Fonts\\FRIZQT__.TTF");
+    if (!ttf || ttf->empty()) {
+        return std::unexpected("hud: no font: cannot read Fonts\\FRIZQT__.TTF");
+    }
+    auto body = hud->m_draw->addFont(std::as_bytes(std::span(*ttf)), 15.0f);
     if (!body) return std::unexpected(body.error());
     hud->m_body = *body;
     gx::Uploader uploader(device);

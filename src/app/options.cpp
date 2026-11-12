@@ -23,7 +23,7 @@ int usage() {
         "[--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
-        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--ui-step N] [--glue [--glue-type TEXT]]\n"
+        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--glue-type TEXT]\n"
         "               [--interim-hud]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
@@ -42,9 +42,9 @@ int usage() {
         "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
         "               [--bootstrap]\n"
-        "with none of --map, --login or --bootstrap, openwow shows the login, realm and character screens and\n"
-        "plays the character you pick (--login USER:PASS and --server prefill them; --ui-step N runs N steps\n"
-        "without input for captures). --bootstrap draws the gx test triangle and needs no client data.");
+        "with none of --map, --login or --bootstrap, openwow shows the GlueXML login and character screens and\n"
+        "plays the character you pick (--server, --realm and --char say where; --glue-type types into the login\n"
+        "screen for captures). --bootstrap draws the gx test triangle and needs no client data.");
     return 2;
 }
 
@@ -86,11 +86,9 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.stats = true;
     } else if (a == "--bootstrap") { // the gx test triangle, no map
         o.bootstrap = true;
-    } else if (a == "--ui-step") { // run N front-end steps without input, then hold (scripted captures)
-        o.uiStep = args.asInt32();
-    } else if (a == "--glue") { // the GlueXML login screen (T-0218), with input (T-0243)
+    } else if (a == "--glue") { // the GlueXML screens even with --login (the default without, T-0361)
         o.glue = true;
-    } else if (a == "--glue-type") { // typed into --glue once it shows: text, {TAB}, {ENTER}, ...
+    } else if (a == "--glue-type") { // typed into the glue login screen once it shows: text, {TAB}, {ENTER}, ...
         o.glueType = args.text();
     } else if (a == "--interim-hud") { // the interim HUD drawn in the world instead of FrameXML (T-0326)
         o.interimHud = true;
@@ -364,9 +362,6 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     if (args.failed()) {
         return std::unexpected(args.what());
     }
-    if (o.uiStep < 0 || o.uiStep > 3) {
-        return std::unexpected("--ui-step must be 0..3 (login, realm, character)");
-    }
     if (!o.screenshot.empty() && !o.maxFrames) {
         o.maxFrames = 60;
     }
@@ -379,8 +374,8 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     if (!o.maxFpsBk) {
         o.maxFpsBk = o.renderer.vsync ? FrameLimiter::kMaxFpsBk : 0;
     }
-    // --glue logs in from its own login screen: --server, --realm and --char say where, no --login needed.
-    if (o.login && o.login->user.empty() && !o.glue) {
+    // The glue screens log in from their own login screen: --server, --realm and --char say where, no --login.
+    if (o.login && o.login->user.empty() && !o.glueScreens()) {
         return std::unexpected("--login needs USER:PASSWORD");
     }
     return o;

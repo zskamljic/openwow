@@ -60,14 +60,10 @@ struct Options {
     bool stats = false;
     // --bootstrap: the developer smoke test (the gx test triangle) when no map is loaded.
     bool bootstrap = false;
-    // --ui-step N: run N steps of the front end (login, realm, character) on its own and then hold
-    // the frame, for scripted captures. 0 (the default) drives it from the keyboard and mouse, and
-    // --map/--login/--bootstrap skip the front end altogether.
-    int uiStep = 0;
-    // --glue: the login screen drawn from GlueXML (T-0218) instead of the interim front end, which takes the
+    // --glue: the GlueXML screens even with --login (they are the default without it, T-0361), which take the
     // mouse and keyboard and logs in (T-0243; --server, --realm and --char apply, --login is not needed).
     bool glue = false;
-    // --glue-type TEXT: typed into --glue's login screen once it shows; key names in braces ({TAB}, {ENTER}).
+    // --glue-type TEXT: typed into the glue login screen once it shows; key names in braces ({TAB}, {ENTER}).
     std::string glueType;
     // --interim-hud: in the world, draw the interim HUD (hud.hpp) instead of FrameXML (game_ui.hpp, T-0326). Its
     // targeting, keys and the scripted presses (--tab-after, --cast-every, ...) work under FrameXML too.
@@ -126,9 +122,11 @@ struct Options {
     std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT: whisper it to somebody
 
     bool online() const { return login.has_value(); }
-    // The glue screens (screens.hpp): what a bare `openwow` shows. --map, --login and --bootstrap
-    // bypass them, and --ui-step forces them for scripted captures.
-    [[nodiscard]] bool frontEnd() const { return !glue && (uiStep > 0 || (mapName.empty() && !login && !bootstrap)); }
+    // The GlueXML login and character screens (glue_screen.hpp): what a bare `openwow` shows, also with only
+    // --server/--realm/--char. --map, --login USER:PASS and --bootstrap bypass them; --glue forces them.
+    [[nodiscard]] bool glueScreens() const {
+        return glue || (mapName.empty() && !bootstrap && (!login || login->user.empty()));
+    }
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.

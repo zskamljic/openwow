@@ -173,6 +173,31 @@ TEST_CASE("frame methods: SetFocus and ClearFocus move the focus, firing the foc
     CHECK(ui.vm.errors().empty());
 }
 
+// CSimpleEditBox::OnFrameHide (0x009655F0): the box that hides with the focus loses it, after OnHide; a box that
+// hides without it, or one only shown, keeps the focus where it is (T-0361: the hidden glue login box kept the
+// keys from CharacterSelect).
+TEST_CASE("frame methods: a focused edit box that hides loses the focus") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    LOG = ""
+    local parent = CreateFrame("Frame")
+    local a = CreateFrame("EditBox", nil, parent)
+    local b = CreateFrame("EditBox")
+    a:SetScript("OnHide", function() LOG = LOG .. "hide " end)
+    a:SetScript("OnEditFocusLost", function() LOG = LOG .. "a- " end)
+    a:SetFocus()
+    b:Hide() -- not the focused box: a keeps it
+    LOG = LOG .. tostring(a:HasFocus()) .. " "
+    parent:Hide() -- hides a through its parent
+    LOG = LOG .. tostring(a:HasFocus()) .. " "
+    parent:Show()
+    LOG = LOG .. tostring(a:HasFocus())
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("LOG") == "true hide a- false false");
+    CHECK(ui.vm.errors().empty());
+}
+
 TEST_CASE("frame methods: IsObjectType knows the type families") {
     UiFixture ui;
     loadXml(ui, R"(<Ui><Script>
