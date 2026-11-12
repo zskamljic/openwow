@@ -7,6 +7,7 @@
 // `near` is how T-0277 found the outward-facing column around the camera in Undercity's Trade Quarter. Model space
 // is the WMO's own: a world point minus the placement's position, rotated back (Placement::toModel).
 
+#include "wmo_cmd.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -38,7 +39,7 @@ float dot(const Vec& a, const Vec& b) { return (a[0] * b[0]) + (a[1] * b[1]) + (
 float pointTriangle(const Vec& p, const Vec& a, const Vec& b, const Vec& c) {
     const Vec ab = sub(b, a);
     const Vec ac = sub(c, a);
-    auto at = [&](float u, float v) {
+    const auto at = [&](float u, float v) {
         const Vec q{
             a[0] + (ab[0] * u) + (ac[0] * v),
             a[1] + (ab[1] * u) + (ac[1] * v),
@@ -124,9 +125,22 @@ void nearFaces(const fmt::WmoRoot& root, const fmt::WmoGroup& g, std::uint32_t g
     }
 }
 
+// `near`'s X Y Z [R] (args[2..5]) into p and radius; false (and a message) when one is not a number.
+bool parsePoint(const std::vector<std::string>& args, Vec& p, float& radius) {
+    for (std::size_t i = 0; i < 4 && 2 + i < args.size(); ++i) {
+        const auto v = ow::core::parseNumber<float>(args[2 + i]);
+        if (!v) {
+            std::println(stderr, "not a number: {}", args[2 + i]);
+            return false;
+        }
+        (i < 3 ? p[i] : radius) = *v;
+    }
+    return true;
+}
+
 } // namespace
 
-int runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
+int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     const bool near = !args.empty() && args[0] == "near";
     if (args.size() < 2 || (args[0] != "groups" && !near) || (near && args.size() < 5)) {
         std::println(stderr, "usage: owtool wmo (groups <root.wmo> | near <root.wmo> X Y Z [R])");
@@ -145,15 +159,8 @@ int runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
     }
     Vec p{};
     float radius = 3.0f;
-    if (near) {
-        for (std::size_t i = 0; i < 4 && 2 + i < args.size(); ++i) {
-            const auto v = ow::core::parseNumber<float>(args[2 + i]);
-            if (!v) {
-                std::println(stderr, "not a number: {}", args[2 + i]);
-                return 2;
-            }
-            (i < 3 ? p[i] : radius) = *v;
-        }
+    if (near && !parsePoint(args, p, radius)) {
+        return 2;
     }
     std::map<std::string, int> hits; // group/face/batch/material line -> triangles
     for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {

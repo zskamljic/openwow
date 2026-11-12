@@ -123,15 +123,18 @@ vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Forma
             .offset = offsetof(Vertex, color),
         },
     };
-    return gx::createMeshPipeline(m_device.device(), {.vertexShader = kWmoVert,
-                                                      .fragmentShader = kWmoFrag,
-                                                      .bindings = bindings,
-                                                      .attributes = attributes,
-                                                      .layout = *m_layout,
-                                                      .colorFormat = colorFormat,
-                                                      .depthFormat = depthFormat,
-                                                      .blend = blended ? gx::BlendKind::Alpha : gx::BlendKind::Opaque,
-                                                      .dynamicCullMode = true});
+    return gx::createMeshPipeline(m_device.device(),
+                                  {
+                                      .vertexShader = kWmoVert,
+                                      .fragmentShader = kWmoFrag,
+                                      .bindings = bindings,
+                                      .attributes = attributes,
+                                      .layout = *m_layout,
+                                      .colorFormat = colorFormat,
+                                      .depthFormat = depthFormat,
+                                      .blend = blended ? gx::BlendKind::Alpha : gx::BlendKind::Opaque,
+                                      .dynamicCullMode = true,
+                                  });
 }
 
 // One parsed group as GPU buffers, batches (texture slots from `materialTextures`) and collision

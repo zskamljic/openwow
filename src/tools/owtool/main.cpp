@@ -37,6 +37,7 @@
 #include "ow/object/object_manager.hpp"
 #include "ow/object/update_report.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "wmo_cmd.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -540,7 +541,6 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
-int runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
@@ -573,7 +573,9 @@ int main(int argc, char** argv) {
     if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
     if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
     if (args[0] == "m2") return runM2(fs, {args.begin() + 1, args.end()});
-    if (args[0] == "wmo") return runWmo(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "wmo") {
+        return ow::tools::runWmo(fs, {args.begin() + 1, args.end()});
+    }
     if (args[0] == "adt") return runAdt(fs, {args.begin() + 1, args.end()});
     if (args[0] == "ui") return runUi(fs, {args.begin() + 1, args.end()});
     return usage();

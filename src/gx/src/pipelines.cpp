@@ -44,11 +44,15 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
         blendAttachment.alphaBlendOp = vk::BlendOp::eAdd;
     }
     const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1, .pAttachments = &blendAttachment};
-    const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor,
-                                      vk::DynamicState::eCullMode};
+    const std::array dynamicStates = {
+        vk::DynamicState::eViewport,
+        vk::DynamicState::eScissor,
+        vk::DynamicState::eCullMode,
+    };
     const vk::PipelineDynamicStateCreateInfo dynamic{
         .dynamicStateCount = static_cast<std::uint32_t>(dynamicStates.size() - (d.dynamicCullMode ? 0 : 1)),
-        .pDynamicStates = dynamicStates.data()};
+        .pDynamicStates = dynamicStates.data(),
+    };
     const vk::PipelineRenderingCreateInfo rendering{
         .colorAttachmentCount = 1, .pColorAttachmentFormats = &d.colorFormat, .depthAttachmentFormat = d.depthFormat};
     return vk::raii::Pipeline(dev, nullptr,
