@@ -17,3 +17,17 @@ resolution, settings, and for both clients avg/p1/p99 frame time and CPU/GPU tim
 | 2026-10-12 | T-0037 | Stormwind canal, same camera (release) | not yet measured | 0.73 / p99 1.07 | same |
 | 2026-11-12 | 70fe3bb (before T-0386) | online, Owtwo at Undercity (1600,240,-40), 6 tiles, 13 WMOs, 5045 doodads, FrameXML UI | not yet measured | release 4.60 / p99 6.02, max 6.91; debug 192.66 / p99 234.65 | `--login owtest:owtest --char Owtwo --novsync --no-validate --stats --frames 900`, RTX 2070; debug: 78% in M2Renderer::floorBelow's walk over every doodad (ObjectPresenter::unitPose's ground snap per unit) |
 | 2026-11-12 | T-0386 | same | not yet measured | release 2.36 / p99 6.15 and 2.12 / p99 2.83 (two runs); debug 40.54 / p99 109.37 | M2 floor and collision queries through SphereGrid (32-yard cells); debug's rest is -O0: bone matrices 27%, WMO BSP floor 12%, camera collision 10% |
+| 2026-11-12 | T-0385 before | online, Owtwo idle at Goldshire (-9472,214), 9 tiles, 38 WMOs, 16770 doodads, FrameXML UI | not yet measured | release 6.65 / p99 11.82, max 18.12 over 40 000 frames; 399 fps at the start, 90 at the end | `--login owtest:owtest --char Owtwo --novsync --no-validate --stats --frames 40000 -v`; GameUi::update copied the Lua VM's error list every frame, and T-0362's errors add 3 a frame |
+| 2026-11-12 | T-0385 | same | not yet measured | release 1.47 / p99 2.08, max 2.98; flat ~670 fps | the list by reference |
+| 2026-11-12 | T-0385 | online, Owtwo idle at Northshire (-8949,-132), 8 tiles, 26 WMOs, 12492 doodads | not yet measured | release 1.59 / p99 2.39, max 3.07; debug 16.68 / p99 20.88, max 22.15 | debug 400 frames; still the copy (no spikes idle) |
+| 2026-11-12 | T-0385 | online, Owtwo idle at Goldshire | not yet measured | debug 14.72 / p99 17.89, max 18.58 | after the copy fix, 600 frames |
+| 2026-11-12 | T-0385 | online, Owtwo idle at Stormwind trade district (-8833,628), 9 tiles, 38 WMOs, 10077 doodads | not yet measured | release 2.32 / p99 3.32, max 4.05; debug 25.29 / p99 28.19, max 28.66 | 3000 / 500 frames |
+| 2026-11-12 | T-0385 | flying Northshire -> Goldshire (`--say ".gm fly on" --yell ".modify speed all 8" --face 159 --keys "3+jump 6-jump 6+forward 40-forward" --frames 9000`) | not yet measured | release 2.97 / p99 4.47, max 69.48 | every frame over 33 ms: ObjectPresenter::sync showing 3-8 new units (42-66 ms), T-0398 |
+| 2026-11-12 | T-0385 | walking in Stormwind (`--face 200 --yell ".modify speed all 6" --keys "3+forward 45-forward" --frames 1800`) | not yet measured | debug 26.83 / p99 39.36, max 58.62 | max: a unit spawn (publish 35.9 ms); 33-43 ms frames: player+world 6-13 (WMO collision at -O0), render 18-21, publish 6.5 a frame (T-0387) |
+
+`--stats` also logs each frame over 33 ms with its time per phase (`slow frame N: ... server, player+world,
+publish, hud, framexml, render, report, untimed`; T-0385). For call stacks, build a frame-pointer profile build
+(release has none, so `perf record -g` and even `--call-graph dwarf` come back empty):
+`cmake --preset release -B build/prof -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer"`,
+`cmake --build build/prof --target openwow`, `perf record -F 1999 -g -o run.perf -- build/prof/src/app/openwow ...`,
+and `perf script -i run.perf --comm openwow -F ip,sym,srcline --no-inline` for the source line of a caller.

@@ -150,7 +150,8 @@ void GlueScreen::update(float elapsed) {
     if (m_scene) {
         m_scene->update(m_modelFrame, elapsed);
     }
-    const auto errors = m_ui->vm().errors();
+    // By reference: the list keeps every error of the session, and a copy per frame grew with it (T-0385).
+    const auto& errors = m_ui->vm().errors();
     for (; m_errorsLogged < errors.size(); ++m_errorsLogged) {
         log::warn("glue: lua: {}", errors[m_errorsLogged]);
     }

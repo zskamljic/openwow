@@ -137,7 +137,8 @@ build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 --fr
                                                               # flame particles differ between runs (T-0102)
 magick out.ppm out.png                                        # PNG for viewing (ImageMagick is installed)
 build/release/src/app/openwow --map Azeroth --pos X Y Z --novsync --no-validate --stats --frames 600
-                                                              # frame time avg/p50/p99/max at exit
+                                                              # frame time avg/p50/p99/max at exit, and each
+                                                              # frame over 33 ms by phase (docs/perf.md)
 build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --fly 400 --stats --frames 3000
                                                               # fly west at 400 yd/s: logs each streamed tile
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 \

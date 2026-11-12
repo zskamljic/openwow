@@ -29,6 +29,7 @@
 #include "ow/app/scripted_run.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
+#include "ow/core/scope.hpp"
 #include "ow/db/database.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -37,13 +38,16 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <expected>
 #include <filesystem>
 #include <format>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -281,14 +285,55 @@ bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::GlueScreen* glue, 
     return running;
 }
 
+// --stats: where a frame's time went, for the frames that take over kSlowFrameMs (the spikes; docs/perf.md).
+struct FramePhases {
+    enum class Phase : std::uint8_t { Server, Player, Publish, Hud, Ui, Render, Report };
+    static constexpr std::array<std::string_view, 7> kNames{
+        "server", "player+world", "publish", "hud", "framexml", "render", "report",
+    };
+    static constexpr double kSlowFrameMs = 33.0;
+    std::array<double, kNames.size()> ms{};
+
+    // Runs fn, adding its wall time to `phase`.
+    template <class Fn> decltype(auto) time(Phase phase, Fn&& fn) {
+        const auto t0 = std::chrono::steady_clock::now();
+        const ow::core::ScopeExit add{
+            [&into = ms[std::to_underlying(phase)], t0] {
+                into += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            },
+        };
+        return std::forward<Fn>(fn)();
+    }
+    // Logs the frame that began at `start` by phase when it took over kSlowFrameMs.
+    void logIfSlow(std::uint64_t frame, std::chrono::steady_clock::time_point start) const {
+        const double total =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        if (total <= kSlowFrameMs) {
+            return;
+        }
+        std::string parts;
+        double timed = 0.0;
+        for (std::size_t i = 0; i < ms.size(); ++i) {
+            parts += std::format(", {} {:.1f}", kNames[i], ms[i]);
+            timed += ms[i];
+        }
+        ow::log::info("slow frame {}: {:.1f} ms{}, untimed {:.1f}", frame, total, parts, total - timed);
+    }
+};
+
 // What happens in the world this frame: the server's part, then the player (or the free camera).
 std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
                                            ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
-                                           ow::world::Camera& camera, float& wheel, const WorldUi& ui) {
+                                           ow::world::Camera& camera, float& wheel, const WorldUi& ui,
+                                           FramePhases& phases) {
     ow::app::Hud* hud = ui.hud.get();
     if (session != nullptr) {
-        if (auto r = ow::app::applyServer(*session, scene, presenter, db, camera); !r) return r;
+        if (auto r = phases.time(FramePhases::Phase::Server,
+                                 [&] { return ow::app::applyServer(*session, scene, presenter, db, camera); });
+            !r) {
+            return r;
+        }
     }
     if (scene.player() != nullptr) {
         const bool automate = f.t >= o.autoDelay;
@@ -312,16 +357,17 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         int height = 0;
         SDL_GetWindowSizeInPixels(window, &width, &height);
         const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
-        scene.updatePlayer(f.dt, input, camera, aspect);
+        phases.time(FramePhases::Phase::Player, [&] { scene.updatePlayer(f.dt, input, camera, aspect); });
         wheel = 0.0f;
         if (session != nullptr) {
-            ow::app::publishPlayer(*session, scene, presenter);
+            phases.time(FramePhases::Phase::Publish, [&] { ow::app::publishPlayer(*session, scene, presenter); });
         }
         if ((session != nullptr) && (hud != nullptr)) {
-            hud->update(*session, scene.player(), *scene.world(), presenter, camera);
+            phases.time(FramePhases::Phase::Hud,
+                        [&] { hud->update(*session, scene.player(), *scene.world(), presenter, camera); });
         }
         if (ui.frames != nullptr) {
-            ui.frames->update(f.dt);
+            phases.time(FramePhases::Phase::Ui, [&] { ui.frames->update(f.dt); });
         }
     } else if (scene.world() != nullptr) {
         ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
@@ -634,8 +680,10 @@ int main(int argc, char** argv) {
     StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
     std::uint64_t frames = 0;      // counted for --frames; at the glue screens only while no login step runs
+    FramePhases phases;
     while (pumpEvents(gpu, wheel, glue.get(), hud, !o.noInput.value_or(false))) {
         const auto now = std::chrono::steady_clock::now();
+        phases.ms = {};
         const ow::app::Frame f = frameClock.next(now);
 
         // The GlueXML character screen hands the session over the moment the character is in the world.
@@ -662,15 +710,22 @@ int main(int argc, char** argv) {
             if (!hud.framesReady()) {
                 return 1;
             }
-            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud);
+            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud, phases);
             faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
-            step = step.and_then([&] { return renderWorld(gpu, scene, o, f.t, hud, session.get(), presenter); });
+            step = step.and_then([&] {
+                return phases.time(FramePhases::Phase::Render,
+                                   [&] { return renderWorld(gpu, scene, o, f.t, hud, session.get(), presenter); });
+            });
         }
         if (!step) {
             ow::log::error("{}", step.error());
             return 1;
         }
-        report.frame(now, gpu.frameIndex(), scene, session.get(), presenter);
+        phases.time(FramePhases::Phase::Report,
+                    [&] { report.frame(now, gpu.frameIndex(), scene, session.get(), presenter); });
+        if (o.stats && settled && frames > 10 && glue == nullptr) {
+            phases.logIfSlow(frames, now);
+        }
         if (o.maxFrames && frames >= *o.maxFrames) break;
         pace(window.get(), gpu, o, limiter);
     }
