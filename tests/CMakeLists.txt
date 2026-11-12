@@ -26,6 +26,7 @@ add_executable(ow_tests
     pet_test.cpp
     residency_test.cpp
     scene_collision_test.cpp
+    sphere_grid_test.cpp
     function_ref_test.cpp
     scope_test.cpp
     wmo_portals_test.cpp

@@ -14,6 +14,7 @@
 #include "ow/world/model_prep.hpp"
 #include "ow/world/particles.hpp"
 #include "ow/world/scene_collision.hpp"
+#include "ow/world/sphere_grid.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/unit_animator.hpp"
 #include "ow/world/world.hpp"
@@ -210,6 +211,13 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models;         // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
+    // The instances with a collision mesh, by its world sphere, for floorBelow and collisionTriangles.
+    // Indices into m_instances, which add and remove shift, so they only mark it stale and the next
+    // query rebuilds it (once per tile change, not per frame). Queries run on the main thread only.
+    mutable SphereGrid m_collisionGrid;
+    mutable bool m_collisionStale = true;
+    mutable std::vector<std::uint32_t> m_collisionCandidates; // collisionTriangles' scratch
+    void indexCollision() const;
     Residency<std::string> m_residency; // models' keys (Model::path), held by instances and units
     TileAssets* m_assets = nullptr;
     ResidentKeys* m_resident = nullptr;

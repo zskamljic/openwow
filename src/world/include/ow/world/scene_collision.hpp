@@ -25,6 +25,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ow::vfs {
@@ -121,6 +122,9 @@ std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& positi
 void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
                         const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                         std::vector<CollisionTriangle>& out);
+// The placed mesh's bounding sphere (centre, radius), the one the two queries above cull with first.
+std::pair<glm::dvec3, double> collisionSphere(const M2Collision& m2, const glm::dvec3& position,
+                                              const glm::mat3& rotationScale);
 
 class TerrainCollision {
 public:

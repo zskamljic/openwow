@@ -477,6 +477,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
     inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5 * scale;
     m_residency.acquire(m->path);
     m_instances.push_back(inst);
+    m_collisionStale = true;
 }
 
 void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader) {
@@ -494,19 +495,50 @@ void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> plac
     }
 }
 
+void M2Renderer::indexCollision() const {
+    if (!m_collisionStale) {
+        return;
+    }
+    m_collisionGrid.clear();
+    for (std::size_t i = 0; i < m_instances.size(); ++i) {
+        const auto& inst = m_instances[i];
+        if (inst.model->collision.empty()) {
+            continue; // both queries skip it
+        }
+        const auto [centre, radius] = collisionSphere(inst.model->collision, inst.position, inst.rotationScale);
+        // A yard more than the queries' own sphere tests, so rounding can't drop a candidate they keep.
+        m_collisionGrid.insert(static_cast<std::uint32_t>(i), centre, radius + 1.0);
+    }
+    m_collisionStale = false;
+}
+
 std::optional<double> M2Renderer::floorBelow(const glm::dvec3& point) const {
+    indexCollision();
     std::optional<double> best;
-    for (const auto& inst : m_instances)
+    m_collisionGrid.forEachAt({point.x, point.y}, [&](std::uint32_t i) {
+        const auto& inst = m_instances[i];
         if (const auto z = world::floorBelow(inst.model->collision, inst.position, inst.rotationScale, point);
-            z && (!best || *z > *best))
+            z && (!best || *z > *best)) {
             best = z;
+        }
+    });
     return best;
 }
 
 void M2Renderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                     std::vector<CollisionTriangle>& out) const {
-    for (const auto& inst : m_instances)
+    indexCollision();
+    // world::collisionTriangles keeps an instance whose sphere is within the box's own bounding sphere
+    // (centre +- half its diagonal), so that square holds every candidate; ascending keeps the
+    // instances' order, and so the triangles', as the walk over all of them had it.
+    const glm::dvec3 centre = origin + glm::dvec3((lo + hi) * 0.5f);
+    const double reach = glm::length(hi - lo) * 0.5;
+    m_collisionGrid.query({centre.x - reach, centre.y - reach}, {centre.x + reach, centre.y + reach},
+                          m_collisionCandidates);
+    for (const auto i : m_collisionCandidates) {
+        const auto& inst = m_instances[i];
         world::collisionTriangles(inst.model->collision, inst.position, inst.rotationScale, origin, lo, hi, out);
+    }
 }
 
 void M2Renderer::remove(std::uint64_t owner) {
@@ -515,6 +547,7 @@ void M2Renderer::remove(std::uint64_t owner) {
         m_residency.release(i.model->path, m_device.frame());
         return true;
     });
+    m_collisionStale = true;
     if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
 }
 

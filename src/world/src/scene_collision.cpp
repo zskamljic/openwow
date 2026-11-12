@@ -377,6 +377,11 @@ void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const
     }
 }
 
+std::pair<glm::dvec3, double> collisionSphere(const M2Collision& m2, const glm::dvec3& position,
+                                              const glm::mat3& rotationScale) {
+    return sphereOf(m2.boundsMin, m2.boundsMax, position, rotationScale);
+}
+
 // --- terrain -----------------------------------------------------------------------------------
 
 void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {

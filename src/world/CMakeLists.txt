@@ -16,6 +16,7 @@ add_library(ow_world STATIC
     src/particles.cpp
     src/player.cpp
     src/scene_collision.cpp
+    src/sphere_grid.cpp
     src/sky.cpp
     src/terrain.cpp
     src/textures.cpp
