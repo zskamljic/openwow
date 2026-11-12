@@ -366,15 +366,25 @@ std::string FrameScript::globalText(std::string_view name) const {
 }
 
 void FrameScript::update(float elapsed) {
-    // By index: a handler may create frames, which moves the registry's list.
+    // Only the frames with a handler, in the order they were made; a handler may set or clear another
+    // frame's, or create frames (which wait for the next frame), so each step looks up the first frame
+    // made after the last one visited instead of holding a position in the list.
+    // The original's order is another: per strata, per level, in the order frames joined the level
+    // (orig: CSimpleTop 0x00495320, 0x00494a10; docs/re/ui.md "Frame scripts").
     const std::size_t count = m_registry.frames().size();
-    for (std::size_t i = 0; i < count; ++i) {
-        Frame& frame = *m_registry.frames()[i];
-        if (frame.script("OnUpdate") == 0 || !frame.visible()) {
-            continue;
+    std::size_t next = 0;
+    for (;;) {
+        const auto list = m_registry.updating();
+        const auto it = std::ranges::lower_bound(list, next, {}, &Frame::order);
+        if (it == list.end() || (*it)->order() >= count) {
+            return;
         }
-        lua_pushnumber(state(), elapsed);
-        run(frame, "OnUpdate", 1);
+        Frame& frame = **it;
+        next = frame.order() + 1;
+        if (frame.visible()) {
+            lua_pushnumber(state(), elapsed);
+            run(frame, "OnUpdate", 1);
+        }
     }
 }
 
@@ -551,6 +561,9 @@ int FrameScript::copyRef(int ref) const {
 void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) const {
     const int old = frame.script(script);
     frame.setScript(script, ref);
+    if (core::iequals(script, "OnUpdate")) {
+        m_registry.setUpdating(frame, ref != 0);
+    }
     if (old != 0 && old != ref) luaL_unref(state(), LUA_REGISTRYINDEX, old);
 }
 

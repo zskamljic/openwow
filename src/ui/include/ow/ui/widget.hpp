@@ -180,9 +180,12 @@ public:
 
     /// Script handlers by name ("OnLoad"): Lua registry references, 0 = none.
     [[nodiscard]] int script(std::string_view name) const;
-    /// Stores the reference only: FrameScript::setHandler is what releases the one it replaces.
+    /// Stores the reference only: FrameScript::setHandler is what releases the one it replaces, and what
+    /// keeps FrameRegistry::updating() in step, so handlers are set through it.
     void setScript(std::string_view name, int ref);
     [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
+    /// Its index in FrameRegistry::frames(): the order frames were made.
+    [[nodiscard]] std::size_t order() const noexcept { return m_order; }
 
     std::vector<std::string> events; ///< RegisterEvent, in registration order; changed only through FrameScript,
                                      ///< which keeps its event index in step
@@ -341,6 +344,9 @@ private:
     std::vector<Frame*> m_children;
     std::vector<Region*> m_regions;
     std::vector<std::pair<std::string, int>> m_scripts;
+    std::size_t m_order = 0;
+
+    friend class FrameRegistry; // sets m_order
 };
 
 /// A `virtual="true"` node, kept for `inherits`.
@@ -359,6 +365,10 @@ public:
     Frame& createFrame(std::string_view type, std::string name, Frame* parent);
     [[nodiscard]] Frame* findFrame(std::string_view name) const;
     [[nodiscard]] std::span<const std::unique_ptr<Frame>> frames() const noexcept { return m_frames; }
+    /// The frames with an OnUpdate handler, in the order they were made (Frame::order()), so the once-a-frame
+    /// update visits only those (T-0399). FrameScript::setHandler keeps it.
+    [[nodiscard]] std::span<Frame* const> updating() const noexcept { return m_updating; }
+    void setUpdating(Frame& frame, bool has);
 
     /// A Texture or FontString owned by `parent`.
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
@@ -384,6 +394,7 @@ private:
 
     std::vector<std::string_view> m_types;
     std::vector<std::unique_ptr<Frame>> m_frames;
+    std::vector<Frame*> m_updating; ///< sorted by Frame::order; non-owning (frames live as long as the registry)
     std::vector<std::unique_ptr<Region>> m_regions;
     std::vector<std::unique_ptr<FontObject>> m_fonts;
     NameMap<FontObject*> m_namedFonts;

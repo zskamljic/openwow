@@ -436,6 +436,40 @@ TEST_CASE("ui: OnUpdate runs once a frame on the visible frames") {
     CHECK(errors(ui).empty());
 }
 
+// T-0399: only the frames with a handler are visited, still in the order they were made, and a handler that
+// sets, clears or creates handlers mid-update sees the same result the old scan of every frame gave.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("ui: OnUpdate order is the order frames were made, whoever sets a handler when") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="A"/>
+  <Frame name="B"><Scripts><OnUpdate>
+    ORDER = ORDER .. "B"
+    if not DONE then
+      DONE = true
+      A:SetScript("OnUpdate", function() ORDER = ORDER .. "A" end) -- made before B: from the next frame on
+      D:SetScript("OnUpdate", function() ORDER = ORDER .. "D" end) -- made after B: this frame already
+      C:SetScript("OnUpdate", nil)                                    -- cleared before its turn: skipped
+      local e = CreateFrame("Frame", "E")                             -- made now: from the next frame on
+      e:SetScript("OnUpdate", function() ORDER = ORDER .. "E" end)
+    end
+  </OnUpdate></Scripts></Frame>
+  <Frame name="C"><Scripts><OnUpdate>ORDER = ORDER .. "C"</OnUpdate></Scripts></Frame>
+  <Frame name="D"/>
+</Ui>)");
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "BD");
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "ABDE");
+    REQUIRE(ui.vm.run("B:SetScript('OnUpdate', nil) ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "ADE");
+    CHECK(ui.script->registry().updating().size() == 3);
+    CHECK(errors(ui).empty());
+}
+
 // orig: 0x00815400: the first letter decides, then "on"/"enabled".
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui: XML booleans read as the client reads them") {

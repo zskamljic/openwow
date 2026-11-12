@@ -68,10 +68,21 @@ std::string_view FrameRegistry::frameType(std::string_view type) const {
 
 Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame* parent) {
     auto& frame = *m_frames.emplace_back(std::make_unique<Frame>(std::string(type), std::move(name), parent));
+    frame.m_order = m_frames.size() - 1;
     if (parent != nullptr) parent->addChild(frame);
     inheritStacking(frame, parent);
     if (!frame.name().empty()) m_named[frame.name()] = &frame;
     return frame;
+}
+
+void FrameRegistry::setUpdating(Frame& frame, bool has) {
+    const auto it = std::ranges::lower_bound(m_updating, frame.order(), {}, &Frame::order);
+    const bool listed = it != m_updating.end() && *it == &frame;
+    if (has && !listed) {
+        m_updating.insert(it, &frame);
+    } else if (!has && listed) {
+        m_updating.erase(it);
+    }
 }
 
 Region& FrameRegistry::createRegion(std::string_view type, std::string name, Frame& parent) {

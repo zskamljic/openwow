@@ -609,6 +609,13 @@ runs. What it does, and where it comes from:
   and "enabled" are true. GlueXML writes `password="1"`.
 - **OnUpdate(elapsed)** runs once a frame on every visible frame that has one (`FrameScript::update`); the login
   screen's fade to the character screen (GlueFrameFadeUpdate) needs it.
+  openwow visits the frames with a handler (FrameRegistry::updating) in the order they were made. **The
+  original's order is another** (T-0399): CSimpleTop's update (0x00495320) walks the 9 strata (top+0xCE4) and, in
+  each, every level node (0x11C bytes, 0x00495BD0), whose frame list (link at frame+0x294) 0x00494A10 walks
+  calling vtable+0x78 (CSimpleFrame 0x00490770: OnUpdate at frame+0x144 with `elapsed`, then +0x28/+0x2C on itself and
+  the objects in its list at +0x214). A frame joins its level's list at the tail (0x006DED60) when it becomes visible or changes strata
+  or level (0x00495DE0, from 0x004960D0); frames that join during the walk wait on a side list spliced on after
+  it. Every frame on a level list is visited, handler or not; the unlink on hide is not read yet.
 
 **The login** (`DefaultServerLogin`, Script_DefaultServerLogin 0x004DC260: two strings or `Usage:
 DefaultServerLogin("accountName", "password")`). The client's login start (0x004D8A30) does nothing while a login
