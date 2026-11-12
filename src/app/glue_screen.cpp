@@ -85,6 +85,10 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
     if (auto built = screen->m_draw->build(uploader); !built) {
         return std::unexpected(built.error());
     }
+    screen->m_pixels = {
+        .width = static_cast<std::uint32_t>(pixelWidth),
+        .height = static_cast<std::uint32_t>(pixelHeight),
+    };
     if (auto scene = GlueModelScene::create(device, colorFormat, fs, db)) {
         screen->m_scene = std::move(*scene);
     } else {
@@ -162,6 +166,11 @@ const ui::Frame* GlueScreen::modelFrame() const {
 }
 
 void GlueScreen::draw(const gx::FrameContext& frame) {
+    if (auto followed = followWindowSize({.width = frame.extent.width, .height = frame.extent.height}, m_pixels, *m_ui,
+                                         m_renderer, *m_draw, *m_device, m_screen);
+        !followed) {
+        log::warn("glue: {}", followed.error());
+    }
     const ui::DrawList& list = m_ui->layout(m_input.hovered());
     // The model frame's rectangle in pixels (y down), clamped to the screen as the client clamps its viewport.
     if (m_scene && m_modelFrame != nullptr) {

@@ -55,6 +55,12 @@ int pixelSize(const FontSpec& spec, float pixelsPerUnit) {
 
 } // namespace
 
+std::expected<void, std::string> GlueRenderer::clearFonts() {
+    m_texts.clear(); // their Font pointers are into m_rasterised
+    m_rasterised.clear();
+    return m_draw->clearFonts();
+}
+
 std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry& registry, float pixelsPerUnit) {
     std::set<std::tuple<std::string, int, int>> wanted; // file, pixel size, outline pixels
     const auto want = [&](const FontSpec& spec) {

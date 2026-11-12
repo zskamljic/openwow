@@ -295,6 +295,13 @@ void Interface::enterWorld() {
         m_script->fireEvent(e.name, std::span<const EventArg>(e.args));
     }
     // orig: 0x005240E0 after the account data (VARIABLES_LOADED) and before PLAYER_LOGIN.
+    applyUiScale();
+    m_inWorld = true;
+    m_script->fireEvent("PLAYER_LOGIN");
+    m_script->fireEvent("PLAYER_ENTERING_WORLD");
+}
+
+void Interface::applyUiScale() {
     if (Frame* parent = m_registry.findFrame("UIParent")) {
         auto& environment = m_script->environment;
         const core::CVar* widescreen = m_cvars->find("widescreen");
@@ -315,8 +322,17 @@ void Interface::enterWorld() {
             m_script->fireEvent("DISPLAY_SIZE_CHANGED");
         }
     }
-    m_script->fireEvent("PLAYER_LOGIN");
-    m_script->fireEvent("PLAYER_ENTERING_WORLD");
+}
+
+void Interface::resize(float screenWidth, float pixelHeight) {
+    auto& environment = m_script->environment;
+    environment.screenWidth = screenWidth;
+    m_pixelsPerUnit = pixelHeight / environment.screenHeight;
+    environment.pixelHeight = static_cast<int>(pixelHeight);
+    environment.pixelWidth = static_cast<int>(pixelHeight * screenWidth / environment.screenHeight);
+    if (m_inWorld) {
+        applyUiScale();
+    }
 }
 
 void Interface::startGlue(std::string_view screen) {

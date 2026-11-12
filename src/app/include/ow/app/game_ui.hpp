@@ -10,6 +10,7 @@
 
 #include "ow/app/auras.hpp"
 #include "ow/app/icons.hpp"
+#include "ow/app/ui_input.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
@@ -253,6 +254,7 @@ private:
     std::unique_ptr<ui::Interface> m_ui;
     ui::GlueRenderer m_renderer;
     ui::Screen m_screen; // the UI's size, which the input router reads
+    UiPixels m_pixels;   // the window's pixels the UI is laid out for (followWindowSize)
     ui::InputRouter m_input;
     std::bitset<SDL_SCANCODE_COUNT> m_uiKeys;             // presses the frames took, until released
     SDL_MouseButtonFlags m_uiButtons = 0;                 // likewise for the mouse buttons

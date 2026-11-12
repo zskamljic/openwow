@@ -38,6 +38,10 @@ public:
     // Rasterises every font the font strings ask for, at this screen's pixel sizes, into
     // the Draw2d's atlas: call before its build(). Fonts asked for later are not drawn.
     std::expected<void, std::string> prepareFonts(const FrameRegistry& registry, float pixelsPerUnit);
+    // Forgets the fonts rasterised so far and the Draw2d's atlas (Draw2d::clearFonts), for prepareFonts() at a
+    // new pixelsPerUnit and the Draw2d's build() after it: a resized window (orig: 0x006BE020 on a resize
+    // re-rasterises every font at the new pixel height).
+    std::expected<void, std::string> clearFonts();
 
     // Draws the list between the Draw2d's begin() and end(). `screen` is in UI units.
     void draw(const DrawList& list, const Screen& screen, float pixelsPerUnit);

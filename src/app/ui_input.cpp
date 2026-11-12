@@ -2,6 +2,12 @@
 
 #include "ow/app/ui_input.hpp"
 
+#include "ow/core/log.hpp"
+#include "ow/gx/resources.hpp"
+#include "ow/ui/draw2d.hpp"
+#include "ow/ui/glue_renderer.hpp"
+#include "ow/ui/interface.hpp"
+
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_video.h>
 
@@ -102,6 +108,32 @@ bool feedUi(ui::InputRouter& input, SDL_Window* window, const ui::Screen& screen
     case SDL_EVENT_TEXT_INPUT: return input.text(event.text.text);
     default: return false;
     }
+}
+
+std::expected<void, std::string> followWindowSize(UiPixels pixels, UiPixels& last, ui::Interface& ui,
+                                                  ui::GlueRenderer& renderer, ui::Draw2d& draw,
+                                                  const gx::Device& device, ui::Screen& screen) {
+    if (pixels.width == 0 || pixels.height == 0 || (pixels.width == last.width && pixels.height == last.height)) {
+        return {};
+    }
+    last = pixels;
+    constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
+    const auto height = static_cast<float>(pixels.height);
+    ui.resize(kUiHeight * static_cast<float>(pixels.width) / height, height);
+    screen = ui.screen();
+    if (auto cleared = renderer.clearFonts(); !cleared) {
+        return cleared;
+    }
+    if (auto fonts = renderer.prepareFonts(ui.registry(), ui.pixelsPerUnit()); !fonts) {
+        return fonts;
+    }
+    gx::Uploader uploader(device);
+    if (auto built = draw.build(uploader); !built) {
+        return built;
+    }
+    log::debug("ui: the window is {}x{} pixels, the screen {:.1f}x{:.0f} units", pixels.width, pixels.height,
+               screen.width, screen.height);
+    return {};
 }
 
 } // namespace ow::app

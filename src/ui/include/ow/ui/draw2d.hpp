@@ -124,6 +124,10 @@ public:
                                              GlyphAtlas::FontOptions options);
     // Uploads the atlas: call once, after the last addFont(). Until then nothing is drawn.
     std::expected<void, std::string> build(gx::Uploader& uploader);
+    // Forgets every font, so that addFont() and build() can make a new atlas (a resized window wants its fonts at
+    // new pixel sizes). The Fonts handed out before are invalid; nothing is drawn until the next build(). The
+    // atlas the frames in flight sample goes to the device's retire queue.
+    std::expected<void, std::string> clearFonts();
     // Keeps `image` (RGBA or BC, any size, mipmapped or not) for image(). Its upload may still be
     // recorded in an uploader, which must be flushed before the end() that first draws it. Fails
     // once kMaxImages are held.
@@ -198,6 +202,8 @@ private:
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);
     // Any four corners (in order around the quad), solid.
     void quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color);
+    // A new atlas image and its descriptor set.
+    std::expected<void, std::string> createAtlas();
 
     const gx::Device* m_device = nullptr; // a non-owning observer: the device outlives the Draw2d
     gx::Image m_atlas;                    // R8: every font's glyphs, plus an opaque texel at (0,0) for solid rects

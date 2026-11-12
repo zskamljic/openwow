@@ -817,6 +817,10 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     if (auto built = gameUi->m_draw->build(uploader); !built) {
         return std::unexpected(built.error());
     }
+    gameUi->m_pixels = {
+        .width = static_cast<std::uint32_t>(pixelWidth),
+        .height = static_cast<std::uint32_t>(pixelHeight),
+    };
     log::info("game ui: {} frames, {} to draw", gameUi->m_ui->registry().frames().size(),
               gameUi->m_ui->layout().items().size());
     return gameUi;
@@ -1081,6 +1085,11 @@ void GameUi::update(float elapsed) {
 }
 
 void GameUi::draw(const gx::FrameContext& frame) {
+    if (auto followed = followWindowSize({.width = frame.extent.width, .height = frame.extent.height}, m_pixels, *m_ui,
+                                         m_renderer, *m_draw, *m_device, m_screen);
+        !followed) {
+        log::warn("game ui: {}", followed.error());
+    }
     const ui::DrawList& list = m_ui->layout(m_input.hovered());
     m_draw->begin(frame);
     m_renderer.draw(list, m_ui->screen(), m_ui->pixelsPerUnit());

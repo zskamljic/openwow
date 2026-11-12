@@ -780,7 +780,19 @@ So with the defaults (useUiScale 0) every window over 853 pixels high gets 0.9. 
 1920x1200: `UIParent:GetScale()` 0.9, `UIParent:GetWidth()` 1365.33, and `GetScreenWidth()`/`GetScreenHeight()`
 answer 1365.33/853.33 - in game they read UIParent (`0x0051AEF0` reads `0x00BD0778`), at the glue screens they
 answer 1228.8/768. `ow::ui::gameUiScale` is the rule, `Interface::enterWorld` applies it (the window's own
-aspect stands for gxResolution); window resizes are not followed yet.
+aspect stands for gxResolution).
+
+**A resized window** (T-0342) goes to CSimpleTop's handler `0x004955E0`: `0x006BE020` keeps the new pixel size and
+rasterises every font again at it, every frame in a list at CSimpleTop+0xCD4 gets vtable+0x88, then the UI's own
+callback at CSimpleTop+0x1240 runs with the size: at the glue screens `0x004D8860` (GlueParent SetScale(1) again, no
+event), in game `0x005240E0` as above (UIParent's scale, `UPDATE_FLOATING_CHAT_WINDOWS`, and `DISPLAY_SIZE_CHANGED`
+unless `uiScale` was used). The screen stays 768 units high and gets as wide as the window's aspect. Ours:
+`ow::app::followWindowSize` once a frame (the swapchain's extent) -> `Interface::resize` -> `GlueRenderer::clearFonts`,
+`prepareFonts` and a new Draw2d atlas (the old one is retired: frames in flight still sample it). Not modelled: the
+aspect kept at `0x00BD07F8`/`0x00B6AF84` and what an aspect change does (`0x0051D960`: the blocked-action events
+0x1A9-0x1AC when the code is tainted, else a flag at `0x00BD0791`). Observed (nested Xwayland, xdotool windowsize):
+the login screen at 640x700 and 1024x500, and in game at 900x600 the main menu bar at the bottom, centred; at 640x720
+(narrower than 4:3) UIParent keeps the 0.9 minimum, so the bar is wider than the window, centred.
 
 ### Edit box keys and history (T-0392)
 

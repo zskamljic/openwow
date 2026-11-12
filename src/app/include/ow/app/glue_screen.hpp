@@ -12,6 +12,7 @@
 #include "ow/app/client_config.hpp"
 #include "ow/app/glue_model.hpp"
 #include "ow/app/icons.hpp"
+#include "ow/app/ui_input.hpp"
 #include "ow/client/logon.hpp"
 #include "ow/client/session.hpp"
 #include "ow/gx/renderer.hpp"
@@ -111,6 +112,7 @@ private:
     std::unique_ptr<ui::Interface> m_ui;
     ui::GlueRenderer m_renderer;
     ui::Screen m_screen; // the UI's size, which the input router reads
+    UiPixels m_pixels;   // the window's pixels the UI is laid out for (followWindowSize)
     ui::InputRouter m_input;
     std::unique_ptr<GlueModelScene> m_scene; // null when it could not be made
     const ui::Frame* m_modelFrame = nullptr; // what the scene shows, as of the last update

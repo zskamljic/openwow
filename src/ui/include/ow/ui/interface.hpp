@@ -81,6 +81,12 @@ public:
     // UIParent's scale (gameUiScale; GetScreenWidth/Height answer in UIParent's units from then on),
     // PLAYER_LOGIN, PLAYER_ENTERING_WORLD (orig: CGGameUI::Initialize 0x0052A980).
     void enterWorld();
+    // The window was resized (orig: CSimpleTop's resize handler 0x004955E0): the screen is `screenWidth` UI units
+    // wide (still 768 high) and `pixelHeight` pixels high. The game UI, once in the world, sets UIParent's scale
+    // again and fires its events as enterWorld does (CGGameUI_UpdateUiScale 0x005240E0); the glue screens only
+    // give GlueParent scale 1 again (0x004D8860), which it has, and fire nothing. The host rasterises the fonts
+    // again at the new pixelsPerUnit (GlueRenderer::clearFonts).
+    void resize(float screenWidth, float pixelHeight);
     // The add-ons that load at start (orig 0x005F84A0): enterWorld's first step for the game UI.
     void loadStartupAddOns();
     // LoadAddOn: loads Interface\AddOns\<name>\<name>.toc into addOnLog(); "" or why it did not.
@@ -124,8 +130,12 @@ private:
     Bindings m_bindings;
     LoadLog m_addOnLog;
     std::vector<std::string> m_loadedAddOns;
+    // UIParent's scale from the window and the CVars, and its events (orig: 0x005240E0).
+    void applyUiScale();
+
     int m_debugLevel = 0;
     float m_pixelsPerUnit = 1.0f;
+    bool m_inWorld = false; // enterWorld() ran: a resize sets UIParent's scale again
 };
 
 } // namespace ow::ui

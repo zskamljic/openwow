@@ -1,10 +1,13 @@
 /// @file ui_game_api_test.cpp
 /// The in-game Lua API (T-0325): the client's CVars at their defaults, case-insensitive, the answers the
 /// functions give with no character data, and the pure ones. docs/re/ui.md "The in-game API".
+#include "test_env.hpp"
 #include "ui_fixture.hpp"
 
 #include "ow/core/cvar.hpp"
 #include "ow/ui/interface.hpp"
+#include "ow/ui/load_log.hpp"
+#include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
@@ -97,3 +100,47 @@ TEST_CASE("game UI scale: the client's rule for UIParent") {
     CHECK(gameUiScale(true, 0.5f, kWide, 1200.0f).scale == doctest::Approx(0.9f));
     CHECK(gameUiScale(true, 1.0f, 1.2f, 1200.0f).scale == doctest::Approx(0.9f)); // narrowed to 1.2 * 0.75
 }
+
+// A resized window (orig: CSimpleTop's resize handler 0x004955E0 -> CGGameUI_UpdateUiScale 0x005240E0): UIParent's
+// scale follows the new pixel height, UPDATE_FLOATING_CHAT_WINDOWS and DISPLAY_SIZE_CHANGED fire again, and the
+// main menu bar stays at the bottom, centred (T-0342).
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("game UI scale: a resized window" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    auto created = ow::ui::Interface::create(
+        fs, {.game = true, .screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200.0f}); // 1920x1200
+    REQUIRE(created.has_value());
+    ow::ui::Interface& ui = **created;
+    ow::ui::LoadLog log;
+    REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
+    ui.enterWorld();
+    lua_State* L = ui.vm().state();
+    const auto number = [&](const char* code) {
+        REQUIRE(ui.vm().run(std::string("out = ") + code, "test"));
+        lua_getglobal(L, "out");
+        const double value = lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        return value;
+    };
+    REQUIRE(ui.vm().run("sized, floated = 0, 0 "
+                        "local f = CreateFrame('Frame') "
+                        "f:RegisterEvent('DISPLAY_SIZE_CHANGED') f:RegisterEvent('UPDATE_FLOATING_CHAT_WINDOWS') "
+                        "f:SetScript('OnEvent', function(_, e) "
+                        "  if e == 'DISPLAY_SIZE_CHANGED' then sized = sized + 1 else floated = floated + 1 end end)",
+                        "test"));
+    CHECK(number("UIParent:GetScale()") == doctest::Approx(0.9));
+    CHECK(number("GetScreenWidth()") == doctest::Approx(1365.33).epsilon(0.001));
+
+    ui.resize(1024.0f, 768.0f); // 1024x768
+    CHECK(ui.pixelsPerUnit() == doctest::Approx(1.0f));
+    CHECK(number("UIParent:GetScale()") == doctest::Approx(1.0));
+    CHECK(number("GetScreenWidth()") == doctest::Approx(1024.0));
+    CHECK(number("GetScreenHeight()") == doctest::Approx(768.0));
+    CHECK(number("sized") == 1);
+    CHECK(number("floated") == 1);
+    CHECK(number("MainMenuBar:GetBottom()") == doctest::Approx(0.0));
+    CHECK(number("select(1, MainMenuBar:GetCenter())") == doctest::Approx(512.0));
+}
+// NOLINTEND(readability-function-cognitive-complexity)
