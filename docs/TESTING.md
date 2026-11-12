@@ -171,6 +171,32 @@ OW_FORCE_WORLD_FAILURE=m2 build/debug/src/app/openwow --map Azeroth --pos -8950 
 
 Unset, the seam is inert (any other value is ignored), so it costs one `getenv` per world creation.
 
+### Real mouse and keyboard input (a nested X server and xdotool)
+
+`--glue-type` and the scripted flags call the UI directly; they skip SDL's event translation (`feedUi` in
+`src/app/ui_input.cpp`), the X keyboard's autorepeat and the input method. To send real events without touching
+the user's desktop, run openwow in its own rootful Xwayland (one window on the desktop) and drive it with xdotool
+over XTEST, which stays inside that server. **Never use ydotool** (uinput): it types into whatever the user has
+focused. The desktop is GNOME on Wayland, where xdotool cannot reach a native window. Run Xwayland and openwow as
+background jobs: a process started with `&` from a one-shot shell is killed when that shell ends. Recipe from T-0291:
+
+```sh
+Xwayland :99 -geometry 1024x768 -decorate -noreset          # job 1, background
+DISPLAY=:99 SDL_VIDEO_DRIVER=x11 OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal \
+  build/debug/src/app/openwow --glue --size 1024x768 -v     # job 2, background; 1 px = 1 UI unit
+export DISPLAY=:99
+xdotool mousemove 940 491                                    # hover: Options highlights
+xdotool type --delay 80 owtest                               # into the auto-focused account box
+xdotool mousemove 510 472 click 1; xdotool type owtest       # focus the password box by clicking
+xdotool keydown BackSpace; sleep 0.9; xdotool keyup BackSpace   # X autorepeat: about 7 characters go
+xdotool key Tab Return                                       # log in (needs the server)
+import -window root shot.png                                 # ImageMagick reads the nested server
+```
+
+Observed on 2026-11-12 (T-0291): hover highlights, the pushed texture, clicks on buttons and the check box, focus by
+click, Tab, Enter, Home/End/arrows, held BackSpace repeating, Latin-1 text (`é`), a press begun on an edit box not
+clicking the button it ends on, and the login reaching the character screen.
+
 ## Playing online (openwow --login)
 
 ```sh
