@@ -132,4 +132,11 @@ used for every group without 0x40.
 Unlit materials (flag 0x1) show the raw texture. Clamp flags (0x40/0x80) select clamped samplers.
 MLIQ goes to the LiquidRenderer (`addWmoLiquid`), placed with the WMO's transform.
 TODO: the exact original lighting formula (compare captures),
-second UV set and blend shaders, back-face culling per material (flag 0x4 = two-sided).
+second UV set and blend shaders.
+
+**Back faces** are culled unless the material is two-sided (MOMT flag 0x4): every batch loop (0x007AC6A0, its
+variants 0x007AC9F0 and 0x007A9380) sets render state 0x11 (culling) to `!(flags & 0x4)` before the batch's draw
+(`WmoRenderer::drawPass`, dynamic cull mode). Some walls are only meant to be seen from one side: Undercity's Trade
+Quarter (group 52) has a hollow column at its centre whose walls face outwards, so from inside it, at
+(1600, 240, -40), the original shows the open hall; drawing both sides put the camera in a purple tube (T-0277,
+matched side by side facing north and west).

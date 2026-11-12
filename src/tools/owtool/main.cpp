@@ -64,6 +64,7 @@ int usage() {
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
                  "       owtool blp scan <mask> [--limit N]\n"
                  "       owtool m2 (particles <mpq-path> | scan <mask>)\n"
+                 "       owtool wmo (groups <root.wmo> | near <root.wmo> X Y Z [R])\n"
                  "       owtool adt textures <mask>\n"
                  "       owtool ui load <toc> [--debug N] [--game]\n"
                  "       owtool [--client DIR] [-v] dbc (dump <name> [--csv] | columns <name> | info <name>\n"
@@ -539,6 +540,7 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
+int runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
 
@@ -571,6 +573,7 @@ int main(int argc, char** argv) {
     if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
     if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
     if (args[0] == "m2") return runM2(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "wmo") return runWmo(fs, {args.begin() + 1, args.end()});
     if (args[0] == "adt") return runAdt(fs, {args.begin() + 1, args.end()});
     if (args[0] == "ui") return runUi(fs, {args.begin() + 1, args.end()});
     return usage();

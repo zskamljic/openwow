@@ -17,6 +17,7 @@
 
 #include <glm/gtc/quaternion.hpp>
 #include <limits>
+#include <optional>
 
 #include <algorithm>
 
@@ -129,7 +130,8 @@ vk::raii::Pipeline WmoRenderer::createPipeline(vk::Format colorFormat, vk::Forma
                                                       .layout = *m_layout,
                                                       .colorFormat = colorFormat,
                                                       .depthFormat = depthFormat,
-                                                      .blend = blended ? gx::BlendKind::Alpha : gx::BlendKind::Opaque});
+                                                      .blend = blended ? gx::BlendKind::Alpha : gx::BlendKind::Opaque,
+                                                      .dynamicCullMode = true});
 }
 
 // One parsed group as GPU buffers, batches (texture slots from `materialTextures`) and collision
@@ -313,6 +315,9 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
 
 namespace {
 
+// The faces the client culls, in our clip space (the winding flips between its D3D convention and ours).
+constexpr vk::CullModeFlagBits kBackFace = vk::CullModeFlagBits::eBack;
+
 // Whether a placed group's box (as a sphere) is in the camera's frustum.
 bool groupInView(const Camera& camera, const Placement& at, const formats::WmoGroup& g) {
     const glm::vec3 lo(g.bounds[0], g.bounds[1], g.bounds[2]);
@@ -472,6 +477,7 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                            {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
     PushConstants pc{};
+    std::optional<vk::CullModeFlags> cull; // set before the first draw (dynamic state)
     for (const auto& inst : m_instances) {
         if (glm::length(inst.centre - camera.position) - inst.radius > camera.farPlane) continue;
         if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
@@ -503,6 +509,15 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
                                        bakedLighting ? 1 : 0);
                 cmd.pushConstants<PushConstants>(
                     *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
+                // orig: the batch loops 0x007AC6A0, 0x007AC9F0, 0x007A9380 set render state 0x11 (culling) to
+                // !(MOMT flags & 0x4): back faces are culled unless the material is two-sided.
+                const auto want = (b.materialFlags & formats::wmoMaterialFlag::kTwoSided) != 0
+                                      ? vk::CullModeFlags(vk::CullModeFlagBits::eNone)
+                                      : vk::CullModeFlags(kBackFace);
+                if (cull != want) {
+                    cmd.setCullMode(want);
+                    cull = want;
+                }
                 cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
             }
         }

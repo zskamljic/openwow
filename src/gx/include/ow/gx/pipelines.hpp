@@ -28,6 +28,8 @@ struct MeshPipelineDesc {
     vk::Format depthFormat = vk::Format::eUndefined;
     BlendKind blend = BlendKind::Opaque;
     vk::CullModeFlags cullMode = vk::CullModeFlagBits::eNone;
+    // The cull mode is set with cmd.setCullMode (core in Vulkan 1.3) before each draw; `cullMode` is then ignored.
+    bool dynamicCullMode = false;
     bool depthTest = true; // false: no depth test and no depth write (sky)
 };
 

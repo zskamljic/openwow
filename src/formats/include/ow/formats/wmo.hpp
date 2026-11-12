@@ -38,6 +38,12 @@ inline constexpr std::uint32_t kOutsidePortalTarget =
 inline constexpr std::uint32_t kCameraRayExcluded = kCameraSkipBitB | kAlwaysDraw | kNoCollision;
 } // namespace wmoGroupFlag
 
+// MOMT flags.
+namespace wmoMaterialFlag {
+// Drawn from both sides; every other material has its back faces culled (render state 0x11, 0x007AC6A0).
+inline constexpr std::uint32_t kTwoSided = 0x4;
+} // namespace wmoMaterialFlag
+
 struct WmoMaterial {
     std::uint32_t flags = 0; // 0x1 unlit, 0x4 two-sided, 0x10 sidn (night glow), 0x40 clamp S, 0x80 clamp T …
     std::uint32_t shader = 0;

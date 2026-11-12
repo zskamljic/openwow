@@ -196,6 +196,23 @@ tools/orig-lua.sh 'CharacterSelect_SelectCharacter(1) CharSelectEnterWorldButton
 tools/orig-capture.sh orig.png 20
 ```
 
+**A world spot side by side** (T-0277): fly the original there and read back where it is, then render ours offline
+with the eye 1.7 yards up (`-v` logs the WMO group the camera is in):
+
+```sh
+tools/orig-lua.sh 'SendChatMessage(".gm fly on", "SAY")'
+tools/orig-lua.sh 'SendChatMessage(".go xyz 1600 240 -40 0 0", "SAY")'    # last: orientation, 0 = north
+tools/orig-lua.sh 'CameraZoomIn(50)'                                      # first person; again after every .go
+tools/orig-lua.sh 'OWMSG = {} local f = CreateFrame("Frame") f:RegisterEvent("CHAT_MSG_SYSTEM")
+  f:SetScript("OnEvent", function(_, _, m) OWMSG[#OWMSG+1] = m end) SendChatMessage(".gps", "SAY")'
+tools/orig-lua.sh 'error(table.concat(OWMSG, " | "))'                      # X Y Z, FloorZ
+tools/orig-capture.sh orig.png 20
+openwow -v --map Azeroth --pos 1600 240 -38.3 --yaw 0 --pitch -15 --size 960x600 --frames 20 --screenshot ours.ppm
+owtool wmo near 'World\wmo\Lorderon\Undercity\Undercity.wmo' -47.7 -0.25 -100.8 3   # faces around a model-space point
+```
+
+Offline runs draw no server objects (signposts, mailboxes) or creatures; the original does.
+
 Test accounts: `openwow`/`openwow` (GM 3, characters **Owbot**, a rogue, and **Owshield**, a human warrior with the
 starting sword and shield) and `owtest`/`owtest` (character **Owtwo**, human warrior, made with `owbot --create`). Two accounts let the original client watch `openwow`: log the
 original in as Owbot (see below), put both characters together with `tools/server.sh cmd "tele name <char>
