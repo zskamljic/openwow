@@ -667,6 +667,8 @@ address	name	status	type	notes
 0x00B2CC94	typeid_CSimpleMessageScrollFrameDisplayNode	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleMessageScrollFrameDisplayNode@@
 0x00B2CCC8	typeid_CSimpleHyperlinkButton	named	class TypeDescriptor	RTTI type descriptor .?AVCSimpleHyperlinkButton@@
 0x00B2CCFC	typeid_CONTENTNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUCONTENTNODE@@
+0x00B2D550	s_particleToView	understood	C44Matrix	the current emitter's particle space -> view matrix, set by 0x0097A390 (T-0383)
+0x00B2D590	s_particleQuadAxes	understood	C33Matrix	3x3 of 0x00B2D550 for runtime-0x4000 emitters; rows 0/1 are the flat head quad's axes (T-0383)
 0x00B2D5F4	typeid_CParticle2	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle2@@
 0x00B2D610	typeid_CParticle2_Model	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle2_Model@@
 0x00B2D630	typeid_CSortableParticleRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUCSortableParticleRecord@@

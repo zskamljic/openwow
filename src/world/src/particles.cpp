@@ -26,6 +26,7 @@ constexpr std::uint32_t kScaleWithModel = 0x20; // runtime 0x400: size x model s
 constexpr std::uint32_t kSphereUp = 0x100;      // sphere emitters only
 constexpr std::uint32_t kRandomSpinDir = 0x200; // runtime 0x10000
 constexpr std::uint32_t kTailToAge = 0x400;     // runtime 0x20000: the tail no longer than the particle's age
+constexpr std::uint32_t kFlatQuad = 0x1000;     // runtime 0x4000: head quads in particle space's XY plane
 constexpr std::uint32_t kNoEmission = 0x8000;
 constexpr std::uint32_t kRandomCell = 0x10000;
 constexpr std::uint32_t kHead = 0x20000;
@@ -35,6 +36,7 @@ constexpr std::uint32_t kSeparateScale = 0x80000;
 constexpr std::uint8_t kPlane = 1, kSphere = 2;
 constexpr float kMinLife = 1e-4f;
 constexpr float kMinScale = 1e-4f;         // orig: 0x009E8CD0
+constexpr float kAngleEpsilon = 0x1p-22f;  // orig: 0x009EA27C
 constexpr std::uint32_t kMaxQuads = 65536; // per frame
 constexpr std::uint64_t kForgetAfterFrames = 600;
 
@@ -82,6 +84,19 @@ std::uint32_t packColor(const glm::vec4& c) {
         return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
     };
     return byte(c.r) | byte(c.g) << 8 | byte(c.b) << 16 | byte(c.a) << 24;
+}
+
+QuadAxes headAxes(std::uint32_t fileFlags, bool modelSpace, const glm::mat4& toOrigin, float modelScale,
+                  const glm::vec3& cameraRight, const glm::vec3& cameraUp) {
+    if ((fileFlags & kFlatQuad) == 0) {
+        return {.right = cameraRight, .up = cameraUp};
+    }
+    if (!modelSpace) {
+        return {.right = {1.0f, 0.0f, 0.0f}, .up = {0.0f, 1.0f, 0.0f}};
+    }
+    // The client divides by the model scale only when it is not near zero (0x0097A390).
+    const float unscale = std::abs(modelScale) >= kAngleEpsilon ? 1.0f / modelScale : 1.0f;
+    return {.right = glm::vec3(toOrigin[0]) * unscale, .up = glm::vec3(toOrigin[1]) * unscale};
 }
 
 } // namespace detail
@@ -374,8 +389,9 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
     const auto& e = item.instance->model->particleEmitters[item.emitter];
     const auto& em = item.instance->emitters[item.emitter];
     if ((e.flags & (kHead | kTail)) == 0) return; // the client draws neither quad
-    const glm::vec3 right = camera.right();
-    const glm::vec3 up = glm::cross(right, camera.forward());
+    const glm::vec3 cameraRight = camera.right();
+    const auto [right, up] = detail::headAxes(e.flags, em.state.modelSpace(), em.toOrigin, em.modelScale, cameraRight,
+                                              glm::cross(cameraRight, camera.forward()));
     const glm::vec3 originToCamera = glm::vec3(item.instance->origin - camera.position);
     const auto toCamera = [&](const glm::vec3& p) {
         return originToCamera + (em.state.modelSpace() ? glm::vec3(em.toOrigin * glm::vec4(p, 1.0f)) : p);

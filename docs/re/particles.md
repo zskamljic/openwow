@@ -13,12 +13,12 @@ wider.
 **Implemented:** plane and sphere spawning (spline: a random point on the polyline, plane direction), rate
 with variation and the camera-distance falloff, the accumulator, 0.1 s sub-steps, lifespan variation, wind,
 gravity, drag, model-space emitters (0x10), life curves, size variation (0x80000 separate x/y), size × model
-scale (0x20), twinkle, spin (0x200 random direction), random start cell (0x10000), head (0x20000) and tail
+scale (0x20), twinkle, spin (0x200 random direction), random start cell (0x10000), flat head quads (0x1000), head (0x20000) and tail
 (0x40000) quads, depth sort (0x2), no-emission (0x8000), sphere straight up (0x100), blend modes (3/4
 additive; mod/mod2x drawn as alpha - three emitters in the whole client).
 
 **Not yet:** ribbons (`CRibbonEmitter`), emitter-motion flags 0x40/0x800/0x4000, die-on-plane 0x80,
-oriented quads 0x1000, velocity-aligned heads 0x4, 0x2000, bursts (runtime 0x40), geometry-model and
+velocity-aligned heads 0x4, 0x2000, bursts (runtime 0x40), geometry-model and
 recursion particles, `ParticleColor.dbc` overrides (`colorIndex`), the `particleDensity` setting (rate scale
 `0x00B2D678`), lighting/fog flags 0x1/0x4, the exact random generator (`CRandom`).
 
@@ -54,7 +54,7 @@ The instance setup remaps the file's flags into the emitter's runtime flags `[0x
 | 0x200 | 0x10000 | random spin direction |
 | 0x400 | 0x20000 | the tail is no longer than the particle's age: `length = min(tailLength, age)` (`0x0097BE80`; set through `0x00978D00`) |
 | 0x800 | 0x2000 | spread spawn positions along the emitter's motion this frame |
-| 0x1000 | 0x4000 | quad corners through a fixed matrix instead of a view billboard (not decoded) |
+| 0x1000 | 0x4000 | head quads lie in particle space's XY plane instead of facing the camera (see "Drawing") |
 | 0x2000 | 0x40000 | `0x00979740` after spawning (not decoded) |
 | 0x4000 | 0x80000 | particles follow the emitter's motion |
 | 0x8000 | clears 0x1 | emitter does not emit |
@@ -123,3 +123,14 @@ distanceFactor = clamp(1 − (cameraDistance − 50) * 0.02, 0.25, 1)   unless r
   `tailLength` × velocity (so `tailLength` is in seconds), width `size`. With runtime 0x20000 the length
   is `min(tailLength, age)`: Spells\Fire_Precast_Hand's converging sparks (tail 5.45 s) would otherwise be
   nine-yard streaks.
+- **Flat head quads** (runtime 0x4000, file 0x1000; T-0383): `0x0097A390` (from `0x0097E730`, per emitter
+  per frame) builds `0x00B2D550` = `X · translate(−[0x1C4]) · view` (row vectors), X = `[0x184]` (the
+  emitter's frame) for model-space emitters, else the call's matrix argument (our world-space particles are
+  in world axes, so identity). With 0x4000 it copies that matrix's 3×3 (`0x004C51B0`) to `0x00B2D590`, divides
+  it by the model scale `[0x1EC]` for model-space emitters (when `|scale| ≥ kAngleEpsilon`) and keeps row 2
+  normalised in `[0x20C]`. BuildQuads then places the corners at `centre + cx·sx·row0 + cy·sy·row1`
+  instead of the view-space `(cx·sx, cy·sy, 0)`; with spin it first rotates them by `0x004C5820` (axis-angle
+  about `[0x20C]`, stored transposed, so by −spin in view space). The view matrix is improper (right-handed
+  world to left-handed view), so in world terms that is the billboard's spin sense with right/up replaced by
+  the emitter's X/Y axes (`detail::headAxes`). Tail quads ignore 0x4000. Example: the fishing schools'
+  `SPELLS\WATERWAKE3` ripple (Tradeskill_FishSchool_*, flags 0x21139), which stood upright as a billboard.

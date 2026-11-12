@@ -43,6 +43,17 @@ namespace detail {
 // reads the per-instance attribute as the same R32G32B32A32Uint value.
 std::uint32_t packColor(const glm::vec4& c);
 
+// The two axes a head quad spans, half-size and spin not applied. Normally the camera's right and up (a
+// billboard); with file flag 0x1000 (runtime 0x4000) the X and Y axes of the particle space instead, so
+// the quad lies in that plane: for a model-space emitter `toOrigin`'s with the instance scale divided out,
+// else the world's (orig: 0x0097A390 copies rows 0..1 of particle space -> view to 0x00B2D590,
+// CParticleEmitter2_BuildQuads @ 0x0097BE80 uses them; docs/re/particles.md "Drawing").
+struct QuadAxes {
+    glm::vec3 right, up;
+};
+QuadAxes headAxes(std::uint32_t fileFlags, bool modelSpace, const glm::mat4& toOrigin, float modelScale,
+                  const glm::vec3& cameraRight, const glm::vec3& cameraUp);
+
 } // namespace detail
 
 struct Particle {

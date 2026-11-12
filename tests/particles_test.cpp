@@ -2,6 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <cmath>
 
 using namespace ow::world;
@@ -145,4 +148,32 @@ TEST_CASE("particles: a particle colour packs as bytes, red lowest, channels cla
     CHECK(detail::packColor({1.0f, 0.0f, 0.0f, 0.5f}) == 0x800000FFu); // 0.5 rounds to 128
     CHECK(detail::packColor({0.25f, 0.75f, 0.5f, 0.0f}) == 0x0080BF40u);
     CHECK(detail::packColor({-1.0f, 2.0f, 0.5f, 1.0f}) == 0xFF80FF00u); // out of range clamps: r 0, g 255
+}
+
+TEST_CASE("particles: head quads face the camera, or lie in particle space's XY plane with file flag 0x1000") {
+    // Tradeskill_FishSchool_01's ripple emitter (flags 0x21139, model space) under a school turned 90 degrees
+    // about z at twice the size: its quads lie flat on the water, not standing up toward the camera.
+    const glm::vec3 right(0.0f, 0.6f, 0.8f);
+    const glm::vec3 up(0.0f, -0.8f, 0.6f);
+    glm::mat4 toOrigin =
+        glm::rotate(glm::scale(glm::mat4(1.0f), glm::vec3(2.0f)), glm::half_pi<float>(), glm::vec3(0.0f, 0.0f, 1.0f));
+    toOrigin[3] = glm::vec4(5.0f, 6.0f, 7.0f, 1.0f);
+
+    const auto billboard = detail::headAxes(0x20139, true, toOrigin, 2.0f, right, up);
+    CHECK(billboard.right == right);
+    CHECK(billboard.up == up);
+
+    const auto flat = detail::headAxes(0x21139, true, toOrigin, 2.0f, right, up);
+    CHECK(flat.right.x == doctest::Approx(0.0f));
+    CHECK(flat.right.y == doctest::Approx(1.0f)); // the school's x axis, scale removed
+    CHECK(flat.right.z == doctest::Approx(0.0f));
+    CHECK(flat.up.x == doctest::Approx(-1.0f));
+    CHECK(flat.up.y == doctest::Approx(0.0f));
+    CHECK(flat.up.z == doctest::Approx(0.0f));
+
+    // World-space particles: the world's own x and y; a zero model scale is not divided by.
+    const auto world = detail::headAxes(0x21129, false, toOrigin, 2.0f, right, up);
+    CHECK(world.right == glm::vec3(1.0f, 0.0f, 0.0f));
+    CHECK(world.up == glm::vec3(0.0f, 1.0f, 0.0f));
+    CHECK(detail::headAxes(0x21139, true, glm::mat4(1.0f), 0.0f, right, up).right == glm::vec3(1.0f, 0.0f, 0.0f));
 }
