@@ -86,7 +86,9 @@ private:
         std::array<std::uint16_t, 2> swingAnim{}; // the pair the model carries, alternating
         std::optional<std::uint16_t> emote;       // units: the emote's one-shot (startEmotes)
         bool seen = false;
-        world::StandAnimator stand; // units: sitting, sleeping, kneeling (T-0166)
+        world::StandAnimator stand;   // units: sitting, sleeping, kneeling (T-0166)
+        world::UnitModelYaw modelYaw; // units: the yaw the model is drawn at, lagging the facing
+        std::uint32_t modelMs = 0;    // ... and when it was last updated (our clock)
     };
     struct Pose {
         glm::dvec3 position;
@@ -94,6 +96,7 @@ private:
         float scale = 1.0f;
         std::uint16_t animation = 0;
         bool loop = true;
+        float spineTwist = 0.0f, headTwist = 0.0f; // units: World::setUnitKeyBoneTwist
     };
     Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now,
                   bool attacking) const;

@@ -111,6 +111,7 @@ add_executable(ow_tests
     ui_unit_api_test.cpp
     ui_unit_names_test.cpp
     unit_animator_test.cpp
+    unit_motion_test.cpp
     spell_targeting_test.cpp
     update_object_test.cpp
     update_report_test.cpp

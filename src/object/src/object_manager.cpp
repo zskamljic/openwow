@@ -145,6 +145,7 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
     }
     if (!m_movement) return e;
     const auto flags = m_movement->flags;
+    e.flags = flags;
     const float dt = static_cast<float>(std::min(elapsedSince(now, m_movementTime), kMaxExtrapolationMs)) / 1000.0f;
     if ((flags & TurnMask) != 0u) {
         e.orientation += (((flags & TurnLeft) != 0u) ? 1.0f : -1.0f) * m_speeds.turnRate * dt;

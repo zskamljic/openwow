@@ -126,6 +126,11 @@ public:
     // ghost with the character's own model in a translucent state (there is no ghost model in the
     // client data and no GhostModel.dbc in 3.3.5a), and the shader does the same with one flag bit.
     void setUnitGhost(UnitId id, bool ghost);
+    // Turns the unit's key bones 4 (SpineLow) and 6 (Head) about z by these angles (radians, counter-clockwise)
+    // on top of the animation: the upper body keeping to the facing while the legs lag (UnitModelYaw).
+    void setUnitKeyBoneTwist(UnitId id, float spine, float head);
+    // Whether the unit's model has this key bone (M2 key bone lookup; orig: 0x008264B0).
+    bool unitHasKeyBone(UnitId id, std::uint32_t keyBone) const;
     // The two attack animations to alternate for this unit: the two-handed swing if its model has
     // one, else the one-handed, else unarmed; {0, 0} when it has none of them (Kobold.m2 has
     // Attack1H, not Attack2H). The client picks by the equipped weapon, which we cannot read for
@@ -165,8 +170,9 @@ private:
         std::uint32_t wmoDoodad = DoodadInstance::kNoWmoDoodad;
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
         UnitAnimator animator;
-        std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
-        bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
+        std::uint64_t id = 0;                      // stable identity (keys per-instance state such as particles)
+        bool ghost = false;                        // a spirit at the graveyard: drawn translucent (units only)
+        float spineTwist = 0.0f, headTwist = 0.0f; // setUnitKeyBoneTwist
         std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's attachment 18 this frame (unitNamePoint)
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
@@ -189,7 +195,7 @@ private:
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
     // Writes bone matrices into the frame's buffer; returns the offset or -1 if it is full.
     std::int32_t writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
-                            const UnitAnimator* animator = nullptr);
+                            const UnitAnimator* animator = nullptr, std::span<const BoneRotation> extra = {});
     // Whether the keys of data sequence `sequence` are there; an .anim file not read yet is asked of
     // the reader thread (Loading until it arrives, see applyAnimFiles).
     enum class Keys : std::uint8_t { Missing, Loaded, Loading, Failed };

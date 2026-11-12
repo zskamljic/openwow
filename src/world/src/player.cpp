@@ -244,6 +244,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_airborne = m_jumped = false;
         m_verticalSpeed = 0.0f;
         updateMoveState(in, {}, glm::vec2(0.0f), false, false, dt);
+        updateModelYaw(dt, in);
         // No updateAnimation() call: the death pose stays until we are back on our feet.
         updateCombat(dt);
         return;
@@ -251,6 +252,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     // On a server spline the server moves us: no keys, just the run (the app places us every frame).
     if (m_onServerPath) {
         updateMoveState({}, {}, glm::vec2(0.0f), false, false, dt);
+        updateModelYaw(dt, {});
         m_animation = anim::kRun;
         updateCombat(dt);
         return;
@@ -331,10 +333,13 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_fallStartZ = startZ;
     }
     updateMoveState(in, keys, velocity, wasAirborne, airStart, dt);
-    updateSwimAnimation(fwd, side, moving);
+    updateModelYaw(dt, in);
+    updateSwimAnimation(moving);
     const bool idle = !m_airborne && !moving && !swimming() && !m_spellAnimation;
     m_standAnimation = m_stand.update(m_standState, idle, m_animationFinished);
-    if (!swimming()) updateAnimation(fwd, side, moving, in.walk);
+    if (!swimming()) {
+        updateAnimation(in.walk);
+    }
     updateCombat(dt);
 }
 
@@ -467,21 +472,50 @@ void PlayerController::updateSwimPitch(const PlayerInput& in) {
     }
 }
 
-void PlayerController::updateSwimAnimation(float fwd, float side, bool moving) {
+void PlayerController::updateSwimAnimation(bool moving) {
     if (!swimming()) return;
-    // The four swim animations the client plays: idle at the surface, and the direction we are going.
-    if (!moving || (fwd == 0.0f && side == 0.0f)) {
-        m_animation = anim::kSwimIdle;
-        return;
-    }
-    if (fwd < 0.0f && std::abs(side) < 0.5f)
-        m_animation = anim::kSwimBackwards;
-    else if (fwd > 0.0f && side < 0.0f)
-        m_animation = anim::kSwimLeft;
-    else if (fwd > 0.0f && side > 0.0f)
-        m_animation = anim::kSwimRight;
-    else
-        m_animation = anim::kSwim;
+    // Idle at the surface, else the swim direction the client picks from the flags (moveAnimation: a
+    // strafe, straight or diagonal, swims left or right; otherwise backwards or forwards).
+    const auto animation = moving ? moveAnimation(movementFlags(), 0.0f, 0.0f) : std::nullopt;
+    m_animation = animation.value_or(anim::kSwimIdle);
+}
+
+std::uint32_t PlayerController::movementFlags() const {
+    using namespace moveFlag;
+    std::uint32_t flags = 0;
+    const auto set = [&flags](bool on, std::uint32_t bit) {
+        if (on) {
+            flags |= bit;
+        }
+    };
+    set(m_move.motion.forward, kForward);
+    set(m_move.motion.backward, kBackward);
+    set(m_move.motion.strafeLeft, kStrafeLeft);
+    set(m_move.motion.strafeRight, kStrafeRight);
+    set(m_move.turnLeft, kTurnLeft);
+    set(m_move.turnRight, kTurnRight);
+    set(m_move.airborne, kFalling);
+    set(m_move.swimming, kSwimming);
+    set(m_move.flying, kFlying);
+    return flags;
+}
+
+void PlayerController::updateModelYaw(float dt, const PlayerInput& in) {
+    m_clockMs += static_cast<double>(dt) * 1000.0;
+    m_modelPose = m_modelYaw.update({
+        .facing = m_orientation,
+        .flags = movementFlags(),
+        .dt = dt,
+        .nowMs = static_cast<std::uint32_t>(std::fmod(m_clockMs, 4294967296.0)),
+        .turnRate = turnRate,
+        .alive = !m_dead,
+        .hasSpine = m_hasSpine,
+        .hasHead = m_hasHead,
+        .mounted = m_mounted,
+        .self = true,
+        .steering = in.steer,
+        .standing = m_standState == stand::kStand,
+    });
 }
 
 // The swing clock. A swing plays for at most half the interval (and at least a third of a second),
@@ -604,21 +638,24 @@ void PlayerController::updateMoveState(const PlayerInput& in, const MoveState::M
                                                                       : m_move.airTime >= kFallingFarTime));
 }
 
-void PlayerController::updateAnimation(float fwd, float side, bool moving, bool walk) {
+// orig: the movement cases of CGUnit_C_ChooseAnimation 0x00724500: moving (0x00717050) before turning in
+// place (0x0071E180); the jump and fall come first here, the stand state and spells after.
+void PlayerController::updateAnimation(bool walk) {
+    const auto flags = movementFlags();
+    const auto moving = moveAnimation(flags, walk ? walkSpeed : runSpeed, walkSpeed);
+    const auto turning = turnAnimation(flags, m_modelPose.turn);
     if (m_airborne) {
-        if (m_jumped)
-            m_animation = m_stateTime < kJumpStartTime ? anim::kJumpStart : anim::kJump;
-        else
+        if (!m_jumped) {
             m_animation = anim::kFall;
+        } else {
+            m_animation = m_stateTime < kJumpStartTime ? anim::kJumpStart : anim::kJump;
+        }
     } else if (moving) {
-        if (fwd > 0.0f)
-            m_animation = walk ? anim::kWalk : anim::kRun;
-        else if (fwd < 0.0f)
-            m_animation = anim::kWalkBackwards;
-        else
-            m_animation = side > 0.0f ? anim::kShuffleLeft : anim::kShuffleRight;
+        m_animation = *moving;
     } else if (m_animation == anim::kJumpEnd && m_stateTime < kLandingTime) {
         // landing
+    } else if (turning && !m_spellAnimation && m_standState == stand::kStand) {
+        m_animation = *turning;
     } else if (m_spellAnimation) {
         m_animation = *m_spellAnimation;
     } else {

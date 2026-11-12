@@ -503,6 +503,10 @@ bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const 
 }
 
 void World::setUnitGhost(std::uint32_t id, bool ghost) { m_m2s->setUnitGhost(id, ghost); }
+bool World::unitHasKeyBone(std::uint32_t id, std::uint32_t keyBone) const { return m_m2s->unitHasKeyBone(id, keyBone); }
+void World::setUnitKeyBoneTwist(std::uint32_t id, float spine, float head) {
+    m_m2s->setUnitKeyBoneTwist(id, spine, head);
+}
 
 std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id) const {
     return m_m2s->unitSwingAnimations(id);

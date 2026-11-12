@@ -299,6 +299,7 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
     }
     if (tracks.initial()) {
         m.bones.resize(bones.count);
+        m.keyBoneLookup = readArray<std::int16_t>(d, arrayAt(d, 0x34));
         m.colors.resize(colors.count);
         m.transparency.resize(transparency.count);
         m.textureTransforms.resize(transforms.count);
@@ -370,6 +371,17 @@ const M2Attachment* M2Model::findAttachment(std::uint32_t id) const {
     if (id >= attachmentLookup.size()) return nullptr;
     const auto index = attachmentLookup[id];
     return index >= 0 && static_cast<std::size_t>(index) < attachments.size() ? &attachments[index] : nullptr;
+}
+
+std::optional<std::size_t> M2Model::findKeyBone(std::uint32_t id) const {
+    if (id >= keyBoneLookup.size()) {
+        return std::nullopt;
+    }
+    const auto index = keyBoneLookup[id];
+    if (index < 0 || static_cast<std::size_t>(index) >= bones.size()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(index);
 }
 
 std::optional<std::size_t> M2Model::findSequence(std::uint16_t id) const {

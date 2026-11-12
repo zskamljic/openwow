@@ -140,7 +140,9 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
         [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                std::vector<world::CollisionTriangle>& out) { m_world->liquidTriangles(origin, lo, hi, out); });
     m_player->update(dt, input, collide);
-    m_world->setUnitTransform(m_playerUnit, m_player->position(), m_player->orientation(), m_unitScale);
+    const auto& model = m_player->modelPose(); // the yaw lags the facing, the spine and head keep to it
+    m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
+    m_world->setUnitKeyBoneTwist(m_playerUnit, model.spineTwist, model.headTwist);
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
     const float fovY = camera.fovY, farPlane = camera.farPlane;
     m_player->setCameraAspect(aspect);

@@ -75,6 +75,7 @@ public:
         bool moving = false;   // following a spline or moving by its movement flags
         bool backward = false; // moving backwards (animation)
         bool walking = false;
+        std::uint32_t flags = 0; // the MovementInfo flags it moves by; 0 on a spline
     };
     // Where the object is now. Remote units are sent sparsely - a player heartbeat every 0.5 s, a
     // creature path once - so the client extrapolates: along the current spline, or from the last

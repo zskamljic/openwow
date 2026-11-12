@@ -773,6 +773,19 @@ void M2Renderer::setUnitGhost(UnitId id, bool ghost) {
     }
 }
 
+void M2Renderer::setUnitKeyBoneTwist(UnitId id, float spine, float head) {
+    const auto it = m_units.find(id);
+    if (it != m_units.end()) {
+        it->second.spineTwist = spine;
+        it->second.headTwist = head;
+    }
+}
+
+bool M2Renderer::unitHasKeyBone(UnitId id, std::uint32_t keyBone) const {
+    const auto it = m_units.find(id);
+    return it != m_units.end() && it->second.model->anim.findKeyBone(keyBone).has_value();
+}
+
 bool M2Renderer::unitHasAnimation(UnitId id, std::uint16_t animationId) const {
     const auto it = m_units.find(id);
     if (it == m_units.end() || it->second.model == nullptr) {
@@ -810,7 +823,7 @@ void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Upl
 }
 
 std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
-                                    const UnitAnimator* animator) {
+                                    const UnitAnimator* animator, std::span<const BoneRotation> extra) {
     const auto count = static_cast<std::uint32_t>(model.anim.bones.size());
     if (m_boneCursor + count > kMaxBoneMatrices) {
         if (!m_boneOverflowLogged)
@@ -823,9 +836,9 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
     if (animator != nullptr && animator->isPlaying()) {
         const AnimTime t = animator->animTime(globalMs);
         const auto blend = animator->animBlend(globalMs);
-        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend ? &*blend : nullptr);
+        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend ? &*blend : nullptr, extra);
     } else {
-        computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel);
+        computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel, nullptr, extra);
     }
     const auto bones = m_boneFrames[frame.frameSlot].buffer.mappedAs<glm::mat4>();
     std::ranges::copy(std::span(m_boneScratch).first(count), bones.subspan(m_boneCursor, count).begin());
@@ -872,7 +885,20 @@ std::int32_t M2Renderer::bonesFor(const gx::FrameContext& frame, const Instance&
     Model& m = *inst.model;
     if (inst.animator.isPlaying()) {
         const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);
-        return writeBones(frame, m, m.billboards ? &basis : nullptr, &inst.animator);
+        // orig: key bones 4 and 6 of CGUnit_C's model (0x0073DAB0 -> 0x008272F0)
+        std::array<BoneRotation, 2> twist{};
+        std::size_t twisted = 0;
+        const auto addTwist = [&](std::uint32_t keyBone, float angle) {
+            if (angle == 0.0f) {
+                return;
+            }
+            if (const auto bone = m.anim.findKeyBone(keyBone)) {
+                twist[twisted++] = {.bone = *bone, .rotation = glm::angleAxis(angle, glm::vec3(0.0f, 0.0f, 1.0f))};
+            }
+        };
+        addTwist(kKeyBoneSpineLow, inst.spineTwist);
+        addTwist(kKeyBoneHead, inst.headTwist);
+        return writeBones(frame, m, m.billboards ? &basis : nullptr, &inst.animator, std::span(twist).first(twisted));
     }
     if (m.billboards) {
         const glm::mat3 basis = billboardBasis(inst.rotationScale, cameraBasis);

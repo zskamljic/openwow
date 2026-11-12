@@ -94,7 +94,7 @@ bool hasBillboards(const formats::M2Model& model) {
 }
 
 void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::span<glm::mat4> out,
-                         const glm::mat3* cameraToModel, const AnimBlend* blend) {
+                         const glm::mat3* cameraToModel, const AnimBlend* blend, std::span<const BoneRotation> extra) {
     const std::span<const std::uint32_t> loops = model.globalLoops;
     for (std::size_t i = 0; i < model.bones.size() && i < out.size(); ++i) {
         const auto& b = model.bones[i];
@@ -130,6 +130,11 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
             m[3] = glm::vec4(pivotModel, 1.0f);
             out[i] = glm::translate(m, -pivot);
             continue;
+        }
+        for (const auto& e : extra) {
+            if (e.bone == i) {
+                local = local * glm::mat4_cast(e.rotation);
+            }
         }
         local = local * glm::mat4_cast(rotation);
         local = glm::scale(local, scale);

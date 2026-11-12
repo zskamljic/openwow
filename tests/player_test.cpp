@@ -155,14 +155,14 @@ TEST_CASE("player: running, walking backwards, turning") {
     in.turnLeft = true; // pi rad/s: half a turn
     run(pc, in, ground, 1.0f);
     CHECK(pc.orientation() == doctest::Approx(3.14159f).epsilon(0.01));
-    CHECK(pc.animation() == anim::kStand);
+    CHECK(pc.animation() == anim::kShuffleLeft); // turning in place (orig: 0x0071E180, TurnLeft 0x10)
 
     in = {};
     in.strafeLeft = true; // facing -x now, so left is -y
     const auto before = pc.position();
     run(pc, in, ground, 1.0f);
     CHECK(pc.position().y - before.y == doctest::Approx(-PlayerController::kRunSpeed).epsilon(0.02));
-    CHECK(pc.animation() == anim::kShuffleLeft);
+    CHECK(pc.animation() == anim::kRun); // a strafe runs (orig: 0x00717050 tests only the swim's strafe bits)
 }
 
 TEST_CASE("player: jumping and falling") {
@@ -548,6 +548,7 @@ TEST_CASE("player: dead we lie where we fell, and nothing moves us") {
     pc.setGhost(true);
     CHECK(pc.ghost());
     pc.runSpeed = 4.0f;
+    pc.walkSpeed = 1.5f; // the run animation needs more than twice the walk speed (0x00717050)
     run(pc, forward(), ground, 1.0f);
     CHECK(pc.position().x > 0.0f);
     CHECK(pc.animation() == anim::kRun);

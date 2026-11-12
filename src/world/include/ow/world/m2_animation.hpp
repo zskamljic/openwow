@@ -43,12 +43,22 @@ struct AnimBlend {
     float weight = 0.0f;
 };
 
+// A rotation the game puts on one bone on top of its animation (a unit's spine and head twist):
+// applied at the pivot after the animated rotation and scale, in the parent's space. orig: the
+// override matrix CM2Model keeps per bone (+0x88, on while flag 0x80 at +0x8C), set by 0x008272F0
+// and applied by the bone update 0x0082F0F0 (0x004C2370: local = local * override, row vectors).
+struct BoneRotation {
+    std::size_t bone = 0;
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
 // Model-space bone matrices; `out` must hold model.bones.size() entries. `cameraToModel`
 // (columns: towards the camera, camera left, camera up, in model space) orients billboard bones;
 // without it they keep their animated orientation. With `blend`, each bone's local translation,
 // rotation and scale are interpolated between the two poses before the hierarchy is applied.
 void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::span<glm::mat4> out,
-                         const glm::mat3* cameraToModel = nullptr, const AnimBlend* blend = nullptr);
+                         const glm::mat3* cameraToModel = nullptr, const AnimBlend* blend = nullptr,
+                         std::span<const BoneRotation> extra = {});
 
 // Texture coordinate transform (applied to (u, v, 0, 1)).
 glm::mat4 textureMatrix(const formats::M2TextureTransform& transform, const AnimTime& t,

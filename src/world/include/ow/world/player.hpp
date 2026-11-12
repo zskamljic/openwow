@@ -7,6 +7,7 @@
 
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/unit_motion.hpp"
 
 #include <glm/glm.hpp>
 
@@ -34,6 +35,8 @@ struct PlayerInput {
 namespace anim {
 inline constexpr std::uint16_t kStand = 0, kDeath = 1, kWalk = 4, kRun = 5, kWalkBackwards = 13, kShuffleLeft = 11,
                                kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
+// AnimationData.dbc row 143 "Sprint": moving faster than 11 yards a second (moveAnimation).
+inline constexpr std::uint16_t kSprint = 143;
 // The melee swings of the common animation set, played in turn while we are attacking; the client
 // alternates them per swing as well. The ids are AnimationData.dbc's (verified with
 // `owtool dbc dump AnimationData`: row 17 is "Attack1H", row 18 "Attack2H"; 16 is "AttackUnarmed",
@@ -244,6 +247,18 @@ public:
         m_animation = anim::kDeath; // a one-shot; animationLoops() knows it does not loop
     }
     bool dead() const { return m_dead; }
+    // What our model has to twist (key bones 4 SpineLow, 6 Head) and whether we ride: the model yaw lags the
+    // facing only on a model with either bone, and a mount takes no spine twist (UnitModelYaw).
+    void setModel(bool hasSpine, bool hasHead, bool mounted) {
+        m_hasSpine = hasSpine;
+        m_hasHead = hasHead;
+        m_mounted = mounted;
+    }
+    // This frame's MovementInfo flags as the animation reads them (moveFlag: direction, turning, falling,
+    // swimming, flying); the network layer builds its own from moveState().
+    [[nodiscard]] std::uint32_t movementFlags() const;
+    // The yaw our model is drawn at (radians) and its spine and head twist, from update() (UnitModelYaw).
+    [[nodiscard]] const UnitModelYaw::Result& modelPose() const { return m_modelPose; }
     // A ghost, for the look: the client draws it with the model's ghost (GhostModel.dbc) instead of
     // the character itself. Only the app's renderer cares.
     void setGhost(bool ghost) { m_ghost = ghost; }
@@ -301,7 +316,8 @@ private:
     void move(float dt, const glm::vec2& step, const CollisionFn& collide);
     void updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
                          bool wasAirborne, bool airStart, float dt);
-    void updateAnimation(float fwd, float side, bool moving, bool walk);
+    void updateAnimation(bool walk);
+    void updateModelYaw(float dt, const PlayerInput& in);
     // The water: work out how deep we are and the vertical speed that floats us at the surface or
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
     void updateSwim(float dt, PlayerInput& in, glm::vec2& velocity);
@@ -313,7 +329,7 @@ private:
     // The water state the camera keeps (orig 0x006049C0) and its turn of the view on a change.
     void updateCameraWater(float dt, const PlayerInput& in);
     [[nodiscard]] CameraWater cameraWater() const;
-    void updateSwimAnimation(float fwd, float side, bool moving);
+    void updateSwimAnimation(bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
     void moveOnGround(glm::vec3& p, const glm::vec2& step);
@@ -341,6 +357,10 @@ private:
     bool m_airborne = false;
     float m_verticalSpeed = 0.0f;
     bool m_flying = false;
+    UnitModelYaw m_modelYaw;
+    UnitModelYaw::Result m_modelPose;
+    bool m_hasSpine = false, m_hasHead = false, m_mounted = false;
+    double m_clockMs = 0.0;   // the model yaw's millisecond clock
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
     // In the air: the horizontal velocity and the motion of the take-off (or of a standing jump's first

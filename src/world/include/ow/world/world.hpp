@@ -154,6 +154,9 @@ public:
     std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(std::uint32_t id) const;
     // Draws the unit as a spirit (M2Renderer::setUnitGhost).
     void setUnitGhost(std::uint32_t id, bool ghost);
+    // The unit's spine and head twist (M2Renderer::setUnitKeyBoneTwist).
+    void setUnitKeyBoneTwist(std::uint32_t id, float spine, float head);
+    bool unitHasKeyBone(std::uint32_t id, std::uint32_t keyBone) const; // M2Renderer::unitHasKeyBone
     // nullopt for an unknown id.
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
     // Where the client writes the unit's name this frame (M2Renderer::unitNamePoint); nullopt when not drawn.

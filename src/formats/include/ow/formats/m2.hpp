@@ -204,6 +204,7 @@ struct M2Model {
     std::vector<M2Sequence> sequences;
     std::vector<std::int16_t> sequenceLookup; // animation id -> first sequence index, -1 if absent
     std::vector<M2Bone> bones;
+    std::vector<std::int16_t> keyBoneLookup; // 0x34: key bone id -> bone index, -1 if absent
     std::vector<M2Color> colors;
     std::vector<M2Track<float>> transparency; // "texture weights", fixed16 -> 0..1
     std::vector<M2TextureTransform> textureTransforms;
@@ -213,6 +214,8 @@ struct M2Model {
 
     // Index of the sequence that holds `sequence`'s data, following the 0x40 alias chain.
     std::size_t dataSequence(std::size_t sequence) const;
+    // Index of the bone with key bone id `id` (via keyBoneLookup), or nullopt (orig: CM2Model 0x008264B0).
+    [[nodiscard]] std::optional<std::size_t> findKeyBone(std::uint32_t id) const;
     // First sequence index of animation `id` (via sequenceLookup), or nullopt.
     std::optional<std::size_t> findSequence(std::uint16_t id) const;
     // True if sequence `index` keeps its keys in an external .anim file (see loadM2Anim()).

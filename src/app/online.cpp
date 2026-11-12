@@ -49,7 +49,27 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     // reckoning doesn't follow slopes. Flying units are far from any surface.
     if (const auto ground = world.groundHeight(pose.position, 2.0); ground && std::abs(*ground - pose.position.z) < 2.0)
         pose.position.z = *ground;
-    pose.rotation = glm::angleAxis(e.orientation, glm::vec3(0.0f, 0.0f, 1.0f));
+    // The model's yaw lags the facing and turns towards a strafe; the spine and head keep to the facing.
+    const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
+    const float dt = shown.modelMs == 0 ? 0.0f : static_cast<float>(now - shown.modelMs) / 1000.0f;
+    shown.modelMs = std::max(now, 1u);
+    const auto model = shown.modelYaw.update({
+        .facing = e.orientation,
+        .flags = e.flags,
+        .dt = dt,
+        .nowMs = now,
+        .turnRate = o.speeds().turnRate,
+        .alive = !object::isDead(o),
+        .hasSpine = world.unitHasKeyBone(shown.unit, world::kKeyBoneSpineLow),
+        .hasHead = world.unitHasKeyBone(shown.unit, world::kKeyBoneHead),
+        .mounted = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0,
+        .standing = standState == world::stand::kStand,
+    });
+    pose.rotation = glm::angleAxis(model.yaw, glm::vec3(0.0f, 0.0f, 1.0f));
+    pose.spineTwist = model.spineTwist;
+    pose.headTwist = model.headTwist;
+    const auto speed = (e.flags & world::moveFlag::kWalking) != 0 ? o.speeds().walk : o.speeds().run;
+    const auto turning = world::turnAnimation(e.flags, model.turn);
     if (object::isDead(o)) { // Feign Death too: the client shows it as death
         pose.animation = world::anim::kDeath;
         pose.loop = false;
@@ -59,12 +79,17 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         pose.loop = spell->second;
     } else if (swing(pose, o, shown, now, attacking)) {
         // the swing animation is one-shot and keeps the last frame until the next one
+    } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk); e.moving && moving) {
+        pose.animation = *moving; // by its flags (the client's choice, as for our player)
     } else if (e.moving) {
+        // On a spline: no flags to go by, so the speed of the path says walk or run.
         pose.animation = e.backward ? world::anim::kWalkBackwards : e.walking ? world::anim::kWalk : world::anim::kRun;
     } else if (shown.emote && (shown.animation != *shown.emote || !world.unitAnimationFinished(shown.unit))) {
         // SMSG_EMOTE's one-shot (startEmotes) until it plays out
         pose.animation = *shown.emote;
         pose.loop = false;
+    } else if (turning && standState == world::stand::kStand) {
+        pose.animation = *turning; // turning in place: the shuffle
     }
     if (shown.emote && pose.animation != *shown.emote) {
         shown.emote.reset(); // played out, or something else won
@@ -72,7 +97,6 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     // Nothing else chose an animation: the stand state's (sitting, sleeping, kneeling, a chair). The
     // animator sees every frame, so it notices a change even while the unit is busy.
     const bool idle = pose.animation == world::anim::kStand;
-    const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
     // A unit already sitting when it appears is not a change (T-0180).
     if (!shown.stand.known() && standState != 0) {
         log::debug("unit {:#x}: stand state {} (first seen)", o.guid(), standState);
@@ -187,6 +211,8 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                     .emote = {},
                     .seen = true,
                     .stand = {},
+                    .modelYaw = {},
+                    .modelMs = 0,
                 };
                 if (shown.look.kind != Look::Kind::None) {
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
@@ -218,6 +244,9 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
         if (!(scale > 0.0f)) scale = 1.0f;
         world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
+        if (isUnit) {
+            world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
+        }
         if (pose.animation != shown.animation) {
             world.setUnitAnimation(shown.unit, pose.animation, pose.loop);
             shown.animation = pose.animation;
@@ -361,6 +390,9 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     player->setDead(session.dead());
     player->setStandState(session.standState(), world->unitAnimationFinished(scene.playerUnit()));
     player->setGhost(session.ghost());
+    player->setModel(world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneSpineLow),
+                     world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneHead),
+                     self != nullptr && self->u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0);
     if (session.ghost() && (self != nullptr)) {
         player->runSpeed = self->speeds().run;
         player->walkSpeed = self->speeds().walk;
