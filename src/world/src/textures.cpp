@@ -264,7 +264,9 @@ TextureRef TextureCache::acquire(std::string_view key, const std::function<forma
     const auto slotKey = slotKeyOf(imageKey, mode);
     if (m_slots.contains(slotKey)) return find(slotKey);
     if (!m_images.contains(imageKey)) {
-        auto rgba = make();
+        // A worker may have made it already (TileAssets::images, World::requestUnit).
+        auto made = (m_assets != nullptr) ? TileAssets::take(m_assets->images, std::string(key)) : std::nullopt;
+        auto rgba = made ? std::move(*made) : make();
         if (rgba.empty()) {
             m_slots.emplace(slotKey, kFallbackSlot); // not retried
             return {};
@@ -306,6 +308,9 @@ TextureRef TextureCache::acquire(std::string_view key, const std::function<forma
             return {};
         }
         m_images.emplace(imageKey, Image{.image = std::make_unique<gx::Image>(std::move(*img)), .slots = 0});
+        if (m_resident != nullptr) { // the unit loader makes it only once (T-0398)
+            m_resident->add(imageKey);
+        }
     }
     return slotFor(slotKey, imageKey, mode);
 }

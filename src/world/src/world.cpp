@@ -223,28 +223,12 @@ private:
     // textures they and the terrain show, as the renderers would load them; what is loaded already is
     // left out. The main thread then only uploads (T-0202).
     static void prepareAssets(const vfs::FileSystem& fs, const Config& config, const formats::AdtFile& adt,
-                              TileAssets& out, std::stop_token stop) {
-        const auto loaded = [&](const std::string& key) { return config.resident && config.resident->contains(key); };
+                              TileAssets& out, const std::stop_token& stop) {
         const auto failed = [&](const std::string& key) { return config.resident && config.resident->failed(key); };
-        const auto texture = [&](std::string_view path) {
-            auto key = core::toLowerAscii(path);
-            if (stop.stop_requested() || key.empty() || loaded(key) || failed(key) || out.textures.contains(key)) {
-                return;
-            }
-            auto decoded = decodeBlp(fs, key);
-            out.textures.emplace(std::move(key), std::move(decoded));
-        };
-        const auto m2 = [&](std::string_view path) {
-            auto key = m2Key(path);
-            if (stop.stop_requested() || loaded(key) || failed(key) || out.m2s.contains(key)) {
-                return;
-            }
-            auto prepared = prepareM2(fs, key);
-            if (prepared)
-                for (const auto& t : prepared->m2.textures)
-                    if (t.type == 0) texture(t.filename);
-            out.m2s.emplace(std::move(key), std::move(prepared));
-        };
+        const auto loaded = [&](const std::string& key) { return config.resident && config.resident->contains(key); };
+        AssetPreparer prepare(fs, config.resident, out, stop);
+        const auto texture = [&](std::string_view path) { prepare.texture(path); };
+        const auto m2 = [&](std::string_view path) { prepare.m2(path); };
         for (const auto& t : adt.textures) { // as TextureCache::acquireSpecular picks
             const auto specular = specularPath(t);
             texture(config.specular && specular != t && fs.exists(specular) ? std::string_view(specular)
@@ -343,6 +327,86 @@ private:
     std::jthread m_thread; // last: started after everything it uses, stopped and joined first
 };
 
+// Prepares the files of the units asked for (World::requestUnit) on a worker thread, in the order asked, as
+// the Streamer does a tile's: what the renderers have loaded already is left out.
+struct World::UnitLoader {
+    struct Done {
+        CharacterLook look;
+        TileAssets assets;
+    };
+
+    UnitLoader(const vfs::FileSystem& fs, const ResidentKeys& resident)
+        : m_fs(fs), m_resident(resident), m_thread([this](const std::stop_token& stop) { run(stop); }) {}
+
+    std::uint32_t request(CharacterLook look) {
+        std::uint32_t ticket = 0;
+        {
+            std::scoped_lock const lock(m_mutex);
+            ticket = m_next++;
+            if (m_next == 0) {
+                m_next = 1;
+            }
+            m_requests.emplace_back(ticket, std::move(look));
+        }
+        m_wake.notify_one();
+        return ticket;
+    }
+    std::optional<Done> take(std::uint32_t ticket) {
+        std::scoped_lock const lock(m_mutex);
+        const auto it = m_done.find(ticket);
+        if (it == m_done.end()) {
+            return std::nullopt;
+        }
+        std::optional<Done> out(std::move(it->second));
+        m_done.erase(it);
+        return out;
+    }
+    void cancel(std::uint32_t ticket) {
+        std::scoped_lock const lock(m_mutex);
+        std::erase_if(m_requests, [&](const auto& r) { return r.first == ticket; });
+        m_done.erase(ticket);
+        if (m_working == ticket) {
+            m_cancelled = true;
+        }
+    }
+
+private:
+    void run(const std::stop_token& stop) {
+        while (true) {
+            std::pair<std::uint32_t, CharacterLook> next;
+            {
+                std::unique_lock lock(m_mutex);
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) {
+                    return;
+                }
+                next = std::move(m_requests.front());
+                m_requests.pop_front();
+                m_working = next.first;
+                m_cancelled = false;
+            }
+            Done done{.look = std::move(next.second), .assets = {}};
+            AssetPreparer prepare(m_fs, &m_resident, done.assets, stop);
+            prepareLook(done.look, prepare, done.assets);
+            std::scoped_lock const lock(m_mutex);
+            if (!m_cancelled) {
+                m_done.emplace(next.first, std::move(done));
+            }
+            m_working = 0;
+        }
+    }
+
+    const vfs::FileSystem& m_fs;
+    const ResidentKeys& m_resident;
+    std::mutex m_mutex;
+    std::condition_variable_any m_wake;
+    std::deque<std::pair<std::uint32_t, CharacterLook>> m_requests;
+    std::unordered_map<std::uint32_t, Done> m_done;
+    std::uint32_t m_next = 1;
+    std::uint32_t m_working = 0; // the ticket the worker is on (0: none)
+    bool m_cancelled = false;    // ... and whether it was cancelled meanwhile
+    std::jthread m_thread;       // last: started after everything it uses, stopped and joined first
+};
+
 // The constructor and the destructor live below, where the streamer and the model loader are
 // complete: make_unique and the member unique_ptrs need their pointee at the point where the
 // code is defined. They lived above before, and GCC happened to accept it; clang refuses an
@@ -351,7 +415,8 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
              vk::Format depthFormat, const core::RandomTable& randomTable, std::unique_ptr<TextureCache> textures,
              std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s)
     : m_device(device), m_fs(fs), m_textures(std::move(textures)), m_uniforms(std::move(uniforms)),
-      m_m2s(std::move(m2s)), m_modelLoader(std::make_unique<ModelLoader>(fs)) {
+      m_m2s(std::move(m2s)), m_modelLoader(std::make_unique<ModelLoader>(fs)),
+      m_unitLoader(std::make_unique<UnitLoader>(fs, m_resident)) {
     if (auto lights = LightSystem::load(db))
         m_lights = std::make_unique<LightSystem>(std::move(*lights));
     else
@@ -381,6 +446,7 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
 World::~World() { // NOLINT(bugprone-exception-escape) Vulkan teardown: nothing left to do if a destruction call throws
     m_streamer.reset();
     m_modelLoader.reset();
+    m_unitLoader.reset();
     m_device.device().waitIdle(); // lint: allow(wait-idle) teardown: one wait for every renderer below
     m_device.destroyRetired();    // retired tiles hold descriptor sets from the renderers' pools
     m_liquids.reset();
@@ -461,6 +527,25 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
     uploader.flush();
     return id;
 }
+
+std::uint32_t World::requestUnit(CharacterLook look) { return m_unitLoader->request(std::move(look)); }
+
+std::optional<std::uint32_t> World::takeUnit(std::uint32_t ticket) {
+    auto done = m_unitLoader->take(ticket);
+    if (!done) {
+        return std::nullopt;
+    }
+    // What the worker prepared is taken while the unit is added; the rest (loaded meanwhile) is dropped.
+    m_textures->setAssets(&done->assets);
+    m_m2s->setAssets(&done->assets);
+    const core::ScopeExit lent([this] {
+        m_textures->setAssets(nullptr);
+        m_m2s->setAssets(nullptr);
+    });
+    return addUnit(done->look);
+}
+
+void World::cancelUnit(std::uint32_t ticket) { m_unitLoader->cancel(ticket); }
 
 bool World::modelReady(const std::string& model) {
     return m_m2s->hasModel(model) || m_modelLoader->ready(core::toLowerAscii(formats::m2Path(model)));

@@ -168,6 +168,15 @@ public:
     // Both read the model's files on the spot unless modelReady() said true for it before.
     std::uint32_t addModel(const std::string& model);
     std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model);
+    // A unit whose files are read and decoded on a worker thread first (T-0398), as the original loads a
+    // unit's model asynchronously and handles the unit's model only once it has loaded
+    // (CGUnit_C_OnModelLoaded 0x0073E840, through the CM2Model loaded callback 0x008251B0). requestUnit
+    // queues `look` and returns its ticket (never 0); takeUnit adds the unit once the worker is done with
+    // it - nullopt until then, then addUnit's result (0: the model failed), once; the main thread only
+    // parses what is left and uploads. cancelUnit forgets a request and whatever was prepared for it.
+    std::uint32_t requestUnit(CharacterLook look);
+    std::optional<std::uint32_t> takeUnit(std::uint32_t ticket);
+    void cancelUnit(std::uint32_t ticket);
     // True when `model` can be placed without waiting on the archives: it is loaded (or failed), or
     // a worker thread has read its files. Otherwise starts that read and returns false; ask again
     // on a later frame.
@@ -210,6 +219,7 @@ private:
           std::unique_ptr<FrameUniforms> uniforms, std::unique_ptr<M2Renderer> m2s);
     struct Streamer;
     struct ModelLoader;
+    struct UnitLoader;
     struct TileState {
         std::vector<std::uint32_t> wmoIds, m2Ids; // placements this tile lists (MODF / MDDF uniqueIds)
     };
@@ -249,6 +259,7 @@ private:
     std::map<int, TileState> m_tiles;                           // loaded, by tileKey
     std::unordered_map<std::uint32_t, int> m_wmoRefs, m_m2Refs; // tiles listing each placement
     std::unique_ptr<ModelLoader> m_modelLoader;                 // modelReady's reads; never null
+    std::unique_ptr<UnitLoader> m_unitLoader;                   // requestUnit's work; never null
     std::unique_ptr<Streamer> m_streamer;                       // declared last: its thread stops first
 };
 

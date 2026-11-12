@@ -93,6 +93,31 @@ std::expected<PreparedM2, std::string> prepareM2(const vfs::FileSystem& fs, std:
     return out;
 }
 
+void AssetPreparer::texture(std::string_view path) {
+    auto key = core::toLowerAscii(path);
+    if (skip(m_out->textures, key)) {
+        return;
+    }
+    auto decoded = decodeBlp(*m_fs, key);
+    m_out->textures.emplace(std::move(key), std::move(decoded));
+}
+
+void AssetPreparer::m2(std::string_view path) {
+    auto key = m2Key(path);
+    if (skip(m_out->m2s, key)) {
+        return;
+    }
+    auto prepared = prepareM2(*m_fs, key);
+    if (prepared) {
+        for (const auto& t : prepared->m2.textures) {
+            if (t.type == 0) {
+                texture(t.filename);
+            }
+        }
+    }
+    m_out->m2s.emplace(std::move(key), std::move(prepared));
+}
+
 std::expected<PreparedWmo, std::string> prepareWmo(const vfs::FileSystem& fs, std::string_view path) {
     PreparedWmo out;
     out.key = core::toLowerAscii(path);

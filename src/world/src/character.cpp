@@ -6,6 +6,7 @@
 #include "ow/formats/decode.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/model_prep.hpp"
 #include "ow/world/textures.hpp"
 
 #include <algorithm>
@@ -341,6 +342,37 @@ formats::Image compositeBody(const vfs::FileSystem& fs, std::span<const BodyLaye
     return out;
 }
 
+std::string bodyCompositeKey(std::span<const BodyLayer> layers) {
+    std::string key = "composite:";
+    for (const auto& l : layers) {
+        key += std::format("{}@{};", l.texture, l.region ? static_cast<int>(*l.region) : -1);
+    }
+    return key;
+}
+
+void prepareLook(const CharacterLook& look, AssetPreparer& prepare, TileAssets& out) {
+    prepare.m2(look.model);
+    if (!look.bakedBody.empty()) {
+        prepare.texture(look.bakedBody);
+    } else if (!look.body.empty()) {
+        // TextureCache keeps a made texture under "generated:<key>" (TextureCache::acquire).
+        if (auto key = bodyCompositeKey(look.body);
+            !prepare.skip(out.images, key) && !prepare.loaded("generated:" + key)) {
+            out.images.emplace(std::move(key), compositeBody(prepare.fileSystem(), look.body));
+        }
+    }
+    for (const auto* path : {&look.hair, &look.cape, &look.skinExtra}) {
+        prepare.texture(*path);
+    }
+    for (const auto& path : look.monster) {
+        prepare.texture(path);
+    }
+    for (const auto& item : look.attachments) {
+        prepare.m2(item.model);
+        prepare.texture(item.texture);
+    }
+}
+
 ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs, TextureCache& textures,
                             gx::Uploader& uploader) {
     ModelAppearance out;
@@ -352,10 +384,8 @@ ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs
     if (!look.bakedBody.empty()) {
         set(TextureType::Body, textures.acquire(look.bakedBody, uploader));
     } else if (!look.body.empty()) {
-        std::string key = "composite:";
-        for (const auto& l : look.body)
-            key += std::format("{}@{};", l.texture, l.region ? static_cast<int>(*l.region) : -1);
-        set(TextureType::Body, textures.acquire(key, [&] { return compositeBody(fs, look.body); }, uploader));
+        set(TextureType::Body,
+            textures.acquire(bodyCompositeKey(look.body), [&] { return compositeBody(fs, look.body); }, uploader));
     }
     if (!look.hair.empty()) set(TextureType::Hair, textures.acquire(look.hair, uploader));
     if (!look.cape.empty()) set(TextureType::ObjectSkin, textures.acquire(look.cape, uploader));

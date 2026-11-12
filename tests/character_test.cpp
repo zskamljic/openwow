@@ -1,8 +1,10 @@
 #include "test_env.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/character.hpp"
+#include "ow/world/model_prep.hpp"
 
 #include <doctest/doctest.h>
 
@@ -72,3 +74,50 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
     CHECK_FALSE(lib->character({200, 0, 0, 0, 0, 0, 0}).has_value());
     CHECK_FALSE(lib->creature(0xFFFFFF).has_value());
 }
+
+// What World's unit loader prepares on its thread (T-0398): the files realizeLook and M2Renderer::addUnit load, by
+// the keys they take them by, and nothing the renderers hold already.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
+TEST_CASE("character: prepareLook prepares a unit's files" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lib = CharacterLibrary::load(db);
+    REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
+
+    auto look = lib->character(
+        {.race = 1, .gender = 1, .skin = 9, .face = 12, .hairStyle = 9, .hairColor = 4, .facialHair = 3});
+    REQUIRE(look.has_value());
+    TileAssets out;
+    AssetPreparer prepare(fs, nullptr, out);
+    prepareLook(*look, prepare, out);
+    const auto model = out.m2s.find(m2Key(look->model));
+    REQUIRE(model != out.m2s.end());
+    CHECK(model->second.has_value());
+    REQUIRE(out.images.contains(bodyCompositeKey(look->body))); // the composite, as TextureCache::acquire's key
+    CHECK(out.images.at(bodyCompositeKey(look->body)).width == kBodyTextureSize);
+    const auto hair = out.textures.find(ow::core::toLowerAscii(look->hair));
+    REQUIRE(hair != out.textures.end());
+    CHECK(hair->second.has_value());
+
+    // The rabbit's skin; with its model and composite-free look already loaded, only what is new is read.
+    auto rabbit = lib->creature(328);
+    REQUIRE(rabbit.has_value());
+    ResidentKeys resident;
+    resident.add(m2Key(rabbit->model));
+    TileAssets second;
+    AssetPreparer again(fs, &resident, second);
+    prepareLook(*rabbit, again, second);
+    CHECK(second.m2s.empty());
+    CHECK(second.images.empty());
+    CHECK(second.textures.contains(ow::core::toLowerAscii(rabbit->monster[0])));
+
+    // A body made before is not made again.
+    resident.add("generated:" + bodyCompositeKey(look->body));
+    TileAssets third;
+    AssetPreparer once(fs, &resident, third);
+    prepareLook(*look, once, third);
+    CHECK(third.images.empty());
+}
+// NOLINTEND(readability-function-cognitive-complexity)

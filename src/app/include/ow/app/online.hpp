@@ -73,7 +73,8 @@ public:
 
 private:
     struct Shown {
-        std::uint32_t unit = 0; // 0: nothing drawn (no look, or the model failed until the look changes)
+        std::uint32_t unit = 0;   // 0: nothing drawn (no look, the model loading, or failed until the look changes)
+        std::uint32_t ticket = 0; // World::requestUnit while the model loads; 0 once it is added (or none)
         Look look;
         std::uint32_t valuesVersion = 0; // the object's update fields `look` was read from
         float lookScale = 1.0f;

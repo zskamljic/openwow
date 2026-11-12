@@ -133,7 +133,9 @@ returns an error to the tile loader, which logs it and leaves the tile unloaded;
 - Never block the main thread on I/O; stream everything. A tile's worker thread (`World::Streamer`) reads and parses
   everything the tile needs - ADT, terrain mesh and alpha layers, ground-clutter chunks, WMO/M2 models with their
   vertex arrays (`model_prep.hpp`), BLP decodes, new liquid frames - skipping what is loaded (`ResidentKeys`); the
-  main thread only uploads (T-0202). A unit's first `.anim` is read by `M2Renderer`'s reader thread and the unit
+  main thread only uploads (T-0202). A world object's model, attachments, textures and composited body are
+  prepared the same way by `World::requestUnit`'s worker, and the object shows from the frame they are ready
+  (T-0398; the original handles a unit's model in a loaded callback, docs/re/character.md). A unit's first `.anim` is read by `M2Renderer`'s reader thread and the unit
   keeps its current animation until the keys are in. `-v` logs anything still prepared on the main thread.
 - Batch draws: the original is draw-call-bound under D3D9, so we bin by pipeline/material and use instancing
   for doodads and M2s, plus bindless or descriptor-indexed textures.

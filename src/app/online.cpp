@@ -205,6 +205,9 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
             shown.valuesVersion = o.valuesVersion();
             if (auto look = m_looks.of(o); inserted || look != shown.look) {
                 if (shown.unit) world.removeUnit(shown.unit);
+                if (shown.ticket) {
+                    world.cancelUnit(shown.ticket);
+                }
                 shown = Shown{
                     .look = std::move(look),
                     .valuesVersion = o.valuesVersion(),
@@ -216,17 +219,28 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                 };
                 if (shown.look.kind != Look::Kind::None) {
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
-                        shown.unit = world.addUnit(*resolved);
                         if (isCorpse) log::debug("corpse {:#x}: {}", o.guid(), resolved->model);
                         shown.lookScale = resolved->scale;
-                        // Which attack animations this model can swing with (World, T-0078 will
-                        // make this depend on the weapon instead).
-                        const auto [a, b] = world.unitSwingAnimations(shown.unit);
-                        shown.swingAnim = {a, b};
+                        shown.ticket = world.requestUnit(std::move(*resolved));
                     } else {
                         log::debug("object {:#x}: {}", o.guid(), resolved.error());
                     }
                 }
+            }
+        }
+        // The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
+        if (shown.ticket) {
+            const auto unit = world.takeUnit(shown.ticket);
+            if (!unit) {
+                return;
+            }
+            shown.ticket = 0;
+            shown.unit = *unit;
+            if (shown.unit) {
+                // Which attack animations this model can swing with (World, T-0078 will make this depend on
+                // the weapon instead).
+                const auto [a, b] = world.unitSwingAnimations(shown.unit);
+                shown.swingAnim = {a, b};
             }
         }
         if (!shown.unit) return;
@@ -258,6 +272,9 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
     std::erase_if(m_shown, [&](const auto& entry) {
         if (entry.second.seen) return false;
         if (entry.second.unit) world.removeUnit(entry.second.unit);
+        if (entry.second.ticket) {
+            world.cancelUnit(entry.second.ticket);
+        }
         return true;
     });
 }

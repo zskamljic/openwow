@@ -152,3 +152,19 @@ is texture type 2.
 Verified against the original's character select (Owbot): the rogue starting gear (shirt 9906, legs 9913,
 feet 9915, daggers 6442 in both hands), and with a hood (15339), shoulders (20715) and a cape (23061) added
 by GM: same models in the same places, the hood hiding the hair, the same short cape seen from behind.
+
+## Loading a unit's model (T-0398)
+
+The original loads an object's model asynchronously and handles it only once it is in. `0x00717910`
+(`CGObject_C_SetModel`, a guess) stores the CM2Model at object `+0x98C` and, for a non-null model, sets its
+loaded callback with `0x008251B0` (`CM2Model_SetLoadedCallback`: function at model `+0x20`, argument at `+0x24`)
+to `0x00743110`, which calls the object's vtable slot `+0x80` with the model. For units and players that slot is
+`CGUnit_C_OnModelLoaded` (`0x0073E840`; CGUnit_C vtable `0x00A34D90`, CGPlayer_C `0x00A326C8`), which reads the
+model's key bones (docs/re/unit-motion.md). `0x00824F00` (`CM2Model_IsLoaded`) tests model `+0x10` bit 0 and can
+start the load. Not checked: what the original draws for the object before the callback (nothing is assumed;
+openwow draws nothing), and how many loads complete per frame.
+
+openwow: `ObjectPresenter::sync` asks `World::requestUnit` for each new look; a worker thread prepares the model,
+the attached item models, every texture and the composited body (`prepareLook`), and `World::takeUnit` adds the
+unit on the first frame after, so the main thread only uploads. A look that changes or an object that leaves
+cancels the request (`World::cancelUnit`).

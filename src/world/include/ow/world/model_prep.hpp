@@ -4,6 +4,7 @@
 // so the streaming thread can do it for a tile's models and the main thread only uploads (T-0202).
 // The renderers take a prepared model when the tile brings one and prepare it on the spot otherwise.
 
+#include "ow/formats/image.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/world/textures.hpp"
@@ -12,10 +13,12 @@
 #include <expected>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ow::vfs {
@@ -83,6 +86,8 @@ struct TileAssets {
     std::unordered_map<std::string, std::expected<PreparedWmo, std::string>> wmos;        // lower-case path
     std::unordered_map<std::string, std::expected<PreparedM2, std::string>> m2s;          // m2Key
     std::unordered_map<std::string, std::expected<DecodedTexture, std::string>> textures; // lower-case path
+    // Generated textures (a character's composited body), by the key TextureCache::acquire(key, make) takes.
+    std::unordered_map<std::string, formats::Image> images;
 
     template <typename T>
     static std::optional<T> take(std::unordered_map<std::string, T>& from, const std::string& key) {
@@ -98,6 +103,31 @@ struct TileAssets {
 // goes between the check and the tile's arrival is prepared on the spot instead: only slower.
 // Keys that failed to load are kept apart and for good: the renderers do not retry them (a null model
 // slot, a fallback texture slot), so a missing or broken file is not read again for every tile naming it.
+class ResidentKeys;
+
+// Fills `out` the way the renderers load: an M2 is prepared with the textures it names itself (type 0), and a
+// texture decoded under its lower-cased path. What `resident` has loaded or failed (null: nothing) is left out,
+// as is what `out` has already; nothing more is read once `stop` is requested. Used by the streaming thread
+// for a tile's models and by World's unit loader for a unit's (T-0398).
+class AssetPreparer {
+public:
+    AssetPreparer(const vfs::FileSystem& fs, const ResidentKeys* resident, TileAssets& out, std::stop_token stop = {})
+        : m_fs(&fs), m_resident(resident), m_out(&out), m_stop(std::move(stop)) {}
+    void texture(std::string_view path);
+    void m2(std::string_view path);
+    [[nodiscard]] const vfs::FileSystem& fileSystem() const { return *m_fs; }
+    // True when the renderers hold `key` loaded.
+    [[nodiscard]] bool loaded(const std::string& key) const;
+    // True when `key` needs no work: loaded, failed, already in `out`, or the work was stopped.
+    template <typename Map> bool skip(const Map& map, const std::string& key) const;
+
+private:
+    const vfs::FileSystem* m_fs;    // never null
+    const ResidentKeys* m_resident; // may be null
+    TileAssets* m_out;              // never null
+    std::stop_token m_stop;
+};
+
 class ResidentKeys {
 public:
     void add(const std::string& key) {
@@ -125,5 +155,14 @@ private:
     mutable std::mutex m_mutex;
     std::unordered_set<std::string> m_keys, m_failed;
 };
+
+inline bool AssetPreparer::loaded(const std::string& key) const {
+    return m_resident != nullptr && m_resident->contains(key);
+}
+
+template <typename Map> bool AssetPreparer::skip(const Map& map, const std::string& key) const {
+    return m_stop.stop_requested() || key.empty() ||
+           (m_resident != nullptr && (m_resident->contains(key) || m_resident->failed(key))) || map.contains(key);
+}
 
 } // namespace ow::world

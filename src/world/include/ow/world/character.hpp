@@ -31,6 +31,8 @@ class Database;
 namespace ow::world {
 
 class TextureCache;
+class AssetPreparer;
+struct TileAssets;
 
 // The customisation bytes of a character (PLAYER_BYTES / PLAYER_BYTES_2, CreatureDisplayInfoExtra).
 struct CharacterAppearance {
@@ -145,6 +147,12 @@ private:
 
 // Composites `layers` (CPU) into a 512x512 RGBA image; layers that fail to load are skipped.
 formats::Image compositeBody(const vfs::FileSystem& fs, std::span<const BodyLayer> layers);
+
+// The TextureCache key of the body composited from `layers` (realizeLook).
+std::string bodyCompositeKey(std::span<const BodyLayer> layers);
+// Prepares on any thread what realizeLook and M2Renderer::addUnit/attachUnit load for `look`: its model and
+// attachments, their textures and the composited body (World::requestUnit, T-0398).
+void prepareLook(const CharacterLook& look, AssetPreparer& prepare, TileAssets& out);
 
 // Loads/composites the textures of `look` into `textures` and returns the instance appearance.
 ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs, TextureCache& textures,
