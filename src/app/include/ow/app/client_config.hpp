@@ -4,20 +4,17 @@
 // the same ones, so "Remember Account Name" (accountName), the character last played (lastCharacterIndex)
 // and an options change reach the other UI and the next run.
 //
-// orig: start-up 0x004067F0 loads Config.wtf (ConsoleVar_SetConfigFile 0x00768340), then registers realmList
-// and loads realmlist.wtf over it (0x006B0BF0: Data\<locale>\realmlist.wtf, else realmlist.wtf; each also
-// tried under WTF\, ConsoleVar_LoadConfig 0x00766530). ConsoleVar_SaveConfig 0x00767100 writes Config.wtf when
-// a CVar changed, at Glue_EnterWorld 0x004D9BD0, when the game UI shuts down (0x00528F00) and at exit
-// (0x007673F0). docs/re/cvars.md.
+// orig: start-up 0x004067F0 loads Config.wtf (ConsoleVar_SetConfigFile 0x00768340); ConsoleVar_SaveConfig
+// 0x00767100 writes it when a CVar changed, at Glue_EnterWorld 0x004D9BD0, when the game UI shuts down (0x00528F00)
+// and at exit (0x007673F0). docs/re/cvars.md.
+//
+// Not the client's: the file lives beside openwow's executable, and the client's realmlist.wtf is not read: the
+// login goes to the local server unless --server says otherwise (user, 2026-11-12, T-0393).
 
 #include "ow/core/cvar.hpp"
 
-#include <cstdint>
 #include <filesystem>
-#include <optional>
-#include <string>
 #include <string_view>
-#include <utility>
 
 namespace ow::app {
 
@@ -25,10 +22,9 @@ struct Options;
 
 class ClientConfig {
 public:
-    // The client's CVars at their defaults for `locale`, then `file`'s values (when it is set and exists), then
-    // the client's realmlist.wtf under `clientDir` (read only; nothing when it is empty). `file` empty: the
-    // registry is never saved.
-    ClientConfig(std::filesystem::path file, const std::filesystem::path& clientDir, std::string_view locale = "enUS");
+    // The client's CVars at their defaults for `locale`, then `file`'s values (when it is set and exists).
+    // `file` empty: the registry is never saved.
+    explicit ClientConfig(std::filesystem::path file, std::string_view locale = "enUS");
     ClientConfig(const ClientConfig&) = delete;
     ClientConfig& operator=(const ClientConfig&) = delete;
     ClientConfig(ClientConfig&&) = delete;
@@ -43,17 +39,14 @@ public:
     // nothing without a file. A failure is logged: the client goes on without its settings saved, as we do.
     void save();
 
-    // realmList, the logon server the client connects to (its grunt connect), as a host and port (3724 when
-    // the value names none); none when it is not a host[:port].
-    [[nodiscard]] std::optional<std::pair<std::string, std::uint16_t>> realmList() const;
-
 private:
     core::CVarRegistry m_cvars;
     std::filesystem::path m_file;
 };
 
-// Where openwow keeps its Config.wtf: $XDG_CONFIG_HOME/openwow/WTF/Config.wtf, else ~/.config/openwow/WTF/...
-// (never the client's directory, which is read-only to us). Empty when neither variable is set.
+// Where openwow keeps its Config.wtf: WTF/Config.wtf in the directory of the running executable (as the client
+// keeps it beside Wow.exe; never the client's directory, which is read-only to us). Empty when the executable's
+// path cannot be read.
 [[nodiscard]] std::filesystem::path defaultConfigFile();
 
 // The Config.wtf a run uses: defaultConfigFile() for a run a person drives at the glue screens; none for an

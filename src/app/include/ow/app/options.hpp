@@ -82,9 +82,8 @@ struct Options {
     float autoDelay = 0.0f;                              // --autorun-delay: seconds before --autorun/--autojump start
     std::vector<KeyEvent> keyScript;                     // --keys: movement keys pressed and released on a schedule
     std::optional<client::LoginOptions> login;           // --login: play online
-    bool serverGiven = false;   // --server: else the login goes to the realmList CVar (realmlist.wtf, Config.wtf)
-    std::vector<float> tabs;    // --tab-after (repeatable): press Tab once after S seconds
-    std::vector<float> attacks; // --attack-after (repeatable): attack the nearest hostile
+    std::vector<float> tabs;                             // --tab-after (repeatable): press Tab once after S seconds
+    std::vector<float> attacks;                          // --attack-after (repeatable): attack the nearest hostile
     std::vector<Timed<std::string>>
         interacts;            // --interact-after S NAME (repeatable): right-click the nearest unit so named
     std::vector<float> loots; // --loot-after (repeatable): right-click the nearest corpse we may loot or skin

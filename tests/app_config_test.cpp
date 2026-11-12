@@ -58,7 +58,7 @@ ow::app::Options options(std::vector<std::string> args) {
 TEST_CASE("config: what one run saves the next run loads") {
     const auto file = freshDir("round-trip") / "WTF" / "Config.wtf";
     {
-        ClientConfig first(file, {});
+        ClientConfig first(file);
         CHECK(first.cvars().getString("accountName") == "");
         CHECK(first.cvars().set("accountName", "owtest"));
         CHECK(first.cvars().setInt("lastCharacterIndex", 2));
@@ -67,7 +67,7 @@ TEST_CASE("config: what one run saves the next run loads") {
     REQUIRE(std::filesystem::exists(file));
     CHECK(readAll(file).contains("SET accountName \"owtest\"\n"));
 
-    ClientConfig second(file, {});
+    ClientConfig second(file);
     CHECK(second.cvars().getString("accountName") == "owtest");
     CHECK(second.cvars().getInt("lastCharacterIndex") == 2);
     CHECK_FALSE(second.cvars().dirty());                 // loading is no change
@@ -76,11 +76,11 @@ TEST_CASE("config: what one run saves the next run loads") {
 
 TEST_CASE("config: nothing is written until a CVar changes, nor without a file") {
     const auto file = freshDir("unchanged") / "Config.wtf";
-    ClientConfig config(file, {});
+    ClientConfig config(file);
     config.save();
     CHECK_FALSE(std::filesystem::exists(file)); // orig: ConsoleVar_SaveConfig returns when nothing is dirty
 
-    ClientConfig noFile({}, {});
+    ClientConfig noFile({});
     CHECK(noFile.cvars().set("accountName", "someone"));
     noFile.save(); // an automated run: nowhere to save, and no failure
     CHECK(noFile.file().empty());
@@ -89,7 +89,7 @@ TEST_CASE("config: nothing is written until a CVar changes, nor without a file")
 TEST_CASE("config: a line for a CVar the client does not register survives the next save") {
     const auto file = freshDir("unknown") / "Config.wtf";
     write(file, "SET someAddOnSetting \"7\"\nSET accountName \"owtest\"\n");
-    ClientConfig config(file, {});
+    ClientConfig config(file);
     CHECK(config.cvars().setInt("lastCharacterIndex", 1));
     config.save();
     const std::string saved = readAll(file);
@@ -98,32 +98,9 @@ TEST_CASE("config: a line for a CVar the client does not register survives the n
     CHECK(saved.contains("SET lastCharacterIndex \"1\"\n"));
 }
 
-TEST_CASE("config: realmlist.wtf names the logon server, over Config.wtf's realmList") {
-    const auto dir = freshDir("realmlist");
-    const auto client = dir / "client";
-    const auto file = dir / "Config.wtf";
-    write(file, "SET realmList \"from-config\"\n");
-
-    // No realmlist.wtf: Config.wtf's, on the grunt port.
-    {
-        ClientConfig config(file, client);
-        CHECK(config.realmList() == std::pair<std::string, std::uint16_t>{"from-config", 3724});
-    }
-    // Data\<locale>\realmlist.wtf as the client's own is written: lowercase, the value bare.
-    write(client / "Data" / "enUS" / "realmlist.wtf", "set realmlist localhost:3725\n");
-    {
-        ClientConfig config(file, client);
-        CHECK(config.realmList() == std::pair<std::string, std::uint16_t>{"localhost", 3725});
-        CHECK_FALSE(config.cvars().dirty());
-    }
-    // Without either file, the client's default.
-    ClientConfig defaults({}, dir / "nowhere");
-    CHECK(defaults.realmList() == std::pair<std::string, std::uint16_t>{"us.logon.worldofwarcraft.com", 3724});
-}
-
 TEST_CASE("config: the glue and game UIs share the host's registry") {
     const auto file = freshDir("shared") / "Config.wtf";
-    ClientConfig config(file, {});
+    ClientConfig config(file);
     const ow::vfs::FileSystem fs; // no data: the CVars need none
     ow::ui::InterfaceOptions options;
     options.cvars = &config.cvars();
@@ -157,8 +134,13 @@ TEST_CASE("config: a run a person drives keeps Config.wtf") {
     CHECK(ow::app::defaultConfigFile().filename() == "Config.wtf");
     CHECK(file({}) == ow::app::defaultConfigFile());
     CHECK(file({"--server", "127.0.0.1"}) == ow::app::defaultConfigFile());
-    CHECK(options({"--server", "127.0.0.1"}).serverGiven);
-    CHECK_FALSE(options({}).serverGiven);
+    // Beside the executable (this test binary here), not the client's directory or the user's config.
+    CHECK(ow::app::defaultConfigFile().parent_path().filename() == "WTF");
+    CHECK(ow::app::defaultConfigFile().parent_path().parent_path() ==
+          std::filesystem::read_symlink("/proc/self/exe").parent_path());
+    // The login goes to the local server unless --server says otherwise; Config.wtf's realmList is not used.
+    CHECK(options({}).login.value_or(ow::client::LoginOptions{}).host == "127.0.0.1");
+    CHECK(options({"--server", "10.0.0.2:3725"}).login.value_or(ow::client::LoginOptions{}).host == "10.0.0.2");
 }
 
 TEST_CASE("config: an automated run starts from the defaults and saves nothing") {

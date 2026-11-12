@@ -97,11 +97,11 @@ that is corroboration, not proof: they are left blank rather than filled in.
   (`0x004D9BD0`), the game UI's shutdown when leaving the world (`0x00528F00`, after the account and character
   config-cache groups) and the console's shutdown at exit (`0x007673F0`, via `0x00406B70`).
 
-openwow (`ow::app::ClientConfig`): one registry for both UIs, registered first, then Config.wtf, the locale and
-realmlist.wtf (the same values, in a different order: registering first means our callbacks see the loaded
-values); saved at Enter World and at exit. The file lives in `$XDG_CONFIG_HOME/openwow/WTF/Config.wtf`, never in
-the client's directory; an automated run (`--login`, `--glue-type`, `--frames`, `--screenshot`, `--no-input`)
-neither reads nor writes it.
+openwow (`ow::app::ClientConfig`): one registry for both UIs, registered first, then Config.wtf and the locale;
+saved at Enter World and at exit. The file lives beside openwow's executable (`<exe dir>/WTF/Config.wtf`, T-0393),
+never in the client's directory; an automated run (`--login`, `--glue-type`, `--frames`, `--screenshot`,
+`--no-input`) neither reads nor writes it. Unlike the client, openwow reads no realmlist.wtf and logs in to the
+local server unless `--server` is given (user, 2026-11-12); `realmList` is only kept and saved.
 
 ## How much to trust this
 

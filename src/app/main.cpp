@@ -387,17 +387,6 @@ void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_
     }
 }
 
-// Without --server the login goes where the realmList CVar says (realmlist.wtf, Config.wtf), as the client's grunt
-// connect does.
-void useRealmList(ow::client::LoginOptions& login, const ow::app::Options& o, const ow::app::ClientConfig& config) {
-    if (o.serverGiven) {
-        return;
-    }
-    if (auto server = config.realmList()) {
-        std::tie(login.host, login.port) = std::move(*server);
-    }
-}
-
 // The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`; false (logged) when it cannot be
 // made. Nothing when the run goes straight into the world (Options::glueScreens).
 bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
@@ -406,10 +395,9 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
     if (!o.glueScreens()) {
         return true;
     }
-    auto server = o.login.value_or({});
-    useRealmList(server, o, config);
+    // The local server unless --server says otherwise (LoginOptions' default; realmList is not read, T-0393).
     auto created =
-        ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, config, std::move(server));
+        ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, config, o.login.value_or({}));
     if (!created) {
         ow::log::error("{}", created.error());
         return false;
@@ -594,11 +582,8 @@ int main(int argc, char** argv) {
     if (!mountClient(fs, db, o)) {
         return 1;
     }
-    // The client's CVars for both UIs: Config.wtf (a run a person drives) and the client's realmlist.wtf.
-    ow::app::ClientConfig config(ow::app::configFileFor(o), o.clientDir);
-    if (o.login) {
-        useRealmList(*o.login, o, config);
-    }
+    // The client's CVars for both UIs, with Config.wtf for a run a person drives.
+    ow::app::ClientConfig config(ow::app::configFileFor(o));
     const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
     std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
     if (online && !session) {
