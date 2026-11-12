@@ -63,7 +63,10 @@ std::optional<std::uint8_t> checkForm(const SpellInfo& spell, const UnitState& c
     const auto formBit = caster.form != 0 ? std::uint64_t{1} << ((caster.form - 1) & 63) : 0;
     if ((spell.stancesNot & formBit) != 0) return cr::NotShapeshift;
     if ((spell.stances & formBit) != 0) return std::nullopt;
-    if (caster.form != 0) {
+    // Shapeshifted is a form without flag 1: a warrior's stances, Stealth and Shadowform have it and count as not
+    // shapeshifted (orig: 0x00721CA0), so Attributes 0x10000 (the stances themselves) is no bar in them.
+    constexpr std::uint32_t kFormStance = 0x1;
+    if (caster.form != 0 && (caster.formFlags & kFormStance) == 0) {
         // A form whose SpellShapeshiftForm flags have 0x400 allows only its own stance spells.
         constexpr std::uint32_t kFormNoSpells = 0x400;
         if ((spell.attributes[0] & kAttr0NotShapeshift) != 0 || (caster.formFlags & kFormNoSpells) != 0)

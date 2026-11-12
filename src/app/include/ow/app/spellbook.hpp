@@ -50,6 +50,9 @@ constexpr std::uint32_t kAttr0NotInCombat = 0x10000000;
 constexpr std::uint32_t kAttr1DismissPet = 0x00000001;
 constexpr std::uint32_t kAttr1Channeled = 0x00000044; // either channel bit
 constexpr std::uint32_t kAttr2CanTargetDead = 0x00000001;
+constexpr std::uint32_t kAuraModShapeshift = 36;          // EffectApplyAuraName: SPELL_AURA_MOD_SHAPESHIFT
+constexpr std::uint32_t kAttr2NotOnFormsBar = 0x00000002; // 0x00542030 leaves it off the forms bar
+constexpr std::uint32_t kAttr2OnFormsBar = 0x00000010;    // 0x00542030 puts it there: auras, presences
 constexpr std::uint32_t kAttr2MoveWhileCasting = 0x00000020;
 constexpr std::uint32_t kAttr2NotRangedCooldown = 0x00020000;
 constexpr std::uint32_t kAttr2NoShapeshiftNeeded = 0x00080000;
@@ -83,6 +86,10 @@ struct SpellInfo {
     std::uint32_t schoolMask = 0;
     std::uint32_t visual = 0; // SpellVisual.dbc, the first of the two
     std::string icon;         // "Interface\\Icons\\Spell_Fire_FlameBolt"
+    // A toggled spell's icon while it is on (activeIconID: a form, Stealth), and its SpellIcon path (empty without
+    // one). Only a spell with the id is ever "on" (orig: 0x00802CB0 tests the id).
+    std::uint32_t activeIconId = 0;
+    std::string activeIcon;
     bool passive = false;
     // Auto Attack and its kind: the first effect is SPELL_EFFECT_ATTACK (78). The client does not cast
     // these, it starts or stops the melee swing (orig: Script_IsAttackSpell @ 0x00541420 tests Effect[0]).
@@ -110,6 +117,7 @@ struct SpellInfo {
     float minRange = 0.0f, minRangeFriendly = 0.0f; // yards
     std::uint32_t rangeFlags = 0;                   // SpellRange.dbc: 1 melee, 2 ranged
     std::uint32_t preventionType = 0;               // 1: silence stops it, 2: pacify does
+    std::int32_t stanceBarOrder = 0;                // the forms bar's order (orig: 0x0053C680)
     std::uint32_t interruptFlags = 0, auraInterruptFlags = 0, channelInterruptFlags = 0;
     std::array<std::uint32_t, 3> effect{}, implicitTargetA{};
     std::array<std::uint32_t, 3> implicitTargetB{}, auraName{}; // EffectImplicitTargetB, EffectApplyAuraName
@@ -162,6 +170,9 @@ public:
     // The spellbook of a character of `race` and `cls` knowing `known`, as the client builds it (orig: 0x00542030
     // per spell, sorted by 0x0053CA70; docs/re/action-bar.md "The spellbook").
     [[nodiscard]] ui::SpellBook book(std::span<const std::uint32_t> known, std::uint8_t race, std::uint8_t cls) const;
+    // The forms bar's spells of a character knowing `known`, in the bar's order (orig: the list 0x00BE8E2C that
+    // 0x00542030 fills; docs/re/action-bar.md "The forms bar").
+    [[nodiscard]] std::vector<std::uint32_t> forms(std::span<const std::uint32_t> known) const;
 
 private:
     // The spell's SkillLineAbility row indices (built on first use).

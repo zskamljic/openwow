@@ -138,6 +138,7 @@ public:
     [[nodiscard]] double seconds(std::uint32_t clockMs) const override;
     [[nodiscard]] std::optional<ui::SpellView> spell(std::uint32_t id) const override;
     [[nodiscard]] const ui::SpellBook* spellBook() const override;
+    [[nodiscard]] ui::ShapeshiftFormState shapeshiftFormState(std::size_t index) const override;
     [[nodiscard]] std::uint32_t action(std::size_t slot) const override;
     [[nodiscard]] ui::ActionState actionState(std::size_t slot) const override;
     [[nodiscard]] ui::SpellCooldown spellCooldown(std::uint32_t spellId) const override;

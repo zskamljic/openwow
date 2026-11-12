@@ -40,7 +40,8 @@ using EventArg = std::variant<std::string, double, bool>;
 struct SpellView {
     std::uint32_t id = 0;
     std::string name, rank;
-    std::string icon; ///< "Interface\\Icons\\Spell_Fire_FlameBolt"; empty without one
+    std::string icon;       ///< "Interface\\Icons\\Spell_Fire_FlameBolt"; empty without one
+    std::string activeIcon; ///< a toggled spell's icon while it is on (activeIconID); empty without one
     std::uint32_t cost = 0;
     std::int32_t powerType = 0;
     std::uint32_t castTime = 0; ///< ms
@@ -63,6 +64,17 @@ struct SpellBook {
     };
     std::vector<std::uint32_t> spells, highest;
     std::vector<Tab> tabs;
+    /// The forms bar's spells in its order (orig: 0x00BE8E2C, count 0x00BE8E28; docs/re/action-bar.md "The forms bar").
+    std::vector<std::uint32_t> forms;
+};
+
+/// A form's state as the forms functions read it: the client's entry flags +4 (Spell_C_CanCast's answer, no target)
+/// and +5 (Spell_C_HasPower failed), kept by 0x0053CF10 and 0x0053D1B0, and whether it is on (0x00802CB0).
+struct ShapeshiftFormState {
+    bool usable = false;     ///< +4
+    bool noPower = false;    ///< +5
+    bool active = false;     ///< its aura is on the player
+    bool shapeshift = false; ///< an effect applies MOD_SHAPESHIFT (36): the form byte says when it changes
 };
 
 /// What the action functions read of a slot (orig: the per-slot caches usable 0x00C1DED8, no-mana 0x00C1DC98,
@@ -347,6 +359,8 @@ public:
     [[nodiscard]] virtual std::optional<SpellView> spell(std::uint32_t /*id*/) const { return std::nullopt; }
     /// The spells the player knows (SMSG_INITIAL_SPELLS and the learns since), in the spellbook's tabs.
     [[nodiscard]] virtual const SpellBook* spellBook() const { return nullptr; }
+    /// The state of spellBook()->forms[index] as of the last update.
+    [[nodiscard]] virtual ShapeshiftFormState shapeshiftFormState(std::size_t /*index*/) const { return {}; }
     /// Action slot `slot`'s value (0..143; the server's: id in the low 24 bits, the type in the top byte); 0 empty.
     [[nodiscard]] virtual std::uint32_t action(std::size_t /*slot*/) const { return 0; }
     /// What the action functions read of a slot that holds something: usable, in range, count, cooldown.

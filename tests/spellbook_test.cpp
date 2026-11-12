@@ -195,5 +195,42 @@ TEST_CASE("spellbook: the book's tabs and order, as the client pages it" * docte
     CHECK(pages.tabs[0].icon == "Interface\\Icons\\Ability_Kick");
     CHECK(pages.tabs[1].highestCount == 1);
 }
+
+// The forms bar's list (orig: 0x00542030 fills it, 0x0053C680 sorts it by StanceBarOrder). The orders, read from
+// Spell.dbc's field 215 with a separate decoder: Bear 0, Aquatic 1, Cat 2, Travel 3, Moonkin 4; Battle 0,
+// Defensive 1, Berserker 2; Devotion Aura 0 and Retribution Aura 1 (AttributesEx2 0x11, no MOD_SHAPESHIFT);
+// Fireball has no MOD_SHAPESHIFT (aura 36) effect.
+TEST_CASE("spellbook: the forms bar's spells and their order" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    const Spellbook book(db, fs);
+    CHECK(book.forms(std::vector<std::uint32_t>{768, 133, 783, 5487, 1066, 24858}) ==
+          std::vector<std::uint32_t>{5487, 1066, 768, 783, 24858});
+    CHECK(book.forms(std::vector<std::uint32_t>{2458, 71, 2457, 2457}) == std::vector<std::uint32_t>{2457, 71, 2458});
+    CHECK(book.forms(std::vector<std::uint32_t>{7294, 465}) == std::vector<std::uint32_t>{465, 7294});
+    // Stealth: MOD_SHAPESHIFT, AttributesEx2 0x200000 (no 0x2): on the bar; its active icon (activeIconID 30).
+    CHECK(book.forms(std::vector<std::uint32_t>{1784}) == std::vector<std::uint32_t>{1784});
+    const auto* bear = book.find(5487);
+    REQUIRE(bear != nullptr);
+    CHECK(bear->activeIconId == 122);
+    CHECK(book.book(std::vector<std::uint32_t>{768, 5487}, 4, 11).forms == std::vector<std::uint32_t>{5487, 768});
+}
+
+TEST_CASE("spell rules: a toggled spell is on while a positive aura of it is (0x00802CB0)") {
+    ow::app::SpellInfo bear;
+    bear.id = 5487;
+    const std::array<ow::net::AuraSlot, 2> auras{
+        ow::net::AuraSlot{.slot = 0, .spellId = 1, .flags = ow::net::aura_flag::Positive},
+        ow::net::AuraSlot{.slot = 1, .spellId = 5487, .flags = ow::net::aura_flag::Positive},
+    };
+    CHECK_FALSE(ow::app::spellOn(bear, auras)); // no active icon: never on
+    bear.activeIconId = 122;
+    CHECK(ow::app::spellOn(bear, auras));
+    const std::array<ow::net::AuraSlot, 1> negative{
+        ow::net::AuraSlot{.slot = 1, .spellId = 5487, .flags = ow::net::aura_flag::Negative},
+    };
+    CHECK_FALSE(ow::app::spellOn(bear, negative));
+}
 // NOLINTEND(readability-function-cognitive-complexity)
 // NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

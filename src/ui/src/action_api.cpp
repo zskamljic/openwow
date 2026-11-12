@@ -6,13 +6,16 @@
 #include "lua_helpers.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
+#include "ow/ui/xml.hpp"
 
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -605,6 +608,117 @@ int cursorHasMacro(lua_State* L) {
     return 1;
 }
 
+// --- the forms bar (docs/re/action-bar.md "The forms bar") ----------------------------------------------------
+
+std::span<const std::uint32_t> formsOf(const GameWorld* world) {
+    const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
+    return book != nullptr ? std::span(book->forms) : std::span<const std::uint32_t>{};
+}
+
+/// The 0-based form of a forms function's first argument, nullopt past the list; a non-number raises `usage`.
+std::optional<std::size_t> formArg(lua_State* L, const char* usage) {
+    const int index = intArg(L, 1, usage) - 1;
+    if (index < 0 || std::cmp_greater_equal(index, formsOf(worldOf(L)).size())) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(index);
+}
+
+/// A flag argument as the client reads one (orig: 0x00815500): nil false, a boolean itself, a number truncated
+/// non-zero, a string by its first letter (StringToBOOL, xmlTrue), anything else false.
+bool flagArg(lua_State* L, int index) {
+    switch (lua_type(L, index)) {
+    case LUA_TBOOLEAN: return lua_toboolean(L, index) != 0;
+    case LUA_TNUMBER: return std::trunc(lua_tonumber(L, index)) != 0.0;
+    case LUA_TSTRING: {
+        const std::string text = lua_tostring(L, index);
+        return xmlTrue(&text);
+    }
+    default: return false;
+    }
+}
+
+// GetNumShapeshiftForms() (orig: 0x0053C0B0): the list's count.
+int getNumShapeshiftForms(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(formsOf(worldOf(L)).size()));
+    return 1;
+}
+
+// GetShapeshiftFormInfo(index) (orig: 0x0053DE90): icon, name, isActive, isCastable; nothing past the list or
+// without the player. The icon is the active one while the form is on and has one; castable is on, or usable with
+// the power for it.
+int getShapeshiftFormInfo(lua_State* L) {
+    const auto index = formArg(L, "Usage: GetShapeshiftFormInfo(index)");
+    const GameWorld* world = worldOf(L);
+    if (!index || world->objects().find(world->player()) == nullptr) {
+        return 0;
+    }
+    const auto spell = world->spell(formsOf(world)[*index]);
+    if (!spell) {
+        return 0;
+    }
+    const ShapeshiftFormState state = world->shapeshiftFormState(*index);
+    const std::string& icon = state.active && !spell->activeIcon.empty() ? spell->activeIcon : spell->icon;
+    if (icon.empty()) {
+        lua_pushnil(L);
+    } else {
+        lua_pushlstring(L, icon.data(), icon.size());
+    }
+    lua_pushlstring(L, spell->name.data(), spell->name.size());
+    lua::pushFlag(L, state.active);
+    lua::pushFlag(L, state.active || (state.usable && !state.noPower));
+    return 4;
+}
+
+// GetShapeshiftForm([flag]) (orig: 0x0053DE10 -> 0x0053D4B0): the last form that is on (1-based); else the count + 1
+// while the player's form byte is set (a form the bar does not have); else 0. With a true argument, 0 unless the form
+// byte is set.
+int getShapeshiftForm(lua_State* L) {
+    const GameWorld* world = worldOf(L);
+    const auto* me = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    if (me == nullptr) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    const bool inForm = me->byte(net::uf::UNIT_FIELD_BYTES_2, 3) != 0;
+    std::size_t form = 0;
+    if (!flagArg(L, 1) || inForm) {
+        const auto forms = formsOf(world);
+        form = forms.size();
+        while (form != 0 && !world->shapeshiftFormState(form - 1).active) {
+            --form;
+        }
+        if (form == 0 && inForm) {
+            form = forms.size() + 1;
+        }
+    }
+    lua_pushnumber(L, static_cast<double>(form));
+    return 1;
+}
+
+// CastShapeshiftForm(index) (orig: 0x0053C0F0): casts the form's spell (Spell_C_CastSpellById) when it is in the list.
+int castShapeshiftForm(lua_State* L) {
+    const auto index = formArg(L, "Usage: CastShapeshiftForm(index)");
+    if (GameWorld* world = worldOf(L); index && world != nullptr) {
+        world->castSpell(formsOf(world)[*index]);
+    }
+    return 0;
+}
+
+// GetShapeshiftFormCooldown(index) (orig: 0x0053C180): start, duration, enable as GetSpellCooldown's; 0, 0, 1 past
+// the list.
+int getShapeshiftFormCooldown(lua_State* L) {
+    const auto index = formArg(L, "Usage: GetShapeshiftFormCooldown(index)");
+    SpellCooldown cd;
+    if (const GameWorld* world = worldOf(L); index && world != nullptr) {
+        cd = world->spellCooldown(formsOf(world)[*index]);
+    }
+    lua_pushnumber(L, cd.start);
+    lua_pushnumber(L, cd.duration);
+    lua_pushnumber(L, cd.enabled ? 1 : 0);
+    return 3;
+}
+
 constexpr auto kActionGlobals = std::to_array<luaL_Reg>({
     {.name = "HasAction", .func = hasAction},
     {.name = "GetActionInfo", .func = getActionInfo},
@@ -623,6 +737,11 @@ constexpr auto kActionGlobals = std::to_array<luaL_Reg>({
     {.name = "GetActionBarPage", .func = getActionBarPage},
     {.name = "ChangeActionBarPage", .func = changeActionBarPage},
     {.name = "GetBonusBarOffset", .func = getBonusBarOffset},
+    {.name = "GetNumShapeshiftForms", .func = getNumShapeshiftForms},
+    {.name = "GetShapeshiftFormInfo", .func = getShapeshiftFormInfo},
+    {.name = "GetShapeshiftForm", .func = getShapeshiftForm},
+    {.name = "CastShapeshiftForm", .func = castShapeshiftForm},
+    {.name = "GetShapeshiftFormCooldown", .func = getShapeshiftFormCooldown},
     {.name = "GetNumSpellTabs", .func = getNumSpellTabs},
     {.name = "GetSpellTabInfo", .func = getSpellTabInfo},
     {.name = "GetKnownSlotFromHighestRankSlot", .func = getKnownSlotFromHighestRankSlot},

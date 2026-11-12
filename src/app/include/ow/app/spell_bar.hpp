@@ -151,6 +151,10 @@ public:
         std::optional<std::uint32_t> itemCount; // an item slot: how many are carried
     };
     [[nodiscard]] const SlotState& slotState(std::size_t slot) const { return m_slotState.at(slot); }
+    // The state of spellBook().forms[index] as of the last update(); nothing past the end.
+    [[nodiscard]] ui::ShapeshiftFormState formState(std::size_t index) const {
+        return index < m_formState.size() ? m_formState[index] : ui::ShapeshiftFormState{};
+    }
     // A spell's cooldown as GetSpellCooldown answers it: when it started (the client clock) and how long it is, the
     // longest of its own, its category's and the global one; {0, 0} for none.
     // `item`: the entry of the item it is used through (an item's cooldown is its own), or 0.
@@ -195,6 +199,7 @@ private:
     UnitState modifierCaster(const client::Session& session) const;
     std::optional<CastTarget> castTarget(const client::Session& session, const Target& target);
     void updateSlots(const client::Session& session, const world::PlayerController* player, const Target& target);
+    void updateForms(const client::Session& session, const UnitState& me);
     // ms of cooldown left on `spellId` used through `item` (an entry, or 0) - its own, its category's, the global
     // one - and the whole of it. One waiting for its SMSG_COOLDOWN_EVENT is {1, 1}, as the client reports it.
     std::pair<std::uint32_t, std::uint32_t> cooldown(const client::Session& session, std::uint32_t spellId,
@@ -235,6 +240,7 @@ private:
     int m_page = 1, m_bonusOffset = 0;
     // ActionButton_UpdateUsable and the range dot: per action slot, from the last update().
     std::array<SlotState, net::kActionButtons> m_slotState{};
+    std::vector<ui::ShapeshiftFormState> m_formState; // per spellBook().forms entry
     // spellBook()'s cache and the known spells it was built from.
     mutable ui::SpellBook m_spellBook;
     mutable std::vector<std::uint32_t> m_spellBookKnown;

@@ -3,7 +3,10 @@
 
 #include "ow/ui/actions.hpp"
 
+#include "ow/net/update_fields.hpp"
+
 #include <algorithm>
+#include <span>
 #include <string>
 
 namespace ow::ui {
@@ -81,8 +84,13 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
         m_cooldownChanges = changes;
         cooldown = true;
     }
+    formEvents(world, events);
     if (cooldown) {
         events.push_back({.name = "ACTIONBAR_UPDATE_COOLDOWN", .args = {}});
+        // orig: 0x0053BAC0 fires it between the two while the forms bar has any.
+        if (!m_forms.empty()) {
+            events.push_back({.name = "UPDATE_SHAPESHIFT_COOLDOWN", .args = {}});
+        }
         events.push_back({.name = "SPELL_UPDATE_COOLDOWN", .args = {}});
         events.push_back({.name = "BAG_UPDATE_COOLDOWN", .args = {}});
     }
@@ -158,6 +166,49 @@ void ActionWatch::bookEvents(const GameWorld& world, std::vector<Event>& events)
     m_book = book->spells;
     m_bookSeen = !m_book.empty();
     events.push_back({.name = "SPELLS_CHANGED", .args = {}});
+}
+
+// The forms bar (docs/re/action-bar.md "The forms bar"):
+// - UPDATE_SHAPESHIFT_FORMS when its list changed (orig: 0x00542030 and 0x0053FAD0 fire 0x178 per spell added,
+//   replaced or removed; here once for all of a frame's).
+// - UPDATE_SHAPESHIFT_USABLE when a form's castable (usable and not short of power) changed (0x0053CF10 and
+//   0x0053D1B0 fire 0x17A; a form just added sets its flags without it).
+// - UPDATE_SHAPESHIFT_FORM when the player's form byte changed (0x006DA130, 0x179; once on entering the world in a
+//   form, 0x006E7F50), or the aura of a form without MOD_SHAPESHIFT came or went on the player (0x00722090 and
+//   0x00727760 on the aura update: Stealth's form byte says it, a paladin aura's does not).
+void ActionWatch::formEvents(const GameWorld& world, std::vector<Event>& events) {
+    const SpellBook* book = world.spellBook();
+    const std::span<const std::uint32_t> forms =
+        book != nullptr ? std::span(book->forms) : std::span<const std::uint32_t>{};
+    bool form = false;
+    if (const auto* me = world.objects().find(world.player())) {
+        if (const std::uint8_t now = me->byte(net::uf::UNIT_FIELD_BYTES_2, 3); now != m_form) {
+            m_form = now;
+            form = true;
+        }
+    }
+    const bool listChanged = !std::ranges::equal(forms, m_forms);
+    if (listChanged) {
+        m_forms.assign(forms.begin(), forms.end());
+        events.push_back({.name = "UPDATE_SHAPESHIFT_FORMS", .args = {}});
+    }
+    m_formStates.resize(m_forms.size());
+    bool usable = false;
+    for (std::size_t i = 0; i < m_forms.size(); ++i) {
+        const ShapeshiftFormState now = world.shapeshiftFormState(i);
+        ShapeshiftFormState& was = m_formStates[i];
+        if (!listChanged) {
+            usable |= (now.usable && !now.noPower) != (was.usable && !was.noPower);
+            form |= !now.shapeshift && now.active != was.active;
+        }
+        was = now;
+    }
+    if (usable) {
+        events.push_back({.name = "UPDATE_SHAPESHIFT_USABLE", .args = {}});
+    }
+    if (form) {
+        events.push_back({.name = "UPDATE_SHAPESHIFT_FORM", .args = {}});
+    }
 }
 
 } // namespace ow::ui

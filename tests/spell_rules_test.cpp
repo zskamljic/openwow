@@ -164,6 +164,14 @@ TEST_CASE("spell rules: shapeshift forms and stealth") {
     s.stances = 0;
     u.formFlags = 0x400 | 0x100;
     CHECK(checkCast(s, u) == cr::NotShapeshift);
+    // A stance (form flag 1: the warrior's, Stealth, Shadowform) is not shapeshifted (0x00721CA0): Battle Stance
+    // (Attributes 0x10000) casts from Defensive Stance (form 18, flags 0x7), and 0x400 does not apply there.
+    s.attributes[0] = 0x00010000;
+    u.form = 18;
+    u.formFlags = 0x7;
+    CHECK_FALSE(checkCast(s, u, AutoActions{true, true, false}));
+    u.formFlags = 0x401;
+    CHECK_FALSE(checkCast(s, u, AutoActions{true, true, false}));
     s = bolt();
     u = caster();
     s.attributes[0] = 0x00020000; // only stealthed

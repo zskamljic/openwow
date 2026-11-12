@@ -173,6 +173,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.baseLevel = row->getUInt32(S::kBaseLevel);
     info.maxLevel = row->getUInt32(S::kMaxLevel);
     info.preventionType = row->getUInt32(S::kPreventionType);
+    info.stanceBarOrder = row->getInt32(S::kStanceBarOrder);
     info.dispel = row->getUInt32(S::kDispelType);
     info.requiredAuraVision = row->getUInt32(S::kRequiredAuraVision);
     info.interruptFlags = row->getUInt32(S::kInterruptFlags);
@@ -209,9 +210,15 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
             info.rangeFlags = r->getUInt32(schema::SpellRange::kFlags);
         }
     }
-    if (const auto icons = m_db.table<schema::SpellIcon>())
-        if (const auto i = icons->get().find(row->getUInt32(S::kSpellIconId)))
+    info.activeIconId = row->getUInt32(S::kActiveIconId);
+    if (const auto icons = m_db.table<schema::SpellIcon>()) {
+        if (const auto i = icons->get().find(row->getUInt32(S::kSpellIconId))) {
             info.icon = i->getString(schema::SpellIcon::kTextureFilename);
+        }
+        if (const auto i = info.activeIconId != 0 ? icons->get().find(info.activeIconId) : std::nullopt) {
+            info.activeIcon = i->getString(schema::SpellIcon::kTextureFilename);
+        }
+    }
     slot = std::move(info);
     return &*slot;
 }
@@ -434,7 +441,46 @@ ui::SpellBook Spellbook::book(std::span<const std::uint32_t> known, std::uint8_t
             ++tab.highestCount;
         }
     }
+    book.forms = forms(known);
     return book;
+}
+
+// orig: SpellBook_AddSpell 0x00542030 puts a learned spell in the list (0x00BE8E2C, count 0x00BE8E28) unless its
+// AttributesEx2 has 0x2, when an effect applies MOD_SHAPESHIFT (36) or AttributesEx2 has 0x10 (the paladin auras,
+// the death knight presences), then sorts it with 0x0053C680; SpellBook_RemoveSpell 0x0053FAD0 takes it out. A new
+// rank that replaces one takes its place without a sort; sorting the whole set gives the same order, since a
+// spell's ranks share their StanceBarOrder. Unlike the book, hidden spells are not left out.
+std::vector<std::uint32_t> Spellbook::forms(std::span<const std::uint32_t> known) const {
+    std::vector<const SpellInfo*> list;
+    for (const std::uint32_t id : known) {
+        const SpellInfo* info = find(id);
+        if (info == nullptr || (info->attributes[2] & kAttr2NotOnFormsBar) != 0) {
+            continue;
+        }
+        const bool onBar =
+            (info->attributes[2] & kAttr2OnFormsBar) != 0 || std::ranges::contains(info->auraName, kAuraModShapeshift);
+        if (onBar && !std::ranges::contains(list, info)) {
+            list.push_back(info);
+        }
+    }
+    // orig: 0x0053C680: by StanceBarOrder, -1 last; two negative ones by spell id.
+    std::ranges::sort(list, [](const SpellInfo* a, const SpellInfo* b) {
+        const std::int32_t oa = a->stanceBarOrder;
+        const std::int32_t ob = b->stanceBarOrder;
+        if (oa < 0 && ob < 0) {
+            return a->id < b->id;
+        }
+        if (oa == -1 || ob == -1) {
+            return ob == -1 && oa != -1;
+        }
+        return oa < ob;
+    });
+    std::vector<std::uint32_t> ids;
+    ids.reserve(list.size());
+    for (const SpellInfo* info : list) {
+        ids.push_back(info->id);
+    }
+    return ids;
 }
 
 std::optional<ToolCategory> Spellbook::toolCategory(std::uint32_t id) const {

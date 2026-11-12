@@ -6,6 +6,7 @@
 
 #include "test_env.hpp"
 
+#include "ow/net/update_fields.hpp"
 #include "ow/ui/actions.hpp"
 #include "ow/ui/bindings.hpp"
 #include "ow/ui/frame_draw.hpp"
@@ -34,6 +35,9 @@ constexpr std::uint32_t kFireball2 = 143;
 constexpr std::uint32_t kAttack = 6603;
 constexpr std::uint32_t kArmor = 168; // Frost Armor: General would not have it, but the test only needs a second name
 constexpr std::uint32_t kPassive = 9999;
+constexpr std::uint32_t kBear = 5487;
+constexpr std::uint32_t kCat = 768;
+constexpr std::uint32_t kDevotion = 465;
 
 struct ActionWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
@@ -81,7 +85,14 @@ struct ActionWorld : ow::ui::GameWorld {
     }
     ow::ui::SpellView& spell(std::uint32_t id, std::string name, std::string rank, std::string icon) {
         auto& s = spells[id];
-        s = {.id = id, .name = std::move(name), .rank = std::move(rank), .icon = std::move(icon), .castTime = 2500};
+        s = {
+            .id = id,
+            .name = std::move(name),
+            .rank = std::move(rank),
+            .icon = std::move(icon),
+            .activeIcon = {},
+            .castTime = 2500,
+        };
         return s;
     }
 
@@ -102,6 +113,26 @@ struct ActionWorld : ow::ui::GameWorld {
         return it != spells.end() ? std::optional(it->second) : std::nullopt;
     }
     const ow::ui::SpellBook* spellBook() const override { return &book; }
+    std::vector<ow::ui::ShapeshiftFormState> forms;
+    ow::ui::ShapeshiftFormState shapeshiftFormState(std::size_t index) const override {
+        return index < forms.size() ? forms[index] : ow::ui::ShapeshiftFormState{};
+    }
+    void setForm(std::uint8_t form) {
+        manager.find(kPlayer)->setField(ow::net::uf::UNIT_FIELD_BYTES_2, static_cast<std::uint32_t>(form) << 24U);
+    }
+    // A druid's Bear Form and Cat Form, and a paladin's Devotion Aura (no MOD_SHAPESHIFT) on the forms bar.
+    void druid() {
+        spell(kBear, "Bear Form", "Shapeshift", "Interface\\Icons\\Ability_Racial_BearForm").activeIcon =
+            "Interface\\Icons\\Spell_Nature_WispSplode";
+        spell(kCat, "Cat Form", "Shapeshift", "Interface\\Icons\\Ability_Druid_CatForm");
+        spell(kDevotion, "Devotion Aura", "Rank 1", "Interface\\Icons\\Spell_Holy_DevotionAura");
+        book.forms = {kBear, kCat, kDevotion};
+        forms = {
+            {.usable = true, .noPower = false, .active = false, .shapeshift = true},
+            {.usable = true, .noPower = true, .active = false, .shapeshift = true},
+            {.usable = false, .noPower = false, .active = false, .shapeshift = false},
+        };
+    }
     std::uint32_t action(std::size_t slot) const override { return slot < bar.size() ? bar[slot] : 0; }
     ow::ui::ActionState actionState(std::size_t slot) const override {
         const auto it = states.find(slot);
@@ -272,6 +303,73 @@ TEST_CASE("actions: the spellbook events") {
     events = watch.poll(w);
     REQUIRE(names(events) == std::vector<std::string>{"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED"});
     CHECK(events[0].args == std::vector<EventArg>{2.0});
+}
+
+TEST_CASE("actions: the forms bar's functions (0x0053C0B0 .. 0x0053DE90)") {
+    ActionUi ui;
+    CHECK(ui.eval("out = GetNumShapeshiftForms() .. GetShapeshiftForm()") == "00");
+    ui.world.druid();
+    CHECK(ui.eval("out = GetNumShapeshiftForms()") == "3");
+    // icon, name, isActive, isCastable: castable is usable with the power for it.
+    CHECK(ui.eval("local i, n, a, c = GetShapeshiftFormInfo(1) out = i .. n .. tostring(a) .. tostring(c)") ==
+          "Interface\\Icons\\Ability_Racial_BearFormBear Formnil1");
+    CHECK(ui.eval("local i, n, a, c = GetShapeshiftFormInfo(2) out = n .. tostring(a) .. tostring(c)") ==
+          "Cat Formnilnil");
+    CHECK(ui.eval("out = select('#', GetShapeshiftFormInfo(4)) .. select('#', GetShapeshiftFormInfo(0))") == "00");
+    CHECK(ui.eval("GetShapeshiftFormInfo('x')").ends_with("Usage: GetShapeshiftFormInfo(index)"));
+    // In Bear Form: the active icon, active and castable however its flags are.
+    ui.world.forms[0] = {.usable = false, .noPower = true, .active = true, .shapeshift = true};
+    ui.world.setForm(5);
+    CHECK(ui.eval("local i, n, a, c = GetShapeshiftFormInfo(1) out = i .. tostring(a) .. tostring(c)") ==
+          "Interface\\Icons\\Spell_Nature_WispSplode11");
+    CHECK(ui.eval("out = GetShapeshiftForm() .. GetShapeshiftForm(true)") == "11");
+    // The last form that is on wins (0x0053D4B0 walks from the end).
+    ui.world.forms[2].active = true;
+    CHECK(ui.eval("out = GetShapeshiftForm()") == "3");
+    // A form byte without a form of the bar on: the count + 1; no form byte and the flag: 0.
+    ui.world.forms[0].active = false;
+    ui.world.forms[2].active = false;
+    CHECK(ui.eval("out = GetShapeshiftForm()") == "4");
+    ui.world.forms[2].active = true;
+    ui.world.setForm(0);
+    CHECK(ui.eval("out = GetShapeshiftForm() .. GetShapeshiftForm(1) .. GetShapeshiftForm('no')") == "303");
+    CHECK(ui.eval("CastShapeshiftForm(2) CastShapeshiftForm(7) out = ''") == "");
+    CHECK(ui.world.done == std::vector<std::string>{"cast 768"});
+    CHECK(ui.eval("local s, d, e = GetShapeshiftFormCooldown(1) out = s .. d .. e") == "001");
+    CHECK(ui.eval("local s, d, e = GetShapeshiftFormCooldown(9) out = s .. d .. e") == "001");
+}
+
+TEST_CASE("actions: the forms bar's events") {
+    ActionWorld w;
+    ow::ui::ActionWatch watch;
+    const auto shapeshift = [](const std::vector<ow::ui::ActionWatch::Event>& events) {
+        std::vector<std::string> out;
+        for (const auto& e : events) {
+            if (e.name.starts_with("UPDATE_SHAPESHIFT")) {
+                out.push_back(e.name);
+            }
+        }
+        return out;
+    };
+    CHECK(shapeshift(watch.poll(w)).empty());
+    w.druid();
+    CHECK(shapeshift(watch.poll(w)) == std::vector<std::string>{"UPDATE_SHAPESHIFT_FORMS"});
+    CHECK(names(watch.poll(w)).empty());
+    // Cat Form gets the power for it: castable changed.
+    w.forms[1].noPower = false;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"UPDATE_SHAPESHIFT_USABLE"});
+    // Bear Form's aura comes, then the form byte: the byte says it (0x006DA130), the aura of a shapeshift does not.
+    w.forms[0].active = true;
+    CHECK(names(watch.poll(w)).empty());
+    w.setForm(5);
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"UPDATE_SHAPESHIFT_FORM"});
+    // Devotion Aura has no MOD_SHAPESHIFT: its aura says it (0x00722090, 0x00727760).
+    w.forms[2].active = true;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"UPDATE_SHAPESHIFT_FORM"});
+    // A cooldown with forms on the bar: UPDATE_SHAPESHIFT_COOLDOWN between the bars' and the book's (0x0053BAC0).
+    w.states[0].cooldownStart = 300.0;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"ACTIONBAR_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_COOLDOWN",
+                                                           "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN"});
 }
 
 TEST_CASE("actions: UnitChannelInfo (0x00612090)") {

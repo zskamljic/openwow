@@ -716,6 +716,8 @@ address	name	status	type	notes
 0x00BE5D84	g_rangedAutoAttackSpell	named	uint32	the known spell with attribute bit 0x1000000 (SpellBook_AddSpell sets it, RemoveSpell/Clear reset): the auto shot or wand; click-to-move action 11's range (T-0372)
 0x00BE7D98	g_petSpellBook	named	uint32_t[0x400]	the pet's spellbook ids (0x0053B900 walks it) (T-0345)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
+0x00BE8E28	g_shapeshiftFormCount	understood	uint32	the forms list count (GetNumShapeshiftForms) (T-0384, docs/re/action-bar.md "The forms bar")
+0x00BE8E2C	g_shapeshiftForms	understood	struct {uint32 spell; uint8 canCast; uint8 noPower; uint16 pad;}*	the forms bar list, sorted by StanceBarOrder (0x0053C680) (T-0384, docs/re/action-bar.md "The forms bar")
 0x00BE8E3C	g_dispelTypes	named	int*	dispel types the player can remove from a friend, count 0x00BE8E38 (SpellBook_AddSpell; 0x0053BDF0) (T-0345)
 0x00BE8E4C	g_summonEntries	named	int*	creature entries the player's spells summon, count 0x00BE8E48 (SpellBook_AddSpell; 0x0053D750) (T-0345)
 0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)

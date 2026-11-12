@@ -1097,7 +1097,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsPetAttackAction", .func = isPetAttackAction},
     {.name = "GetPetActionCooldown", .func = getPetActionCooldown},
     {.name = "GetMultiCastBarOffset", .func = getMultiCastBarOffset},
-    {.name = "GetNumShapeshiftForms", .func = returnZero}, // orig: 0x0053C0B0
     {.name = "GetTotemInfo", .func = getTotemInfo},
     {.name = "GetRuneType", .func = getRuneType},
     // spells, skills, inventory, quests

@@ -26,6 +26,45 @@ Stealth 1, Shadowform 1.
 Ours: `ow::app::actionSlot`, `bonusBarOffset`, `next/previousActionPage` (`include/ow/app/action_bar.hpp`),
 used by `SpellBar`. Verified live: Owtwo (warrior, Battle Stance) sees Attack and Heroic Strike in slots 72/73.
 
+## The forms bar (T-0384)
+
+FrameXML's `ShapeshiftBarFrame` (BonusActionBarFrame.lua) shows the **forms list** 0x00BE8E2C (count 0x00BE8E28):
+8-byte entries, the spell id, **+4** `Spell_C_CanCast`'s answer with no target, **+5** `Spell_C_HasPower` failed.
+
+- **Filled** by `SpellBook_AddSpell` 0x00542030 for a learned spell whose AttributesEx2 lacks 0x2 and that has an
+  effect applying MOD_SHAPESHIFT (aura 36) or AttributesEx2 0x10 (paladin auras, death knight presences). Hidden
+  spells (Attributes 0x80) are not left out. A new spell is appended and the list qsorted by `0x0053C680`:
+  **StanceBarOrder** (Spell.dbc field 215, in-memory +0x25C) ascending, -1 last, two negatives by spell id. A rank
+  that replaces one (`replaces` argument) takes its entry's place without a sort, and is not added when the old one
+  was not there. Each change fires **UPDATE_SHAPESHIFT_FORMS** (0x178). `SpellBook_RemoveSpell` 0x0053FAD0 takes a
+  spell out (unless it is being replaced) and fires 0x178 too.
+- **Flags** refreshed by 0x0053CF10 (on the events that change usability) and 0x0053D1B0 (power changes, only the
+  +5 flag of entries with +4 set); either fires **UPDATE_SHAPESHIFT_USABLE** (0x17A) when an entry's castable
+  (+4 and not +5) changed.
+- **UPDATE_SHAPESHIFT_FORM** (0x179): 0x006DA130 (the form byte's callback, registered by 0x006E5180, which also
+  updates the bonus bar offset), 0x006E7F50 on entering the world in a form (0x00721CA0), and the player's aura
+  update (0x00722090 add, 0x00727760 remove) for a listed spell without aura 36: a paladin aura has no form byte.
+- **UPDATE_SHAPESHIFT_COOLDOWN** (0x17B): `SpellBook_SignalCooldown` 0x0053BAC0, between ACTIONBAR_UPDATE_COOLDOWN
+  and SPELL_UPDATE_COOLDOWN, while the list has any entry.
+- **On** (0x00802CB0): a spell with an activeIconID (Spell field 134), or a companion, is on while a positive
+  (aura flag 0x10) aura of it is on the player. Its other branches (a companion's summoned pet, a matching MOUNTED
+  aura) and the +0x9F4 override (which also zeroes the form everywhere) are not modelled.
+- **Shapeshifted** (0x00721CA0) is a form byte whose SpellShapeshiftForm row lacks flag 1: the warrior stances
+  (flags 0x7), Stealth (0x1) and Shadowform (0x9) are not, so `Unit_CheckSpellShapeshift` 0x0072BAC0 lets
+  Attributes 0x10000 spells (the stances themselves) be cast in them.
+
+The functions: `GetNumShapeshiftForms` 0x0053C0B0 the count; `GetShapeshiftFormInfo(i)` 0x0053DE90 icon (the
+active icon while on and it has one), name, isActive, isCastable (on, or +4 and not +5), nothing past the list or
+without the player; `GetShapeshiftForm([flag])` 0x0053DE10 -> 0x0053D4B0 the last entry that is on (1-based), else
+count + 1 while the form byte is set, else 0; a true flag (0x00815500's reading) gives 0 without a form byte;
+`CastShapeshiftForm(i)` 0x0053C0F0 `Spell_C_CastSpellById`; `GetShapeshiftFormCooldown(i)` 0x0053C180
+`Spell_C_SpellCooldownLeft`'s start, duration, enable, or 0, 0, 1 past the list. `CancelShapeshiftForm` 0x0053DE60
+-> 0x00726CE0 cancels the positive aura-36 aura matching the form (0x00802F80); not done (no aura cancelling yet).
+Event names: the table 0x00C24EB0 filled by 0x00608880.
+
+Ours: `ow::app::Spellbook::forms`, `spellOn` (spell_rules.hpp), `SpellBar::updateForms`, the functions in
+`src/ui/src/action_api.cpp`, the events in `ActionWatch::formEvents`.
+
 ## The pet bar (T-0196)
 
 `SMSG_PET_SPELLS` (0x179, `0x005D6B90`): u64 pet guid - **0 means no pet**, the client clears the bar and reads no

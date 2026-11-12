@@ -361,6 +361,7 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .name = info->name,
         .rank = info->rank,
         .icon = info->icon,
+        .activeIcon = info->activeIcon,
         .cost = info->manaCost, // the base cost; ManaCostPercentage and the modifiers are not applied here yet
         .powerType = info->powerType,
         .castTime = info->castTime,
@@ -375,6 +376,9 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
 }
 
 const ui::SpellBook* HudWorld::spellBook() const { return &m_hud->spellBar().spellBook(*m_session); }
+ui::ShapeshiftFormState HudWorld::shapeshiftFormState(std::size_t index) const {
+    return m_hud->spellBar().formState(index);
+}
 
 std::uint32_t HudWorld::action(std::size_t slot) const {
     const auto& bar = m_session->spells().actionBar();

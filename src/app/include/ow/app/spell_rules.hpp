@@ -17,10 +17,12 @@
 #include <glm/ext/vector_double3.hpp>
 #include <glm/vec3.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -53,10 +55,11 @@ struct UnitState {
     std::uint32_t dynamicFlags = 0; // UNIT_DYNAMIC_FLAGS
     std::uint32_t auraState = 0;    // UNIT_FIELD_AURASTATE: bit n-1 is aura state n
     std::uint8_t form = 0;          // UNIT_FIELD_BYTES_2 byte 3: the shapeshift form, 0 for none
-    std::uint32_t formFlags = 0;    // that form's SpellShapeshiftForm.dbc flags (0x400 no spells, 0x100 no unshift)
-    bool stealthed = false;         // UNIT_FIELD_BYTES_1 byte 2, UNIT_STAND_FLAGS_CREEP
-    std::uint8_t standState = 0;    // UNIT_FIELD_BYTES_1 byte 0: 0 standing
-    bool mounted = false;           // UNIT_FIELD_MOUNTDISPLAYID set
+    std::uint32_t formFlags =
+        0; // that form's SpellShapeshiftForm.dbc flags (0x1 a stance, 0x400 no spells, 0x100 no unshift)
+    bool stealthed = false;      // UNIT_FIELD_BYTES_1 byte 2, UNIT_STAND_FLAGS_CREEP
+    std::uint8_t standState = 0; // UNIT_FIELD_BYTES_1 byte 0: 0 standing
+    bool mounted = false;        // UNIT_FIELD_MOUNTDISPLAYID set
     float combatReach = 0.0f;
     std::array<std::int32_t, 7> costModifier{}; // UNIT_FIELD_POWER_COST_MODIFIER, by school
     std::array<float, 7> costMultiplier{};      // UNIT_FIELD_POWER_COST_MULTIPLIER, by school
@@ -133,6 +136,20 @@ bool hasRunes(const SpellInfo& spell, const UnitState& caster);
 std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
                                           const std::function<std::uint32_t(std::uint32_t)>& nextRank,
                                           std::uint32_t itemTaught = 0);
+// Whether a toggled spell is on for the player: one of the player's `auras` (net::AuraSlot) is the spell's and
+// positive (orig: 0x00802CB0, which GetShapeshiftFormInfo and the cast's toggle ask). Only a spell with an active
+// icon, or a companion, is ever on. Not done: the client's other two ways, a companion's summoned pet (Effect
+// SUMMON) and a mount (aura 78) whose creature matches a MOUNTED aura's - neither is on the forms bar - and its
+// +0x9F4 override that turns a shapeshift off, which is not modelled (unit_names.cpp says the same).
+template <std::ranges::input_range Auras> bool spellOn(const SpellInfo& spell, const Auras& auras) {
+    if (spell.activeIconId == 0 && !spell.companion) {
+        return false;
+    }
+    return std::ranges::any_of(auras, [&](const net::AuraSlot& a) {
+        return a.spellId == spell.id && (a.flags & net::aura_flag::Positive) != 0;
+    });
+}
+
 // orig: 0x008017E0.
 bool hasPower(const SpellInfo& spell, const UnitState& caster);
 // The GameError the client shows for a cast it has no power for ("ERR_OUT_OF_MANA").

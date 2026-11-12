@@ -18,6 +18,7 @@
 #include <cmath>
 #include <format>
 #include <iterator>
+#include <ranges>
 
 namespace ow::app {
 
@@ -814,6 +815,30 @@ void SpellBar::updateSlots(const client::Session& session, const world::PlayerCo
         // orig: Script_IsSpellInRange @ 0x00541C60: nothing without a target the spell takes.
         if (other && info->target != SpellTarget::None && targetFits(*info, *other))
             state.inRange = !checkRange(*info, me, *other).has_value();
+    }
+    updateForms(session, me);
+}
+
+// The forms bar's flags (orig: 0x0053CF10 and 0x0053D1B0, run on the events that change them: Spell_C_CanCast with
+// no target and Spell_C_HasPower for each form) and whether each is on (0x00802CB0 over the player's auras).
+void SpellBar::updateForms(const client::Session& session, const UnitState& me) {
+    const auto& forms = spellBook(session).forms;
+    m_formState.resize(forms.size());
+    const auto* auras = session.spells().aurasOf(session.playerGuid());
+    for (std::size_t i = 0; i < forms.size(); ++i) {
+        auto& state = m_formState[i];
+        state = {};
+        const SpellInfo* info = m_book.find(forms[i]);
+        if (info == nullptr) {
+            continue;
+        }
+        const auto refusal = checkUsable(*info, me, nullptr);
+        state.usable = !refusal || *refusal == net::cast_result::NoPower;
+        state.noPower = !hasPower(*info, me);
+        state.shapeshift = std::ranges::contains(info->auraName, kAuraModShapeshift);
+        if (auras != nullptr) {
+            state.active = spellOn(*info, std::views::values(*auras) | std::views::transform(&client::Aura::slot));
+        }
     }
 }
 
