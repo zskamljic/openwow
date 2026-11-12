@@ -616,9 +616,27 @@ is in flight; an empty name or password opens the OKAY status dialog with LOGIN_
 otherwise it copies the name (`||` becomes `|`), opens the CANCEL status dialog (`OPEN_STATUS_DIALOG`, glue event
 3) and starts the logon, wiping the password. openwow's host (GlueScreen) then says LOGIN_STATE_CONNECTING, logs on
 (`client::Logon`) on a background thread, says CHAR_LIST_RETRIEVING while it connects to the realm (`--realm`, else
-the first), and on success fires CLOSE_STATUS_DIALOG and SET_GLUE_SCREEN charselect; a failure opens the OKAY
-dialog with our error text (not yet the client's LOGIN_* strings). CancelLogin and StatusDialogClick (0x004DC500)
-drop the step in flight.
+the first), and on success fires CLOSE_STATUS_DIALOG and SET_GLUE_SCREEN charselect. CancelLogin and
+StatusDialogClick (0x004DC500) drop the step in flight.
+
+**A failed logon** (T-0288) shows the client's LOGIN_* text. The grunt login's result handler (0x008CB160) turns the
+server's result into an error code, an index into the GlueString name table at 0x00AB9548 (41 entries, `LOGIN_OK`
+.. `LOGIN_ACCOUNT_LOCKED`; past it 0x00465480 formats `LOGIN_UNKNOWN_%d`): 3 BANNED, 4 and 5 UNKNOWN_ACCOUNT (the
+client never says which was wrong; with its PIN flag at +0x440 _PIN or _CALL), 6 ALREADYONLINE, 7 NOTIME, 8 DBBUSY,
+9 BADVERSION, 0x0A a patch download (state 6, no error), 0x0C SUSPENDED, 0x0F PARENTALCONTROL, 0x10
+LOCKED_ENFORCED, 0x11 TRIAL_EXPIRED, 0x12 ACCOUNT_CONVERTED, 0x16 CHARGEBACK, 0x17 IGR_WITHOUT_BNET, 0x18
+GAME_ACCOUNT_LOCKED, 0x19 UNLOCKABLE_LOCK, 0x20 CONVERSION_REQUIRED, 0xFF DISCONNECTED, anything else FAILED (0x0B).
+The status callback (0x004DA4B0) stores the state and code; Glue_ShowLoginStatus (0x004D80C0) shows state 5's code:
+OKAY with the text, CONNECTION_HELP for FAILED, the `_HTML` variants when the text contains `<HTML>` (SStrStrI
+0x0076F7E0, any case: the 3.3.5a strings use `<html>`), PARENTAL_CONTROL for 0x13. Observed in the original
+(T-0288, realmList pointed at a closed port, then a wrong password): a refused connection shows
+CONNECTION_HELP_HTML (FAILED), a wrong password OKAY_HTML. 0x008C53B0 is the Battle.net side's own result switch
+(0x67.. codes), not grunt's. openwow: `client::loginErrorCode`/`loginErrorName`, `GlueScreen::loginErrorDialog`; a
+logon without a result (no connection, a malformed reply) is FAILED, as observed; the patch download is FAILED too.
+
+**Edit box focus on show and hide**: CSimpleEditBox_OnFrameShow (0x009655C0) gives an autoFocus box (the XML
+default) the focus when nothing has it, after OnShow and the children; OnFrameHide (0x009655F0) clears the focus of
+the box that hides with it.
 
 ```sh
 openwow --client "$OPENWOW_CLIENT_DIR" --glue --glue-type 'owtest{TAB}owtest{ENTER}' --size 1280x800 --frames 120 --screenshot out.ppm

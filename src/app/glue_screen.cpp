@@ -2,7 +2,9 @@
 
 #include "ow/app/glue_screen.hpp"
 #include "ow/app/ui_input.hpp"
+#include "ow/client/logon.hpp"
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/gx/device.hpp"
@@ -200,6 +202,30 @@ void GlueScreen::statusDialog(std::string_view event, std::string_view arg1, std
     m_ui->script().fireEvent(event, args);
 }
 
+// orig: Glue_ShowLoginStatus @ 0x004D80C0 (docs/re/ui.md), the failed state: the code's LOGIN_* GlueString in
+// the OKAY dialog; LOGIN_FAILED in CONNECTION_HELP; a text containing "<HTML>" (any case) in OKAY_HTML
+// (CONNECTION_HELP_HTML for LOGIN_FAILED); parental control in PARENTAL_CONTROL. Codes past the table show nothing, as
+// there.
+void GlueScreen::loginErrorDialog(std::uint32_t code) {
+    if (code >= client::loginerror::kCount) {
+        return;
+    }
+    ui::FrameScript const& script = m_ui->script();
+    if (code == client::loginerror::kParentalControl) {
+        // The client formats the text with AUTH_PARENTAL_CONTROL_URL (0x00819D40's extra argument); the 3.3.5a
+        // string has no placeholder for it.
+        statusDialog("OPEN_STATUS_DIALOG", "PARENTAL_CONTROL", script.globalText(client::loginErrorName(code)));
+        return;
+    }
+    const std::string text = script.globalText(client::loginErrorName(code));
+    const bool html = core::icontains(text, "<HTML>");
+    std::string_view which = html ? "OKAY_HTML" : "OKAY";
+    if (code == client::loginerror::kFailed) {
+        which = html ? "CONNECTION_HELP_HTML" : "CONNECTION_HELP";
+    }
+    statusDialog("OPEN_STATUS_DIALOG", which, text);
+}
+
 // orig: 0x004D8A30: ignored while a login is in flight; an empty name or password is the OKAY dialog with
 // LOGIN_ENTER_NAME or LOGIN_ENTER_PASSWORD; else the CANCEL dialog and the login starts.
 void GlueScreen::login(std::string account, std::string password) {
@@ -220,7 +246,8 @@ void GlueScreen::login(std::string account, std::string password) {
     startStep([options = m_server](StepResult& out) {
         auto logon = client::Logon::login(options);
         if (!logon) {
-            out.error = std::move(logon.error());
+            out.loginError = client::loginErrorCode(logon.error());
+            out.error = std::move(logon.error().message);
             return;
         }
         out.logon = std::make_shared<client::Logon>(std::move(*logon));
@@ -257,7 +284,11 @@ void GlueScreen::collectStep() {
         // A step that had the realm's session and failed lost it (character list, entering the world).
         m_session = std::move(result.session);
         script.environment.glue.connected = m_session != nullptr;
-        statusDialog("OPEN_STATUS_DIALOG", "OKAY", result.error);
+        if (result.loginError) {
+            loginErrorDialog(*result.loginError);
+        } else {
+            statusDialog("OPEN_STATUS_DIALOG", "OKAY", result.error);
+        }
         return;
     }
     if (result.logon) {

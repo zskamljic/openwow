@@ -88,6 +88,8 @@ address	name	status	type	notes
 0x00AB7B54	typeid_std_out_of_range	named	class TypeDescriptor	RTTI type descriptor .?AVout_of_range@std@@; vtable 0x00a58ce0 with 2 virtual functions; derives std::out_of_range[2]
 0x00AB9490	typeid_CHARACTER_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AUCHARACTER_INFO@@
 0x00AB94B0	typeid_RealmConnection_REALMCONNECTIONNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUREALMCONNECTIONNODE@RealmConnection@@
+0x00AB9548	g_loginErrorNames	understood	char*[41]	T-0288: LOGIN_* GlueString names by login error code (LOGIN_OK .. LOGIN_ACCOUNT_LOCKED, 0x15 DISCONNECTED); ow::client loginErrorName
+0x00AB95F0	g_loginStateNames	understood	char*[18]	T-0288: LOGIN_STATE_* names by login state (INITIALIZED, CONNECTING, ... 5 FAILED, ... 0x0F RESPONSE_CONNECTED, 0x10 DISCONNECTED, 0x11 SURVEY)
 0x00AB9690	typeid_REALM_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AUREALM_INFO@@
 0x00AC0CB0	g_ddcAspect	understood	float	screen aspect (width/height), 4/3 until set (DDC_SetAspect 0x0047BF90) (T-0242)
 0x00AC0CB4	g_ddcWidth	understood	float	aspect / sqrt(1 + aspect^2): the screen's width in normalised units (0.8 at 4:3) (T-0242)

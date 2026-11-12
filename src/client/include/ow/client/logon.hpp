@@ -7,6 +7,7 @@
 #include "ow/net/auth_client.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <span>
@@ -18,11 +19,29 @@ namespace ow::client {
 class Session;
 struct LoginOptions;
 
+// The login errors the client shows: indices into its LOGIN_* GlueString table (orig: 0x00AB9548, 41
+// entries; Glue_ShowLoginStatus 0x004D80C0 shows them).
+namespace loginerror {
+inline constexpr std::uint32_t kOk = 0x00;
+inline constexpr std::uint32_t kUnknownAccount = 0x07;
+inline constexpr std::uint32_t kFailed = 0x0B;          // shown with the CONNECTION_HELP dialog
+inline constexpr std::uint32_t kParentalControl = 0x13; // shown with the PARENTAL_CONTROL dialog
+inline constexpr std::uint32_t kCount = 0x29;
+} // namespace loginerror
+
+// The error the client shows for a failed logon, as its grunt login's result handler (orig: 0x008CB160) picks
+// it from the server's result; without one (no connection, a malformed reply) kFailed, the handler's default
+// and what the original showed for a refused connection (T-0288: CONNECTION_HELP_HTML).
+std::uint32_t loginErrorCode(const net::AuthError& error);
+// The GlueString name for a code: the table's entry, else "LOGIN_UNKNOWN_<code>" (orig: 0x00465480).
+std::string loginErrorName(std::uint32_t code);
+
 // A completed logon: who we are, and the realms the server offers.
 class Logon {
 public:
     // Blocks: connects to options.host:options.port, does the SRP6 login and asks for the realm list.
-    static std::expected<Logon, std::string> login(const LoginOptions& options);
+    // A failed realm list request is an error without a result, as a failed login.
+    static std::expected<Logon, net::AuthError> login(const LoginOptions& options);
 
     std::span<const net::Realm> realms() const { return m_realms; }
     // The account name as the server knows it (upper case), for the screens' status line.

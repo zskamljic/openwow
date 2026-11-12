@@ -97,6 +97,19 @@ template <class T> [[nodiscard]] std::optional<T> parseNumber(std::string_view s
     return s.size() >= prefix.size() && iequals(s.substr(0, prefix.size()), prefix);
 }
 
+// Whether `s` contains `part`, ignoring ASCII case (the client's SStrStrI, 0x0076F7E0).
+[[nodiscard]] constexpr bool icontains(std::string_view s, std::string_view part) noexcept {
+    if (part.size() > s.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i + part.size() <= s.size(); ++i) {
+        if (iequals(s.substr(i, part.size()), part)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] constexpr std::strong_ordering icompare(std::string_view a, std::string_view b) noexcept {
     const auto n = (a.size() < b.size()) ? a.size() : b.size();
     for (std::size_t i = 0; i < n; ++i) {

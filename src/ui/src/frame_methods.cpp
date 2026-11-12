@@ -7,6 +7,7 @@
 
 #include "lua_helpers.hpp"
 
+#include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
 
@@ -78,6 +79,12 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     // 0x00490300). Otherwise the hidden glue login box keeps every key from CharacterSelect (T-0361).
     if (!nowVisible && script.focus == &frame) {
         script.setFocus(nullptr);
+    }
+    // An autoFocus edit box that shows while nothing has the focus takes it, after OnShow and its children
+    // (orig: CSimpleEditBox_OnFrameShow @ 0x009655C0, vtable +0x70, after CSimpleFrame's 0x004902D0).
+    if (nowVisible && script.focus == nullptr && frame.type() == "EditBox" && frame.edit.autoFocus) {
+        log::debug("ui: {} takes the keyboard focus (autoFocus)", frame.name().empty() ? "an edit box" : frame.name());
+        script.setFocus(&frame);
     }
 }
 void setShown(lua_State* L, bool shown) {

@@ -185,6 +185,7 @@ TEST_CASE("frame methods: a focused edit box that hides loses the focus") {
     local b = CreateFrame("EditBox")
     a:SetScript("OnHide", function() LOG = LOG .. "hide " end)
     a:SetScript("OnEditFocusLost", function() LOG = LOG .. "a- " end)
+    a:SetAutoFocus(false) -- shown again below: no autoFocus (that test is next)
     a:SetFocus()
     b:Hide() -- not the focused box: a keeps it
     LOG = LOG .. tostring(a:HasFocus()) .. " "
@@ -195,6 +196,30 @@ TEST_CASE("frame methods: a focused edit box that hides loses the focus") {
   </Script></Ui>)");
     INFO(errors(ui));
     CHECK(ui.global("LOG") == "true hide a- false false");
+    CHECK(ui.vm.errors().empty());
+}
+
+// CSimpleEditBox_OnFrameShow (0x009655C0): an autoFocus box (the default) that shows while nothing has the focus
+// takes it, after its OnShow; not when another box has it, nor with autoFocus off.
+TEST_CASE("frame methods: an autoFocus edit box that shows takes a free focus") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    LOG = ""
+    local a = CreateFrame("EditBox")
+    local b = CreateFrame("EditBox")
+    local c = CreateFrame("EditBox")
+    a:Hide() b:Hide() c:Hide()
+    c:SetAutoFocus(false)
+    a:SetScript("OnShow", function() LOG = LOG .. "show " end)
+    a:SetScript("OnEditFocusGained", function() LOG = LOG .. "a+ " end)
+    c:Show() -- autoFocus off
+    LOG = LOG .. tostring(c:HasFocus()) .. " "
+    a:Show() -- nothing has the focus: a takes it after OnShow
+    b:Show() -- a has it: b does not
+    LOG = LOG .. tostring(a:HasFocus()) .. tostring(b:HasFocus())
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("LOG") == "false show a+ truefalse");
     CHECK(ui.vm.errors().empty());
 }
 

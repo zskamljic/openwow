@@ -122,7 +122,9 @@ std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginO
 
 std::expected<std::unique_ptr<Session>, std::string> Session::connect(const LoginOptions& o) {
     auto logon = Logon::login(o);
-    if (!logon) return std::unexpected(logon.error());
+    if (!logon) {
+        return std::unexpected(logon.error().message);
+    }
     const auto index = logon->defaultRealm(o);
     if (!index) return std::unexpected(index.error());
     return logon->connectTo(*index, o);

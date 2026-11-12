@@ -55,6 +55,14 @@ TEST_CASE("strings: iendsWith") {
     CHECK(core::iendsWith("anything", ""));
 }
 
+TEST_CASE("strings: icontains") {
+    CHECK(ow::core::icontains("<html><body>", "<HTML>"));
+    CHECK(ow::core::icontains("text then <Html>", "<HTML>"));
+    CHECK(ow::core::icontains("abc", ""));
+    CHECK_FALSE(ow::core::icontains("<HTM", "<HTML>"));
+    CHECK_FALSE(ow::core::icontains("plain text", "<HTML>"));
+}
+
 TEST_CASE("strings: iequals and icompare") {
     CHECK(core::iequals("OPENWOW", "openwow"));
     CHECK(core::iequals("", ""));

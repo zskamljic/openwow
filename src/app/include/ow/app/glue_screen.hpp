@@ -80,7 +80,8 @@ public:
 private:
     // One login step's outcome, built on its thread and collected by update().
     struct StepResult {
-        std::string error; // empty: the step worked
+        std::string error;                       // empty: the step worked
+        std::optional<std::uint32_t> loginError; // the logon failed: the client's error code (client::login_error)
         std::shared_ptr<const client::Logon> logon;
         std::unique_ptr<client::Session> session;
         std::optional<std::vector<net::CharacterInfo>> characters; // a character list arrived
@@ -95,6 +96,7 @@ private:
     void startStep(std::move_only_function<void(StepResult&)> work);
     void collectStep();
     void statusDialog(std::string_view event, std::string_view arg1, std::string_view arg2 = {});
+    void loginErrorDialog(std::uint32_t code);
     // The first shown Model frame with a model, or null: the one the scene shows.
     [[nodiscard]] const ui::Frame* modelFrame() const;
 

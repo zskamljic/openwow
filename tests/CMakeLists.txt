@@ -53,6 +53,7 @@ add_executable(ow_tests
     quest_dialog_test.cpp
     loot_test.cpp
     login_state_test.cpp
+    logon_error_test.cpp
     detail_test.cpp
     draw2d_test.cpp
     equipment_test.cpp
