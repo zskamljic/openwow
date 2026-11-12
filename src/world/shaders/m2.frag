@@ -34,7 +34,7 @@ void main() {
         // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
         if (!gl_FrontFacing && (flags & 0x4) != 0) n = -n;
-        color *= sceneLight(n);
+        color *= (flags & 0x2000) != 0 ? unitLight(n) : sceneLight(n); // 0x2000: the unit's own light
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
     if ((flags & 0x1000) != 0) {

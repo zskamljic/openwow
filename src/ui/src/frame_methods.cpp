@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -2058,14 +2059,97 @@ constexpr std::array<luaL_Reg, 21> kModelMethods{
     luaL_Reg{.name = "SetGlow", .func = setGlow},
 };
 // The glue ModelFFX's light sets (orig: the table at 0x00AC465C; GlueParent.lua's SetLighting): ResetLights
-// (0x004E6BE0) empties the six sets (background, character and pet, live and ghost) and AddLight,
-// AddCharacterLight and AddPetLight (0x004E6C60, 0x004E6D60, 0x004E6E60) add up to four directional lights
-// to one. Not kept yet: the glue scene draws a background with its own lights (T-0390).
+// (0x004E6BE0) empties the six sets (background, character and pet, live and ghost); AddLight, AddCharacterLight
+// and AddPetLight (0x004E6C60, 0x004E6D60, 0x004E6E60) add a light to the live set, or the ghost one when the index
+// (argument 1) is a number that rounds to anything but 0. A fifth light is dropped. app::GlueModelScene lights the
+// background and the character with them.
+int resetLights(lua_State* L) {
+    for (auto& set : frameSelf(L).model.lights) {
+        set.count = 0;
+        set.added = false;
+    }
+    return 0;
+}
+
+// A colour after an intensity (orig: 0x0061BE50 -> 0x0048BD20): only when the intensity is not 0 and three numbers
+// follow, each clamped to 0..1 and kept as a byte, trunc(x * 255 + 0.5) (the original keeps 0.52196 as 133); otherwise
+// white, and nothing is read.
+glm::vec3 lightColor(lua_State* L, int& index, float intensity) {
+    if (intensity == 0.0f || lua_isnumber(L, index) == 0 || lua_isnumber(L, index + 1) == 0 ||
+        lua_isnumber(L, index + 2) == 0) {
+        return glm::vec3(intensity);
+    }
+    glm::vec3 color;
+    for (int c = 0; c < 3; ++c) {
+        const double v = std::clamp(lua_tonumber(L, index + c), 0.0, 1.0);
+        color[c] = static_cast<float>(std::trunc((v * 255.0) + 0.5)) / 255.0f;
+    }
+    index += 3;
+    return color * intensity;
+}
+
+// AddLight's arguments from 2 on (orig: 0x00960A10): enabled; for an enabled light omni, the direction and the
+// ambient intensity must follow, then the ambient colour, the diffuse intensity and colour may. nullopt: a usage
+// error.
+std::optional<Frame::ModelScene::Light> lightArguments(lua_State* L) {
+    constexpr int kFirst = 3; // 1 is the frame, 2 the index
+    Frame::ModelScene::Light light;
+    if (lua_isnumber(L, kFirst) == 0) {
+        return std::nullopt;
+    }
+    light.enabled = std::trunc(lua_tonumber(L, kFirst)) != 0.0;
+    if (!light.enabled) {
+        return light;
+    }
+    for (int i = kFirst + 1; i <= kFirst + 5; ++i) {
+        if (lua_isnumber(L, i) == 0) {
+            return std::nullopt;
+        }
+    }
+    light.omni = std::trunc(lua_tonumber(L, kFirst + 1)) != 0.0;
+    light.direction =
+        glm::vec3(static_cast<float>(lua_tonumber(L, kFirst + 2)), static_cast<float>(lua_tonumber(L, kFirst + 3)),
+                  static_cast<float>(lua_tonumber(L, kFirst + 4)));
+    int index = kFirst + 6;
+    light.ambient = lightColor(L, index, static_cast<float>(lua_tonumber(L, kFirst + 5)));
+    if (lua_isnumber(L, index) == 0) {
+        return light;
+    }
+    const auto diffuse = static_cast<float>(lua_tonumber(L, index));
+    ++index;
+    light.diffuse = lightColor(L, index, diffuse);
+    return light;
+}
+
+int addLightTo(lua_State* L, Frame::ModelScene::LightSetId live, std::string_view usage) {
+    Frame& frame = frameSelf(L);
+    const bool ghost = lua_isnumber(L, 2) != 0 && std::nearbyint(lua_tonumber(L, 2)) != 0.0;
+    const auto light = lightArguments(L);
+    if (!light) {
+        return lua::raise(L,
+                          "Usage: {}:{}(index, enabled[, omni, dirX, dirY, dirZ, ambIntensity[, ambR, ambG, "
+                          "ambB], dirIntensity[, dirR, dirG, dirB]])",
+                          displayName(frame), usage);
+    }
+    auto& set = frame.model.lights.at(std::to_underlying(live) + (ghost ? 1U : 0U));
+    if (set.count < set.lights.size()) {
+        set.lights.at(set.count) = *light;
+        ++set.count;
+        set.added = true;
+    }
+    return 0;
+}
+int addLight(lua_State* L) { return addLightTo(L, Frame::ModelScene::LightSetId::Background, "AddLight"); }
+int addCharacterLight(lua_State* L) {
+    return addLightTo(L, Frame::ModelScene::LightSetId::Character, "AddCharacterLight");
+}
+int addPetLight(lua_State* L) { return addLightTo(L, Frame::ModelScene::LightSetId::Pet, "AddPetLight"); }
+
 constexpr std::array<luaL_Reg, 4> kModelFfxMethods{
-    luaL_Reg{.name = "ResetLights", .func = accept},
-    luaL_Reg{.name = "AddLight", .func = accept},
-    luaL_Reg{.name = "AddCharacterLight", .func = accept},
-    luaL_Reg{.name = "AddPetLight", .func = accept},
+    luaL_Reg{.name = "ResetLights", .func = resetLights},
+    luaL_Reg{.name = "AddLight", .func = addLight},
+    luaL_Reg{.name = "AddCharacterLight", .func = addCharacterLight},
+    luaL_Reg{.name = "AddPetLight", .func = addPetLight},
 };
 // SimpleHTML (orig: its table, 0x00974A10..0x009751E0). SetText takes anything (orig: 0x009750D0, no usage
 // check; nil is no text).

@@ -444,6 +444,55 @@ TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's 
 }
 // NOLINTEND(readability-function-cognitive-complexity)
 
+// The ModelFFX light sets (orig: 0x004E6BE0..0x004E6E60, the parse 0x00960A10): RaceLights.HUMAN's lights as
+// SetLighting adds them, a ghost index, a fifth light dropped, a disabled light still a light, ResetLights.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+TEST_CASE("frame methods: a ModelFFX keeps the light sets GlueParent's SetLighting fills") {
+    using SetId = ow::ui::Frame::ModelScene::LightSetId;
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <ModelFFX name="Scene" setAllPoints="true"/>
+  <Script>
+    Scene:AddCharacterLight(0, 1, 0, 0, 0, -1, 1.0, 0.27, 0.27, 0.27, 1.0, 0, 0, 0)
+    Scene:AddCharacterLight(0, 1, 0, -0.64623469, 0.57582057, -0.50081086, 1.0, 0, 0, 0, 2.0, 0.52196085, 0.44, 0.29764709)
+    Scene:AddLight(1, 1, 0, 0, 0, -1, 0.5, 2.0)
+    Scene:AddLight(0, 0)
+    for i = 1, 5 do Scene:AddPetLight(0, 1, 0, 0, 0, -1, 0) end
+    BAD = tostring(pcall(Scene.AddLight, Scene, 0, 1, 0, 0))
+  </Script>
+</Ui>)");
+    const auto* frame = ui.registry.findFrame("Scene");
+    REQUIRE(frame != nullptr);
+    const auto& character = frame->model.lightSet(SetId::Character);
+    REQUIRE(character.count == 2);
+    CHECK(character.added);
+    CHECK(character.lights[0].enabled);
+    CHECK(character.lights[0].ambient.r == doctest::Approx(69.0f / 255.0f)); // 0.27 kept as a byte
+    CHECK(character.lights[0].diffuse.g == doctest::Approx(0.0f));
+    CHECK(character.lights[1].direction.y == doctest::Approx(0.57582057f));
+    CHECK(character.lights[1].diffuse.r == doctest::Approx(2.0f * 133.0f / 255.0f));
+    CHECK(character.lights[1].diffuse.b == doctest::Approx(2.0f * 76.0f / 255.0f));
+    // Ambient intensity 0.5 without its colour: white, and 2.0 is the diffuse intensity, white too.
+    const auto& ghost = frame->model.lightSet(SetId::BackgroundGhost);
+    REQUIRE(ghost.count == 1);
+    CHECK(ghost.lights[0].ambient.g == doctest::Approx(0.5f));
+    CHECK(ghost.lights[0].diffuse.b == doctest::Approx(2.0f));
+    const auto& background = frame->model.lightSet(SetId::Background);
+    REQUIRE(background.count == 1);
+    CHECK_FALSE(background.lights[0].enabled);
+    CHECK(background.added);
+    CHECK(frame->model.lightSet(SetId::Pet).count == 4);
+    CHECK(ui.global("BAD") == "false");
+    CHECK(frame->model.lightSet(SetId::CharacterGhost).count == 0);
+
+    loadXml(ui, "<Ui><Script>Scene:ResetLights()</Script></Ui>");
+    for (const auto& set : frame->model.lights) {
+        CHECK(set.count == 0);
+        CHECK_FALSE(set.added);
+    }
+}
+// NOLINTEND(readability-function-cognitive-complexity)
+
 // SimpleHTML (T-0244): the text becomes one FontString per block, hung down the frame, as the client builds it
 // (0x0096D890 and its helpers; checked against the original's TOS, EULA and credits in docs/re/ui.md).
 // NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions

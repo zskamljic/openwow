@@ -599,6 +599,8 @@ std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t
 
 std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m2s->unitBounds(id); }
 
+void World::setUnitOwnLight(std::uint32_t id, bool own) { m_m2s->setUnitOwnLight(id, own); }
+
 std::optional<glm::dvec3> World::unitNamePoint(std::uint32_t id) const { return m_m2s->unitNamePoint(id); }
 
 std::optional<double> World::terrainHeight(double x, double y) const { return m_ground.height(x, y); }
@@ -855,6 +857,14 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     // Terrain specular: the client's c27 is the Sun band with a hardcoded exponent (T-0106). Zeroed
     // when the specular CVar is off, like the client's non-specular path, which adds no term at all.
     u.specular = m_specular ? glm::vec4(light.color(LightColor::Sun), kTerrainSpecularExponent) : glm::vec4(0.0f);
+    const ModelLight unitLight = m_unitLight.value_or(ModelLight{
+        .towards = light.lightDirection,
+        .direct = light.color(LightColor::Direct),
+        .ambient = light.color(LightColor::Ambient),
+    });
+    u.unitLightDirection = glm::vec4(unitLight.towards, 0);
+    u.unitDirectColor = glm::vec4(unitLight.direct, 0);
+    u.unitAmbientColor = glm::vec4(unitLight.ambient, 0);
     // Inside a WMO with no way out in view the original draws no terrain, sky or outdoor doodads; whatever the WMO
     // doesn't cover shows the fog colour.
     const bool outdoor = !location.interior || location.outdoorVisible;

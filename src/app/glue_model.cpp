@@ -12,7 +12,10 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
 #include <cmath>
+#include <optional>
+#include <span>
 #include <utility>
 
 namespace ow::app {
@@ -21,9 +24,32 @@ namespace {
 // Fog that never reaches the model: the frame's ClearFog.
 constexpr float kNoFog = 1.0e6f;
 
+// A light set's lights merged as the client's lighting callback adds them (orig: 0x004E3A20: a set with an added
+// light is cleared, 0x004E2730, and lit with its lights only; CGxLightSet_AddLight skips a disabled one). nullopt:
+// nothing was added, the model keeps its own lights. Omni (point) lights are left out: the client keeps the
+// nearest four for its point lighting, which openwow does not have; the glue's RaceLights has none.
+std::optional<world::ModelLight> setLight(const ui::Frame::ModelScene::LightSet& set) {
+    if (!set.added) {
+        return std::nullopt;
+    }
+    std::array<world::GxDirectionalLight, 4> lights{};
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < set.count && i < set.lights.size(); ++i) {
+        const auto& light = set.lights.at(i);
+        if (light.enabled && !light.omni) {
+            lights.at(count++) = world::GxDirectionalLight{
+                .direction = light.direction,
+                .ambient = light.ambient,
+                .diffuse = light.diffuse,
+            };
+        }
+    }
+    return world::mergeDirectionalLights(std::span(lights.data(), count));
+}
+
 // The model's lights at `t`, the way the glue backgrounds use them: their ambient and diffuse summed
-// (ResetLights' "default lights for the background", GlueParent.lua). The directional light's direction is
-// not read yet; the glue backgrounds' diffuse intensity is 0, so only the ambient shows.
+// (ResetLights' "default lights for the background", GlueParent.lua), unless the background's light set had a light
+// added. The model lights' direction is not read; the glue backgrounds' diffuse intensity is 0.
 world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& t, const ui::Frame::ModelScene& model) {
     world::LightState light;
     glm::vec3 ambient(0.0f);
@@ -39,6 +65,13 @@ world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& 
     }
     light.colors[std::to_underlying(world::LightColor::Ambient)] = ambient;
     light.colors[std::to_underlying(world::LightColor::Direct)] = direct;
+    // GlueParent.lua's SetLighting: the background's set (AddLight), when one was added, instead.
+    using SetId = ui::Frame::ModelScene::LightSetId;
+    if (const auto set = setLight(model.lightSet(SetId::Background))) {
+        light.colors[std::to_underlying(world::LightColor::Ambient)] = set->ambient;
+        light.colors[std::to_underlying(world::LightColor::Direct)] = set->direct;
+        light.lightDirection = set->towards;
+    }
     light.colors[std::to_underlying(world::LightColor::Fog)] = glm::vec3(model.fogColor);
     light.fogStart = model.fog ? model.fogNear : kNoFog;
     light.fogEnd = model.fog ? model.fogFar : kNoFog + 1.0f;
@@ -173,6 +206,8 @@ void GlueModelScene::placeCharacter() {
             m_characterUnit = *unit;
             if (m_characterUnit == 0) {
                 log::warn("glue: the character's model did not load");
+            } else {
+                m_world->setUnitOwnLight(m_characterUnit, true);
             }
         }
     }
@@ -211,6 +246,8 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
     const world::Camera camera =
         world::m2CameraView(m_m2->cameras[static_cast<std::size_t>(model.camera)], t, m_m2->globalLoops, aspect);
     m_world->setSceneLight(sceneLight(*m_m2, t, model));
+    // The character's set (AddCharacterLight); without one it is lit as the background.
+    m_world->setUnitLight(setLight(model.lightSet(ui::Frame::ModelScene::LightSetId::Character)));
 
     const auto& cmd = frame.cmd;
     cmd.setViewport(0, vk::Viewport{

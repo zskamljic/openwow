@@ -10,6 +10,7 @@
 #include "ow/ui/layout.hpp"
 #include "ow/ui/xml.hpp"
 
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 #include <algorithm>
@@ -22,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ow::ui {
@@ -274,6 +276,26 @@ public:
         float fogNear = 0.0f, fogFar = 0.0f;
         float glow = 0.0f;   ///< glow=, SetGlow
         float facing = 0.0f; ///< PlayerModel:SetRotation, radians
+        /// A light of a ModelFFX light set (orig: a CGxLight; AddLight's parse 0x00960A10). Colours are times
+        /// their intensity, each channel first clamped to 0..1 and kept as a byte.
+        struct Light {
+            bool enabled = false;
+            bool omni = false;         ///< a point light; openwow lights with directional ones only
+            glm::vec3 direction{0.0f}; ///< the way it shines (an omni light's numbers kept here too)
+            glm::vec3 ambient{0.0f};
+            glm::vec3 diffuse{0.0f};
+        };
+        /// One of the six sets (orig: 0x1C0 bytes from frame +0x368): up to four lights; `added` once one was,
+        /// and then the set replaces the model's own lights (GlueParent.lua's SetLighting).
+        struct LightSet {
+            std::array<Light, 4> lights{};
+            std::size_t count = 0;
+            bool added = false;
+        };
+        /// Background, character, pet; each live then ghost (AddLight's index 0 or not).
+        enum class LightSetId : std::uint8_t { Background, BackgroundGhost, Character, CharacterGhost, Pet, PetGhost };
+        std::array<LightSet, 6> lights{};
+        [[nodiscard]] const LightSet& lightSet(LightSetId which) const { return lights.at(std::to_underlying(which)); }
     } model;
     /// GameTooltip (orig: CGTooltip, docs/re/tooltip.md): SetOwner's frame (a non-owning observer), its anchor
     /// and offsets, SetPadding, and its lines: the TextLeftN/TextRightN FontStrings it found after its XML (orig:

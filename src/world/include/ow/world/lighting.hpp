@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -127,5 +128,28 @@ SkyBodies skyBodies(float timeOfDay);
 // (azimuth 225°), and only its elevation moves, between about 37° (00:00, 12:00) and 20° (06:00,
 // 18:00). Matches the original exactly, including its cubic cosine (docs/re/lighting.md).
 glm::vec3 lightDirection(float timeOfDay);
+
+// A directional light as the client's CGxLight keeps one: the direction it shines in (not towards it), its
+// ambient and its diffuse colour (colour times intensity).
+struct GxDirectionalLight {
+    glm::vec3 direction{0.0f, 0.0f, -1.0f};
+    glm::vec3 ambient{0.0f};
+    glm::vec3 diffuse{0.0f};
+};
+
+// What a model is lit with: one direction (towards the light, as LightState::lightDirection), the direct
+// colour along it and the ambient.
+struct ModelLight {
+    glm::vec3 towards{0.0f, 0.0f, 1.0f};
+    glm::vec3 direct{0.0f};
+    glm::vec3 ambient{0.0f};
+};
+
+// Directional lights merged into one, as the client's light set does (orig: CGxLightSet_AddLight 0x00834F60 with
+// 0x00834DC0, finalised by 0x00835280): the ambients add up; the direction is the lights' directions weighted by
+// their diffuse luminance (0.2127 r + 0.7152 g + 0.0722 b; straight down when that sums to nothing); with f the
+// diffuse colours projected on it (sum of diffuse * dot(direction, merged)) and S their sum, the direct colour is
+// 1.25 f - 0.25 S and 0.25 (S - f) goes to the ambient. docs/re/lighting.md "Merged lights".
+ModelLight mergeDirectionalLights(std::span<const GxDirectionalLight> lights);
 
 } // namespace ow::world

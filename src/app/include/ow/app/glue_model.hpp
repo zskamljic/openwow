@@ -10,8 +10,9 @@
 // attachment 0 (setCharacter, T-0403).
 //
 // Not yet: the frame's alpha (the login fade-in), the scene at its frame's strata and level (it goes under
-// the whole 2D layer, which is right while nothing draws below a model frame), SetLight/Add*Light (T-0390)
-// and SetPosition/SetFacing.
+// the whole 2D layer, which is right while nothing draws below a model frame), SetLight and SetPosition/SetFacing.
+// The background and the character are lit with the frame's light sets when AddLight / AddCharacterLight filled
+// them (T-0390).
 
 #include "ow/formats/m2.hpp"
 #include "ow/gx/renderer.hpp"

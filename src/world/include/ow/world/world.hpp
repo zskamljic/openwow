@@ -65,6 +65,11 @@ struct SceneUniformData {
     // w = the exponent (kTerrainSpecularExponent). Zero when the specular CVar is off, which is how
     // the client disables the highlight (Terrain_SetLightConstants 0x007CFBE0, docs/re/lighting.md).
     glm::vec4 specular;
+    // The light of the units drawn with a light of their own (World::setUnitLight; the glue character screen's
+    // character set): towards it, direct and ambient colours, as lightDirection/directColor/ambientColor.
+    glm::vec4 unitLightDirection;
+    glm::vec4 unitDirectColor;
+    glm::vec4 unitAmbientColor;
 };
 
 class FrameUniforms {
@@ -137,6 +142,11 @@ public:
     // A light of the scene's own in place of the map's (the glue screens' model frames light their
     // models with the model's lights and the frame's fog); nullopt goes back to the map's.
     void setSceneLight(std::optional<LightState> light) { m_sceneLight = light; }
+    // A second light for the units given it with setUnitOwnLight (with what is attached to them), as the client
+    // lights a model through its own light set (the glue character, orig: 0x004E3A20 per model). Without one they
+    // take the scene's light.
+    void setUnitLight(std::optional<ModelLight> light) { m_unitLight = light; }
+    void setUnitOwnLight(std::uint32_t id, bool own);
 
     // Characters and creatures. characters() is null when the character DBCs are missing.
     const CharacterLibrary* characters() const { return m_characters.get(); }
@@ -251,6 +261,7 @@ private:
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
     std::optional<LightState> m_sceneLight; // setSceneLight
+    std::optional<ModelLight> m_unitLight;  // setUnitLight
 
     // Streaming state.
     std::string m_mapDirectory;

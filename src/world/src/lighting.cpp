@@ -269,4 +269,33 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
     return out;
 }
 
+ModelLight mergeDirectionalLights(std::span<const GxDirectionalLight> lights) {
+    // orig: 0x00834DC0's luminance weights (0x00A45634..0x00A4563C), 0x00835280's 1e-5, 1.25 and 0.25.
+    constexpr glm::vec3 kLuminance(0.212671f, 0.71516f, 0.072169f);
+    constexpr float kMinLengthSq = 1.0e-5f;
+    constexpr float kDirect = 1.25f;
+    constexpr float kSpill = 0.25f;
+    glm::vec3 ambient(0.0f);
+    glm::vec3 weighted(0.0f);
+    glm::vec3 sum(0.0f);
+    glm::mat3 byChannel(0.0f); // row c: the sum of diffuse[c] * direction
+    for (const auto& light : lights) {
+        ambient += light.ambient;
+        weighted += glm::dot(light.diffuse, kLuminance) * light.direction;
+        sum += light.diffuse;
+        for (int c = 0; c < 3; ++c) {
+            byChannel[c] += light.diffuse[c] * light.direction;
+        }
+    }
+    const glm::vec3 merged =
+        glm::dot(weighted, weighted) <= kMinLengthSq ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::normalize(weighted);
+    const glm::vec3 projected(glm::dot(byChannel[0], merged), glm::dot(byChannel[1], merged),
+                              glm::dot(byChannel[2], merged));
+    return ModelLight{
+        .towards = -merged,
+        .direct = projected * kDirect - sum * kSpill,
+        .ambient = ambient + (sum - projected) * kSpill,
+    };
+}
+
 } // namespace ow::world

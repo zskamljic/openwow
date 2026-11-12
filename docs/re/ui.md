@@ -682,7 +682,7 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   `SetCharSelectBackground` (0x004E44E0 -> 0x004E3C10), which sets the model of the frame
   `SetCharSelectModelFrame` (0x004E2F60) named unless the path is empty or already shown (no case). Then
   `SetLighting` calls the ModelFFX's light methods (table 0x00AC465C: ResetLights, AddLight,
-  AddCharacterLight, AddPetLight); openwow registers them without keeping the lights (T-0390).
+  AddCharacterLight, AddPetLight; below).
 - **`EnterWorld()`** (0x004DC510 -> 0x004D9BD0): connected and with a character selected; a character with
   flags & 0x4 opens the OKAY dialog with CHAR_LOGIN_LOCKED_FOR_TRANSFER, & 0x1000000 CHAR_LOGIN_LOCKED_BY_BILLING
   (response codes 0x54, 0x55, named by 0x006B0F40), & 0x4000 fires FORCE_RENAME_CHARACTER
@@ -708,6 +708,23 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   (Owtwo in UI_Human, facing 0 and 90; Owhunt in UI_Orc): same place, size, facing and weapons. Not yet: the
   lights (T-0390), the pet, the quiver/ammo pouch from the bag slots (19..22, 0x004F2640), the ghost look
   (0x004E2CE0: spell visual 0x3DD's colours) and the glow (0x008C02E0).
+- **The light sets** (T-0390). A ModelFFX keeps six (frame +0x368 + n x 0x1C0: background, character, pet, each
+  live then ghost): a count, four CGxLights of 0x6C bytes and an "added" byte (+0x1B4). ResetLights (0x004E6BE0)
+  clears counts and flags; AddLight/AddCharacterLight/AddPetLight (0x004E6C60/0x004E6D60/0x004E6E60) pick the
+  ghost set when argument 1 is a number rounding to non-zero, parse the rest (0x00960A10) and append while fewer
+  than four, setting "added" (a fifth is dropped). The parse: enabled (truncated; a disabled light is still
+  appended); then omni, the direction and the ambient intensity must be numbers (else the usage error naming the
+  frame); a colour is read only when its intensity is not 0 and three numbers follow, clamped to 0..1 and kept as
+  bytes, trunc(x*255+0.5) (0x0061BE50 -> 0x0048BD20; peeked: RaceLights' 0.52196 is 133), else white and nothing
+  is consumed; the diffuse intensity and colour may follow. Each model the scene draws has a lighting callback
+  (0x004E3A20, model +0x2AC, its set at +0x2B0: the background's, the character's +0x6E8, the pet's +0xA68): a set
+  with "added" is cleared and lit with its lights only, merged into one directional light (docs/re/lighting.md
+  "Merged lights"); without, the model keeps the scene's. Peeked in the original at the Human screen: the
+  character set holds RaceLights.HUMAN's three lights with their directions and byte colours times intensity.
+  openwow: ui::Frame::ModelScene::lights, app::GlueModelScene lights the background with its set (replacing the
+  model's own lights) and the character, with what it holds, with its own (World::setUnitLight). Compared with
+  the original (Owtwo/Human, Owhunt/Orc): same lighting to the eye, region means within about 10/255. Not
+  modelled: omni (point) lights (none in RaceLights), the ghost sets (T-0405), the pet's set.
 
 The glue's Interface registers the client's CVars and reads ChrRaces and ChrClasses (with their expansions),
 as the game's does. `GetServerName` answers the realm connected to (the host sets `realmName`).

@@ -47,6 +47,8 @@ constexpr std::uint32_t kMaxBoneMatrices = 32768;
 // Batch flag bit we set for a ghost unit (the material's own flags use 0x1..0x4). The shader reads it
 // and draws the batch as a spirit: tinted towards the client's ghost blue and half transparent.
 constexpr std::int32_t kGhostFlag = 0x1000;
+// ... and the bit for a unit lit with its own light (setUnitOwnLight; m2.frag's unitLight).
+constexpr std::int32_t kOwnLightFlag = 0x2000;
 // The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
 
 } // namespace
@@ -766,6 +768,20 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     });
 }
 
+void M2Renderer::setUnitOwnLight(UnitId id, bool own) {
+    std::vector<UnitId> pending{id};
+    while (!pending.empty()) {
+        const UnitId unit = pending.back();
+        pending.pop_back();
+        if (const auto it = m_units.find(unit); it != m_units.end()) {
+            it->second.ownLight = own;
+        }
+        if (const auto children = m_children.find(unit); children != m_children.end()) {
+            pending.insert(pending.end(), children->second.begin(), children->second.end());
+        }
+    }
+}
+
 void M2Renderer::setUnitGhost(UnitId id, bool ghost) {
     const auto it = m_units.find(id);
     if (it != m_units.end()) {
@@ -1018,7 +1034,8 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
                 look->textures[b.textureType] != 0)
                 texture = static_cast<int>(look->textures[b.textureType]);
             // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
-            pc.params = glm::ivec4(texture, b.blendMode, inst.ghost ? (b.flags | kGhostFlag) : b.flags, boneOffset);
+            const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) | (inst.ownLight ? kOwnLightFlag : 0);
+            pc.params = glm::ivec4(texture, b.blendMode, flags, boneOffset);
             pc.color = st.color;
             pc.uvRow0 = st.uvRow0;
             pc.uvRow1 = st.uvRow1;

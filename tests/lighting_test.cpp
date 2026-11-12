@@ -6,6 +6,8 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
+
 using namespace ow::world;
 
 TEST_CASE("lighting: sun and moon follow the client's tables") {
@@ -72,3 +74,41 @@ TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test
     CHECK(keep.color(LightColor::Ambient).r == doctest::Approx(0x2d / 255.0f));
     CHECK(keep.color(LightColor::Ambient).b == doctest::Approx(0x87 / 255.0f));
 }
+
+// GlueParent.lua's RaceLights.HUMAN as the original keeps them for the character (peeked at CharacterModelFrame
+// +0x6E8: colours quantised to bytes, times the intensity); the expected values worked out by hand from 0x00835280.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("lighting: directional lights merge into one as the client's light set does") {
+    const std::array lights{
+        GxDirectionalLight{.direction = {0.0f, 0.0f, -1.0f}, .ambient = glm::vec3(69.0f / 255.0f), .diffuse = {}},
+        GxDirectionalLight{
+            .direction = {-0.45756075f, -0.58900136f, -0.66611975f},
+            .ambient = {},
+            .diffuse = {51.0f / 255.0f, 89.0f / 255.0f, 111.0f / 255.0f},
+        },
+        GxDirectionalLight{
+            .direction = {-0.64623469f, 0.57582057f, -0.50081086f},
+            .ambient = {},
+            .diffuse = {2.0f * 133.0f / 255.0f, 2.0f * 112.0f / 255.0f, 2.0f * 76.0f / 255.0f},
+        },
+    };
+    const ModelLight m = mergeDirectionalLights(lights);
+    CHECK(m.towards.x == doctest::Approx(0.701078).epsilon(1e-4));
+    CHECK(m.towards.y == doctest::Approx(-0.312921).epsilon(1e-4));
+    CHECK(m.towards.z == doctest::Approx(0.640757).epsilon(1e-4));
+    CHECK(m.direct.r == doctest::Approx(1.074171).epsilon(1e-4));
+    CHECK(m.direct.g == doctest::Approx(0.986578).epsilon(1e-4));
+    CHECK(m.direct.b == doctest::Approx(0.759588).epsilon(1e-4));
+    CHECK(m.ambient.r == doctest::Approx(0.304382).epsilon(1e-4));
+    CHECK(m.ambient.g == doctest::Approx(0.318763).epsilon(1e-4));
+    CHECK(m.ambient.b == doctest::Approx(0.324945).epsilon(1e-4));
+
+    // Only ambients (no diffuse luminance): straight down, nothing direct.
+    const std::array ambientOnly{GxDirectionalLight{.direction = {1.0f, 0.0f, 0.0f}, .ambient = glm::vec3(0.5f)}};
+    const ModelLight a = mergeDirectionalLights(ambientOnly);
+    CHECK(a.towards.z == doctest::Approx(1.0f));
+    CHECK(a.direct.r == doctest::Approx(0.0f));
+    CHECK(a.ambient.g == doctest::Approx(0.5f));
+}
+// NOLINTEND(readability-function-cognitive-complexity)

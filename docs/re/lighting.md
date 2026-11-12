@@ -158,6 +158,18 @@ With `SetCVar("ffxGlow", "0")` a sunlit Elwynn grass patch reads (96.6, 86.3, 7.
 (96.6, 86.2, 6.7) in openwow; with glow on the original reads (120.7, 105.3, 7.7). Compare with glow off
 until openwow has the effect. **Done in T-0104**: docs/re/glow.md.
 
+## Merged lights (T-0390)
+
+A light set (CGxLightSet) folds every directional light it is given into one, which is what the M2 shading
+reads (CGxLightSet_GetResult 0x008355D0). CGxLightSet_AddLight (0x00834F60) adds a light's ambient to the set's
+and hands its diffuse and direction to 0x00834DC0, which accumulates, per colour channel, diffuse x direction
+(three rows), the direction weighted by the diffuse's luminance (0.212671 r + 0.71516 g + 0.072169 b,
+0x00A45634..), and the plain diffuse sum S. The finalise (0x00835280, once) normalises the weighted direction
+(straight down, (0,0,-1), when its square is under 1e-5), projects the rows on it (f), and sets
+diffuse = 1.25 f - 0.25 S and ambient += 0.25 (S - f). Point lights (type 1) go into a nearest-four list
+instead. openwow: `world::mergeDirectionalLights` (tests/lighting_test.cpp checks RaceLights.HUMAN as the
+original holds them). Used for the glue model scenes (docs/re/ui.md "The light sets").
+
 ## Sun and moon (verified, T-0039)
 
 `Sky_UpdateSunMoonPosition` (`0x007EECC0`) places three sky bodies each frame, 12 units from the camera
