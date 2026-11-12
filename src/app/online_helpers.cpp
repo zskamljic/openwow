@@ -10,6 +10,7 @@
 #include <cmath>
 #include <format>
 #include <numbers>
+#include <utility>
 
 namespace ow::app {
 
@@ -107,6 +108,31 @@ world::Equipment equipmentOf(const net::CharacterInfo& c) {
         e.displayIds[slot] = c.equipment[slot].displayId;
         e.inventoryTypes[slot] = c.equipment[slot].inventoryType;
     }
+    return e;
+}
+
+world::Equipment characterSelectEquipment(const net::CharacterInfo& c) {
+    constexpr std::uint32_t kHideHelm = 0x400;
+    constexpr std::uint32_t kHideCloak = 0x800;
+    constexpr std::uint8_t kHunter = 3;
+    world::Equipment e = equipmentOf(c);
+    const auto clear = [&](world::EquipmentSlot slot) {
+        e.displayIds[std::to_underlying(slot)] = 0;
+        e.inventoryTypes[std::to_underlying(slot)] = 0;
+    };
+    if ((c.flags & kHideHelm) != 0) {
+        clear(world::EquipmentSlot::Head);
+    }
+    if ((c.flags & kHideCloak) != 0) {
+        clear(world::EquipmentSlot::Back);
+    }
+    if (c.cls == kHunter) {
+        clear(world::EquipmentSlot::MainHand);
+        e.displayIds[std::to_underlying(world::EquipmentSlot::OffHand)] = e.displayId(world::EquipmentSlot::Ranged);
+        e.inventoryTypes[std::to_underlying(world::EquipmentSlot::OffHand)] =
+            e.inventoryType(world::EquipmentSlot::Ranged);
+    }
+    clear(world::EquipmentSlot::Ranged);
     return e;
 }
 

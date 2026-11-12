@@ -67,6 +67,14 @@ void pushStringOrEmpty(lua_State* L, const std::string* text) {
 
 // The model frame changed what it shows (orig: 0x004E3CD0 builds the character's model; openwow draws none yet),
 // then UPDATE_SELECTED_CHARACTER with the 1-based index (orig: event 8, "%d").
+// The selection's model is built again (orig: 0x004E3CD0, from SelectCharacter and the list's arrival): its
+// facing starts at 0. A selection not listed (an empty list) builds nothing and keeps the facing.
+void rebuildModel(FrameScript::GlueCharacters& g) {
+    if (character(g, g.selected) != nullptr) {
+        g.facing = 0.0f;
+    }
+}
+
 void signalSelected(FrameScript& script) {
     const std::array<EventArg, 1> args{static_cast<double>(script.environment.glue.selected + 1)};
     script.fireEvent("UPDATE_SELECTED_CHARACTER", args);
@@ -126,6 +134,7 @@ int selectCharacter(lua_State* L) {
     FrameScript& script = owner(L);
     FrameScript::GlueCharacters& g = script.environment.glue;
     g.selected = character(g, index) != nullptr ? index : 0;
+    rebuildModel(g);
     signalSelected(script);
     return 0;
 }
@@ -275,8 +284,8 @@ int getCharacterSelectFacing(lua_State* L) {
 }
 
 // SetCharacterSelectFacing(degrees) (orig: 0x004E3030 -> 0x004E2E70): kept while a character is listed (the
-// client keeps it while it has a character model; openwow draws none yet). Answers its argument, as the
-// client's return count leaves it.
+// client keeps it while it has a character model), and turns the model (app::GlueModelScene). Answers its
+// argument, as the client's return count leaves it.
 int setCharacterSelectFacing(lua_State* L) {
     if (lua_isnumber(L, 1) == 0) {
         return lua::raise(L, "Usage: SetCharacterSelectFacing(degrees)");
@@ -295,7 +304,7 @@ constexpr auto kCharacterGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumCharacters", .func = getNumCharacters},
     {.name = "GetCharacterInfo", .func = getCharacterInfo},
     {.name = "SelectCharacter", .func = selectCharacter},
-    // orig: 0x004E2FD0: the character model's animation; openwow draws no character model yet
+    // orig: 0x004E2FD0: the character model's animation; openwow's model plays Stand
     {.name = "UpdateSelectionCustomizationScene", .func = accept},
     {.name = "GetCharacterSelectFacing", .func = getCharacterSelectFacing},
     {.name = "SetCharacterSelectFacing", .func = setCharacterSelectFacing},
@@ -314,6 +323,7 @@ void FrameScript::setGlueCharacters(std::vector<GlueCharacter> characters) {
     g.characters = std::move(characters);
     const int index = environment.cvars != nullptr ? environment.cvars->getInt("lastCharacterIndex").value_or(0) : 0;
     g.selected = character(g, index) != nullptr ? index : 0;
+    rebuildModel(g);
     signalSelected(*this);
     fireEvent("CHARACTER_LIST_UPDATE");
 }

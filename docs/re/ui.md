@@ -673,7 +673,7 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   (flags & 0x2000) and paid customize, race change and faction change (customize & 0x1, 0x100000, 0x10000). An
   index not listed answers nil, nil, nil, 0, 0 and five nils.
 - **`SelectCharacter(index)`** (0x004E4580): an index not listed selects the first; the client builds the
-  character's model (0x004E3CD0; openwow draws none yet) and fires UPDATE_SELECTED_CHARACTER.
+  character's model (0x004E3CD0, below) and fires UPDATE_SELECTED_CHARACTER.
 - **`GetSelectBackgroundModel(index)`** (0x004E3620) names the scene behind the character: a death knight's is
   the class's own (ChrClasses 6's file name, DEATHKNIGHT), a gnome's the dwarves', a troll's the orcs', any
   other race its ChrRaces file name; an index not listed is the orcs'. (The client answers "CharacterSelect"
@@ -696,6 +696,18 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   the login). `Get`/`SetCharacterSelectFacing` (0x004E3000, 0x004E3030) are in degrees around a facing in
   radians (0x00B6B204), kept only while there is a character model (openwow: while a character is listed).
   `RequestRealmSplitInfo` sends nothing yet.
+- **The character's model** (0x004E3CD0, from SelectCharacter and the list's arrival; T-0403): the facing goes
+  to 0, the selection's model is built once per character (+0x188) and hung on the **background model's
+  attachment 0** (CM2Model_AttachToParent 0x00831630 on the model frame's CM2Model, frame+0x2A0; the pet, +0x18C,
+  on attachment 1), with a local transform of no offset, turned about z by the facing, scale 1 (0x004E2E70 ->
+  0x008251D0). The attachment's bone animates in UI_Human (rotation and scale keys), not in UI_Orc or
+  UI_NightElf. Items (slots 0..22, display id not 0): no helm with flag 0x400, no cloak with 0x800; a hunter
+  (class 3) shows the ranged weapon (hand point 2, CCharacterComponent_WeaponAttachment slot 17 unsheathed) and
+  no main or off hand, anyone else no ranged weapon. openwow (app::GlueModelScene, app::characterSelectEquipment)
+  places the model each frame from the background's bones and the frame's scale; compared with the original
+  (Owtwo in UI_Human, facing 0 and 90; Owhunt in UI_Orc): same place, size, facing and weapons. Not yet: the
+  lights (T-0390), the pet, the quiver/ammo pouch from the bag slots (19..22, 0x004F2640), the ghost look
+  (0x004E2CE0: spell visual 0x3DD's colours) and the glow (0x008C02E0).
 
 The glue's Interface registers the client's CVars and reads ChrRaces and ChrClasses (with their expansions),
 as the game's does. `GetServerName` answers the realm connected to (the host sets `realmName`).

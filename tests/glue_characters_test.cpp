@@ -233,3 +233,21 @@ TEST_CASE("glue characters: the facing is in degrees and kept only while a chara
     CHECK(s.ui.global("EMPTY") == "0");
     CHECK(s.ui.global("LISTED") == "90");
 }
+
+// orig: 0x004E3CD0 (from SelectCharacter 0x004E4580 and the list's arrival 0x004E4610) builds the selection's model
+// with the facing at 0.
+TEST_CASE("glue characters: selecting or a new list turns the character back to facing 0") {
+    Screen s;
+    s.list({warrior("One"), warrior("Two")});
+    run(s.ui, R"(
+        SetCharacterSelectFacing(45) SelectCharacter(2) SELECTED = GetCharacterSelectFacing()
+        SetCharacterSelectFacing(30) SelectCharacter(2) AGAIN = GetCharacterSelectFacing()
+        SetCharacterSelectFacing(60)
+    )");
+    s.list({warrior("One")});
+    run(s.ui, "LISTED = GetCharacterSelectFacing()");
+    INFO(errors(s.ui));
+    CHECK(s.ui.global("SELECTED") == "0");
+    CHECK(s.ui.global("AGAIN") == "0");
+    CHECK(s.ui.global("LISTED") == "0");
+}

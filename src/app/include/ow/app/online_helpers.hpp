@@ -49,6 +49,13 @@ world::CharacterAppearance appearanceOf(const net::CharacterInfo& c);
 // What a character from SMSG_CHAR_ENUM wears.
 world::Equipment equipmentOf(const net::CharacterInfo& c);
 
+// What the character screen shows a character from SMSG_CHAR_ENUM wearing (orig: 0x004E3CD0's item loop): no helm
+// with the "hide helm" flag (0x400), no cloak with "hide cloak" (0x800); a hunter (class 3) holds the ranged weapon
+// and no hand weapons, anyone else no ranged weapon. The client hangs the ranged item on hand point 2 from the
+// Weapon directory (CCharacterComponent_WeaponAttachment 0x004EACD0, slot 17 unsheathed), as it does a non-shield
+// off hand, so it is given here as the off hand.
+world::Equipment characterSelectEquipment(const net::CharacterInfo& c);
+
 // The player controller's state in network terms.
 client::MoverState moverState(const world::PlayerController& player);
 

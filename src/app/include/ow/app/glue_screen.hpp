@@ -102,6 +102,7 @@ private:
     void statusDialog(std::string_view event, std::string_view arg1, std::string_view arg2 = {});
     void loginErrorDialog(std::uint32_t code);
     // The first shown Model frame with a model, or null: the one the scene shows.
+    [[nodiscard]] const net::CharacterInfo* selectedCharacter() const;
     [[nodiscard]] const ui::Frame* modelFrame() const;
 
     SDL_Window* m_window;       // never null

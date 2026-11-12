@@ -1,6 +1,7 @@
 #include "test_env.hpp"
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include "ow/app/online_helpers.hpp"
 #include "ow/db/database.hpp"
@@ -187,5 +188,39 @@ TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T
     CHECK(unknown.error().find("Kalimdor") != std::string::npos); // the list of directories
     CHECK_FALSE(ow::app::resolveMap(db, "99999").has_value());
     CHECK_FALSE(ow::app::resolveMap(db, "").has_value());
+}
+// NOLINTEND(readability-function-cognitive-complexity)
+
+// orig: 0x004E3CD0's item loop; CCharacterComponent_WeaponAttachment 0x004EACD0 hangs slot 17 on hand point 2.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("app: the character screen hides helm and cloak by flag, and only a hunter holds the ranged weapon") {
+    using ow::world::EquipmentSlot;
+    ow::net::CharacterInfo c{};
+    const auto slot = [](EquipmentSlot s) { return std::to_underlying(s); };
+    c.equipment[slot(EquipmentSlot::Head)] = {.displayId = 10, .inventoryType = 1};
+    c.equipment[slot(EquipmentSlot::Back)] = {.displayId = 20, .inventoryType = 16};
+    c.equipment[slot(EquipmentSlot::MainHand)] = {.displayId = 30, .inventoryType = 13};
+    c.equipment[slot(EquipmentSlot::OffHand)] = {.displayId = 40, .inventoryType = 14};
+    c.equipment[slot(EquipmentSlot::Ranged)] = {.displayId = 50, .inventoryType = 15};
+    c.cls = 1;
+
+    auto e = ow::app::characterSelectEquipment(c);
+    CHECK(e.displayId(EquipmentSlot::Head) == 10);
+    CHECK(e.displayId(EquipmentSlot::Back) == 20);
+    CHECK(e.displayId(EquipmentSlot::MainHand) == 30);
+    CHECK(e.displayId(EquipmentSlot::OffHand) == 40);
+    CHECK(e.inventoryType(EquipmentSlot::OffHand) == 14);
+    CHECK(e.displayId(EquipmentSlot::Ranged) == 0);
+
+    c.flags = 0x400 | 0x800;
+    c.cls = 3;
+    e = ow::app::characterSelectEquipment(c);
+    CHECK(e.displayId(EquipmentSlot::Head) == 0);
+    CHECK(e.displayId(EquipmentSlot::Back) == 0);
+    CHECK(e.displayId(EquipmentSlot::MainHand) == 0);
+    CHECK(e.displayId(EquipmentSlot::OffHand) == 50);
+    CHECK(e.inventoryType(EquipmentSlot::OffHand) == 15);
+    CHECK(e.displayId(EquipmentSlot::Ranged) == 0);
 }
 // NOLINTEND(readability-function-cognitive-complexity)

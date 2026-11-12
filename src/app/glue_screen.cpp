@@ -148,9 +148,21 @@ void GlueScreen::update(float elapsed) {
     m_input.update(elapsed);
     m_modelFrame = modelFrame();
     if (m_scene) {
+        m_scene->setCharacter(selectedCharacter(), m_ui->script().environment.glue.facing);
         m_scene->update(m_modelFrame, elapsed);
     }
     m_errorLog.drain(m_ui->vm(), "glue");
+}
+
+// The character the character screen shows: the selection while the frame SetCharSelectModelFrame named is the
+// model frame shown (the client hangs the character on that frame's background, 0x004E3CD0).
+const net::CharacterInfo* GlueScreen::selectedCharacter() const {
+    const auto& glue = m_ui->script().environment.glue;
+    if (m_modelFrame == nullptr || glue.modelFrame.empty() || !core::iequals(m_modelFrame->name(), glue.modelFrame) ||
+        glue.selected < 0 || static_cast<std::size_t>(glue.selected) >= m_characters.size()) {
+        return nullptr;
+    }
+    return &m_characters[static_cast<std::size_t>(glue.selected)];
 }
 
 const ui::Frame* GlueScreen::modelFrame() const {

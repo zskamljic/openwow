@@ -1,11 +1,16 @@
 #include "ow/app/glue_model.hpp"
 
+#include "ow/app/online_helpers.hpp"
 #include "ow/core/log.hpp"
+#include "ow/net/char_enum.hpp"
 #include "ow/ui/widget.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/character.hpp"
 #include "ow/world/lighting.hpp"
 #include "ow/world/m2_animation.hpp"
 #include "ow/world/world.hpp"
+
+#include <glm/gtc/quaternion.hpp>
 
 #include <cmath>
 #include <utility>
@@ -67,6 +72,7 @@ void GlueModelScene::load(const std::string& file) {
     }
     m_unit = 0;
     m_m2.reset();
+    m_bones.clear();
     m_sequence = -1;
     m_file = file;
     if (file.empty()) {
@@ -85,6 +91,7 @@ void GlueModelScene::load(const std::string& file) {
         return;
     }
     m_m2 = std::move(*m2);
+    m_bones.assign(m_m2->bones.size(), glm::mat4(1.0f));
     log::debug("glue: model {} ({} cameras, {} lights)", path, m_m2->cameras.size(), m_m2->lights.size());
 }
 
@@ -113,6 +120,81 @@ void GlueModelScene::update(const ui::Frame* frame, float elapsed) {
     if (m_data < m_m2->sequences.size() && m_m2->sequences[m_data].duration > 0) {
         m_timeMs = std::fmod(m_timeMs, static_cast<double>(m_m2->sequences[m_data].duration));
     }
+    placeCharacter();
+}
+
+world::AnimTime GlueModelScene::animTime() const {
+    return world::AnimTime{
+        .sequence = m_data,
+        .time = static_cast<std::uint32_t>(m_timeMs),
+        .global = static_cast<std::uint64_t>(m_globalMs),
+    };
+}
+
+void GlueModelScene::removeCharacter() {
+    if (m_characterTicket != 0) {
+        m_world->cancelUnit(m_characterTicket);
+    }
+    if (m_characterUnit != 0) {
+        m_world->removeUnit(m_characterUnit);
+    }
+    m_characterTicket = 0;
+    m_characterUnit = 0;
+    m_characterGuid.reset();
+}
+
+void GlueModelScene::setCharacter(const net::CharacterInfo* character, float facing) {
+    m_facing = facing;
+    const auto wanted = character != nullptr ? std::optional(character->guid) : std::nullopt;
+    if (wanted == m_characterGuid) {
+        return;
+    }
+    removeCharacter();
+    m_characterGuid = wanted;
+    if (character == nullptr || m_world->characters() == nullptr) {
+        return;
+    }
+    auto look = m_world->characters()->character(appearanceOf(*character), characterSelectEquipment(*character));
+    if (!look) {
+        log::warn("glue: character {}: {}", character->name, look.error());
+        return;
+    }
+    m_characterScale = look->scale;
+    m_characterTicket = m_world->requestUnit(std::move(*look));
+}
+
+// The character on the background's attachment 0 at this moment: the attachment's bone, as the background is
+// placed (at the origin, unturned, the frame's scale), then the character's own facing and its look's scale.
+// Without that attachment (or a background) the client leaves the model unattached: at the scene's origin.
+void GlueModelScene::placeCharacter() {
+    if (m_characterTicket != 0) {
+        if (const auto unit = m_world->takeUnit(m_characterTicket)) {
+            m_characterTicket = 0;
+            m_characterUnit = *unit;
+            if (m_characterUnit == 0) {
+                log::warn("glue: the character's model did not load");
+            }
+        }
+    }
+    if (m_characterUnit == 0) {
+        return;
+    }
+    glm::vec3 position(0.0f);
+    glm::mat3 basis(1.0f);
+    const formats::M2Attachment* point = m_m2 ? m_m2->findAttachment(0) : nullptr;
+    if (point != nullptr && point->bone < m_bones.size()) {
+        world::computeBoneMatrices(*m_m2, animTime(), m_bones); // NOLINT(bugprone-unchecked-optional-access) point
+        const glm::mat4& bone = m_bones[point->bone];
+        const float frameScale = m_frame != nullptr ? m_frame->model.scale : 1.0f;
+        position =
+            frameScale * glm::vec3(bone * glm::vec4(point->position[0], point->position[1], point->position[2], 1.0f));
+        basis = frameScale * glm::mat3(bone);
+    }
+    // The bone's scale (uniform in the glue backgrounds) goes into the unit's scale, its rotation into the turn.
+    const float boneScale = glm::length(basis[0]);
+    const glm::quat turn = boneScale > 0.0f ? glm::quat_cast(basis / boneScale) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    const glm::quat facing = glm::angleAxis(m_facing, glm::vec3(0.0f, 0.0f, 1.0f));
+    m_world->setUnitTransform(m_characterUnit, glm::dvec3(position), turn * facing, boneScale * m_characterScale);
 }
 
 void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area) {
@@ -120,11 +202,7 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
         return;
     }
     const auto& model = m_frame->model;
-    const world::AnimTime t{
-        .sequence = m_data,
-        .time = static_cast<std::uint32_t>(m_timeMs),
-        .global = static_cast<std::uint64_t>(m_globalMs),
-    };
+    const world::AnimTime t = animTime();
     const float aspect = static_cast<float>(area.extent.width) / static_cast<float>(area.extent.height);
     // Without a camera the client sets up a default view (0x004BEE60) we do not have yet.
     if (model.camera < 0 || static_cast<std::size_t>(model.camera) >= m_m2->cameras.size()) {
