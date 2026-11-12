@@ -4,14 +4,17 @@
 #                             files only) + all tests (data tests if the client is present) + the gcc
 #                             build with -Werror (no tests: it keeps the code standard C++ both accept)
 #   tools/check.sh --hook     also build the hook preset
+#   tools/check.sh --quick    the cheap gates only, in seconds: lint, clang-format, clang-tidy on changed lines
+#                             (builds the debug preset only when it was never built). No tests, no gcc build and
+#                             no land stamp: run it while working, then the full check before land.sh (T-0381)
 #   always: tools/lint.py (project rules, baseline may only shrink) and clang-format --dry-run over
 #           every C++ file (never CMake files). --no-format skips the latter.
 #   memory: runs in a systemd scope capped by MemoryMax, with build jobs capped by memory (OW_CHECK_*)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-hook=0; format=1
+hook=0; format=1; quick=0
 for a in "$@"; do
-    case $a in --hook) hook=1 ;; --format) format=1 ;; --no-format) format=0 ;; *) sed -n '2,9p' "$0"; exit 2 ;; esac
+    case $a in --hook) hook=1 ;; --format) format=1 ;; --no-format) format=0 ;; --quick) quick=1 ;; *) sed -n '2,12p' "$0"; exit 2 ;; esac
 done
 
 # Memory: a from-scratch build at ninja's default -j (nproc+2 = 18 here, ~1-1.2 GB per gcc/clang job)
@@ -71,6 +74,18 @@ if ((format)); then
 fi
 export OPENWOW_CLIENT_DIR=${OPENWOW_CLIENT_DIR:-/mnt/big_media/Downloads/WarmaneLocal}
 [[ -d $OPENWOW_CLIENT_DIR/Data ]] || unset OPENWOW_CLIENT_DIR
+
+if ((quick)); then
+    if [[ ! -f build/debug/.ninja_log ]]; then
+        echo "== first build of this worktree (debug; tidy needs its generated headers)"
+        cmake --preset debug -DOPENWOW_WERROR=ON > /dev/null
+        cmake --build --preset debug -j "$jobs" > /dev/null
+    fi
+    echo "== clang-tidy (tools/tidy.py, changed files only)"
+    python3 -I tools/tidy.py
+    echo "== quick OK (not a landing check: run tools/check.sh before land.sh)"
+    exit 0
+fi
 
 echo "== configure + build (debug, clang, -Werror)"
 cmake --preset debug -DOPENWOW_WERROR=ON > /dev/null

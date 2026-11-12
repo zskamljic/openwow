@@ -6,6 +6,8 @@
 tools/check.sh            # -Werror debug build (clang), clang-tidy on changed files, all tests
                           # (data tests if the client exists), then a -Werror gcc build
 tools/check.sh --hook     # plus the mingw hook build
+tools/check.sh --quick    # only lint, clang-format and clang-tidy on changed lines, in seconds; run it until
+                          # clean before the full check (not a landing check: land.sh wants the full one)
 tools/check.sh --no-format # skip the clang-format pass (whole files, never CMake files)
 ```
 
