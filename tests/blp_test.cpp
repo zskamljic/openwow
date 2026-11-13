@@ -13,6 +13,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <ranges>
+#include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -485,7 +488,8 @@ TEST_CASE("blp: PNG output round-trips through our own reader") {
     std::vector<char> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     REQUIRE(bytes.size() > 26);
     CHECK(std::memcmp(bytes.data(), "\x89PNG\r\n\x1a\n", 8) == 0);
-    CHECK(std::memcmp(bytes.data() + 12, "IHDR", 4) == 0);
+    const std::span<const char> pngHeader(bytes);
+    CHECK(std::ranges::equal(pngHeader.subspan(12, 4), std::string_view{"IHDR"}));
     CHECK(bytes[19] == 4); // width 4, low byte
     CHECK(bytes[23] == 4); // height 4, low byte
     CHECK(bytes[24] == 8); // bit depth
