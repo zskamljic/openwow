@@ -84,7 +84,7 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a plain say") {
 TEST_CASE("net: SMSG_MESSAGECHAT, a whisper into and out of us") {
     for (const auto type : {ChatType::Whisper, ChatType::WhisperInform}) {
         ow::core::ByteWriter w;
-        w.put(std::uint8_t{static_cast<std::uint8_t>(type)});
+        w.put(static_cast<std::uint8_t>(type));
         w.put(language::kCommon);
         w.put(kPlayer);
         w.put(std::uint32_t{0});

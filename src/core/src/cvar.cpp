@@ -56,7 +56,7 @@ std::string formatFloat(float v) {
     // file compares equal to the one that was written.
     std::array<char, 64> buf{};
     const int n = std::snprintf(buf.data(), buf.size(), "%g", static_cast<double>(v));
-    return std::string(buf.data(), n > 0 ? static_cast<std::size_t>(n) : 0U);
+    return {buf.data(), n > 0 ? static_cast<std::size_t>(n) : 0U};
 }
 
 } // namespace

@@ -265,7 +265,7 @@ TextureRef TextureCache::find(const std::string& slotKey) {
         return {};
     }
     m_residency.acquire(it->second);
-    return TextureRef(this, it->second);
+    return {this, it->second};
 }
 
 TextureRef TextureCache::acquire(std::string_view path, gx::Uploader& uploader, SamplerMode mode) {
@@ -391,7 +391,7 @@ TextureRef TextureCache::slotFor(const std::string& slotKey, const std::string& 
     m_slotKeys[slot] = {.key = slotKey, .imageKey = imageKey};
     m_slots.emplace(slotKey, slot);
     m_residency.acquire(slot);
-    return TextureRef(this, slot);
+    return {this, slot};
 }
 
 void TextureCache::release(std::uint32_t slot) {

@@ -303,8 +303,6 @@ TEST_CASE("cast spell and cancel cast as the client writes them") {
 
 // --- the session's spell state -------------------------------------------------------------
 
-#include "ow/client/spells.hpp"
-
 using ow::client::SpellEvent;
 using ow::client::SpellState;
 

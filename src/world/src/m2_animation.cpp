@@ -11,7 +11,7 @@ namespace {
 using formats::M2Track;
 
 glm::vec3 toGlm(const formats::M2Vec3& v) { return {v[0], v[1], v[2]}; }
-glm::quat toGlm(const formats::M2Quat& q) { return glm::quat(q[3], q[0], q[1], q[2]); }
+glm::quat toGlm(const formats::M2Quat& q) { return {q[3], q[0], q[1], q[2]}; }
 float toGlm(float v) { return v; }
 std::uint8_t toGlm(std::uint8_t v) { return v; }
 
@@ -56,7 +56,7 @@ R sample(const M2Track<T>& track, const AnimTime& t, std::span<const std::uint32
     if (track.interpolation == 0) {
         return toGlm(values[prev]);
     }
-    const float span = static_cast<float>(times[next] - times[prev]);
+    const auto span = static_cast<float>(times[next] - times[prev]);
     const float f = span > 0.0f ? static_cast<float>(time - times[prev]) / span : 0.0f;
     // Bezier/hermite keys are interpolated linearly (their tangents are not parsed).
     return mix(toGlm(values[prev]), toGlm(values[next]), f);

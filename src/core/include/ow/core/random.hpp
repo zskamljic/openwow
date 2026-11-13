@@ -64,7 +64,7 @@ public:
     // (0, 1] (2 - m) or [-1, 0) (m - 2). Inlined at every use in the original.
     float nextSigned() {
         const std::uint32_t r = next();
-        const float m = std::bit_cast<float>((r & 0x7FFFFF) | 0x3F800000);
+        const auto m = std::bit_cast<float>((r & 0x7FFFFF) | 0x3F800000);
         return static_cast<std::int32_t>(r) < 0 ? 2.0f - m : m - 2.0f;
     }
 

@@ -122,7 +122,7 @@ float ParticleEmitterState::Random::rand01() { return std::bit_cast<float>((next
 
 float ParticleEmitterState::Random::randSigned() {
     const std::uint32_t r = next();
-    const float f = std::bit_cast<float>((r & 0x7FFFFFu) | 0x3F800000u);
+    const auto f = std::bit_cast<float>((r & 0x7FFFFFu) | 0x3F800000u);
     return (r & 0x80000000u) != 0 ? 1.0f - f : f - 1.0f;
 }
 

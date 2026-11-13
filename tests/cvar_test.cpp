@@ -18,7 +18,7 @@ namespace {
 // Reads a whole file so a test can assert on the exact bytes we wrote.
 std::string readAll(const std::filesystem::path& p) {
     std::ifstream in(p, std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return {(std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()};
 }
 
 std::filesystem::path tempPath(const char* name) { return ow::test::tempDir("cvar") / name; }
