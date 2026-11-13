@@ -1905,11 +1905,12 @@ void Hud::drawLifeState(const client::Session& session) {
 void Hud::drawMirrorTimers(const client::Session& session) {
     const auto& timers = session.mirrorTimers();
     for (auto& bar : m_mirrorBars) {
-        if (bar.type) {
-            const auto type = *bar.type;
-            if (type >= timers.size() || !timers[type]) {
-                bar.type.reset(); // MIRROR_TIMER_STOP hides the frame
-            }
+        if (!bar.type) {
+            continue;
+        }
+        const auto type = *bar.type;
+        if (type >= timers.size() || !timers[type]) {
+            bar.type.reset(); // MIRROR_TIMER_STOP hides the frame
         }
     }
     for (std::uint32_t type = 0; type < timers.size(); ++type) {
@@ -1932,23 +1933,27 @@ void Hud::drawMirrorTimers(const client::Session& session) {
     const auto now = session.now();
     float y = kMirrorTop;
     for (const auto& bar : m_mirrorBars) {
-        if (bar.type && *bar.type < timers.size()) {
-            const auto& timer = timers[*bar.type];
-            if (timer) {
-                const ui::Rect back{
-                    .x = (m_width - kMirrorBarW) * 0.5f,
-                    .y = y + 2.0f,
-                    .w = kMirrorBarW,
-                    .h = kMirrorBarH,
-                };
-                m_draw->rect(back, kMirrorBack);
-                const float fill = mirrorTimerFill(*timer, now);
-                m_draw->rect({.x = back.x, .y = back.y, .w = back.w * fill, .h = back.h}, mirrorTimerColor(*bar.type));
-                m_draw->border(back, 1.0f, kBorder);
-                shadowed(m_body, back.x + (back.w - m_body.width(bar.label)) * 0.5f,
-                         back.y + (back.h - m_body.lineHeight()) * 0.5f, bar.label, kText);
-            }
+        if (!bar.type || *bar.type >= timers.size()) {
+            y += kMirrorFrameH;
+            continue;
         }
+        const auto& timer = timers[*bar.type];
+        if (!timer) {
+            y += kMirrorFrameH;
+            continue;
+        }
+        const ui::Rect back{
+            .x = (m_width - kMirrorBarW) * 0.5f,
+            .y = y + 2.0f,
+            .w = kMirrorBarW,
+            .h = kMirrorBarH,
+        };
+        m_draw->rect(back, kMirrorBack);
+        const float fill = mirrorTimerFill(*timer, now);
+        m_draw->rect({.x = back.x, .y = back.y, .w = back.w * fill, .h = back.h}, mirrorTimerColor(*bar.type));
+        m_draw->border(back, 1.0f, kBorder);
+        shadowed(m_body, back.x + (back.w - m_body.width(bar.label)) * 0.5f,
+                 back.y + (back.h - m_body.lineHeight()) * 0.5f, bar.label, kText);
         y += kMirrorFrameH; // the frames are anchored one under the other, shown or not
     }
 }
