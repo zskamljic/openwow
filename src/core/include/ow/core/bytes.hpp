@@ -22,6 +22,7 @@
 // host-native on every platform we build for; the static_assert below says so rather than
 // silently byteswapping.
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -53,8 +54,8 @@ public:
     template <typename T>
         requires std::is_arithmetic_v<T> || std::is_enum_v<T>
     ByteWriter& put(T value) {
-        const auto* p = reinterpret_cast<const std::uint8_t*>(&value);
-        m_data.insert(m_data.end(), p, p + sizeof(T));
+        const auto bytes = std::bit_cast<std::array<std::uint8_t, sizeof(T)>>(value);
+        m_data.insert(m_data.end(), bytes.begin(), bytes.end());
         return *this;
     }
 
@@ -78,7 +79,7 @@ public:
 
     // Overwrites an already written value at `offset` (for size fields).
     template <typename T> void patch(std::size_t offset, T value) {
-        std::memcpy(m_data.data() + offset, &value, sizeof(T));
+        std::memcpy(std::span{m_data}.subspan(offset, sizeof(T)).data(), &value, sizeof(T));
     }
 
     [[nodiscard]] std::size_t size() const { return m_data.size(); }
@@ -102,7 +103,7 @@ public:
             return std::nullopt;
         }
         T value;
-        std::memcpy(&value, m_data.data() + m_pos, sizeof(T));
+        std::memcpy(&value, m_data.subspan(m_pos, sizeof(T)).data(), sizeof(T));
         m_pos += sizeof(T);
         return value;
     }
@@ -136,13 +137,13 @@ public:
         if (m_pos >= m_data.size()) {
             return std::nullopt;
         }
-        const auto* begin = m_data.data() + m_pos;
-        const auto* end = static_cast<const std::uint8_t*>(std::memchr(begin, 0, m_data.size() - m_pos));
-        if (end == nullptr) {
+        const auto tail = m_data.subspan(m_pos);
+        const auto end = std::ranges::find(tail, std::uint8_t{0});
+        if (end == tail.end()) {
             m_ok = false;
             return std::nullopt;
         }
-        std::string s(reinterpret_cast<const char*>(begin), static_cast<std::size_t>(end - begin));
+        std::string s(tail.begin(), end);
         m_pos += s.size() + 1;
         return s;
     }
@@ -211,7 +212,7 @@ template <typename T> [[nodiscard]] T readAt(std::span<const std::uint8_t> d, st
         return T{};
     }
     T v{};
-    std::memcpy(&v, d.data() + off, sizeof(T));
+    std::memcpy(&v, d.subspan(off, sizeof(T)).data(), sizeof(T));
     return v;
 }
 
