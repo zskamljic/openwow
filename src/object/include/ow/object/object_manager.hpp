@@ -7,8 +7,8 @@
 #include "ow/net/movement.hpp"
 #include "ow/net/update_object.hpp"
 
+#include <bit>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <span>
 #include <unordered_map>
@@ -28,9 +28,7 @@ public:
     [[nodiscard]] std::uint32_t u32(std::uint16_t index) const { return index < m_fields.size() ? m_fields[index] : 0; }
     [[nodiscard]] float f32(std::uint16_t index) const {
         const auto v = u32(index);
-        float f;
-        std::memcpy(&f, &v, sizeof f);
-        return f;
+        return std::bit_cast<float>(v);
     }
     [[nodiscard]] std::uint64_t u64(std::uint16_t index) const {
         return u32(index) | (static_cast<std::uint64_t>(u32(static_cast<std::uint16_t>(index + 1))) << 32);

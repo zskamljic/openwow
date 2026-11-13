@@ -80,7 +80,7 @@ public:
     // Every table in `Schemas`, or the first error.
     template <typename... Schemas> std::expected<std::tuple<const DbcStore<Schemas>&...>, std::string> tables() const {
         std::string error;
-        const auto get = [&]<typename S>() -> const DbcStore<S>* {
+        const auto get = [&]<typename S> -> const DbcStore<S>* {
             auto t = table<S>();
             if (!t) {
                 if (error.empty()) {

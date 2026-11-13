@@ -706,7 +706,7 @@ void Hud::runMacro(client::Session& session, world::PlayerController* player, st
 // TargetUnit("name") for a name that is not a unit token: the nearest unit called that, without case; else the
 // nearest whose name starts with it. 0 when nothing near is.
 std::uint64_t Hud::unitNamed(client::Session& session, std::string_view name) const {
-    const auto me = session.objects().find(session.playerGuid());
+    const auto* const me = session.objects().find(session.playerGuid());
     if ((me == nullptr) || name.empty()) {
         return 0;
     }
@@ -1918,7 +1918,7 @@ void Hud::drawMirrorTimers(const client::Session& session) {
         if (!timer) {
             continue;
         }
-        auto it = std::ranges::find(m_mirrorBars, std::optional{type}, &MirrorBar::type);
+        auto* it = std::ranges::find(m_mirrorBars, std::optional{type}, &MirrorBar::type);
         if (it == m_mirrorBars.end()) {
             it = std::ranges::find(m_mirrorBars, std::optional<std::uint32_t>{}, &MirrorBar::type);
         }
