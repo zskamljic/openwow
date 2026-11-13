@@ -14,11 +14,11 @@ constexpr std::uint32_t kBuildTimestamp = 0x4C2452FE; // 3.3.5a (12340) PE heade
 constexpr std::uint32_t kTableVa = 0x009F1700;
 
 template <typename T> std::optional<T> readAt(std::span<const std::uint8_t> bytes, std::size_t offset) {
-    if (offset + sizeof(T) > bytes.size()) {
+    if (offset > bytes.size() || bytes.size() - offset < sizeof(T)) {
         return std::nullopt;
     }
     T value;
-    std::memcpy(&value, bytes.data() + offset, sizeof(T));
+    std::memcpy(&value, bytes.subspan(offset, sizeof(T)).data(), sizeof(T));
     return value;
 }
 
@@ -66,11 +66,11 @@ std::optional<RandomTable> loadRandomTable(const std::filesystem::path& exe) {
         return std::nullopt;
     }
     const auto offset = fileOffset(pe, kTableVa);
-    if (!offset || *offset + sizeof(RandomTable) > bytes.size()) {
+    if (!offset || *offset > bytes.size() || bytes.size() - *offset < sizeof(RandomTable)) {
         return std::nullopt;
     }
     RandomTable table;
-    std::memcpy(table.data(), bytes.data() + *offset, sizeof table);
+    std::memcpy(table.data(), pe.subspan(*offset, sizeof table).data(), sizeof table);
     return table;
 }
 

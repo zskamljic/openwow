@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 namespace ow::core {
@@ -21,7 +22,7 @@ std::int32_t parseInt(std::string_view v) noexcept {
     // The client treats a leading "0x" as decimal, not hex: its cvars are plain integers.
     std::int32_t out = 0;
     const char* first = v.data();
-    const char* last = v.data() + v.size();
+    const char* last = std::to_address(v.end());
     const auto [ptr, ec] = std::from_chars(first, last, out);
     return (ec == std::errc{}) && ptr != first ? out : 0;
 }
@@ -55,6 +56,7 @@ std::string formatFloat(float v) {
     // The client writes floats with %g. Keeping the same format means a value read back from a
     // file compares equal to the one that was written.
     std::array<char, 64> buf{};
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg) Keep the client's %g format and precision.
     const int n = std::snprintf(buf.data(), buf.size(), "%g", static_cast<double>(v));
     return {buf.data(), n > 0 ? static_cast<std::size_t>(n) : 0U};
 }
