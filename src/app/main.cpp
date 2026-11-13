@@ -390,8 +390,10 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                                         float t, HudView hud = {}) {
     ow::gx::RecordFn record;
     if (auto* world = scene.world()) {
-        record = [world, &camera, hud](const ow::gx::FrameContext& frame) {
+        record = [world, &camera, hud, effect = scene.screenEffect()](const ow::gx::FrameContext& frame) {
             world->draw(frame, camera);
+            frame.glow->effect = effect;
+            (*frame.endScene)(); // the HUD and the UI are drawn over the effect
             if (hud.hud && hud.session && hud.presenter)
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
             if (hud.frames != nullptr) {

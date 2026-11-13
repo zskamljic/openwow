@@ -680,6 +680,7 @@ address	name	status	type	notes
 0x00B2F048	g_pendingWorldMap	named	int	map id of the world to load next; written by the LOGIN_VERIFY_WORLD and NEW_WORLD handlers
 0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
+0x00B6A184	g_glueDeathEffect	named	EffectDeath*	glue screens' ffxDeath effect, active while the selected character is a ghost (0x004E3CD0) (T-0406)
 0x00B6A188	g_glueGlowEffect	named	EffectGlow*	glue screens' EffectGlow (CGlueMgr.cpp) (T-0104)
 0x00B6AFF8	g_glueEventNames	named	const char*[]	the glue screens' event names (0x004DBC70); FRAMES_LOADED is 22
 0x00B6B204	g_glueCharacterFacing	named	float	character select facing in radians (Get/SetCharacterSelectFacing) (T-0287)
@@ -688,7 +689,10 @@ address	name	status	type	notes
 0x00B6B80C	g_itemRegionHandlers	understood	void(*)[8]	per body region (ArmUpper..Foot) item layer handlers, set by CCharacterComponent_Initialize
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
+0x00B7435C	g_worldScreenEffect3	guess	void*	the world's effect for ScreenEffect type 3 (params from the row) (T-0406)
+0x00B74360	g_worldScreenEffect2	guess	void*	the world's effect for ScreenEffect type 2 (Invis Screen Effect) (T-0406)
 0x00B74364	g_worldGlowEffect	named	EffectGlow*	world EffectGlow, created in CGWorldFrame ctor 0x004FABD0, updated by 0x004F8770 (T-0104)
+0x00B74368	g_worldDeathEffect	named	EffectDeath*	the world's ffxDeath effect, created in CGWorldFrame ctor 0x004FABD0, ScreenEffect type 1 (T-0406)
 0x00B746E8	g_chatTypes	understood	ChatTypeInfo[72]	the live type table: 62 types then CHANNEL1..10 (CHANNEL's colour); GetChatTypeIndex (T-0329)
 0x00BCF000	g_chatLineId	understood	int	the chat events' line id, one more per line (T-0329)
 0x00BCF090	g_channelCount	understood	uint	slots in the channel table, at most 10 (T-0329)
@@ -811,6 +815,7 @@ address	name	status	type	notes
 0x00D380A0	g_unitNameMask	named	uint32	UnitName* CVar bits (0x007E60E0); docs/re/unit-names.md (T-0373)
 0x00D38B00	g_dayNight	named	DayNight	DayNight state (returned by 0x007ECEF0): +0x04 time of day 0..1, +0x19C world light direction (direction the light travels, unnormalised) (T-0103)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position
+0x00D38B58	g_lightParamsSlot	named	int32_t	LightParams slot of the light rows (0..7, -1 none), 0x007ECEC0 (T-0406)
 0x00D38E28	g_sunPosition	understood	float[3]	xyz; written by Sky_UpdateSunMoonPosition as g_sunAnchor + normalised direction. Mirrored to g_sunDirection at 0x00D38EB4
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize
@@ -827,3 +832,4 @@ address	name	status	type	notes
 0x00D43BD0	g_proceduralWmoWaterTex	named	CGxTex*	proceduralWmoWaterTex (0x8A2E20) (T-0098)
 0x00D43BD4	g_proceduralOceanDepthTex	named	CGxTex*	proceduralOceanDepthTex (0x8A2E20) (T-0098)
 0x00D43BD8	g_proceduralRiverDepthTex	named	CGxTex*	proceduralRiverDepthTex (0x8A2E20) (T-0098)
+0x00D45780	g_activeScreenEffect	understood	void*	the active full-screen effect (glow, death, ...), 0x008C02E0 (T-0406)

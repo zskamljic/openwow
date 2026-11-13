@@ -68,10 +68,11 @@ public:
     // it with CM2Model 0x00831630 to the background's attachment 0 and its pet, the character's +0x18C, to 1;
     // 0x004E2E70 -> 0x008251D0 sets the character's local transform: no offset, rotated about z by the facing,
     // scale 1). The models load on the World's worker and show once loaded. Call before update.
-    // A ghost (flags 0x2000) gets spell visual kit 989 and the ghost lights (dressGhost, modelLight). Not modelled: the
-    // ghost's screen effect (the glow switched to 0x00B6A184 at 0.15, T-0406) and the pet's display opacity.
+    // A ghost (flags 0x2000) gets spell visual kit 989, the ghost lights (dressGhost, modelLight) and the death
+    // screen effect (draw). Not modelled: the pet's display opacity.
     void setCharacter(const net::CharacterInfo* character, float facing);
-    // Draws the scene in `area` (pixels) of the frame being recorded. Call before the 2D layer.
+    // Draws the scene in `area` (pixels) of the frame being recorded and ends the frame's 3D scene (the glow or the
+    // ghost's death effect is applied to what was drawn so far: FrameContext::endScene). Call before the 2D layer.
     void draw(const gx::FrameContext& frame, const vk::Rect2D& area);
 
 private:

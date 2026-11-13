@@ -1,4 +1,4 @@
-# Full-screen glow (`ffxGlow`)
+# Full-screen glow (`ffxGlow`) and the ghost's effect (`ffxDeath`)
 
 Status: **reimplemented and verified (T-0104, 2026-10-14)** in `ow::gx::Glow` (`src/gx/src/glow.cpp`,
 shaders `src/gx/shaders/glow*.frag`), driven by `LightState::glow`.
@@ -34,6 +34,44 @@ effect's mode; it is not used in normal play.
 - **mode** = `FUN_00780620(0) != 0`.
 
 Glue screens have their own `EffectGlow` (`*0x00B6A188`, `CGlueMgr.cpp`).
+
+## Where it applies
+
+The effect covers the 3D scene only: `CGWorldFrame_RenderWorld` (`0x004F8EA0`) brackets the world render with
+`FFX_BeginScene` (`0x008C1770`) and `FFX_EndScene` (`0x008C1010`, which runs the active effect's passes), and the
+UI is drawn afterwards; the glue model frame does the same around its model (`0x004E6190`). openwow:
+`gx::FrameContext::endScene`, called after the world and after the glue model (T-0406; before that the effect was
+applied over the UI too).
+
+## The ghost's effect (`ffxDeath`)
+
+Only one full-screen effect is active (`FFX_SetActiveEffect` `0x008C02E0`, `*0x00D45780`). Besides the glow there
+is `EffectDeath` (`0x007EA260`, `FFXEffects.cpp`, CVar `ffxDeath` "full screen death effect", default 1): the same
+Box4 and Gauss4 passes, then `PassDeath` (`0x007E86A0`, render `0x007E87B0`, shader `FFXDeath`; the arbfp1 and
+ps_2_0 programs do the same math). Its quad colour is the bytes (b, g, r, a) = (0xA8, 0x93, 0x53,
+⌊`DayNight+0x12C` · 255⌋):
+
+```
+s = scene + blur² · a
+L = saturate(dot(s, (0.299, 0.587, 0.144)))
+out = L + (0x53, 0x93, 0xA8)/255 · saturate(4 L (1 − L))
+```
+
+a grey picture, tinted pale blue in the mid-tones. openwow: `gx::ScreenEffect::Death`, `glowDeath.frag`.
+
+- **Glue character screen:** `0x004E3CD0` makes the glue's death effect (`*0x00B6A184`, built with the glow in
+  `0x004D7D20`) active while the selected character is a ghost (flags 0x2000), else the glow (`*0x00B6A188`), and
+  writes 0.15 (`0x00AC4420`; 0.4, `0x00AC441C`, otherwise) into `DayNight+0x12C`, which `PassDeath` reads.
+- **World:** `0x004F88B0` picks the player's ScreenEffect row: an aura 260 (its misc value) first, else 1 ("Ghost
+  Screen Effect") for `PLAYER_FLAGS_GHOST` unless `*0x00BEA570 == 4`, else 81 ("Invis Screen Effect") for a player
+  byte flag, else none. `0x004F7020` applies the row: type 1 activates the world's death effect (`*0x00B74368`);
+  the row also sets the light's LightParams slot (`0x007ECEC0`; the ghost's 4) and ambience 462 / music 36.
+  openwow does the ghost row's effect only (`app::Scene::screenEffect`); the slot, the sounds, the auras and the
+  other types are T-0407.
+
+Verified (T-0406): the original's glue screen with a ghost selected, captured with `SetCVar("ffxDeath", "0")` and
+`"1"`; the formula above applied to the first predicts the second within 1–5 levels on still patches (wall
+(28,51,68) → predicted (99,138,151), captured (100,139,152)).
 
 ## Verification
 

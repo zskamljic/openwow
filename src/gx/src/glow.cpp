@@ -4,6 +4,7 @@
 
 #include "shaders/glowBox_frag.hpp"
 #include "shaders/glowComposite_frag.hpp"
+#include "shaders/glowDeath_frag.hpp"
 #include "shaders/glowGauss_frag.hpp"
 #include "shaders/post_vert.hpp"
 
@@ -12,6 +13,12 @@
 
 namespace ow::gx {
 namespace {
+
+// The composite passes' push constants (glowComposite.frag, glowDeath.frag).
+struct CompositePush {
+    float glow;
+    float blurAmount;
+};
 
 // The original renders the glow at a quarter of the screen size (the 4x4 box pass, docs/re/glow.md).
 constexpr std::uint32_t kDownsample = 4;
@@ -130,8 +137,10 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
     }
 
     const vk::PushConstantRange gaussPush{.stageFlags = vk::ShaderStageFlagBits::eFragment, .size = 2 * sizeof(float)};
-    const vk::PushConstantRange compositePush{.stageFlags = vk::ShaderStageFlagBits::eFragment,
-                                              .size = sizeof(GlowParams)};
+    const vk::PushConstantRange compositePush{
+        .stageFlags = vk::ShaderStageFlagBits::eFragment,
+        .size = sizeof(CompositePush),
+    };
     const std::array compositeSets{*g->m_setLayout, *g->m_setLayout};
     g->m_boxLayout = vk::raii::PipelineLayout(dev, {.setLayoutCount = 1, .pSetLayouts = &*g->m_setLayout});
     g->m_gaussLayout = vk::raii::PipelineLayout(dev, {.setLayoutCount = 1,
@@ -145,6 +154,7 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
     g->m_box = createPostPipeline(dev, *g->m_boxLayout, format, kGlowBoxFrag);
     g->m_gauss = createPostPipeline(dev, *g->m_gaussLayout, format, kGlowGaussFrag);
     g->m_composite = createPostPipeline(dev, *g->m_compositeLayout, format, kGlowCompositeFrag);
+    g->m_death = createPostPipeline(dev, *g->m_compositeLayout, format, kGlowDeathFrag);
     return g;
 } catch (const vk::SystemError& e) {
     return std::unexpected(std::format("glow: {}", e.what()));
@@ -175,10 +185,12 @@ void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, cons
     gauss(kQuarterASet, m_quarterB, 1.0f, 0.0f);
     gauss(kQuarterBSet, m_quarterA, 0.0f, 1.0f);
     fullScreenPass(cmd, target, m_extent, [&] {
-        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_composite);
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics,
+                         params.effect == ScreenEffect::Death ? *m_death : *m_composite);
         bindSet(*m_compositeLayout, kSceneSet, 0);
         bindSet(*m_compositeLayout, kQuarterASet, 1);
-        cmd.pushConstants<GlowParams>(*m_compositeLayout, vk::ShaderStageFlagBits::eFragment, 0, params);
+        cmd.pushConstants<CompositePush>(*m_compositeLayout, vk::ShaderStageFlagBits::eFragment, 0,
+                                         CompositePush{.glow = params.glow, .blurAmount = params.blurAmount});
     });
 }
 

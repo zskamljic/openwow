@@ -16,4 +16,5 @@ openwow_add_shaders(ow_gx
     shaders/post.vert
     shaders/glowBox.frag
     shaders/glowGauss.frag
-    shaders/glowComposite.frag)
+    shaders/glowComposite.frag
+    shaders/glowDeath.frag)

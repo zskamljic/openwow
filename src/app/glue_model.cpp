@@ -350,6 +350,16 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
         .glow = frame.glow,
     };
     m_world->draw(scene, camera);
+    // A ghost's frame turns grey and pale blue (orig: 0x004E3CD0 switches the glue screens' effect from the glow,
+    // *0x00B6A188, to ffxDeath, *0x00B6A184, and writes 0.15 (0x00AC4420) as its glow; the glow pass (0x004E6190)
+    // is the model frame's own glow). The effect covers the model and what was drawn below it; the frames above
+    // are drawn after it.
+    if (m_ghost) {
+        constexpr float kGhostGlow = 0.15f;
+        frame.glow->effect = gx::ScreenEffect::Death;
+        frame.glow->glow = kGhostGlow;
+    }
+    (*frame.endScene)();
     cmd.setViewport(0, vk::Viewport{
                            .x = 0.0f,
                            .y = 0.0f,

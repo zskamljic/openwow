@@ -37,6 +37,12 @@ struct FrameContext {
     std::uint32_t frameSlot; // 0..kFramesInFlight-1, for per-frame resources
     float time;
     GlowParams* glow; // the scene sets this frame's glow here (starts at "no glow")
+    // Ends the 3D scene: the full-screen effect (glow, death) is applied to what was drawn so far, and what is drawn
+    // after (the UI) goes on top unaffected, as the original brackets only its world render (and the glue model's)
+    // with the effect (orig: 0x008C1770 / 0x008C1010 in 0x004F8EA0 and 0x004E6190). Starts a new rendering pass
+    // with the colour and depth kept; viewport and scissor are the full frame again, bound pipelines must be bound
+    // again. Once per frame, later calls do nothing; renderFrame calls it after `record` if nobody did.
+    const std::function<void()>* endScene = nullptr;
 };
 using RecordFn = std::function<void(const FrameContext&)>;
 

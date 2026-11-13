@@ -224,7 +224,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         .imageView = m_depth->view(),
         .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
-        .storeOp = vk::AttachmentStoreOp::eDontCare,
+        .storeOp = m_glow ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare, // kept for the UI
         .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{.depth = 1.0f, .stencil = 0}},
     };
     cmd.beginRendering({.renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
@@ -241,6 +241,47 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
                            .maxDepth = 1,
                        });
     cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
+    // The effect reads the scene image and writes the swapchain image; the rest of the frame is drawn there.
+    bool sceneEnded = false;
+    const std::function<void()> endScene = [&] {
+        if (sceneEnded) {
+            return;
+        }
+        sceneEnded = true;
+        if (!m_glow) {
+            return; // nothing to apply: the pass goes on
+        }
+        cmd.endRendering();
+        m_glow->record(cmd, *m_swapchain->view(imageIndex), glow);
+        const vk::RenderingAttachmentInfo after{
+            .imageView = *m_swapchain->view(imageIndex),
+            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .loadOp = vk::AttachmentLoadOp::eLoad,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+        const vk::RenderingAttachmentInfo depthAfter{
+            .imageView = m_depth->view(),
+            .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+            .loadOp = vk::AttachmentLoadOp::eLoad,
+            .storeOp = vk::AttachmentStoreOp::eDontCare,
+        };
+        cmd.beginRendering({
+            .renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
+            .layerCount = 1,
+            .colorAttachmentCount = 1,
+            .pColorAttachments = &after,
+            .pDepthAttachment = &depthAfter,
+        });
+        cmd.setViewport(0, vk::Viewport{
+                               .x = 0,
+                               .y = 0,
+                               .width = static_cast<float>(extent.width),
+                               .height = static_cast<float>(extent.height),
+                               .minDepth = 0,
+                               .maxDepth = 1,
+                           });
+        cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
+    };
     if (record) {
         record(FrameContext{
             .cmd = cmd,
@@ -248,14 +289,15 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             .frameSlot = static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight),
             .time = time,
             .glow = &glow,
+            .endScene = &endScene,
         });
     } else {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
         cmd.pushConstants<float>(*m_pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, time);
         cmd.draw(3, 1, 0, 0);
     }
+    endScene();
     cmd.endRendering();
-    if (m_glow) m_glow->record(cmd, *m_swapchain->view(imageIndex), glow);
 
     if (readback) {
         transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
