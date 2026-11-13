@@ -87,6 +87,24 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     v.precastKit = row->getUInt32(V::kPrecastKit);
     v.castKit = row->getUInt32(V::kCastKit);
     v.impactKit = row->getUInt32(V::kImpactKit);
+    v.stateKit = row->getUInt32(V::kStateKit);
+    // orig: 0x007FE3E0
+    using S = schema::Spell;
+    if (const auto vision = spell->getUInt32(S::kRequiredAuraVision); vision > 0) {
+        v.auraVisionMask = static_cast<std::uint8_t>(1u << ((vision - 1u) & 31u));
+    }
+    constexpr std::uint32_t kAuraStealthDetect = 17;
+    constexpr std::uint32_t kAuraInvisibilityDetect = 19;
+    constexpr std::uint32_t kEffects = 3;
+    for (std::uint32_t i = 0; i < kEffects; ++i) {
+        const auto aura = spell->getUInt32(S::kEffectApplyAuraName0 + (i * 4));
+        const auto misc = spell->getInt32(S::kEffectMiscValue0 + (i * 4));
+        if (aura == kAuraStealthDetect) {
+            v.auraVisionMask |= 0x20u;
+        } else if (aura == kAuraInvisibilityDetect && (misc == 0 || misc == 10)) {
+            v.auraVisionMask |= 0x40u;
+        }
+    }
     if (row->getUInt32(V::kHasMissile) != 0) {
         v.missileModel = effectModel(row->getUInt32(V::kMissileModel));
     }
@@ -134,6 +152,9 @@ const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
                            255.0f;
         } else if (proc == kProcAlpha) {
             k.modelAlpha = std::clamp(param, 0.0f, 1.0f);
+            const float fadeSeconds = row->getFloat(schema::SpellVisualKit::kCharParamTwo0 + (i * 4));
+            k.unitAlpha =
+                KitUnitAlpha{.alpha = param, .fadeMs = static_cast<std::int32_t>(std::lrint(fadeSeconds * 1000.0f))};
         }
     }
     slot = std::move(k);

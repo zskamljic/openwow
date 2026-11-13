@@ -4,6 +4,7 @@
 // load, what our character looks like, and keeping a world unit for every unit and player the
 // object manager knows about.
 
+#include "ow/app/aura_fades.hpp"
 #include "ow/app/look.hpp"
 #include "ow/app/online_helpers.hpp"
 #include "ow/app/spell_visuals.hpp"
@@ -55,6 +56,8 @@ public:
     void clear() {
         m_shown.clear();
         m_spells.clear();
+        m_fades.clear();
+        m_selfTint = {};
         m_selfEmote.reset();
     }
     // SMSG_EMOTE (T-0301): each unit the client would let emote (emoteAnimation) plays the emote's animation once,
@@ -67,6 +70,9 @@ public:
     std::optional<std::uint16_t> selfEmote(const world::PlayerController& player, bool finished);
     // The spells' kits and animations on the units shown here (and on our own; publishPlayer).
     SpellVisuals& spells() { return m_spells; }
+    // Each unit's model alpha (AuraFades: the display's opacity and its auras' state kits), ours included. Call after
+    // sync, so the units are there.
+    void fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit);
     std::size_t count() const { return m_shown.size(); }
     // The world unit drawing `guid`; 0 when it has none.
     std::uint32_t unitOf(std::uint64_t guid) const {
@@ -76,6 +82,11 @@ public:
 
 private:
     struct TransportNone {};
+    // The alpha given to a world unit, so it is set again only when it or the unit changes.
+    struct Tint {
+        std::uint32_t unit = 0;
+        float alpha = 1.0f;
+    };
     struct Shown {
         std::uint32_t unit = 0;   // 0: nothing drawn (no look, the model loading, or failed until the look changes)
         std::uint32_t ticket = 0; // World::requestUnit while the model loads; 0 once it is added (or none)
@@ -96,10 +107,12 @@ private:
         world::StandAnimator stand;   // units: sitting, sleeping, kneeling (T-0166)
         world::UnitModelYaw modelYaw; // units: the yaw the model is drawn at, lagging the facing
         std::uint32_t modelMs = 0;    // ... and when it was last updated (our clock)
+        Tint tint;                    // units: the alpha last given to World::setUnitTint
         // A transport's motion (transportPose), built once: monostate until then, TransportNone when it has none.
         std::variant<std::monostate, TransportNone, world::TransportPath, world::TransportAnimation> transport;
         std::optional<std::pair<glm::dvec3, glm::quat>> transportPose; // type 15: its last pose on our map
     };
+    void fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world, std::uint32_t now);
     struct Pose {
         glm::dvec3 position;
         glm::quat rotation;
@@ -136,6 +149,8 @@ private:
     DbVisualCatalog m_catalog;
     LookResolver m_looks;
     SpellVisuals m_spells;
+    AuraFades m_fades;
+    Tint m_selfTint;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
     std::optional<SelfEmote> m_selfEmote;
 };

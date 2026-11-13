@@ -330,6 +330,7 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
         .stand = {},
         .modelYaw = {},
         .modelMs = 0,
+        .tint = Tint{.unit = 0, .alpha = 1.0f},
         .transport = {},
         .transportPose = std::nullopt,
     };
@@ -450,8 +451,52 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         if (entry.second.wmo) {
             world.removeMovableWmo(entry.second.wmo);
         }
+        m_fades.forget(entry.first);
         return true;
     });
+}
+
+void ObjectPresenter::fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world,
+                               std::uint32_t now) {
+    namespace uf = net::uf;
+    if (const auto displayId = o.u32(uf::UNIT_FIELD_DISPLAYID); m_fades.newDisplay(o.guid(), displayId)) {
+        float opacity = 1.0f; // orig: 0x00715B50: CreatureDisplayInfo's alpha / 255, 1 without a record
+        if (const auto displays = m_db->table<db::schema::CreatureDisplayInfo>()) {
+            if (const auto row = displays->get().find(displayId)) {
+                // times the client's float 1/255 (0x00A45564), not a division
+                opacity = static_cast<float>(row->getUInt32(db::schema::CreatureDisplayInfo::kCreatureModelAlpha)) *
+                          (1.0f / 255.0f);
+            }
+        }
+        m_fades.display(o.guid(), displayId, opacity, now);
+    }
+    const float alpha = m_fades.alpha(o.guid(), now);
+    if (unit == 0 || (unit == tint.unit && alpha == tint.alpha)) {
+        return;
+    }
+    world.setUnitTint(unit, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+    tint = Tint{.unit = unit, .alpha = alpha};
+}
+
+void ObjectPresenter::fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit) {
+    namespace uf = net::uf;
+    const auto now = session.now();
+    const auto* self = session.objects().find(session.playerGuid());
+    const auto vision = self != nullptr ? self->byte(uf::PLAYER_FIELD_BYTES2, 3) : std::uint8_t{0};
+    for (const auto guid : session.auraUpdates()) {
+        m_fades.auraUpdate(guid, session.spells().aurasOf(guid), m_catalog, vision, now);
+    }
+    if (self != nullptr) {
+        fadeUnit(*self, playerUnit, m_selfTint, world, now);
+    }
+    for (auto& [guid, shown] : m_shown) {
+        if (shown.unit == 0) {
+            continue;
+        }
+        if (const auto* o = session.objects().find(guid); o != nullptr && object::isUnit(*o)) {
+            fadeUnit(*o, shown.unit, shown.tint, world, now);
+        }
+    }
 }
 
 void ObjectPresenter::startEmotes(std::span<const net::Emote> emotes, const client::Session& session,
@@ -619,6 +664,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
                       swing2);
     session.updateMover(moverState(*player));
     objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks(), &session);
+    objects.fadeUnits(session, *world, scene.playerUnit());
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.
     const auto me = session.playerGuid();

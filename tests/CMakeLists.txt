@@ -43,6 +43,7 @@ add_executable(ow_tests
     stand_state_rules_test.cpp
     spell_rules_test.cpp
     spell_visuals_test.cpp
+    aura_fades_test.cpp
     spellbook_test.cpp
     auras_test.cpp
     screen_effect_test.cpp

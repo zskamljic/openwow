@@ -39,8 +39,20 @@ namespace ow::app {
 // What a spell looks like, as far as the player reads from the DBCs (Spell.dbc, SpellVisual.dbc).
 struct SpellVisualData {
     std::uint32_t precastKit = 0, castKit = 0, impactKit = 0;
-    std::string missileModel; // empty: no missile, the impact plays at once
-    float speed = 0.0f;       // Spell.dbc's, yards per second (0: the impact plays at once too)
+    std::uint32_t stateKit = 0; // played on a unit while it has the spell's aura (AuraFades)
+    std::string missileModel;   // empty: no missile, the impact plays at once
+    float speed = 0.0f;         // Spell.dbc's, yards per second (0: the impact plays at once too)
+    // The aura visions a unit's aura of the spell needs the player to have before its state kit plays (orig:
+    // 0x007FE3E0): RequiredAuraVision n as bit n-1, 0x20 per effect applying aura 17, 0x40 per effect applying aura
+    // 19 with misc value 0 or 10. 0: no need.
+    std::uint8_t auraVisionMask = 0;
+};
+// A kit's CharProc 14 as a unit plays it (orig: 0x007265C0 case 14): the model alpha and the fade to it, in ms
+// (CharParamTwo * 1000; 0: the default second, below 0: at once). The raw alpha: the unit path ignores one outside
+// (0, 1].
+struct KitUnitAlpha {
+    float alpha = 1.0f;
+    std::int32_t fadeMs = 0;
 };
 // SpellVisualKit.dbc: an animation and the models to hang on attachment points.
 struct SpellKitData {
@@ -51,6 +63,7 @@ struct SpellKitData {
     // alpha, held to 0..1; orig: 0x004E2CE0's loop over the four CharProcs). Not applied by SpellVisuals yet.
     std::optional<glm::vec3> modelColor;
     std::optional<float> modelAlpha;
+    std::optional<KitUnitAlpha> unitAlpha; // the last CharProc 14 of the four (each replaces the one before)
 };
 
 // The DBC lookups SpellVisuals runs them through: a narrow seam so tests can feed synthetic kits

@@ -70,6 +70,40 @@ and its missile, so a cast-time spell has them read before it goes off. Live wit
 precast waited 161 ms, the first cast/impact kit 33 ms, later casts not at all.
 
 Not done yet: sounds (`SoundID`, `MissileSound`), camera shakes, the character procs (glows and
-colour changes, `CharProc`/`CharParam*`), the weapon effects, state/channel/area kits, missile
+colour changes, `CharProc`/`CharParam*`; only CharProc 14 of state kits, below), the weapon effects, the state
+kits' models and animations, channel/area kits, missile
 arcs (`SpellMissile`/`SpellMissileMotion`), the missile's start at the hand bones (ours starts at
 the caster's chest height), and `MissileCastOffset`/`ImpactOffset`.
+
+## Unit alpha (T-0412)
+
+A unit's model alpha is its display's opacity times the alpha of the newest state kit with a CharProc 14 among its
+auras, faded to (`ow::app::AuraFades`; an invisible player at half alpha: spell 44856, SpellVisual 7964, state kit
+3450, CharProc 14 with CharParamZero 0.5).
+
+- **Aura applied** (`CGUnit_C_OnAuraApplied` `0x00724820`, the second pass of `CGUnit_C_ReadAuraUpdate`, slot by
+  slot): nothing if the slot's handle (`CGUnit_C+0xEDC[slot]`) is this spell already. `0x007FE3E0` gives the aura
+  visions the spell needs (RequiredAuraVision n as bit n-1, 0x20 for an effect applying aura 17, 0x40 for aura 19 with
+  misc value 0 or 10); if any and the active player's `PLAYER_FIELD_BYTES2` byte 3 has none of them, nothing plays
+  and no handle is kept. Otherwise the handle becomes the spell id and the spell's visual (`0x007FA290`: SpellVisual[0],
+  or [1] when `*0x00D3920C < 2` and it is set) plays its StateKit as kit type 2 (unless the visual has a missile still
+  in flight: it plays on impact).
+- **CharProc 14** (`0x007265C0`, for each of the kit's four procs in order): drop the unit's alpha nodes keyed by the
+  spell (`0x0071AB80`); if `0 < CharParamZero <= 1` push a node {alpha, fade = CharParamTwo × 1000 ms} at the **front**
+  of the list `CGUnit_C+0x984` (`0x006F76C0`); then refade (`0x0071ABE0`): `CGObject_C_FadeAlpha(opacity × head
+  alpha, head fade or 1000 ms)`. The opacity is CreatureDisplayInfo's CreatureModelAlpha × float 1/255 (vtable +0xE8,
+  `0x00715B50`), refaded the same way when the display changes (`0x0073E410`).
+- **Aura gone or replaced** (`0x0071E930`, the first pass): a slot with a handle drops its nodes, refades, plays the
+  StateDoneKit and clears the handle.
+- **The fade** (`CGObject_C_FadeAlpha` `0x00744030`, stepped by `0x0071AC30`): a byte; the target is
+  `float(alpha × 255.0f)` rounded to nearest even, reached linearly from the current byte (integer lerp) over the ms;
+  0 ms sets it at once. The M2's alpha (`+0x178`) = the camera-proximity byte `+0xCB` (`0x00737390`) × this byte /
+  65025.
+
+openwow diffs each aura update against the slot handles instead of reading the packet's two passes, so an aura the
+vision test held back is tried again on any later update of the unit (the client retries it only when its slot is in
+an update). Not done: the camera-proximity fade (+0xCB stays 255), a new object's fade in (`CGObject_C_PostInit`),
+SpellVisual[1], a kit held back by `0x0072AF60` (kit flag 1), a kit with flag 0x400 (the alpha goes to the model at
+`CGUnit_C+0xB4`), SpellPriority between two auras in one slot, and the state kits' other effects. The tint goes
+through `World::setUnitTint` (its children too); the original draws such a unit fainter than ours (T-0412 captures).
+
