@@ -3,6 +3,7 @@
 #include "ow/core/strings.hpp"
 
 #include <charconv>
+#include <iterator>
 #include <optional>
 
 namespace ow::client {
@@ -16,11 +17,12 @@ std::optional<Macro> header(std::string_view line) {
     }
     line.remove_prefix(kTag.size());
     Macro m;
-    const auto [end, ec] = std::from_chars(line.data(), line.data() + line.size(), m.id);
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) from_chars receives the explicit end iterator.
+    const auto [end, ec] = std::from_chars(line.data(), std::to_address(line.end()), m.id);
     if (ec != std::errc{}) {
         return std::nullopt;
     }
-    line.remove_prefix(static_cast<std::size_t>(end - line.data()));
+    line.remove_prefix(static_cast<std::size_t>(std::distance(line.begin(), end)));
     const auto open = line.find('"');
     const auto close = line.find('"', open + 1);
     if (open == std::string_view::npos || close == std::string_view::npos) {
