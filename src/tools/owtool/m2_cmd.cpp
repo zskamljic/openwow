@@ -14,6 +14,7 @@
 #include <map>
 #include <print>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -107,7 +108,7 @@ std::string checkParticle(const fmt::M2Model& m, const fmt::M2ParticleEmitter& p
     return {};
 }
 
-std::string checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
+std::string_view checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
     if (r.bone >= m.bones.size()) {
         return "bone out of range";
     }
