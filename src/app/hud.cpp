@@ -1494,14 +1494,17 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
     // orig: 0x007413F0 - after a stop that leaves us standing (MovementFlags & 0xC010FF clear) the pending
     // action runs (0x0071B1E0). An arrival that stopped nothing (we were not walking) waits for the next stop.
     const bool moving = (session.moverMovementFlags() & client::Session::kNoLootWhileFlags) != 0;
-    if (m_arrived && m_wasMoving && !moving) {
-        if (const auto* self = session.objects().find(session.playerGuid())) {
-            m_selfPosition = ourPosition(session, &player, *self);
+    const auto finishArrival = [&] {
+        if (m_arrived && m_wasMoving && !moving) {
+            if (const auto* self = session.objects().find(session.playerGuid())) {
+                m_selfPosition = ourPosition(session, &player, *self);
+            }
+            const ClickToMove::Arrival arrival = *m_arrived;
+            m_arrived.reset();
+            arrived(session, &player, arrival);
         }
-        const ClickToMove::Arrival arrival = *m_arrived;
-        m_arrived.reset();
-        arrived(session, &player, arrival);
-    }
+    };
+    finishArrival();
     m_wasMoving = moving;
     if (const auto asked = std::exchange(m_followAsked, std::nullopt)) {
         startFollow(session, player, *asked);
