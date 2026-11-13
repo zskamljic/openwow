@@ -238,6 +238,9 @@ struct M2SkinSection {
     std::uint16_t id = 0;
     std::uint32_t vertexStart = 0, vertexCount = 0;
     std::uint32_t indexStart = 0, indexCount = 0; // into M2Skin::indices; includes the "level" high bits
+    std::uint16_t centreBone = 0;                 // +0x12: the bone sortCentre moves with
+    M2Vec3 sortCentre{};                          // +0x20: where the client sorts the section's blended batches from
+    float sortRadius = 0.0f;                      // +0x2C
 };
 
 struct M2Batch {

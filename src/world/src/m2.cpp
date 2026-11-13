@@ -68,6 +68,39 @@ int passOf(std::uint16_t blendMode) {
     }
 }
 
+float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags, glm::vec3 forward) {
+    float distance = glm::dot(centre, centre);
+    if ((batchFlags & 3u) == 0) {
+        return distance;
+    }
+    // orig: 0x00821A20: flag 1 is tested first; the sphere's radius along the view ray
+    const glm::vec3 dir = distance > 1e-12f ? centre / std::sqrt(distance) : centre;
+    centre += dir * ((batchFlags & 1u) != 0 ? -radius : radius);
+    distance = glm::dot(centre, centre);
+    return glm::dot(centre, forward) < 0.0f ? -distance : distance;
+}
+
+// orig: 0x0081EF30. The client's other keys (an element's depth-only flag, its textures and render state) only
+// group draws; the client's sort is not stable, ours ends on the batch index.
+bool drawsBefore(const BlendedKey& a, const BlendedKey& b) {
+    if (a.key != b.key) {
+        return a.key > b.key;
+    }
+    if (a.priorityPlane != b.priorityPlane) {
+        return a.priorityPlane < b.priorityPlane;
+    }
+    if (a.batchKey != b.batchKey) {
+        return a.batchKey > b.batchKey;
+    }
+    if (a.order != b.order) {
+        return a.order < b.order;
+    }
+    if (a.materialLayer != b.materialLayer) {
+        return a.materialLayer < b.materialLayer;
+    }
+    return a.batch < b.batch;
+}
+
 } // namespace detail
 
 struct M2Renderer::Model {
@@ -79,6 +112,14 @@ struct M2Renderer::Model {
         int color = -1, transparency = -1, transform = -1; // indices into the model's tracks
         std::uint32_t textureType = 0; // M2Texture::type: != 0 is replaced per instance (ModelAppearance)
         std::uint16_t section = 0;     // skin section id (geoset)
+        // What the client's scene sorts blended batches by (CM2Scene prepare 0x00821A20, docs/re/m2-scene.md).
+        std::uint16_t baseBlend = 0;     // blend mode of the material's first layer: > 1 is always blended
+        std::uint16_t materialLayer = 0; // M2Batch +0xC
+        std::int8_t priorityPlane = 0;   // M2Batch +0x1
+        std::uint8_t batchFlags = 0;     // M2Batch +0x0: 1 sort from the near side of the sort sphere, 2 the far
+        std::uint16_t centreBone = 0;    // skin section +0x12
+        glm::vec3 sortCentre{0.0f};      // skin section +0x20
+        float sortRadius = 0.0f;         // skin section +0x2C
     };
     // Per-frame values of a batch (constant for models without colour/transparency/uv tracks).
     struct BatchState {
@@ -101,6 +142,10 @@ struct M2Renderer::Model {
     std::vector<std::uint32_t> emitterTextures; // texture slot per particle emitter
     std::vector<TextureRef> textures;           // what the batches and emitters show
     std::vector<glm::mat4> pose;                // CPU copy of the shared pose (particle emitters' bones)
+    // Per batch, its sort centre through its bone (xyz, model space) and its sort radius scaled with the
+    // bone (w): in the bind pose, and in the shared pose of this frame.
+    std::vector<glm::vec4> bindSortPoints, poseSortPoints;
+    bool sortByModel = false; // global flag 0x10: blended batches sort at the model's distance
     std::uint64_t poseFrame = ~std::uint64_t{0}, stateFrame = ~std::uint64_t{0};
     std::int32_t boneOffset = -1;
 
@@ -111,6 +156,20 @@ struct M2Renderer::Model {
             .time = duration > 0 ? static_cast<std::uint32_t>(globalMs % duration) : 0,
             .global = globalMs,
         };
+    }
+    // Each batch's sort point (see bindSortPoints) with `bones`; a bone missing from them counts as identity.
+    void sortPointsOf(std::span<const glm::mat4> bones, std::vector<glm::vec4>& out) const {
+        out.resize(batches.size());
+        for (std::size_t i = 0; i < batches.size(); ++i) {
+            const auto& b = batches[i];
+            if (b.centreBone < bones.size()) {
+                const glm::mat4& bone = bones[b.centreBone];
+                out[i] = glm::vec4(glm::vec3(bone * glm::vec4(b.sortCentre, 1.0f)),
+                                   glm::length(glm::vec3(bone[0])) * b.sortRadius);
+            } else {
+                out[i] = glm::vec4(b.sortCentre, b.sortRadius);
+            }
+        }
     }
     void updateState(const AnimTime& t) {
         const std::span<const std::uint32_t> loops = anim.globalLoops;
@@ -160,7 +219,9 @@ struct M2Renderer::Model {
         m2.collisionIndices = {};
         m2.collisionPositions = {};
         m2.vertices = {};
+        sortByModel = (m2.globalFlags & 0x10u) != 0;
         anim = std::move(m2);
+        sortPointsOf({}, bindSortPoints);
         updateState(timeAt(0));
     }
 };
@@ -373,7 +434,7 @@ int lookupIndex(const std::vector<std::int16_t>& table, std::size_t i, std::size
 } // namespace
 
 // One draw batch per skin batch, sorted by pass: opaque first, then alpha, then additive; within a
-// pass the file order is kept (priority planes later).
+// pass the file order is kept. The blended ones are sorted again each frame, as the client's scene does.
 void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const formats::M2Skin& skin,
                             gx::Uploader& uploader) {
     for (const auto& b : skin.batches) {
@@ -389,6 +450,19 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
         batch.blendMode = material.blendMode;
         batch.flags = material.flags;
         batch.pass = detail::passOf(material.blendMode);
+        // orig: 0x00821A20 takes the blend mode of the batch's first material layer
+        if (const std::size_t base = std::size_t{b.materialIndex} - b.materialLayer;
+            b.materialLayer <= b.materialIndex && base < m2.materials.size()) {
+            batch.baseBlend = m2.materials[base].blendMode;
+        } else {
+            batch.baseBlend = material.blendMode;
+        }
+        batch.materialLayer = b.materialLayer;
+        batch.priorityPlane = b.priorityPlane;
+        batch.batchFlags = b.flags;
+        batch.centreBone = section.centreBone;
+        batch.sortCentre = glm::vec3(section.sortCentre[0], section.sortCentre[1], section.sortCentre[2]);
+        batch.sortRadius = section.sortRadius;
         batch.texture = static_cast<int>(TextureCache::kFallbackSlot);
         batch.section = section.id;
         if (const int texIndex = lookupIndex(m2.textureLookup, b.textureComboIndex, m2.textures.size());
@@ -458,7 +532,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     const std::span<const std::uint16_t> indices = skin->indices;
     if (vertices->empty() || indices.empty()) {
         // Nothing to draw but its particles: most spell effects (Spells\Fire_Precast_Hand.m2 has an
-        // empty skin). Kept without a mesh; drawPass binds buffers per batch, and there are none.
+        // empty skin). Kept without a mesh; drawOpaque and drawBlended bind buffers per batch, and there are none.
         if (model->anim.particleEmitters.empty()) {
             return failed();
         }
@@ -1011,6 +1085,8 @@ std::int32_t M2Renderer::bonesFor(const gx::FrameContext& frame, const Instance&
         if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0) {
             m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
         }
+        m.sortPointsOf(m.boneOffset >= 0 ? std::span<const glm::mat4>(m_boneScratch) : std::span<const glm::mat4>{},
+                       m.poseSortPoints);
     }
     return m.boneOffset;
 }
@@ -1037,6 +1113,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     ++m_frameId;
     m_boneCursor = 0;
     m_visible.clear();
+    m_blended.clear();
     const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
     // Billboards face the camera: towards the camera, its left and its up, in world space.
     const glm::vec3 forward = camera.forward();
@@ -1047,7 +1124,8 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     const double dtMs = m_lastTime < 0.0 ? 0.0 : std::clamp(frame.time - m_lastTime, 0.0, 0.25) * 1000.0;
     applyAnimFiles();
     m_lastTime = frame.time;
-    const auto visit = [&](const Instance& inst) {
+    // orig: an attached model sorts at its parent's distance (0x0082E140 copies the parent's +0x88)
+    const auto visit = [&](const Instance& inst, const glm::dvec3& origin) {
         if (!shown(inst, camera, doodadDistance, outdoor, wmoDoodads)) {
             return;
         }
@@ -1060,11 +1138,12 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             m.updateState(m.timeAt(globalMs));
             m.stateFrame = m_frameId;
         }
+        collectBlended(inst, offset, camera, origin);
         m_visible.push_back({.instance = &inst, .boneOffset = offset});
     };
     advanceUnitAnimations(dtMs);
     for (const auto& inst : m_instances) {
-        visit(inst);
+        visit(inst, inst.position);
     }
     // Units, then what is attached to them: a parent's bones are in m_boneScratch right after its
     // visit, which is when its children are placed.
@@ -1074,7 +1153,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             continue;
         }
         const auto before = m_visible.size();
-        visit(inst);
+        visit(inst, inst.position);
         if (m_visible.size() == before) {
             continue;
         }
@@ -1086,72 +1165,193 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     }
     for (const auto& [id, attached] : m_attached) {
         if (attached.placedFrame == m_frameId) {
-            visit(m_units.at(id));
+            visit(m_units.at(id), m_units.at(attached.parent).position);
         }
     }
+    sortBlended();
     if (m_particles) {
         m_particles->prepare(frame, camera);
     }
 }
 
-void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const {
+namespace {
+
+// orig: 0x00821A20 counts a batch as blended below this alpha (0x00A45528)
+constexpr float kOpaqueAlpha = 0.99999f;
+
+} // namespace
+
+// Whether a batch is drawn at all this frame: its geoset shown, not faded out.
+bool M2Renderer::batchShown(const Instance& inst, std::size_t i) {
+    const auto& b = inst.model->batches[i];
+    if (b.indexCount == 0) {
+        return false;
+    }
+    const auto* look = inst.appearance.get();
+    if ((look != nullptr) && look->geosets && !look->geosets->visible(b.section)) {
+        return false;
+    }
+    return inst.model->state[i].color.a > 0.0f; // faded out (animated transparency)
+}
+
+// orig: 0x00821A20: a batch is blended when its first material layer blends (mode > 1) or its alpha (the
+// model's, its colour's and its transparency track's) is under kOpaqueAlpha. A ghost is translucent.
+bool M2Renderer::batchBlended(const Instance& inst, std::size_t i) {
+    const auto& b = inst.model->batches[i];
+    return b.baseBlend > 1 || inst.ghost || inst.tint.a * inst.model->state[i].color.a < kOpaqueAlpha;
+}
+
+// Adds a visible instance's blended batches to m_blended with the keys the client's scene sorts them by
+// (orig: CM2Scene prepare 0x00821A20, element +0x10/+0x14; docs/re/m2-scene.md). `origin` is where the
+// model's distance is measured from: its own position, or its parent's when it hangs on one.
+void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, const Camera& camera,
+                                const glm::dvec3& origin) {
+    const Model& m = *inst.model;
+    const glm::vec3 eye = glm::vec3(inst.position - camera.position);
+    const glm::vec3 forward = camera.forward();
+    const float scale = glm::length(inst.rotationScale[0]);
+    const glm::vec3 toOrigin = glm::vec3(origin - camera.position);
+    const float modelDistance = glm::dot(toOrigin, toOrigin); // orig: CM2Model +0x88 (0x0082E140)
+    const auto order = static_cast<std::uint32_t>(m_visible.size());
+    std::span<const glm::vec4> points;
+    for (std::size_t i = 0; i < m.batches.size(); ++i) {
+        if (!batchShown(inst, i) || !batchBlended(inst, i)) {
+            continue;
+        }
+        if (points.empty()) {
+            if (boneOffset < 0) {
+                points = m.bindSortPoints;
+            } else if (inst.animator.isPlaying() || m.billboards) {
+                m.sortPointsOf(m_boneScratch, m_sortScratch); // the instance's own bones, still in the scratch
+                points = m_sortScratch;
+            } else {
+                points = m.poseSortPoints;
+            }
+        }
+        const auto& b = m.batches[i];
+        const glm::vec4 point = i < points.size() ? points[i] : glm::vec4(b.sortCentre, b.sortRadius);
+        const glm::vec3 centre = inst.rotationScale * glm::vec3(point) + eye;
+        detail::BlendedKey key{
+            .order = order,
+            .priorityPlane = b.priorityPlane,
+            .materialLayer = b.materialLayer,
+            .batch = static_cast<std::uint32_t>(i),
+        };
+        if (m.sortByModel) { // orig: global flag 0x10: the plain distance, after the model's
+            key.key = modelDistance;
+            key.batchKey = glm::dot(centre, centre);
+        } else {
+            key.batchKey = detail::batchSortDistance(centre, point.w * scale, b.batchFlags, forward);
+            key.key = key.batchKey;
+        }
+        m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .sort = key});
+    }
+}
+
+// orig: the client's comparator 0x0081EF30 (detail::drawsBefore)
+void M2Renderer::sortBlended() { std::ranges::sort(m_blended, detail::drawsBefore, &Blended::sort); }
+
+void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i,
+                           std::int32_t boneOffset, const glm::mat4& model) const {
+    const auto& b = inst.model->batches[i];
+    const auto* look = inst.appearance.get();
+    int texture = b.texture;
+    if (b.textureType != 0 && (look != nullptr) && b.textureType < look->textures.size() &&
+        look->textures[b.textureType] != 0) {
+        texture = static_cast<int>(look->textures[b.textureType]);
+    }
+    const bool translucent = inst.tint.a < 1.0f;
+    // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
+    const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) |
+                               (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
+                               (translucent ? kTranslucentFlag : 0);
+    const auto& st = inst.model->state[i];
+    PushConstants pc{};
+    pc.model = model;
+    pc.params = glm::ivec4(texture, b.blendMode, flags, boneOffset);
+    pc.color = st.color * inst.tint;
+    pc.uvRow0 = st.uvRow0;
+    pc.uvRow1 = st.uvRow1;
+    cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+                                     0, pc);
+    cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
+}
+
+namespace {
+
+glm::mat4 instanceMatrix(const glm::mat3& rotationScale, const glm::dvec3& position, const glm::dvec3& camera) {
+    glm::mat4 model(rotationScale);
+    model[3] = glm::vec4(glm::vec3(position - camera), 1.0f);
+    return model;
+}
+
+} // namespace
+
+// The opaque list is chosen by the material's first layer, but each batch draws with its own layer's blend mode:
+// a blended layer over an opaque base (ui_human.m2's batch 22) stays here and keeps its blend.
+// orig: 0x008203B0 takes the batch's own material (materialIndex, M2Batch +0xA); 0x0081FE90 sets its blend.
+void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera) const {
     const auto& cmd = frame.cmd;
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipelines[static_cast<std::size_t>(pass)]);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                            {m_uniforms.set(frame.frameSlot), m_textures.set(), *m_boneFrames[frame.frameSlot].set}, {});
-    PushConstants pc{};
+    int boundPass = -1;
     for (const auto& [instPtr, boneOffset] : m_visible) {
         const auto& inst = *instPtr;
-        pc.model = glm::mat4(inst.rotationScale);
-        pc.model[3] = glm::vec4(glm::vec3(inst.position - camera.position), 1.0f);
+        const glm::mat4 model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
         bool bound = false;
         for (std::size_t i = 0; i < inst.model->batches.size(); ++i) {
-            const auto& b = inst.model->batches[i];
-            // A ghost is translucent, so even its opaque batches belong in the alpha-blend pass.
-            const bool translucent = inst.tint.a < 1.0f;
-            const auto batchPass = inst.ghost || translucent ? std::max(b.pass, 1) : b.pass;
-            if (batchPass != pass || b.indexCount == 0) {
+            if (!batchShown(inst, i) || batchBlended(inst, i)) {
                 continue;
             }
-            const auto* look = inst.appearance.get();
-            if ((look != nullptr) && look->geosets && !look->geosets->visible(b.section)) {
-                continue;
-            }
-            const auto& st = inst.model->state[i];
-            if (st.color.a <= 0.0f) {
-                continue; // faded out (animated transparency)
+            if (const int pass = inst.model->batches[i].pass; pass != boundPass) {
+                cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipelines[static_cast<std::size_t>(pass)]);
+                boundPass = pass;
             }
             if (!bound) {
                 cmd.bindVertexBuffers(0, {inst.model->vertices.handle()}, {0});
                 cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
                 bound = true;
             }
-            int texture = b.texture;
-            if (b.textureType != 0 && (look != nullptr) && b.textureType < look->textures.size() &&
-                look->textures[b.textureType] != 0) {
-                texture = static_cast<int>(look->textures[b.textureType]);
-            }
-            // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
-            const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) |
-                                       (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
-                                       (translucent ? kTranslucentFlag : 0);
-            pc.params = glm::ivec4(texture, b.blendMode, flags, boneOffset);
-            pc.color = st.color * inst.tint;
-            pc.uvRow0 = st.uvRow0;
-            pc.uvRow1 = st.uvRow1;
-            cmd.pushConstants<PushConstants>(
-                *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
-            cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
+            drawBatch(cmd, inst, i, boneOffset, model);
         }
+    }
+}
+
+// The blended batches of every visible model in one list, back to front (sortBlended); an opaque material
+// drawn blended (a ghost, a faded model) takes the alpha pipeline.
+void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera) const {
+    const auto& cmd = frame.cmd;
+    glm::mat4 model{1.0f};
+    int boundPass = -1;
+    const Instance* boundInst = nullptr;
+    for (const auto& e : m_blended) {
+        const auto& inst = *e.instance;
+        const auto& b = inst.model->batches[e.sort.batch];
+        const int pass = std::max(b.pass, 1);
+        if (pass != boundPass) {
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipelines[static_cast<std::size_t>(pass)]);
+            if (boundPass < 0) {
+                cmd.bindDescriptorSets(
+                    vk::PipelineBindPoint::eGraphics, *m_layout, 0,
+                    {m_uniforms.set(frame.frameSlot), m_textures.set(), *m_boneFrames[frame.frameSlot].set}, {});
+            }
+            boundPass = pass;
+        }
+        if (&inst != boundInst) {
+            cmd.bindVertexBuffers(0, {inst.model->vertices.handle()}, {0});
+            cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
+            model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
+            boundInst = &inst;
+        }
+        drawBatch(cmd, inst, e.sort.batch, e.boneOffset, model);
     }
 }
 
 void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const {
     if (!transparent) {
-        drawPass(frame, camera, 0);
+        drawOpaque(frame, camera);
     } else {
-        drawPass(frame, camera, 1);
-        drawPass(frame, camera, 2);
+        drawBlended(frame, camera);
         if (m_particles) {
             m_particles->draw(frame);
         }

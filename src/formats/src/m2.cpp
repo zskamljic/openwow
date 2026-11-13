@@ -664,6 +664,13 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> byt
         sec.vertexCount = core::readAt<std::uint16_t>(bytes, o + 6);
         sec.indexStart = core::readAt<std::uint16_t>(bytes, o + 8) + (level << 16);
         sec.indexCount = core::readAt<std::uint16_t>(bytes, o + 10);
+        sec.centreBone = core::readAt<std::uint16_t>(bytes, o + 0x12);
+        sec.sortCentre = {
+            core::readAt<float>(bytes, o + 0x20),
+            core::readAt<float>(bytes, o + 0x24),
+            core::readAt<float>(bytes, o + 0x28),
+        };
+        sec.sortRadius = core::readAt<float>(bytes, o + 0x2C);
         if (static_cast<std::uint64_t>(sec.indexStart) + sec.indexCount > s.indices.size()) {
             return std::unexpected("M2 skin section indexes past the index list");
         }

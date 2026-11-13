@@ -390,6 +390,68 @@ TEST_CASE("m2: a material's blend mode picks the pipeline pass") {
     CHECK(passOf(6) == 1); // mod2x, approximated as alpha
 }
 
+TEST_CASE("m2: a blended batch's sort distance (CM2Scene 0x00821A20)") {
+    using ow::world::detail::batchSortDistance;
+    const glm::vec3 forward(1.0f, 0.0f, 0.0f);
+    const glm::vec3 ahead(10.0f, 0.0f, 0.0f);
+    CHECK(batchSortDistance(ahead, 4.0f, 0x10, forward) == doctest::Approx(100.0f)); // flags 0x10: the centre
+    CHECK(batchSortDistance(ahead, 4.0f, 0x01, forward) == doctest::Approx(36.0f));  // near side: 10 - 4
+    CHECK(batchSortDistance(ahead, 4.0f, 0x02, forward) == doctest::Approx(196.0f)); // far side: 10 + 4
+    CHECK(batchSortDistance(ahead, 4.0f, 0x03, forward) == doctest::Approx(36.0f));  // flag 1 wins
+    // A sphere around the camera: its near side is behind it and sorts negative (drawn last).
+    CHECK(batchSortDistance(glm::vec3(2.0f, 0.0f, 0.0f), 5.0f, 0x01, forward) == doctest::Approx(-9.0f));
+    // Without a flag a centre behind the camera keeps its plain distance.
+    CHECK(batchSortDistance(glm::vec3(-3.0f, 0.0f, 0.0f), 5.0f, 0x00, forward) == doctest::Approx(9.0f));
+}
+
+TEST_CASE("m2: blended batches back to front, then priority plane, model, material layer (0x0081EF30)") {
+    using ow::world::detail::BlendedKey;
+    using ow::world::detail::drawsBefore;
+    const BlendedKey far{.key = 100.0f, .batchKey = 100.0f};
+    const BlendedKey near{.key = 4.0f, .batchKey = 4.0f};
+    CHECK(drawsBefore(far, near));
+    CHECK_FALSE(drawsBefore(near, far));
+    // At one distance the lower priority plane first, before the batch's own distance.
+    const BlendedKey plane0{.key = 50.0f, .batchKey = 1.0f, .priorityPlane = 0};
+    const BlendedKey plane3{.key = 50.0f, .batchKey = 90.0f, .priorityPlane = 3};
+    CHECK(drawsBefore(plane0, plane3));
+    // A model's own batches at its distance (global flag 0x10): by their own distance, far first.
+    const BlendedKey inner{.key = 50.0f, .batchKey = 10.0f, .order = 1};
+    const BlendedKey outer{.key = 50.0f, .batchKey = 20.0f, .order = 1};
+    CHECK(drawsBefore(outer, inner));
+    // Then by model, then material layer: a layered material's base first.
+    const BlendedKey base{.key = 50.0f, .batchKey = 10.0f, .order = 1, .materialLayer = 0, .batch = 3};
+    const BlendedKey layer{.key = 50.0f, .batchKey = 10.0f, .order = 1, .materialLayer = 1, .batch = 2};
+    CHECK(drawsBefore(base, layer));
+    const BlendedKey firstModel{.key = 50.0f, .batchKey = 10.0f, .order = 0, .materialLayer = 1};
+    CHECK(drawsBefore(firstModel, base));
+    CHECK_FALSE(drawsBefore(base, base));
+}
+
+TEST_CASE("m2: the login background's sort centres" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto bytes = fs.read(R"(Interface\Glues\Models\UI_MainMenu_Northrend\UI_MainMenu_Northrend00.skin)");
+    REQUIRE(bytes.has_value());
+    const auto skin = ow::formats::parseM2Skin(*bytes);
+    REQUIRE(skin.has_value());
+    // Decoded with Python's struct from the extracted file (sections at 0x1C, 48 bytes each; batches at 0x24).
+    REQUIRE(skin->sections.size() == 61);
+    const auto& sky = skin->sections[19]; // a sky bowl: a big sphere round the scene
+    CHECK(sky.centreBone == 0);
+    CHECK(sky.sortCentre[0] == doctest::Approx(3.5578f).epsilon(1e-4));
+    CHECK(sky.sortCentre[1] == doctest::Approx(5.7746f).epsilon(1e-4));
+    CHECK(sky.sortCentre[2] == doctest::Approx(12.0878f).epsilon(1e-4));
+    CHECK(sky.sortRadius == doctest::Approx(78.5494f).epsilon(1e-4));
+    CHECK(skin->sections[3].centreBone == 99);
+    CHECK(skin->sections[3].sortRadius == doctest::Approx(1.6872f).epsilon(1e-4));
+    REQUIRE(skin->batches.size() == 64);
+    CHECK(skin->batches[57].flags == 10); // 8 | 2: sorted from the far side
+    CHECK(skin->batches[57].priorityPlane == 10);
+    CHECK(skin->batches[3].materialLayer == 1);
+    CHECK(skin->batches[33].priorityPlane == 3);
+}
+
 TEST_CASE("m2: skin vertices in the skin's order, bones outside the skeleton dropped") {
     ow::formats::M2Model m2;
     m2.bones.resize(2);

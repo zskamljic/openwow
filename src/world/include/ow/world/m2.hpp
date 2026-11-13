@@ -70,6 +70,22 @@ namespace detail {
 // Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
 int passOf(std::uint16_t blendMode);
 
+// What the client's scene sorts a blended batch by (orig: CM2Scene prepare 0x00821A20, comparator 0x0081EF30;
+// docs/re/m2-scene.md).
+struct BlendedKey {
+    float key = 0.0f;        // element +0x10: the batch's squared distance (the model's for global flag 0x10)
+    float batchKey = 0.0f;   // element +0x14: the batch's
+    std::uint32_t order = 0; // the model (the client compares CM2Model pointers; we take the visit order)
+    std::int8_t priorityPlane = 0;
+    std::uint16_t materialLayer = 0;
+    std::uint32_t batch = 0;
+};
+// The squared distance of a batch's sort centre (camera relative): batch flag 1 moves it to the near side of
+// its sort sphere, flag 2 to the far side, and then a centre behind the camera counts negative (drawn last).
+float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags, glm::vec3 forward);
+// Back to front, then priority plane, the batch's own distance, model, material layer.
+bool drawsBefore(const BlendedKey& a, const BlendedKey& b);
+
 } // namespace detail
 
 class M2Renderer {
@@ -219,7 +235,15 @@ private:
     // Puts the .anim files the reader has finished into their models, then starts the units' pending
     // animations whose keys are now there.
     void applyAnimFiles();
-    void drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const;
+    // The client's scene order (CM2Scene, 0x00821A20): opaque batches, then every blended batch back to front.
+    void drawOpaque(const gx::FrameContext& frame, const Camera& camera) const;
+    void drawBlended(const gx::FrameContext& frame, const Camera& camera) const;
+    void drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i, std::int32_t boneOffset,
+                   const glm::mat4& model) const;
+    static bool batchShown(const Instance& inst, std::size_t i);
+    static bool batchBlended(const Instance& inst, std::size_t i);
+    void collectBlended(const Instance& inst, std::int32_t boneOffset, const Camera& camera, const glm::dvec3& origin);
+    void sortBlended();
     void advanceUnitAnimations(double dtMs);
     void updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
                          float dtSeconds);
@@ -261,6 +285,13 @@ private:
     vk::raii::DescriptorPool m_bonePool{nullptr};
     std::vector<BoneFrame> m_boneFrames; // per frame in flight
     std::vector<Visible> m_visible;
+    struct Blended {
+        const Instance* instance = nullptr;
+        std::int32_t boneOffset = -1;
+        detail::BlendedKey sort;
+    };
+    std::vector<Blended> m_blended;       // this frame's blended batches, back to front
+    std::vector<glm::vec4> m_sortScratch; // an animated instance's sort points
     std::vector<glm::mat4> m_boneScratch;
     std::uint32_t m_boneCursor = 0;
     std::uint64_t m_frameId = 0;
