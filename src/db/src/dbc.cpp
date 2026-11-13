@@ -16,8 +16,8 @@ std::expected<DbcFile, DbcError> DbcFile::load(std::vector<std::uint8_t> data) {
         return std::unexpected(DbcError::TooSmall);
     }
 
-    DbcHeader hdr;
-    std::memcpy(&hdr, data.data(), sizeof(hdr));
+    DbcHeader hdr{};
+    std::memcpy(&hdr, std::span(data).first(sizeof(hdr)).data(), sizeof(hdr));
 
     if (hdr.magic != kWdbcMagic) {
         return std::unexpected(DbcError::BadMagic);

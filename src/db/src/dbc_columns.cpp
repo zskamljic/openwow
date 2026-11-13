@@ -39,7 +39,8 @@ bool startsPrintableString(std::span<const char> block, std::uint32_t offset) {
     if (offset == 0 || offset >= block.size() || block[offset - 1] != '\0' || block[offset] == '\0') {
         return false;
     }
-    const std::string_view rest(block.data() + offset, block.size() - offset);
+    const auto tail = block.subspan(offset);
+    const std::string_view rest(tail.data(), tail.size());
     const std::string_view text = rest.substr(0, rest.find('\0'));
     return std::ranges::none_of(
         text, [](char c) { return static_cast<unsigned char>(c) < 32 && c != '\t' && c != '\n' && c != '\r'; });
