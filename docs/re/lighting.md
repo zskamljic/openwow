@@ -170,6 +170,31 @@ diffuse = 1.25 f - 0.25 S and ambient += 0.25 (S - f). Point lights (type 1) go 
 instead. openwow: `world::mergeDirectionalLights` (tests/lighting_test.cpp checks RaceLights.HUMAN as the
 original holds them). Used for the glue model scenes (docs/re/ui.md "The light sets").
 
+## Light params slots (T-0407)
+
+Each Light row has 8 LightParams ids (slot 0 clear weather, 1 underwater, 2/3 storm above/under water, 4 death,
+...). `DayNight_UpdateLight` (`0x007F3230`) evaluates (`LightParams_Evaluate` `0x007EBFF0`) the **map's default
+light** (`*0x00D3900C[0]`) in slot 0 or 1, blends the storm slot by the weather intensity (`*0x00D38B88`) and then
+the local lights (`0x007F1360`), and copies the result into the DayNight light at `0x00D38BD4` (0x9C bytes: 18
+colours, fog end +0x48, fog scalar +0x4C, highlight sky +0x54, glow +0x58, float bands 2..5 +0x5C..+0x68, water
+alphas +0x6C..+0x78, skybox +0x7C, cloud type +0x94).
+
+A ScreenEffect row's slot (`DayNight_SetLightParamsSlot` `0x007ECEC0`, `*0x00D38B58`; the ghost's row 1 has 4)
+changes that: when the default light has a LightParams row in that slot (`Light_GetParams` `0x007EB180`), it is
+evaluated **straight into** `0x00D38BD4`, unblended, so local lights and weather no longer change the colours, fog,
+highlight sky or cloud bands; only the glow, the water alphas, the skybox and the cloud type are copied back from
+the blended result, and the slot row's own skybox (LightSkybox) replaces the sky's. Azeroth's light 1 lists params
+12, 13, 10, 13, 4, 0, 0, 0; LightParams 4 is blue (direct #5e99c6, ambient #1a3855) with fog end 6500/36 yd and
+start scalar 0.1, so a ghost's world is blue and foggy before the ffxDeath effect greys it (docs/re/glow.md).
+
+openwow: `LightSystem::evaluate(map, position, time, slot)`, set by `World::setLightParamsSlot` from the player's
+ScreenEffect row (`app::worldScreenEffect`). Not modelled: highlight sky, float bands 3..5, skyboxes, weather.
+
+Checked (2026-11-13, Owshield a ghost at the Northshire graveyard, 13:41, original vs ours at nearly the same
+camera): the hue now matches (walls r:g:b about 0.68 : 0.92 : 1 in both; before, ours were grey); dark ground
+within 2-5 levels ((60,85,93) vs (58,82,90)); bright walls are about 1.5x brighter in the original, which was
+raining (weather particles and haze, not drawn by openwow): recheck in clear weather (T-0410).
+
 ## Sun and moon (verified, T-0039)
 
 `Sky_UpdateSunMoonPosition` (`0x007EECC0`) places three sky bodies each frame, 12 units from the camera

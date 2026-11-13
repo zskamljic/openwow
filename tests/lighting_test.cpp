@@ -130,3 +130,37 @@ TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip
     CHECK(ambient.b == doctest::Approx(85.0f));
     CHECK_FALSE(lights->params(0xFFFFFF, 0.0f).has_value());
 }
+
+// A ScreenEffect's LightParams slot (the ghost's 4; orig: 0x007F3230 with *0x00D38B58): the colours and the fog come
+// from the map's default light's params in that slot, also inside a local light, and the glow stays the blended
+// one. Azeroth's light 1 lists params 12, 13, 10, 13, 4, 0, 0, 0; LightParams 4 (LightIntBand 55, 56, LightFloatBand
+// 19, 20) has one key each: direct 0x5E99C6, ambient 0x1A3855, fog end 6500 (0x45CB2000), start scalar 0.1, glow
+// 0.8 (not taken).
+TEST_CASE("lighting: a light params slot takes the default light's params" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lights = LightSystem::load(db);
+    REQUIRE_MESSAGE(lights.has_value(), (lights ? "" : lights.error()));
+    for (const glm::dvec3 at : {glm::dvec3{-8990.0, -100.0, 95.0}, glm::dvec3{-8480.0, 548.0, 81.0}}) {
+        CAPTURE(at.x);
+        const auto ghost = lights->evaluate(0, at, 0.5f, 4);
+        const glm::vec3 direct = ghost.color(LightColor::Direct) * 255.0f;
+        const glm::vec3 ambient = ghost.color(LightColor::Ambient) * 255.0f;
+        CHECK(direct.r == doctest::Approx(0x5E));
+        CHECK(direct.g == doctest::Approx(0x99));
+        CHECK(direct.b == doctest::Approx(0xC6));
+        CHECK(ambient.r == doctest::Approx(0x1A));
+        CHECK(ambient.g == doctest::Approx(0x38));
+        CHECK(ambient.b == doctest::Approx(0x55));
+        CHECK(ghost.fogEnd == doctest::Approx(6500.0f / 36.0f));
+        CHECK(ghost.fogStart == doctest::Approx(6500.0f / 36.0f * 0.1f));
+        CHECK(ghost.glow == doctest::Approx(lights->evaluate(0, at, 0.5f).glow));
+    }
+    // Slot 5 is params 0, which LightParams.dbc does not have: the usual light.
+    const glm::dvec3 northshire{-8990.0, -100.0, 95.0};
+    const auto none = lights->evaluate(0, northshire, 0.5f, 5);
+    const auto usual = lights->evaluate(0, northshire, 0.5f);
+    CHECK(none.color(LightColor::Direct).g == doctest::Approx(usual.color(LightColor::Direct).g));
+    CHECK(none.fogEnd == doctest::Approx(usual.fogEnd));
+}

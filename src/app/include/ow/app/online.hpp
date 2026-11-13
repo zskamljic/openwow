@@ -36,6 +36,8 @@ class World;
 
 namespace ow::app {
 
+class Spellbook;
+
 class Scene;
 
 // Spawns, moves, animates and removes a world unit or movable WMO for every unit, player and gameobject
@@ -145,8 +147,9 @@ private:
 std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, ObjectPresenter& objects,
                                              const db::Database& db, const world::Camera& camera);
 
-// ...and after it moved: sends our movement and shows everyone else.
-void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects);
+// ...and after it moved: sends our movement and shows everyone else. `book` (null without one) finds the
+// spells of our auras, for the screen effect an aura gives (playerScreenEffect).
+void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book);
 
 // Debug status line (objects, packets, other players' estimated positions).
 void logOnlineStatus(const client::Session& session, const ObjectPresenter& objects);

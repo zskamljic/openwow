@@ -65,9 +65,11 @@ a grey picture, tinted pale blue in the mid-tones. openwow: `gx::ScreenEffect::D
 - **World:** `0x004F88B0` picks the player's ScreenEffect row: an aura 260 (its misc value) first, else 1 ("Ghost
   Screen Effect") for `PLAYER_FLAGS_GHOST` unless `*0x00BEA570 == 4`, else 81 ("Invis Screen Effect") for a player
   byte flag, else none. `0x004F7020` applies the row: type 1 activates the world's death effect (`*0x00B74368`);
-  the row also sets the light's LightParams slot (`0x007ECEC0`; the ghost's 4) and ambience 462 / music 36.
-  openwow does the ghost row's effect only (`app::Scene::screenEffect`); the slot, the sounds, the auras and the
-  other types are T-0407.
+  the row also sets the light's LightParams slot (`0x007ECEC0`; the ghost's 4, docs/re/lighting.md "Light params
+  slots") and ambience 462 / music 36. openwow (T-0407): `app::playerScreenEffect` picks the row as 0x004F88B0 does
+  (auras first, walked from the last; no arena test, as no battlefield status is kept), `app::worldScreenEffect`
+  applies type 1 and the light slot. Types 2 (fog override 0x007ED870 and `ffxNetherWorld`, 0x007EA470) and 3
+  (`ffxSpecial`, 0x007EA5F0) keep the glow, and the ambience and music are not played: T-0410.
 
 - **Off:** an effect is enabled (`0x008C1270`, its vtable +4) only when every pass is supported and its CVar's value
   is non-zero; `FFX_BeginScene`/`FFX_EndScene` apply nothing otherwise. So with `ffxDeath 0` a ghost's frame gets no

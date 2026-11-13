@@ -85,8 +85,13 @@ public:
     // Map ID for a map directory name (Map.dbc), e.g. "Azeroth" -> 0.
     std::optional<std::uint32_t> mapId(std::string_view directory) const;
 
-    // Light at a world position on `mapId` at `timeOfDay` in [0, 1) (0 = midnight).
-    LightState evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const;
+    // Light at a world position on `mapId` at `timeOfDay` in [0, 1) (0 = midnight): the lights around `position`
+    // blended with their clear-weather params (slot 0). With `paramsSlot` (0..7; a ScreenEffect row's, the ghost's 4)
+    // the colours, fog and cloud density come from the map's default light's params in that slot instead, unblended,
+    // when it has a row there; the glow and the water stay the blended ones (orig: 0x007F3230 with
+    // DayNight_SetLightParamsSlot's *0x00D38B58, docs/re/lighting.md "Light params slots").
+    LightState evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
+                        std::optional<std::size_t> paramsSlot = std::nullopt) const;
     // One LightParams row's light at `timeOfDay` (0..1); nullopt when there is no such row.
     std::optional<LightState> params(std::uint32_t paramsId, float timeOfDay) const;
 
@@ -104,9 +109,9 @@ private:
     };
     struct Light {
         std::uint32_t id;
-        glm::dvec3 position; // world coordinates
-        double inner, outer; // yards
-        std::uint32_t params;
+        glm::dvec3 position;                 // world coordinates
+        double inner, outer;                 // yards
+        std::array<std::uint32_t, 8> params; // LightParams ids: 0 clear weather, 1 underwater, .., 4 death
     };
 
     LightState evaluateParams(std::uint32_t paramsId, std::uint32_t halfMinutes) const;

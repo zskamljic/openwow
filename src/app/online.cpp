@@ -1,5 +1,7 @@
 #include "ow/app/online.hpp"
 #include "ow/app/scene.hpp"
+#include "ow/app/screen_effect.hpp"
+#include "ow/app/spellbook.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -573,7 +575,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
     return {};
 }
 
-void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects) {
+void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book) {
     namespace uf = net::uf;
     auto* player = scene.player();
     auto* world = scene.world();
@@ -597,6 +599,15 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
         player->turnRate = self->speeds().turnRate;
     }
     scene.setGhostLook(session.ghost());
+    // orig: 0x004F88B0 runs from the world frame; the arena test has no source here (no battlefield status kept).
+    const PlayerScreenState screen{
+        .auras = session.spells().aurasOf(session.playerGuid()),
+        .ghost = session.ghost(),
+        .inArena = false,
+        .bytes2Flags = self != nullptr ? self->byte(uf::PLAYER_FIELD_BYTES2, 3) : std::uint8_t{0},
+    };
+    scene.setScreenEffect(
+        playerScreenEffect(screen, [book](std::uint32_t id) { return book != nullptr ? book->find(id) : nullptr; }));
     if (!session.ghost() && session.dead()) {
         player->setCombat(false, 0);
     }

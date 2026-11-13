@@ -1746,6 +1746,16 @@ struct ScreenEffect {
     static constexpr std::uint32_t kRecordSize = 40;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4;   // string
+    static constexpr std::uint32_t kEffect = 8; // 0 glow, 1 death, 2 nether world, 3 special (0x004F7020)
+    // Type 3's parameters, handed to its effect as SetParams(3, row + 0xC): a colour (ARGB) and three ints.
+    static constexpr std::uint32_t kParam0 = 12;
+    static constexpr std::uint32_t kParam1 = 16;
+    static constexpr std::uint32_t kParam2 = 20;
+    static constexpr std::uint32_t kParam3 = 24;
+    static constexpr std::uint32_t kLightParamsSlot = 28; // int32: the Light row's LightParams slot, -1 none
+    static constexpr std::uint32_t kSoundAmbienceId = 32;
+    static constexpr std::uint32_t kZoneMusicId = 36;
 };
 
 /// ServerMessages.dbc — 9 records, 18 fields, 72 bytes/record.

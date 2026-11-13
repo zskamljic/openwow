@@ -143,6 +143,12 @@ public:
     // A light of the scene's own in place of the map's (the glue screens' model frames light their
     // models with the model's lights and the frame's fog); nullopt goes back to the map's.
     void setSceneLight(std::optional<LightState> light) { m_sceneLight = light; }
+    // Which of the map's default light's 8 LightParams the zone light takes its colours and fog from (a ScreenEffect
+    // row's: the ghost's 4, "death"); nullopt, or a slot over 7, for the usual blend (orig:
+    // DayNight_SetLightParamsSlot @ 0x007ECEC0, LightSystem::evaluate).
+    void setLightParamsSlot(std::optional<std::size_t> slot) {
+        m_lightParamsSlot = slot && *slot < 8 ? slot : std::nullopt;
+    }
     // A second light for the units given it with setUnitOwnLight (with what is attached to them), as the client
     // lights a model through its own light set (the glue character, orig: 0x004E3A20 per model). Without one they
     // take the scene's light.
@@ -275,6 +281,7 @@ private:
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
     std::optional<LightState> m_sceneLight;                              // setSceneLight
+    std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight
 
     // Streaming state.

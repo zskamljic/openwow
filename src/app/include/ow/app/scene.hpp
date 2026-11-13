@@ -5,6 +5,7 @@
 // player and its camera each frame. A map change is another load().
 
 #include "ow/app/options.hpp"
+#include "ow/app/screen_effect.hpp"
 #include "ow/core/random.hpp"
 #include "ow/gx/glow.hpp"
 #include "ow/world/camera.hpp"
@@ -53,14 +54,10 @@ public:
     // Draws our own unit as a spirit (translucent, World::setUnitGhost). Remembered, so the renderer
     // is only touched when the state changes.
     void setGhostLook(bool ghost);
-    // The full-screen effect over the world: the death effect while we are a ghost, else the glow (orig: 0x004F88B0
-    // picks ScreenEffect 1, "Ghost Screen Effect", for PLAYER_FLAGS_GHOST; 0x004F7020 switches to the world's ffxDeath
-    // for its type 1). Not modelled: the auras with a screen effect (aura 260) that come first, the invisibility
-    // effect (81), the unknown state *0x00BEA570 == 4 that keeps the glow, and the effect's light params slot (4),
-    // ambience (462) and music (36) (T-0407).
-    [[nodiscard]] gx::ScreenEffect screenEffect() const {
-        return m_ghostLook ? gx::ScreenEffect::Death : gx::ScreenEffect::Glow;
-    }
+    // The player's ScreenEffect.dbc row (app::playerScreenEffect; 0 none): its full-screen effect over the world and
+    // its LightParams slot for the world's light (orig: 0x004F7020, app::worldScreenEffect). Looked up when it changes.
+    void setScreenEffect(std::uint32_t id);
+    [[nodiscard]] gx::ScreenEffect screenEffect() const { return m_screenEffect.effect; }
     // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);
     // {0, 0} when it has none. Read once, at load().
     [[nodiscard]] std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
@@ -93,6 +90,8 @@ private:
     float m_previewOrientation = 0.0f;
     bool m_settleUnit = false;
     bool m_ghostLook = false;
+    std::uint32_t m_screenEffectId = 0;
+    WorldScreenEffect m_screenEffect; // the row's, applied to each world load() makes
     std::pair<std::uint16_t, std::uint16_t> m_swingAnimations{};
     float m_unitScale = 1.0f;
 };

@@ -974,7 +974,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     if (m_sceneLight) {
         light = *m_sceneLight;
     } else if (m_lights) {
-        light = m_lights->evaluate(m_mapId, camera.position, timeOfDay);
+        light = m_lights->evaluate(m_mapId, camera.position, timeOfDay, m_lightParamsSlot);
     } else { // fallback: neutral daylight
         light.colors.fill(glm::vec3(0.6f));
         const auto bodies = skyBodies(timeOfDay);

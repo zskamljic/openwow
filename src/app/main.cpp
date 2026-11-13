@@ -391,7 +391,9 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         phases.time(FramePhases::Phase::Player, [&] { scene.updatePlayer(f.dt, input, camera, aspect); });
         wheel = 0.0f;
         if (session != nullptr) {
-            phases.time(FramePhases::Phase::Publish, [&] { ow::app::publishPlayer(*session, scene, presenter); });
+            phases.time(FramePhases::Phase::Publish, [&] {
+                ow::app::publishPlayer(*session, scene, presenter, hud != nullptr ? &hud->spellBar().book() : nullptr);
+            });
         }
         if ((session != nullptr) && (hud != nullptr)) {
             phases.time(FramePhases::Phase::Hud,

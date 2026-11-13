@@ -170,7 +170,9 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
         l.position = {kMapHalf - pz, kMapHalf - px, py};
         l.inner = row.getFloat(L::kFalloffStart) / kUnitsPerYard;
         l.outer = row.getFloat(L::kFalloffEnd) / kUnitsPerYard;
-        l.params = row.getUInt32(L::kParamStandard0); // clear weather, above water
+        for (std::size_t k = 0; k < l.params.size(); ++k) {
+            l.params[k] = row.getUInt32(L::kParamStandard0 + static_cast<std::uint32_t>(k * 4));
+        }
         sys.m_lights[row.getUInt32(L::kContinentId)].push_back(l);
     }
 
@@ -261,18 +263,21 @@ std::optional<LightState> LightSystem::params(std::uint32_t paramsId, float time
     return evaluateParams(paramsId, now);
 }
 
-LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const {
+LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
+                                 std::optional<std::size_t> paramsSlot) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
                      kDayHalfMinutes;
     auto const it = m_lights.find(mapId);
     std::uint32_t defaultParams = 12; // Azeroth's default, if a map has none
+    const Light* defaultLight = nullptr;
     // Weighted local lights: full weight inside the inner radius, fading to 0 at the outer one.
     std::vector<std::pair<std::uint32_t, float>> weighted;
     float total = 0;
     if (it != m_lights.end()) {
         for (const auto& l : it->second) {
             if (l.outer <= 0.0) {
-                defaultParams = l.params;
+                defaultParams = l.params[0];
+                defaultLight = &l;
                 continue;
             }
             const double d = glm::length(position - l.position);
@@ -284,7 +289,7 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
             if (w <= 0) {
                 continue;
             }
-            weighted.emplace_back(l.params, w);
+            weighted.emplace_back(l.params[0], w);
             total += w;
         }
     }
@@ -308,6 +313,17 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
             out.waterAlpha[k] += s.waterAlpha[k] * w;
         }
         out.glow += s.glow * w;
+    }
+    // orig: 0x007F3230 evaluates the default light's (*0x00D3900C[0]) params in slot *0x00D38B58 straight into the
+    // DayNight state and copies back from the blended result only the glow (+0x58), the water alphas (+0x6C..+0x78)
+    // and what follows them (skybox, cloud type: not modelled). A slot without a LightParams row changes nothing.
+    if (paramsSlot && *paramsSlot < 8 && defaultLight != nullptr &&
+        m_params.contains(defaultLight->params[*paramsSlot])) {
+        const auto s = evaluateParams(defaultLight->params[*paramsSlot], now);
+        out.colors = s.colors;
+        out.fogEnd = s.fogEnd;
+        out.fogStart = s.fogStart;
+        out.cloudDensity = s.cloudDensity;
     }
     const auto bodies = skyBodies(timeOfDay);
     out.sunDirection = bodies.sun;

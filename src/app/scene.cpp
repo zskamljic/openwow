@@ -39,6 +39,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
                               m_options.groundDistance);
     m_world->setSpecular(m_options.specular);
+    m_world->setLightParamsSlot(m_screenEffect.lightParamsSlot);
     m_world->setStreamDistance(static_cast<float>(m_options.radius) * formats::kTileSize);
     auto loaded = m_world->loadAround(map, position.x, position.y);
     if (!loaded) {
@@ -137,6 +138,23 @@ void Scene::setGhostLook(bool ghost) {
     m_ghostLook = ghost;
     if (m_world) {
         m_world->setUnitGhost(m_playerUnit, ghost);
+    }
+}
+
+void Scene::setScreenEffect(std::uint32_t id) {
+    if (id == m_screenEffectId) {
+        return;
+    }
+    m_screenEffectId = id;
+    const auto row = screenEffectRow(m_db, id);
+    m_screenEffect = worldScreenEffect(row);
+    if (row) {
+        log::debug("scene: screen effect {} (type {}, light params slot {})", id, row->type, row->lightParamsSlot);
+    } else {
+        log::debug("scene: screen effect {} (none)", id);
+    }
+    if (m_world) {
+        m_world->setLightParamsSlot(m_screenEffect.lightParamsSlot);
     }
 }
 
