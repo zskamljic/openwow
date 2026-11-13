@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <span>
 #include <utility>
 
 namespace ow::formats {
@@ -14,7 +15,8 @@ constexpr std::size_t kPaletteOffset = kBlpHeaderSize;             // 0x94
 constexpr std::size_t kPaletteBytes = kBlpPaletteEntries * 4;      // 1024
 constexpr std::size_t kDataStart = kPaletteOffset + kPaletteBytes; // 0x494
 
-std::uint32_t readU32(const std::uint8_t* p) {
+std::uint32_t readU32(std::span<const std::uint8_t> bytes) {
+    const auto p = bytes.first(4);
     return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
            (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
 }
@@ -80,7 +82,7 @@ std::expected<BlpFile, BlpError> BlpFile::parse(std::span<const std::uint8_t> by
 
     BlpFile blp;
     blp.m_data = bytes;
-    blp.m_version = readU32(bytes.data() + 4);
+    blp.m_version = readU32(bytes.subspan(4, 4));
     if (blp.m_version != 1) {
         return std::unexpected(BlpError::UnsupportedVersion);
     }
@@ -106,15 +108,15 @@ std::expected<BlpFile, BlpError> BlpFile::parse(std::span<const std::uint8_t> by
     }
 
     blp.m_mipFlags = bytes[11];
-    blp.m_width = readU32(bytes.data() + 12);
-    blp.m_height = readU32(bytes.data() + 16);
+    blp.m_width = readU32(bytes.subspan(12, 4));
+    blp.m_height = readU32(bytes.subspan(16, 4));
     if (blp.m_width == 0 || blp.m_height == 0 || blp.m_width > 8192 || blp.m_height > 8192) {
         return std::unexpected(BlpError::BadMipSize);
     }
 
     for (std::size_t i = 0; i < kBlpMipLevels; ++i) {
-        blp.m_offsets[i] = readU32(bytes.data() + 0x14 + i * 4);
-        blp.m_sizes[i] = readU32(bytes.data() + 0x54 + i * 4);
+        blp.m_offsets[i] = readU32(bytes.subspan(0x14 + i * 4, 4));
+        blp.m_sizes[i] = readU32(bytes.subspan(0x54 + i * 4, 4));
     }
 
     // Count levels from the offsets: a level is present when it has a non-zero size and
@@ -209,7 +211,7 @@ std::expected<std::span<const std::uint8_t>, BlpError> BlpFile::mipData(std::siz
     if (size < expected) {
         return std::unexpected(BlpError::Truncated);
     }
-    return std::span<const std::uint8_t>(m_data.data() + offset, size);
+    return m_data.subspan(offset, size);
 }
 
 } // namespace ow::formats
